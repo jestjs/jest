@@ -5,7 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {type Context, toMatchInlineSnapshot, toMatchSnapshot} from '../';
+import {tmpdir} from 'os';
+import * as path from 'path';
+import * as fs from 'graceful-fs';
+import {
+  type Context,
+  SnapshotState,
+  toMatchInlineSnapshot,
+  toMatchSnapshot,
+  toThrowErrorMatchingSnapshot,
+} from '../';
 
 test('returns matcher name, expected, actual and snapshot path values', () => {
   const testIdentity = {};
@@ -79,4 +88,51 @@ test('returns the snapshot path only for external failed property snapshots', ()
     testIdentity,
     testName: 'test name',
   });
+});
+
+describe('snapshot key', () => {
+  let rootDir: string;
+
+  beforeEach(() => {
+    rootDir = fs.mkdtempSync(
+      path.join(tmpdir(), 'jest-snapshot-matcher-test-'),
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(rootDir, {recursive: true});
+  });
+
+  test.each([
+    {
+      currentTestName: 'test name',
+      hint: 'hint',
+      key: 'test name \u203A hint 1',
+    },
+    {currentTestName: 'test name', hint: null, key: 'test name 1'},
+    {currentTestName: 'test name', hint: 5, key: 'test name \u203A 5 1'},
+    {currentTestName: undefined, hint: 'hint', key: 'hint 1'},
+  ])(
+    'is `$key` for test name $currentTestName and hint $hint',
+    ({currentTestName, hint, key}) => {
+      const snapshotState = new SnapshotState(path.join(rootDir, 'a.snap'), {
+        rootDir,
+        snapshotFormat: {},
+        updateSnapshot: 'new',
+      });
+
+      toThrowErrorMatchingSnapshot.call(
+        {currentTestName, snapshotState} as unknown as Context,
+        () => {
+          throw new Error('message');
+        },
+        hint as string,
+      );
+      snapshotState.save();
+
+      expect(fs.readFileSync(path.join(rootDir, 'a.snap'), 'utf8')).toContain(
+        `exports[\`${key}\`]`,
+      );
+    },
+  );
 });

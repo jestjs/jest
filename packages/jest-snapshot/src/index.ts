@@ -6,7 +6,7 @@
  */
 
 import * as fs from 'graceful-fs';
-import {escapeBacktickString} from '@jest/snapshot-utils';
+import {HINT_SEPARATOR, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
 import type {MatcherFunctionWithContext} from 'expect';
 import {
@@ -70,7 +70,7 @@ const printSnapshotName = (
 
   return `Snapshot name: \`${
     hasNames ? escapeBacktickString(concatenatedBlockNames) : ''
-  }${hasNames && hasHint ? ': ' : ''}${
+  }${hasNames && hasHint ? HINT_SEPARATOR : ''}${
     hasHint ? BOLD_WEIGHT(escapeBacktickString(hint)) : ''
   } ${countSuffix}\``;
 };
@@ -281,9 +281,10 @@ export const toMatchInlineSnapshot: MatcherFunctionWithContext<
 };
 
 const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
-  const {context, hint, inlineSnapshot, isInline, matcherName, properties} =
-    config;
+  const {context, inlineSnapshot, isInline, matcherName, properties} = config;
   let {received} = config;
+  // The types only allow a string, but JavaScript callers can pass anything.
+  const hint = config.hint ? String(config.hint) : undefined;
 
   /** If a test was ran with `test.failing`. Passed by Jest Circus. */
   const {testFailing = false} = context;
@@ -325,10 +326,10 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     );
   }
 
-  const fullTestName =
-    currentTestName && hint
-      ? `${currentTestName}: ${hint}`
-      : currentTestName || ''; // future BREAKING change: || hint
+  // Outside a test there is no name to join the hint onto, so it is the name.
+  const snapshotName = currentTestName
+    ? {hint, testName: currentTestName}
+    : {testName: hint ?? ''};
 
   if (typeof properties === 'object') {
     if (typeof received !== 'object' || received === null) {
@@ -354,9 +355,9 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
       received = deepMerge(received, properties);
     } else {
       const key = snapshotState.fail({
+        ...snapshotName,
         nameOccurrence,
         testIdentity,
-        testName: fullTestName,
       });
       const matched = /(?<!\d)(\d+)$/.exec(key);
       const count = matched === null ? 1 : Number(matched[1]);
@@ -386,6 +387,7 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
   }
 
   const result = snapshotState.match({
+    ...snapshotName,
     error: context.error,
     inlineSnapshot,
     isInline,
@@ -393,7 +395,6 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     received,
     testFailing,
     testIdentity,
-    testName: fullTestName,
   });
   const {actual, count, expected, pass} = result;
 

@@ -37,6 +37,9 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 These snapshots have a new name in the `.snap` file:
 
 - If several tests in a file have the same full name, the second and later ones have their own numbering: `name 2.1`, `name 3.1`.
+- A hint is joined to the test name with `›`: `name: hint 1` is now `name › hint 1`. This includes hints that custom snapshot matchers pass.
+- A `›` in a test title is written as `\\u203A`.
+- Outside a test, such as in `beforeAll`, a hint is now part of the name: `hint 1`.
 
 Make sure that all tests pass before you upgrade. Then run the whole test suite once with `--updateSnapshot` and without `--testNamePattern`, and commit the result with the upgrade. Jest does not compare a renamed snapshot with its old value, so check that the diff only changes names. With `--ci`, Jest reports a renamed snapshot as not written until you do this.
 

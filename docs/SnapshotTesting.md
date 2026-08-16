@@ -298,7 +298,7 @@ exports[`<UserName /> should render null`] = `
 exports[`<UserName /> should render Alan Turing`] = `null`;
 ```
 
-Jest names a snapshot after the full test name, which is every enclosing `describe` title and then the test title, followed by a number that counts the snapshots of that test. If several tests in a file have the same full name, the first one keeps `full name 1`, `full name 2`, and the later ones have their own numbering: `full name 2.1`, `full name 3.1`. The number comes from the order of the tests in the file, so if you reorder tests with the same name, their snapshots move too.
+Jest names a snapshot after the full test name, which is every enclosing `describe` title and then the test title, followed by a number that counts the snapshots of that test. A [hint](ExpectAPI.md#tomatchsnapshotpropertymatchers-hint) goes between the name and the number, as in `renders the header › markup 1`. If several tests in a file have the same full name, the first one keeps `full name 1`, `full name 2`, and the later ones have their own numbering: `full name 2.1`, `full name 3.1`. The number comes from the order of the tests in the file, so if you reorder tests with the same name, their snapshots move too.
 
 ## Frequently Asked Questions
 
