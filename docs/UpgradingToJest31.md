@@ -30,6 +30,16 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+## Snapshot Changes
+
+### Some snapshots have a new name
+
+These snapshots have a new name in the `.snap` file:
+
+- If several tests in a file have the same full name, the second and later ones have their own numbering: `name 2.1`, `name 3.1`.
+
+Make sure that all tests pass before you upgrade. Then run the whole test suite once with `--updateSnapshot` and without `--testNamePattern`, and commit the result with the upgrade. Jest does not compare a renamed snapshot with its old value, so check that the diff only changes names. With `--ci`, Jest reports a renamed snapshot as not written until you do this.
+
 ## Module & Runtime Changes
 
 ### Custom resolvers are not called for Jest's own modules

@@ -42,17 +42,11 @@ test('returns matcher name, expected, actual and snapshot path values', () => {
 
 test('returns the snapshot path only for external failed property snapshots', () => {
   const testIdentity = {};
-  const fail = jest.fn(
-    (
-      _testName: string,
-      _received: unknown,
-      _key?: string,
-      _testIdentity?: object,
-    ) => 'test name 1',
-  );
+  const fail = jest.fn((_options: unknown) => 'test name 2.1');
   const mockedContext = {
     currentTestIdentity: () => testIdentity,
     currentTestName: 'test name',
+    currentTestNameOccurrence: () => 2,
     equals: () => false,
     snapshotState: {
       expand: false,
@@ -80,10 +74,9 @@ test('returns the snapshot path only for external failed property snapshots', ()
     }),
   );
   expect(inlineMatcherResult).not.toHaveProperty('snapshotPath');
-  expect(fail).toHaveBeenCalledWith(
-    'test name',
-    received,
-    undefined,
+  expect(fail).toHaveBeenCalledWith({
+    nameOccurrence: 2,
     testIdentity,
-  );
+    testName: 'test name',
+  });
 });
