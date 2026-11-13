@@ -1,3 +1,13 @@
+## main
+
+### Features
+
+### Fixes
+
+- `[jest-core]` In watch mode, run the tests again when a file changes while a run is in progress, so the results match the files on disk ([#16562](https://github.com/jestjs/jest/pull/16562))
+
+### Chore & Maintenance
+
 ## 30.5.2
 
 ### Features
