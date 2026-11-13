@@ -1,9 +1,10 @@
 {
   "jest": {
+    "coverageProvider": "babel",
+    "testEnvironment": "node",
     "transform": {
       "\\.hbs$": "<rootDir>/transform-handlebars.js"
-    },
-    "testEnvironment": "node"
+    }
   },
   "dependencies": {
     "@jridgewell/build-mapping": "^0.2.0",
