@@ -88,6 +88,12 @@ module.exports = defineConfig({
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
 
+### `coverageMap` in custom reporters
+
+With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `aggregatedResult.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
+
+Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
+
 ## Snapshots
 
 ### Snapshot hints must be strings

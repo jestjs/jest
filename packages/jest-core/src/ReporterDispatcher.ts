@@ -5,7 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {Reporter, ReporterOnStartOptions} from '@jest/reporters';
+import {
+  CoverageReporter,
+  type Reporter,
+  type ReporterOnStartOptions,
+} from '@jest/reporters';
 import type {
   AggregatedResult,
   Test,
@@ -98,6 +102,17 @@ export default class ReporterDispatcher {
     testContexts: Set<TestContext>,
     results: AggregatedResult,
   ): Promise<void> {
+    for (const reporter of this._reporters) {
+      if (reporter instanceof CoverageReporter) {
+        try {
+          await reporter.prepareCoverageMap(testContexts, results);
+        } catch {
+          // Thrown again by this reporter's own `onRunComplete` below, so the
+          // reporters ahead of it still run.
+        }
+      }
+    }
+
     for (const reporter of this._reporters) {
       if (reporter.onRunComplete) {
         await reporter.onRunComplete(testContexts, results);

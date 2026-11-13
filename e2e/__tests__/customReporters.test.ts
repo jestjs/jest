@@ -47,6 +47,26 @@ describe('Custom Reporters Integration', () => {
     expect(exitCode).toBe(0);
   });
 
+  test.each(['babel', 'v8'])(
+    'a reporter listed before the coverage reporter reads the coverage map (%s)',
+    coverageProvider => {
+      const {exitCode, stdout} = runJest('custom-reporters', [
+        '--config',
+        JSON.stringify({
+          coverageReporters: [],
+          reporters: ['<rootDir>/reporters/CoverageMapReporter.js'],
+        }),
+        '--coverage',
+        '--coverageProvider',
+        coverageProvider,
+        'add.test.js',
+      ]);
+
+      expect(stdout).toContain('coverageMap files: add.js');
+      expect(exitCode).toBe(0);
+    },
+  );
+
   test('invalid format for adding reporters', () => {
     const reporterConfig = {
       reporters: [[3_243_242]],

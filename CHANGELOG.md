@@ -13,6 +13,7 @@
 - `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
 - `[jest-config]` [**BREAKING**] Stop transforming files with `babel-jest` by default. `transform` defaults to `{}`, and `jest-config` no longer depends on `babel-jest` and `@babel/core` ([#16637](https://github.com/jestjs/jest/pull/16637))
 - `[jest-config]` [**BREAKING**] `coverageProvider` defaults to `'v8'` ([#16638](https://github.com/jestjs/jest/pull/16638))
+- `[jest-core, jest-reporters]` [**BREAKING**] Build the coverage map before any reporter's `onRunComplete` runs, so `aggregatedResult.coverageMap` is set for custom reporters too
 - `[jest-environment-node, jest-util]` [**BREAKING**] `testEnvironmentOptions.globalsCleanup` defaults to `'on'` ([#16633](https://github.com/jestjs/jest/pull/16633))
 - `[jest-resolve, jest-runtime, jest-config]` [**BREAKING**] Load `.mts` files as ECMAScript Modules and `.cts` files as CommonJS on the extension alone, and reject `.cts` in `extensionsToTreatAsEsm` ([#16636](https://github.com/jestjs/jest/pull/16636))
 - `[jest-runtime]` [**BREAKING**] Importing JSON without `with {type: 'json'}` throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node ([#16631](https://github.com/jestjs/jest/pull/16631))

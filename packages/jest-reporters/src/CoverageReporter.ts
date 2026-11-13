@@ -58,9 +58,15 @@ function getMaxCols(): number {
   return Number.POSITIVE_INFINITY;
 }
 
+type CoverageResult = {
+  map: istanbulCoverage.CoverageMap;
+  reportContext: istanbulReport.Context;
+};
+
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
+  private _coverageResult: Promise<CoverageResult> | undefined;
   private readonly _globalConfig: Config.GlobalConfig;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _v8CoverageResults: Array<V8CoverageResult>;
@@ -87,12 +93,36 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
+  /**
+   * Sets `aggregatedResults.coverageMap`. Jest calls this before any
+   * reporter's `onRunComplete`, so reporters registered ahead of this one can
+   * read the map too.
+   */
+  async prepareCoverageMap(
+    testContexts: Set<TestContext>,
+    aggregatedResults: AggregatedResult,
+  ): Promise<void> {
+    const {map} = await this._collectCoverage(testContexts);
+    aggregatedResults.coverageMap = map;
+  }
+
+  // Memoized, rejection included: `onRunComplete` awaits the same promise, so
+  // a failure in `prepareCoverageMap` surfaces again at this reporter's turn.
+  private _collectCoverage(
+    testContexts: Set<TestContext>,
+  ): Promise<CoverageResult> {
+    this._coverageResult ??= this._addUntestedFiles(testContexts).then(() =>
+      this._getCoverageResult(),
+    );
+    return this._coverageResult;
+  }
+
   override async onRunComplete(
     testContexts: Set<TestContext>,
     aggregatedResults: AggregatedResult,
   ): Promise<void> {
-    await this._addUntestedFiles(testContexts);
-    const {map, reportContext} = await this._getCoverageResult();
+    const {map, reportContext} = await this._collectCoverage(testContexts);
+    aggregatedResults.coverageMap = map;
 
     try {
       const coverageReporters = this._globalConfig.coverageReporters || [];
@@ -112,7 +142,6 @@ export default class CoverageReporter extends BaseReporter {
           })
           .execute(reportContext);
       }
-      aggregatedResults.coverageMap = map;
     } catch (error: any) {
       console.error(
         chalk.red(`
@@ -465,10 +494,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  private async _getCoverageResult(): Promise<{
-    map: istanbulCoverage.CoverageMap;
-    reportContext: istanbulReport.Context;
-  }> {
+  private async _getCoverageResult(): Promise<CoverageResult> {
     if (this._globalConfig.coverageProvider === 'v8') {
       const mergedCoverages = mergeProcessCovs(
         this._v8CoverageResults.map(cov => ({result: cov.map(r => r.result)})),
