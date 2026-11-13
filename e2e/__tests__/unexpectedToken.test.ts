@@ -60,7 +60,12 @@ test('does not trigger unexpected token error message for regular syntax errors'
     '.watchmanconfig': '{}',
     'faulty.js': 'import {module from "some-module"',
     'faulty2.js': 'const name = {first: "Name" second: "Second"}',
-    'package.json': JSON.stringify({jest: {testEnvironment: 'node'}}),
+    'package.json': JSON.stringify({
+      jest: {
+        testEnvironment: 'node',
+        transform: {'\\.js$': require.resolve('babel-jest')},
+      },
+    }),
   });
 
   writeFiles(DIR, {

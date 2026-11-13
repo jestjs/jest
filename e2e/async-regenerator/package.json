@@ -11,6 +11,9 @@
       "jest-environment-node",
       "jest-jasmine2",
       "jest-runner"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

@@ -23,6 +23,36 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
 - A custom [`resolver`](/docs/configuration#resolver-string) has to support package [`exports`](https://nodejs.org/api/packages.html#exports), because Jest resolves some of its own dependencies through it. If yours does not, fall back to `options.defaultResolver`.
 
+## Configuration Updates
+
+### `babel-jest` is no longer the default transformer
+
+`transform` defaults to `{}`. Jest runs your files as they are, and erases the type annotations of `.ts`, `.mts` and `.cts` files the way Node does. Installing Jest no longer installs `babel-jest`.
+
+If your project relies on Babel, install it and configure it:
+
+```bash npm2yarn
+npm install --save-dev babel-jest @babel/core
+```
+
+```js title="jest.config.js"
+module.exports = {
+  transform: {
+    '\\.[jt]sx?$': 'babel-jest',
+  },
+};
+```
+
+You need Babel when:
+
+- Your tests rely on `jest.mock()` calls being hoisted above the `import` or `require` of the module they mock. Only `babel-plugin-jest-hoist`, which `babel-jest` applies, does that. Without it, a `jest.mock()` call below the import leaves the real module in place.
+- Your files use `import`/`export` and are loaded as CommonJS, and your Babel configuration compiles them.
+- Your files use JSX, Flow, or TypeScript features that emit code: `enum`, `namespace`, parameter properties, decorators.
+
+Without a transformer there is no source map, so a stack frame shows the name V8 gives it. Where `babel-jest` printed `at Object.toBe (sum.test.js:4:21)`, the frame now reads `at Object.<anonymous> (sum.test.js:4:21)`. Line and column are unchanged.
+
+A config that already sets `transform` is unaffected, except that a `'babel-jest'` entry now resolves from your project, so `babel-jest` must be installed there.
+
 ## Test Runner Behavior Changes
 
 ### Globals are deleted between test files

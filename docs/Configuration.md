@@ -2471,11 +2471,11 @@ Default timeout of a test in milliseconds.
 
 ### `transform` \[object&lt;string, pathToTransformer | \[pathToTransformer, object]&gt;]
 
-Default: `{"\\.[jt]sx?$": "babel-jest"}`
+Default: `{}`
 
 A map from regular expressions to paths to transformers. Optionally, a tuple with configuration options can be passed as second argument: `{filePattern: ['path-to-transformer', {options}]}`. For example, here is how you can configure `babel-jest` for non-default behavior: `{'\\.js$': ['babel-jest', {rootMode: 'upward'}]}`.
 
-Jest runs the code of your project as JavaScript, hence a transformer is needed if you use some syntax not supported by Node out of the box (such as JSX, TypeScript, Vue templates). By default, Jest will use [`babel-jest`](https://github.com/jestjs/jest/tree/main/packages/babel-jest#setup) transformer, which will load your project's Babel configuration and transform any file matching the `/\.[jt]sx?$/` RegExp (in other words, any `.js`, `.jsx`, `.ts` or `.tsx` file). In addition, `babel-jest` will inject the Babel plugin necessary for mock hoisting talked about in [ES Module mocking](ManualMocks.md#using-with-es-module-imports).
+Jest runs the code of your project as JavaScript, hence a transformer is needed if you use some syntax not supported by Node out of the box (such as JSX, Vue templates, or TypeScript features that emit code). No transformer is configured by default. To use Babel, install [`babel-jest`](https://github.com/jestjs/jest/tree/main/packages/babel-jest#setup) and `@babel/core`, and add it here: it loads your project's Babel configuration, and injects the Babel plugin necessary for mock hoisting talked about in [ES Module mocking](ManualMocks.md#using-with-es-module-imports).
 
 See the [Code Transformation](CodeTransformation.md) section for more details and instructions on building your own transformer.
 
@@ -2485,7 +2485,7 @@ When no transformer matches a `.ts`, `.mts` or `.cts` file, Jest erases its type
 
 Keep in mind that a transformer only runs once per file unless the file has changed.
 
-Remember to include the default `babel-jest` transformer explicitly, if you wish to use it alongside with additional code preprocessors:
+A file is handled by the first transformer whose pattern matches it, so `babel-jest` can sit alongside additional code preprocessors:
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');

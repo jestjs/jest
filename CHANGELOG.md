@@ -11,6 +11,7 @@
 - `[@jest/types]` [**BREAKING**] `GlobalConfig.workerThreads` is required ([#16635](https://github.com/jestjs/jest/pull/16635))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
 - `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
+- `[jest-config]` [**BREAKING**] Stop transforming files with `babel-jest` by default. `transform` defaults to `{}`, and `jest-config` no longer depends on `babel-jest` and `@babel/core`
 - `[jest-environment-node, jest-util]` [**BREAKING**] `testEnvironmentOptions.globalsCleanup` defaults to `'on'` ([#16633](https://github.com/jestjs/jest/pull/16633))
 - `[jest-resolve, jest-runtime, jest-config]` [**BREAKING**] Load `.mts` files as ECMAScript Modules and `.cts` files as CommonJS on the extension alone, and reject `.cts` in `extensionsToTreatAsEsm` ([#16636](https://github.com/jestjs/jest/pull/16636))
 - `[jest-runtime]` [**BREAKING**] Importing JSON without `with {type: 'json'}` throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node ([#16631](https://github.com/jestjs/jest/pull/16631))

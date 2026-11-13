@@ -156,8 +156,8 @@ exports[`outputs coverage report with projects option and v8 provider 1`] = `
 "------------|---------|----------|---------|---------|-------------------
 File        | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
 ------------|---------|----------|---------|---------|-------------------
-All files   |   54.16 |    66.66 |      40 |   54.16 |                   
- client     |   40.62 |       50 |   33.33 |   40.62 |                   
+All files   |   54.16 |       80 |      40 |   54.16 |                   
+ client     |   40.62 |    66.66 |   33.33 |   40.62 |                   
   client.js |   81.25 |      100 |      50 |   81.25 | 12-14             
   utils.js  |       0 |        0 |       0 |       0 | 1-16              
  server     |   81.25 |      100 |      50 |   81.25 |                   

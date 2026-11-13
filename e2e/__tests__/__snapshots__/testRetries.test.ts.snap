@@ -16,7 +16,7 @@ exports[`Concurrent Test Retries with flag retryImmediately retry immediately af
       19 | });
       20 |
 
-      at Object.toBeFalsy (__tests__/retryImmediatelyConcurrent.test.js:17:18)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:17:18)
 
  RETRY 2 
 
@@ -32,7 +32,7 @@ exports[`Concurrent Test Retries with flag retryImmediately retry immediately af
       19 | });
       20 |
 
-      at Object.toBeFalsy (__tests__/retryImmediatelyConcurrent.test.js:17:18)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:17:18)
 
  LOGGING RETRY ERRORS  retryable test 2
  RETRY 1 
@@ -49,7 +49,7 @@ exports[`Concurrent Test Retries with flag retryImmediately retry immediately af
       30 | });
       31 | it.concurrent('truthy test', () => {
 
-      at Object.toBeFalsy (__tests__/retryImmediatelyConcurrent.test.js:28:18)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:28:18)
 
  RETRY 2 
 
@@ -65,7 +65,7 @@ exports[`Concurrent Test Retries with flag retryImmediately retry immediately af
       30 | });
       31 | it.concurrent('truthy test', () => {
 
-      at Object.toBeFalsy (__tests__/retryImmediatelyConcurrent.test.js:28:18)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:28:18)
 
 PASS __tests__/retryImmediatelyConcurrent.test.js
   ✓ retryable test 1
@@ -89,7 +89,7 @@ exports[`Test Retries logs error(s) before retry 1`] = `
       18 | });
       19 |
 
-      at Object.toBeFalsy (__tests__/logErrorsBeforeRetries.test.js:16:18)
+      at Object.<anonymous> (__tests__/logErrorsBeforeRetries.test.js:16:18)
 
  RETRY 2 
 
@@ -105,7 +105,7 @@ exports[`Test Retries logs error(s) before retry 1`] = `
       18 | });
       19 |
 
-      at Object.toBeFalsy (__tests__/logErrorsBeforeRetries.test.js:16:18)
+      at Object.<anonymous> (__tests__/logErrorsBeforeRetries.test.js:16:18)
 
 PASS __tests__/logErrorsBeforeRetries.test.js
   ✓ retryTimes set"
@@ -129,7 +129,7 @@ exports[`Test Retries logs the inner errors of an AggregateError before retry 1`
           13 | function connectToReplica() {
 
           at connectToPrimary (__tests__/logAggregateErrorsBeforeRetries.test.js:10:25)
-          at Object.connectToPrimary (__tests__/logAggregateErrorsBeforeRetries.test.js:22:24)
+          at Object.<anonymous> (__tests__/logAggregateErrorsBeforeRetries.test.js:22:24)
 
         ETIMEDOUT replica
 
@@ -142,7 +142,7 @@ exports[`Test Retries logs the inner errors of an AggregateError before retry 1`
           17 | let i = 0;
 
           at connectToReplica (__tests__/logAggregateErrorsBeforeRetries.test.js:14:25)
-          at Object.connectToReplica (__tests__/logAggregateErrorsBeforeRetries.test.js:22:44)
+          at Object.<anonymous> (__tests__/logAggregateErrorsBeforeRetries.test.js:22:44)
 
  RETRY 2 
 
@@ -160,7 +160,7 @@ exports[`Test Retries logs the inner errors of an AggregateError before retry 1`
           13 | function connectToReplica() {
 
           at connectToPrimary (__tests__/logAggregateErrorsBeforeRetries.test.js:10:25)
-          at Object.connectToPrimary (__tests__/logAggregateErrorsBeforeRetries.test.js:22:24)
+          at Object.<anonymous> (__tests__/logAggregateErrorsBeforeRetries.test.js:22:24)
 
         ETIMEDOUT replica
 
@@ -173,7 +173,7 @@ exports[`Test Retries logs the inner errors of an AggregateError before retry 1`
           17 | let i = 0;
 
           at connectToReplica (__tests__/logAggregateErrorsBeforeRetries.test.js:14:25)
-          at Object.connectToReplica (__tests__/logAggregateErrorsBeforeRetries.test.js:22:44)
+          at Object.<anonymous> (__tests__/logAggregateErrorsBeforeRetries.test.js:22:44)
 
 PASS __tests__/logAggregateErrorsBeforeRetries.test.js
   ✓ retryTimes set"
@@ -195,7 +195,7 @@ exports[`Test Retries wait before retry 1`] = `
       19 | });
       20 |
 
-      at Object.toBeFalsy (__tests__/waitBeforeRetry.test.js:17:18)
+      at Object.<anonymous> (__tests__/waitBeforeRetry.test.js:17:18)
 
  RETRY 2 
 
@@ -211,7 +211,7 @@ exports[`Test Retries wait before retry 1`] = `
       19 | });
       20 |
 
-      at Object.toBeFalsy (__tests__/waitBeforeRetry.test.js:17:18)
+      at Object.<anonymous> (__tests__/waitBeforeRetry.test.js:17:18)
 
 PASS __tests__/waitBeforeRetry.test.js
   ✓ retryTimes set"
@@ -233,7 +233,7 @@ exports[`Test Retries wait before retry with fake timers 1`] = `
       20 |   }
       21 | });
 
-      at Object.toBeFalsy (__tests__/waitBeforeRetryFakeTimers.test.js:18:18)
+      at Object.<anonymous> (__tests__/waitBeforeRetryFakeTimers.test.js:18:18)
 
  RETRY 2 
 
@@ -249,7 +249,7 @@ exports[`Test Retries wait before retry with fake timers 1`] = `
       20 |   }
       21 | });
 
-      at Object.toBeFalsy (__tests__/waitBeforeRetryFakeTimers.test.js:18:18)
+      at Object.<anonymous> (__tests__/waitBeforeRetryFakeTimers.test.js:18:18)
 
 PASS __tests__/waitBeforeRetryFakeTimers.test.js
   ✓ retryTimes set with fake timers"
@@ -271,7 +271,7 @@ exports[`Test Retries with flag retryImmediately retry immediately after failed 
       19 | });
       20 | it('truthy test', () => {
 
-      at Object.toBeFalsy (__tests__/retryImmediately.test.js:17:18)
+      at Object.<anonymous> (__tests__/retryImmediately.test.js:17:18)
 
  RETRY 2 
 
@@ -287,7 +287,7 @@ exports[`Test Retries with flag retryImmediately retry immediately after failed 
       19 | });
       20 | it('truthy test', () => {
 
-      at Object.toBeFalsy (__tests__/retryImmediately.test.js:17:18)
+      at Object.<anonymous> (__tests__/retryImmediately.test.js:17:18)
 
 PASS __tests__/retryImmediately.test.js
   ✓ retryTimes set
