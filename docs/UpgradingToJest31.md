@@ -1,0 +1,22 @@
+---
+id: upgrading-to-jest31
+title: From v30 to v31
+---
+
+Upgrading Jest from v30 to v31? This guide aims to help refactoring your configuration and tests.
+
+:::info
+
+See [changelog](https://github.com/jestjs/jest/blob/main/CHANGELOG.md#3100) for the full list of changes.
+
+:::
+
+:::note
+
+Upgrading from an older version? You can see the upgrade guide from v29 to v30 [here](/docs/upgrading-to-jest30).
+
+:::
+
+## Compatibility
+
+- Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.21.0 || ^24.9.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
