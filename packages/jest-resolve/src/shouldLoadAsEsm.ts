@@ -74,11 +74,11 @@ function shouldLoadAsEsm(
 ): boolean {
   const extension = extname(path);
 
-  if (extension === '.mjs') {
+  if (extension === '.mjs' || extension === '.mts') {
     return true;
   }
 
-  if (extension === '.cjs') {
+  if (extension === '.cjs' || extension === '.cts') {
     return false;
   }
 

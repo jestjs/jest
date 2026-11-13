@@ -2086,13 +2086,22 @@ describe('extensionsToTreatAsEsm', () => {
     );
   });
 
-  it.each(['.js', '.mjs', '.cjs'])('throws on %s', async ext => {
+  it.each(['.js', '.mjs', '.cjs', '.cts'])('throws on %s', async ext => {
     await matchErrorSnapshot(async () =>
       normalize(
         {extensionsToTreatAsEsm: [ext], rootDir: '/root/'},
         {} as Config.Argv,
       ),
     );
+  });
+
+  it('accepts .mts, which is an ECMAScript Module either way', async () => {
+    const {options} = await normalize(
+      {extensionsToTreatAsEsm: ['.mts'], rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.extensionsToTreatAsEsm).toEqual(['.mts']);
   });
 });
 
