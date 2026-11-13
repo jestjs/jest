@@ -31,7 +31,7 @@ The Jest project maintains one transformer &ndash; [`babel-jest`](https://github
 
 :::tip
 
-Remember to include the default `babel-jest` transformer explicitly, if you wish to use it alongside with additional code preprocessors:
+A file is handled by the first transformer whose pattern matches it, so list `babel-jest` alongside additional code preprocessors:
 
 ```json
 "transform": {
