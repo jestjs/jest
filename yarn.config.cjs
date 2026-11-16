@@ -89,7 +89,7 @@ module.exports = defineConfig({
     // 6. Enforce engines.node for public workspaces
     for (const workspace of Yarn.workspaces()) {
       if (workspace.manifest.private !== true) {
-        workspace.set(['engines', 'node'], '^22.21.0 || ^24.9.0 || >=26.0.0');
+        workspace.set(['engines', 'node'], '^22.22.2 || ^24.15.0 || >=26.0.0');
       }
     }
 

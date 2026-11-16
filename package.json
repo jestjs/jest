@@ -204,7 +204,7 @@
     "logo": "https://opencollective.com/jest/logo.txt"
   },
   "engines": {
-    "node": "^22.21.0 || ^24.9.0 || >=26.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "resolutions": {
     "@testing-library/react-native/jest-matcher-utils": "workspace:*",

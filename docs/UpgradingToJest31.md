@@ -19,4 +19,4 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Compatibility
 
-- Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.21.0 || ^24.9.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
+- Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.

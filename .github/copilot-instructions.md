@@ -1,6 +1,6 @@
 # Jest Repository — Coding Agent Instructions
 
-Large monorepo (55 packages, 200+ e2e fixtures) managed with Lerna-lite and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.21.0 || ^24.9.0 || >=26.0.0`.
+Large monorepo (55 packages, 200+ e2e fixtures) managed with Lerna-lite and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
 
 ## Setup
 

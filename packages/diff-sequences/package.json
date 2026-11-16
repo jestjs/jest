@@ -16,7 +16,7 @@
     "diff"
   ],
   "engines": {
-    "node": "^22.21.0 || ^24.9.0 || >=26.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
