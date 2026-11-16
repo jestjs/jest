@@ -56,7 +56,7 @@ export function initializeGarbageCollectionUtils(
     }
     return currentMode;
   }
-  const modeToUse = deletionMode ?? 'soft';
+  const modeToUse = deletionMode ?? 'on';
   Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
   return modeToUse;
 }
@@ -203,9 +203,8 @@ function emitAccessWarning(obj: object, key: string | symbol): void {
       code: 'JEST-01',
       detail: [
         'Jest deletes objects that were set on the global scope between test files to reduce memory leaks.',
-        'Currently it only "soft" deletes them and emits this warning if those objects were accessed after their deletion.',
-        'In future versions of Jest, this behavior will change to "on", which will likely fail tests.',
-        'Set `testEnvironmentOptions.globalsCleanup` to "on" to delete them now and reduce memory usage,',
+        'With `testEnvironmentOptions.globalsCleanup` set to "soft" it keeps them and emits this warning if those objects were accessed after their deletion.',
+        'Set it to "on", the default, to delete them and reduce memory usage,',
         'or to "off" to disable the cleanup and this warning.',
         'See https://jestjs.io/docs/configuration#testenvironmentoptions-object',
       ]

@@ -73,15 +73,15 @@ describe('initializeGarbageCollectionUtils', () => {
     warn.mockRestore();
   });
 
-  it('defaults to soft when no mode is given', () => {
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
+  it('defaults to on when no mode is given', () => {
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('keeps the initialized mode when no mode is given', () => {
-    initializeGarbageCollectionUtils(globalObject, 'on');
+    initializeGarbageCollectionUtils(globalObject, 'soft');
 
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
     expect(warn).not.toHaveBeenCalled();
   });
 
