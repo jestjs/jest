@@ -232,22 +232,7 @@ export default class SnapshotState {
     return count;
   }
 
-  clear(testIdentity?: object): void {
-    if (testIdentity === undefined) {
-      this._counters = new Map();
-      // TODO(jest next major): require `testIdentity` and drop this branch.
-      // Unlike the per-test path below it rolls back neither file snapshot
-      // data nor unchecked keys, so a snapshot added before the reset is
-      // reported as matched and one it checked is never reported obsolete.
-      this._inlineSnapshots = [];
-      this._attemptRecordsByTest = new WeakMap();
-      this.added = 0;
-      this.matched = 0;
-      this.unmatched = 0;
-      this.updated = 0;
-      return;
-    }
-
+  clear(testIdentity: object): void {
     const record = this._attemptRecordsByTest.get(testIdentity);
     if (record === undefined) {
       return;

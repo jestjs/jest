@@ -87,3 +87,14 @@ test('returns the snapshot path only for external failed property snapshots', ()
     testIdentity,
   );
 });
+
+test('throws when the hint is not a string', () => {
+  const mockedContext = {
+    currentTestIdentity: () => ({}),
+    snapshotState: {match: jest.fn()},
+  } as unknown as Context;
+
+  expect(() =>
+    toMatchSnapshot.call(mockedContext, {a: 1}, {a: 1}, 7 as unknown as string),
+  ).toThrow(/must be a string/);
+});

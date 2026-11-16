@@ -11,6 +11,8 @@
 - `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
 - `[jest-environment-node, jest-util]` [**BREAKING**] `testEnvironmentOptions.globalsCleanup` defaults to `'on'` ([#16633](https://github.com/jestjs/jest/pull/16633))
 - `[jest-runtime]` [**BREAKING**] Importing JSON without `with {type: 'json'}` throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node ([#16631](https://github.com/jestjs/jest/pull/16631))
+- `[jest-snapshot]` [**BREAKING**] `toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string
+- `[jest-snapshot]` [**BREAKING**] `SnapshotState#clear` requires the test identity
 
 ### Fixes
 

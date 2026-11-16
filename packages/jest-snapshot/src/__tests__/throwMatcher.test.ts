@@ -38,6 +38,20 @@ it('throw matcher can take func', () => {
   );
 });
 
+it('throws when the hint is not a string', () => {
+  expect(() =>
+    toThrowErrorMatchingSnapshot.call(
+      mockedContext,
+      () => {
+        throw new Error('coconut');
+      },
+      7 as unknown as string,
+      false,
+    ),
+  ).toThrow(/must be a string/);
+  expect(mockedMatch).not.toHaveBeenCalled();
+});
+
 describe('throw matcher from promise', () => {
   it('can take error', () => {
     toThrowErrorMatchingSnapshot.call(

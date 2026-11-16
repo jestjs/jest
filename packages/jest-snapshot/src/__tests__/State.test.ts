@@ -187,30 +187,6 @@ test('still saves when another test wrote between the rolled-back writes', () =>
   expect(snapshotFile).not.toContain('written on retry');
 });
 
-test('clear without a test identity removes all pending inline snapshots', () => {
-  const filename = path.join(rootDir, 'example.test.js');
-  fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
-  const snapshotState = makeSnapshotState(rootDir, 'new');
-
-  snapshotState.match({
-    error: makeErrorAt(filename, 1),
-    isInline: true,
-    received: 'added',
-    testIdentity: {},
-    testName: 'added snapshot',
-  });
-  expect(snapshotState.added).toBe(1);
-
-  snapshotState.clear();
-
-  expect(snapshotState.added).toBe(0);
-  expect(snapshotState.updated).toBe(0);
-  expect(snapshotState.save()).toEqual({deleted: false, saved: false});
-  expect(fs.readFileSync(filename, 'utf8')).toBe(
-    'expect(1).toMatchInlineSnapshot();\n',
-  );
-});
-
 describe('markSnapshotsAsCheckedForTest', () => {
   // Only a key the test never reached is still unchecked by the time the
   // runner asks — `match` claims the rest as it goes.
