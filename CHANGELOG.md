@@ -15,6 +15,7 @@
 ### Chore & Maintenance
 
 - `[*]` Update `@types/node` to v22 and use `@tsconfig/node22` ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[@jest/reporters, @jest/transform, jest-circus, jest-config, jest-runtime, jest-snapshot]` Update `@bcoe/v8-coverage` to v1, `es-module-lexer` to v3, `glob` to v14, `pure-rand` to v8, `synckit` to v0.12 and `write-file-atomic` to v7
 - `[@jest/transform]` Remove the check for `module.stripTypeScriptTypes()`, which every supported Node.js version has ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))
