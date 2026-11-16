@@ -6,6 +6,7 @@
 - `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
 - `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
+- `[jest-runtime]` [**BREAKING**] Importing JSON without `with {type: 'json'}` throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node
 
 ### Fixes
 
