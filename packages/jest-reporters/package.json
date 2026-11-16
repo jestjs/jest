@@ -47,12 +47,11 @@
     "@types/istanbul-lib-report": "^3.0.3",
     "@types/istanbul-lib-source-maps": "^4.0.4",
     "@types/istanbul-reports": "^3.0.4",
-    "@types/node-notifier": "^8.0.5",
     "jest-resolve": "workspace:*",
-    "node-notifier": "^10.0.1"
+    "node-notifier": "^12.1.0"
   },
   "peerDependencies": {
-    "node-notifier": "^8.0.1 || ^9.0.0 || ^10.0.0"
+    "node-notifier": "^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0"
   },
   "peerDependenciesMeta": {
     "node-notifier": {
