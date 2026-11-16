@@ -167,7 +167,6 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         state.hasFocusedTests = true;
       }
       currentDescribeBlock.children.push(test);
-      currentDescribeBlock.tests.push(test);
       break;
     }
     case 'hook_failure': {

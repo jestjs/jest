@@ -38,7 +38,6 @@ test('adds owned unhandled rejections without vetoing describe retries', async (
     false,
   );
   describeBlock.children.push(circusTest);
-  describeBlock.tests.push(circusTest);
 
   const runtime = {
     enterTestCode: jest.fn(),
