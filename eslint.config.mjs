@@ -655,7 +655,6 @@ const config = defineConfig(
     // nodeFileReader.ts.
     files: [
       'packages/jest-source-map/src/SourceMapCache.ts',
-      'packages/jest-source-map/src/getCallsite.ts',
       'packages/jest-source-map/src/SourceMapSupport.ts',
     ],
     rules: {

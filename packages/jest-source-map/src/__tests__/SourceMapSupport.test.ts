@@ -387,4 +387,29 @@ describe('getCallsite', () => {
     expect(site.getColumnNumber()).toEqual(expect.any(Number));
     expect(site.getLineNumber()).toEqual(expect.any(Number));
   });
+
+  test('reports the mapped position with a one-based column', () => {
+    // Both calls come from this one spot, so they share a generated position.
+    const callsiteHere = (sourceMaps: Map<string, string>) =>
+      sourceMapSupport.getCallsite(0, sourceMaps);
+    const generated = callsiteHere(new Map());
+    const line = generated.getLineNumber()!;
+    const column = generated.getColumnNumber()!;
+
+    const mappings: Array<Array<Array<number>>> = Array.from(
+      {length: line},
+      () => [],
+    );
+    mappings[line - 1] = [[column - 1, 0, 6, 2]];
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(JSON.stringify({...decodedMap, mappings}));
+
+    const site = callsiteHere(
+      new Map([[__filename, path.resolve(path.sep, 'cache', 'callsite.map')]]),
+    );
+
+    expect(site.getLineNumber()).toBe(7);
+    expect(site.getColumnNumber()).toBe(3);
+  });
 });

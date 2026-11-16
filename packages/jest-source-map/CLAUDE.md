@@ -4,13 +4,12 @@
 
 - `SourceMapSupport#install(sourceMaps, options?)` — replaces `Error.prepareStackTrace` in the current realm so every `error.stack` is rendered against the original sources. `jest-runner` holds one instance per worker and installs once per test file. `{suppressWarnings: true}` turns off the broken-map warning.
 - `SourceMapSupport#getCallsite(level, sourceMaps?)` — one remapped `CallSite`, used by `jest-jasmine2` for `--testLocationInResults`.
-- `getCallsite(level, sourceMaps?)` — deprecated free-function alias of the method, kept for compatibility. Self-contained: it carries its own module-level registry cache and dies together with it.
 
 `SourceMapCache` / `mapSourcePosition(cache, position)` are the map loader behind both, and are internal — they are not exported from `src/index.ts`.
 
 ## Module layout
 
-`SourceMapCache.ts` (the loader and `mapSourcePosition`), `SourceMapSupport.ts` and `getCallsite.ts` have no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
+`SourceMapCache.ts` (the loader and `mapSourcePosition`), `SourceMapSupport.ts` has no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
 
 There is no browser reader today. The seam exists so adding one is a new file rather than a rewrite.
 

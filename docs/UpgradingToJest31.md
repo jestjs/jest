@@ -23,6 +23,12 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
 - A custom [`resolver`](/docs/configuration#resolver-string) has to support package [`exports`](https://nodejs.org/api/packages.html#exports), because Jest resolves some of its own dependencies through it. If yours does not, fall back to `options.defaultResolver`.
 
+## Test Runner Behavior Changes
+
+### `--testLocationInResults` columns
+
+`column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
@@ -34,3 +40,7 @@ import config from './config.json' with {type: 'json'};
 
 const {default: data} = await import('./data.json', {with: {type: 'json'}});
 ```
+
+## Package API Changes
+
+- `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.

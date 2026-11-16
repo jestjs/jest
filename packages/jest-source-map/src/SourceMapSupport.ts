@@ -18,7 +18,7 @@ export interface SourceMapSupportInstallOptions {
 }
 
 // Copied from https://github.com/rexxars/sourcemap-decorate-callsites/blob/5b9735a156964973a75dc62fd2c7f0c1975458e8/lib/index.js#L113-L158
-export const addSourceMapConsumer = (
+const addSourceMapConsumer = (
   callsite: callsites.CallSite,
   tracer: TraceMap,
 ): void => {
@@ -48,15 +48,10 @@ export const addSourceMapConsumer = (
   Object.defineProperties(callsite, {
     getColumnNumber: {
       value() {
-        // TODO: return `column + 1` in Jest 31, so this matches V8 and
-        // jest-circus. Reported zero-based until then, which is what
-        // `--testLocationInResults` documents for jest-jasmine2, and changing
-        // it breaks anyone reading that field. An unmapped position falls back
-        // to V8's one-based column, as it always has — the Jest 31 change
-        // turns that fallback consistent instead of one off.
+        // One-based, like V8's own column; the tracer's is zero-based.
         const {column} = getPosition();
 
-        return column ?? getColumnNumber();
+        return column == null ? getColumnNumber() : column + 1;
       },
       writable: false,
     },
