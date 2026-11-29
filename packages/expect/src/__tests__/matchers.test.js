@@ -2382,6 +2382,15 @@ describe('toMatchObject()', () => {
     jestExpect(/foo/).toMatchObject(/foo/);
   });
 
+  it('compares a regular expression from another realm by source and flags', () => {
+    const {createContext, runInContext} = require('vm');
+    const context = createContext({});
+    jestExpect({a: /foo/}).not.toMatchObject({
+      a: runInContext('/bar/', context),
+    });
+    jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
   it('toMatchObject ignores symbol key properties', () => {
     // issue 13638
     const sym = Symbol('foo');

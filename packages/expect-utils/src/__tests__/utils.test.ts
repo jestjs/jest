@@ -288,6 +288,16 @@ describe('subsetEquality()', () => {
     expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
   });
 
+  test('a regular expression from another realm is not an object with keys', () => {
+    const context = createContext({});
+    expect(
+      subsetEquality({foo: /a/}, {foo: runInContext('/b/', context)}),
+    ).toBe(false);
+    expect(
+      subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
+    ).toBe(true);
+  });
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });
