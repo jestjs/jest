@@ -285,6 +285,7 @@ describe('subsetEquality()', () => {
     expect(subsetEquality({foo: /a/}, {foo: /b/})).toBe(false);
     expect(subsetEquality({foo: /a/}, {foo: /a/i})).toBe(false);
     expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 5}, {foo: /5/})).toBe(false);
     expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
   });
 
