@@ -2549,6 +2549,20 @@ describe('moduleMocker.clearMocksOnScope', () => {
     const forged = {_isMockFunction: true};
     expect(() => moduleMocker.clearMocksOnScope({forged})).not.toThrow();
   });
+
+  it('does not run the getters of accessor properties', () => {
+    const getter = jest.fn(() => 'loaded');
+    const scope = {};
+    Object.defineProperty(scope, 'lazy', {
+      configurable: true,
+      enumerable: true,
+      get: getter,
+    });
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(getter).not.toHaveBeenCalled();
+  });
 });
 
 describe('mocked', () => {
