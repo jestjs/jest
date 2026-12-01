@@ -151,7 +151,10 @@ export default class SummaryReporter extends BaseReporter {
       snapshots.updated
     ) {
       let updateCommand;
-      const event = npm_lifecycle_event || '';
+      // `npx` and `npm exec` set a lifecycle event, but it names no script
+      // that `npm run` could re-run.
+      const event =
+        npm_lifecycle_event === 'npx' ? '' : npm_lifecycle_event || '';
       const prefix = NPM_EVENTS.has(event) ? '' : 'run ';
       const isYarn =
         typeof npm_config_user_agent === 'string' &&
