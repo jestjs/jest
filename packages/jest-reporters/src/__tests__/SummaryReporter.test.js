@@ -90,6 +90,33 @@ test('snapshots needs update with yarn test', () => {
   expect(results.join('')).toMatchSnapshot();
 });
 
+test('snapshots needs update with npx', () => {
+  const aggregatedResults = {
+    numFailedTestSuites: 1,
+    numFailedTests: 1,
+    numPassedTestSuites: 0,
+    numTotalTestSuites: 1,
+    numTotalTests: 1,
+    snapshot: {
+      filesUnmatched: 1,
+      total: 2,
+      uncheckedKeysByFile: [],
+      unmatched: 2,
+    },
+    startTime: 0,
+    testResults: [],
+  };
+
+  process.env.npm_lifecycle_event = 'npx';
+  process.env.npm_lifecycle_script = 'jest';
+  requireReporter();
+  const testReporter = new SummaryReporter(globalConfig);
+  testReporter.onRunComplete(new Set(), aggregatedResults);
+
+  expect(results.join('')).toContain('re-run jest with `-u`');
+  expect(results.join('')).not.toContain('npm run npx');
+});
+
 test('snapshots all have results (no update)', () => {
   const aggregatedResults = {
     numFailedTestSuites: 1,
