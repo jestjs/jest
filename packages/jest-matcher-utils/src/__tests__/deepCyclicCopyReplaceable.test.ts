@@ -122,17 +122,37 @@ test('Copy cyclic Map', () => {
 });
 
 test('return same value for built-in object type except array, map and object', () => {
+  const arrayBuffer = new ArrayBuffer(3);
+  /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+  const boxedBoolean = new Boolean(false);
+  const boxedNumber = new Number(1);
+  const boxedString = new String('jest');
+  /* eslint-enable */
+  const dataView = new DataView(new ArrayBuffer(3));
   const date = new Date();
   const buffer = Buffer.from('jest');
   const numberArray = new Uint8Array([1, 2, 3]);
   const regexp = /jest/;
   const set = new Set(['foo', 'bar']);
 
+  expect(deepCyclicCopyReplaceable(arrayBuffer)).toBe(arrayBuffer);
+  expect(deepCyclicCopyReplaceable(boxedBoolean)).toBe(boxedBoolean);
+  expect(deepCyclicCopyReplaceable(boxedNumber)).toBe(boxedNumber);
+  expect(deepCyclicCopyReplaceable(boxedString)).toBe(boxedString);
+  expect(deepCyclicCopyReplaceable(dataView)).toBe(dataView);
   expect(deepCyclicCopyReplaceable(date)).toBe(date);
   expect(deepCyclicCopyReplaceable(buffer)).toBe(buffer);
   expect(deepCyclicCopyReplaceable(numberArray)).toBe(numberArray);
   expect(deepCyclicCopyReplaceable(regexp)).toBe(regexp);
   expect(deepCyclicCopyReplaceable(set)).toBe(set);
+});
+
+test('return same value for generators', () => {
+  const generator = (function* () {})();
+  const asyncGenerator = (async function* () {})();
+
+  expect(deepCyclicCopyReplaceable(generator)).toBe(generator);
+  expect(deepCyclicCopyReplaceable(asyncGenerator)).toBe(asyncGenerator);
 });
 
 test('should copy object symbol key property', () => {
