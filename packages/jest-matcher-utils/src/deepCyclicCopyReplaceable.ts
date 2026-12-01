@@ -9,6 +9,10 @@ import {plugins} from 'pretty-format';
 
 const builtInObject: Array<unknown> = [
   Array,
+  ArrayBuffer,
+  BigInt,
+  Boolean,
+  DataView,
   Date,
   Float32Array,
   Float64Array,
@@ -16,8 +20,11 @@ const builtInObject: Array<unknown> = [
   Int32Array,
   Int8Array,
   Map,
+  Number,
   Set,
   RegExp,
+  String,
+  Symbol,
   Uint16Array,
   Uint32Array,
   Uint8Array,
@@ -37,7 +44,9 @@ export const SERIALIZABLE_PROPERTIES = Symbol.for(
 );
 
 const isBuiltInObject = (object: any) =>
-  builtInObject.includes(object.constructor);
+  builtInObject.includes(object.constructor) ||
+  Object.prototype.toString.call(object) === '[object Generator]' ||
+  Object.prototype.toString.call(object) === '[object AsyncGenerator]';
 
 const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;

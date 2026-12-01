@@ -14,6 +14,33 @@ describe('printDiffOrStringify', () => {
   const testDiffOrStringify = (expected: unknown, received: unknown): string =>
     printDiffOrStringify(expected, received, 'Expected', 'Received', true);
 
+  test('objects with internal slots get a diff instead of a TypeError', () => {
+    const cases: Array<[unknown, unknown]> = [
+      [new Uint8Array([1]).buffer, new Uint8Array([2]).buffer],
+      [new DataView(new ArrayBuffer(1)), {x: 1}],
+      [(function* () {})(), {x: 1}],
+      /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+      [
+        new Map([
+          ['n', new Number(0)],
+          ['k', 1],
+        ]),
+        new Map([
+          ['n', new Number(0)],
+          ['k', 2],
+        ]),
+      ],
+      /* eslint-enable */
+    ];
+
+    for (const [expected, received] of cases) {
+      const output = testDiffOrStringify(expected, received);
+
+      expect(output).toContain('Expected');
+      expect(output).toContain('Received');
+    }
+  });
+
   test('expected is empty and received is single line', () => {
     const expected = '';
     const received = 'single line';
