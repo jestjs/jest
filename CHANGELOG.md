@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- `[babel-plugin-jest-hoist]` Keep a braceless `if`/`loop` body containing `jest.mock()` in place instead of hoisting the whole statement above declarations its condition depends on ([#16587](https://github.com/jestjs/jest/pull/16587))
 - `[jest-circus]` Disable each test file's `AsyncLocalStorage` when the file finishes, so a worker on Node versions before 24 no longer gets slower with every test file it runs ([#16553](https://github.com/jestjs/jest/pull/16553))
 - `[jest-resolve]` Bump `unrs-resolver` to 1.13.0, which locates its native binding at runtime instead of through a `postinstall` script, so installing Jest no longer reports a blocked build script on npm 12 ([#16527](https://github.com/jestjs/jest/pull/16527))
 
