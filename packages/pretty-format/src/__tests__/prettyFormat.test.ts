@@ -7,6 +7,7 @@
 
 /* eslint-disable local/prefer-rest-params-eventually */
 
+import {runInNewContext} from 'node:vm';
 import prettyFormat, {type PrettyFormatOptions} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
@@ -85,6 +86,15 @@ describe('prettyFormat()', () => {
   it('prints an data view', () => {
     const val = new DataView(new ArrayBuffer(3));
     expect(prettyFormat(val)).toBe('DataView [\n  0,\n  0,\n  0,\n]');
+  });
+
+  it('prints bytes of buffers and views from another realm', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = Uint8Array.of(3, 255, 8).buffer;
+      [buffer, new DataView(buffer, 1, 1)];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer [\n  3,\n  -1,\n  8,\n]');
+    expect(prettyFormat(view)).toBe('DataView [\n  -1,\n]');
   });
 
   it('prints a nested array', () => {
