@@ -146,7 +146,7 @@ export function printIteratorValues(
  * without surrounding punctuation (for example, brackets)
  **/
 export function printListItems(
-  list: ArrayLike<unknown> | DataView | ArrayBuffer,
+  list: ArrayLike<unknown>,
   config: Config,
   indentation: string,
   depth: number,
@@ -154,9 +154,7 @@ export function printListItems(
   printer: Printer,
 ): string {
   let result = '';
-  list = list instanceof ArrayBuffer ? new DataView(list) : list;
-  const isDataView = (l: unknown): l is DataView => l instanceof DataView;
-  const length = isDataView(list) ? list.byteLength : list.length;
+  const {length} = list;
 
   if (length > 0) {
     result += config.spacingOuter;
@@ -171,14 +169,8 @@ export function printListItems(
         break;
       }
 
-      if (isDataView(list) || i in list) {
-        result += printer(
-          isDataView(list) ? list.getInt8(i) : list[i],
-          config,
-          indentationNext,
-          depth,
-          refs,
-        );
+      if (i in list) {
+        result += printer(list[i], config, indentationNext, depth, refs);
       }
 
       if (i < length - 1) {
