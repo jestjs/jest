@@ -655,6 +655,7 @@ export default function jasmineEnv(j$: Jasmine) {
       this.beforeAll = function (beforeAllFunction, timeout) {
         currentDeclarationSuite.beforeAll({
           fn: beforeAllFunction,
+          initError: new ErrorWithStack(undefined, this.beforeAll),
           timeout() {
             return timeout || j$._DEFAULT_TIMEOUT_INTERVAL;
           },
