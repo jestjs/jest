@@ -151,13 +151,29 @@ function reportError(error: Error, type: PARENT_MESSAGE_ERROR) {
     error = new Error('"null" or "undefined" thrown');
   }
 
-  parentPort!.postMessage([
-    type,
-    error.constructor && error.constructor.name,
-    error.message,
-    error.stack,
-    typeof error === 'object' ? {...error} : error,
-  ]);
+  const extra = typeof error === 'object' ? {...error} : error;
+
+  try {
+    parentPort!.postMessage([
+      type,
+      error.constructor && error.constructor.name,
+      error.message,
+      error.stack,
+      extra,
+    ]);
+  } catch (postError) {
+    if (isDataCloneError(postError)) {
+      parentPort!.postMessage([
+        type,
+        error.constructor && error.constructor.name,
+        error.message,
+        error.stack,
+        packMessage(extra),
+      ]);
+      return;
+    }
+    throw postError;
+  }
 }
 
 function end(): void {
