@@ -8,7 +8,10 @@
 import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
-import {addErrorToEachTestUnderDescribe} from './utils';
+import {
+  UnhandledPromiseRejection,
+  addErrorToEachTestUnderDescribe,
+} from './utils';
 
 // Global values can be overwritten by mocks or tests. We'll capture
 // the original values in the variables before we require any files.
@@ -24,7 +27,10 @@ const takeUnhandledRejectionErrors = (
   state: Circus.State,
   errorsByPromise: Map<Promise<unknown>, Circus.Exception>,
 ): Array<Circus.Exception> => {
-  const errors = [...errorsByPromise.values()];
+  const errors = Array.from(
+    errorsByPromise.values(),
+    reason => new UnhandledPromiseRejection(reason),
+  );
   for (const promise of errorsByPromise.keys()) {
     state.unhandledRejectionErrorByPromiseTarget.delete(promise);
   }

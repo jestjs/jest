@@ -318,7 +318,7 @@ export const getTestDuration = (test: Circus.TestEntry): number | null => {
 
 export const makeRunResult = (
   describeBlock: Circus.DescribeBlock,
-  unhandledErrors: Array<Error>,
+  unhandledErrors: Circus.State['unhandledErrors'],
 ): Circus.RunResult => {
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
@@ -431,6 +431,10 @@ export const getTestID = (test: Circus.TestEntry): string => {
   return testId;
 };
 
+export class UnhandledPromiseRejection {
+  constructor(readonly reason: unknown) {}
+}
+
 const _getError = (
   errors?: Circus.Exception | [Circus.Exception | undefined, Circus.Exception],
 ): Error => {
@@ -444,6 +448,15 @@ const _getError = (
     error = errors;
     // eslint-disable-next-line unicorn/error-message
     asyncError = new Error();
+  }
+
+  if (error instanceof UnhandledPromiseRejection) {
+    const diagnostic = new Error('Unhandled promise rejection', {
+      cause: _getError([error.reason, asyncError]),
+    });
+    // The rejection's stack belongs to its cause, not to the reporter.
+    diagnostic.stack = diagnostic.message;
+    return diagnostic;
   }
 
   if (error && (typeof error.stack === 'string' || error.message)) {
