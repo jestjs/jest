@@ -114,6 +114,7 @@ export default class CoverageReporter extends BaseReporter {
       }
       aggregatedResults.coverageMap = map;
     } catch (error: any) {
+      this._setError(error);
       console.error(
         chalk.red(`
         Failed to write coverage reports:
