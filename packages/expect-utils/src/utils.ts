@@ -239,20 +239,51 @@ export const iterableEquality = (
       return false;
     } else if (isA<Set<unknown>>('Set', a) || isImmutableUnorderedSet(a)) {
       let allFound = true;
+      const bValues = [...b];
+      // Each value of b can satisfy only one value of a, so deep-equal
+      // duplicates in a cannot all collapse onto a single value of b.
+      // Index the values of b once, mapping each value to the queue of
+      // indexes at which it occurs, so reserving an identical value is
+      // O(1) per lookup instead of a linear scan over b. A native Map
+      // compares keys with the same SameValueZero semantics as b.has,
+      // so NaN values are matched identically as well.
+      const bIndexesByValue = new Map<unknown, Array<number>>();
+      for (const [index, bValue] of bValues.entries()) {
+        const indexes = bIndexesByValue.get(bValue);
+        if (indexes === undefined) {
+          bIndexesByValue.set(bValue, [index]);
+        } else {
+          indexes.push(index);
+        }
+      }
+      const matchedBIndexes = new Set<number>();
+      const unmatchedAValues: Array<unknown> = [];
+      // Match identical values first, as the b.has fast path did before.
       for (const aValue of a) {
-        if (!b.has(aValue)) {
-          let has = false;
-          for (const bValue of b) {
-            const isEqual = equals(aValue, bValue, filteredCustomTesters);
-            if (isEqual === true) {
-              has = true;
-            }
+        const identicalIndex = bIndexesByValue.get(aValue)?.shift();
+        if (identicalIndex === undefined) {
+          unmatchedAValues.push(aValue);
+        } else {
+          matchedBIndexes.add(identicalIndex);
+        }
+      }
+      for (const aValue of unmatchedAValues) {
+        let has = false;
+        for (const [index, bValue] of bValues.entries()) {
+          if (matchedBIndexes.has(index)) {
+            continue;
           }
-
-          if (has === false) {
-            allFound = false;
+          const isEqual = equals(aValue, bValue, filteredCustomTesters);
+          if (isEqual === true) {
+            matchedBIndexes.add(index);
+            has = true;
             break;
           }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.
@@ -264,36 +295,73 @@ export const iterableEquality = (
       isImmutableUnorderedKeyed(a)
     ) {
       let allFound = true;
+      const bEntries = [...b];
+      // Each entry of b can satisfy only one entry of a, so deep-equal
+      // duplicate keys in a cannot all collapse onto a single entry of b.
+      // Index the entries of b once, mapping each key to the indexes at
+      // which it occurs, so reserving an entry with an identical key is
+      // O(1) per lookup instead of a linear scan over b. A native Map
+      // compares keys with the same SameValueZero semantics as b.has and
+      // b.get, so NaN keys are matched identically as well.
+      const bIndexesByKey = new Map<unknown, Array<number>>();
+      for (const [index, bEntry] of bEntries.entries()) {
+        const indexes = bIndexesByKey.get(bEntry[0]);
+        if (indexes === undefined) {
+          bIndexesByKey.set(bEntry[0], [index]);
+        } else {
+          indexes.push(index);
+        }
+      }
+      const matchedBIndexes = new Set<number>();
+      const unmatchedAEntries: Array<[unknown, unknown]> = [];
+      // Match entries with identical keys first, as the b.has/b.get fast
+      // path did before.
       for (const aEntry of a) {
-        if (
-          !b.has(aEntry[0]) ||
-          !equals(aEntry[1], b.get(aEntry[0]), filteredCustomTesters)
-        ) {
-          let has = false;
-          for (const bEntry of b) {
-            const matchedKey = equals(
-              aEntry[0],
-              bEntry[0],
-              filteredCustomTesters,
-            );
-
-            let matchedValue = false;
-            if (matchedKey === true) {
-              matchedValue = equals(
-                aEntry[1],
-                bEntry[1],
-                filteredCustomTesters,
-              );
-            }
-            if (matchedValue === true) {
-              has = true;
+        let identicalIndex = -1;
+        const candidateIndexes = bIndexesByKey.get(aEntry[0]);
+        if (candidateIndexes !== undefined) {
+          for (const index of candidateIndexes) {
+            if (
+              !matchedBIndexes.has(index) &&
+              equals(aEntry[1], bEntries[index][1], filteredCustomTesters)
+            ) {
+              identicalIndex = index;
+              break;
             }
           }
+        }
+        if (identicalIndex === -1) {
+          unmatchedAEntries.push(aEntry);
+        } else {
+          matchedBIndexes.add(identicalIndex);
+        }
+      }
+      for (const aEntry of unmatchedAEntries) {
+        let has = false;
+        for (const [index, bEntry] of bEntries.entries()) {
+          if (matchedBIndexes.has(index)) {
+            continue;
+          }
+          const matchedKey = equals(
+            aEntry[0],
+            bEntry[0],
+            filteredCustomTesters,
+          );
 
-          if (has === false) {
-            allFound = false;
+          let matchedValue = false;
+          if (matchedKey === true) {
+            matchedValue = equals(aEntry[1], bEntry[1], filteredCustomTesters);
+          }
+          if (matchedValue === true) {
+            matchedBIndexes.add(index);
+            has = true;
             break;
           }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.
