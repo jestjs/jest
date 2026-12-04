@@ -198,11 +198,12 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
     // Register TypeScript compiler instance
     if (loader === 'ts-node') {
       const tsLoader = await import(/* webpackIgnore: true */ 'ts-node');
-      const {compilerOptions, moduleTypes, ...restExtraTSLoaderOptions} =
-        extraTSLoaderOptions as {
-          compilerOptions?: Record<string, unknown>;
-          moduleTypes?: Record<string, unknown>;
-        };
+      const {compilerOptions, moduleTypes, ...restExtraTSLoaderOptions} = (
+        extraTSLoaderOptions ?? {}
+      ) as {
+        compilerOptions?: Record<string, unknown>;
+        moduleTypes?: Record<string, unknown>;
+      };
 
       return tsLoader.register({
         ...restExtraTSLoaderOptions,
