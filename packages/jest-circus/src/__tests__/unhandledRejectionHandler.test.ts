@@ -118,7 +118,8 @@ test('drains global unhandled rejections before the run result is created', asyn
 
   await handler({name: 'run_finish'}, state);
 
-  expect(state.unhandledErrors).toEqual([error]);
+  expect(state.unhandledErrors).toHaveLength(1);
+  expect(state.unhandledErrors[0].reason).toBe(error);
   expect(state.unhandledRejectionErrorByPromise.size).toBe(0);
   expect(state.unhandledRejectionErrorByPromiseTarget.has(promise)).toBe(false);
 });
