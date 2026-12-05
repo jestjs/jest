@@ -123,4 +123,28 @@ describe('TestState', () => {
       process.exitCode = original;
     }
   });
+
+  test('stays inTest across overlapping enterTestCode/leaveTestCode scopes', () => {
+    const state = new TestState(jest.fn());
+    state.enterTestCode();
+    state.enterTestCode();
+    state.leaveTestCode();
+    expect(() => state.throwIfBetweenTests('msg')).not.toThrow();
+
+    state.leaveTestCode();
+    expect(() => state.throwIfBetweenTests('msg')).toThrow(ReferenceError);
+  });
+
+  test('enterTestCode and leaveTestCode are no-ops after teardown', () => {
+    const state = new TestState(jest.fn());
+    state.enterTestCode();
+    state.teardown();
+    state.enterTestCode();
+    expect(state.isTornDown()).toBe(true);
+    expect(() => state.throwIfBetweenTests('msg')).not.toThrow();
+
+    state.leaveTestCode();
+    expect(state.isTornDown()).toBe(true);
+    expect(() => state.throwIfBetweenTests('msg')).not.toThrow();
+  });
 });

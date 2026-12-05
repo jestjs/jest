@@ -67,3 +67,41 @@ describe('with only', () => {
     expect(stdout).toMatchSnapshot();
   });
 });
+
+describe('test scope tracking with test.concurrent', () => {
+  it('allows lazy require() and jest timer helpers while a sibling concurrent test finished', () => {
+    const {json, exitCode} = runWithJson('circus-concurrent', [
+      'concurrent-lazy-require.test.js',
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(json.numTotalTests).toBe(3);
+    expect(json.numPassedTests).toBe(3);
+    expect(json.numFailedTests).toBe(0);
+  });
+
+  it('allows dynamic import() while a sibling concurrent test finished', () => {
+    const {json, exitCode} = runWithJson(
+      'circus-concurrent',
+      ['concurrent-lazy-import.test.mjs', '--transform={}'],
+      {nodeOptions: '--experimental-vm-modules --no-warnings'},
+    );
+
+    expect(exitCode).toBe(0);
+    expect(json.numTotalTests).toBe(2);
+    expect(json.numPassedTests).toBe(2);
+    expect(json.numFailedTests).toBe(0);
+  });
+
+  it('still rejects require() after all concurrent tests finish, even after a failing beforeEach', () => {
+    const {exitCode, stderr} = runJest('circus-concurrent', [
+      'concurrent-late-require-after-hook-failure.test.js',
+      '--waitForUnhandledRejections',
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(
+      'ReferenceError: You are trying to `require` a file outside of the scope of the test code.',
+    );
+  });
+});
