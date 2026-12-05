@@ -5,6 +5,7 @@
 ### Fixes
 
 - `[jest-circus]` Disable each test file's `AsyncLocalStorage` when the file finishes, so a worker on Node versions before 24 no longer gets slower with every test file it runs ([#16553](https://github.com/jestjs/jest/pull/16553))
+- `[jest-circus, jest-runtime]` Reference-count active test scopes in `TestState` so overlapping `test.concurrent` tests and hooks no longer throw `outside of the scope of the test code` on lazy `require()`, dynamic `import()`, or fake timer APIs, and skip entering test code on `test_fn_start` when a `before*` hook has already failed ([#16603](https://github.com/jestjs/jest/pull/16603))
 - `[jest-resolve]` Bump `unrs-resolver` to 1.13.0, which locates its native binding at runtime instead of through a `postinstall` script, so installing Jest no longer reports a blocked build script on npm 12 ([#16527](https://github.com/jestjs/jest/pull/16527))
 
 ### Chore & Maintenance
