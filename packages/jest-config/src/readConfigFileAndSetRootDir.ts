@@ -193,28 +193,35 @@ function getRegisteredCompiler(loader: TsLoaderModule) {
   return registeredCompilerPromise;
 }
 
+export function getTsNodeRegisterOptions(
+  extraOptions: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const {compilerOptions, moduleTypes, ...restExtraTSLoaderOptions} =
+    extraOptions as {
+      compilerOptions?: Record<string, unknown>;
+      moduleTypes?: Record<string, unknown>;
+    };
+
+  return {
+    ...restExtraTSLoaderOptions,
+    compilerOptions: {
+      module: 'CommonJS',
+      ...compilerOptions,
+    },
+    moduleTypes: {
+      '**': 'cjs',
+      ...moduleTypes,
+    },
+  };
+}
+
 async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
   try {
     // Register TypeScript compiler instance
     if (loader === 'ts-node') {
       const tsLoader = await import(/* webpackIgnore: true */ 'ts-node');
-      const {compilerOptions, moduleTypes, ...restExtraTSLoaderOptions} =
-        (extraTSLoaderOptions ?? {}) as {
-          compilerOptions?: Record<string, unknown>;
-          moduleTypes?: Record<string, unknown>;
-        };
 
-      return tsLoader.register({
-        ...restExtraTSLoaderOptions,
-        compilerOptions: {
-          module: 'CommonJS',
-          ...compilerOptions,
-        },
-        moduleTypes: {
-          '**': 'cjs',
-          ...moduleTypes,
-        },
-      });
+      return tsLoader.register(getTsNodeRegisterOptions(extraTSLoaderOptions));
     } else if (loader === 'esbuild-register') {
       const tsLoader = await import(
         /* webpackIgnore: true */ 'esbuild-register/dist/node'
