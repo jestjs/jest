@@ -342,7 +342,7 @@ const normalizeUnmockedModulePathPatterns = (
     | 'testPathIgnorePatterns'
     | 'transformIgnorePatterns'
     | 'watchPathIgnorePatterns'
-    | 'unmockedModulePathPatterns'
+    | 'unmockedModulePathPatterns',
 ) =>
   // _replaceRootDirTags is specifically well-suited for substituting
   // <rootDir> in paths (it deals with properly interpreting relative path
