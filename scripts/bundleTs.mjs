@@ -109,6 +109,8 @@ const eslint = new ESLint({
         'error',
         {prefer: 'no-type-imports'},
       ],
+      // API Extractor ends each rollup with `export {}` so declarations that are not exported stay private
+      'unicorn/require-module-specifiers': 'off',
     },
   },
 });
