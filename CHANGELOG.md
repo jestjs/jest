@@ -2,10 +2,13 @@
 
 ### Features
 
+- `[jest-docblock]` Add `extractAll()`, which returns every docblock that precedes the first statement of a file instead of only the first one ([#16425](https://github.com/jestjs/jest/pull/16425))
+
 ### Fixes
 
 - `[jest-circus]` Disable each test file's `AsyncLocalStorage` when the file finishes, so a worker on Node versions before 24 no longer gets slower with every test file it runs ([#16553](https://github.com/jestjs/jest/pull/16553))
 - `[jest-resolve]` Bump `unrs-resolver` to 1.13.0, which locates its native binding at runtime instead of through a `postinstall` script, so installing Jest no longer reports a blocked build script on npm 12 ([#16527](https://github.com/jestjs/jest/pull/16527))
+- `[jest-runner]` Honor the `@jest-environment` and `@jest-environment-options` pragmas when they are not in the first comment of a test file, so a pragma placed after a license header or a line comment is no longer silently ignored ([#16425](https://github.com/jestjs/jest/pull/16425))
 
 ### Chore & Maintenance
 
