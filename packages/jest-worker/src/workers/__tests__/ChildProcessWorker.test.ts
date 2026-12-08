@@ -73,7 +73,7 @@ afterEach(() => {
 it('passes fork options down to child_process.fork, adding the defaults', () => {
   const child = require.resolve('../processChild');
 
-  process.execArgv = ['--inspect', '-p'];
+  process.execArgv = ['--inspect', '--harmony'];
 
   // eslint-disable-next-line no-new
   new Worker({
@@ -90,11 +90,58 @@ it('passes fork options down to child_process.fork, adding the defaults', () => 
   expect(jest.mocked(childProcess.fork).mock.calls[0][2]).toEqual({
     cwd: '/tmp', // Overridden default option.
     env: process.env, // Default option.
-    execArgv: ['-p'], // Filtered option.
+    execArgv: ['--harmony'], // Filtered option.
     execPath: 'hello', // Added option.
     serialization: 'advanced', // Default option.
     silent: true, // Default option.
   });
+});
+
+it('strips the eval/print switch and its script from execArgv', () => {
+  const cases: Array<[Array<string>, Array<string>]> = [
+    [['-e', 'console.log("hi")'], []],
+    [['--eval', 'console.log("hi")'], []],
+    [['--eval=console.log("hi")'], []],
+    [['-p', 'console.log("hi")'], []],
+    [['--print', 'console.log("hi")'], []],
+    [['-pe', 'console.log("hi")'], []],
+    [['--inspect', '-e', 'console.log("hi")'], []],
+    [['--harmony', '-e', 'console.log("hi")'], ['--harmony']],
+    // A script that looks like a flag is removed as the script, not
+    // mistaken for a flag.
+    [['-e', '--inspect'], []],
+  ];
+
+  for (const [execArgv, expected] of cases) {
+    process.execArgv = execArgv;
+    jest.mocked(childProcess.fork).mockClear();
+
+    // eslint-disable-next-line no-new
+    new Worker({
+      forkOptions: {},
+      maxRetries: 3,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+    expect(jest.mocked(childProcess.fork).mock.calls[0][2]).toMatchObject({
+      execArgv: expected,
+    });
+  }
+});
+
+it('passes process.execArgv itself through when nothing is filtered out', () => {
+  process.execArgv = ['--harmony'];
+
+  // eslint-disable-next-line no-new
+  new Worker({
+    forkOptions: {},
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+
+  expect(jest.mocked(childProcess.fork).mock.calls[0][2]?.execArgv).toBe(
+    process.execArgv,
+  );
 });
 
 it('passes workerId to the child process and assign it to 1-indexed env.JEST_WORKER_ID', () => {
