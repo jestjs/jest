@@ -33,6 +33,54 @@ const SIGNAL_BASE_EXIT_CODE = 128;
 const SIGKILL_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 9;
 const SIGTERM_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 15;
 
+// Node's `child_process.fork()` strips the `-e`/`-p` switch only when the
+// `execArgv` it receives is `process.execArgv` itself. jest-worker passes a
+// filtered copy (with the `--debug`/`--inspect` flags removed), so that guard
+// never applies: a parent started with `node -e` makes every worker re-run
+// the parent's eval script instead of the worker file, and each of those
+// workers starts a pool of its own. Strip the eval/print switch and the
+// script that follows it here, the same way Node does, so a worker child
+// always loads the worker file. The eval switch goes first: a script that
+// looks like a flag (for example `node -e "--inspect"`) has to be removed as
+// the script, not mistaken for a flag.
+function getExecArgv(): Array<string> {
+  const execArgv: Array<string> = [];
+
+  for (let i = 0; i < process.execArgv.length; i++) {
+    const arg = process.execArgv[i];
+
+    // `-e`/`--eval`/`-p`/`--print`, including the bundled `-pe` form Node
+    // accepts: the switch and the script that follows it both go.
+    if (
+      arg === '-e' ||
+      arg === '--eval' ||
+      arg === '-p' ||
+      arg === '--print' ||
+      arg === '-pe'
+    ) {
+      // Skip the script argument as well.
+      i++;
+      continue;
+    }
+
+    // Node's guard misses the `--eval=<script>` form, where the script is
+    // part of the flag itself.
+    if (/^--(eval|print)=/.test(arg)) {
+      continue;
+    }
+
+    execArgv.push(arg);
+  }
+
+  const filteredExecArgv = execArgv.filter(v => !/^--(debug|inspect)/.test(v));
+
+  // If nothing was filtered out, pass `process.execArgv` itself so Node's
+  // own fork() guard still applies.
+  return filteredExecArgv.length === process.execArgv.length
+    ? process.execArgv
+    : filteredExecArgv;
+}
+
 // How long to wait after SIGTERM before sending SIGKILL
 export const SIGKILL_DELAY = 500;
 
@@ -135,8 +183,9 @@ export default class ChildProcessWorker
         JEST_WORKER_ID: String(this._options.workerId + 1), // 0-indexed workerId, 1-indexed JEST_WORKER_ID
         ...forceColor,
       },
-      // Suppress --debug / --inspect flags while preserving others (like --harmony).
-      execArgv: process.execArgv.filter(v => !/^--(debug|inspect)/.test(v)),
+      // Suppress --debug / --inspect flags and any -e/-p eval switch while
+      // preserving others (like --harmony). See getExecArgv.
+      execArgv: getExecArgv(),
       // default to advanced serialization in order to match worker threads
       serialization: 'advanced',
       silent,
