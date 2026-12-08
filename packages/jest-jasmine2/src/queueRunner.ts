@@ -15,6 +15,7 @@ export type Options = {
   onException: (error: Error) => void;
   queueableFns: Array<QueueableFn>;
   setTimeout: (typeof globalThis)['setTimeout'];
+  shouldSkip?: (queueableFn: QueueableFn) => boolean;
   userContext: unknown;
 };
 
@@ -86,7 +87,12 @@ export default function queueRunner(options: Options): PromiseLike<void> & {
   };
 
   const result = options.queueableFns.reduce(
-    (promise, fn) => promise.then(() => mapper(fn)),
+    (promise, queueableFn) =>
+      promise.then(() => {
+        if (!options.shouldSkip?.(queueableFn)) {
+          return mapper(queueableFn);
+        }
+      }),
     Promise.resolve(),
   );
 
