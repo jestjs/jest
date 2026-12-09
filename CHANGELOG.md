@@ -2,7 +2,7 @@
 
 ### Features
 
-- `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects
+- `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
 
 ### Fixes
 
