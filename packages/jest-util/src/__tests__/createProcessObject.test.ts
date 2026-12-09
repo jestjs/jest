@@ -39,6 +39,21 @@ it('creates a process object that looks like the original one', () => {
   expect(process.stderr).toBe(fakeProcess.stderr);
 });
 
+it('keeps exitCode separate from the original process', () => {
+  requireCreateProcessObject();
+  const fakeProcess = createProcessObject();
+  const originalExitCode = process.exitCode;
+
+  try {
+    fakeProcess.exitCode = 1;
+
+    expect(fakeProcess.exitCode).toBe(1);
+    expect(process.exitCode).toBe(originalExitCode);
+  } finally {
+    process.exitCode = originalExitCode;
+  }
+});
+
 it('fakes require("process") so it is equal to "global.process"', () => {
   expect(require('process') === process).toBe(true);
 });
