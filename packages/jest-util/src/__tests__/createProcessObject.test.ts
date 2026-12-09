@@ -40,17 +40,31 @@ it('creates a process object that looks like the original one', () => {
 });
 
 it('keeps exitCode separate from the original process', () => {
-  requireCreateProcessObject();
-  const fakeProcess = createProcessObject();
-  const originalExitCode = process.exitCode;
+  const originalDescriptor = Object.getOwnPropertyDescriptor(
+    process,
+    'exitCode',
+  ) as PropertyDescriptor;
+  let hostExitCode: typeof process.exitCode;
+  Object.defineProperty(process, 'exitCode', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return hostExitCode;
+    },
+    set(value: typeof process.exitCode) {
+      hostExitCode = value;
+    },
+  });
 
   try {
+    requireCreateProcessObject();
+    const fakeProcess = createProcessObject();
     fakeProcess.exitCode = 1;
 
     expect(fakeProcess.exitCode).toBe(1);
-    expect(process.exitCode).toBe(originalExitCode);
+    expect(hostExitCode).toBeUndefined();
   } finally {
-    process.exitCode = originalExitCode;
+    Object.defineProperty(process, 'exitCode', originalDescriptor);
   }
 });
 
