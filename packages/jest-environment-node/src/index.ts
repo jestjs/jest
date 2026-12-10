@@ -283,7 +283,6 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
   private globalProxy: typeof globalThis = new Proxy(this.global, this);
   private isEnvSetup = false;
   private propertyToValue = new Map<string | symbol, unknown>();
-  private leftovers: Array<{property: string | symbol; value: unknown}> = [];
 
   constructor() {
     this.register = this.register.bind(this);
@@ -305,19 +304,16 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    * Deletes any property that was set on the global object, except for:
    * 1. Properties that were set before {@link #envSetupCompleted} was invoked.
    * 2. Properties protected by {@link #protectProperties}.
+   *
+   * Only the values currently on the global object are cleaned up. A value
+   * that was overwritten or deleted is no longer on the global object, so
+   * it is released right away instead of being kept around until teardown.
    */
   clear(): void {
-    for (const {value} of [
-      ...[...this.propertyToValue.entries()].map(([property, value]) => ({
-        property,
-        value,
-      })),
-      ...this.leftovers,
-    ]) {
+    for (const value of this.propertyToValue.values()) {
       deleteProperties(value);
     }
     this.propertyToValue.clear();
-    this.leftovers = [];
     this.global = {} as typeof globalThis;
     this.globalProxy = {} as typeof globalThis;
   }
@@ -353,11 +349,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
     property: string | symbol,
   ): boolean {
     const result = Reflect.deleteProperty(target, property);
-    const value = this.propertyToValue.get(property);
-    if (value) {
-      this.leftovers.push({property, value});
-      this.propertyToValue.delete(property);
-    }
+    this.propertyToValue.delete(property);
     return result;
   }
 
@@ -366,9 +358,6 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
     if (value !== currentValue) {
       if (!this.isEnvSetup && canDeleteProperties(value)) {
         protectProperties(value);
-      }
-      if (currentValue) {
-        this.leftovers.push({property, value: currentValue});
       }
 
       this.propertyToValue.set(property, value);
