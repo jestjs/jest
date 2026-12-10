@@ -169,7 +169,7 @@ describe('describe outer', () => {
 // test 3
 ```
 
-Just like the `describe` and `test` blocks Jest calls the `before*` and `after*` hooks in the order of declaration. Note that the `after*` hooks of the enclosing scope are called first. For example, here is how you can set up and tear down resources which depend on each other:
+Within the same scope, the default test runner calls hooks of the same type in the order they are declared. Across nested scopes, the inner `afterEach` and `afterAll` hooks run before their counterparts in the enclosing scope. For example, here is how you can set up and tear down resources which depend on each other:
 
 ```js
 beforeEach(() => console.log('connection setup'));
