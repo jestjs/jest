@@ -9,6 +9,7 @@ import type {Circus} from '@jest/types';
 import {runTest} from '../__mocks__/testUtils';
 import {ROOT_DESCRIBE_BLOCK_NAME} from '../state';
 import {
+  UnhandledPromiseRejection,
   callAsyncCircusFn,
   makeDescribe,
   makeRunResult,
@@ -169,6 +170,19 @@ test('makeRunResult keeps the unserialized unhandled errors', () => {
 
   expect(result.unhandledErrorsDetailed[0]).toBe(error);
   expect(result.unhandledErrors[0]).toBe(error.stack);
+});
+
+test('labels the unhandled rejection without changing its reason', () => {
+  const reason = Object.freeze(new TypeError('shared reason'));
+  const {unhandledErrorsDetailed} = makeRunResult(
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+    [new UnhandledPromiseRejection(reason), reason],
+  );
+  expect(unhandledErrorsDetailed[0].message).toBe(
+    'Unhandled promise rejection',
+  );
+  expect(unhandledErrorsDetailed[0].cause).toBe(reason);
+  expect(unhandledErrorsDetailed[1]).toBe(reason);
 });
 
 test('a generator test body receives the shared test context', async () => {
