@@ -1112,6 +1112,56 @@ describe('moduleMocker', () => {
   });
 
   describe('withImplementation', () => {
+    it('restores the implementation and once queue when the callback throws', () => {
+      const mock = fn(() => 'base').mockReturnValueOnce('once');
+      const failure = new Error('callback failed');
+      let caught;
+
+      try {
+        mock.withImplementation(
+          () => 'temporary',
+          () => {
+            expect(mock()).toBe('temporary');
+            throw failure;
+          },
+        );
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBe(failure);
+      expect(mock()).toBe('once');
+      expect(mock()).toBe('base');
+    });
+
+    it('restores the enclosing implementation when a nested callback rejects', async () => {
+      const mock = fn(() => 'base').mockReturnValueOnce('once');
+      const reason = {failed: true};
+
+      await expect(
+        mock.withImplementation(
+          () => 'outer',
+          async () => {
+            mock.mockReturnValueOnce('outer once');
+            await expect(
+              mock.withImplementation(
+                () => 'inner',
+                () => {
+                  expect(mock()).toBe('inner');
+                  return Promise.reject(reason);
+                },
+              ),
+            ).rejects.toBe(reason);
+            expect(mock()).toBe('outer once');
+            expect(mock()).toBe('outer');
+          },
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(mock()).toBe('once');
+      expect(mock()).toBe('base');
+    });
+
     it('sets an implementation which is available within the callback', () => {
       const mock1 = jest.fn();
       const mock2 = jest.fn();
