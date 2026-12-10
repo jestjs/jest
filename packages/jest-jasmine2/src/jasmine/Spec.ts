@@ -178,6 +178,7 @@ export default class Spec {
     const self = this;
 
     this.onStart(this);
+    const initialFailureCount = this.result.failedExpectations.length;
 
     if (
       !this.isExecutable() ||
@@ -202,6 +203,9 @@ export default class Spec {
       setTimeout,
       clearTimeout,
       fail: () => {},
+      shouldSkip: queueableFn =>
+        queueableFn === this.queueableFn &&
+        this.result.failedExpectations.length > initialFailureCount,
     });
 
     this.currentRun.then(() => complete(true));

@@ -37,6 +37,24 @@ describe('async jasmine', () => {
     expect(message).toMatch('done - with error called back');
   });
 
+  it('skips the test body when a beforeEach hook fails', () => {
+    const {json, stderr} = runWithJson('jasmine-async', [
+      'failingBeforeEach.test.ts',
+      '--testRunner=jest-jasmine2',
+    ]);
+
+    expect(json.numPassedTests).toBe(1);
+    expect(json.numFailedTests).toBe(2);
+    expect(json.testResults[0].message).toMatch('failed beforeEach');
+    expect(stderr).toContain('throws: next beforeEach');
+    expect(stderr).toContain('throws: afterEach');
+    expect(stderr).toContain('rejects: next beforeEach');
+    expect(stderr).toContain('rejects: afterEach');
+    expect(stderr).toContain('unrelated body');
+    expect(stderr).not.toContain('throws: body');
+    expect(stderr).not.toContain('rejects: body');
+  });
+
   it('works with afterAll', () => {
     const result = runWithJson('jasmine-async', ['promiseAfterAll.test.js']);
     const {json} = result;
