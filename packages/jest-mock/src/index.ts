@@ -1565,13 +1565,20 @@ export class ModuleMocker {
    * Walks the own keys of `scope` and calls `.mockClear()` on each value that
    * is a Jest mock function. Used by `resetModules` to clear mocks that user
    * code installed directly on the test environment's global object (where
-   * the mock-fn registry doesn't see them).
+   * the mock-fn registry doesn't see them). Accessor properties are skipped:
+   * reading one runs its getter, which can load a module after the test file
+   * has finished. A mock assigned to the global is a data property.
    */
   clearMocksOnScope(scope: object): void {
     for (const key of Object.keys(scope)) {
-      const value = (scope as Record<string, unknown>)[key];
+      const descriptor = Object.getOwnPropertyDescriptor(scope, key);
+      if (descriptor === undefined || !('value' in descriptor)) {
+        continue;
+      }
+      const value: unknown = descriptor.value;
       // Gate on `'_isMockFunction' in value` first: that uses the `has` trap
-      // and won't fire a throwing getter (e.g. a user Proxy on `globalThis`).
+      // and won't fire a throwing getter on the value (e.g. a user Proxy on
+      // `globalThis`).
       // `isMockFunction` reads `._isMockFunction` directly, so we only call
       // it once we know the property exists. The extra `typeof mockClear`
       // guard rejects forged values that set the marker but aren't real Jest
