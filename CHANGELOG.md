@@ -5,6 +5,7 @@
 ### Fixes
 
 - `[jest-circus]` Disable each test file's `AsyncLocalStorage` when the file finishes, so a worker on Node versions before 24 no longer gets slower with every test file it runs ([#16553](https://github.com/jestjs/jest/pull/16553))
+- `[jest-jasmine2]` Skip test bodies after a failed `beforeAll` while still running cleanup, and show the hook declaration when it times out ([#16590](https://github.com/jestjs/jest/pull/16590))
 - `[jest-resolve]` Bump `unrs-resolver` to 1.13.0, which locates its native binding at runtime instead of through a `postinstall` script, so installing Jest no longer reports a blocked build script on npm 12 ([#16527](https://github.com/jestjs/jest/pull/16527))
 - `[jest-util]` Give each test file's `process` its own `exitCode`, so a test setting `process.exitCode` no longer changes Jest's exit code when tests run in band on Node 20+ ([#16610](https://github.com/jestjs/jest/pull/16610))
 

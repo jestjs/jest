@@ -79,7 +79,10 @@ export default function queueRunner(options: Options): PromiseLike<void> & {
         initError.message = `Timeout - Async callback was not invoked within the ${formatTime(
           timeoutMs,
         )} timeout specified by jest.setTimeout.`;
-        initError.stack = initError.message + initError.stack;
+        initError.stack = initError.stack?.replace(
+          /^[^\n]*/,
+          initError.message,
+        );
         options.onException(initError);
       },
     );
