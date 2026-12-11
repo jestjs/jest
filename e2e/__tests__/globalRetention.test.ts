@@ -23,13 +23,17 @@ test('overwriting a global releases its old value', () => {
   writeFiles(path.resolve(DIR, '__tests__'), {
     'global-retention.test.js': `
       test('overwriting a global releases its old value', () => {
-        if (!global.gc) throw new Error('Run Node with --expose-gc');
+        const {setFlagsFromString} = require('v8');
+        const {runInNewContext} = require('vm');
+        setFlagsFromString('--expose-gc');
+        const gc = runInNewContext('gc');
+        if (typeof gc !== 'function') throw new Error('Could not expose gc');
 
         const afterGcMiB = [];
         for (let index = 0; index < 24; index++) {
           globalThis.__retentionProbe = {values: new Array(500_000).fill(index)};
           globalThis.__retentionProbe = undefined;
-          global.gc();
+          gc();
           afterGcMiB.push(Math.round(process.memoryUsage().heapUsed / 2 ** 20));
         }
 
@@ -39,7 +43,7 @@ test('overwriting a global releases its old value', () => {
   });
 
   const {exitCode} = runJest(DIR, ['--runInBand', '--no-cache'], {
-    nodeOptions: '--expose-gc --max-old-space-size=256',
+    nodeOptions: '--max-old-space-size=256',
   });
 
   expect(exitCode).toBe(0);
