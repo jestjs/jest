@@ -4337,6 +4337,7 @@ __metadata:
     "@jest/get-type": "workspace:*"
     immutable: "npm:^5.1.2"
     jest-matcher-utils: "workspace:*"
+    jest-util: "workspace:*"
   languageName: unknown
   linkType: soft
 
