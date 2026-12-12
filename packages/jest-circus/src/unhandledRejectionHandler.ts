@@ -136,7 +136,9 @@ export const unhandledRejectionHandler = (
         }
       }
     } else if (event.name === 'test_fn_start') {
-      runtime.enterTestCode();
+      if (event.test.errors.length === 0) {
+        runtime.enterTestCode();
+      }
     } else if (
       event.name === 'test_fn_success' ||
       event.name === 'test_fn_failure'
