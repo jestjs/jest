@@ -240,6 +240,10 @@ module.exports = testPaths => {
 
 Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed.
 
+Jest uses [`roots`](Configuration.md#roots-arraystring) to find both tests and source files. Source paths outside those roots are skipped, even if a test inside the roots imports them. For example, if your project has separate `src/` and `tests/` directories, include both in `roots` or leave `roots` at its default.
+
+When using [`--passWithNoTests`](#--passwithnotests) in a pre-commit hook, skipped paths can leave you with no tests and an exit code of 0. Check that the hook's input files are inside the configured roots.
+
 ### `--forceExit`
 
 Force Jest to exit after all tests have completed running. This is useful when resources set up by test code cannot be adequately cleaned up.
