@@ -400,3 +400,35 @@ it('handle error if `postMessage` throws an error', () => {
     {},
   ]);
 });
+
+it('handles DataCloneError in reportError by packing extra error data', () => {
+  messagePort.emit('message', [
+    CHILD_MESSAGE_INITIALIZE,
+    true,
+    './my-fancy-worker',
+  ]);
+
+  const dataCloneError = new DOMException(
+    'Symbol(jest.asymmetricMatcher) could not be cloned.',
+    'DataCloneError',
+  );
+
+  jest
+    .mocked(messagePort.postMessage)
+    .mockImplementationOnce(() => {
+      throw mockError;
+    })
+    .mockImplementationOnce(() => {
+      throw dataCloneError;
+    });
+
+  messagePort.emit('message', [CHILD_MESSAGE_CALL, true, 'fooWorks', []]);
+  expect(messagePort.postMessage).toHaveBeenCalledTimes(3);
+  expect(jest.mocked(messagePort.postMessage).mock.calls[2][0]).toEqual([
+    PARENT_MESSAGE_CLIENT_ERROR,
+    'TypeError',
+    'Boo',
+    mockError.stack,
+    expect.objectContaining({}),
+  ]);
+});
