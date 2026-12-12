@@ -815,6 +815,48 @@ describe('arrayBufferEquality', () => {
     const b = new URL('https://jestjs.io/docs/getting-started#using-babel');
     expect(equals(a, b)).toBe(false);
   });
+
+  test('returns true when given matching Blob', () => {
+    const a = new Blob(['a'], {type: 'text/plain'});
+    const b = new Blob(['a'], {type: 'text/plain'});
+    expect(equals(a, b)).toBe(true);
+  });
+
+  test('returns false when given Blobs with a different size', () => {
+    const a = new Blob(['a'], {type: 'text/plain'});
+    const b = new Blob(['bbbb'], {type: 'text/plain'});
+    expect(equals(a, b)).toBe(false);
+  });
+
+  test('returns false when given Blobs with a different type', () => {
+    const a = new Blob(['a'], {type: 'text/plain'});
+    const b = new Blob(['a'], {type: 'image/png'});
+    expect(equals(a, b)).toBe(false);
+  });
+
+  test('returns true when given matching File', () => {
+    const a = new File(['a'], 'a.png', {type: 'image/png'});
+    const b = new File(['a'], 'a.png', {type: 'image/png'});
+    expect(equals(a, b)).toBe(true);
+  });
+
+  test('returns false when given Files with a different name', () => {
+    const a = new File(['a'], 'a.png', {type: 'image/png'});
+    const b = new File(['a'], 'b.png', {type: 'image/png'});
+    expect(equals(a, b)).toBe(false);
+  });
+
+  test('returns false when given Files with a different size', () => {
+    const a = new File(['a'], 'a.png', {type: 'image/png'});
+    const b = new File(['bbbb'], 'a.png', {type: 'image/png'});
+    expect(equals(a, b)).toBe(false);
+  });
+
+  test('returns false when given a File and a Blob', () => {
+    const a = new File(['a'], 'a.png', {type: 'image/png'});
+    const b = new Blob(['a'], {type: 'image/png'});
+    expect(equals(a, b)).toBe(false);
+  });
 });
 
 describe('isError', () => {
