@@ -834,25 +834,28 @@ describe('arrayBufferEquality', () => {
     expect(equals(a, b)).toBe(false);
   });
 
-  test('returns true when given matching File', () => {
+  // `File` is a global from Node 20 on
+  const testFile = typeof File === 'function' ? test : test.skip;
+
+  testFile('returns true when given matching File', () => {
     const a = new File(['a'], 'a.png', {type: 'image/png'});
     const b = new File(['a'], 'a.png', {type: 'image/png'});
     expect(equals(a, b)).toBe(true);
   });
 
-  test('returns false when given Files with a different name', () => {
+  testFile('returns false when given Files with a different name', () => {
     const a = new File(['a'], 'a.png', {type: 'image/png'});
     const b = new File(['a'], 'b.png', {type: 'image/png'});
     expect(equals(a, b)).toBe(false);
   });
 
-  test('returns false when given Files with a different size', () => {
+  testFile('returns false when given Files with a different size', () => {
     const a = new File(['a'], 'a.png', {type: 'image/png'});
     const b = new File(['bbbb'], 'a.png', {type: 'image/png'});
     expect(equals(a, b)).toBe(false);
   });
 
-  test('returns false when given a File and a Blob', () => {
+  testFile('returns false when given a File and a Blob', () => {
     const a = new File(['a'], 'a.png', {type: 'image/png'});
     const b = new Blob(['a'], {type: 'image/png'});
     expect(equals(a, b)).toBe(false);

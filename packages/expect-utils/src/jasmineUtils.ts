@@ -130,9 +130,7 @@ function eq(
     case '[object Blob]':
       return a.size === b.size && a.type === b.type;
     case '[object File]':
-      return (
-        a.size === b.size && a.type === b.type && a.name === b.name
-      );
+      return a.size === b.size && a.type === b.type && a.name === b.name;
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
