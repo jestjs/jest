@@ -231,4 +231,45 @@ onNodeVersions('^24', () => {
       );
     });
   });
+
+  describe('getTsNodeRegisterOptions', () => {
+    test('merges compilerOptions and moduleTypes with defaults', () => {
+      const {
+        getTsNodeRegisterOptions,
+      } = require('../readConfigFileAndSetRootDir');
+
+      expect(
+        getTsNodeRegisterOptions({
+          compilerOptions: {strict: true},
+          moduleTypes: {'*.cts': 'cjs'},
+          project: './tsconfig.custom.json',
+        }),
+      ).toEqual({
+        compilerOptions: {
+          module: 'CommonJS',
+          strict: true,
+        },
+        moduleTypes: {
+          '**': 'cjs',
+          '*.cts': 'cjs',
+        },
+        project: './tsconfig.custom.json',
+      });
+    });
+
+    test('returns defaults when no extra options are provided', () => {
+      const {
+        getTsNodeRegisterOptions,
+      } = require('../readConfigFileAndSetRootDir');
+
+      expect(getTsNodeRegisterOptions()).toEqual({
+        compilerOptions: {
+          module: 'CommonJS',
+        },
+        moduleTypes: {
+          '**': 'cjs',
+        },
+      });
+    });
+  });
 });
