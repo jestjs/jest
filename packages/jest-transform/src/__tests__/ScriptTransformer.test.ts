@@ -193,6 +193,15 @@ jest.mock('passthrough-preprocessor', () => ({process: jest.fn()}), {
   virtual: true,
 });
 
+// No getCacheKey: the default cache key must account for edits to this file.
+jest.mock(
+  'editable-preprocessor',
+  () => ({
+    process: (content: string) => ({code: content}),
+  }),
+  {virtual: true},
+);
+
 // Bad preprocessor
 jest.mock('skipped-required-props-preprocessor', () => ({}), {virtual: true});
 
@@ -653,6 +662,34 @@ describe('ScriptTransformer', () => {
     );
     // ignores preprocessor
     expect(res2.code).toMatchSnapshot();
+  });
+
+  it('invalidates the transform cache when a transformer without getCacheKey is edited', async () => {
+    config = {
+      ...config,
+      transform: [['\\.js$', 'editable-preprocessor', {}]],
+    };
+    mockFs['editable-preprocessor'] = 'transformer version 1';
+    const scriptTransformer = await createScriptTransformer(config);
+    scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+    const firstCachePath = getCachePath(mockFs, config);
+    expect(firstCachePath).not.toBeNull();
+
+    // Simulate a later run after the transformer file was edited: a fresh
+    // module registry (so no in-memory cache) over the same on-disk cache.
+    mockFs['editable-preprocessor'] = 'transformer version 2, changed';
+    jest.resetModules();
+    const createScriptTransformerAgain = (
+      require('../ScriptTransformer') as typeof import('../ScriptTransformer')
+    ).createScriptTransformer;
+    const scriptTransformerAgain = await createScriptTransformerAgain(config);
+    scriptTransformerAgain.transform('/fruits/banana.js', getCoverageOptions());
+
+    const cachePaths = Object.keys(mockFs).filter(path =>
+      path.startsWith(config.cacheDirectory),
+    );
+    expect(cachePaths).toHaveLength(2);
+    expect(cachePaths).toContain(firstCachePath);
   });
 
   it('in async mode, uses the supplied preprocessor', async () => {

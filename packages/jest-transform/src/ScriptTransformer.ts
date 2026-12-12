@@ -119,6 +119,7 @@ class ScriptTransformer {
     transformOptions: TransformOptions,
     transformerCacheKey: string | undefined,
     willStripTypes: boolean,
+    transformerFileKey: string = '',
   ): string {
     if (transformerCacheKey != null) {
       return createHash('sha1')
@@ -148,6 +149,10 @@ class ScriptTransformer {
         // babel-jest's own cache key.
         .update(willStripTypes ? process.version : '')
         .update('\0', 'utf8')
+        // A transformer without its own getCacheKey: editing the transformer
+        // file must invalidate previously transformed output.
+        .update(transformerFileKey)
+        .update('\0', 'utf8')
         .update(CACHE_VERSION)
         .digest('hex')
         .slice(0, 32)
@@ -156,6 +161,33 @@ class ScriptTransformer {
 
   private _buildTransformCacheKey(pattern: string, filepath: string) {
     return pattern + filepath;
+  }
+
+  // Hash of the transformer module file itself, for transformers that do not
+  // implement getCacheKey. Without this, editing a local transformer (the
+  // common case for project-local transformers) leaves the transform cache
+  // serving output produced by the previous implementation. Transformers
+  // with their own getCacheKey (such as babel-jest) are responsible for
+  // their own invalidation and never reach this. Returns '' when the
+  // transform path is not a readable file.
+  private _getTransformerFileKey(filename: string): string {
+    const transformPath = this._getTransformPath(filename);
+
+    if (transformPath == null) {
+      return '';
+    }
+
+    try {
+      if (!fs.statSync(transformPath).isFile()) {
+        return '';
+      }
+
+      return createHash('sha1')
+        .update(fs.readFileSync(transformPath, 'utf8'))
+        .digest('hex');
+    } catch {
+      return '';
+    }
   }
 
   private _getCacheKey(
@@ -190,6 +222,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? this._getTransformerFileKey(filename)
+        : '',
     );
   }
 
@@ -230,6 +265,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? this._getTransformerFileKey(filename)
+        : '',
     );
   }
 
