@@ -20,6 +20,8 @@ import type {Filter, Stats, TestPathCases} from './types';
 
 export type SearchResult = {
   noSCM?: boolean;
+  /** `--findRelatedTests` paths that are not in this project's haste map. */
+  skippedPaths?: Array<string>;
   stats?: Stats;
   collectCoverageFrom?: Set<string>;
   tests: Array<Test>;
@@ -250,7 +252,16 @@ export default class SearchSource {
       const resolvedPaths = paths.map(p =>
         path.resolve(this._context.config.cwd, p),
       );
-      return this.findRelatedTests(new Set(resolvedPaths), collectCoverage);
+      const skippedPaths = resolvedPaths.filter(
+        p => !this._context.hasteFS.exists(p),
+      );
+      return {
+        ...(await this.findRelatedTests(
+          new Set(resolvedPaths),
+          collectCoverage,
+        )),
+        skippedPaths,
+      };
     }
     return {tests: []};
   }
