@@ -490,6 +490,18 @@ describe('SearchSource', () => {
       expect(data.tests).toEqual([]);
     });
 
+    it('reports the input paths that are not in the haste map', async () => {
+      const input = [
+        'packages/jest-core/src/__tests__/test_root/module.jsx',
+        'non-existend.js',
+      ];
+      const data = await searchSource.findRelatedTestsFromPattern(input, false);
+      expect(toPaths(data.tests).length).toBeGreaterThan(0);
+      expect(data.skippedPaths).toEqual([
+        path.resolve(process.cwd(), 'non-existend.js'),
+      ]);
+    });
+
     it('returns empty search result if no related tests were found', async () => {
       const input = ['no_tests.js'];
       const data = await searchSource.findRelatedTestsFromPattern(input, false);
