@@ -50,6 +50,7 @@ const toString = Object.prototype.toString;
 const toISOString = Date.prototype.toISOString;
 const errorToString = Error.prototype.toString;
 const regExpToString = RegExp.prototype.toString;
+const symbolValueOf = Symbol.prototype.valueOf;
 
 /**
  * Explicitly comparing typeof constructor to function avoids undefined as name
@@ -109,6 +110,19 @@ function printFunction(val: Function, printFunctionName: boolean): string {
 
 function printSymbol(val: symbol): string {
   return String(val).replace(SYMBOL_REGEXP, 'Symbol($1)');
+}
+
+/**
+ * `String()` throws on a boxed symbol such as `Object(Symbol())`, so unwrap it.
+ * Returns `undefined` for an object that only claims to be a symbol through
+ * `Symbol.toStringTag`, so it is printed as an object instead.
+ */
+function unboxSymbol(val: unknown): symbol | undefined {
+  try {
+    return symbolValueOf.call(val);
+  } catch {
+    return undefined;
+  }
 }
 
 function printError(val: Error): string {
@@ -174,7 +188,10 @@ function printBasicValue(
     return printFunction(val, printFunctionName);
   }
   if (toStringed === '[object Symbol]') {
-    return printSymbol(val);
+    const symbol = unboxSymbol(val);
+    if (symbol !== undefined) {
+      return printSymbol(symbol);
+    }
   }
   if (toStringed === '[object Date]') {
     return Number.isNaN(+val) ? 'Date { NaN }' : toISOString.call(val);

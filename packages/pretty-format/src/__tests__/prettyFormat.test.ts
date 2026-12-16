@@ -467,6 +467,17 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('Symbol(symbol)');
   });
 
+  it('prints a boxed symbol', () => {
+    // eslint-disable-next-line unicorn/new-for-builtins
+    const val = Object(Symbol('symbol'));
+    expect(prettyFormat(val)).toBe('Symbol(symbol)');
+  });
+
+  it('prints an object that inherits from Symbol.prototype', () => {
+    const val = Object.create(Symbol.prototype);
+    expect(prettyFormat(val)).toBe('Symbol {}');
+  });
+
   it('prints undefined', () => {
     const val = undefined;
     expect(prettyFormat(val)).toBe('undefined');
