@@ -241,15 +241,22 @@ function printComplexValue(
         )}]`;
   }
   if (isToStringedArrayType(toStringed)) {
-    return hitMaxDepth
-      ? `[${val.constructor.name}]`
-      : `${
-          min
-            ? ''
-            : !config.printBasicPrototype && val.constructor.name === 'Array'
-              ? ''
-              : `${val.constructor.name} `
-        }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
+    if (hitMaxDepth) {
+      return `[${val.constructor.name}]`;
+    }
+    const items =
+      toStringed === '[object ArrayBuffer]'
+        ? new Int8Array(val)
+        : toStringed === '[object DataView]' && ArrayBuffer.isView(val)
+          ? new Int8Array(val.buffer, val.byteOffset, val.byteLength)
+          : val;
+    return `${
+      min
+        ? ''
+        : !config.printBasicPrototype && val.constructor.name === 'Array'
+          ? ''
+          : `${val.constructor.name} `
+    }[${printListItems(items, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
     return hitMaxDepth
