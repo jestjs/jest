@@ -864,3 +864,20 @@ describe('jasmineUtils primitives comparison', () => {
     });
   }
 });
+
+describe('jasmineUtils boxed primitives comparison', () => {
+  /* eslint-disable unicorn/new-for-builtins */
+  test('compares boxed bigints by value', () => {
+    expect(equals(Object(BigInt(1)), Object(BigInt(1)))).toBe(true);
+    expect(equals(Object(BigInt(1)), Object(BigInt(2)))).toBe(false);
+    expect(equals(Object(BigInt(1)), BigInt(1))).toBe(false);
+  });
+
+  test('compares boxed symbols by identity', () => {
+    const symbol = Symbol('a');
+    expect(equals(Object(symbol), Object(symbol))).toBe(true);
+    expect(equals(Object(symbol), Object(Symbol('a')))).toBe(false);
+    expect(equals(Object(symbol), symbol)).toBe(false);
+  });
+  /* eslint-enable */
+});
