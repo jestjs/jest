@@ -19,7 +19,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@jest/get-type": "workspace:*"
+    "@jest/get-type": "workspace:*",
+    "jest-util": "workspace:*"
   },
   "devDependencies": {
     "immutable": "^5.1.2",
