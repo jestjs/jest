@@ -5,7 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'os';
 import * as path from 'path';
+import * as fs from 'graceful-fs';
 import runJest from '../runJest';
 
 const DIR = path.resolve(__dirname, '../coverage-provider-v8');
@@ -117,4 +119,39 @@ test('vm script coverage generator', () => {
 
   expect(exitCode).toBe(0);
   expect(stdout).toMatchSnapshot();
+});
+
+test('does not retain compiled modules across test files in a worker', () => {
+  const dir = path.join(DIR, 'memory-leak');
+  const tempDir = fs.mkdtempSync(path.join(tmpdir(), 'jest-v8-memory-leak-'));
+  const heapFile = path.join(tempDir, 'heap.txt');
+
+  try {
+    const {stdout, exitCode} = runJest(
+      dir,
+      ['--runInBand', '--coverage', '--coverage-provider', 'v8', '--no-cache'],
+      {
+        env: {HEAP_OUT: heapFile},
+        stripAnsi: true,
+      },
+    );
+
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch(
+      /heavy\.js\s*\|\s*100\s*\|\s*100\s*\|\s*100\s*\|\s*100/,
+    );
+
+    const heapSamples = fs
+      .readFileSync(heapFile, 'utf8')
+      .trim()
+      .split('\n')
+      .map(Number);
+
+    expect(heapSamples).toHaveLength(12);
+    expect(Math.max(...heapSamples) - Math.min(...heapSamples)).toBeLessThan(
+      20,
+    );
+  } finally {
+    fs.rmSync(tempDir, {force: true, recursive: true});
+  }
 });

@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {Session} from 'node:inspector';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
 import type {V8CoverageResult} from '@jest/test-result';
@@ -15,6 +16,26 @@ import {
 } from '@jest/transform';
 import type {Config} from '@jest/types';
 import type {TransformCache} from './TransformCache';
+
+let hasCollectedCoverage = false;
+
+async function collectGarbage(): Promise<void> {
+  const session = new Session();
+  try {
+    session.connect();
+    await new Promise<void>((resolve, reject) => {
+      session.post('HeapProfiler.collectGarbage', error => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve();
+        }
+      });
+    });
+  } finally {
+    session.disconnect();
+  }
+}
 
 export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
@@ -35,6 +56,9 @@ export class V8CoverageCollector {
   }
 
   async start(): Promise<void> {
+    if (hasCollectedCoverage) {
+      await collectGarbage();
+    }
     this.instrumenter = new CoverageInstrumenter();
     this.sources = new Map();
     await this.instrumenter.startInstrumenting();
@@ -45,6 +69,7 @@ export class V8CoverageCollector {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
     this.result = await this.instrumenter.stopInstrumenting();
+    hasCollectedCoverage = true;
     this.sources = new Map([
       ...this.sources,
       ...this.transformCache.getEntries(),
