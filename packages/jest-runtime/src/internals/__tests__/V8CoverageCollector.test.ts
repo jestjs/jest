@@ -37,10 +37,26 @@ const mockStopInstrumenting: jest.MockedFunction<
   CoverageInstrumenter['stopInstrumenting']
 > = jest.fn();
 
+const mockSessionConnect = jest.fn();
+const mockSessionDisconnect = jest.fn();
+const mockSessionPost = jest.fn(
+  (_method: string, callback?: (error: Error | null) => void) => {
+    callback?.(null);
+  },
+);
+
 jest.mock('collect-v8-coverage', () => ({
   CoverageInstrumenter: jest.fn().mockImplementation(() => ({
     startInstrumenting: mockStartInstrumenting,
     stopInstrumenting: mockStopInstrumenting,
+  })),
+}));
+
+jest.mock('node:inspector', () => ({
+  Session: jest.fn().mockImplementation(() => ({
+    connect: mockSessionConnect,
+    disconnect: mockSessionDisconnect,
+    post: mockSessionPost,
   })),
 }));
 
@@ -73,6 +89,12 @@ const transform = (code: string): TransformResult => ({
 beforeEach(() => {
   mockStartInstrumenting.mockReset();
   mockStopInstrumenting.mockReset();
+  mockSessionConnect.mockReset();
+  mockSessionDisconnect.mockReset();
+  mockSessionPost.mockReset();
+  mockSessionPost.mockImplementation((_method, callback) => {
+    callback?.(null);
+  });
 });
 
 describe('V8CoverageCollector', () => {
@@ -255,5 +277,103 @@ describe('V8CoverageCollector', () => {
     expect(() => collector.getResult()).toThrow(
       'You need to call `stopCollectingV8Coverage` first.',
     );
+  });
+
+  test('does not collect garbage on the first start() in a fresh module instance', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const {V8CoverageCollector: IsolatedV8CoverageCollector} =
+        require('../V8CoverageCollector') as typeof import('../V8CoverageCollector');
+      const {cache} = makeTransformCache();
+      const collector = new IsolatedV8CoverageCollector(
+        v8Options,
+        config,
+        cache,
+      );
+
+      await collector.start();
+
+      expect(mockSessionConnect).not.toHaveBeenCalled();
+      expect(mockSessionPost).not.toHaveBeenCalled();
+      expect(mockSessionDisconnect).not.toHaveBeenCalled();
+      expect(mockStartInstrumenting).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('collects garbage before startInstrumenting() on subsequent start() after stop()', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const {V8CoverageCollector: IsolatedV8CoverageCollector} =
+        require('../V8CoverageCollector') as typeof import('../V8CoverageCollector');
+      const calls: Array<string> = [];
+      mockSessionConnect.mockImplementation(() => {
+        calls.push('connect');
+      });
+      mockSessionPost.mockImplementation((method, callback) => {
+        calls.push(`post:${method}`);
+        callback?.(null);
+      });
+      mockSessionDisconnect.mockImplementation(() => {
+        calls.push('disconnect');
+      });
+      mockStartInstrumenting.mockImplementation(async () => {
+        calls.push('startInstrumenting');
+      });
+      mockStopInstrumenting.mockResolvedValue([]);
+
+      const {cache} = makeTransformCache();
+      const firstCollector = new IsolatedV8CoverageCollector(
+        v8Options,
+        config,
+        cache,
+      );
+      await firstCollector.start();
+      await firstCollector.stop();
+
+      calls.length = 0;
+
+      const secondCollector = new IsolatedV8CoverageCollector(
+        v8Options,
+        config,
+        cache,
+      );
+      await secondCollector.start();
+
+      expect(calls).toEqual([
+        'connect',
+        'post:HeapProfiler.collectGarbage',
+        'disconnect',
+        'startInstrumenting',
+      ]);
+    });
+  });
+
+  test('disconnects the inspector session and propagates errors if HeapProfiler.collectGarbage fails', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const {V8CoverageCollector: IsolatedV8CoverageCollector} =
+        require('../V8CoverageCollector') as typeof import('../V8CoverageCollector');
+      mockStopInstrumenting.mockResolvedValue([]);
+
+      const {cache} = makeTransformCache();
+      const firstCollector = new IsolatedV8CoverageCollector(
+        v8Options,
+        config,
+        cache,
+      );
+      await firstCollector.start();
+      await firstCollector.stop();
+
+      mockSessionPost.mockImplementationOnce((_method, callback) => {
+        callback?.(new Error('gc failed'));
+      });
+
+      const secondCollector = new IsolatedV8CoverageCollector(
+        v8Options,
+        config,
+        cache,
+      );
+      await expect(secondCollector.start()).rejects.toThrow('gc failed');
+
+      expect(mockSessionDisconnect).toHaveBeenCalledTimes(1);
+      expect(mockStartInstrumenting).toHaveBeenCalledTimes(1);
+    });
   });
 });
