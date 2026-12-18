@@ -455,3 +455,36 @@ test('handles property matchers with deep properties', () => {
     expect(exitCode).toBe(1);
   }
 });
+
+test('uses custom snapshot matcher name in error output', () => {
+  const filename = 'custom-snapshot-matcher.test.js';
+  const template = makeTemplate(`
+    const {toMatchSnapshot} = require('jest-snapshot');
+
+    expect.extend({
+      toMatchTrimmedSnapshot(received, length) {
+        return toMatchSnapshot.call(this, received.slice(0, length));
+      },
+    });
+
+    test('custom snapshot matcher', () => {
+      expect($1).toMatchTrimmedSnapshot(10);
+    });
+  `);
+
+  {
+    writeFiles(TESTS_DIR, {[filename]: template(['"extra long string"'])});
+    const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false', filename]);
+    expect(stderr).toMatch('1 snapshot written from 1 test suite.');
+    expect(exitCode).toBe(0);
+  }
+
+  {
+    writeFiles(TESTS_DIR, {[filename]: template(['"different string"'])});
+    const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false', filename]);
+    expect(stderr).toMatch('expect(received).toMatchTrimmedSnapshot()');
+    expect(stderr).not.toMatch('expect(received).toMatchSnapshot()');
+    expect(stderr).toMatch('Snapshots:   1 failed, 1 total');
+    expect(exitCode).toBe(1);
+  }
+});

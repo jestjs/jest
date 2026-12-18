@@ -56,6 +56,7 @@ declare module '../types' {
     toBeDivisibleBy(expected: number): void;
     toBeSymbol(expected: symbol): void;
     toBeWithinRange(floor: number, ceiling: number): void;
+    toRecordMatcherName(): void;
   }
   interface Matchers<R> {
     toBeDivisibleBy(expected: number): R;
@@ -66,6 +67,7 @@ declare module '../types' {
     toFailWithoutMessage(): R;
     toBeOne(): R;
     toAllowOverridingExistingMatcher(): R;
+    toRecordMatcherName(): R;
   }
 }
 
@@ -228,4 +230,35 @@ it('throws descriptive errors for invalid matchers', () => {
   ).toThrow(
     'expect.extend: `default` is not a valid matcher. Must be a function, is "string"',
   );
+});
+
+it('exposes matcherName in context for sync, negated, promise, and asymmetric matchers', async () => {
+  const seenNames: Array<string | undefined> = [];
+
+  jestExpect.extend({
+    toRecordMatcherName(actual: unknown) {
+      seenNames.push(this.matcherName);
+      return {message: () => '', pass: actual === true};
+    },
+  });
+
+  jestExpect(true).toRecordMatcherName();
+  jestExpect(false).not.toRecordMatcherName();
+  await jestExpect(Promise.resolve(true)).resolves.toRecordMatcherName();
+  await jestExpect(Promise.resolve(false)).resolves.not.toRecordMatcherName();
+  await jestExpect(Promise.reject(true)).rejects.toRecordMatcherName();
+  await jestExpect(Promise.reject(false)).rejects.not.toRecordMatcherName();
+  jestExpect({value: true}).toEqual({
+    value: jestExpect.toRecordMatcherName(),
+  });
+
+  expect(seenNames).toEqual([
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+    'toRecordMatcherName',
+  ]);
 });
