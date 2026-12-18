@@ -2356,6 +2356,26 @@ describe('toMatchObject()', () => {
     });
   }
 
+  it('compares URLs by href', () => {
+    const url = new URL('https://example.com/orders?id=1');
+    jestExpect(url).toMatchObject(new URL(url.href));
+    jestExpect(url).not.toMatchObject(
+      new URL('https://example.com/orders?id=2'),
+    );
+  });
+
+  it('compares nested URLs without requiring other properties to match', () => {
+    const url = new URL('https://example.com/orders');
+    const response = {redirect: url, status: 302};
+
+    jestExpect(response).toMatchObject({redirect: new URL(url.href)});
+    jestExpect(response).toMatchObject({redirect: {pathname: '/orders'}});
+    jestExpect(response).not.toMatchObject({
+      redirect: new URL('https://example.com/login'),
+    });
+    jestExpect({redirect: null}).not.toMatchObject({redirect: url});
+  });
+
   it('does not match properties up in the prototype chain', () => {
     const a = {};
     a.ref = a;
