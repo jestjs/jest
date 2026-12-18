@@ -79,6 +79,7 @@ export interface MatcherState {
   isExpectingAssertions: boolean;
   isExpectingAssertionsError?: Error;
   isNot?: boolean;
+  matcherName?: string;
   numPassingAsserts: number;
   promise?: string;
   suppressedErrors: Array<Error>;
