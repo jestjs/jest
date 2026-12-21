@@ -511,6 +511,23 @@ describe('jest-each', () => {
         );
       });
 
+      test('keeps a `.` that is not part of a $variable.path in the title', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)([
+          {major: 1, minor: 2, next: {major: 3}},
+        ]);
+        const testFunction = get(eachObject, keyPath);
+        testFunction('v$major.$minor is below $next.major.', noop);
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'v1.2 is below 3.',
+          expectFunction,
+          undefined,
+        );
+      });
+
       test('does not treat a `.` in a key as a wildcard matching any variable', () => {
         const globalTestMocks = getGlobalTestMocks();
         const eachObject = each.withGlobal(globalTestMocks)([{'.': 'dot'}]);
