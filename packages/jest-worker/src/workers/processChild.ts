@@ -111,9 +111,6 @@ function reportSuccess(result: unknown) {
       try {
         process.send([PARENT_MESSAGE_OK, packMessage(result)]);
       } catch (secondTryError) {
-        // Report it as the error of the call: thrown, it crashes the child
-        // (and the retry fails the same way) or is swallowed by an
-        // `unhandledRejection` listener, and the call never settles
         reportClientError(secondTryError as Error);
       }
     } else {
