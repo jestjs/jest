@@ -9,4 +9,4 @@ export {
   type SourceMapSupportInstallOptions,
   SourceMapSupport,
 } from './SourceMapSupport';
-export type {SourceMapRegistry} from './types';
+export type {CallSite, SourceMapRegistry} from './types';

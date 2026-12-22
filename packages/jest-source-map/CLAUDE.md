@@ -9,7 +9,7 @@
 
 ## Module layout
 
-`SourceMapCache.ts` (the loader and `mapSourcePosition`) and `SourceMapSupport.ts` have no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
+`SourceMapCache.ts` (the loader and `mapSourcePosition`) and `SourceMapSupport.ts` have no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. `nodeCallSite.ts` does the same for `util.getCallSites()`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
 
 There is no browser reader today. The seam exists so adding one is a new file rather than a rewrite.
 

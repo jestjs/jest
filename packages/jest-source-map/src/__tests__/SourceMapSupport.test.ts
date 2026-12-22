@@ -383,9 +383,9 @@ describe('getCallsite', () => {
   test('returns the caller’s frame', () => {
     const site = sourceMapSupport.getCallsite(0, new Map());
 
-    expect(site.getFileName()).toBe(__filename);
-    expect(site.getColumnNumber()).toEqual(expect.any(Number));
-    expect(site.getLineNumber()).toEqual(expect.any(Number));
+    expect(site.scriptName).toBe(__filename);
+    expect(site.columnNumber).toEqual(expect.any(Number));
+    expect(site.lineNumber).toEqual(expect.any(Number));
   });
 
   test('reports the mapped position with a one-based column', () => {
@@ -393,8 +393,8 @@ describe('getCallsite', () => {
     const callsiteHere = (sourceMaps: Map<string, string>) =>
       sourceMapSupport.getCallsite(0, sourceMaps);
     const generated = callsiteHere(new Map());
-    const line = generated.getLineNumber()!;
-    const column = generated.getColumnNumber()!;
+    const line = generated.lineNumber;
+    const column = generated.columnNumber;
 
     const mappings: Array<Array<Array<number>>> = Array.from(
       {length: line},
@@ -409,7 +409,7 @@ describe('getCallsite', () => {
       new Map([[__filename, path.resolve(path.sep, 'cache', 'callsite.map')]]),
     );
 
-    expect(site.getLineNumber()).toBe(7);
-    expect(site.getColumnNumber()).toBe(3);
+    expect(site.lineNumber).toBe(7);
+    expect(site.columnNumber).toBe(3);
   });
 });

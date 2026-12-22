@@ -35,7 +35,7 @@ A map that cannot be parsed is reported once via `console.warn`; pass `{suppress
 
 ### `SourceMapSupport#getCallsite(level: number, sourceMaps?: SourceMapRegistry | null): CallSite`
 
-Returns a single remapped [`CallSite`](https://v8.dev/docs/stack-trace-api#customizing-stack-traces), `level` frames above the caller. Used for `--testLocationInResults`. Shares its parsed maps with the installed formatter, so each `.map` file is read once.
+Returns the frame `level` frames above the caller, with `lineNumber` and `columnNumber` mapped to the original source. `CallSite` has the `functionName`, `scriptName`, `lineNumber` and `columnNumber` of [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options), which leaves out built-in frames such as `Array.map`. Used for `--testLocationInResults`. Shares its parsed maps with the installed formatter, so each `.map` file is read once.
 
 ### `SourceMapRegistry`
 

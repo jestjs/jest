@@ -5,6 +5,7 @@
 - `[*]` [**BREAKING**] Drop support for Node.js versions 18, 20 and 25. The supported range is `^22.22.2 || ^24.15.0 || >=26.0.0` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[@jest/source-map]` [**BREAKING**] `SourceMapSupport#getCallsite` reports a 1-indexed column for a mapped position, so `--testLocationInResults` columns are 1-indexed with `jest-jasmine2` too ([#16632](https://github.com/jestjs/jest/pull/16632))
+- `[@jest/source-map]` [**BREAKING**] `SourceMapSupport#getCallsite` returns a plain object, like `util.getCallSites()`, instead of a V8 `CallSite` ([#16632](https://github.com/jestjs/jest/pull/16632))
 - `[@jest/source-map]` [**BREAKING**] Remove the deprecated `getCallsite` export; use `SourceMapSupport#getCallsite` ([#16632](https://github.com/jestjs/jest/pull/16632))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
 - `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
