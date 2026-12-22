@@ -23,6 +23,11 @@ const FRAGMENT_NODE = 11;
 const ELEMENT_REGEXP = /^((HTML|SVG)\w*)?Element$/;
 
 const testHasAttribute = (val: any) => {
+  // `test` calls this for every null and undefined value, and throwing and
+  // catching a TypeError for each of them is slow
+  if (val == null) {
+    return false;
+  }
   try {
     return typeof val.hasAttribute === 'function' && val.hasAttribute('is');
   } catch {

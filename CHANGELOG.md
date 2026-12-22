@@ -21,6 +21,7 @@
 - `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-util]` Remove the Node.js 12 fallback for setting `Symbol.toStringTag` on the sandboxed `process` ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[pretty-format]` Skip a thrown and caught `TypeError` in the `DOMElement` plugin's `test` for each `null` and `undefined` value ([#16650](https://github.com/jestjs/jest/pull/16650))
 
 ## 30.5.2
 
