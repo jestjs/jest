@@ -35,6 +35,7 @@
     ],
     "Upgrade Guides": [
       "upgrading-to-jest29",
+      "upgrading-to-jest30",
       "upgrading-to-jest31"
     ]
   },
