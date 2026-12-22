@@ -66,7 +66,8 @@ function hasInvalidSettings({metadata = {}}: NewChangeset) {
   const {author = '', commit = '', pr = 0} = metadata;
   return (
     !Number.isInteger(pr) ||
-    [author, commit].flat().some(value => typeof value !== 'string')
+    typeof commit !== 'string' ||
+    [author].flat().some(name => typeof name !== 'string')
   );
 }
 
