@@ -12,7 +12,7 @@ python = "3"
 uv = "latest"
 
 # The `jest-changed-files` e2e tests need `hg`
-"pypi:mercurial" = "7"
+"pypi:mercurial" = "7.2.6"
 
 # Used by the tasks below
 fd = "latest"
