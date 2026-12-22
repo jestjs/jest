@@ -105,7 +105,12 @@ export default class ReporterDispatcher {
     // Coverage is input to custom reporters, regardless of their output order.
     for (const reporter of this._reporters) {
       if (reporter instanceof CoverageReporter) {
-        results.coverageMap = await reporter.getCoverageMap(testContexts);
+        try {
+          results.coverageMap = await reporter.getCoverageMap(testContexts);
+        } catch {
+          // Thrown again by this reporter's own `onRunComplete` below, so the
+          // reporters ahead of it still run.
+        }
       }
     }
 
