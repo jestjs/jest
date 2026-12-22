@@ -9,13 +9,21 @@ on:
       shard:
         required: true
         type: string
+      node-versions:
+        description: JSON array of Node versions to test
+        default: '["22.x", "24.x", "26.x"]'
+        type: string
+      jasmine:
+        description: Whether to also run the suite with jest-jasmine2
+        default: true
+        type: boolean
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        node-version: ${{ fromJSON(inputs.node-versions) }}
     name: Node v${{ matrix.node-version }}
     runs-on: ${{ inputs.os }}
 
@@ -47,6 +55,7 @@ jobs:
 
   test-jasmine:
     name: Node LTS using jest-jasmine2
+    if: inputs.jasmine
     runs-on: ${{ inputs.os }}
 
     steps:

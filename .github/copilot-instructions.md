@@ -45,7 +45,7 @@ cd e2e/<test-directory>
 node ../../packages/jest-cli/bin/jest.js --no-cache
 ```
 
-CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
+CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24 and jasmine2 there. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
 
 `codecov/patch` and `codecov/project` report before the four `Node LTS on Ubuntu with coverage (N/4)` shards have uploaded, so their numbers mean nothing until those jobs finish; both are advisory anyway (`require_ci_to_pass: false`, `target: auto`). Coverage is measured only in the process running the suite, so a line reachable only through an e2e fixture always reads as uncovered.
 

@@ -114,6 +114,8 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
     uses: ./.github/workflows/test.yml
     needs: prepare-yarn-cache-windows
@@ -125,6 +127,8 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      jasmine: ${{ github.event_name != 'pull_request' }}
 
   test-leak:
     name: Node LTS on Ubuntu with leak detection
