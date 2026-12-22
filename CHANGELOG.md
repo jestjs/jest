@@ -2,6 +2,11 @@
 
 ### Features
 
+- `[*]` Update `@types/node` to v22 and use `@tsconfig/node22` ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[@jest/transform]` Remove the check for `module.stripTypeScriptTypes()`, which every supported Node.js version has ([#16628](https://github.com/jestjs/jest/pull/16628))
+- `[jest-util]` Remove the Node.js 12 fallback for setting `Symbol.toStringTag` on the sandboxed `process` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[*]` [**BREAKING**] Drop support for Node.js versions 18, 20 and 25. The supported range is `^22.22.2 || ^24.15.0 || >=26.0.0` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
 
