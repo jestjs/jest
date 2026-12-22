@@ -2,6 +2,7 @@
 
 ### Features
 
+- `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[*]` Update `@types/node` to v22 and use `@tsconfig/node22` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))

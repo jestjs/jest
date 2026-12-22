@@ -1,10 +1,6 @@
 {
-  /* `@tsconfig/node22` needs TypeScript 5.7, and the type tests run on older versions */
+  "extends": "@tsconfig/node22/tsconfig.json",
   "compilerOptions": {
-    "lib": ["es2023"],
-    "target": "es2022",
-    "strict": true,
-    "skipLibCheck": true,
     "module": "preserve",
     "moduleResolution": "bundler",
     "noEmit": true,
