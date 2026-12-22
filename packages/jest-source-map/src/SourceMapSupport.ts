@@ -136,14 +136,15 @@ function callSiteToString(this: NodeJS.CallSite): string {
 
       line += functionName;
 
-      // Skips the suffix when the function name already is the method name:
-      // both sides are -1 then.
-      if (
-        isPresent(methodName) &&
-        functionName.indexOf(`.${methodName}`) !==
-          functionName.length - methodName.length - 1
-      ) {
-        line += ` [as ${methodName}]`;
+      if (isPresent(methodName) && functionName !== methodName) {
+        const methodIndex = functionName.indexOf(`.${methodName}`);
+
+        if (
+          methodIndex === -1 ||
+          methodIndex !== functionName.length - methodName.length - 1
+        ) {
+          line += ` [as ${methodName}]`;
+        }
       }
     } else {
       line += `${String(typeName)}.${orAnonymous(methodName)}`;
