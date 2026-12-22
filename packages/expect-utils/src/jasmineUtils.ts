@@ -23,6 +23,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
 import type {Tester, TesterContext} from './types';
+import {isError} from './utils';
 
 // `jest-matcher-utils` exports this symbol to let an object declare which of its
 // properties are meant to be serialized, i.e. which ones are relevant when it is
@@ -106,7 +107,7 @@ function eq(
     }
   }
 
-  if (a instanceof Error && b instanceof Error) {
+  if (isError(a) && isError(b)) {
     return a.message === b.message;
   }
 
