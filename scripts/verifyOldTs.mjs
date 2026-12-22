@@ -11,37 +11,29 @@ import {fileURLToPath} from 'node:url';
 import chalk from 'chalk';
 import execa from 'execa';
 import fs from 'graceful-fs';
-import stripJsonComments from 'strip-json-comments';
 /* eslint-disable import-x/order */
 import tempy from 'tempy';
 const require = createRequire(import.meta.url);
 
 const rootPackageJson = require('../package.json');
-
-const tsconfigBasePackage = Object.keys(rootPackageJson.devDependencies).find(
-  packageName => packageName.startsWith('@tsconfig'),
-);
 /* eslint-enable import-x/order */
 
 const nodeTypesPackage = `@types/node@${rootPackageJson.devDependencies['@types/node']}`;
 
-const baseTsConfig = JSON.parse(
-  stripJsonComments(
-    fs.readFileSync(require.resolve('../tsconfig.json'), 'utf8'),
-  ),
-);
-
-/* eslint-disable sort-keys */
+// `@tsconfig/node22` needs TypeScript 5.7, so this does not extend it
 const tsConfig = {
-  extends: baseTsConfig.extends,
   compilerOptions: {
     esModuleInterop: false,
+    lib: ['es2023'],
     module: 'commonjs',
     moduleResolution: 'node',
     noEmit: true,
+    skipLibCheck: true,
+    strict: true,
+    target: 'es2022',
+    types: ['node'],
   },
 };
-/* eslint-enable sort-keys */
 
 const tsVersion = '5.4';
 
@@ -67,16 +59,10 @@ function smoketest() {
       ].join('\n'),
     );
     execa.sync('yarn', ['init', '--yes'], {cwd, stdio: 'inherit'});
-    execa.sync(
-      'yarn',
-      [
-        'add',
-        `typescript@~${tsVersion}`,
-        tsconfigBasePackage,
-        nodeTypesPackage,
-      ],
-      {cwd, stdio: 'inherit'},
-    );
+    execa.sync('yarn', ['add', `typescript@~${tsVersion}`, nodeTypesPackage], {
+      cwd,
+      stdio: 'inherit',
+    });
     fs.writeFileSync(
       path.join(cwd, 'tsconfig.json'),
       JSON.stringify(tsConfig, null, 2),
