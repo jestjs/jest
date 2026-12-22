@@ -1526,7 +1526,14 @@ For example, if you want to respect Browserify's [`"browser"` field](https://git
 ```js title="resolver.js"
 const browserResolve = require('browser-resolve');
 
-module.exports = browserResolve.sync;
+module.exports = (path, options) => {
+  try {
+    return browserResolve.sync(path, options);
+  } catch {
+    // `browser-resolve` does not support package `exports`
+    return options.defaultResolver(path, options);
+  }
+};
 ```
 
 And add it to Jest configuration:

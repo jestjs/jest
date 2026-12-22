@@ -5,6 +5,7 @@
 - `[*]` [**BREAKING**] Drop support for Node.js versions 18, 20 and 25. The supported range is `^22.22.2 || ^24.15.0 || >=26.0.0` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
+- `[jest-circus]` [**BREAKING**] Update `pure-rand` to v8, which is only reachable through package `exports`, so a custom `resolver` has to support them ([#16629](https://github.com/jestjs/jest/pull/16629))
 
 ### Fixes
 
@@ -15,8 +16,8 @@
 ### Chore & Maintenance
 
 - `[*]` Update `@types/node` to v22 and use `@tsconfig/node22` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[@jest/reporters, @jest/transform, jest-circus, jest-config, jest-runtime, jest-snapshot]` Update `@bcoe/v8-coverage` to v1, `es-module-lexer` to v3, `glob` to v14, `pure-rand` to v8, `synckit` to v0.12 and `write-file-atomic` to v8 ([#16629](https://github.com/jestjs/jest/pull/16629))
 - `[@jest/reporters, @jest/core, jest, jest-cli]` Accept `node-notifier` v11 and v12 as the optional peer dependency ([#16629](https://github.com/jestjs/jest/pull/16629))
+- `[@jest/reporters, @jest/transform, jest-config, jest-runtime, jest-snapshot]` Update `@bcoe/v8-coverage` to v1, `es-module-lexer` to v3, `glob` to v14, `synckit` to v0.12 and `write-file-atomic` to v8 ([#16629](https://github.com/jestjs/jest/pull/16629))
 - `[@jest/transform]` Remove the check for `module.stripTypeScriptTypes()`, which every supported Node.js version has ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))

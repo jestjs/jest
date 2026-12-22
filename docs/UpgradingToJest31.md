@@ -21,3 +21,4 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 - The minimum TypeScript version is now 5.7. Update TypeScript if you use type definitions of Jest or any of its packages.
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
+- A custom [`resolver`](/docs/configuration#resolver-string) has to support package [`exports`](https://nodejs.org/api/packages.html#exports), because Jest resolves some of its own dependencies through it. If yours does not, fall back to `options.defaultResolver`.
