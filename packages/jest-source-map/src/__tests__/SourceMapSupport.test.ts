@@ -248,6 +248,19 @@ describe('frame shapes', () => {
     );
   });
 
+  test('a function name ending in a repeated method name gets no `as` suffix', () => {
+    const frame = mappedFrame({
+      columnNumber: 21,
+      functionName: 'foo.bar.bar',
+      methodName: 'bar',
+      typeName: 'Object',
+    });
+
+    expect(frameOf(new Error('x'), frame)).toBe(
+      `Object.foo.bar.bar (${originalPath}:12:5)`,
+    );
+  });
+
   test('a constructor call is prefixed with `new`', () => {
     const frame = mappedFrame({
       columnNumber: 21,

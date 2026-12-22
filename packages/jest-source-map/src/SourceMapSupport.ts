@@ -136,15 +136,12 @@ function callSiteToString(this: NodeJS.CallSite): string {
 
       line += functionName;
 
-      if (isPresent(methodName) && functionName !== methodName) {
-        const methodIndex = functionName.indexOf(`.${methodName}`);
-
-        if (
-          methodIndex === -1 ||
-          methodIndex !== functionName.length - methodName.length - 1
-        ) {
-          line += ` [as ${methodName}]`;
-        }
+      if (
+        isPresent(methodName) &&
+        functionName !== methodName &&
+        !functionName.endsWith(`.${methodName}`)
+      ) {
+        line += ` [as ${methodName}]`;
       }
     } else {
       line += `${String(typeName)}.${orAnonymous(methodName)}`;
