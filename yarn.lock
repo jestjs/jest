@@ -15468,7 +15468,7 @@ __metadata:
     "@types/supports-color": "npm:^8.1.3"
     "@types/ungap__structured-clone": "npm:^1.2.0"
     "@ungap/structured-clone": "npm:^1.3.0"
-    get-stream: "npm:^6.0.0"
+    get-stream: "npm:^9.0.0"
     jest-leak-detector: "workspace:*"
     jest-util: "workspace:*"
     merge-stream: "npm:^2.0.0"

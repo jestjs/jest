@@ -30,7 +30,7 @@
     "@types/merge-stream": "^2.0.0",
     "@types/supports-color": "^8.1.3",
     "@types/ungap__structured-clone": "^1.2.0",
-    "get-stream": "^6.0.0",
+    "get-stream": "^9.0.0",
     "jest-leak-detector": "workspace:*",
     "worker-farm": "^1.7.0"
   },
