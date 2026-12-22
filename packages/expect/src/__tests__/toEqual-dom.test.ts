@@ -220,3 +220,24 @@ describe('toEqual', () => {
     });
   });
 });
+
+describe('Blob and File', () => {
+  test('blobs with different size or type are not equal', () => {
+    expect(new Blob(['a'], {type: 'image/png'})).not.toEqual(
+      new Blob(['bbbb'], {type: 'text/plain'}),
+    );
+    expect(new Blob(['hello'], {type: 'text/plain'})).toEqual(
+      new Blob(['world'], {type: 'text/plain'}),
+    );
+  });
+
+  test('files with different name, size or type are not equal', () => {
+    const a = new File(['a'], 'a.png', {type: 'image/png'});
+    expect(a).not.toEqual(new File(['bbbb'], 'b.txt', {type: 'text/plain'}));
+    expect(a).not.toEqual(new File(['b'], 'b.png', {type: 'image/png'}));
+    expect({file: a}).not.toEqual({
+      file: new File(['bbbb'], 'b.txt', {type: 'text/plain'}),
+    });
+    expect(a).toEqual(new File(['b'], 'a.png', {type: 'image/png'}));
+  });
+});

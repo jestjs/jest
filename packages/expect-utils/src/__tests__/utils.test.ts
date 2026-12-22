@@ -815,6 +815,58 @@ describe('arrayBufferEquality', () => {
     const b = new URL('https://jestjs.io/docs/getting-started#using-babel');
     expect(equals(a, b)).toBe(false);
   });
+
+  test('returns true when given matching Blob', () => {
+    const a = new Blob(['hello'], {type: 'text/plain'});
+    const b = new Blob(['world'], {type: 'text/plain'});
+    expect(equals(a, b)).toBe(true);
+  });
+
+  test('returns false when given Blob with different size or type', () => {
+    const a = new Blob(['a'], {type: 'image/png'});
+    expect(equals(a, new Blob(['bbbb'], {type: 'image/png'}))).toBe(false);
+    expect(equals(a, new Blob(['b'], {type: 'text/plain'}))).toBe(false);
+  });
+
+  // File is only a global on Node 20+
+  const testIfFile = (globalThis as any).File === undefined ? test.skip : test;
+
+  testIfFile('returns true when given matching File', () => {
+    const a = new (globalThis as any).File(['hello'], 'a.txt', {
+      type: 'text/plain',
+    });
+    const b = new (globalThis as any).File(['world'], 'a.txt', {
+      type: 'text/plain',
+    });
+    expect(equals(a, b)).toBe(true);
+  });
+
+  testIfFile('returns false when given File with different name', () => {
+    const a = new (globalThis as any).File(['a'], 'a.png', {type: 'image/png'});
+    const b = new (globalThis as any).File(['b'], 'b.png', {type: 'image/png'});
+    expect(equals(a, b)).toBe(false);
+  });
+
+  testIfFile(
+    'returns false when given File with different size or type',
+    () => {
+      const a = new (globalThis as any).File(['a'], 'a.png', {
+        type: 'image/png',
+      });
+      expect(
+        equals(
+          a,
+          new (globalThis as any).File(['bbbb'], 'a.png', {type: 'image/png'}),
+        ),
+      ).toBe(false);
+      expect(
+        equals(
+          a,
+          new (globalThis as any).File(['b'], 'a.png', {type: 'text/plain'}),
+        ),
+      ).toBe(false);
+    },
+  );
 });
 
 describe('isError', () => {
