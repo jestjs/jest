@@ -10327,7 +10327,7 @@ __metadata:
     jest-util: "workspace:*"
     prompts: "npm:^2.4.2"
   bin:
-    create-jest: ./bin/create-jest.js
+    create-jest: bin/create-jest.js
   languageName: unknown
   linkType: soft
 
@@ -14864,7 +14864,7 @@ __metadata:
     node-notifier:
       optional: true
   bin:
-    jest: ./bin/jest.js
+    jest: bin/jest.js
   languageName: unknown
   linkType: soft
 
@@ -15491,7 +15491,7 @@ __metadata:
     node-notifier:
       optional: true
   bin:
-    jest: ./bin/jest.js
+    jest: bin/jest.js
   languageName: unknown
   linkType: soft
 
