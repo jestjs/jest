@@ -1,6 +1,6 @@
 # Jest Repository — Coding Agent Instructions
 
-Large monorepo (55 packages, 200+ e2e fixtures) managed with Lerna-lite and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
+Large monorepo (55 packages, 200+ e2e fixtures) managed with Changesets and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
 
 ## Setup
 
@@ -218,16 +218,24 @@ When adding a new dep, use `yarn workspace <pkg> add <dep>` — constraints will
 - **`execFile` mock typing**: heavily overloaded; the inner function won't satisfy `typeof execFile` directly. Use `((_file, _args, cb) => cb(null, ...)) as unknown as typeof execFile` on the impl cast.
 - **Peer-dep warnings**: existing ones are expected, but new ones are not — resolve before merging.
 
-## Changelog
+## Changesets
 
-User-visible changes need an entry under `## main` in `CHANGELOG.md`. Sections: **Features** / **Fixes** / **Chore & Maintenance**. Format:
+A change to a published package needs a file in `.changeset/` that names every changed package. `CHANGELOG.md` and the package changelogs are generated from these files, so never edit them by hand. Format:
 
+```md
+---
+jest-util: patch
+'@jest/core': none
+---
+
+Description of the change, in one paragraph
 ```
-- `[package-name]` Description ([#PR_NUMBER](https://github.com/jestjs/jest/pull/PR_NUMBER))
-- `[jest-core, jest-cli]` Multi-package entries comma-separate the names ([#16100](...))
-```
 
-Alphabetize by first package name within each section. `yarn check-changelog` validates links. One logical change per commit; don't squash unrelated work.
+- `patch` lands under **Fixes**, `minor` and `major` under **Features**.
+- `none` marks a changed package that needs no release. At least one package needs another bump type. Changes to only tests, Markdown or `devDependencies` need no changeset.
+- Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
+
+`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
 
 ## When in doubt
 
