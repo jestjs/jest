@@ -65,6 +65,7 @@
     "js-yaml": "^5.0.0",
     "netlify-plugin-cache": "^1.0.3",
     "node-notifier": "^10.0.1",
+    "octokit": "^5.0.7",
     "p-limit": "^3.1.0",
     "pkg-dir": "^5.0.0",
     "prettier": "^3.0.3",

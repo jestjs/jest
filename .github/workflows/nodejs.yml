@@ -15,15 +15,22 @@ permissions:
   contents: read # to fetch code (actions/checkout)
 
 jobs:
+  # Every other job needs one of these, so all of them skip the release PR
   prepare-yarn-cache-ubuntu:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
