@@ -226,8 +226,20 @@ async function runTestInternal(
 
   const start = Date.now();
 
+  // if we don't have `getVmContext` on the env skip coverage
+  const collectV8Coverage =
+    globalConfig.collectCoverage &&
+    globalConfig.coverageProvider === 'v8' &&
+    typeof environment.getVmContext === 'function';
+
   const setupFilesStart = Date.now();
   try {
+    // Modules loaded by `setupFiles` stay in the registry, and V8 only reports
+    // calls made after collection starts.
+    if (collectV8Coverage) {
+      await runtime.collectV8Coverage();
+    }
+
     for (const path of projectConfig.setupFiles) {
       const esm = runtime.unstable_shouldLoadAsEsm(path);
 
@@ -241,6 +253,13 @@ async function runTestInternal(
       }
     }
   } catch (error) {
+    try {
+      if (collectV8Coverage) {
+        await runtime.stopCollectingV8Coverage();
+      }
+    } catch {
+      // The setup file's error is the one to report.
+    }
     try {
       await tearDownEnv();
     } catch {
@@ -279,24 +298,14 @@ async function runTestInternal(
     };
   }
 
-  // if we don't have `getVmContext` on the env skip coverage
-  const collectV8Coverage =
-    globalConfig.collectCoverage &&
-    globalConfig.coverageProvider === 'v8' &&
-    typeof environment.getVmContext === 'function';
-
   // Node's error-message stack size is limited at 10, but it's pretty useful
   // to see more than that when a test fails.
   Error.stackTraceLimit = 100;
   try {
-    await environment.setup();
-
     let result: TestResult;
 
     try {
-      if (collectV8Coverage) {
-        await runtime.collectV8Coverage();
-      }
+      await environment.setup();
       result = await testFramework(
         globalConfig,
         projectConfig,

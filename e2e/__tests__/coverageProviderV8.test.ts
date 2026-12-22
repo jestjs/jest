@@ -140,6 +140,17 @@ test('vm script coverage generator', () => {
   expect(stdout).toMatchSnapshot();
 });
 
+test('reports code that only runs from `setupFiles`', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'setup-files'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
 test('reports a file whose source map is missing', () => {
   const {stdout, exitCode} = runJest(
     path.join(DIR, 'missing-sourcemap-file'),
