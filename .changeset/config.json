@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "access": "public",
+  "baseBranch": "main",
+  "changedFilePatterns": [
+    "**",
+    "!**/__benchmarks__/**",
+    "!**/__mocks__/**",
+    "!**/__tests__/**",
+    "!**/__typetests__/**",
+    "!**/*.md"
+  ],
+  "linked": [["**"]]
+}
