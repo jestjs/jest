@@ -1,0 +1,15 @@
+min_version = "2026.9.7"
+
+[settings]
+idiomatic_version_file_enable_tools = ["yarn"]
+
+[tools]
+node = "lts"
+# `node-gyp` needs Python during `yarn install`
+python = "3"
+
+# Installs the `pypi:` tools
+uv = "latest"
+
+# The `jest-changed-files` e2e tests need `hg`
+"pypi:mercurial" = "7"
