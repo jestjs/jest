@@ -4635,6 +4635,7 @@ __metadata:
     "@changesets/changelog-github": "npm:2.0.1"
     "@changesets/cli": "npm:^3.2.0"
     "@changesets/git": "npm:^4.0.2"
+    "@changesets/read": "npm:^1.1.0"
     "@changesets/types": "npm:^7.1.0"
     "@crowdin/cli": "npm:^5.0.0"
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.5.0"

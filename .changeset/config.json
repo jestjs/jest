@@ -4,6 +4,7 @@
   "baseBranch": "main",
   "changedFilePatterns": [
     "**",
+    ".npmignore",
     "!**/__benchmarks__/**",
     "!**/__mocks__/**",
     "!**/__tests__/**",
