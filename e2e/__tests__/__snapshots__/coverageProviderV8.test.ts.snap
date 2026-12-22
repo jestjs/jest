@@ -1,5 +1,14 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`leaves out code that the test environment runs outside the sandbox 1`] = `
+"-----------|---------|----------|---------|---------|-------------------
+File       | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-----------|---------|----------|---------|---------|-------------------
+All files  |   76.47 |      100 |      50 |   76.47 |                   
+ module.js |   76.47 |      100 |      50 |   76.47 | 12-15             
+-----------|---------|----------|---------|---------|-------------------"
+`;
+
 exports[`prints correct coverage report, if a CJS module is put under test without transformation 1`] = `
 "  console.log
     this will print

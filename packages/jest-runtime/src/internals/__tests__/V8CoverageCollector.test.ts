@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {EventEmitter} from 'node:events';
 import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import type {CoverageInstrumenter} from 'collect-v8-coverage';
@@ -37,8 +38,11 @@ const mockStopInstrumenting: jest.MockedFunction<
   CoverageInstrumenter['stopInstrumenting']
 > = jest.fn();
 
+const mockSession = new EventEmitter();
+
 jest.mock('collect-v8-coverage', () => ({
   CoverageInstrumenter: jest.fn().mockImplementation(() => ({
+    session: mockSession,
     startInstrumenting: mockStartInstrumenting,
     stopInstrumenting: mockStopInstrumenting,
   })),
@@ -189,6 +193,33 @@ describe('V8CoverageCollector', () => {
 
     expect(collector.getResult().map(({result}) => result.url)).toEqual([
       insidePath,
+    ]);
+  });
+
+  test('getResult() leaves out scripts loaded outside the sandbox before collection', async () => {
+    mockStartInstrumenting.mockImplementation(async () => {
+      for (const [scriptId, isDefault] of [
+        ['1', true],
+        ['2', false],
+      ]) {
+        mockSession.emit('Debugger.scriptParsed', {
+          params: {executionContextAuxData: {isDefault}, scriptId},
+        });
+      }
+    });
+    mockStopInstrumenting.mockResolvedValue([
+      {functions: [], scriptId: '1', url: insideUrl},
+      {functions: [], scriptId: '2', url: insideUrl},
+    ]);
+
+    const {cache, entries} = makeTransformCache();
+    entries.set(insidePath, transform('a'));
+    const collector = new V8CoverageCollector(v8Options, config, cache);
+    await collector.start();
+    await collector.stop();
+
+    expect(collector.getResult().map(({result}) => result.scriptId)).toEqual([
+      '2',
     ]);
   });
 

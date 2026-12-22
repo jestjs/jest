@@ -1,0 +1,10 @@
+{
+  "name": "used-by-test-environment",
+  "version": "1.0.0",
+  "jest": {
+    "testEnvironment": "<rootDir>/environment.js",
+    "collectCoverageFrom": [
+      "module.js"
+    ]
+  }
+}

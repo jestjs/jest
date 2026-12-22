@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {Debugger, InspectorNotification, Session} from 'node:inspector';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
@@ -19,11 +20,17 @@ import {globsToMatcher} from 'jest-util';
 import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
+// `collect-v8-coverage` leaves its session out of its types.
+type InstrumenterWithSession = CoverageInstrumenter & {
+  readonly session: Session;
+};
+
 export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
   private readonly config: Config.ProjectConfig;
   private readonly transformCache: TransformCache;
   private instrumenter: CoverageInstrumenter | undefined;
+  private readonly outerScriptIds = new Set<string>();
   private result: V8Coverage | undefined;
   private sources: Map<string, TransformResult> | undefined;
 
@@ -40,7 +47,24 @@ export class V8CoverageCollector {
   async start(): Promise<void> {
     this.instrumenter = new CoverageInstrumenter();
     this.sources = new Map();
+    this.outerScriptIds.clear();
+
+    const {session} = this.instrumenter as InstrumenterWithSession;
+    const recordOuterScript = ({
+      params,
+    }: InspectorNotification<Debugger.ScriptParsedEventDataType>) => {
+      const contextData = params.executionContextAuxData as
+        {isDefault?: boolean} | undefined;
+      if (contextData?.isDefault) {
+        this.outerScriptIds.add(params.scriptId);
+      }
+    };
+
+    // Enabling the debugger announces every script that is already loaded. The
+    // ones in the default context belong to Jest, e.g. a custom environment.
+    session.on('Debugger.scriptParsed', recordOuterScript);
     await this.instrumenter.startInstrumenting();
+    session.off('Debugger.scriptParsed', recordOuterScript);
   }
 
   async stop(): Promise<void> {
@@ -90,7 +114,11 @@ export class V8CoverageCollector {
     ].map(root => path.join(root, path.sep));
     return (
       this.result
-        .filter(res => res.url.startsWith('file://'))
+        .filter(
+          res =>
+            res.url.startsWith('file://') &&
+            !this.outerScriptIds.has(res.scriptId),
+        )
         .map(res => ({...res, url: fileURLToPath(res.url)}))
         // A wasm file runs as generated glue code that has no source to map to.
         .filter(res => !isWasm(res.url))
