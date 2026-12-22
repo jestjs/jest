@@ -153,8 +153,6 @@ onNodeVersions('<23.6', () => {
 });
 
 onNodeVersions('>=24', () => {
-  // todo fixme
-
   test('invalid JS in jest.config.ts (node with native TS support)', () => {
     writeFiles(DIR, {
       '__tests__/a-giraffe.js': "test('giraffe', () => expect(1).toBe(1));",
