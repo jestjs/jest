@@ -1,6 +1,6 @@
 {
   "name": "@jest/test-sequencer",
-  "version": "30.5.1",
+  "version": "30.5.2",
   "repository": {
     "type": "git",
     "url": "https://github.com/jestjs/jest.git",
@@ -29,7 +29,7 @@
     "@types/graceful-fs": "^4.1.9"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"

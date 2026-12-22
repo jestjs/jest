@@ -1,7 +1,7 @@
 {
   "name": "jest",
   "description": "Delightful JavaScript Testing.",
-  "version": "30.5.1",
+  "version": "30.5.2",
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
   "exports": {
@@ -30,7 +30,7 @@
   },
   "bin": "./bin/jest.js",
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "repository": {
     "type": "git",

@@ -1,7 +1,7 @@
 {
   "name": "create-jest",
   "description": "Create a new Jest project",
-  "version": "30.5.1",
+  "version": "30.5.2",
   "repository": {
     "type": "git",
     "url": "https://github.com/jestjs/jest.git",
@@ -31,7 +31,7 @@
     "prompts": "^2.4.2"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"
