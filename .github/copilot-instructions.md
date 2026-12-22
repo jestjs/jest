@@ -197,16 +197,11 @@ Tracing tips:
 ## Validation checklist before pushing
 
 ```bash
-yarn build:js
 yarn eslint --cache --fix <files>     # per edit during development
-yarn lint                              # final check
+yarn build:js
 yarn jest <affected>                   # or yarn jest --config jest.config.ci.mjs
-yarn typecheck:tests                   # must exit 0
-yarn check-changelog
-yarn check-copyright-headers
-yarn constraints
-yarn dedupe --check
-yarn verify-pnp
+yarn build:ts                          # slow, and only `yarn check` needs the types
+yarn check                             # the static checks CI runs
 ```
 
 ## Yarn constraints

@@ -36,6 +36,18 @@ run = [
   "yarn build",
 ]
 
+[tasks."deps:audit"]
+description = "Bump every package `yarn npm audit` reports, as far as the current ranges allow"
+run = '''
+if advisories=$(yarn npm audit --recursive --all --no-deprecations --json); then exit 0; fi
+packages=$(printf '%s\n' "$advisories" | node -p '
+  const names = fs.readFileSync(0, "utf8").trim().split("\n").map(line => JSON.parse(line).value);
+  [...new Set(names)].join(" ")
+')
+yarn up --recursive $packages
+yarn dedupe
+'''
+
 [tasks."lockfiles:refresh"]
 description = "Regenerate every yarn.lock except the benchmarks', and update the e2e snapshots"
 run = [
