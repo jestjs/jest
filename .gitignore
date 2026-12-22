@@ -84,3 +84,5 @@ crowdin-cli.jar
 packages/jest-worker/src/workers/__tests__/__temp__
 
 .zed
+
+mise.local.toml
