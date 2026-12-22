@@ -726,4 +726,23 @@ describe('watchman watch', () => {
     const client = watchman.Client.mock.instances[0];
     expect(client.connect).not.toHaveBeenCalled();
   });
+
+  test('rejects with the client error when the connection fails', async () => {
+    const {Client} = jest.requireActual('fb-watchman');
+    watchman.Client.mockImplementationOnce(() => new Client());
+
+    await expect(
+      watchmanCrawl({
+        data: {
+          clocks: new Map(),
+          files: new Map(),
+        },
+        extensions: ['js', 'json'],
+        ignore: pearMatcher,
+        rootDir: ROOT_MOCK,
+        roots: ROOTS,
+        watchmanSockname: path.join(ROOT_MOCK, 'missing.sock'),
+      }),
+    ).rejects.toThrow(/^Watchman error: connect /);
+  });
 });

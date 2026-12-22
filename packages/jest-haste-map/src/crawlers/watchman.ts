@@ -107,7 +107,11 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
   // takes the process down instead of letting the caller retry with the node
   // crawler, so subscribe before issuing any command.
   let clientError;
-  client.on('error', error => (clientError = watchmanError(error)));
+  client.on('error', error => {
+    clientError = watchmanError(error);
+    // Pending commands are otherwise never called back, so awaiting one hangs.
+    client.end();
+  });
 
   if (options.watchmanSockname !== undefined) {
     connectClientToSockname(client, options.watchmanSockname);
@@ -269,6 +273,8 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     }
 
     results = watchmanFileResults.results;
+  } catch (error) {
+    throw clientError ?? error;
   } finally {
     client.end();
   }
