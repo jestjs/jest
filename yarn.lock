@@ -4480,7 +4480,7 @@ __metadata:
     "@lerna-lite/exec": "npm:^4.3.0"
     "@lerna-lite/publish": "npm:^4.3.0"
     "@microsoft/api-extractor": "npm:^7.35.0"
-    "@tsconfig/node22": "npm:^22.0.6"
+    "@tsconfig/node24": "npm:^24.0.0"
     "@types/babel__core": "npm:^7.20.5"
     "@types/babel__generator": "npm:^7.27.0"
     "@types/babel__template": "npm:^7.4.4"
@@ -7112,10 +7112,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tsconfig/node22@npm:^22.0.6":
-  version: 22.0.8
-  resolution: "@tsconfig/node22@npm:22.0.8"
-  checksum: 10/13d66a176871c9d60b43281b7488f88b7d7bc59c7b831412bb0e4ce8d4a0d02a04a6e023e3a2be22a6b2828777e9177011b1bd1deb8efb64d120540df2f73251
+"@tsconfig/node24@npm:^24.0.0":
+  version: 24.0.6
+  resolution: "@tsconfig/node24@npm:24.0.6"
+  checksum: 10/71dda851caf234c911be4e60def5f69de3e0f2583a4c015451c6f773c89fe6d8e727af4d9e41bdd85d2dcfd5b08fc692f7e40fbd8841b1f3cc7b3209655e7919
   languageName: node
   linkType: hard
 
