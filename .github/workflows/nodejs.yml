@@ -77,6 +77,8 @@ jobs:
         run: yarn build:js
       - name: typecheck examples
         run: yarn typecheck:examples
+      - name: typecheck scripts
+        run: yarn typecheck:scripts
       - name: typecheck tests
         run: yarn typecheck:tests
       - name: verify Yarn PnP compatibility

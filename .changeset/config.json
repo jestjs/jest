@@ -10,5 +10,9 @@
     "!**/__typetests__/**",
     "!**/*.md"
   ],
+  "changelog": [
+    "@changesets/changelog-github",
+    {"repo": "jestjs/jest", "template": "- {summary} {ref}"}
+  ],
   "linked": [["**"]]
 }
