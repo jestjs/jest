@@ -4107,13 +4107,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fast-check/jest@npm:^2.1.1":
-  version: 2.3.0
-  resolution: "@fast-check/jest@npm:2.3.0"
+"@fast-check/jest@npm:^3.0.0":
+  version: 3.0.1
+  resolution: "@fast-check/jest@npm:3.0.1"
   dependencies:
-    fast-check: "npm:^3.0.0 || ^4.0.0"
+    fast-check: "npm:^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0"
   peerDependencies:
-    "@fast-check/worker": ">=0.0.7 <0.7.0"
+    "@fast-check/worker": ">=0.7.0 <0.8.0"
     "@jest/expect": ">=28.0.0"
     "@jest/globals": ">=25.5.2"
   peerDependenciesMeta:
@@ -4121,7 +4121,7 @@ __metadata:
       optional: true
     "@jest/expect":
       optional: true
-  checksum: 10/de829826d3aff586d53e34dbfb89cad4c402dfd05c0928f6b532ccd61849f8e2904f6f7469f869b055739b26587f4e46ddc20ed6397d2392ccc179239005c22c
+  checksum: 10/b44442e82cb89fbb0b59cf1926a9ef67ee810579c2aa4c34869fa92f2f85fe28a96f0122c826fe1c67f97c2982fac50197bed5497c087d3dba170cb88e3310e4
   languageName: node
   linkType: hard
 
@@ -4445,7 +4445,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@jest/diff-sequences@workspace:packages/diff-sequences"
   dependencies:
-    "@fast-check/jest": "npm:^2.1.1"
+    "@fast-check/jest": "npm:^3.0.0"
     benchmark: "npm:^2.1.4"
     diff: "npm:^9.0.0"
   languageName: unknown
@@ -12308,7 +12308,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "expect@workspace:packages/expect"
   dependencies:
-    "@fast-check/jest": "npm:^2.1.1"
+    "@fast-check/jest": "npm:^3.0.0"
     "@jest/expect-utils": "workspace:*"
     "@jest/get-type": "workspace:*"
     "@jest/test-utils": "workspace:*"
@@ -12383,12 +12383,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-check@npm:^3.0.0 || ^4.0.0":
-  version: 4.11.1
-  resolution: "fast-check@npm:4.11.1"
+"fast-check@npm:^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0":
+  version: 5.0.1
+  resolution: "fast-check@npm:5.0.1"
   dependencies:
     pure-rand: "npm:^8.0.0"
-  checksum: 10/8e7e4b1d76d8e79ddb02986e48ecb83464a230593762bb9df32e11cf2a8e523ee629ea8f5996d3beed2ae32d44664c6017d88aadec2e27b889a833815034ca29
+  checksum: 10/186360a2ceaf2685905dc9cde2a008af2d5329b7fdef5c5023c0ea2d2cc58fa47a1dd09704e85802791e1657cd0a0b0b79bc05a5f52ebfa9c08b9fee41b86a0f
   languageName: node
   linkType: hard
 
