@@ -5,6 +5,7 @@
 - `[*]` [**BREAKING**] Drop support for Node.js versions 18, 20 and 25. The supported range is `^22.22.2 || ^24.15.0 || >=26.0.0` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
 - `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
+- `[jest-core, jest-reporters]` [**BREAKING**] Make the completed `coverageMap` available before calling reporters' `onRunComplete`, without changing reporter output order ([#16431](https://github.com/jestjs/jest/pull/16431))
 
 ### Fixes
 
