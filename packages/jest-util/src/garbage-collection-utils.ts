@@ -166,26 +166,26 @@ function deleteProperty(obj: object, key: string | symbol): boolean {
     return Reflect.deleteProperty(obj, key);
   }
 
-  let currentValue = descriptor.value;
-  const originalGetter = descriptor.get ?? (() => currentValue);
-  const originalSetter =
-    descriptor.set ??
-    ((value: unknown) => {
-      if (descriptor.writable) {
-        currentValue = value;
-      }
-    });
-
   return Reflect.defineProperty(obj, key, {
     configurable: true,
     enumerable: descriptor.enumerable,
     get() {
       emitAccessWarning(obj, key);
-      return originalGetter();
+      return descriptor.get ? descriptor.get() : descriptor.value;
     },
     set(value) {
       emitAccessWarning(obj, key);
-      return originalSetter(value);
+      if (descriptor.set) {
+        descriptor.set(value);
+      } else if (descriptor.writable) {
+        // `this` is a derived object when the write is inherited.
+        Reflect.defineProperty(this, key, {
+          configurable: true,
+          enumerable: this === obj ? descriptor.enumerable : true,
+          value,
+          writable: true,
+        });
+      }
     },
   });
 }

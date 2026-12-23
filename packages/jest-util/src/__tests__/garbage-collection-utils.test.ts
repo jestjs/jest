@@ -131,6 +131,17 @@ describe('deleteProperties in soft mode', () => {
     expect(obj.foo).toBe('baz');
   });
 
+  it('keeps inherited writes on the derived object', () => {
+    const base = makeUnprotectedObject({foo: 'bar'});
+    const derived: typeof base = Object.create(base);
+    deleteProperties(base);
+
+    derived.foo = 'baz';
+
+    expect(derived.foo).toBe('baz');
+    expect(base.foo).toBe('bar');
+  });
+
   it('ignores writes to read-only data properties', () => {
     const obj = Object.create(null) as {foo: string};
     Object.defineProperty(obj, 'foo', {configurable: true, value: 'bar'});
