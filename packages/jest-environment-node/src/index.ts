@@ -186,6 +186,9 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
+    // Protecting nested values would reach the sandbox's `Object.prototype`, and
+    // every object created by a test would inherit that protection.
+    protectProperties(global, [], 0);
     global.global = global;
     global.Buffer = Buffer;
     global.ArrayBuffer = ArrayBuffer;
