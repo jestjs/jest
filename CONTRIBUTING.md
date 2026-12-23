@@ -74,15 +74,35 @@ _Before_ submitting a pull request, please make sure the following is done…
     $ yarn test
     ```
 
-#### Changelog entries
+#### Changesets
 
-All changes that add a feature to or fix a bug in any of Jest's packages require a changelog entry containing the names of the packages affected, a description of the change, and the number of and link to the pull request. Try to match the structure of the existing entries.
+Every pull request that changes a published package needs a changeset, which is a file in `.changeset` that says which packages changed and how. The changelogs and version numbers are generated from these files, so do not edit `CHANGELOG.md` yourself. Changes to tests, documentation and `devDependencies` do not need a changeset.
 
-For significant changes to the documentation or website and things like cleanup, refactoring, and dependency updates, the "Chore & Maintenance" section of the changelog can be used.
+Run `yarn changeset` and answer the questions, or write the file by hand:
 
-You can add or edit the changelog entry in the GitHub web interface once you have opened the pull request and know the number and link to it.
+```md
+---
+jest-util: patch
+'@jest/core': none
+---
 
-Make sure to alphabetically order your entry based on the package name. If you have changed multiple packages, separate them with a comma.
+Describe the change in one paragraph, for people who use Jest
+```
+
+- Use `patch` for fixes, cleanup, refactoring and dependency updates, `minor` for features and `major` for breaking changes.
+- Name every published package you changed. If one of them does not need a release, add it by hand with `none`, since `yarn changeset` does not offer that. At least one package must have another bump type.
+- Write one paragraph, without headings, lists or code blocks.
+- The changelog links to the pull request that added the changeset. Set `pr` as shown below to link to another one.
+
+```md
+---
+jest-util: patch
+_:
+  pr: 12345
+---
+```
+
+Run `git add` on the changeset, and then `yarn check-changesets` to check that it is valid and that no package is missing. It compares with `origin/main`. Pass another ref if `origin` is your fork, such as `yarn check-changesets upstream/main`.
 
 #### Testing
 
@@ -233,20 +253,37 @@ By contributing to Jest, you agree that your contributions will be licensed unde
 
 ## Publishing a new release
 
-This project uses [`lerna-lite`](https://github.com/lerna-lite/lerna-lite) to publish to npm. To publish a new release, run:
+This project uses [Changesets](https://changesets.dev) to publish to npm from GitHub Actions.
+
+1. When there are changesets on `main`, the release workflow opens a pull request named `chore: release`, or `chore: release (next)` for a prerelease, with the new versions and changelogs, and keeps it up to date. CI skips the pull request, because its changes are generated, and runs on `main` after the merge.
+2. Merge the pull request when you want to release. First wait until the release workflow has finished for the latest commit on `main`, so that the pull request contains every changeset.
+3. The release workflow builds the packages, then waits for approval. Only reviewers of the `npm-publish` environment can approve. Before you approve, check that CI passed on `main` for that commit, and check the commit and the changes since the previous release in the summary of the run. Reject other runs that wait for the same version.
+4. After approval, the workflow publishes the packages to npm, and creates the git tag and the GitHub release. It then posts a link to the release on every pull request in it, and on the issues those pull requests close with a keyword such as `Fixes #123`. Issues linked only through the sidebar get no comment.
+
+Only packages that changed, and those that depend on them, get a new version. `jest` is part of every release.
+
+If publishing fails halfway, use "Re-run failed jobs". Versions that are already on npm are skipped.
+
+GitHub does not let the workflow create a release for a commit whose workflow files differ from those on `main`. If only that step fails, an admin has to create the release by hand, with the tag on the published commit and the notes from [CHANGELOG.md](./CHANGELOG.md).
+
+If a changeset was missing from the pull request, nothing is published, and the workflow opens a new pull request with the next version. To publish the version you merged instead, remove that changeset from `main`, wait until the release is published, and add it again with `pr` set to the original pull request. Otherwise, copy the notes of the unpublished version from the changelog to the GitHub release.
+
+### Release notes
+
+To add an introduction or highlights to a release, edit the top section of `CHANGELOG.md` in the release pull request. The `jest` package and the GitHub release get the same text. Use third-level headings (`###`) or lower, because the version is a second-level heading. [Jest 30.5.0](https://github.com/jestjs/jest/releases/tag/v30.5.0) is a good example.
+
+Do this right before you merge, because every push to `main` regenerates the pull request and removes your edits. Do not put `[skip ci]` in the commit message: it can end up in the merge commit, and then the release workflow does not run.
+
+### Prereleases
+
+Run `yarn changeset pre enter next` and commit the result. Every release is then a prerelease such as `31.0.0-next.0`, published with the `next` tag on npm. For the stable release, run `yarn changeset pre exit` and commit that. Wait until no release needs approval before you run either command.
+
+### Adding a package
+
+The release workflow can only publish packages that trust it, and a package must exist on npm before you can set that up. Publish the first version by hand, then run:
 
 ```sh
-$ yarn lerna publish
+$ npm trust github <package> --file release.yml --repo jestjs/jest --env npm-publish --allow-publish --allow-stage-publish
 ```
 
-This will prompt you for which versions to release.
-
-After the release is published, you can create a new release on GitHub with the release notes (copied from [CHANGELOG.md](./CHANGELOG.md)).
-
-In order to publish a pre-release, the same steps apply, but you need to specify some extra flags:
-
-```sh
-$ yarn lerna publish *version-number* --preid alpha --pre-dist-tag next --dist-tag next
-```
-
-Where `version-number` is e.g. `30.0.0-alpha.5`.
+The trust expires if the workflow does not publish the package within two days. You then have to delete it and create it again.
