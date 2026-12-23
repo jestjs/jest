@@ -374,7 +374,13 @@ export default function jestHoist(
           if (hoistedJestGetters.has(callExpr.node)) {
             const mockStmt = callExpr.getStatementParent();
 
-            if (mockStmt?.parentPath.isBlock()) {
+            // For a braceless `if`/`loop` body, `getStatementParent()` returns
+            // the control-flow statement; hoisting it would evaluate the
+            // condition before the declarations it depends on.
+            if (
+              mockStmt?.isExpressionStatement() &&
+              mockStmt.parentPath.isBlock()
+            ) {
               stack.at(-1)!.calls.push(mockStmt.node);
               mockStmt.remove();
             }
