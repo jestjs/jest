@@ -43,7 +43,7 @@ const tsConfig = {
 };
 /* eslint-enable sort-keys */
 
-const tsVersion = '5.4';
+const tsVersion = '5.7';
 
 function smoketest() {
   const jestDirectory = path.resolve(
