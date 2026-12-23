@@ -44,7 +44,7 @@ function forgivingPercentDecode(input: string): Buffer {
   while (index < input.length) {
     if (
       input[index] === '%' &&
-      /^[0-9A-Fa-f]{2}$/.test(input.slice(index + 1, index + 3))
+      /^[0-9A-F]{2}$/i.test(input.slice(index + 1, index + 3))
     ) {
       if (literalStart < index) {
         chunks.push(Buffer.from(input.slice(literalStart, index), 'utf8'));
@@ -72,7 +72,7 @@ function forgivingBase64Decode(input: string): Buffer {
   if (data.length % 4 === 0) {
     data = data.replace(/={1,2}$/, '');
   }
-  if (data.length % 4 === 1 || !/^[A-Za-z0-9+/]*$/.test(data)) {
+  if (data.length % 4 === 1 || !/^[A-Z0-9+/]*$/i.test(data)) {
     throw makeInvalidUrlError();
   }
   return Buffer.from(data, 'base64');

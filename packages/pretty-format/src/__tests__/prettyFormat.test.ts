@@ -365,6 +365,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints regular expressions from constructors', () => {
+    // eslint-disable-next-line prefer-regex-literals
     const val = new RegExp('regexp');
     expect(prettyFormat(val)).toBe('/regexp/');
   });

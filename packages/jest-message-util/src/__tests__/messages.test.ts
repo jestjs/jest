@@ -41,7 +41,7 @@ const unixStackTrace =
   at Object.it (build/__tests__/messages-test.js:45:41)
   at Object.<anonymous> (../jest-jasmine2/build/jasmine-pit.js:35:32)
   at attemptAsync (../jest-jasmine2/build/jasmine-2.4.1.js:1919:24)`;
-const unixError = new Error(unixStackTrace.replace(/\n\s*at \s*/m, ''));
+const unixError = new Error(unixStackTrace.replace(/\n\s*at \s*/, ''));
 unixError.stack = unixStackTrace;
 
 const assertionStack =
@@ -64,7 +64,7 @@ const assertionStack =
       at process._tickCallback (internal/process/next_tick.js:188:7)
       at internal/process/next_tick.js:188:7
 `;
-const assertionError = new Error(assertionStack.replace(/\n\s*at \s*/m, ''));
+const assertionError = new Error(assertionStack.replace(/\n\s*at \s*/, ''));
 assertionError.stack = assertionStack;
 
 const vendorStack =
@@ -93,7 +93,7 @@ const babelStack =
      \u001B[90m 22 | \u001B[39m      )\u001B[33m;\u001B[39m
      \u001B[90m 23 | \u001B[39m    } \u001B[36melse\u001B[39m \u001B[36mif\u001B[39m (\u001B[36mtypeof\u001B[39m render \u001B[33m!==\u001B[39m \u001B[32m'function'\u001B[39m) {\u001B[0m
 `;
-const babelError = new Error(babelStack.replace(/\n\s*at \s*/m, ''));
+const babelError = new Error(babelStack.replace(/\n\s*at \s*/, ''));
 babelError.stack = babelStack;
 
 function buildErrorWithCause(message: string, opts: {cause: unknown}): Error {

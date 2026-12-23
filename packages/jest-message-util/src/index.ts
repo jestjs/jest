@@ -54,8 +54,7 @@ const PATH_JEST_PACKAGES =
     : null;
 
 // filter for noisy stack trace lines
-const JASMINE_IGNORE =
-  /^\s+at(?:(?:.jasmine-)|\s+jasmine\.buildExpectationResult)/;
+const JASMINE_IGNORE = /^\s+at(?:.jasmine-|\s+jasmine\.buildExpectationResult)/;
 // `(?!jest)` stops at the first `jest` in a path segment, which keeps matching linear.
 const JEST_INTERNALS_IGNORE =
   /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|(?:(?!jest)[^/\\])*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
@@ -729,7 +728,7 @@ export const separateMessageFromStack = (
   // remove the prefix from the message because it is generally not useful.
   // The lookbehind skips newlines after a blank line, which keeps matching linear.
   const messageMatch = content.match(
-    /^(?:Error: )?([\S\s]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:\d*)|\s*.*)([\S\s]*)/,
+    /^(?:Error: )?([\s\S]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:)|\s*.*)([\s\S]*)/,
   );
   if (!messageMatch) {
     // For typescript

@@ -72,7 +72,7 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
   );
 }
 
-const WINDOWS_DRIVE_PATH_REGEXP = /^[a-zA-Z]:[\\/]/;
+const WINDOWS_DRIVE_PATH_REGEXP = /^[a-z]:[\\/]/i;
 
 // The tracer resolves `sources` as URLs, which reads a Windows drive path such
 // as `C:/src/input.ts` as relative and appends it to the map's directory.

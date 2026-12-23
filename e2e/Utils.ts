@@ -210,7 +210,7 @@ export const replaceNodeInfo = (str: string) =>
 
 export const replaceJestBuildLineNumbers = (str: string) =>
   str.replaceAll(
-    /([^:\s]*[\w-]+[/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
+    /([^:\s]*[\w-][/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
     '$1<<REPLACED>>',
   );
 
@@ -275,7 +275,7 @@ export const extractSummary = (stdout: string) => {
   const rest = stdout
     .replace(match[0], '')
     // remove all timestamps
-    .replaceAll(/\s*\(\d*\.?\d+ m?s\b\)$/gm, '');
+    .replaceAll(/\s*\(\d*\.?\d+ m?s\)$/gm, '');
 
   return {
     rest: rest.trim(),

@@ -505,6 +505,7 @@ describe('.toEqual()', () => {
     [new Number(0), new Number(1)],
     ['abc', new String('abc')],
     [new String('abc'), 'abc'],
+    // eslint-disable-next-line regexp/no-useless-flag
     [/abc/gsy, /abc/g],
     [{a: 1}, {a: 2}],
     [{a: 5}, {b: 6}],

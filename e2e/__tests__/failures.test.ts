@@ -32,7 +32,7 @@ function cleanStderr(stderr: string) {
   return normalizeCircusErrorCauses(
     rest
       .replaceAll(/.*(jest-jasmine2|jest-circus).*\n/g, '')
-      .replaceAll(new RegExp('Failed: Object {', 'g'), 'thrown: Object {'),
+      .replaceAll('Failed: Object {', 'thrown: Object {'),
   );
 }
 

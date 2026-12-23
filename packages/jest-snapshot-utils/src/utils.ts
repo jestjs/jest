@@ -165,7 +165,7 @@ export const getSnapshotData = (
 };
 
 export const escapeBacktickString = (str: string): string =>
-  str.replaceAll(/`|\\|\${/g, '\\$&');
+  str.replaceAll(/`|\\|\$\{/g, '\\$&');
 
 const printBacktickString = (str: string): string =>
   `\`${escapeBacktickString(str)}\``;

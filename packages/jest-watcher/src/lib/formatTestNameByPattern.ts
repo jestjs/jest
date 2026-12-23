@@ -16,7 +16,7 @@ export default function formatTestNameByPattern(
   pattern: string,
   width: number,
 ): string {
-  const inlineTestName = testName.replaceAll(/(\r\n|\n|\r)/gm, ENTER);
+  const inlineTestName = testName.replaceAll(/\r\n|\n|\r/g, ENTER);
 
   let regexp;
 

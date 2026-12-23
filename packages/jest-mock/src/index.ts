@@ -292,7 +292,8 @@ type MockFunctionConfig = {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
-const FUNCTION_NAME_RESERVED_PATTERN = /[\s!-/:-@[-`{-~]/;
+const FUNCTION_NAME_RESERVED_PATTERN =
+  /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const FUNCTION_NAME_RESERVED_REPLACE = new RegExp(
   FUNCTION_NAME_RESERVED_PATTERN.source,
   'g',

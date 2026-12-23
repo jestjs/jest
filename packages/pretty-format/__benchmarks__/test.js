@@ -172,6 +172,7 @@ const objectWithPropsAndSymbols = {
 };
 test('an object with properties and symbols', objectWithPropsAndSymbols);
 test('an object with sorted properties', {a: 2, b: 1});
+// eslint-disable-next-line prefer-regex-literals
 test('regular expressions from constructors', new RegExp('regexp'));
 test('regular expressions from literals', /regexp/gi);
 test('an empty set', new Set());
