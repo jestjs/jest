@@ -422,7 +422,6 @@ const config = defineConfig(
       'unicorn/prefer-simple-condition-first': 'off',
 
       // TODO: evaluate
-      'unicorn/no-multiple-promise-resolver-calls': 'off',
       'unicorn/no-subtraction-comparison': 'off',
       'unicorn/no-unnecessary-string-trim': 'off',
       'unicorn/no-unused-builtin-method-return': 'off',
@@ -431,7 +430,6 @@ const config = defineConfig(
       'unicorn/prefer-add-event-listener-options': 'off',
       'unicorn/prefer-escaped-irregular-whitespace': 'off',
       'unicorn/prefer-object-define-properties': 'off',
-      'unicorn/prefer-promise-with-resolvers': 'off',
       'unicorn/prefer-short-escape-sequences': 'off',
       'unicorn/prefer-simple-sort-comparator': 'off',
       'unicorn/prefer-split-limit': 'off',

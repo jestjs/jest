@@ -114,9 +114,7 @@ describe.each([
         if (initial !== updated) {
           resolve(updated);
           clearInterval(int);
-        }
-
-        if (count > 100_000) {
+        } else if (count > 100_000) {
           reject(new Error('Timeout waiting for change'));
         }
 
@@ -433,12 +431,11 @@ describe.each([
 
     // Regression test for https://github.com/jestjs/jest/issues/13183
     test('onEnd callback is called', async () => {
-      let onEndPromiseResolve: () => void;
-      let onEndPromiseReject: (err: Error) => void;
-      const onEndPromise = new Promise<void>((resolve, reject) => {
-        onEndPromiseResolve = resolve;
-        onEndPromiseReject = reject;
-      });
+      const {
+        promise: onEndPromise,
+        resolve: onEndPromiseResolve,
+        reject: onEndPromiseReject,
+      } = Promise.withResolvers<void>();
 
       const onStart = jest.fn();
       const onEnd = jest.fn((err: Error | null) => {

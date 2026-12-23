@@ -111,10 +111,8 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
   // Otherwise the crawl never settles, and Jest can exit with code 0 without
   // running any tests.
   let clientError: Error | undefined;
-  let rejectOnClientError!: (error: Error) => void;
-  const clientFailed = new Promise<never>((_resolve, reject) => {
-    rejectOnClientError = reject;
-  });
+  const {promise: clientFailed, reject: rejectOnClientError} =
+    Promise.withResolvers<never>();
   // A failure with no request waiting is rethrown after the crawl instead, so
   // don't let it become an unhandled rejection.
   clientFailed.catch(() => undefined);

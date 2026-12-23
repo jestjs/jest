@@ -1868,23 +1868,16 @@ export class EsmLoader {
     if (!registry.has(cacheKey)) {
       const context = this.getContext();
 
-      let transformResolve: () => void;
-      let transformReject: (error?: unknown) => void;
-
-      const mutex = new Promise<void>((resolve, reject) => {
-        transformResolve = resolve;
-        transformReject = reject;
-      });
+      const {
+        promise: mutex,
+        resolve: transformResolve,
+        reject: transformReject,
+      } = Promise.withResolvers<void>();
       // Prevent an unhandled-rejection warning when no concurrent caller is
       // awaiting the mutex — the originating caller re-throws the error itself.
       // Concurrent waiters still see the rejection because they await `mutex`.
       mutex.catch(noop);
       this.transformCache.setMutex(cacheKey, mutex);
-
-      invariant(
-        transformResolve! && transformReject!,
-        'Promise initialization should be sync - please report this bug to Jest!',
-      );
 
       try {
         if (isWasm(modulePath)) {
