@@ -107,15 +107,6 @@ type ResolvedSyncSpecifier = {
   modulePath: string;
 };
 
-// Shape of the third arg Node passes to the `module.link` callback. TC39 final
-// is `{attributes}`; legacy was `{assert}`. `@types/node@18` only types the
-// legacy field, so we declare both ourselves.
-// TODO(jest next major): drop `assert` once we require Node 22+.
-type ModuleLinkExtra = {
-  assert?: ImportAttributes;
-  attributes?: ImportAttributes;
-};
-
 // Source-text entries carry their dep cacheKeys (used for `linkRequests`).
 // `'prelinked'` covers everything that arrives already linked - mocks, core,
 // JSON, wasm, @jest/globals, plus modules adopted from the registry, which
@@ -213,7 +204,10 @@ const fileSchemeRegex = /^file:/i;
 // A `?` or `#` in an import specifier is a query/fragment delimiter, never a
 // filename character: the fragment starts at the first `#`, the query at the
 // first `?` before it. `data:` URIs pass through whole - their `?`/`#` belong
-// to the URI payload.
+// to the URI payload. A leading `#` opens a package-imports specifier rather
+// than a fragment, so the scan starts past it and the rest of the string
+// splits as usual - `#lib/a.mjs?v=2` resolves `#lib/a.mjs` and carries `?v=2`
+// onto the target, the same instance Node's wildcard substitution produces.
 function splitQueryAndFragment(specifier: string): SplitSpecifier {
   if (specifier.startsWith('data:')) {
     return {pathOrSpecifier: specifier, suffix: ''};
@@ -225,10 +219,11 @@ function splitQueryAndFragment(specifier: string): SplitSpecifier {
       suffix: url.search + url.hash,
     };
   }
-  const hashIndex = specifier.indexOf('#');
+  const scanFrom = specifier.startsWith('#') ? 1 : 0;
+  const hashIndex = specifier.indexOf('#', scanFrom);
   const beforeFragment =
     hashIndex === -1 ? specifier : specifier.slice(0, hashIndex);
-  const queryIndex = beforeFragment.indexOf('?');
+  const queryIndex = beforeFragment.indexOf('?', scanFrom);
   const splitIndex = queryIndex === -1 ? hashIndex : queryIndex;
   if (splitIndex === -1) {
     return {pathOrSpecifier: specifier, suffix: ''};
@@ -886,15 +881,12 @@ export class EsmLoader {
         initializeImportMeta: meta => {
           const metaUrl = cacheKey;
           meta.url = metaUrl;
-          // @ts-expect-error Jest uses @types/node@18.
           meta.filename = modulePath;
-          // @ts-expect-error Jest uses @types/node@18.
           meta.dirname = path.dirname(modulePath);
           meta.resolve = (specifier, parent: string | URL = metaUrl) => {
             const parentPath = fileURLToPath(parent);
             return this.resolveForImportMeta(parentPath, specifier);
           };
-          // @ts-expect-error Jest uses @types/node@18.
           meta.main = modulePath === this.testPath;
           (meta as JestImportMeta).jest =
             this.jestGlobals.jestObjectFor(modulePath);
@@ -1455,9 +1447,7 @@ export class EsmLoader {
           this.requireModule,
           this.cjsExportsCache,
         );
-        const evaluated = evaluateSyntheticModule(synthetic);
-        if (isPromise(evaluated)) return LOAD_ASYNC;
-        return evaluated;
+        return evaluateSyntheticModule(synthetic);
       } catch (error) {
         if (!(error instanceof CjsParseError)) throw error;
         if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
@@ -1673,7 +1663,6 @@ export class EsmLoader {
       identifier: specifier,
       initializeImportMeta: meta => {
         meta.url = specifier;
-        // @ts-expect-error Jest uses @types/node@18.
         meta.main = false;
         meta.resolve = this.dataUriMetaResolve(specifier);
         (meta as JestImportMeta).jest =
@@ -1944,15 +1933,12 @@ export class EsmLoader {
             initializeImportMeta: meta => {
               const metaUrl = cacheKey;
               meta.url = metaUrl;
-              // @ts-expect-error Jest uses @types/node@18.
               meta.filename = modulePath;
-              // @ts-expect-error Jest uses @types/node@18.
               meta.dirname = path.dirname(modulePath);
               meta.resolve = (specifier, parent: string | URL = metaUrl) => {
                 const parentPath = fileURLToPath(parent);
                 return this.resolveForImportMeta(parentPath, specifier);
               };
-              // @ts-expect-error Jest uses @types/node@18.
               meta.main = modulePath === this.testPath;
               (meta as JestImportMeta).jest =
                 this.jestGlobals.jestObjectFor(modulePath);
@@ -2054,7 +2040,6 @@ export class EsmLoader {
           importModuleDynamically: this.dynamicImport,
           initializeImportMeta: meta => {
             meta.url = specifier;
-            // @ts-expect-error Jest uses @types/node@18.
             meta.main = false;
             meta.resolve = this.dataUriMetaResolve(specifier);
             (meta as JestImportMeta).jest =
@@ -2131,10 +2116,9 @@ export class EsmLoader {
             referencingModule.identifier,
             referencingModule.context,
           );
-          const extraAttrs = extra as ModuleLinkExtra | undefined;
           this.importAttributeValidator.validate(
             resolved.identifier,
-            extraAttrs?.attributes ?? extraAttrs?.assert ?? {},
+            extra.attributes,
             referencingModule.identifier,
           );
           return resolved;
