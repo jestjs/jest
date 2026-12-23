@@ -430,7 +430,6 @@ const config = defineConfig(
       'unicorn/prefer-escaped-irregular-whitespace': 'off',
       'unicorn/prefer-object-define-properties': 'off',
       'unicorn/prefer-short-escape-sequences': 'off',
-      'unicorn/prefer-split-limit': 'off',
       'unicorn/prefer-string-repeat': 'off',
       'unicorn/prefer-unary-minus': 'off',
     },

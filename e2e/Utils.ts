@@ -33,7 +33,7 @@ export const run = (
     preferLocal: false,
     reject: false,
   };
-  const result = spawnSync(cmd.split(/\s/)[0], args, spawnOptions);
+  const result = spawnSync(cmd.split(/\s/, 1)[0], args, spawnOptions);
 
   if (result.exitCode !== 0) {
     const errorResult = result as ExecaSyncError;

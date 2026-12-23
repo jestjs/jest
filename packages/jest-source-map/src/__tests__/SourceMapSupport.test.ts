@@ -122,7 +122,7 @@ function format(error: Error, stack: Array<NodeJS.CallSite>): string {
 }
 
 function frameOf(error: Error, frame: NodeJS.CallSite): string {
-  return format(error, [frame]).split('\n    at ')[1];
+  return format(error, [frame]).split('\n    at ', 2)[1];
 }
 
 const sourceMapSupport = new SourceMapSupport();

@@ -520,7 +520,7 @@ describe('FakeTimers', () => {
       });
       timers.runAllTimers();
       expect(
-        mockConsole.warn.mock.calls[0][0].split('\nStack Trace')[0],
+        mockConsole.warn.mock.calls[0][0].split('\nStack Trace', 1)[0],
       ).toMatchSnapshot();
     });
 
