@@ -1,0 +1,243 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  select-mode:
+    name: Select mode
+    runs-on: ubuntu-latest
+    if: github.repository == 'jestjs/jest'
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: install
+        env:
+          YARN_ENABLE_SCRIPTS: false
+        run: yarn --immutable --mode=skip-build
+      - id: select-mode
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+
+  version:
+    name: Create or update the version PR
+    runs-on: ubuntu-latest
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    concurrency: release-version
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: install
+        env:
+          YARN_ENABLE_SCRIPTS: false
+        run: yarn --immutable --mode=skip-build
+      - name: find the latest commit on main
+        id: main
+        run: |
+          latest=$(git ls-remote --exit-code origin refs/heads/main)
+          echo "commit=${latest%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
+      # An older run would replace the version PR with one that misses the latest changesets
+      - if: steps.main.outputs.commit == github.sha
+        uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # to look up the pull requests for the changelogs
+        with:
+          commit-message: 'chore: release'
+          pr-title: 'chore: release'
+          script: yarn version-packages
+
+  pack:
+    name: Build and pack
+    runs-on: ubuntu-latest
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to find the tag of the previous release
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: install
+        run: yarn --immutable
+      - name: build
+        run: yarn build
+      - name: add license to packages
+        run: for package in packages/*/; do cp LICENSE "$package"; done
+      # The release PR may have been edited after the changelog was copied
+      - name: add changelog to jest
+        run: cp CHANGELOG.md packages/jest/
+      - id: pack
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+      - name: summarize for the approver
+        run: |
+          previous_tag=$(git describe --tags --abbrev=0 --match 'v*')
+          repository_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          {
+            echo "## Jest $(jq -r .version packages/jest/package.json)"
+            echo
+            echo "- Commit: [\`$GITHUB_SHA\`]($repository_url/commit/$GITHUB_SHA)"
+            echo "- Changes: [since $previous_tag]($repository_url/compare/$previous_tag...$GITHUB_SHA)"
+            echo
+            echo '| Package | Version | npm tag |'
+            echo '| --- | --- | --- |'
+            jq -r '.plan | flatten[] | "| \(.name) | \(.version) | \(.tag) |"' "$RUNNER_TEMP"/changeset-pack-*/publish-plan.json
+            echo
+            awk '/^## [0-9]+[.][0-9]+[.][0-9]/ {version++; next} version == 1' CHANGELOG.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    needs: pack
+    environment: npm-publish # requires approval, and npm only trusts this environment
+    concurrency: release-publish # two releases at once could move the npm tag back
+    permissions:
+      contents: write # to create the tag and the GitHub release
+      id-token: write # to authenticate with npm
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      previous-tag: ${{ steps.release.outputs.previous-tag }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to find the tag of the previous release
+          persist-credentials: false
+      # An older run can still be approved, and would move the npm tag back
+      - name: check that this is the version on main
+        run: |
+          # The checkout sets origin/main to the commit that started the run
+          git fetch origin main
+          version=$(jq -r .version packages/jest/package.json)
+          main_version=$(git show origin/main:packages/jest/package.json | jq -r .version)
+          if [[ "$version" != "$main_version" ]]; then
+            echo "::error::Cannot publish $version, main is at $main_version"
+            exit 1
+          fi
+      - name: find the previous release
+        id: release
+        run: |
+          tag="v$(jq -r .version packages/jest/package.json)"
+          previous_tag_filter=()
+          if [[ "$tag" != *-* ]]; then
+            # A stable release includes everything from its prereleases
+            previous_tag_filter=(--exclude '*-*')
+          fi
+          previous_tag=$(git describe --tags --abbrev=0 --match 'v*' "${previous_tag_filter[@]}" HEAD^)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "previous-tag=$previous_tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: install
+        env:
+          YARN_ENABLE_SCRIPTS: false
+        run: yarn --immutable --mode=skip-build
+      # Changesets chooses the package manager by lockfile, and can only publish tarballs with npm
+      - name: use npm to publish
+        run: |
+          rm yarn.lock
+          echo '{}' > package-lock.json
+      - uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          # These would create one tag and release per package
+          create-github-releases: false
+          push-git-tags: false
+      - name: create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          PREVIOUS_TAG: ${{ steps.release.outputs.previous-tag }}
+        run: |
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == false ]]; then
+            echo "$TAG is already released"
+            exit 0
+          fi
+
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then
+            prerelease=(--prerelease)
+          fi
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk '/^## [0-9]+[.][0-9]+[.][0-9]/ {version++; next} version == 1' CHANGELOG.md > "$notes"
+          generated_notes=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" \
+            -f previous_tag_name="$PREVIOUS_TAG" \
+            --jq .body)
+          {
+            echo
+            sed -n '/^## New Contributors/,/^[[:space:]]*$/p' <<< "$generated_notes" | sed 's/^## /### /'
+          } >> "$notes"
+
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes-file "$notes" \
+            "${prerelease[@]}"
+
+  comment:
+    name: Comment on released PRs and issues
+    runs-on: ubuntu-latest
+    needs: publish
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          package-manager-cache: false
+      - name: install
+        env:
+          YARN_ENABLE_SCRIPTS: false
+        run: yarn --immutable --mode=skip-build
+      - name: comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+          PREVIOUS_TAG: ${{ needs.publish.outputs.previous-tag }}
+        run: node ./scripts/commentOnRelease.mts "$TAG" "$PREVIOUS_TAG"

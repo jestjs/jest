@@ -6,11 +6,9 @@
  */
 
 import {resolve} from 'path';
-import runJest, {json as runWithJson, supportsTypeStripping} from '../runJest';
+import runJest, {json as runWithJson} from '../runJest';
 
-const describeIfSupported = supportsTypeStripping ? describe : describe.skip;
-
-describeIfSupported('native type stripping', () => {
+describe('native type stripping', () => {
   test('strips types when no transformer claims the file', () => {
     const {exitCode, json} = runWithJson(
       resolve(__dirname, '../native-typescript-strip'),
