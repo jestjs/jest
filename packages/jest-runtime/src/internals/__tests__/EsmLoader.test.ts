@@ -377,8 +377,8 @@ describe('EsmLoader.tryLoadGraphSync', () => {
     invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
     expect((result.namespace as {same: boolean}).same).toBe(true);
     expect(stubs.coreModule.require).toHaveBeenCalledTimes(1);
-    expect([...esmRegistry.keys()]).toContain('node:fs');
-    expect([...esmRegistry.keys()]).not.toContain('fs');
+    expect(esmRegistry.keys().toArray()).toContain('node:fs');
+    expect(esmRegistry.keys().toArray()).not.toContain('fs');
   });
 
   testWithVmEsm(
@@ -407,7 +407,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
       invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
       expect((result.namespace as {loaded: string}).loaded).toBe('function');
       expect(stubs.coreModule.require).toHaveBeenCalledWith('node:sqlite');
-      expect([...esmRegistry.keys()]).toContain('node:sqlite');
+      expect(esmRegistry.keys().toArray()).toContain('node:sqlite');
     },
   );
 

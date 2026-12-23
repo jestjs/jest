@@ -264,13 +264,12 @@ export default class FakeTimers<TimerRef = unknown> {
     if (steps < 1) {
       return;
     }
-    const nextExpiry = [...this._timers.values()].reduce(
-      (minExpiry: number | null, timer: Timer): number => {
+    const nextExpiry = this._timers
+      .values()
+      .reduce<number | null>((minExpiry, timer) => {
         if (minExpiry === null || timer.expiry < minExpiry) return timer.expiry;
         return minExpiry;
-      },
-      null,
-    );
+      }, null);
     if (nextExpiry === null) {
       return;
     }

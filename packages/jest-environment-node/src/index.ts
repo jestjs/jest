@@ -311,7 +311,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    */
   clear(): void {
     for (const {value} of [
-      ...[...this.propertyToValue.entries()].map(([property, value]) => ({
+      ...this.propertyToValue.entries().map(([property, value]) => ({
         property,
         value,
       })),

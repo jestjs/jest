@@ -2129,7 +2129,7 @@ describe('ScriptTransformer', () => {
     });
 
     // @ts-expect-error - private property
-    expect([...scriptTransformer._transformCache.entries()]).toEqual([
+    expect(scriptTransformer._transformCache.entries().toArray()).toEqual([
       ['\\.js$test_preprocessor', expect.any(Object)],
     ]);
   });

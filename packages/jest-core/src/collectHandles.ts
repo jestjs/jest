@@ -159,9 +159,11 @@ export default function collectHandles(): HandleCollectionResult {
     hook.disable();
 
     // Get errors for every async resource still referenced at this moment
-    const result = [...activeHandles.values()]
+    const result = activeHandles
+      .values()
       .filter(({isActive}) => isActive())
-      .map(({error}) => error);
+      .map(({error}) => error)
+      .toArray();
 
     activeHandles.clear();
     return result;
@@ -187,14 +189,14 @@ export function formatHandleErrors(
     // This hairy filtering tries to remove entries with duplicate stack traces
 
     const ansiFree: string = stripAnsi(formatted);
-    const match = ansiFree.match(/\sat(.*)/);
+    const match = /\sat(.*)/.exec(ansiFree);
     if (!match || match.length < 2) {
       continue;
     }
 
     const stackText = ansiFree.slice(ansiFree.indexOf(match[1])).trim();
 
-    const name = ansiFree.match(/(?<=● {2}).*$/m);
+    const name = /(?<=● {2}).*$/m.exec(ansiFree);
     if (name == null || name.length === 0) {
       continue;
     }
@@ -209,7 +211,10 @@ export function formatHandleErrors(
     stacks.set(stackText, stack);
   }
 
-  return [...stacks.values()].map(({stack, names}) =>
-    stack.replace('%%OBJECT_NAME%%', [...names].join(',')),
-  );
+  return stacks
+    .values()
+    .map(({stack, names}) =>
+      stack.replace('%%OBJECT_NAME%%', [...names].join(',')),
+    )
+    .toArray();
 }
