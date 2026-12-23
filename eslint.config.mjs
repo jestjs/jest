@@ -808,6 +808,13 @@ const config = defineConfig(
     },
   },
   {
+    // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
+    files: ['scripts/*.mts'],
+    rules: {
+      'import-x/default': 'off',
+    },
+  },
+  {
     files: ['scripts/**/*'],
     rules: {
       'unicorn/no-anonymous-default-export': 'off',
