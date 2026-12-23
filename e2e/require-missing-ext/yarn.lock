@@ -85,10 +85,10 @@ __metadata:
   linkType: hard
 
 "ws@npm:^6.0.0":
-  version: 6.2.6
-  resolution: "ws@npm:6.2.6"
+  version: 6.2.9
+  resolution: "ws@npm:6.2.9"
   dependencies:
     async-limiter: "npm:~1.0.0"
-  checksum: 10/2a3cb5d0a96c5792f0dc230f6f5c696c996e2a83caef4593190128f92bcc1eeaa11f6acc80c7f6196bad044c94348caea705b36cbefc420fbff43858226958f9
+  checksum: 10/dc65a7ad867eca1834d84e9fb36c06b3ed8a980aac1dc5bb78617468e415e2a8ab616a91d1c8fc52d88640c24eddda2c2b3f4aef5724c6cec6ea2aa32d1507fb
   languageName: node
   linkType: hard
