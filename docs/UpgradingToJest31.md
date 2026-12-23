@@ -32,6 +32,16 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 
 ## Module & Runtime Changes
 
+### JSON imports need an import attribute
+
+Under native ESM, importing JSON without an import attribute throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node. Jest 30 printed a warning.
+
+```js
+import config from './config.json' with {type: 'json'};
+
+const {default: data} = await import('./data.json', {with: {type: 'json'}});
+```
+
 ### Custom resolvers are not called for Jest's own modules
 
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.

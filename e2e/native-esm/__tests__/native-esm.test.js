@@ -268,7 +268,9 @@ test('imports from "data:text/javascript" URI with invalid data fail', async () 
 });
 
 test('supports imports from "data:application/json" URI', async () => {
-  const data = await import('data:application/json,{"foo": "bar"}');
+  const data = await import('data:application/json,{"foo": "bar"}', {
+    with: {type: 'json'},
+  });
   expect(data.default).toEqual({foo: 'bar'});
 });
 
