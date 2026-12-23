@@ -7,6 +7,8 @@
 '@jest/get-type': none
 '@jest/pattern': none
 '@jest/reporters': none
+'@jest/snapshot-utils': none
+'@jest/source-map': none
 '@jest/test-sequencer': none
 '@jest/transform': none
 babel-plugin-jest-hoist: none
@@ -15,6 +17,7 @@ jest-changed-files: none
 jest-circus: none
 jest-config: none
 jest-diff: none
+jest-each: none
 jest-environment-node: none
 jest-haste-map: none
 jest-jasmine2: none

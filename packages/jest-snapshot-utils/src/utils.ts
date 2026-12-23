@@ -27,7 +27,6 @@ const writeSnapshotVersion = () =>
 const validateSnapshotHeader = (snapshotContents: string) => {
   const headerTest = SNAPSHOT_HEADER_REGEXP.exec(snapshotContents);
   const version = headerTest && headerTest[1];
-  const guideLink = headerTest && headerTest[2];
 
   if (!version) {
     return new Error(
@@ -73,6 +72,7 @@ const validateSnapshotHeader = (snapshotContents: string) => {
     );
   }
 
+  const guideLink = headerTest && headerTest[2];
   if (guideLink !== SNAPSHOT_GUIDE_LINK) {
     return new Error(
       // eslint-disable-next-line prefer-template
@@ -139,7 +139,6 @@ export const getSnapshotData = (
 } => {
   const data = Object.create(null);
   let snapshotContents = '';
-  let dirty = false;
 
   if (fs.existsSync(snapshotPath)) {
     try {
@@ -157,6 +156,7 @@ export const getSnapshotData = (
     throw validationResult;
   }
 
+  let dirty = false;
   if ((update === 'all' || update === 'new') && isInvalid) {
     dirty = true;
   }

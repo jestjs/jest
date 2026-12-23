@@ -364,10 +364,8 @@ const makeThrowingMatcher = (
       throw error;
     };
 
-    let potentialResult: ExpectationResult;
-
     try {
-      potentialResult =
+      const potentialResult: ExpectationResult =
         matcher[INTERNAL_MATCHER_FLAG] === true
           ? matcher.call(matcherContext, actual, ...args)
           : // It's a trap specifically for inline snapshot to capture this name

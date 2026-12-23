@@ -257,12 +257,12 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   }
 
   const callee = expr.get<'callee'>('callee');
-  const args = expr.get<'arguments'>('arguments');
 
   if (!callee.isMemberExpression() || callee.node.computed) {
     return null;
   }
 
+  const args = expr.get<'arguments'>('arguments');
   const object = callee.get<'object'>('object');
   const property = callee.get<'property'>('property') as NodePath<Identifier>;
   const propertyName = property.node.name;

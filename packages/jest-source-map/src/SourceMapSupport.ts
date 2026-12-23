@@ -60,12 +60,11 @@ function frameToString(frame: NodeJS.CallSite): string {
 // prints.
 function callSiteToString(this: NodeJS.CallSite): string {
   let fileLocation = '';
-  let fileName;
 
   if (this.isNative()) {
     fileLocation = 'native';
   } else {
-    fileName = this.getScriptNameOrSourceURL();
+    const fileName = this.getScriptNameOrSourceURL();
 
     if (!isPresent(fileName) && this.isEval()) {
       fileLocation = `${this.getEvalOrigin() ?? ''}, `;

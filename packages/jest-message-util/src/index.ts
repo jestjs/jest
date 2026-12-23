@@ -391,11 +391,10 @@ export function formatStackTrace(
       const {column, file: filename, line} = topFrame;
 
       if (line && filename && path.isAbsolute(filename)) {
-        let fileContent;
         try {
           // TODO: check & read HasteFS instead of reading the filesystem:
           // see: https://github.com/jestjs/jest/pull/5405#discussion_r164281696
-          fileContent = fs.readFileSync(filename, 'utf8');
+          const fileContent = fs.readFileSync(filename, 'utf8');
           renderedCallsite = getRenderedCallsite(fileContent, line, column);
         } catch {
           // the file does not exist or is inaccessible, we ignore

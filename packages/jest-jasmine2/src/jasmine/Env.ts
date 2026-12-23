@@ -402,6 +402,8 @@ export default function jasmineEnv(j$: Jasmine) {
         description: Circus.TestNameLike,
         specDefinitions,
       ) {
+        // Validates `description`, which has to happen before the checks of `specDefinitions`
+        // eslint-disable-next-line unicorn/no-declarations-before-early-exit
         const suite = suiteFactory(description);
         if (specDefinitions === undefined) {
           throw new Error(

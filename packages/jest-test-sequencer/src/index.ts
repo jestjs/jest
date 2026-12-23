@@ -201,19 +201,19 @@ export default class TestSequencer {
     return tests.sort((testA, testB) => {
       const failedA = this.hasFailed(testA);
       const failedB = this.hasFailed(testB);
-      const hasTimeA = testA.duration != null;
-      const hasTimeB = testB.duration != null;
       if (failedA !== failedB) {
         return failedA ? -1 : 1;
       }
+      const hasTimeA = testA.duration != null;
+      const hasTimeB = testB.duration != null;
       if (hasTimeA !== hasTimeB) {
         // If only one of two tests has timing information, run it last
         return hasTimeA ? 1 : -1;
       }
-      if (testA.duration == null || testB.duration == null) {
-        return fileSize(testA) < fileSize(testB) ? 1 : -1;
+      if (testA.duration != null && testB.duration != null) {
+        return testA.duration < testB.duration ? 1 : -1;
       }
-      return testA.duration < testB.duration ? 1 : -1;
+      return fileSize(testA) < fileSize(testB) ? 1 : -1;
     });
   }
 

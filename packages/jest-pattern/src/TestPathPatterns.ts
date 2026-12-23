@@ -95,11 +95,11 @@ export class TestPathPatternsExecutor {
    * Throws an error if the patterns form an invalid regex (see `validate`).
    */
   isMatch(absPath: string): boolean {
-    const relPath = path.relative(this.options.rootDir || '/', absPath);
-
     if (this.patterns.patterns.length === 0) {
       return true;
     }
+
+    const relPath = path.relative(this.options.rootDir || '/', absPath);
 
     for (const p of this.patterns.patterns) {
       const pathToTest = path.isAbsolute(p) ? absPath : relPath;

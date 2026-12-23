@@ -292,9 +292,6 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
 
   const {currentConcurrentTestName, currentTestIdentity, isNot, snapshotState} =
     context;
-  const currentTestName =
-    currentConcurrentTestName?.() ?? context.currentTestName;
-  const testIdentity = currentTestIdentity?.();
 
   if (isNot) {
     throw new Error(
@@ -316,6 +313,9 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     );
   }
 
+  const currentTestName =
+    currentConcurrentTestName?.() ?? context.currentTestName;
+  const testIdentity = currentTestIdentity?.();
   const fullTestName =
     currentTestName && hint
       ? `${currentTestName}: ${hint}`
@@ -376,7 +376,7 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     }
   }
 
-  const result = snapshotState.match({
+  const {actual, count, expected, pass} = snapshotState.match({
     error: context.error,
     inlineSnapshot,
     isInline,
@@ -385,7 +385,6 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     testIdentity,
     testName: fullTestName,
   });
-  const {actual, count, expected, pass} = result;
 
   if (pass) {
     return {message: () => '', pass: true};

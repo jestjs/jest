@@ -570,10 +570,9 @@ export class EsmLoader {
       throw makeRequireCycleError(canonicalRootPath, requiredFrom);
     }
 
-    const context = this.getContext();
-
     if (this.transformCache.hasMutex(rootKey)) return LOAD_ASYNC;
 
+    const context = this.getContext();
     const scratch = new Map<string, ScratchEntry>();
     const worklist: Array<WorklistEntry> = [
       {cacheKey: rootKey, modulePath: canonicalRootPath},

@@ -36,18 +36,17 @@ export class DependencyResolver {
 
   resolve(file: string, options?: ResolveModuleConfig): Array<string> {
     const dependencies = this._hasteFS.getDependencies(file);
-    const fallbackOptions: ResolveModuleConfig = {conditions: undefined};
     if (!dependencies) {
       return [];
     }
 
+    const fallbackOptions: ResolveModuleConfig = {conditions: undefined};
     return dependencies.reduce<Array<string>>((acc, dependency) => {
       if (this._resolver.isCoreModule(dependency)) {
         return acc;
       }
 
       let resolvedDependency;
-      let resolvedMockDependency;
       try {
         resolvedDependency = this._resolver.resolveModule(
           file,
@@ -72,6 +71,7 @@ export class DependencyResolver {
 
       acc.push(resolvedDependency);
 
+      let resolvedMockDependency;
       // If we resolve a dependency, then look for a mock dependency
       // of the same name in that dependency's directory.
       try {

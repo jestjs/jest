@@ -122,6 +122,7 @@ const config = defineConfig(
       'unicorn/prefer-query-selector': 'error',
       'unicorn/prefer-scoped-selector': 'error',
       'unicorn/prefer-set-methods': 'error',
+      'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
       'unicorn/prefer-spread': 'error',
       'unicorn/require-spread-parentheses': 'error',
       'unicorn/switch-case-break-position': 'error',
@@ -411,7 +412,6 @@ const config = defineConfig(
 
       // TODO: evaluate
       'unicorn/no-array-from-fill': 'off',
-      'unicorn/no-declarations-before-early-exit': 'off',
       'unicorn/no-multiple-promise-resolver-calls': 'off',
       'unicorn/no-subtraction-comparison': 'off',
       'unicorn/no-unnecessary-nested-ternary': 'off',

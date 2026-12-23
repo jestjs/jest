@@ -65,9 +65,9 @@ const formatTitle = (
     .reduce<string>(
       (formattedTitle, value) => {
         const [placeholder] = getMatchingPlaceholders(formattedTitle);
-        const normalisedValue = normalisePlaceholderValue(value);
         if (!placeholder) return formattedTitle;
 
+        const normalisedValue = normalisePlaceholderValue(value);
         if (placeholder === PRETTY_PLACEHOLDER)
           return interpolatePrettyPlaceholder(formattedTitle, normalisedValue);
 
