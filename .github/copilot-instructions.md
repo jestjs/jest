@@ -1,6 +1,6 @@
 # Jest Repository — Coding Agent Instructions
 
-Large monorepo (55 packages, 200+ e2e fixtures) managed with Lerna-lite and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
+Large monorepo (55 packages, 200+ e2e fixtures) managed with Changesets and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
 
 ## Setup
 
@@ -45,7 +45,7 @@ cd e2e/<test-directory>
 node ../../packages/jest-cli/bin/jest.js --no-cache
 ```
 
-CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
+CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24 and jasmine2 there. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
 
 `codecov/patch` and `codecov/project` report before the four `Node LTS on Ubuntu with coverage (N/4)` shards have uploaded, so their numbers mean nothing until those jobs finish; both are advisory anyway (`require_ci_to_pass: false`, `target: auto`). Coverage is measured only in the process running the suite, so a line reachable only through an e2e fixture always reads as uncovered.
 
@@ -197,16 +197,11 @@ Tracing tips:
 ## Validation checklist before pushing
 
 ```bash
-yarn build:js
 yarn eslint --cache --fix <files>     # per edit during development
-yarn lint                              # final check
+yarn build:js
 yarn jest <affected>                   # or yarn jest --config jest.config.ci.mjs
-yarn typecheck:tests                   # must exit 0
-yarn check-changelog
-yarn check-copyright-headers
-yarn constraints
-yarn dedupe --check
-yarn verify-pnp
+yarn build:ts                          # slow, and only `yarn check` needs the types
+yarn check                             # the static checks CI runs
 ```
 
 ## Yarn constraints
@@ -223,16 +218,24 @@ When adding a new dep, use `yarn workspace <pkg> add <dep>` — constraints will
 - **`execFile` mock typing**: heavily overloaded; the inner function won't satisfy `typeof execFile` directly. Use `((_file, _args, cb) => cb(null, ...)) as unknown as typeof execFile` on the impl cast.
 - **Peer-dep warnings**: existing ones are expected, but new ones are not — resolve before merging.
 
-## Changelog
+## Changesets
 
-User-visible changes need an entry under `## main` in `CHANGELOG.md`. Sections: **Features** / **Fixes** / **Chore & Maintenance**. Format:
+A change to a published package needs a file in `.changeset/` that names every changed package. `CHANGELOG.md` and the package changelogs are generated from these files, so never edit them by hand. Format:
 
+```md
+---
+jest-util: patch
+'@jest/core': none
+---
+
+Description of the change, in one paragraph
 ```
-- `[package-name]` Description ([#PR_NUMBER](https://github.com/jestjs/jest/pull/PR_NUMBER))
-- `[jest-core, jest-cli]` Multi-package entries comma-separate the names ([#16100](...))
-```
 
-Alphabetize by first package name within each section. `yarn check-changelog` validates links. One logical change per commit; don't squash unrelated work.
+- `patch` lands under **Fixes**, `minor` and `major` under **Features**.
+- `none` marks a changed package that needs no release. At least one package needs another bump type. Changes to only tests, Markdown or `devDependencies` need no changeset.
+- Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
+
+`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
 
 ## When in doubt
 
