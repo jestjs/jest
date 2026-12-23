@@ -422,7 +422,6 @@ const config = defineConfig(
       'unicorn/prefer-simple-condition-first': 'off',
 
       // TODO: evaluate
-      'unicorn/no-subtraction-comparison': 'off',
       'unicorn/no-unnecessary-string-trim': 'off',
       'unicorn/no-unused-builtin-method-return': 'off',
       'unicorn/no-useless-coercion': 'off',
@@ -431,7 +430,6 @@ const config = defineConfig(
       'unicorn/prefer-escaped-irregular-whitespace': 'off',
       'unicorn/prefer-object-define-properties': 'off',
       'unicorn/prefer-short-escape-sequences': 'off',
-      'unicorn/prefer-simple-sort-comparator': 'off',
       'unicorn/prefer-split-limit': 'off',
       'unicorn/prefer-string-repeat': 'off',
       'unicorn/prefer-unary-minus': 'off',

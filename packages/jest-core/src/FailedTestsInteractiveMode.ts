@@ -44,7 +44,7 @@ export default class FailedTestsInteractiveMode {
         this._skippedNum += 1;
         // move skipped test to the end
         this._testAssertions.push(this._testAssertions.shift()!);
-        if (this._testAssertions.length - this._skippedNum > 0) {
+        if (this._testAssertions.length > this._skippedNum) {
           this._run();
         } else {
           this._drawUIDoneWithSkipped();

@@ -146,14 +146,11 @@ export default class TestSequencer {
         );
 
         return {
-          hash: crypto
-            .createHash('sha1')
-            .update(relativeTestPath)
-            .digest('hex'),
+          hash: crypto.createHash('sha1').update(relativeTestPath).digest(),
           test,
         };
       })
-      .sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0))
+      .sort((a, b) => a.hash.compare(b.hash))
       .slice(shardStart, shardEnd)
       .map(result => result.test);
   }

@@ -990,7 +990,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
           // Display preceding and following calls,
           // in case assertions fails because index is off by one.
           const indexedCalls: Array<IndexedCall> = [];
-          if (iNth - 1 >= 0) {
+          if (iNth >= 1) {
             indexedCalls.push([iNth - 1, calls[iNth - 1]]);
           }
           indexedCalls.push([iNth, calls[iNth]]);
@@ -1027,7 +1027,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
           // in case assertions fails because of index, especially off by one.
           const indexedCalls: Array<IndexedCall> = [];
           if (iNth < length) {
-            if (iNth - 1 >= 0) {
+            if (iNth >= 1) {
               let i = iNth - 1;
               // Is there a preceding call that is equal to expected args?
               while (i >= 0 && !isEqualCall(expected, calls[i])) {
@@ -1130,7 +1130,7 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
           // Display preceding and following results,
           // in case assertions fails because index is off by one.
           const indexedResults: Array<IndexedResult> = [];
-          if (iNth - 1 >= 0) {
+          if (iNth >= 1) {
             indexedResults.push([iNth - 1, results[iNth - 1]]);
           }
           indexedResults.push([iNth, results[iNth]]);
@@ -1170,7 +1170,7 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
           // in case assertions fails because of index, especially off by one.
           const indexedResults: Array<IndexedResult> = [];
           if (iNth < length) {
-            if (iNth - 1 >= 0) {
+            if (iNth >= 1) {
               let i = iNth - 1;
               // Is there a preceding result that is equal to expected value?
               while (i >= 0 && !isEqualReturn(expected, results[i])) {

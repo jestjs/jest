@@ -17,7 +17,7 @@ class CustomSequencer extends Sequencer {
     const copyTests = [...tests];
     const seed = this.globalConfig.seed;
     const sortedTests = copyTests.sort((testA, testB) =>
-      testA.path > testB.path ? 1 : -1,
+      testA.path.localeCompare(testB.path),
     );
 
     if (seed % 2 === 0) {
