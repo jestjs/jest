@@ -1,0 +1,11 @@
+{
+  "name": "custom-resolver-internal-modules",
+  "jest": {
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    },
+    "resolver": "./resolver.js",
+    "testEnvironment": "node",
+    "transform": {}
+  }
+}
