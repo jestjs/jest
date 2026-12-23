@@ -164,13 +164,13 @@ export default class GitHubActionsReporter extends BaseReporter {
     const computedTotal = passedTestSuites + failedTestSuites;
     if (computedTotal < totalTestSuites) {
       return false;
-    } else if (computedTotal === totalTestSuites) {
-      return true;
-    } else {
-      throw new Error(
-        `Sum(${computedTotal}) of passed (${passedTestSuites}) and failed (${failedTestSuites}) test suites is greater than the total number of test suites (${totalTestSuites}). Please report the bug at https://github.com/jestjs/jest/issues`,
-      );
     }
+    if (computedTotal === totalTestSuites) {
+      return true;
+    }
+    throw new Error(
+      `Sum(${computedTotal}) of passed (${passedTestSuites}) and failed (${failedTestSuites}) test suites is greater than the total number of test suites (${totalTestSuites}). Please report the bug at https://github.com/jestjs/jest/issues`,
+    );
   }
 
   private printFullResult(context: TestContext, results: TestResult): void {

@@ -282,9 +282,8 @@ export default class Spec {
 
     if (this.result.failedExpectations.length > 0) {
       return 'failed';
-    } else {
-      return 'passed';
     }
+    return 'passed';
   }
 
   isExecutable() {

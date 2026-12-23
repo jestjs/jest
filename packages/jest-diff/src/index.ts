@@ -191,16 +191,16 @@ function getObjectsDifference(
 
   if (aCompare === bCompare) {
     return getCommonMessage(NO_DIFF_MESSAGE, options);
-  } else {
-    const aDisplay = prettyFormat(a, formatOptions);
-    const bDisplay = prettyFormat(b, formatOptions);
-
-    return diffLinesUnified2(
-      aDisplay.split('\n'),
-      bDisplay.split('\n'),
-      aCompare.split('\n'),
-      bCompare.split('\n'),
-      options,
-    );
   }
+
+  const aDisplay = prettyFormat(a, formatOptions);
+  const bDisplay = prettyFormat(b, formatOptions);
+
+  return diffLinesUnified2(
+    aDisplay.split('\n'),
+    bDisplay.split('\n'),
+    aCompare.split('\n'),
+    bCompare.split('\n'),
+    options,
+  );
 }

@@ -1037,16 +1037,15 @@ export default async function normalize(
                 rootDir: options.rootDir,
               }),
             };
-          } else {
-            return {
-              config: watchPlugin[1] || {},
-              path: resolveWatchPlugin(newOptions.resolver, {
-                filePath: watchPlugin[0],
-                requireResolveFunction: requireResolve,
-                rootDir: options.rootDir,
-              }),
-            };
           }
+          return {
+            config: watchPlugin[1] || {},
+            path: resolveWatchPlugin(newOptions.resolver, {
+              filePath: watchPlugin[0],
+              requireResolveFunction: requireResolve,
+              rootDir: options.rootDir,
+            }),
+          };
         });
         break;
     }

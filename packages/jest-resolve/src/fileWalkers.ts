@@ -95,7 +95,8 @@ function statSyncCached(path: string): IPathType {
     if (stat.isFile() || stat.isFIFO()) {
       checkedPaths.set(path, IPathType.FILE);
       return IPathType.FILE;
-    } else if (stat.isDirectory()) {
+    }
+    if (stat.isDirectory()) {
       checkedPaths.set(path, IPathType.DIRECTORY);
       return IPathType.DIRECTORY;
     }

@@ -367,16 +367,16 @@ class TestScheduler {
         testRuns[runnerKey].push(test);
         return testRuns;
       }, Object.create(null));
-    } else if (tests.length > 0 && tests[0] != null) {
+    }
+    if (tests.length > 0 && tests[0] != null) {
       // If there is only one runner, don't partition the tests.
       const {config} = tests[0].context;
       const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
       return Object.assign(Object.create(null), {
         [runnerKey]: tests,
       });
-    } else {
-      return null;
     }
+    return null;
   }
 
   async _setupReporters(tests: Array<Test>) {

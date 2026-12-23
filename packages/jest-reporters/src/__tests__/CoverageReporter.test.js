@@ -104,9 +104,8 @@ describe('onRunComplete', () => {
                 return fileCoverage[path];
               },
             };
-          } else {
-            return undefined;
           }
+          return undefined;
         },
         files() {
           return Object.keys(fileCoverage);

@@ -934,9 +934,8 @@ const stripShebang = (content: string) => {
   // to keep stack trace line numbers correct.
   if (content.startsWith('#!')) {
     return content.replace(/^#!.*/, '');
-  } else {
-    return content;
   }
+  return content;
 };
 
 /**

@@ -103,6 +103,7 @@ const config = defineConfig(
       'unicorn/no-unnecessary-splice': 'error',
       'unicorn/no-unsafe-json-serialization': 'error',
       'unicorn/no-unsafe-property-key': 'error',
+      'unicorn/no-useless-else': 'error',
       'unicorn/prefer-abort-signal-any': 'error',
       'unicorn/prefer-abort-signal-timeout': 'error',
       'unicorn/prefer-array-from-async': 'error',

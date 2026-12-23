@@ -55,7 +55,8 @@ const dedentStartTag = (
 
     if (hasUnmatchedDoubleQuoteMarks(line)) {
       return false; // because props include a multiline string
-    } else if (isFirstLineOfTag(line)) {
+    }
+    if (isFirstLineOfTag(line)) {
       // Recursion only if props have markup.
       if (!dedentMarkup(input, output)) {
         return false;
@@ -135,7 +136,8 @@ export const dedentLines = (input: Array<string>): Array<string> | null => {
 
     if (hasUnmatchedDoubleQuoteMarks(line)) {
       return null;
-    } else if (isFirstLineOfTag(line)) {
+    }
+    if (isFirstLineOfTag(line)) {
       if (!dedentMarkup(input, output)) {
         return null;
       }

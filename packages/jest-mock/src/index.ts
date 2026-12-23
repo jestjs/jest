@@ -478,32 +478,34 @@ function getType(ref?: unknown): MockMetadataType | null {
     typeName === 'AsyncGeneratorFunction'
   ) {
     return 'function';
-  } else if (Array.isArray(ref)) {
+  }
+  if (Array.isArray(ref)) {
     return 'array';
-  } else if (typeName === 'Object' || typeName === 'Module') {
+  }
+  if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
-  } else if (
+  }
+  if (
     typeName === 'Number' ||
     typeName === 'String' ||
     typeName === 'Boolean' ||
     typeName === 'Symbol'
   ) {
     return 'constant';
-  } else if (
-    typeName === 'Map' ||
-    typeName === 'WeakMap' ||
-    typeName === 'Set'
-  ) {
-    return 'collection';
-  } else if (typeName === 'RegExp') {
-    return 'regexp';
-  } else if (ref === undefined) {
-    return 'undefined';
-  } else if (ref === null) {
-    return 'null';
-  } else {
-    return null;
   }
+  if (typeName === 'Map' || typeName === 'WeakMap' || typeName === 'Set') {
+    return 'collection';
+  }
+  if (typeName === 'RegExp') {
+    return 'regexp';
+  }
+  if (ref === undefined) {
+    return 'undefined';
+  }
+  if (ref === null) {
+    return 'null';
+  }
+  return null;
 }
 
 function isReadonlyProp(object: unknown, prop: string): boolean {
@@ -735,18 +737,20 @@ export class ModuleMocker {
   ): Record<string, any> | Array<unknown> | RegExp | T | Mock | undefined {
     if (metadata.type === 'object') {
       return new this._environmentGlobal.Object();
-    } else if (metadata.type === 'array') {
+    }
+    if (metadata.type === 'array') {
       return new this._environmentGlobal.Array();
-    } else if (metadata.type === 'regexp') {
+    }
+    if (metadata.type === 'regexp') {
       return new this._environmentGlobal.RegExp('');
-    } else if (
-      metadata.type === 'constant' ||
-      metadata.type === 'collection' ||
-      metadata.type === 'null' ||
-      metadata.type === 'undefined'
+    }
+    if (
+      metadata.type &&
+      ['constant', 'collection', 'null', 'undefined'].includes(metadata.type)
     ) {
       return metadata.value;
-    } else if (metadata.type === 'function') {
+    }
+    if (metadata.type === 'function') {
       const prototype = metadata.members?.prototype?.members ?? {};
       const prototypeSlots = this._getSlots(prototype);
       // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -792,14 +796,16 @@ export class ModuleMocker {
                 // Copy prototype methods to the instance to make
                 // it easier to interact with mock instance call and
                 // return values
-                if (prototype[slot].type === 'function') {
-                  // @ts-expect-error no index signature
-                  const protoImpl = this[slot];
-                  // @ts-expect-error no index signature
-                  this[slot] = mocker.generateFromMetadata(prototype[slot]);
-                  // @ts-expect-error no index signature
-                  this[slot]._protoImpl = protoImpl;
+                if (prototype[slot].type !== 'function') {
+                  continue;
                 }
+
+                // @ts-expect-error no index signature
+                const protoImpl = this[slot];
+                // @ts-expect-error no index signature
+                this[slot] = mocker.generateFromMetadata(prototype[slot]);
+                // @ts-expect-error no index signature
+                this[slot]._protoImpl = protoImpl;
               }
 
               // Run the mock constructor implementation
@@ -958,11 +964,10 @@ export class ModuleMocker {
             mockConfig.specificMockImpls = previousSpecificImplementations;
             mockConfig.fallbackImpl = previousFallbackImpl;
           });
-        } else {
-          mockConfig.mockImpl = previousImplementation;
-          mockConfig.specificMockImpls = previousSpecificImplementations;
-          mockConfig.fallbackImpl = previousFallbackImpl;
         }
+        mockConfig.mockImpl = previousImplementation;
+        mockConfig.specificMockImpls = previousSpecificImplementations;
+        mockConfig.fallbackImpl = previousFallbackImpl;
       }
 
       f.mockImplementation = (fn: T) => {
@@ -1016,10 +1021,10 @@ export class ModuleMocker {
       }
 
       return f;
-    } else {
-      const unknownType = metadata.type || 'undefined type';
-      throw new Error(`Unrecognized type ${unknownType}`);
     }
+
+    const unknownType = metadata.type || 'undefined type';
+    throw new Error(`Unrecognized type ${unknownType}`);
   }
 
   private _createMockFunction<T extends UnknownFunction>(
@@ -1175,7 +1180,8 @@ export class ModuleMocker {
     ) {
       metadata.value = component;
       return metadata;
-    } else if (type === 'function') {
+    }
+    if (type === 'function') {
       // @ts-expect-error component is a function so it has a name, but not
       // necessarily a string: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/name#function_names_in_classes
       const componentName = component.name;

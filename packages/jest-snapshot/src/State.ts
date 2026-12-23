@@ -450,30 +450,26 @@ export default class SnapshotState {
         key,
         pass: true,
       };
-    } else {
-      if (pass) {
-        this._incrementSnapshotCount('matched', testIdentity);
-        return {
-          actual: '',
-          count,
-          expected: '',
-          key,
-          pass: true,
-        };
-      } else {
-        this._incrementSnapshotCount('unmatched', testIdentity);
-        return {
-          actual: removeExtraLineBreaks(receivedSerialized),
-          count,
-          expected:
-            expected === undefined
-              ? undefined
-              : removeExtraLineBreaks(expected),
-          key,
-          pass: false,
-        };
-      }
     }
+    if (pass) {
+      this._incrementSnapshotCount('matched', testIdentity);
+      return {
+        actual: '',
+        count,
+        expected: '',
+        key,
+        pass: true,
+      };
+    }
+    this._incrementSnapshotCount('unmatched', testIdentity);
+    return {
+      actual: removeExtraLineBreaks(receivedSerialized),
+      count,
+      expected:
+        expected === undefined ? undefined : removeExtraLineBreaks(expected),
+      key,
+      pass: false,
+    };
   }
 
   fail(

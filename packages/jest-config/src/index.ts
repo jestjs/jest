@@ -343,11 +343,10 @@ export async function readInitialOptions(
         ? replaceRootDirInPath(parentConfigDirname, rawOptions.rootDir)
         : parentConfigDirname;
       return {config: rawOptions, configPath: null};
-    } else {
-      throw new Error(
-        'Jest: Cannot use configuration as an object without a file path.',
-      );
     }
+    throw new Error(
+      'Jest: Cannot use configuration as an object without a file path.',
+    );
   }
   if (isJSONString(config)) {
     try {

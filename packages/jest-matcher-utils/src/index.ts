@@ -118,11 +118,11 @@ export const stringify = (
 
   if (result.length >= MAX_LENGTH && maxDepth > 1) {
     return stringify(object, Math.floor(maxDepth / 2), maxWidth);
-  } else if (result.length >= MAX_LENGTH && maxWidth > 1) {
-    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
-  } else {
-    return result;
   }
+  if (result.length >= MAX_LENGTH && maxWidth > 1) {
+    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
+  }
+  return result;
 };
 
 // The lookbehind keeps matching linear in long runs of inner whitespace.

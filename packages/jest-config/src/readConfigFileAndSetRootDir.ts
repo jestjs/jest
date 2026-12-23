@@ -207,7 +207,8 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         },
         ...extraTSLoaderOptions,
       });
-    } else if (loader === 'esbuild-register') {
+    }
+    if (loader === 'esbuild-register') {
       const tsLoader = await import(
         /* webpackIgnore: true */ 'esbuild-register/dist/node'
       );

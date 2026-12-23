@@ -186,10 +186,9 @@ export class ChangeQueue {
           this._callbacks.cleanup();
           if (promise) {
             return promise.then(add);
-          } else {
-            // If a file in node_modules has changed, emit an event regardless.
-            add();
           }
+          // If a file in node_modules has changed, emit an event regardless.
+          add();
         } else {
           add();
         }

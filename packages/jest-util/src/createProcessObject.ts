@@ -53,9 +53,8 @@ function createProcessEnv(): NodeJS.ProcessEnv {
   function getPropertyWin32(_target: unknown, key: any) {
     if (typeof key === 'string') {
       return lookup[key in proto ? key : key.toLowerCase()];
-    } else {
-      return real[key];
     }
+    return real[key];
   }
 
   const proxy = new Proxy(real, {

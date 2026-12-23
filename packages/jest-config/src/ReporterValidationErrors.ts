@@ -86,7 +86,8 @@ function validateArrayReporter(
       'string',
       'Path',
     );
-  } else if (typeof options !== 'object') {
+  }
+  if (typeof options !== 'object') {
     throw createArrayReporterError(
       arrayReporter,
       reporterIndex,

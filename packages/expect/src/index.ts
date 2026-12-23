@@ -92,7 +92,8 @@ const createToThrowErrorMatchingSnapshotMatcher = function (
 const getPromiseMatcher = (name: string, matcher: RawMatcherFn) => {
   if (name === 'toThrow') {
     return createThrowMatcher(name, true);
-  } else if (
+  }
+  if (
     name === 'toThrowErrorMatchingSnapshot' ||
     name === 'toThrowErrorMatchingInlineSnapshot'
   ) {
@@ -342,9 +343,8 @@ const makeThrowingMatcher = (
 
         if (throws) {
           throw error;
-        } else {
-          getState().suppressedErrors.push(error);
         }
+        getState().suppressedErrors.push(error);
       } else {
         getState().numPassingAsserts++;
       }
@@ -386,9 +386,8 @@ const makeThrowingMatcher = (
         return potentialResult
           .then(aResult => processResult(aResult, asyncError))
           .catch(handleError);
-      } else {
-        return processResult(potentialResult);
       }
+      return processResult(potentialResult);
     } catch (error: any) {
       return handleError(error);
     }

@@ -802,9 +802,8 @@ describe('moduleMocker', () => {
         if (result % 2 === 1) {
           // throw error if result is odd
           throw error;
-        } else {
-          return result;
         }
+        return result;
       });
 
       expect(fn(2, 4)).toBe(8);
@@ -868,9 +867,8 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(4);
@@ -908,39 +906,39 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          const recursiveResult = fn(value - 1);
-
-          if (value === 3) {
-            // All recursive calls have been made at this point.
-            expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
-            // But only the last 3 calls have returned at this point.
-            expect(fn.mock.results).toEqual([
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'return',
-                value: 3,
-              },
-              {
-                type: 'return',
-                value: 1,
-              },
-              {
-                type: 'return',
-                value: 0,
-              },
-            ]);
-          }
-
-          return value + recursiveResult;
         }
+
+        const recursiveResult = fn(value - 1);
+
+        if (value === 3) {
+          // All recursive calls have been made at this point.
+          expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
+          // But only the last 3 calls have returned at this point.
+          expect(fn.mock.results).toEqual([
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'return',
+              value: 3,
+            },
+            {
+              type: 'return',
+              value: 1,
+            },
+            {
+              type: 'return',
+              value: 0,
+            },
+          ]);
+        }
+
+        return value + recursiveResult;
       });
 
       fn(4);
@@ -955,9 +953,8 @@ describe('moduleMocker', () => {
 
         if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(3);

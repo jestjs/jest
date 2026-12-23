@@ -19,12 +19,11 @@ const getCacheDirectory = () => {
   const tmpdirPath = path.join(tryRealpath(tmpdir()), 'jest');
   if (getuid == null) {
     return tmpdirPath;
-  } else {
-    // On some platforms tmpdir() is `/tmp`, causing conflicts between different
-    // users and permission issues. Adding an additional subdivision by UID can
-    // help.
-    return `${tmpdirPath}_${getuid.call(process).toString(36)}`;
   }
+  // On some platforms tmpdir() is `/tmp`, causing conflicts between different
+  // users and permission issues. Adding an additional subdivision by UID can
+  // help.
+  return `${tmpdirPath}_${getuid.call(process).toString(36)}`;
 };
 
 const setupModuleNameMapper = (config, rootDir) => {

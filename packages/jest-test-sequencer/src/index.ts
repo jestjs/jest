@@ -205,14 +205,15 @@ export default class TestSequencer {
       const hasTimeB = testB.duration != null;
       if (failedA !== failedB) {
         return failedA ? -1 : 1;
-      } else if (hasTimeA !== hasTimeB) {
+      }
+      if (hasTimeA !== hasTimeB) {
         // If only one of two tests has timing information, run it last
         return hasTimeA ? 1 : -1;
-      } else if (testA.duration == null || testB.duration == null) {
-        return fileSize(testA) < fileSize(testB) ? 1 : -1;
-      } else {
-        return testA.duration < testB.duration ? 1 : -1;
       }
+      if (testA.duration == null || testB.duration == null) {
+        return fileSize(testA) < fileSize(testB) ? 1 : -1;
+      }
+      return testA.duration < testB.duration ? 1 : -1;
     });
   }
 

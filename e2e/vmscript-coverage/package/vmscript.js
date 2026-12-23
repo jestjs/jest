@@ -12,9 +12,8 @@ function addOne(inputNumber) {
 function isEven(inputNumber) {
   if (inputNumber % 2 === 0) {
     return true;
-  } else {
-    return false;
   }
+  return false;
 }
 
 function notCovered() {

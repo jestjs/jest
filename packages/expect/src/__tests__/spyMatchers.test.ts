@@ -875,9 +875,8 @@ describe('toHaveReturned', () => {
           jestExpect(fn).toHaveReturned(),
         ).toThrowErrorMatchingSnapshot();
         return 0;
-      } else {
-        return value + fn(value - 1);
       }
+      return value + fn(value - 1);
     });
 
     fn(3);
@@ -1038,19 +1037,19 @@ describe('toHaveReturnedTimes', () => {
     const fn: jest.Mock<(value: number) => number> = jest.fn(value => {
       if (value === 0) {
         return 0;
-      } else {
-        const recursiveResult = fn(value - 1);
-
-        if (value === 2) {
-          // Only 2 of the recursive calls have returned at this point
-          jestExpect(fn).toHaveReturnedTimes(2);
-          expect(() =>
-            jestExpect(fn).not.toHaveReturnedTimes(2),
-          ).toThrowErrorMatchingSnapshot();
-        }
-
-        return value + recursiveResult;
       }
+
+      const recursiveResult = fn(value - 1);
+
+      if (value === 2) {
+        // Only 2 of the recursive calls have returned at this point
+        jestExpect(fn).toHaveReturnedTimes(2);
+        expect(() =>
+          jestExpect(fn).not.toHaveReturnedTimes(2),
+        ).toThrowErrorMatchingSnapshot();
+      }
+
+      return value + recursiveResult;
     });
 
     fn(3);
@@ -1381,9 +1380,8 @@ describe.each([
             ).toThrowErrorMatchingSnapshot();
 
             return 0;
-          } else {
-            return value + fn(value - 1);
           }
+          return value + fn(value - 1);
         });
 
         fn(3);
@@ -1479,32 +1477,32 @@ describe.each([
         const fn: jest.Mock<(value: number) => number> = jest.fn(value => {
           if (value === 0) {
             return 0;
-          } else {
-            const recursiveResult = fn(value - 1);
-
-            if (value === 2) {
-              // Only 2 of the recursive calls have returned at this point
-              jestExpect(fn).not[returnedWith](1, 6);
-              jestExpect(fn).not[returnedWith](2, 3);
-              jestExpect(fn)[returnedWith](3, 1);
-              jestExpect(fn)[returnedWith](4, 0);
-
-              expect(() =>
-                jestExpect(fn)[returnedWith](1, 6),
-              ).toThrowErrorMatchingSnapshot();
-              expect(() =>
-                jestExpect(fn)[returnedWith](2, 3),
-              ).toThrowErrorMatchingSnapshot();
-              expect(() =>
-                jestExpect(fn).not[returnedWith](3, 1),
-              ).toThrowErrorMatchingSnapshot();
-              expect(() =>
-                jestExpect(fn).not[returnedWith](4, 0),
-              ).toThrowErrorMatchingSnapshot();
-            }
-
-            return value + recursiveResult;
           }
+
+          const recursiveResult = fn(value - 1);
+
+          if (value === 2) {
+            // Only 2 of the recursive calls have returned at this point
+            jestExpect(fn).not[returnedWith](1, 6);
+            jestExpect(fn).not[returnedWith](2, 3);
+            jestExpect(fn)[returnedWith](3, 1);
+            jestExpect(fn)[returnedWith](4, 0);
+
+            expect(() =>
+              jestExpect(fn)[returnedWith](1, 6),
+            ).toThrowErrorMatchingSnapshot();
+            expect(() =>
+              jestExpect(fn)[returnedWith](2, 3),
+            ).toThrowErrorMatchingSnapshot();
+            expect(() =>
+              jestExpect(fn).not[returnedWith](3, 1),
+            ).toThrowErrorMatchingSnapshot();
+            expect(() =>
+              jestExpect(fn).not[returnedWith](4, 0),
+            ).toThrowErrorMatchingSnapshot();
+          }
+
+          return value + recursiveResult;
         });
 
         fn(3);
@@ -1541,9 +1539,8 @@ describe.each([
               jestExpect(fn)[returnedWith](0),
             ).toThrowErrorMatchingSnapshot();
             return 0;
-          } else {
-            return value + fn(value - 1);
           }
+          return value + fn(value - 1);
         });
 
         fn(3);

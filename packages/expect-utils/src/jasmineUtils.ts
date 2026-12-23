@@ -106,13 +106,13 @@ function eq(
       if (typeof a !== typeof b) {
         // One is a primitive, one a `new Primitive()`
         return false;
-      } else if (typeof a === 'object' || typeof b === 'object') {
+      }
+      if (typeof a === 'object' || typeof b === 'object') {
         // both are `new Primitive()`s
         return Object.is(a.valueOf(), b.valueOf());
-      } else {
-        // both are proper primitives
-        return false;
       }
+      // both are proper primitives
+      return false;
     case '[object Date]':
       // Coerce dates to numeric primitive values. Dates are compared by their
       // millisecond representations. Note that invalid dates with millisecond representations
@@ -143,7 +143,8 @@ function eq(
     // circular reference is not equal to non-circular one
     if (aStack[length] === a) {
       return bStack[length] === b;
-    } else if (bStack[length] === b) {
+    }
+    if (bStack[length] === b) {
       return false;
     }
   }

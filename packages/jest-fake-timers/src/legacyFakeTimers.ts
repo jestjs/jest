@@ -296,11 +296,10 @@ export default class FakeTimers<TimerRef = unknown> {
       if (this._now + msRemaining < nextTimerExpiry) {
         // There are no timers between now and the target we're running to
         break;
-      } else {
-        msRemaining -= nextTimerExpiry - this._now;
-        this._now = nextTimerExpiry;
-        this._runTimerHandle(timerHandle);
       }
+      msRemaining -= nextTimerExpiry - this._now;
+      this._now = nextTimerExpiry;
+      this._runTimerHandle(timerHandle);
     }
 
     // Advance the clock by whatever time we still have left to run

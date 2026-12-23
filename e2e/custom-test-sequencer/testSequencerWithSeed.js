@@ -22,9 +22,8 @@ class CustomSequencer extends Sequencer {
 
     if (seed % 2 === 0) {
       return sortedTests;
-    } else {
-      return sortedTests.reverse();
     }
+    return sortedTests.reverse();
   }
 }
 

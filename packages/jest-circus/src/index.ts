@@ -80,7 +80,8 @@ const _dispatchDescribe = (
       'Returning a Promise from "describe" is not supported. Tests must be defined synchronously.',
       describeFn,
     );
-  } else if (describeReturn !== undefined) {
+  }
+  if (describeReturn !== undefined) {
     throw new ErrorWithStack(
       'A "describe" callback must not return a value.',
       describeFn,

@@ -290,18 +290,18 @@ export default class SearchSource {
 
     if (globalConfig.runTestsByPath && paths && paths.length > 0) {
       return this.findTestsByPaths(paths);
-    } else if (globalConfig.findRelatedTests && paths && paths.length > 0) {
+    }
+    if (globalConfig.findRelatedTests && paths && paths.length > 0) {
       return this.findRelatedTestsFromPattern(
         paths,
         globalConfig.collectCoverage,
       );
-    } else {
-      return this.findMatchingTests(
-        globalConfig.testPathPatterns.toExecutor({
-          rootDir: projectConfig.rootDir,
-        }),
-      );
     }
+    return this.findMatchingTests(
+      globalConfig.testPathPatterns.toExecutor({
+        rootDir: projectConfig.rootDir,
+      }),
+    );
   }
 
   public filterPathsWin32(paths: Array<string>): Array<string> {
