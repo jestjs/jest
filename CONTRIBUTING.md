@@ -40,7 +40,7 @@ _Before_ submitting a pull request, please make sure the following is done…
     python --version
     ```
 
-1.  Make sure you have a compatible version of `node` installed (As of November 15th, 2023, `v20.x` is recommended).
+1.  Make sure you have a compatible version of `node` installed (the latest LTS is recommended).
 
     ```sh
     node -v
@@ -72,6 +72,14 @@ _Before_ submitting a pull request, please make sure the following is done…
     ```sh-session
     $ brew install hg # maybe
     $ yarn test
+    ```
+
+1.  Run the lint checks. `yarn lint` does not run the ESLint rules that need type information, so CI runs `yarn lint-ts-files` as well.
+
+    ```sh
+    yarn lint
+    yarn lint-ts-files
+    yarn lint:prettier:ci
     ```
 
 #### Changesets
