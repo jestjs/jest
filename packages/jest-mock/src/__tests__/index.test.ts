@@ -947,9 +947,7 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 3) {
           fn.mockClear();
-        }
-
-        if (value === 0) {
+        } else if (value === 0) {
           return 0;
         }
         return value + fn(value - 1);

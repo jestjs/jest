@@ -68,9 +68,8 @@ export function setupLandingAnimation() {
           card.classList.remove('jest-card-popping');
         }, 400);
       },
-      index === 2
-        ? baseMinimalTime + minTime
-        : Math.random() * baseMinimalTime + minTime
+      (index === 2 ? baseMinimalTime : Math.random() * baseMinimalTime) +
+        minTime
     );
   }
 

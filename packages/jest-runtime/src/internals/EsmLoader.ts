@@ -441,10 +441,12 @@ export class EsmLoader {
     // condition sets diverge: those genuinely reference different files.
     let moduleID: string;
     try {
-      moduleID =
+      moduleID = this.mockState.getEsmModuleId(
+        from,
         this.resolution.resolveEsm(from, moduleName) === modulePath
-          ? this.mockState.getEsmModuleId(from, moduleName)
-          : this.mockState.getEsmModuleId(from, modulePath);
+          ? moduleName
+          : modulePath,
+      );
     } catch {
       moduleID = this.mockState.getEsmModuleId(from, modulePath);
     }

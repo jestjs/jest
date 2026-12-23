@@ -311,11 +311,7 @@ const removeInternalStackEntries = (
       return true; // always keep the first line even if it's from Jest
     }
 
-    if (options.noStackTrace || isJestInternalFrame(line)) {
-      return false;
-    }
-
-    return true;
+    return !(options.noStackTrace || isJestInternalFrame(line));
   });
 };
 

@@ -195,7 +195,7 @@ export function createBuildConfigs() {
               './src/workers/threadChild.ts',
             ),
           }
-        : pkg.name === 'jest-haste-map'
+        : pkg.name === 'jest-haste-map' || pkg.name === 'jest-snapshot'
           ? {worker: path.resolve(packageDir, './src/worker.ts')}
           : pkg.name === '@jest/reporters'
             ? {
@@ -228,9 +228,7 @@ export function createBuildConfigs() {
                         './src/setup_jest_globals.ts',
                       ),
                     }
-                  : pkg.name === 'jest-snapshot'
-                    ? {worker: path.resolve(packageDir, './src/worker.ts')}
-                    : {};
+                  : {};
 
     const extraEntryPoints =
       // skip expect for now

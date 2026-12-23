@@ -354,10 +354,11 @@ export const processPrettierAst = (
     snapshot = indent(
       snapshot,
       Math.ceil(
-        useSpaces
-          ? startColumn / (options?.tabWidth ?? 1)
-          : // Each tab is 2 characters.
-            startColumn / 2,
+        startColumn /
+          (useSpaces
+            ? (options?.tabWidth ?? 1)
+            : // Each tab is 2 characters.
+              2),
       ),
       useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
     );

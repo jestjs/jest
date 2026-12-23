@@ -436,16 +436,12 @@ export async function readConfigs(
       projects
         .filter(root => {
           // Ignore globbed files that cannot be `require`d.
-          if (
+          return !(
             typeof root === 'string' &&
             fs.existsSync(root) &&
             !fs.lstatSync(root).isDirectory() &&
             constants.JEST_CONFIG_EXT_ORDER.every(ext => !root.endsWith(ext))
-          ) {
-            return false;
-          }
-
-          return true;
+          );
         })
         .map((root, projectIndex) => {
           const projectIsTheOnlyProject =
