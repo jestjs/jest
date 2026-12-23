@@ -178,7 +178,7 @@ Linux or Unix has a `diff` command to compare files line by line. Its output is 
 // Given zero-based half-open range [start, end) of array indexes,
 // return one-based closed range [start + 1, end] as string.
 const getRange = (start, end) =>
-  start + 1 === end ? `${start + 1}` : `${start + 1},${end}`;
+  start + 1 === end ? String(start + 1) : `${start + 1},${end}`;
 
 // Given index intervals of lines to delete or insert, or both, or neither,
 // push formatted diff lines onto array.

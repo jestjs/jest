@@ -38,7 +38,7 @@ const parseWorkers = (maxWorkers: string | number): number => {
 
   if (
     typeof maxWorkers === 'string' &&
-    maxWorkers.trim().endsWith('%') &&
+    maxWorkers.trimEnd().endsWith('%') &&
     parsed > 0 &&
     parsed <= 100
   ) {

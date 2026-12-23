@@ -1060,7 +1060,7 @@ function getScriptCacheKey(
 
   return [
     filename,
-    mtime.getTime().toString(),
+    String(mtime.getTime()),
     instrument ? 'instrumented' : '',
     callerSupport(options),
   ]

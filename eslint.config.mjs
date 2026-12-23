@@ -135,6 +135,7 @@ const config = defineConfig(
       'unicorn/prefer-set-methods': 'error',
       'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
       'unicorn/prefer-spread': 'error',
+      'unicorn/prefer-string-coercion': 'error',
       'unicorn/require-spread-parentheses': 'error',
       'unicorn/switch-case-break-position': 'error',
     },
@@ -422,15 +423,9 @@ const config = defineConfig(
       'unicorn/prefer-simple-condition-first': 'off',
 
       // TODO: evaluate
-      'unicorn/no-unnecessary-string-trim': 'off',
       'unicorn/no-unused-builtin-method-return': 'off',
-      'unicorn/no-useless-coercion': 'off',
-      'unicorn/no-useless-template-literals': 'off',
       'unicorn/prefer-add-event-listener-options': 'off',
-      'unicorn/prefer-escaped-irregular-whitespace': 'off',
       'unicorn/prefer-object-define-properties': 'off',
-      'unicorn/prefer-short-escape-sequences': 'off',
-      'unicorn/prefer-string-repeat': 'off',
       'unicorn/prefer-unary-minus': 'off',
     },
   },

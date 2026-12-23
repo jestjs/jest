@@ -249,7 +249,7 @@ describe('.toBe()', () => {
     ['four\n4\nline\nstring', '3\nline\nstring'],
     [[], []],
     [null, undefined],
-    [-0, +0],
+    [-0, 0],
   ]) {
     it(`fails for: ${stringify(a)} and ${stringify(b)}`, () => {
       expect(() => jestExpect(a).toBe(b)).toThrowErrorMatchingSnapshot();
@@ -716,12 +716,12 @@ describe('.toEqual()', () => {
     [true, true],
     [1, 1],
     [NaN, NaN],
-    [0, Number(0)],
-    [Number(0), 0],
+    [0, 0],
+    [0, 0],
     [new Number(0), new Number(0)],
     ['abc', 'abc'],
-    [String('abc'), 'abc'],
-    ['abc', String('abc')],
+    ['abc', 'abc'],
+    ['abc', 'abc'],
     [[1], [1]],
     [
       [1, 2],

@@ -261,7 +261,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} > ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}   ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -282,7 +282,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} >= ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}    ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -355,7 +355,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} < ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}   ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -376,7 +376,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} <= ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}    ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -513,7 +513,7 @@ const matchers: MatchersObject = {
           `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
             expected,
           )}\n` +
-          `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+          `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
             isNot
               ? printReceivedStringContainExpectedSubstring(
                   received,
@@ -544,7 +544,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
           expected,
         )}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(received, index)
             : printReceived(received)
@@ -597,7 +597,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
           expected,
         )}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(received, index)
             : printReceived(received)
@@ -694,7 +694,7 @@ const matchers: MatchersObject = {
           : `${printLabel(labelReceivedLength)}${printReceived(
               received.length,
             )}\n`) +
-        `${printLabel(labelReceivedValue)}${isNot ? '    ' : ''}${printReceived(
+        `${printLabel(labelReceivedValue)}${isNot ? ' '.repeat(4) : ''}${printReceived(
           received,
         )}`
       );

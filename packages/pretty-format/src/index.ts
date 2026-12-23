@@ -99,7 +99,7 @@ function printNumber(val: number): string {
 }
 
 function printBigInt(val: bigint): string {
-  return String(`${val}n`);
+  return `${val}n`;
 }
 
 function printFunction(val: Function, printFunctionName: boolean): string {
