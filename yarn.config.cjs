@@ -71,7 +71,7 @@ module.exports = defineConfig({
         workspace.set(['repository', 'type'], 'git');
         workspace.set(
           ['repository', 'url'],
-          'https://github.com/jestjs/jest.git',
+          'git+https://github.com/jestjs/jest.git',
         );
         workspace.set(['repository', 'directory'], workspace.cwd);
       }
