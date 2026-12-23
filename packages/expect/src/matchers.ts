@@ -190,7 +190,7 @@ const matchers: MatchersObject = {
           (receivedDiff === 0
             ? ''
             : `Received:     ${this.utils.printReceived(received)}\n` +
-              `\n${printCloseTo(receivedDiff, expectedDiff, precision, isNot)}`)
+              `\n${printCloseTo(this.utils, receivedDiff, expectedDiff, precision, isNot)}`)
       : () =>
           // eslint-disable-next-line prefer-template
           this.utils.matcherHint(matcherName, undefined, undefined, options) +
@@ -198,7 +198,13 @@ const matchers: MatchersObject = {
           `Expected: ${this.utils.printExpected(expected)}\n` +
           `Received: ${this.utils.printReceived(received)}\n` +
           '\n' +
-          printCloseTo(receivedDiff, expectedDiff, precision, isNot);
+          printCloseTo(
+            this.utils,
+            receivedDiff,
+            expectedDiff,
+            precision,
+            isNot,
+          );
 
     return {message, pass};
   },
@@ -317,10 +323,15 @@ const matchers: MatchersObject = {
           // eslint-disable-next-line prefer-template
           this.utils.matcherHint(matcherName, undefined, undefined, options) +
           '\n\n' +
-          printExpectedConstructorNameNot('Expected constructor', expected) +
+          printExpectedConstructorNameNot(
+            this.utils,
+            'Expected constructor',
+            expected,
+          ) +
           (typeof received.constructor === 'function' &&
           received.constructor !== expected
             ? printReceivedConstructorNameNot(
+                this.utils,
                 'Received constructor',
                 received.constructor,
                 expected,
@@ -330,13 +341,18 @@ const matchers: MatchersObject = {
           // eslint-disable-next-line prefer-template
           this.utils.matcherHint(matcherName, undefined, undefined, options) +
           '\n\n' +
-          printExpectedConstructorName('Expected constructor', expected) +
+          printExpectedConstructorName(
+            this.utils,
+            'Expected constructor',
+            expected,
+          ) +
           (isPrimitive(received) || Object.getPrototypeOf(received) === null
             ? `\nReceived value has no prototype\nReceived value: ${this.utils.printReceived(
                 received,
               )}`
             : typeof received.constructor === 'function'
               ? printReceivedConstructorName(
+                  this.utils,
                   'Received constructor',
                   received.constructor,
                 )
@@ -550,6 +566,7 @@ const matchers: MatchersObject = {
           `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
             isNot
               ? printReceivedStringContainExpectedSubstring(
+                  this.utils,
                   received,
                   index,
                   String(expected).length,
@@ -583,7 +600,7 @@ const matchers: MatchersObject = {
         }${this.utils.printExpected(expected)}\n` +
         `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
           isNot && Array.isArray(received)
-            ? printReceivedArrayContainExpectedItem(received, index)
+            ? printReceivedArrayContainExpectedItem(this.utils, received, index)
             : this.utils.printReceived(received)
         }` +
         (!isNot &&
@@ -645,7 +662,7 @@ const matchers: MatchersObject = {
         }${this.utils.printExpected(expected)}\n` +
         `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
           isNot && Array.isArray(received)
-            ? printReceivedArrayContainExpectedItem(received, index)
+            ? printReceivedArrayContainExpectedItem(this.utils, received, index)
             : this.utils.printReceived(received)
         }`
       );
@@ -970,6 +987,7 @@ const matchers: MatchersObject = {
                 expected,
               )}\n` +
               `Received string:        ${printReceivedStringContainExpectedSubstring(
+                this.utils,
                 received,
                 received.indexOf(expected),
                 expected.length,
@@ -984,6 +1002,7 @@ const matchers: MatchersObject = {
               '\n\n' +
               `Expected pattern: not ${this.utils.printExpected(expected)}\n` +
               `Received string:      ${printReceivedStringContainExpectedResult(
+                this.utils,
                 received,
                 typeof expected.exec === 'function'
                   ? expected.exec(received)

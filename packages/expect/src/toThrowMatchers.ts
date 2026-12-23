@@ -340,12 +340,17 @@ const toThrowExpectedClass = (
         // eslint-disable-next-line prefer-template
         utils.matcherHint(matcherName, undefined, undefined, options) +
         '\n\n' +
-        printExpectedConstructorNameNot('Expected constructor', expected) +
+        printExpectedConstructorNameNot(
+          utils,
+          'Expected constructor',
+          expected,
+        ) +
         (thrown !== null &&
         thrown.value != null &&
         typeof thrown.value.constructor === 'function' &&
         thrown.value.constructor !== expected
           ? printReceivedConstructorNameNot(
+              utils,
               'Received constructor',
               thrown.value.constructor,
               expected,
@@ -360,13 +365,14 @@ const toThrowExpectedClass = (
         // eslint-disable-next-line prefer-template
         utils.matcherHint(matcherName, undefined, undefined, options) +
         '\n\n' +
-        printExpectedConstructorName('Expected constructor', expected) +
+        printExpectedConstructorName(utils, 'Expected constructor', expected) +
         (thrown === null
           ? `\n${DID_NOT_THROW}`
           : `${
               thrown.value != null &&
               typeof thrown.value.constructor === 'function'
                 ? printReceivedConstructorName(
+                    utils,
                     'Received constructor',
                     thrown.value.constructor,
                   )
@@ -477,6 +483,7 @@ const formatReceived = (
         return `${
           label +
           printReceivedStringContainExpectedSubstring(
+            utils,
             message,
             index,
             expected.length,
@@ -487,6 +494,7 @@ const formatReceived = (
       return `${
         label +
         printReceivedStringContainExpectedResult(
+          utils,
           message,
           typeof expected.exec === 'function' ? expected.exec(message) : null,
         )

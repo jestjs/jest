@@ -6,36 +6,33 @@
  *
  */
 
-import {
-  EXPECTED_COLOR,
-  INVERTED_COLOR,
-  RECEIVED_COLOR,
-  printReceived,
-  stringify,
-} from 'jest-matcher-utils';
+import type * as MatcherUtils from 'jest-matcher-utils';
 
 // Format substring but do not enclose in double quote marks.
 // The replacement is compatible with pretty-format package.
 const printSubstring = (val: string): string => val.replaceAll(/"|\\/g, '\\$&');
 
 export const printReceivedStringContainExpectedSubstring = (
+  utils: typeof MatcherUtils,
   received: string,
   start: number,
   length: number, // not end
 ): string =>
-  RECEIVED_COLOR(
-    `"${printSubstring(received.slice(0, start))}${INVERTED_COLOR(
+  utils.RECEIVED_COLOR(
+    `"${printSubstring(received.slice(0, start))}${utils.INVERTED_COLOR(
       printSubstring(received.slice(start, start + length)),
     )}${printSubstring(received.slice(start + length))}"`,
   );
 
 export const printReceivedStringContainExpectedResult = (
+  utils: typeof MatcherUtils,
   received: string,
   result: RegExpExecArray | null,
 ): string =>
   result === null
-    ? printReceived(received)
+    ? utils.printReceived(received)
     : printReceivedStringContainExpectedSubstring(
+        utils,
         received,
         result.index,
         result[0].length,
@@ -45,25 +42,27 @@ export const printReceivedStringContainExpectedResult = (
 // However, items have default stringify depth (instead of depth - 1)
 // so expected item looks consistent by itself and enclosed in the array.
 export const printReceivedArrayContainExpectedItem = (
+  utils: typeof MatcherUtils,
   received: Array<unknown>,
   index: number,
 ): string =>
-  RECEIVED_COLOR(
+  utils.RECEIVED_COLOR(
     `[${received
       .map((item, i) => {
-        const stringified = stringify(item);
-        return i === index ? INVERTED_COLOR(stringified) : stringified;
+        const stringified = utils.stringify(item);
+        return i === index ? utils.INVERTED_COLOR(stringified) : stringified;
       })
       .join(', ')}]`,
   );
 
 export const printCloseTo = (
+  utils: typeof MatcherUtils,
   receivedDiff: number,
   expectedDiff: number,
   precision: number,
   isNot: boolean | undefined,
 ): string => {
-  const receivedDiffString = stringify(receivedDiff);
+  const receivedDiffString = utils.stringify(receivedDiff);
   const expectedDiffString = receivedDiffString.includes('e')
     ? // toExponential arg is number of digits after the decimal point.
       expectedDiff.toExponential(0)
@@ -72,36 +71,40 @@ export const printCloseTo = (
         // It may be a value between 0 and 20 inclusive.
         // Implementations may optionally support a larger range of values.
         expectedDiff.toFixed(precision + 1)
-      : stringify(expectedDiff);
+      : utils.stringify(expectedDiff);
 
   return (
-    `Expected precision:  ${isNot ? '    ' : ''}  ${stringify(precision)}\n` +
-    `Expected difference: ${isNot ? 'not ' : ''}< ${EXPECTED_COLOR(
+    `Expected precision:  ${isNot ? '    ' : ''}  ${utils.stringify(precision)}\n` +
+    `Expected difference: ${isNot ? 'not ' : ''}< ${utils.EXPECTED_COLOR(
       expectedDiffString,
     )}\n` +
-    `Received difference: ${isNot ? '    ' : ''}  ${RECEIVED_COLOR(
+    `Received difference: ${isNot ? '    ' : ''}  ${utils.RECEIVED_COLOR(
       receivedDiffString,
     )}`
   );
 };
 
 export const printExpectedConstructorName = (
+  utils: typeof MatcherUtils,
   label: string,
   expected: Function,
-): string => `${printConstructorName(label, expected, false, true)}\n`;
+): string => `${printConstructorName(utils, label, expected, false, true)}\n`;
 
 export const printExpectedConstructorNameNot = (
+  utils: typeof MatcherUtils,
   label: string,
   expected: Function,
-): string => `${printConstructorName(label, expected, true, true)}\n`;
+): string => `${printConstructorName(utils, label, expected, true, true)}\n`;
 
 export const printReceivedConstructorName = (
+  utils: typeof MatcherUtils,
   label: string,
   received: Function,
-): string => `${printConstructorName(label, received, false, false)}\n`;
+): string => `${printConstructorName(utils, label, received, false, false)}\n`;
 
 // Do not call function if received is equal to expected.
 export const printReceivedConstructorNameNot = (
+  utils: typeof MatcherUtils,
   label: string,
   received: Function,
   expected: Function,
@@ -110,14 +113,15 @@ export const printReceivedConstructorNameNot = (
   expected.name.length > 0 &&
   typeof received.name === 'string' &&
   received.name.length > 0
-    ? `${printConstructorName(label, received, true, false)} ${
+    ? `${printConstructorName(utils, label, received, true, false)} ${
         Object.getPrototypeOf(received) === expected
           ? 'extends'
           : 'extends … extends'
-      } ${EXPECTED_COLOR(expected.name)}\n`
-    : `${printConstructorName(label, received, false, false)}\n`;
+      } ${utils.EXPECTED_COLOR(expected.name)}\n`
+    : `${printConstructorName(utils, label, received, false, false)}\n`;
 
 const printConstructorName = (
+  utils: typeof MatcherUtils,
   label: string,
   constructor: Function,
   isNot: boolean,
@@ -128,7 +132,7 @@ const printConstructorName = (
       ? `${label} name is an empty string`
       : `${label}: ${isNot ? (isExpected ? 'not ' : '    ') : ''}${
           isExpected
-            ? EXPECTED_COLOR(constructor.name)
-            : RECEIVED_COLOR(constructor.name)
+            ? utils.EXPECTED_COLOR(constructor.name)
+            : utils.RECEIVED_COLOR(constructor.name)
         }`
     : `${label} name is not a string`;
