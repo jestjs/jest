@@ -13,10 +13,12 @@ import {
 } from './cleanupSemantic';
 import type {DiffOptionsColor, DiffOptionsNormalized} from './types';
 
+// The lookbehind keeps matching linear in long runs of inner whitespace.
 const formatTrailingSpaces = (
   line: string,
   trailingSpaceFormatter: DiffOptionsColor,
-): string => line.replace(/\s+$/, match => trailingSpaceFormatter(match));
+): string =>
+  line.replace(/(?<!\s)\s+$/, match => trailingSpaceFormatter(match));
 
 const printDiffLine = (
   line: string,
