@@ -4555,7 +4555,7 @@ __metadata:
     "@jest/fake-timers": "workspace:*"
     "@jest/test-utils": "workspace:*"
     "@jest/types": "workspace:*"
-    "@types/jsdom": "npm:^21.1.7"
+    "@types/jsdom": "npm:^30.0.0"
     "@types/node": "npm:*"
     jest-mock: "workspace:*"
     jest-util: "workspace:*"
@@ -7353,14 +7353,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/jsdom@npm:^21.1.7":
-  version: 21.1.7
-  resolution: "@types/jsdom@npm:21.1.7"
+"@types/jsdom@npm:^30.0.0":
+  version: 30.0.0
+  resolution: "@types/jsdom@npm:30.0.0"
   dependencies:
     "@types/node": "npm:*"
     "@types/tough-cookie": "npm:*"
-    parse5: "npm:^7.0.0"
-  checksum: 10/a5ee54aec813ac928ef783f69828213af4d81325f584e1fe7573a9ae139924c40768d1d5249237e62d51b9a34ed06bde059c86c6b0248d627457ec5e5d532dfa
+    parse5: "npm:^8.0.0"
+    undici-types: "npm:^8.9.0"
+  checksum: 10/f430fe309267733e6df8fecdc9724ffd035cee2da21f504e21cf6e879fb91796b56b96794bdec5e134cdb025be63292e258dca25fe7059861b60542b220a86f5
   languageName: node
   linkType: hard
 
@@ -14403,7 +14404,7 @@ __metadata:
     "@jest/environment": "workspace:*"
     "@jest/environment-jsdom-abstract": "workspace:*"
     "@jest/test-utils": "workspace:*"
-    "@types/jsdom": "npm:^21.1.7"
+    "@types/jsdom": "npm:^30.0.0"
     jsdom: "npm:^26.1.0"
   peerDependencies:
     canvas: ^3.0.0
@@ -17551,7 +17552,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"parse5@npm:^8.0.1, parse5@npm:^8.1.0":
+"parse5@npm:^8.0.0, parse5@npm:^8.0.1, parse5@npm:^8.1.0":
   version: 8.1.1
   resolution: "parse5@npm:8.1.1"
   dependencies:
@@ -21731,6 +21732,13 @@ __metadata:
     has-symbols: "npm:^1.1.0"
     which-boxed-primitive: "npm:^1.1.1"
   checksum: 10/fadb347020f66b2c8aeacf8b9a79826fa34cc5e5457af4eb0bbc4e79bd87fed0fa795949825df534320f7c13f199259516ad30abc55a6e7b91d8d996ca069e50
+  languageName: node
+  linkType: hard
+
+"undici-types@npm:^8.9.0":
+  version: 8.14.1
+  resolution: "undici-types@npm:8.14.1"
+  checksum: 10/8ac01cbdd17a20433a6695d3ff9287b23816d0ea4f68d03e363310517585f28a9bf0a26781eafde5898329a55b657cf5e6ce0f3787da42375a3316e7926d0ab2
   languageName: node
   linkType: hard
 

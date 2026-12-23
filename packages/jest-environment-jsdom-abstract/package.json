@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
-    "@types/jsdom": "^21.1.7",
+    "@types/jsdom": "^30.0.0",
     "jsdom": "^26.1.0"
   },
   "peerDependencies": {
