@@ -150,9 +150,9 @@ export function printWithType<T>(
 ): string {
   const type = getType(value);
   const hasType =
-    type !== 'null' && type !== 'undefined'
-      ? `${name} has type:  ${type}\n`
-      : '';
+    type === 'null' || type === 'undefined'
+      ? ''
+      : `${name} has type:  ${type}\n`;
   const hasValue = `${name} has value: ${print(value)}`;
   return hasType + hasValue;
 }
@@ -451,7 +451,6 @@ function _replaceMatchedToAsymmetricMatcher(
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
 
-  // eslint-disable-next-line unicorn/no-array-for-each
   expectedReplaceable.forEach((expectedValue: unknown, key: unknown) => {
     const receivedValue = receivedReplaceable.get(key);
     if (isAsymmetricMatcher(expectedValue)) {

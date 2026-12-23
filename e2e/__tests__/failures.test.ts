@@ -41,8 +41,7 @@ beforeAll(() => {
 });
 
 test('not throwing Error objects', () => {
-  let stderr;
-  stderr = runJest(dir, ['throwNumber.test.js']).stderr;
+  let stderr = runJest(dir, ['throwNumber.test.js']).stderr;
   expect(cleanStderr(stderr)).toMatchSnapshot();
   stderr = runJest(dir, ['throwString.test.js']).stderr;
   expect(cleanStderr(stderr)).toMatchSnapshot();

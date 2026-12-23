@@ -25,7 +25,7 @@ const {stdout: allWorkspacesString} = await execa('yarn', [
 ]);
 
 const workspacesWithTs = new Map(
-  JSON.parse(`[${allWorkspacesString.split('\n').join(',')}]`)
+  JSON.parse(`[${allWorkspacesString.replaceAll('\n', ',')}]`)
     .filter(({location}) =>
       packagesWithTs.some(({packageDir}) => packageDir.endsWith(location)),
     )

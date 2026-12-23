@@ -47,7 +47,7 @@ export default class Replaceable {
         cb(this.object[key], key, this.object);
       }
     } else {
-      // eslint-disable-next-line unicorn/no-array-for-each
+      // eslint-disable-next-line unicorn/no-for-each
       this.object.forEach(cb);
     }
   }

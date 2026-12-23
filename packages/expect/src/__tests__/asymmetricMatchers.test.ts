@@ -442,7 +442,7 @@ describe('closeTo', () => {
   for (const [expected, received] of [
     [0, 0.01],
     [1, 1.23],
-    [1.23, 1.224_999_9],
+    [1.23, 1.2249999],
     [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
     [Number.POSITIVE_INFINITY, 1.23],
     [Number.NEGATIVE_INFINITY, -1.23],
@@ -458,8 +458,8 @@ describe('closeTo', () => {
   for (const [expected, received, precision] of [
     [0, 0.1, 0],
     [0, 0.0001, 3],
-    [0, 0.000_004, 5],
-    [2.000_000_2, 2, 5],
+    [0, 0.000004, 5],
+    [2.0000002, 2, 5],
   ]) {
     test(`${expected} closeTo ${received} with precision ${precision} return true`, () => {
       jestExpect(closeTo(expected, precision).asymmetricMatch(received)).toBe(
@@ -474,7 +474,7 @@ describe('closeTo', () => {
   }
 
   for (const [expected, received, precision] of [
-    [3.141_592e-7, 3e-7, 8],
+    [3.141592e-7, 3e-7, 8],
     [56_789, 51_234, -4],
   ]) {
     test(`${expected} closeTo ${received} with precision ${precision} return false`, () => {

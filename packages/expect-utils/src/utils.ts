@@ -569,7 +569,9 @@ export const isError = (value: unknown): value is Error => {
 };
 
 export function emptyObject(obj: unknown): boolean {
-  return obj && typeof obj === 'object' ? Object.keys(obj).length === 0 : false;
+  return (
+    typeof obj === 'object' && obj !== null && Object.keys(obj).length === 0
+  );
 }
 
 const MULTILINE_REGEXP = /[\n\r]/;

@@ -113,6 +113,7 @@ const _runTestsForDescribeBlock = async (
   }
 
   let numRetriesAvailable =
+    // eslint-disable-next-line unicorn/prefer-math-trunc -- `Infinity` must not retry forever
     Number.parseInt(String(retryOptions.numRetries), 10) || 0;
   const tests = getTestsForDescribeBlock(describeBlock);
   while (true) {

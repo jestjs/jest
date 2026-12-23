@@ -106,12 +106,12 @@ function eq(
       if (typeof a !== typeof b) {
         // One is a primitive, one a `new Primitive()`
         return false;
-      } else if (typeof a !== 'object' && typeof b !== 'object') {
-        // both are proper primitives
-        return false;
-      } else {
+      } else if (typeof a === 'object' || typeof b === 'object') {
         // both are `new Primitive()`s
         return Object.is(a.valueOf(), b.valueOf());
+      } else {
+        // both are proper primitives
+        return false;
       }
     case '[object Date]':
       // Coerce dates to numeric primitive values. Dates are compared by their

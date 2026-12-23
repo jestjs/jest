@@ -868,7 +868,7 @@ class ScriptTransformer {
 
   shouldTransform(filename: string): boolean {
     const ignoreRegexp = this._cache.ignorePatternsRegExp;
-    const isIgnored = ignoreRegexp ? ignoreRegexp.test(filename) : false;
+    const isIgnored = ignoreRegexp?.test(filename) ?? false;
 
     return this._config.transform.length > 0 && !isIgnored;
   }
@@ -882,7 +882,7 @@ class ScriptTransformer {
     }
     const ignoreRegexp = this._cache.ignorePatternsRegExp;
 
-    return ignoreRegexp ? !ignoreRegexp.test(filename) : true;
+    return !ignoreRegexp?.test(filename);
   }
 
   canTransformSync(filename: string): boolean {
