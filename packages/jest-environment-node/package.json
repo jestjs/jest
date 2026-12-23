@@ -3,7 +3,7 @@
   "version": "30.5.2",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/jest-environment-node"
   },
   "license": "MIT",
@@ -39,7 +39,7 @@
     "test": "yarn test:globals-cleanup-off && yarn test:globals-cleanup-soft && yarn test:globals-cleanup-on"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"
