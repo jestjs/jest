@@ -207,15 +207,17 @@ export default class Status {
   }
 
   private _debouncedEmit() {
-    if (!this._emitScheduled) {
-      // Perf optimization to avoid two separate renders When
-      // one test finishes and another test starts executing.
-      this._emitScheduled = true;
-      setTimeout(() => {
-        this._emit();
-        this._emitScheduled = false;
-      }, 100);
+    if (this._emitScheduled) {
+      return;
     }
+
+    // Perf optimization to avoid two separate renders When
+    // one test finishes and another test starts executing.
+    this._emitScheduled = true;
+    setTimeout(() => {
+      this._emit();
+      this._emitScheduled = false;
+    }, 100);
   }
 
   private _tick() {

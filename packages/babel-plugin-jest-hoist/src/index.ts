@@ -344,15 +344,17 @@ export default function jestHoist(
         const jestObjInfo = extractJestObjExprIfHoistable(
           exprStmt.get('expression'),
         );
-        if (jestObjInfo) {
-          const jestCallExpr = t.callExpression(
-            this.declareJestObjGetterIdentifier(),
-            [],
-          );
-          jestObjInfo.path.replaceWith(jestCallExpr);
-          if (jestObjInfo.hoist) {
-            hoistedJestGetters.add(jestCallExpr);
-          }
+        if (!jestObjInfo) {
+          return;
+        }
+
+        const jestCallExpr = t.callExpression(
+          this.declareJestObjGetterIdentifier(),
+          [],
+        );
+        jestObjInfo.path.replaceWith(jestCallExpr);
+        if (jestObjInfo.hoist) {
+          hoistedJestGetters.add(jestCallExpr);
         }
       },
     },
@@ -372,30 +374,34 @@ export default function jestHoist(
           },
         },
         CallExpression(callExpr: NodePath<CallExpression>) {
-          if (hoistedJestGetters.has(callExpr.node)) {
-            const mockStmt = callExpr.getStatementParent();
-
-            if (mockStmt?.parentPath.isBlock()) {
-              stack.at(-1)!.calls.push(mockStmt.node);
-              mockStmt.remove();
-            }
+          if (!hoistedJestGetters.has(callExpr.node)) {
+            return;
           }
+
+          const mockStmt = callExpr.getStatementParent();
+
+          if (!mockStmt?.parentPath.isBlock()) {
+            return;
+          }
+
+          stack.at(-1)!.calls.push(mockStmt.node);
+          mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
-          if (hoistedVariables.has(varDecl.node)) {
-            // should be assert function, but it's not. So let's cast below
-            varDecl.parentPath.assertVariableDeclaration();
-
-            const {kind, declarations} = varDecl.parent as VariableDeclaration;
-            if (declarations.length === 1) {
-              varDecl.parentPath.remove();
-            } else {
-              varDecl.remove();
-            }
-            stack
-              .at(-1)!
-              .vars.push(t.variableDeclaration(kind, [varDecl.node]));
+          if (!hoistedVariables.has(varDecl.node)) {
+            return;
           }
+
+          // should be assert function, but it's not. So let's cast below
+          varDecl.parentPath.assertVariableDeclaration();
+
+          const {kind, declarations} = varDecl.parent as VariableDeclaration;
+          if (declarations.length === 1) {
+            varDecl.parentPath.remove();
+          } else {
+            varDecl.remove();
+          }
+          stack.at(-1)!.vars.push(t.variableDeclaration(kind, [varDecl.node]));
         },
       });
       const item = stack.pop()!;

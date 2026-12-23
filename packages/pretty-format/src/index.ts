@@ -433,16 +433,18 @@ function validateOptions(options: OptionsReceived) {
     );
   }
 
-  if (options.theme !== undefined) {
-    if (options.theme === null) {
-      throw new Error('pretty-format: Option "theme" must not be null.');
-    }
+  if (options.theme === undefined) {
+    return;
+  }
 
-    if (typeof options.theme !== 'object') {
-      throw new TypeError(
-        `pretty-format: Option "theme" must be of type "object" but instead received "${typeof options.theme}".`,
-      );
-    }
+  if (options.theme === null) {
+    throw new Error('pretty-format: Option "theme" must not be null.');
+  }
+
+  if (typeof options.theme !== 'object') {
+    throw new TypeError(
+      `pretty-format: Option "theme" must be of type "object" but instead received "${typeof options.theme}".`,
+    );
   }
 }
 

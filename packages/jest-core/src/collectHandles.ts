@@ -73,7 +73,7 @@ export default function collectHandles(): HandleCollectionResult {
       type,
       triggerAsyncId,
       // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-      resource: {} | NodeJS.Timeout,
+      resource: NodeJS.Timeout | {},
     ) {
       // Skip resources that should not generally prevent the process from
       // exiting, not last a meaningfully long time, or otherwise shouldn't be
@@ -115,22 +115,24 @@ export default function collectHandles(): HandleCollectionResult {
         }
       }
 
-      if (fromUser) {
-        let isActive: () => boolean;
-
-        // Handle that supports hasRef
-        if ('hasRef' in resource) {
-          const ref = new WeakRef(resource);
-          isActive = () => {
-            return ref.deref()?.hasRef() ?? false;
-          };
-        } else {
-          // Handle that doesn't support hasRef
-          isActive = alwaysActive;
-        }
-
-        activeHandles.set(asyncId, {error, isActive});
+      if (!fromUser) {
+        return;
       }
+
+      let isActive: () => boolean;
+
+      // Handle that supports hasRef
+      if ('hasRef' in resource) {
+        const ref = new WeakRef(resource);
+        isActive = () => {
+          return ref.deref()?.hasRef() ?? false;
+        };
+      } else {
+        // Handle that doesn't support hasRef
+        isActive = alwaysActive;
+      }
+
+      activeHandles.set(asyncId, {error, isActive});
     },
   });
 

@@ -714,15 +714,17 @@ describe.each([
       ).toThrowErrorMatchingSnapshot();
     }
 
-    if (calledWith === 'toHaveBeenCalledWith') {
-      // The first call had {b: 2}, so this passes.
-      jestExpect(fn)[calledWith](jestExpect.not.objectContaining({b: 7}));
-
-      // Only {"c": 4} should be shown in the snapshot.
-      expect(() =>
-        jestExpect(fn)[calledWith](jestExpect.not.objectContaining({c: 4})),
-      ).toThrowErrorMatchingSnapshot();
+    if (calledWith !== 'toHaveBeenCalledWith') {
+      return;
     }
+
+    // The first call had {b: 2}, so this passes.
+    jestExpect(fn)[calledWith](jestExpect.not.objectContaining({b: 7}));
+
+    // Only {"c": 4} should be shown in the snapshot.
+    expect(() =>
+      jestExpect(fn)[calledWith](jestExpect.not.objectContaining({c: 4})),
+    ).toThrowErrorMatchingSnapshot();
   });
 });
 

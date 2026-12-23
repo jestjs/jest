@@ -213,13 +213,15 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this._workerReadyPromise = undefined;
-      this._resolveWorkerReady = undefined;
-
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this._workerReadyPromise = undefined;
+    this._resolveWorkerReady = undefined;
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _detectOutOfMemoryCrash(): void {
@@ -250,10 +252,12 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _onMessage(response: ParentMessage) {
@@ -322,28 +326,30 @@ export default class ChildProcessWorker
   }
 
   private _performRestartIfRequired(): void {
-    if (this._memoryUsageCheck) {
-      this._memoryUsageCheck = false;
+    if (!this._memoryUsageCheck) {
+      return;
+    }
 
-      let limit = this._childIdleMemoryUsageLimit;
+    this._memoryUsageCheck = false;
 
-      // TODO: At some point it would make sense to make use of
-      // stringToBytes found in jest-config, however as this
-      // package does not have any dependencies on an other jest
-      // packages that can wait until some other time.
-      if (limit && limit > 0 && limit <= 1) {
-        limit = Math.floor(totalmem() * limit);
-      } else if (limit) {
-        limit = Math.floor(limit);
-      }
+    let limit = this._childIdleMemoryUsageLimit;
 
-      if (
-        limit &&
-        this._childIdleMemoryUsage &&
-        this._childIdleMemoryUsage > limit
-      ) {
-        this._restart();
-      }
+    // TODO: At some point it would make sense to make use of
+    // stringToBytes found in jest-config, however as this
+    // package does not have any dependencies on an other jest
+    // packages that can wait until some other time.
+    if (limit && limit > 0 && limit <= 1) {
+      limit = Math.floor(totalmem() * limit);
+    } else if (limit) {
+      limit = Math.floor(limit);
+    }
+
+    if (
+      limit &&
+      this._childIdleMemoryUsage &&
+      this._childIdleMemoryUsage > limit
+    ) {
+      this._restart();
     }
   }
 
@@ -532,12 +538,14 @@ export default class ChildProcessWorker
       }
 
       this._child.send([CHILD_MESSAGE_MEM_USAGE], err => {
-        if (err && rejectCallback) {
-          this._memoryUsagePromise = undefined;
-          this._resolveMemoryUsage = undefined;
-
-          rejectCallback(err);
+        if (!(err && rejectCallback)) {
+          return;
         }
+
+        this._memoryUsagePromise = undefined;
+        this._resolveMemoryUsage = undefined;
+
+        rejectCallback(err);
       });
 
       return promise;

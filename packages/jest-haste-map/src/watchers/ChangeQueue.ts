@@ -235,22 +235,24 @@ export class ChangeQueue {
   }
 
   private _emitChange(): void {
-    if (this._eventsQueue.length > 0) {
-      this._mustCopy = true;
-      this._pendingEventKeys.clear();
-      const {emit, rootDir} = this._callbacks;
-      const changeEvent: ChangeEvent = {
-        eventsQueue: this._eventsQueue,
-        hasteFS: new HasteFS({files: this._hasteMap.files, rootDir}),
-        moduleMap: new HasteModuleMap({
-          duplicates: this._hasteMap.duplicates,
-          map: this._hasteMap.map,
-          mocks: this._hasteMap.mocks,
-          rootDir,
-        }),
-      };
-      emit(changeEvent);
-      this._eventsQueue = [];
+    if (this._eventsQueue.length === 0) {
+      return;
     }
+
+    this._mustCopy = true;
+    this._pendingEventKeys.clear();
+    const {emit, rootDir} = this._callbacks;
+    const changeEvent: ChangeEvent = {
+      eventsQueue: this._eventsQueue,
+      hasteFS: new HasteFS({files: this._hasteMap.files, rootDir}),
+      moduleMap: new HasteModuleMap({
+        duplicates: this._hasteMap.duplicates,
+        map: this._hasteMap.map,
+        mocks: this._hasteMap.mocks,
+        rootDir,
+      }),
+    };
+    emit(changeEvent);
+    this._eventsQueue = [];
   }
 }

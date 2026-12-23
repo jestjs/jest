@@ -110,10 +110,12 @@ export function setupLandingAnimation() {
     } else if (ev.target.classList.contains('jest-card-front')) {
       card = ev.target.parentElement;
     }
-    if (card) {
-      const index = Number.parseInt(card.dataset.index, 10);
-      runTest(card, index);
+    if (!card) {
+      return;
     }
+
+    const index = Number.parseInt(card.dataset.index, 10);
+    runTest(card, index);
   }
 
   function setUpMatcherButtons() {

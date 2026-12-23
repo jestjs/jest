@@ -282,12 +282,14 @@ export default class SnapshotState {
     // first was its own; a foreign write in between keeps the flag earned.
     const writes = record.writes;
     if (
-      writes !== undefined &&
-      this._writeCount - writes.writeCountBefore === writes.ownWrites
+      writes === undefined ||
+      this._writeCount - writes.writeCountBefore !== writes.ownWrites
     ) {
-      this._dirty = writes.dirtyBefore;
-      this._writeCount = writes.writeCountBefore;
+      return;
     }
+
+    this._dirty = writes.dirtyBefore;
+    this._writeCount = writes.writeCountBefore;
   }
 
   private _incrementSnapshotCount(
@@ -342,11 +344,13 @@ export default class SnapshotState {
   }
 
   removeUncheckedKeys(): void {
-    if (this._updateSnapshot === 'all' && this._uncheckedKeys.size > 0) {
-      this._dirty = true;
-      for (const key of this._uncheckedKeys) delete this._snapshotData[key];
-      this._uncheckedKeys.clear();
+    if (this._updateSnapshot !== 'all' || this._uncheckedKeys.size === 0) {
+      return;
     }
+
+    this._dirty = true;
+    for (const key of this._uncheckedKeys) delete this._snapshotData[key];
+    this._uncheckedKeys.clear();
   }
 
   match({

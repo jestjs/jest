@@ -261,11 +261,13 @@ export const runContinuous = function (
     async waitUntil(fn: ConditionFunction) {
       await new Promise<void>((resolve, reject) => {
         const check: CheckerFunction = state => {
-          if (fn(state)) {
-            pending.delete(check);
-            pendingRejection.delete(check);
-            resolve();
+          if (!fn(state)) {
+            return;
           }
+
+          pending.delete(check);
+          pendingRejection.delete(check);
+          resolve();
         };
         const error = new ErrorWithStack(
           'Process exited',

@@ -195,10 +195,12 @@ describe.each([
     });
 
     afterAll(async () => {
-      if (worker) {
-        worker.forceExit();
-        await worker.waitForExit();
+      if (!worker) {
+        return;
       }
+
+      worker.forceExit();
+      await worker.waitForExit();
     });
 
     test('initial state', async () => {
@@ -359,10 +361,12 @@ describe.each([
     });
 
     afterAll(async () => {
-      if (worker) {
-        worker.forceExit();
-        await worker.waitForExit();
+      if (!worker) {
+        return;
       }
+
+      worker.forceExit();
+      await worker.waitForExit();
     });
 
     test('starting state', async () => {

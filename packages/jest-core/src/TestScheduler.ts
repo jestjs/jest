@@ -246,22 +246,24 @@ class TestScheduler {
         [...testContexts].map(async context => {
           const {config} = context;
           const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
-          if (!testRunners[runnerKey]) {
-            const transformer = await createScriptTransformer(config);
-            const Runner: TestRunnerConstructor =
-              await transformer.requireAndTranspileModule(config.runner);
-            const runner = new Runner(
-              this._globalConfig,
-              {
-                changedFiles: this._context.changedFiles,
-                sourcesRelatedToTestsInChangedFiles:
-                  this._context.sourcesRelatedToTestsInChangedFiles,
-              },
-              config.runnerOptions,
-            );
-            testRunners[runnerKey] = runner;
-            contextsByTestRunner.set(runner, context);
+          if (testRunners[runnerKey]) {
+            return;
           }
+
+          const transformer = await createScriptTransformer(config);
+          const Runner: TestRunnerConstructor =
+            await transformer.requireAndTranspileModule(config.runner);
+          const runner = new Runner(
+            this._globalConfig,
+            {
+              changedFiles: this._context.changedFiles,
+              sourcesRelatedToTestsInChangedFiles:
+                this._context.sourcesRelatedToTestsInChangedFiles,
+            },
+            config.runnerOptions,
+          );
+          testRunners[runnerKey] = runner;
+          contextsByTestRunner.set(runner, context);
         }),
       );
 
@@ -456,28 +458,30 @@ class TestScheduler {
     allTests: Array<Test>,
   ): Promise<void> {
     if (
-      this._globalConfig.bail !== 0 &&
-      aggregatedResults.numFailedTests >= this._globalConfig.bail
+      !this._globalConfig.bail ||
+      aggregatedResults.numFailedTests < this._globalConfig.bail
     ) {
-      if (watcher.isWatchMode()) {
-        await watcher.setState({interrupted: true});
-        return;
-      }
+      return;
+    }
 
-      try {
-        await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-      } finally {
-        // Perform global teardown if client configures `bail`
-        if (allTests.length > 0) {
-          performance.mark('jest/globalTeardown:start');
-          await runGlobalHook({
-            allTests,
-            globalConfig: this._globalConfig,
-            moduleName: 'globalTeardown',
-          });
-          performance.mark('jest/globalTeardown:end');
-          exit(this._globalConfig.testFailureExitCode);
-        }
+    if (watcher.isWatchMode()) {
+      await watcher.setState({interrupted: true});
+      return;
+    }
+
+    try {
+      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    } finally {
+      // Perform global teardown if client configures `bail`
+      if (allTests.length > 0) {
+        performance.mark('jest/globalTeardown:start');
+        await runGlobalHook({
+          allTests,
+          globalConfig: this._globalConfig,
+          moduleName: 'globalTeardown',
+        });
+        performance.mark('jest/globalTeardown:end');
+        exit(this._globalConfig.testFailureExitCode);
       }
     }
   }

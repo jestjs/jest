@@ -655,14 +655,16 @@ export default class Runtime {
 
     this.transformCache.clear();
 
-    if (this._environment) {
-      if (this._environment.global) {
-        this._moduleMocker.clearMocksOnScope?.(this._environment.global);
-      }
+    if (!this._environment) {
+      return;
+    }
 
-      if (this._environment.fakeTimers) {
-        this._environment.fakeTimers.clearAllTimers();
-      }
+    if (this._environment.global) {
+      this._moduleMocker.clearMocksOnScope?.(this._environment.global);
+    }
+
+    if (this._environment.fakeTimers) {
+      this._environment.fakeTimers.clearAllTimers();
     }
   }
 
@@ -771,10 +773,12 @@ export default class Runtime {
     const formattedMessage = `\n${message}${
       stackTrace ? `\n${stackTrace}` : ''
     }`;
-    if (!this.loggedReferenceErrors.has(formattedMessage)) {
-      console.error(formattedMessage);
-      this.loggedReferenceErrors.add(formattedMessage);
+    if (this.loggedReferenceErrors.has(formattedMessage)) {
+      return;
     }
+
+    console.error(formattedMessage);
+    this.loggedReferenceErrors.add(formattedMessage);
   }
 
   setGlobalsForRuntime(globals: EnvironmentGlobals): void {

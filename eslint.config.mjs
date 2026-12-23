@@ -422,7 +422,6 @@ const config = defineConfig(
       'unicorn/prefer-array-last-methods': 'off',
       'unicorn/prefer-boolean-return': 'off',
       'unicorn/prefer-direct-iteration': 'off',
-      'unicorn/prefer-early-return': 'off',
       'unicorn/prefer-escaped-irregular-whitespace': 'off',
       'unicorn/prefer-global-number-constants': 'off',
       'unicorn/prefer-iterator-helpers': 'off',

@@ -162,19 +162,21 @@ export const ensureNoExpected = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (expected !== undefined) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, '', options),
-        // Because expected is omitted in hint above,
-        // expected is black instead of green in message below.
-        'this matcher must not have an expected argument',
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (expected === undefined) {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, '', options),
+      // Because expected is omitted in hint above,
+      // expected is black instead of green in message below.
+      'this matcher must not have an expected argument',
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -185,17 +187,19 @@ export const ensureActualIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof actual !== 'number' && typeof actual !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${RECEIVED_COLOR('received')} value must be a number or bigint`,
-        printWithType('Received', actual, printReceived),
-      ),
-    );
+  if (typeof actual === 'number' || typeof actual === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${RECEIVED_COLOR('received')} value must be a number or bigint`,
+      printWithType('Received', actual, printReceived),
+    ),
+  );
 };
 
 /**
@@ -206,17 +210,19 @@ export const ensureExpectedIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof expected !== 'number' && typeof expected !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (typeof expected === 'number' || typeof expected === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -237,21 +243,23 @@ export const ensureExpectedIsNonNegativeInteger = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (
+  if (!(
     typeof expected !== 'number' ||
     !Number.isSafeInteger(expected) ||
     expected < 0
-  ) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  )) {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 // Given array of diffs, return concatenated string:

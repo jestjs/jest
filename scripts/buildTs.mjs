@@ -230,17 +230,19 @@ try {
           ([filename]) => filename,
         );
 
-        if (filesWithNodeReference.length > 0) {
-          assert.ok(
-            pkg.dependencies,
-            `Package \`${pkg.name}\` is missing \`dependencies\``,
-          );
-          assert.strictEqual(
-            pkg.dependencies['@types/node'],
-            '*',
-            `Package \`${pkg.name}\` is missing a dependency on \`@types/node\``,
-          );
+        if (filesWithNodeReference.length === 0) {
+          return;
         }
+
+        assert.ok(
+          pkg.dependencies,
+          `Package \`${pkg.name}\` is missing \`dependencies\``,
+        );
+        assert.strictEqual(
+          pkg.dependencies['@types/node'],
+          '*',
+          `Package \`${pkg.name}\` is missing a dependency on \`@types/node\``,
+        );
       }),
     ),
   );

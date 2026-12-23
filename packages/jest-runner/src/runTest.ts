@@ -211,14 +211,16 @@ async function runTestInternal(
   let isTornDown = false;
 
   const tearDownEnv = async () => {
-    if (!isTornDown) {
-      runtime.teardown();
+    if (isTornDown) {
+      return;
+    }
 
-      try {
-        await environment.teardown();
-      } finally {
-        isTornDown = true;
-      }
+    runtime.teardown();
+
+    try {
+      await environment.teardown();
+    } finally {
+      isTornDown = true;
     }
   };
 

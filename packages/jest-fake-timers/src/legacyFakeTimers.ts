@@ -269,10 +269,12 @@ export default class FakeTimers<TimerRef = unknown> {
       },
       null,
     );
-    if (nextExpiry !== null) {
-      this.advanceTimersByTime(nextExpiry - this._now);
-      this.advanceTimersToNextTimer(steps - 1);
+    if (nextExpiry === null) {
+      return;
     }
+
+    this.advanceTimersByTime(nextExpiry - this._now);
+    this.advanceTimersToNextTimer(steps - 1);
   }
 
   advanceTimersByTime(msToRun: number | TemporalDurationLike): void {
@@ -496,11 +498,13 @@ export default class FakeTimers<TimerRef = unknown> {
 
     const cancelledTicks = this._cancelledTicks;
     this._timerAPIs.nextTick(() => {
-      if (!Object.prototype.hasOwnProperty.call(cancelledTicks, uuid)) {
-        // Callback may throw, so update the map prior calling.
-        cancelledTicks[uuid] = true;
-        callback.apply(null, args);
+      if (Object.prototype.hasOwnProperty.call(cancelledTicks, uuid)) {
+        return;
       }
+
+      // Callback may throw, so update the map prior calling.
+      cancelledTicks[uuid] = true;
+      callback.apply(null, args);
     });
   }
 

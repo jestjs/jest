@@ -265,55 +265,57 @@ export default class CoverageReporter extends BaseReporter {
   private _checkThreshold(map: istanbulCoverage.CoverageMap) {
     const {coverageThreshold} = this._globalConfig;
 
-    if (coverageThreshold) {
-      function check(
-        name: string,
-        thresholds: Config.CoverageThresholdValue,
-        actuals: istanbulCoverage.CoverageSummaryData,
-      ) {
-        return (
-          ['statements', 'branches', 'lines', 'functions'] as Array<
-            keyof istanbulCoverage.CoverageSummaryData
-          >
-        ).reduce<Array<string>>((errors, key) => {
-          const actual = actuals[key].pct;
-          const actualUncovered = actuals[key].total - actuals[key].covered;
-          const threshold = thresholds[key];
+    if (!coverageThreshold) {
+      return;
+    }
 
-          if (threshold !== undefined) {
-            if (threshold < 0) {
-              if (threshold * -1 < actualUncovered) {
-                errors.push(
-                  `Jest: Uncovered count for ${key} (${actualUncovered}) ` +
-                    `exceeds ${name} threshold (${-1 * threshold})`,
-                );
-              }
-            } else if (actual < threshold) {
+    function check(
+      name: string,
+      thresholds: Config.CoverageThresholdValue,
+      actuals: istanbulCoverage.CoverageSummaryData,
+    ) {
+      return (
+        ['statements', 'branches', 'lines', 'functions'] as Array<
+          keyof istanbulCoverage.CoverageSummaryData
+        >
+      ).reduce<Array<string>>((errors, key) => {
+        const actual = actuals[key].pct;
+        const actualUncovered = actuals[key].total - actuals[key].covered;
+        const threshold = thresholds[key];
+
+        if (threshold !== undefined) {
+          if (threshold < 0) {
+            if (-threshold < actualUncovered) {
               errors.push(
-                `Jest: Coverage for ${key} (${actual}%) does not meet "${name}" threshold (${threshold}%)`,
+                `Jest: Uncovered count for ${key} (${actualUncovered}) ` +
+                  `exceeds ${name} threshold (${-threshold})`,
               );
             }
+          } else if (actual < threshold) {
+            errors.push(
+              `Jest: Coverage for ${key} (${actual}%) does not meet "${name}" threshold (${threshold}%)`,
+            );
           }
-          return errors;
-        }, []);
-      }
+        }
+        return errors;
+      }, []);
+    }
 
-      const THRESHOLD_GROUP_TYPES = {
-        GLOB: 'glob',
-        GLOBAL: 'global',
-        PATH: 'path',
-      };
-      const coveredFiles = map.files();
-      const thresholdGroups = Object.keys(coverageThreshold);
-      const groupTypeByThresholdGroup: {[index: string]: string} = {};
-      const filesByGlob: {[index: string]: Array<string>} = {};
+    const THRESHOLD_GROUP_TYPES = {
+      GLOB: 'glob',
+      GLOBAL: 'global',
+      PATH: 'path',
+    };
+    const coveredFiles = map.files();
+    const thresholdGroups = Object.keys(coverageThreshold);
+    const groupTypeByThresholdGroup: {[index: string]: string} = {};
+    const filesByGlob: {[index: string]: Array<string>} = {};
 
-      const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
-        Array<[string, string | undefined]>
-      >((files, file) => {
-        const pathOrGlobMatches = thresholdGroups.reduce<
-          Array<[string, string]>
-        >((agg, thresholdGroup) => {
+    const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
+      Array<[string, string | undefined]>
+    >((files, file) => {
+      const pathOrGlobMatches = thresholdGroups.reduce<Array<[string, string]>>(
+        (agg, thresholdGroup) => {
           // Skip 'global' here as it will be handled separately for all files
           if (thresholdGroup === THRESHOLD_GROUP_TYPES.GLOBAL) {
             return agg;
@@ -358,133 +360,136 @@ export default class CoverageReporter extends BaseReporter {
           }
 
           return agg;
-        }, []);
+        },
+        [],
+      );
 
-        if (pathOrGlobMatches.length > 0) {
-          files.push(...pathOrGlobMatches);
-          return files;
-        }
-
-        // Neither a glob or a path? Toss it in global if there's a global threshold:
-        if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
-          groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
-            THRESHOLD_GROUP_TYPES.GLOBAL;
-          files.push([file, THRESHOLD_GROUP_TYPES.GLOBAL]);
-          return files;
-        }
-
-        // A covered file that doesn't have a threshold:
-        files.push([file, undefined]);
-
+      if (pathOrGlobMatches.length > 0) {
+        files.push(...pathOrGlobMatches);
         return files;
-      }, []);
+      }
 
-      // Mark global threshold group if it exists
+      // Neither a glob or a path? Toss it in global if there's a global threshold:
       if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
         groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
           THRESHOLD_GROUP_TYPES.GLOBAL;
+        files.push([file, THRESHOLD_GROUP_TYPES.GLOBAL]);
+        return files;
       }
 
-      const getFilesInThresholdGroup = (thresholdGroup: string) =>
-        coveredFilesSortedIntoThresholdGroup
-          .filter(fileAndGroup => fileAndGroup[1] === thresholdGroup)
-          .map(fileAndGroup => fileAndGroup[0]);
+      // A covered file that doesn't have a threshold:
+      files.push([file, undefined]);
 
-      function combineCoverage(filePaths: Array<string>) {
-        return filePaths
-          .map(filePath => map.fileCoverageFor(filePath))
-          .reduce(
-            (
-              combinedCoverage:
-                istanbulCoverage.CoverageSummary | null | undefined,
-              nextFileCoverage: istanbulCoverage.FileCoverage,
-            ) => {
-              if (combinedCoverage === undefined || combinedCoverage === null) {
-                return nextFileCoverage.toSummary();
-              }
-              return combinedCoverage.merge(nextFileCoverage.toSummary());
-            },
-            undefined,
+      return files;
+    }, []);
+
+    // Mark global threshold group if it exists
+    if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
+      groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
+        THRESHOLD_GROUP_TYPES.GLOBAL;
+    }
+
+    const getFilesInThresholdGroup = (thresholdGroup: string) =>
+      coveredFilesSortedIntoThresholdGroup
+        .filter(fileAndGroup => fileAndGroup[1] === thresholdGroup)
+        .map(fileAndGroup => fileAndGroup[0]);
+
+    function combineCoverage(filePaths: Array<string>) {
+      return filePaths
+        .map(filePath => map.fileCoverageFor(filePath))
+        .reduce(
+          (
+            combinedCoverage:
+              istanbulCoverage.CoverageSummary | null | undefined,
+            nextFileCoverage: istanbulCoverage.FileCoverage,
+          ) => {
+            if (combinedCoverage === undefined || combinedCoverage === null) {
+              return nextFileCoverage.toSummary();
+            }
+            return combinedCoverage.merge(nextFileCoverage.toSummary());
+          },
+          undefined,
+        );
+    }
+
+    let errors: Array<string> = [];
+
+    for (const thresholdGroup of thresholdGroups) {
+      switch (groupTypeByThresholdGroup[thresholdGroup]) {
+        case THRESHOLD_GROUP_TYPES.GLOBAL: {
+          const globalFiles = getFilesInThresholdGroup(
+            THRESHOLD_GROUP_TYPES.GLOBAL,
           );
-      }
-
-      let errors: Array<string> = [];
-
-      for (const thresholdGroup of thresholdGroups) {
-        switch (groupTypeByThresholdGroup[thresholdGroup]) {
-          case THRESHOLD_GROUP_TYPES.GLOBAL: {
-            const globalFiles = getFilesInThresholdGroup(
-              THRESHOLD_GROUP_TYPES.GLOBAL,
-            );
-            const coverage = combineCoverage(
-              globalFiles.length > 0 ? globalFiles : coveredFiles,
-            );
-            if (coverage) {
-              errors = [
-                ...errors,
-                ...check(
-                  thresholdGroup,
-                  coverageThreshold[thresholdGroup],
-                  coverage,
-                ),
-              ];
-            }
-            break;
+          const coverage = combineCoverage(
+            globalFiles.length > 0 ? globalFiles : coveredFiles,
+          );
+          if (coverage) {
+            errors = [
+              ...errors,
+              ...check(
+                thresholdGroup,
+                coverageThreshold[thresholdGroup],
+                coverage,
+              ),
+            ];
           }
-          case THRESHOLD_GROUP_TYPES.PATH: {
-            const coverage = combineCoverage(
-              getFilesInThresholdGroup(thresholdGroup),
-            );
-            if (coverage) {
-              errors = [
-                ...errors,
-                ...check(
-                  thresholdGroup,
-                  coverageThreshold[thresholdGroup],
-                  coverage,
-                ),
-              ];
-            }
-            break;
-          }
-          case THRESHOLD_GROUP_TYPES.GLOB:
-            for (const fileMatchingGlob of getFilesInThresholdGroup(
-              thresholdGroup,
-            )) {
-              errors = [
-                ...errors,
-                ...check(
-                  fileMatchingGlob,
-                  coverageThreshold[thresholdGroup],
-                  map.fileCoverageFor(fileMatchingGlob).toSummary(),
-                ),
-              ];
-            }
-
-            break;
-          default:
-            // If the file specified by path is not found, error is returned.
-            if (thresholdGroup !== THRESHOLD_GROUP_TYPES.GLOBAL) {
-              errors = [
-                ...errors,
-                `Jest: Coverage data for ${thresholdGroup} was not found.`,
-              ];
-            }
-          // Sometimes all files in the coverage data are matched by
-          // PATH and GLOB threshold groups in which case, don't error when
-          // the global threshold group doesn't match any files.
+          break;
         }
-      }
+        case THRESHOLD_GROUP_TYPES.PATH: {
+          const coverage = combineCoverage(
+            getFilesInThresholdGroup(thresholdGroup),
+          );
+          if (coverage) {
+            errors = [
+              ...errors,
+              ...check(
+                thresholdGroup,
+                coverageThreshold[thresholdGroup],
+                coverage,
+              ),
+            ];
+          }
+          break;
+        }
+        case THRESHOLD_GROUP_TYPES.GLOB:
+          for (const fileMatchingGlob of getFilesInThresholdGroup(
+            thresholdGroup,
+          )) {
+            errors = [
+              ...errors,
+              ...check(
+                fileMatchingGlob,
+                coverageThreshold[thresholdGroup],
+                map.fileCoverageFor(fileMatchingGlob).toSummary(),
+              ),
+            ];
+          }
 
-      errors = errors.filter(
-        err => err !== undefined && err !== null && err.length > 0,
-      );
-
-      if (errors.length > 0) {
-        this.log(`${FAIL_COLOR(errors.join('\n'))}`);
-        this._setError(new Error(errors.join('\n')));
+          break;
+        default:
+          // If the file specified by path is not found, error is returned.
+          if (thresholdGroup !== THRESHOLD_GROUP_TYPES.GLOBAL) {
+            errors = [
+              ...errors,
+              `Jest: Coverage data for ${thresholdGroup} was not found.`,
+            ];
+          }
+        // Sometimes all files in the coverage data are matched by
+        // PATH and GLOB threshold groups in which case, don't error when
+        // the global threshold group doesn't match any files.
       }
     }
+
+    errors = errors.filter(
+      err => err !== undefined && err !== null && err.length > 0,
+    );
+
+    if (errors.length === 0) {
+      return;
+    }
+
+    this.log(`${FAIL_COLOR(errors.join('\n'))}`);
+    this._setError(new Error(errors.join('\n')));
   }
 
   private async _getCoverageResult(): Promise<CoverageResult> {
