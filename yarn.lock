@@ -2290,10 +2290,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@bcoe/v8-coverage@npm:^0.2.3":
-  version: 0.2.3
-  resolution: "@bcoe/v8-coverage@npm:0.2.3"
-  checksum: 10/1a1f0e356a3bb30b5f1ced6f79c413e6ebacf130421f15fac5fcd8be5ddf98aedb4404d7f5624e3285b700e041f9ef938321f3ca4d359d5b716f96afa120d88d
+"@bcoe/v8-coverage@npm:^1.0.2":
+  version: 1.0.2
+  resolution: "@bcoe/v8-coverage@npm:1.0.2"
+  checksum: 10/46600b2dde460269b07a8e4f12b72e418eae1337b85c979f43af3336c9a1c65b04e42508ab6b245f1e0e3c64328e1c38d8cd733e4a7cebc4fbf9cf65c6e59937
   languageName: node
   linkType: hard
 
@@ -4501,7 +4501,7 @@ __metadata:
     pretty-format: "workspace:*"
     slash: "npm:^3.0.0"
   peerDependencies:
-    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
+    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
     node-notifier:
       optional: true
@@ -4669,7 +4669,7 @@ __metadata:
     eslint-plugin-unicorn: "npm:^64.0.0"
     execa: "npm:^5.1.1"
     find-process: "npm:^2.0.0"
-    glob: "npm:^13.0.6"
+    glob: "npm:^15.0.9"
     globals: "npm:^17.0.0"
     graceful-fs: "npm:^4.2.11"
     isbinaryfile: "npm:^6.0.0"
@@ -4687,7 +4687,7 @@ __metadata:
     jest-watch-typeahead: "npm:^3.0.1"
     js-yaml: "npm:^5.0.0"
     netlify-plugin-cache: "npm:^1.0.3"
-    node-notifier: "npm:^10.0.1"
+    node-notifier: "npm:^12.1.0"
     octokit: "npm:^5.0.7"
     p-limit: "npm:^3.1.0"
     pkg-dir: "npm:^5.0.0"
@@ -4695,7 +4695,7 @@ __metadata:
     promise: "npm:^8.3.0"
     read-pkg: "npm:^5.2.0"
     resolve: "npm:^1.20.0"
-    rimraf: "npm:^5.0.10"
+    rimraf: "npm:^6.1.5"
     semver: "npm:^7.7.2"
     slash: "npm:^3.0.0"
     strip-json-comments: "npm:^3.1.1"
@@ -4744,7 +4744,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@jest/reporters@workspace:packages/jest-reporters"
   dependencies:
-    "@bcoe/v8-coverage": "npm:^0.2.3"
+    "@bcoe/v8-coverage": "npm:^1.0.2"
     "@jest/console": "workspace:*"
     "@jest/pattern": "workspace:*"
     "@jest/test-result": "workspace:*"
@@ -4759,11 +4759,10 @@ __metadata:
     "@types/istanbul-lib-source-maps": "npm:^4.0.4"
     "@types/istanbul-reports": "npm:^3.0.4"
     "@types/node": "npm:*"
-    "@types/node-notifier": "npm:^8.0.5"
     chalk: "npm:^4.1.2"
     collect-v8-coverage: "npm:^1.0.4"
     exit-x: "npm:^0.2.2"
-    glob: "npm:^13.0.6"
+    glob: "npm:^15.0.9"
     graceful-fs: "npm:^4.2.11"
     istanbul-lib-coverage: "npm:^3.0.0"
     istanbul-lib-instrument: "npm:^6.0.0"
@@ -4774,12 +4773,12 @@ __metadata:
     jest-resolve: "workspace:*"
     jest-util: "workspace:*"
     jest-worker: "workspace:*"
-    node-notifier: "npm:^10.0.1"
+    node-notifier: "npm:^12.1.0"
     slash: "npm:^3.0.0"
     string-length: "npm:^4.0.2"
     v8-to-istanbul: "npm:^9.0.1"
   peerDependencies:
-    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
+    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
     node-notifier:
       optional: true
@@ -4905,7 +4904,7 @@ __metadata:
     jest-util: "workspace:*"
     pirates: "npm:^4.0.7"
     slash: "npm:^3.0.0"
-    write-file-atomic: "npm:^5.0.1"
+    write-file-atomic: "npm:^8.0.0"
   languageName: unknown
   linkType: soft
 
@@ -7434,15 +7433,6 @@ __metadata:
   version: 1.4.3
   resolution: "@types/natural-compare@npm:1.4.3"
   checksum: 10/885a382af08a50b320f06a5be6d9be93e9728f704a8c73523c6d9337cf33dc9cf0ff662b894b1bbf8ba3568f9e246668c1968d171d24dfcce608de752c4c87f7
-  languageName: node
-  linkType: hard
-
-"@types/node-notifier@npm:^8.0.5":
-  version: 8.0.5
-  resolution: "@types/node-notifier@npm:8.0.5"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10/ba8cec2f840f10d6daa901889ac60efedbf9608c8721384d85b4aeea3c85ba842f2ff10222cf62cf0334c4c31877aeddaf3bb1c9fb072c453c634e9a8d861753
   languageName: node
   linkType: hard
 
@@ -10965,14 +10955,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"es-module-lexer@npm:^2.1.0":
-  version: 2.3.2
-  resolution: "es-module-lexer@npm:2.3.2"
-  checksum: 10/065246d6e2b2dfea3287650b5800a30326771e0d9d238570e81371d7ae8d53db239bccb2166e272926bba44917da7c66dd7407a5214d17b0af5269005b1fec52
-  languageName: node
-  linkType: hard
-
-"es-module-lexer@npm:^3.0.3":
+"es-module-lexer@npm:^3.0.0, es-module-lexer@npm:^3.0.3":
   version: 3.0.6
   resolution: "es-module-lexer@npm:3.0.6"
   checksum: 10/af60e2a2b0c6efff3a3dc8c31e984d97ebaa1c6339f93cab9a9fdafea7f4bc70b68f2318095ec04e721c15c939917f4da262a24539643dd010ba4f904b1f3310
@@ -12580,7 +12563,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"glob@npm:^10.3.7, glob@npm:^10.4.1":
+"glob@npm:^10.4.1":
   version: 10.5.0
   resolution: "glob@npm:10.5.0"
   dependencies:
@@ -12612,14 +12595,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"glob@npm:^13.0.6":
-  version: 13.0.7
-  resolution: "glob@npm:13.0.7"
+"glob@npm:^15.0.3, glob@npm:^15.0.9":
+  version: 15.0.9
+  resolution: "glob@npm:15.0.9"
   dependencies:
-    minimatch: "npm:^10.2.2"
-    minipass: "npm:^7.1.3"
-    path-scurry: "npm:^2.0.2"
-  checksum: 10/1ef7fe26d21a74f0a195a28f30f8298cceb7d88e0d9748f034a9f8e780b34585e18d703c26b9eba99986edc1828dba580d0543e3fcd796a7060d9bdbdf759723
+    minimatch: "npm:^11.0.19"
+    path-scurry: "npm:^4.1.4"
+  checksum: 10/77dedc25fab1a7aa98c013b9bcfdef3b8ce61761570bc658760b8a5dcd668aafbb83a3ac96ce4004ee42d7c030edf6c123f5d1b79e734e5eb735a52ae71281cf
   languageName: node
   linkType: hard
 
@@ -14056,7 +14038,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"is-wsl@npm:^3.1.0":
+"is-wsl@npm:^3.1.0, is-wsl@npm:^3.1.1":
   version: 3.1.1
   resolution: "is-wsl@npm:3.1.1"
   dependencies:
@@ -14253,7 +14235,7 @@ __metadata:
     jest-util: "workspace:*"
     p-limit: "npm:^3.1.0"
     pretty-format: "workspace:*"
-    pure-rand: "npm:^7.0.0"
+    pure-rand: "npm:^8.4.2"
     slash: "npm:^3.0.0"
     stack-utils: "npm:^2.0.6"
     tempy: "npm:^1.0.1"
@@ -14276,7 +14258,7 @@ __metadata:
     jest-validate: "workspace:*"
     yargs: "npm:^17.7.2"
   peerDependencies:
-    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
+    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
     node-notifier:
       optional: true
@@ -14303,7 +14285,7 @@ __metadata:
     deepmerge: "npm:^4.3.1"
     esbuild: "npm:^0.28.0"
     esbuild-register: "npm:^3.6.0"
-    glob: "npm:^13.0.6"
+    glob: "npm:^15.0.9"
     graceful-fs: "npm:^4.2.11"
     jest-circus: "workspace:*"
     jest-docblock: "workspace:*"
@@ -14643,8 +14625,8 @@ __metadata:
     chalk: "npm:^4.1.2"
     cjs-module-lexer: "npm:^2.2.0"
     collect-v8-coverage: "npm:^1.0.4"
-    es-module-lexer: "npm:^2.1.0"
-    glob: "npm:^13.0.6"
+    es-module-lexer: "npm:^3.0.0"
+    glob: "npm:^15.0.9"
     graceful-fs: "npm:^4.2.11"
     jest-environment-node: "workspace:*"
     jest-haste-map: "workspace:*"
@@ -14713,7 +14695,7 @@ __metadata:
     prettier-v2: "npm:prettier@^2.1.5"
     pretty-format: "workspace:*"
     semver: "npm:^7.7.2"
-    synckit: "npm:^0.11.8"
+    synckit: "npm:^0.12.3"
   languageName: unknown
   linkType: soft
 
@@ -14903,7 +14885,7 @@ __metadata:
     import-local: "npm:^3.2.0"
     jest-cli: "workspace:*"
   peerDependencies:
-    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0
+    node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
     node-notifier:
       optional: true
@@ -16714,7 +16696,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^9.0.9 || ^10.2.6 || ^11.0.12, minimatch@npm:~11.0.9":
+"minimatch@npm:^11.0.1, minimatch@npm:^11.0.19, minimatch@npm:^11.0.5, minimatch@npm:^9.0.9 || ^10.2.6 || ^11.0.12, minimatch@npm:~11.0.9":
   version: 11.0.19
   resolution: "minimatch@npm:11.0.19"
   dependencies:
@@ -16795,7 +16777,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minipass@npm:^5.0.0 || ^6.0.2 || ^7.0.0, minipass@npm:^7.1.2, minipass@npm:^7.1.3":
+"minipass@npm:^5.0.0 || ^6.0.2 || ^7.0.0, minipass@npm:^7.1.2":
   version: 7.1.3
   resolution: "minipass@npm:7.1.3"
   checksum: 10/175e4d5e20980c3cd316ae82d2c031c42f6c746467d8b1905b51060a0ba4461441a0c25bb67c025fd9617f9a3873e152c7b543c6b5ac83a1846be8ade80dffd6
@@ -16972,17 +16954,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-notifier@npm:^10.0.1":
-  version: 10.0.1
-  resolution: "node-notifier@npm:10.0.1"
+"node-notifier@npm:^12.1.0":
+  version: 12.1.0
+  resolution: "node-notifier@npm:12.1.0"
   dependencies:
     growly: "npm:^1.3.0"
-    is-wsl: "npm:^2.2.0"
-    semver: "npm:^7.3.5"
-    shellwords: "npm:^0.1.1"
-    uuid: "npm:^8.3.2"
-    which: "npm:^2.0.2"
-  checksum: 10/b238ffe16fd3b14df4c021e7d2a64483a3ac549b22d93e3c0bcfd9557a12d1c370ce6d8889308bc9c31c7464d99b224e7056dbd8cf4fb37b0f6296185972774a
+    is-wsl: "npm:^3.1.1"
+  checksum: 10/198982a495d82198c8aa90a648d77081c2b47196f8f081035249472da5aeaecf59ec1576b1e17ca2cbfd5a4346bee6bbe925a14a219c6a81a9d11f6ed4f11064
   languageName: node
   linkType: hard
 
@@ -17406,7 +17384,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"package-json-from-dist@npm:^1.0.0":
+"package-json-from-dist@npm:^1.0.0, package-json-from-dist@npm:^1.0.1":
   version: 1.0.1
   resolution: "package-json-from-dist@npm:1.0.1"
   checksum: 10/58ee9538f2f762988433da00e26acc788036914d57c71c246bf0be1b60cdbd77dd60b6a3e1a30465f0b248aeb80079e0b34cb6050b1dfa18c06953bb1cbc7602
@@ -17605,13 +17583,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"path-scurry@npm:^2.0.0, path-scurry@npm:^2.0.2":
+"path-scurry@npm:^2.0.0":
   version: 2.0.2
   resolution: "path-scurry@npm:2.0.2"
   dependencies:
     lru-cache: "npm:^11.0.0"
     minipass: "npm:^7.1.2"
   checksum: 10/2b4257422bcb870a4c2d205b3acdbb213a72f5e2250f61c80f79c9d014d010f82bdf8584441612c8e1fa4eb098678f5704a66fa8377d72646bad4be38e57a2c3
+  languageName: node
+  linkType: hard
+
+"path-scurry@npm:^4.1.4":
+  version: 4.1.4
+  resolution: "path-scurry@npm:4.1.4"
+  checksum: 10/ecf9266044118e9f739681ba216f704752435feee4da735c7226d0f4b8ecf50ab82bd977d3ed7e9e0798a75dc4e38e051b64d6e33eb0982b8aa8d36461c0a7c8
   languageName: node
   linkType: hard
 
@@ -18802,14 +18787,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pure-rand@npm:^7.0.0":
-  version: 7.0.1
-  resolution: "pure-rand@npm:7.0.1"
-  checksum: 10/c61a576fda5032ec9763ecb000da4a8f19263b9e2f9ae9aa2759c8fbd9dc6b192b2ce78391ebd41abb394a5fedb7bcc4b03c9e6141ac8ab20882dd5717698b80
-  languageName: node
-  linkType: hard
-
-"pure-rand@npm:^8.0.0":
+"pure-rand@npm:^8.0.0, pure-rand@npm:^8.4.2":
   version: 8.4.2
   resolution: "pure-rand@npm:8.4.2"
   checksum: 10/6c118f0ef4e1d5856cc9085a172c2e3c9b2b5009c9437d96df55515585847cc4a5c4abcdc5c62692f352b3343b6eebd694c8ff609705a1d45cf524dc429e20d1
@@ -19782,14 +19760,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rimraf@npm:^5.0.10":
-  version: 5.0.10
-  resolution: "rimraf@npm:5.0.10"
+"rimraf@npm:^6.1.5":
+  version: 6.1.5
+  resolution: "rimraf@npm:6.1.5"
   dependencies:
-    glob: "npm:^10.3.7"
+    glob: "npm:^15.0.3"
+    package-json-from-dist: "npm:^1.0.1"
   bin:
     rimraf: dist/esm/bin.mjs
-  checksum: 10/f3b8ce81eecbde4628b07bdf9e2fa8b684e0caea4999acb1e3b0402c695cd41f28cd075609a808e61ce2672f528ca079f675ab1d8e8d5f86d56643a03e0b8d2e
+  checksum: 10/1e236fc1ba9fe2e74b2f985826bcda99e33a72a72980fc0c66829322e22bf3d8c5f92a0771d73f7edbc16ab11a159406a5d2bf7e155c8fbf9a1acbcb16652829
   languageName: node
   linkType: hard
 
@@ -20311,13 +20290,6 @@ __metadata:
   version: 1.12.0
   resolution: "shell-quote@npm:1.12.0"
   checksum: 10/18b3e382272804e79fd3187c18877cfd4e736b5afb576bf1ab66a561b0a0e26eada4b7c8eb45473d1f17268ffcf12d0aaa90b9235132123eb673df5d0a5df943
-  languageName: node
-  linkType: hard
-
-"shellwords@npm:^0.1.1":
-  version: 0.1.1
-  resolution: "shellwords@npm:0.1.1"
-  checksum: 10/c122808ca53c828747ee69503755a5d35d8c1493e943d15ebfd6fe028517ec1af6f8a4c2dc9d995b0df75bd4246382c0dd2dc792a82ce5a6448307a643fc5a38
   languageName: node
   linkType: hard
 
@@ -21005,15 +20977,6 @@ __metadata:
   version: 3.2.4
   resolution: "symbol-tree@npm:3.2.4"
   checksum: 10/c09a00aadf279d47d0c5c46ca3b6b2fbaeb45f0a184976d599637d412d3a70bbdc043ff33effe1206dea0e36e0ad226cb957112e7ce9a4bf2daedf7fa4f85c53
-  languageName: node
-  linkType: hard
-
-"synckit@npm:^0.11.8":
-  version: 0.11.13
-  resolution: "synckit@npm:0.11.13"
-  dependencies:
-    "@pkgr/core": "npm:^0.3.6"
-  checksum: 10/188544a829dbd38abd144281960835c1f8027aaa495b7c40d39ebf0c1c63a4a41c0edc42818b7ada9b5c0c15fba2f625b472220d128798fe98f9181fed84e6a2
   languageName: node
   linkType: hard
 
@@ -22515,7 +22478,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"which@npm:^2.0.1, which@npm:^2.0.2":
+"which@npm:^2.0.1":
   version: 2.0.2
   resolution: "which@npm:2.0.2"
   dependencies:
@@ -22829,13 +22792,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"write-file-atomic@npm:^5.0.1":
-  version: 5.0.1
-  resolution: "write-file-atomic@npm:5.0.1"
+"write-file-atomic@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "write-file-atomic@npm:8.0.0"
   dependencies:
-    imurmurhash: "npm:^0.1.4"
     signal-exit: "npm:^4.0.1"
-  checksum: 10/648efddba54d478d0e4330ab6f239976df3b9752b123db5dc9405d9b5af768fa9d70ce60c52fdbe61d1200d24350bc4fbcbaf09288496c2be050de126bd95b7e
+  checksum: 10/01852965e234bf08238cee3483eac9e43c19221e1cb3225743186d5f344750f3c478cde25c4acaeea6a0e2cecd2dade12508ad0b3ac629523cbd65988f7dced4
   languageName: node
   linkType: hard
 
