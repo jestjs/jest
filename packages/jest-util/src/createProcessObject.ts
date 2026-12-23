@@ -87,17 +87,7 @@ export default function createProcessObject(): typeof Process {
     keepPrototype: true,
   });
 
-  try {
-    // This fails on Node 12, but it's already set to 'process'
-    newProcess[Symbol.toStringTag] = 'process';
-  } catch (error: any) {
-    // Make sure it's actually set instead of potentially ignoring errors
-    if (newProcess[Symbol.toStringTag] !== 'process') {
-      error.message = `Unable to set toStringTag on process. Please open up an issue at https://github.com/jestjs/jest\n\n${error.message}`;
-
-      throw error;
-    }
-  }
+  newProcess[Symbol.toStringTag] = 'process';
 
   // Sequentially execute all constructors over the object.
   let proto = process;
@@ -110,6 +100,14 @@ export default function createProcessObject(): typeof Process {
 
   newProcess.env = createProcessEnv();
   newProcess.send = () => true;
+
+  // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
+  Object.defineProperty(newProcess, 'exitCode', {
+    configurable: true,
+    enumerable: true,
+    value: undefined,
+    writable: true,
+  });
 
   Object.defineProperty(newProcess, 'domain', {
     get() {
