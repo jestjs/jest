@@ -205,6 +205,14 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 Run Jest with `-u` to update snapshots that contain these objects.
 
+### Snapshot hints must be strings
+
+`toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string.
+
+```js
+expect(value).toMatchSnapshot({id: expect.any(Number)}, 'created user');
+```
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
@@ -316,3 +324,4 @@ module.exports = {
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
 - `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
+- `SnapshotState#clear` requires the test identity.
