@@ -11,3 +11,8 @@ test('use the custom resolver', () => {
   const result = runJest('custom-resolver');
   expect(result.exitCode).toBe(0);
 });
+
+test("does not use the custom resolver for Jest's own dependencies", () => {
+  const result = runJest('custom-resolver-internal-modules');
+  expect(result.exitCode).toBe(0);
+});
