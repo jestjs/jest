@@ -69,10 +69,12 @@ export function initializeGarbageCollectionUtils(
  */
 export function deleteProperties(value: unknown): void {
   if (getDeletionMode() !== 'off' && canDeleteProperties(value)) {
-    const protectedKeys = getProtectedKeys(
-      value,
-      Reflect.get(value, PROTECT_SYMBOL),
-    );
+    const protectedProperties = Reflect.get(value, PROTECT_SYMBOL);
+    const isFullyProtected = protectedProperties?.length === 0;
+    if (isFullyProtected) {
+      return;
+    }
+    const protectedKeys = getProtectedKeys(value, protectedProperties);
     for (const key of Reflect.ownKeys(value)) {
       if (!protectedKeys.includes(key) && key !== PROTECT_SYMBOL) {
         deleteProperty(value, key);

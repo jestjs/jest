@@ -122,6 +122,22 @@ describe('deleteProperties in soft mode', () => {
     Reflect.set(globalThis, deletionModeSymbol, previousMode);
   });
 
+  it('does not walk the keys of a value that inherits full protection', () => {
+    const prototype = Object.create(null);
+    protectProperties(prototype);
+    let walks = 0;
+    const value = new Proxy(Object.assign(Object.create(prototype), {foo: 1}), {
+      ownKeys(target) {
+        walks++;
+        return Reflect.ownKeys(target);
+      },
+    });
+
+    deleteProperties(value);
+
+    expect(walks).toBe(0);
+  });
+
   it('keeps data properties writable', () => {
     const obj = makeUnprotectedObject({foo: 'bar'});
     deleteProperties(obj);
