@@ -223,9 +223,9 @@ export class ChangeQueue {
     // wins, so search from the end to land on the same file a rebuild would.
     // `files` has already had this path deleted, so a survivor found here is one
     // the haste map still tracks.
-    const survivor = [...(this._hasteMap.mockDuplicates.get(mockName) ?? [])]
-      .reverse()
-      .find(candidate => this._hasteMap.files.has(candidate));
+    const survivor = [
+      ...(this._hasteMap.mockDuplicates.get(mockName) ?? []),
+    ].findLast(candidate => this._hasteMap.files.has(candidate));
 
     if (survivor == null) {
       this._hasteMap.mocks.delete(mockName);

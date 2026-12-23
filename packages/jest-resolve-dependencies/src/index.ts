@@ -160,13 +160,13 @@ export class DependencyResolver {
         relatedPaths.add(modulePath);
       }
     }
-    const modules: Array<ResolvedModule> = [];
-    for (const file of this._hasteFS.getAbsoluteFileIterator()) {
-      modules.push({
+    const modules: Array<ResolvedModule> = Array.from(
+      this._hasteFS.getAbsoluteFileIterator(),
+      file => ({
         dependencies: this.resolve(file, options),
         file,
-      });
-    }
+      }),
+    );
     return collectModules(relatedPaths, modules, changed);
   }
 

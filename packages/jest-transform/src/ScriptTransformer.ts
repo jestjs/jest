@@ -1084,10 +1084,12 @@ const calcTransformRegExp = (config: Config.ProjectConfig) => {
     return undefined;
   }
 
-  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> = [];
-  for (const item of config.transform) {
-    transformRegexp.push([new RegExp(item[0]), item[1], item[2]]);
-  }
+  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> =
+    Array.from(config.transform, item => [
+      new RegExp(item[0]),
+      item[1],
+      item[2],
+    ]);
 
   return transformRegexp;
 };
