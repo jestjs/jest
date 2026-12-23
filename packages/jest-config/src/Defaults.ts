@@ -24,7 +24,7 @@ const defaultOptions: Config.DefaultOptions = {
   clearMocks: false,
   collectCoverage: false,
   coveragePathIgnorePatterns: [NODE_MODULES_REGEXP],
-  coverageProvider: 'babel',
+  coverageProvider: 'v8',
   coverageReporters: ['json', 'text', 'lcov', 'clover'],
   detectLeaks: false,
   detectOpenHandles: false,

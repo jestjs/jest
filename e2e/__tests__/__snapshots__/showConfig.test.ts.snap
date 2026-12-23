@@ -14,7 +14,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
       "coveragePathIgnorePatterns": [
         "/node_modules/"
       ],
-      "coverageProvider": "babel",
+      "coverageProvider": "v8",
       "cwd": "<<REPLACED_ROOT_DIR>>",
       "detectLeaks": false,
       "detectOpenHandles": false,
@@ -100,7 +100,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
     "collectCoverageFrom": [],
     "collectTests": false,
     "coverageDirectory": "<<REPLACED_ROOT_DIR>>/coverage",
-    "coverageProvider": "babel",
+    "coverageProvider": "v8",
     "coverageReporters": [
       "json",
       "text",
