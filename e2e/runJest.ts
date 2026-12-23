@@ -170,11 +170,11 @@ export const json = function (
   } catch (error: any) {
     throw new Error(
       dedent`
-      Can't parse JSON.
-      ERROR: ${error.name} ${error.message}
-      STDOUT: ${result.stdout}
-      STDERR: ${result.stderr}
-    `,
+        Can't parse JSON.
+        ERROR: ${error.name} ${error.message}
+        STDOUT: ${result.stdout}
+        STDERR: ${result.stderr}
+      `,
       {cause: error},
     );
   }
