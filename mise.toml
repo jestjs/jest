@@ -76,21 +76,3 @@ done
 echo "Still failing, or watchman warnings in: $polluted" >&2
 exit 1
 '''
-
-[tasks."release:stable"]
-description = "Publish a stable release to npm. lerna asks for the version"
-interactive = true
-run = "yarn lerna publish"
-
-[tasks."release:prerelease"]
-description = "Publish a prerelease to npm under the `next` tag"
-usage = 'arg "<version>" help="Full version, such as 31.0.0-alpha.1"'
-interactive = true
-run = '''
-case "$usage_version" in
-  *-*.*) ;;
-  *) echo "$usage_version is not a prerelease version such as 31.0.0-alpha.1" >&2; exit 1 ;;
-esac
-preid=${usage_version#*-}
-yarn lerna publish "$usage_version" --preid "${preid%%.*}" --pre-dist-tag next --dist-tag next
-'''

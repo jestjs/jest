@@ -1,29 +1,3 @@
-## main
-
-### Features
-
-- `[*]` [**BREAKING**] Drop support for Node.js versions 18, 20 and 25. The supported range is `^22.22.2 || ^24.15.0 || >=26.0.0` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[*]` [**BREAKING**] Drop support for `typescript@5.4`, `5.5` and `5.6`, minimum version is now `5.7` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[expect-utils]` Support using [`Error.isError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError) to handle cross-realm error objects ([#16608](https://github.com/jestjs/jest/pull/16608))
-- `[jest-core, jest-reporters]` [**BREAKING**] Make the completed `coverageMap` available before calling reporters' `onRunComplete`, without changing reporter output order ([#16431](https://github.com/jestjs/jest/pull/16431))
-
-### Fixes
-
-- `[jest-circus]` Disable each test file's `AsyncLocalStorage` when the file finishes, so a worker on Node versions before 24 no longer gets slower with every test file it runs ([#16553](https://github.com/jestjs/jest/pull/16553))
-- `[jest-diff, jest-matcher-utils, jest-message-util, pretty-format]` Avoid slow regular expressions when formatting long output ([#16654](https://github.com/jestjs/jest/pull/16654))
-- `[jest-reporters]` Exit unsuccessfully when a requested coverage report cannot be written ([#16595](https://github.com/jestjs/jest/pull/16595))
-- `[jest-resolve]` Bump `unrs-resolver` to 1.13.0, which locates its native binding at runtime instead of through a `postinstall` script, so installing Jest no longer reports a blocked build script on npm 12 ([#16527](https://github.com/jestjs/jest/pull/16527))
-- `[jest-source-map]` Keep `[as method]` in stack frames when the function and method names have equal length ([#16654](https://github.com/jestjs/jest/pull/16654))
-- `[jest-util]` Give each test file's `process` its own `exitCode`, so a test setting `process.exitCode` no longer changes Jest's exit code when tests run in band on Node 20+ ([#16610](https://github.com/jestjs/jest/pull/16610))
-
-### Chore & Maintenance
-
-- `[*]` Update `@types/node` to v22 and use `@tsconfig/node22` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[@jest/transform]` Remove the check for `module.stripTypeScriptTypes()`, which every supported Node.js version has ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[jest-core]` Remove the `--detectOpenHandles` fallback for environments without `WeakRef` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[jest-runtime]` Remove support for the `assert` form of import attributes, the async evaluation path for synthetic modules, and the check for `process.getBuiltinModule` ([#16628](https://github.com/jestjs/jest/pull/16628))
-- `[jest-util]` Remove the Node.js 12 fallback for setting `Symbol.toStringTag` on the sandboxed `process` ([#16628](https://github.com/jestjs/jest/pull/16628))
-
 ## 30.5.2
 
 ### Features

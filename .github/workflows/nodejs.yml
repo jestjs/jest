@@ -15,15 +15,22 @@ permissions:
   contents: read # to fetch code (actions/checkout)
 
 jobs:
+  # Every other job needs one of these, so all of them skip the release PR
   prepare-yarn-cache-ubuntu:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
     uses: ./.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
@@ -37,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
@@ -65,7 +72,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
@@ -77,6 +84,8 @@ jobs:
         run: yarn build:js
       - name: typecheck examples
         run: yarn typecheck:examples
+      - name: typecheck scripts
+        run: yarn typecheck:scripts
       - name: typecheck tests
         run: yarn typecheck:tests
       - name: verify Yarn PnP compatibility
@@ -114,6 +123,8 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
     uses: ./.github/workflows/test.yml
     needs: prepare-yarn-cache-windows
@@ -125,6 +136,8 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      jasmine: ${{ github.event_name != 'pull_request' }}
 
   test-leak:
     name: Node LTS on Ubuntu with leak detection
@@ -136,7 +149,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js LTS
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
@@ -161,7 +174,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: yarn
@@ -182,7 +195,7 @@ jobs:
       - name: map coverage
         run: node ./scripts/mapCoverage.mjs
         if: always()
-      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         if: always()
         with:
           directory: ./coverage
@@ -198,7 +211,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js LTS
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
@@ -236,7 +249,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js LTS
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
@@ -257,7 +270,7 @@ jobs:
       - name: map coverage
         run: node ./scripts/mapCoverage.mjs
         if: always()
-      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         if: always()
         with:
           directory: ./coverage
