@@ -139,8 +139,7 @@ export default class Spec {
     // in the stack in the Error object. This line stringifies the stack
     // property to allow garbage-collecting objects on the stack
     // https://crbug.com/v8/7142
-    // eslint-disable-next-line no-self-assign
-    this.initError.stack = this.initError.stack;
+    void this.initError.stack;
 
     this.queueableFn.initError = this.initError;
 
