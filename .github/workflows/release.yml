@@ -125,6 +125,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: pack
     environment: npm-publish # requires approval, and npm only trusts this environment
+    concurrency: release-publish # two releases at once could move the npm tag back
     permissions:
       contents: write # to create the tag and the GitHub release
       id-token: write # to authenticate with npm
