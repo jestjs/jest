@@ -387,7 +387,7 @@ it('fails the call when its result cannot be sent', () => {
       true, // Not really used here, but for type purity.
       './my-fancy-worker',
     ],
-    null,
+    undefined,
   );
 
   process.emit(
@@ -398,7 +398,7 @@ it('fails the call when its result cannot be sent', () => {
       'fooWorks',
       [],
     ],
-    null,
+    undefined,
   );
 
   expect(spyProcessSend.mock.calls[2][0]).toEqual([
