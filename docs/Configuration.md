@@ -1430,6 +1430,8 @@ The `summaryThreshold` option behaves in the following way, if the total number 
 
 #### Custom Reporters
 
+When coverage collection is enabled, `results.coverageMap` is available to every reporter's `onRunComplete` callback, including coverage for untested files selected by `collectCoverageFrom`. Reporter callbacks and coverage report output keep their existing order; reporters no longer need to wait for the coverage reporter to populate the map.
+
 :::tip
 
 Hungry for reporters? Take a look at long list of [awesome reporters](https://github.com/jest-community/awesome-jest/blob/main/README.md#reporters) from Awesome Jest.
@@ -2472,7 +2474,7 @@ Jest runs the code of your project as JavaScript, hence a transformer is needed 
 
 See the [Code Transformation](CodeTransformation.md) section for more details and instructions on building your own transformer.
 
-When no transformer matches a `.ts`, `.mts` or `.cts` file, Jest erases its type annotations with [`module.stripTypeScriptTypes()`](https://nodejs.org/api/module.html#modulestriptypescripttypescode-options), the same way Node does. This needs Node.js `^22.13.0` or `>=23.2.0`, and it only erases types — see [Using TypeScript](GettingStarted.md#via-nodes-type-stripping) for the limits. `transformIgnorePatterns` applies, so files under `node_modules` are left alone.
+When no transformer matches a `.ts`, `.mts` or `.cts` file, Jest erases its type annotations with [`module.stripTypeScriptTypes()`](https://nodejs.org/api/module.html#modulestriptypescripttypescode-options), the same way Node does. It only erases types — see [Using TypeScript](GettingStarted.md#via-nodes-type-stripping) for the limits. `transformIgnorePatterns` applies, so files under `node_modules` are left alone.
 
 :::tip
 
