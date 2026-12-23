@@ -39,6 +39,35 @@ it('creates a process object that looks like the original one', () => {
   expect(process.stderr).toBe(fakeProcess.stderr);
 });
 
+it('keeps exitCode separate from the original process', () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(
+    process,
+    'exitCode',
+  ) as PropertyDescriptor;
+  let hostExitCode: typeof process.exitCode;
+  Object.defineProperty(process, 'exitCode', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return hostExitCode;
+    },
+    set(value: typeof process.exitCode) {
+      hostExitCode = value;
+    },
+  });
+
+  try {
+    requireCreateProcessObject();
+    const fakeProcess = createProcessObject();
+    fakeProcess.exitCode = 1;
+
+    expect(fakeProcess.exitCode).toBe(1);
+    expect(hostExitCode).toBeUndefined();
+  } finally {
+    Object.defineProperty(process, 'exitCode', originalDescriptor);
+  }
+});
+
 it('fakes require("process") so it is equal to "global.process"', () => {
   expect(require('process') === process).toBe(true);
 });

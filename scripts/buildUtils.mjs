@@ -81,8 +81,8 @@ function getPackages() {
         './package.json': './package.json',
         ...Object.fromEntries(
           Object.values(pkg.bin || {}).map(curr => [
-            curr.replace(/\.js$/, ''),
-            curr,
+            `./${curr.replace(/\.js$/, '')}`,
+            `./${curr}`,
           ]),
         ),
         ...(pkg.name === 'jest-circus'
