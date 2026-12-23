@@ -1,0 +1,39 @@
+---
+id: upgrading-to-jest31
+title: From v30 to v31
+---
+
+Upgrading Jest from v30 to v31? This guide aims to help refactoring your configuration and tests.
+
+:::info
+
+See [changelog](https://github.com/jestjs/jest/blob/main/CHANGELOG.md#3100) for the full list of changes.
+
+:::
+
+:::note
+
+Upgrading from an older version? You can see the upgrade guide from v29 to v30 [here](/docs/upgrading-to-jest30).
+
+:::
+
+## Compatibility
+
+- The minimum TypeScript version is now 5.7. Update TypeScript if you use type definitions of Jest or any of its packages.
+- Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
+
+## Test Runner Behavior Changes
+
+### `coverageMap` in custom reporters
+
+With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
+
+Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
+
+## Module & Runtime Changes
+
+### Custom resolvers are not called for Jest's own modules
+
+Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
+
+The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.

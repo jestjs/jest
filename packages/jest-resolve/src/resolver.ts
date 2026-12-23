@@ -40,6 +40,8 @@ export type FindNodeModuleConfig = {
 
 export type ResolveModuleConfig = {
   conditions?: ReadonlyArray<string>;
+  /** Resolve with Jest's default resolver, even if `resolver` is configured. */
+  skipCustomResolver?: boolean;
   skipNodeResolution?: boolean;
   paths?: ReadonlyArray<string>;
 };
@@ -241,6 +243,7 @@ export default class Resolver {
   ): string | null {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
+    const resolver = this._getCustomResolver(options);
 
     let module;
 
@@ -266,7 +269,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (this.isCoreModule(name) && !resolver) {
         return name;
       }
 
@@ -276,7 +279,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -316,6 +319,7 @@ export default class Resolver {
   ): Promise<string | null> {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
+    const resolver = this._getCustomResolver(options);
 
     let module;
 
@@ -341,7 +345,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = async (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (this.isCoreModule(name) && !resolver) {
         return name;
       }
 
@@ -351,7 +355,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -503,6 +507,12 @@ export default class Resolver {
     };
   }
 
+  private _getCustomResolver(
+    options?: Pick<ResolveModuleConfig, 'skipCustomResolver'>,
+  ) {
+    return options?.skipCustomResolver ? null : this._options.resolver;
+  }
+
   /**
    * _getHasteModulePath attempts to return the path to a haste module.
    */
@@ -535,50 +545,15 @@ export default class Resolver {
       : (moduleName: string) => moduleName;
   }
 
+  // Matched against the specifier as written, so `fs` and `node:fs` are
+  // separately targetable. A pattern for both is `^(node:)?fs$`.
   private _isAliasModule(moduleName: string): boolean {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (!moduleNameMapper) {
       return false;
     }
 
-    const spellings = this._specifierSpellings(moduleName);
-
-    return moduleNameMapper.some(({regex}) =>
-      spellings.some(specifier => regex.test(specifier)),
-    );
-  }
-
-  // Node treats `fs` and `node:fs` as the same module, so a pattern written
-  // for either spelling has to catch both. Builtins that only exist prefixed
-  // (`node:test`, `node:sqlite`) have no bare spelling to test, and a bare
-  // pattern like `^test$` must keep matching the userland package instead.
-  private _specifierSpellings(specifier: string): Array<string> {
-    if (!isBuiltin(specifier)) {
-      return [specifier];
-    }
-
-    if (specifier.startsWith('node:')) {
-      const bareSpecifier = specifier.slice(5);
-      return isBuiltin(bareSpecifier)
-        ? [specifier, bareSpecifier]
-        : [specifier];
-    }
-
-    return [specifier, `node:${specifier}`];
-  }
-
-  private _matchModuleNameMapper(
-    regex: RegExp,
-    moduleName: string,
-  ): RegExpMatchArray | null {
-    for (const specifier of this._specifierSpellings(moduleName)) {
-      const matches = specifier.match(regex);
-      if (matches) {
-        return matches;
-      }
-    }
-
-    return null;
+    return moduleNameMapper.some(({regex}) => regex.test(moduleName));
   }
 
   isCoreModule(moduleName: string): boolean {
@@ -916,7 +891,7 @@ export default class Resolver {
   resolveStubModuleName(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): string | null {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -929,10 +904,10 @@ export default class Resolver {
       dirname,
       moduleName,
     );
-    const resolver = this._options.resolver;
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
-      const matches = this._matchModuleNameMapper(regex, moduleName);
+      const matches = moduleName.match(regex);
       if (matches) {
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
@@ -978,7 +953,7 @@ export default class Resolver {
   async resolveStubModuleNameAsync(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): Promise<string | null> {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -991,10 +966,10 @@ export default class Resolver {
       dirname,
       moduleName,
     );
-    const resolver = this._options.resolver;
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
-      const matches = this._matchModuleNameMapper(regex, moduleName);
+      const matches = moduleName.match(regex);
       if (matches) {
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
