@@ -4701,7 +4701,7 @@ __metadata:
     strip-json-comments: "npm:^3.1.1"
     tempy: "npm:^1.0.1"
     ts-node: "npm:^10.5.0"
-    tstyche: "npm:^7.0.0"
+    tstyche: "npm:^8.0.0"
     typescript: "npm:^5.8.3"
     typescript-eslint: "npm:^8.38.0"
     webpack: "npm:^5.68.0"
@@ -21462,17 +21462,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tstyche@npm:^7.0.0":
-  version: 7.2.5
-  resolution: "tstyche@npm:7.2.5"
+"tstyche@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "tstyche@npm:8.0.0"
   peerDependencies:
-    typescript: ">=5.4"
+    typescript: ">=5.4 <7.0 || >=7.1"
   peerDependenciesMeta:
     typescript:
       optional: true
   bin:
     tstyche: ./dist/bin.js
-  checksum: 10/450e9b98ab6f62dd5e2169b2d30ade4e4bed559a73df3c08c0d8587c972e4d71387c2daf1a0fc0097c1bfdc987ced266890a3c6dff6e996500abca4af2463078
+  checksum: 10/a6b59baaa0954955803b5a1f3647724eaeaf700a26159fdaf94e74b027ec73fa7a9350e62ab1213237537d0132a60b7400bea87180a3805349ee68ebd06d57a8
   languageName: node
   linkType: hard
 
