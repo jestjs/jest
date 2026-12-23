@@ -4,4 +4,4 @@ jest-config: patch
 jest-runtime: patch
 ---
 
-Update `glob` to v14
+Update `glob` to v15
