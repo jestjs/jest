@@ -91,7 +91,7 @@ function callSiteToString(this: NodeJS.CallSite): string {
   let line = '';
   const functionName = this.getFunctionName();
   const isConstructor = this.isConstructor();
-  const isMethodCall = !(this.isToplevel() || isConstructor);
+  const isMethodCall = !(isConstructor || this.isToplevel());
 
   if (isMethodCall) {
     const typeName = this.getTypeName();
@@ -105,8 +105,8 @@ function callSiteToString(this: NodeJS.CallSite): string {
       line += functionName;
 
       if (
-        isPresent(methodName) &&
         functionName !== methodName &&
+        isPresent(methodName) &&
         !functionName.endsWith(`.${methodName}`)
       ) {
         line += ` [as ${methodName}]`;

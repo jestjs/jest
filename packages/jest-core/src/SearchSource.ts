@@ -288,10 +288,10 @@ export default class SearchSource {
       paths = this.filterPathsWin32(paths);
     }
 
-    if (globalConfig.runTestsByPath && paths && paths.length > 0) {
+    if (paths && globalConfig.runTestsByPath && paths.length > 0) {
       return this.findTestsByPaths(paths);
     }
-    if (globalConfig.findRelatedTests && paths && paths.length > 0) {
+    if (paths && globalConfig.findRelatedTests && paths.length > 0) {
       return this.findRelatedTestsFromPattern(
         paths,
         globalConfig.collectCoverage,

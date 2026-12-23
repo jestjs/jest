@@ -347,8 +347,8 @@ class TestScheduler {
 
     aggregatedResults.success = !(
       anyTestFailures ||
-      aggregatedResults.snapshot.failure ||
-      anyReporterErrors
+      anyReporterErrors ||
+      aggregatedResults.snapshot.failure
     );
 
     return aggregatedResults;

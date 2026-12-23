@@ -136,6 +136,7 @@ const config = defineConfig(
       'unicorn/prefer-regexp-exec': 'error',
       'unicorn/prefer-scoped-selector': 'error',
       'unicorn/prefer-set-methods': 'error',
+      'unicorn/prefer-simple-condition-first': 'error',
       'unicorn/prefer-single-object-destructuring': 'error',
       'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
       'unicorn/prefer-spread': 'error',
@@ -423,9 +424,6 @@ const config = defineConfig(
       'unicorn/prefer-reflect-apply': 'off',
       'unicorn/prefer-string-raw': 'off',
       'unicorn/prefer-structured-clone': 'off',
-
-      // TODO: evaluate. Swapping conditions can break TypeScript narrowing
-      'unicorn/prefer-simple-condition-first': 'off',
     },
   },
   [

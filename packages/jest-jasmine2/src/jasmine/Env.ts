@@ -606,7 +606,7 @@ export default function jasmineEnv(j$: Jasmine) {
 
       this.todo = function () {
         const description = arguments[0];
-        if (arguments.length !== 1 || typeof description !== 'string') {
+        if (typeof description !== 'string' || arguments.length !== 1) {
           throw new ErrorWithStack(
             'Todo must be called with only a description.',
             this.todo,

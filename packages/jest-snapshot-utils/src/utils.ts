@@ -157,7 +157,7 @@ export const getSnapshotData = (
   }
 
   let dirty = false;
-  if ((update === 'all' || update === 'new') && isInvalid) {
+  if (isInvalid && (update === 'all' || update === 'new')) {
     dirty = true;
   }
 

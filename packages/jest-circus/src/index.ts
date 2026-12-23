@@ -171,7 +171,7 @@ const test: Global.It = (() => {
   };
 
   test.todo = (testName: Circus.TestNameLike, ...rest: Array<any>): void => {
-    if (rest.length > 0 || typeof testName !== 'string') {
+    if (typeof testName !== 'string' || rest.length > 0) {
       throw new ErrorWithStack(
         'Todo must be called with only a description.',
         test.todo,

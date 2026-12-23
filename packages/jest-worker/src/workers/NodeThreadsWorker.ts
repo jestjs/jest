@@ -302,7 +302,7 @@ export default class ExperimentalWorker
       // while waiting for a new request (timers, unhandled rejections...)
       this._request = null;
 
-      if (this._childIdleMemoryUsageLimit && hasRequest) {
+      if (hasRequest && this._childIdleMemoryUsageLimit) {
         this.checkMemoryUsage();
       }
 

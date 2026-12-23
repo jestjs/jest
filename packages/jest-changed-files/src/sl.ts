@@ -67,7 +67,7 @@ const adapter: SCMAdapter = {
       }
 
       const result = await subprocess;
-      if (result.killed && isSteamLocomotive) {
+      if (isSteamLocomotive && result.killed) {
         return null;
       }
 

@@ -218,11 +218,11 @@ function printComplexValue(
 
   const hitMaxDepth = ++depth > config.maxDepth;
   if (
-    config.callToJSON &&
     !hitMaxDepth &&
+    !hasCalledToJSON &&
+    config.callToJSON &&
     val.toJSON &&
-    typeof val.toJSON === 'function' &&
-    !hasCalledToJSON
+    typeof val.toJSON === 'function'
   ) {
     return printer(val.toJSON(), config, indentation, depth, refs, true);
   }

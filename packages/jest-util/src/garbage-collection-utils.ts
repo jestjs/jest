@@ -79,7 +79,7 @@ export function deleteProperties(value: unknown): void {
   }
   const protectedKeys = getProtectedKeys(value, protectedProperties);
   for (const key of Reflect.ownKeys(value)) {
-    if (!protectedKeys.includes(key) && key !== PROTECT_SYMBOL) {
+    if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
       deleteProperty(value, key);
     }
   }

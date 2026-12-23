@@ -47,10 +47,10 @@ for (const {packageDir, pkg} of packagesWithTs) {
   ]
     .filter(dep => {
       if (
-        !workspacesWithTs.has(dep) ||
         // nothing should depend on these
         dep === 'jest-circus' ||
-        dep === 'jest-jasmine2'
+        dep === 'jest-jasmine2' ||
+        !workspacesWithTs.has(dep)
       ) {
         return false;
       }

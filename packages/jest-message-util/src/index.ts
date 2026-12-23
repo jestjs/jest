@@ -329,10 +329,10 @@ export const formatPath = (
   let filePath = slash(path.relative(config.rootDir, match[2]));
   // highlight paths from the current test file
   if (
+    filePath === relativeTestPath ||
     (config.testMatch &&
       config.testMatch.length > 0 &&
-      picomatch(config.testMatch)(filePath)) ||
-    filePath === relativeTestPath
+      picomatch(config.testMatch)(filePath))
   ) {
     filePath = chalk.reset.cyan(filePath);
   }

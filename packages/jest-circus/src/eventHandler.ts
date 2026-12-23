@@ -305,7 +305,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
 
         const hasOwner =
           context?.test !== undefined || context?.hook !== undefined;
-        if (hasActiveDescribeRetryAttempt() && !hasOwner) {
+        if (!hasOwner && hasActiveDescribeRetryAttempt()) {
           state.processErrorGeneration++;
         }
       } else if (context?.test) {

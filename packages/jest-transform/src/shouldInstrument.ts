@@ -60,8 +60,8 @@ export default function shouldInstrument(
   }
 
   if (
-    options.collectCoverageFrom.length === 0 &&
     loadedFilenames != null &&
+    options.collectCoverageFrom.length === 0 &&
     !loadedFilenames.includes(filename)
   ) {
     return false;

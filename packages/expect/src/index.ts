@@ -318,7 +318,7 @@ const makeThrowingMatcher = (
 
       getState().assertionCalls++;
 
-      if ((result.pass && isNot) || (!result.pass && !isNot)) {
+      if ((isNot && result.pass) || (!isNot && !result.pass)) {
         // XOR
         const message = getMessage(result.message);
         let error;

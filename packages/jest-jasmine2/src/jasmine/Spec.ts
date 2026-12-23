@@ -167,7 +167,7 @@ export default class Spec {
     } else {
       this.result.failedExpectations.push(expectationResult);
 
-      if (this.throwOnExpectationFailure && !isError) {
+      if (!isError && this.throwOnExpectationFailure) {
         throw new ExpectationFailed();
       }
     }
@@ -180,10 +180,10 @@ export default class Spec {
     this.onStart(this);
 
     if (
+      enabled === false ||
       !this.isExecutable() ||
       this.markedPending ||
-      this.markedTodo ||
-      enabled === false
+      this.markedTodo
     ) {
       complete(enabled);
       return;
@@ -268,7 +268,7 @@ export default class Spec {
   }
 
   status(enabled?: boolean) {
-    if (this.disabled || enabled === false) {
+    if (enabled === false || this.disabled) {
       return 'disabled';
     }
 

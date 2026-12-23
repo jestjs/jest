@@ -267,7 +267,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 
@@ -341,7 +341,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = async (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 

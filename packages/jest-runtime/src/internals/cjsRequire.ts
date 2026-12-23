@@ -75,7 +75,7 @@ export class RequireBuilder {
         isInternal,
         resolveOptions,
       );
-      if (resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION] && isInternal) {
+      if (isInternal && resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION]) {
         return createOutsideJestVmPath(resolved);
       }
       return resolved;

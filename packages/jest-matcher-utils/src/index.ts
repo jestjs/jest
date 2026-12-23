@@ -336,11 +336,11 @@ export const printDiffOrStringify = (
   if (
     typeof expected === 'string' &&
     typeof received === 'string' &&
+    expected !== received &&
     expected.length > 0 &&
     received.length > 0 &&
     expected.length <= MAX_DIFF_STRING_LENGTH &&
-    received.length <= MAX_DIFF_STRING_LENGTH &&
-    expected !== received
+    received.length <= MAX_DIFF_STRING_LENGTH
   ) {
     if (expected.includes('\n') || received.includes('\n')) {
       return diffStringsUnified(expected, received, {

@@ -845,7 +845,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         const rawValue =
-          Array.isArray(option) || option == null ? option : [option];
+          option == null || Array.isArray(option) ? option : [option];
         const replacedRootDirTags = _replaceRootDirTags(
           escapeGlobCharacters(options.rootDir),
           rawValue,

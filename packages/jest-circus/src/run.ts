@@ -316,7 +316,7 @@ const _runTestsForDescribeBlockOnce = async (
     hasRetryTimes: boolean,
   ) => {
     // no retry if the test passed or had errors before the test ran
-    if (test.errors.length === 0 || hasErrorsBeforeTestRun || !hasRetryTimes) {
+    if (hasErrorsBeforeTestRun || !hasRetryTimes || test.errors.length === 0) {
       return;
     }
 

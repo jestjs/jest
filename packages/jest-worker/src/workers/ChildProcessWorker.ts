@@ -453,9 +453,9 @@ export default class ChildProcessWorker
       this._request = null;
 
       if (
+        hasRequest &&
         this._childIdleMemoryUsageLimit !== null &&
-        this._child.connected &&
-        hasRequest
+        this._child.connected
       ) {
         if (this._childIdleMemoryUsageLimit === 0) {
           // Special case: `idleMemoryLimit` of `0` means always restart.
@@ -532,7 +532,7 @@ export default class ChildProcessWorker
       });
       this._memoryUsagePromise = promise;
 
-      if (!this._child.connected && rejectCallback) {
+      if (rejectCallback && !this._child.connected) {
         rejectCallback(new Error('Child process is not running.'));
 
         this._memoryUsagePromise = undefined;

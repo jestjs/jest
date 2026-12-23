@@ -313,7 +313,7 @@ export default class SnapshotState {
       saved: false,
     };
 
-    if ((this._dirty || this._uncheckedKeys.size > 0) && !isEmpty) {
+    if (!isEmpty && (this._dirty || this._uncheckedKeys.size > 0)) {
       if (hasExternalSnapshots) {
         saveSnapshotFile(this._snapshotData, this._snapshotPath);
       }
