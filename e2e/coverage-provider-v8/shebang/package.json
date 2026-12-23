@@ -2,6 +2,7 @@
   "name": "shebang",
   "version": "1.0.0",
   "jest": {
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "transform": {}
   }
 }
