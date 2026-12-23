@@ -109,6 +109,7 @@ const config = defineConfig(
       'unicorn/prefer-array-from-async': 'error',
       'unicorn/prefer-array-iterable-methods': 'error',
       'unicorn/prefer-array-slice': 'error',
+      'unicorn/prefer-combined-guards': 'error',
       'unicorn/prefer-continue': 'error',
       'unicorn/prefer-dom-node-html-methods': 'error',
       'unicorn/prefer-group-by': 'error',

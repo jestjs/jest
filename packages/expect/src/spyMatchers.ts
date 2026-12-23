@@ -273,15 +273,9 @@ const isLineDiffableArg = (expected: unknown, received: unknown): boolean => {
   const expectedType = getType(expected);
   const receivedType = getType(received);
 
-  if (expectedType !== receivedType) {
-    return false;
-  }
-
-  if (isPrimitive(expected)) {
-    return false;
-  }
-
   if (
+    expectedType !== receivedType ||
+    isPrimitive(expected) ||
     expectedType === 'date' ||
     expectedType === 'function' ||
     expectedType === 'regexp'

@@ -288,27 +288,14 @@ const removeInternalStackEntries = (
   let pathCounter = 0;
 
   return lines.filter(line => {
-    if (!line) {
-      return false;
-    }
-
-    if (ANONYMOUS_FN_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (ANONYMOUS_PROMISE_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (ANONYMOUS_GENERATOR_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (NATIVE_NEXT_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (nodeInternals.some(internal => internal.test(line))) {
+    if (
+      !line ||
+      ANONYMOUS_FN_IGNORE.test(line) ||
+      ANONYMOUS_PROMISE_IGNORE.test(line) ||
+      ANONYMOUS_GENERATOR_IGNORE.test(line) ||
+      NATIVE_NEXT_IGNORE.test(line) ||
+      nodeInternals.some(internal => internal.test(line))
+    ) {
       return false;
     }
 
@@ -324,11 +311,7 @@ const removeInternalStackEntries = (
       return true; // always keep the first line even if it's from Jest
     }
 
-    if (options.noStackTrace) {
-      return false;
-    }
-
-    if (isJestInternalFrame(line)) {
+    if (options.noStackTrace || isJestInternalFrame(line)) {
       return false;
     }
 

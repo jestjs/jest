@@ -112,11 +112,10 @@ export class TestPathPatternsExecutor {
       }
 
       regexStr = replacePathSepForRegex(regexStr);
-      if (this.toRegex(regexStr).test(pathToTest)) {
-        return true;
-      }
-
-      if (this.toRegex(regexStr).test(absPath)) {
+      if (
+        this.toRegex(regexStr).test(pathToTest) ||
+        this.toRegex(regexStr).test(absPath)
+      ) {
         return true;
       }
     }

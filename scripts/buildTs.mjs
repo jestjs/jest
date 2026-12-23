@@ -46,12 +46,12 @@ for (const {packageDir, pkg} of packagesWithTs) {
     ...Object.keys(pkg.devDependencies || {}),
   ]
     .filter(dep => {
-      if (!workspacesWithTs.has(dep)) {
-        return false;
-      }
-
-      // nothing should depend on these
-      if (dep === 'jest-circus' || dep === 'jest-jasmine2') {
+      if (
+        !workspacesWithTs.has(dep) ||
+        // nothing should depend on these
+        dep === 'jest-circus' ||
+        dep === 'jest-jasmine2'
+      ) {
         return false;
       }
 
@@ -64,11 +64,7 @@ for (const {packageDir, pkg} of packagesWithTs) {
 
       // only test files depend on '@jest/test-utils', i.e. it is always a dev dependency
       // see additional checks below
-      if (dep === '@jest/test-utils') {
-        return false;
-      }
-
-      return true;
+      return dep !== '@jest/test-utils';
     })
     .map(dep =>
       path.relative(

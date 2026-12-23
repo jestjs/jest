@@ -69,12 +69,12 @@ export function diff(a: any, b: any, options?: DiffOptions): string | null {
   let expectedType = aType;
   let omitDifference = false;
   if (aType === 'object' && typeof a.asymmetricMatch === 'function') {
-    if (a.$$typeof !== Symbol.for('jest.asymmetricMatcher')) {
+    if (
       // Do not know expected type of user-defined asymmetric matcher.
-      return null;
-    }
-    if (typeof a.getExpectedType !== 'function') {
+      a.$$typeof !== Symbol.for('jest.asymmetricMatcher') ||
       // For example, expect.anything() matches either null or undefined
+      typeof a.getExpectedType !== 'function'
+    ) {
       return null;
     }
     expectedType = a.getExpectedType();

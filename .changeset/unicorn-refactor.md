@@ -5,6 +5,7 @@
 '@jest/expect-utils': none
 '@jest/fake-timers': none
 '@jest/get-type': none
+'@jest/pattern': none
 '@jest/reporters': none
 '@jest/test-sequencer': none
 '@jest/transform': none

@@ -534,13 +534,14 @@ export default class Runtime {
   // package can resolve `require` and `import` to different ESM files, and a
   // mock served to require() must describe the file require() would load.
   private _esmMockTarget(from: string, moduleName: string): string | null {
-    // With an async-only resolver the sync resolution below silently falls
-    // back to the default resolver; declining the shortcut lets the fallback
-    // load reach requireEsmModule's ERR_REQUIRE_ASYNC_MODULE guard.
-    if (!supportsSyncEvaluate || !this._resolution.canResolveSync()) {
-      return null;
-    }
-    if (this._resolution.isCoreModule(moduleName)) {
+    if (
+      !supportsSyncEvaluate ||
+      // With an async-only resolver the sync resolution below silently falls
+      // back to the default resolver; declining the shortcut lets the fallback
+      // load reach requireEsmModule's ERR_REQUIRE_ASYNC_MODULE guard.
+      !this._resolution.canResolveSync() ||
+      this._resolution.isCoreModule(moduleName)
+    ) {
       return null;
     }
     let modulePath: string;

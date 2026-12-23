@@ -16,13 +16,13 @@ import {ErrorWithStack} from 'jest-util';
 export type HandleCollectionResult = () => Promise<Array<Error>>;
 
 function stackIsFromUser(stack: string) {
-  // Either the test file, or something required by it
-  if (stack.includes('Runtime.requireModule')) {
-    return true;
-  }
-
-  // jest-jasmine it or describe call
-  if (stack.includes('asyncJestTest') || stack.includes('asyncJestLifecycle')) {
+  if (
+    // Either the test file, or something required by it
+    stack.includes('Runtime.requireModule') ||
+    // jest-jasmine it or describe call
+    stack.includes('asyncJestTest') ||
+    stack.includes('asyncJestLifecycle')
+  ) {
     return true;
   }
 

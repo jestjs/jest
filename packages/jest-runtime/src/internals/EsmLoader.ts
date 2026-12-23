@@ -654,10 +654,15 @@ export class EsmLoader {
   ): void {
     for (const [cacheKey, entry] of scratch) {
       const committed = registry.get(cacheKey);
-      if (!committed || committed instanceof Promise) continue;
-      // Prelinked entries adopted from the registry (or committed eagerly,
-      // like @jest/globals synthetics) already hold the registry's module.
-      if (committed === entry.module) continue;
+      if (
+        !committed ||
+        committed instanceof Promise ||
+        // Prelinked entries adopted from the registry (or committed eagerly,
+        // like @jest/globals synthetics) already hold the registry's module.
+        committed === entry.module
+      ) {
+        continue;
+      }
       if (committed.status === 'errored') throw committed.error;
       if (committed.status === 'evaluated' || committed.status === 'linked') {
         scratch.set(cacheKey, {
@@ -982,8 +987,11 @@ export class EsmLoader {
   // both parsers reject) confirm as CJS, and the build surfaces the same
   // canonical compile error it always has.
   private pendingCjsBuildIsUnmarkedEsm(pending: PendingCjsBuild): boolean {
-    if (path.extname(pending.modulePath) === '.node') return false;
-    if (this.resolution.isExplicitlyCommonjs(pending.modulePath)) return false;
+    if (
+      path.extname(pending.modulePath) === '.node' ||
+      this.resolution.isExplicitlyCommonjs(pending.modulePath)
+    )
+      return false;
     return hasEsmSyntax(
       this.transformCache.transform(pending.modulePath, undefined),
     );

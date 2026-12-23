@@ -55,13 +55,12 @@ export function shouldPreserveSymlinks(): boolean {
 }
 
 function detectPreserveSymlinks(): boolean {
-  // on only when exactly `1`
-  if (process.env.NODE_PRESERVE_SYMLINKS === '1') {
-    return true;
-  }
-
-  // matched exactly so `--preserve-symlinks-main` (entry point only) is excluded
-  if (process.execArgv.includes('--preserve-symlinks')) {
+  if (
+    // on only when exactly `1`
+    process.env.NODE_PRESERVE_SYMLINKS === '1' ||
+    // matched exactly so `--preserve-symlinks-main` (entry point only) is excluded
+    process.execArgv.includes('--preserve-symlinks')
+  ) {
     return true;
   }
 
