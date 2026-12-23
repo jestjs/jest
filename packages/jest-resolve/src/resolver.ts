@@ -40,6 +40,8 @@ export type FindNodeModuleConfig = {
 
 export type ResolveModuleConfig = {
   conditions?: ReadonlyArray<string>;
+  /** Resolve with Jest's default resolver, even if `resolver` is configured. */
+  skipCustomResolver?: boolean;
   skipNodeResolution?: boolean;
   paths?: ReadonlyArray<string>;
 };
@@ -241,6 +243,7 @@ export default class Resolver {
   ): string | null {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
+    const resolver = this._getCustomResolver(options);
 
     let module;
 
@@ -266,7 +269,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (this.isCoreModule(name) && !resolver) {
         return name;
       }
 
@@ -276,7 +279,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -316,6 +319,7 @@ export default class Resolver {
   ): Promise<string | null> {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
+    const resolver = this._getCustomResolver(options);
 
     let module;
 
@@ -341,7 +345,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = async (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (this.isCoreModule(name) && !resolver) {
         return name;
       }
 
@@ -351,7 +355,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -501,6 +505,12 @@ export default class Resolver {
       paths,
       skipResolution,
     };
+  }
+
+  private _getCustomResolver(
+    options?: Pick<ResolveModuleConfig, 'skipCustomResolver'>,
+  ) {
+    return options?.skipCustomResolver ? null : this._options.resolver;
   }
 
   /**
@@ -881,7 +891,7 @@ export default class Resolver {
   resolveStubModuleName(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): string | null {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -894,7 +904,7 @@ export default class Resolver {
       dirname,
       moduleName,
     );
-    const resolver = this._options.resolver;
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
@@ -943,7 +953,7 @@ export default class Resolver {
   async resolveStubModuleNameAsync(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): Promise<string | null> {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -956,7 +966,7 @@ export default class Resolver {
       dirname,
       moduleName,
     );
-    const resolver = this._options.resolver;
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
