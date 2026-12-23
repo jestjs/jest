@@ -6,6 +6,8 @@
  *
  */
 
+import Module from 'node:module';
+import {pathToFileURL} from 'node:url';
 import * as path from 'path';
 import prettier from '@prettier/sync';
 import pluginTester from 'babel-plugin-tester';
@@ -20,6 +22,14 @@ const prettierOptions: Options = {
 
 const formatResult = (code: string) => prettier.format(code, prettierOptions);
 
+// We need to use the Node.js implementation of `require` to load Babel 8
+// packages, instead of our sandboxed implementation, because Babel 8 is
+// written in ESM and we don't support require(esm) yet.
+const createOriginalNodeRequire = Object.getPrototypeOf(Module).createRequire;
+const originalNodeRequire = createOriginalNodeRequire(
+  pathToFileURL(__filename),
+);
+
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
@@ -28,7 +38,15 @@ describe('babel 7', () => {
   });
 });
 
-export function defineTests({
+describe('babel 8', () => {
+  defineTests({
+    babel: originalNodeRequire('@babel-8/core'),
+    presetReact: originalNodeRequire('@babel-8/preset-react'),
+    presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
+  });
+});
+
+function defineTests({
   babel,
   presetReact,
   presetTypescript,
