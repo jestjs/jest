@@ -39,8 +39,6 @@ function stackIsFromUser(stack: string) {
 
 const alwaysActive = () => true;
 
-const hasWeakRef = typeof WeakRef === 'function';
-
 const asyncSleep = promisify(setTimeout);
 
 let gcFunc: (() => void) | undefined = (globalThis as any).gc;
@@ -122,14 +120,10 @@ export default function collectHandles(): HandleCollectionResult {
 
         // Handle that supports hasRef
         if ('hasRef' in resource) {
-          if (hasWeakRef) {
-            const ref = new WeakRef(resource);
-            isActive = () => {
-              return ref.deref()?.hasRef() ?? false;
-            };
-          } else {
-            isActive = resource.hasRef.bind(resource);
-          }
+          const ref = new WeakRef(resource);
+          isActive = () => {
+            return ref.deref()?.hasRef() ?? false;
+          };
         } else {
           // Handle that doesn't support hasRef
           isActive = alwaysActive;
