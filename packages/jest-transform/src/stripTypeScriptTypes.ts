@@ -5,19 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as nodeModule from 'node:module';
+import {stripTypeScriptTypes} from 'node:module';
 import * as path from 'node:path';
-import {invariant, isError} from 'jest-util';
-
-const nodeStripTypeScriptTypes = (
-  nodeModule as {
-    // `stripTypeScriptTypes` is in Node v22.13+/v23.2+, not yet typed in @types/node@18
-    stripTypeScriptTypes?: (code: string, options: {mode: 'strip'}) => string;
-  }
-).stripTypeScriptTypes;
-
-export const supportsTypeStripping =
-  typeof nodeStripTypeScriptTypes === 'function';
+import {isError} from 'jest-util';
 
 // `.tsx` is absent on purpose - Node's strip-only mode cannot parse JSX.
 const TYPESCRIPT_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
@@ -29,9 +19,7 @@ let warningBurnt = false;
 // rather than printing it out of every worker on every run. Loading the
 // TypeScript parser costs around 20ms, so this waits for a real caller instead
 // of running when the module is imported.
-function burnExperimentalWarning(
-  strip: (code: string, options: {mode: 'strip'}) => string,
-) {
+function burnExperimentalWarning() {
   warningBurnt = true;
 
   // Restored through its descriptor so `process` gets the same function object
@@ -39,27 +27,23 @@ function burnExperimentalWarning(
   const emitWarning = Object.getOwnPropertyDescriptor(process, 'emitWarning')!;
   process.emitWarning = () => undefined;
   try {
-    strip('', {mode: 'strip'});
+    stripTypeScriptTypes('', {mode: 'strip'});
   } finally {
     Object.defineProperty(process, 'emitWarning', emitWarning);
   }
 }
 
 export function canStripTypes(filename: string): boolean {
-  return (
-    supportsTypeStripping && TYPESCRIPT_EXTENSIONS.has(path.extname(filename))
-  );
+  return TYPESCRIPT_EXTENSIONS.has(path.extname(filename));
 }
 
 export function stripTypes(code: string, filename: string): string {
-  invariant(nodeStripTypeScriptTypes, 'Node.js cannot strip TypeScript types');
-
   if (!warningBurnt) {
-    burnExperimentalWarning(nodeStripTypeScriptTypes);
+    burnExperimentalWarning();
   }
 
   try {
-    return nodeStripTypeScriptTypes(code, {mode: 'strip'});
+    return stripTypeScriptTypes(code, {mode: 'strip'});
   } catch (error) {
     const reason = isError(error) ? error.message : String(error);
 
