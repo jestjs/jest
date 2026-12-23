@@ -432,9 +432,17 @@ export default class Runtime {
 
   requireActual<T = unknown>(from: string, moduleName: string): T {
     if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-      return this.requireInternalModule<T>(from, moduleName);
+      return this._requireFrameworkSingleton<T>(from, moduleName);
     }
     return this.requireModule<T>(from, moduleName, undefined, true);
+  }
+
+  // User code asks for these, so the user's `resolver` decides the path. Only
+  // what the module itself loads skips that resolver.
+  private _requireFrameworkSingleton<T>(from: string, moduleName: string): T {
+    return this.requireInternalModule<T>(
+      this._resolution.resolveCjs(from, moduleName),
+    );
   }
 
   requireMock<T = unknown>(from: string, moduleName: string): T {
@@ -507,22 +515,17 @@ export default class Runtime {
   // mocks and transforms. Route it through the same provider a `require()` of
   // a core module uses.
   private installGetBuiltinModule(): void {
-    // `getBuiltinModule` is Node 22.3+ and not in @types/node@18.
     const sandboxProcess = this._environment.global?.process as
-      | (NodeJS.Process & {getBuiltinModule?: (id: string) => unknown})
-      | undefined;
-    if (
-      sandboxProcess === undefined ||
-      typeof sandboxProcess.getBuiltinModule !== 'function'
-    ) {
+      NodeJS.Process | undefined;
+    if (sandboxProcess === undefined) {
       return;
     }
     // Dispatch through the public seam so subclasses that override
     // `requireModule` see builtin loads from `getBuiltinModule` too.
-    sandboxProcess.getBuiltinModule = (id: string) =>
+    sandboxProcess.getBuiltinModule = ((id: string) =>
       nativeModule.isBuiltin(id)
         ? this.requireModule(this._testPath, id)
-        : undefined;
+        : undefined) as NodeJS.Process['getBuiltinModule'];
   }
 
   // The CJS-resolved path travels with the mock request: a conditional
@@ -598,7 +601,7 @@ export default class Runtime {
         return this._requireMockWithId<T>(from, moduleName, moduleID);
       }
       if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-        return this.requireInternalModule<T>(from, moduleName);
+        return this._requireFrameworkSingleton<T>(from, moduleName);
       }
       return this.requireModule<T>(from, moduleName);
     } catch (error) {
