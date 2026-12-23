@@ -22,7 +22,7 @@
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/node": "*",
     "chalk": "^4.1.2",
-    "collect-v8-coverage": "^1.0.2",
+    "collect-v8-coverage": "^1.0.4",
     "exit-x": "^0.2.2",
     "glob": "^15.0.9",
     "graceful-fs": "^4.2.11",
