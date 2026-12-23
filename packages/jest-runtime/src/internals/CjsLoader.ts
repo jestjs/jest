@@ -108,7 +108,9 @@ export class CjsLoader {
     }
 
     if (!modulePath) {
-      modulePath = this.resolution.resolveCjs(from, moduleName);
+      modulePath = isInternal
+        ? this.resolution.resolveInternal(from, moduleName)
+        : this.resolution.resolveCjs(from, moduleName);
     }
 
     // On Node 24.9+ we can require() ESM natively. On older Node, fall
