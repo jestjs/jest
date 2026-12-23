@@ -222,6 +222,19 @@ describe('frame shapes', () => {
     );
   });
 
+  test('a method reached under another name of equal length gets an `as` suffix', () => {
+    const frame = mappedFrame({
+      columnNumber: 21,
+      functionName: 'foo',
+      methodName: 'bar',
+      typeName: 'Object',
+    });
+
+    expect(frameOf(new Error('x'), frame)).toBe(
+      `Object.foo [as bar] (${originalPath}:12:5)`,
+    );
+  });
+
   test('a method called by its own name gets no `as` suffix', () => {
     const frame = mappedFrame({
       columnNumber: 21,
@@ -232,6 +245,19 @@ describe('frame shapes', () => {
 
     expect(frameOf(new Error('x'), frame)).toBe(
       `Console.log (${originalPath}:12:5)`,
+    );
+  });
+
+  test('a function name ending in a repeated method name gets no `as` suffix', () => {
+    const frame = mappedFrame({
+      columnNumber: 21,
+      functionName: 'foo.bar.bar',
+      methodName: 'bar',
+      typeName: 'Object',
+    });
+
+    expect(frameOf(new Error('x'), frame)).toBe(
+      `Object.foo.bar.bar (${originalPath}:12:5)`,
     );
   });
 
