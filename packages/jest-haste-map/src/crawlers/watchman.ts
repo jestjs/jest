@@ -227,7 +227,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
           typeof since !== 'string' &&
           since?.scm?.['mergebase-with'] !== undefined;
         if (!isSourceControlQuery) {
-          isFresh = isFresh || response.is_fresh_instance;
+          isFresh ||= response.is_fresh_instance;
         }
 
         results.set(root, response);

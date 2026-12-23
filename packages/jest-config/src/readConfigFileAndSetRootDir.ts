@@ -187,8 +187,7 @@ let registeredCompilerPromise: Promise<TsLoader>;
 
 function getRegisteredCompiler(loader: TsLoaderModule) {
   // Cache the promise to avoid multiple registrations
-  registeredCompilerPromise =
-    registeredCompilerPromise ?? registerTsLoader(loader);
+  registeredCompilerPromise ??= registerTsLoader(loader);
   return registeredCompilerPromise;
 }
 

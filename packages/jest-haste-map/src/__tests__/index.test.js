@@ -1471,7 +1471,7 @@ describe('HasteMap', () => {
     }
 
     function hm_it(title, fn, options) {
-      options = options || {};
+      options ||= {};
       (options.only ? it.only : it)(title, async () => {
         if (options.mockFs) {
           mockFs = options.mockFs;

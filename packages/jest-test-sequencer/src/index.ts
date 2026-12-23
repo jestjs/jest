@@ -193,7 +193,7 @@ export default class TestSequencer {
      */
     const stats: {[path: string]: number} = {};
     const fileSize = ({path, context: {hasteFS}}: Test) =>
-      stats[path] || (stats[path] = hasteFS.getSize(path) ?? 0);
+      (stats[path] ||= hasteFS.getSize(path) ?? 0);
 
     for (const test of tests) {
       test.duration = this.time(test);

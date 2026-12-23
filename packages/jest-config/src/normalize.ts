@@ -764,17 +764,16 @@ export default async function normalize(
         const moduleNameMapper = oldOptions[key];
         value =
           moduleNameMapper &&
-          Object.keys(moduleNameMapper).map(regex => {
-            const item = moduleNameMapper && moduleNameMapper[regex];
-            return item && [regex, _replaceRootDirTags(options.rootDir, item)];
-          });
+          Object.entries(moduleNameMapper).map(
+            ([regex, item]) =>
+              item && [regex, _replaceRootDirTags(options.rootDir, item)],
+          );
         break;
       case 'transform':
         const transform = oldOptions[key];
         value =
           transform &&
-          Object.keys(transform).map(regex => {
-            const transformElement = transform[regex];
+          Object.entries(transform).map(([regex, transformElement]) => {
             return [
               regex,
               resolve(newOptions.resolver, {
@@ -1117,7 +1116,7 @@ export default async function normalize(
     newOptions.onlyChanged = newOptions.watch;
   }
 
-  newOptions.randomize = newOptions.randomize || argv.randomize;
+  newOptions.randomize ||= argv.randomize;
 
   newOptions.showSeed =
     newOptions.randomize || newOptions.showSeed || argv.showSeed;

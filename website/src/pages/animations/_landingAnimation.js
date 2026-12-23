@@ -64,7 +64,7 @@ export function setupLandingAnimation() {
         card.classList.remove('jest-card-running');
         card.classList.add('jest-card-popping');
         setTimeout(() => {
-          results[index] = results[index] || null;
+          results[index] ||= null;
           card.classList.remove('jest-card-popping');
         }, 400);
       },

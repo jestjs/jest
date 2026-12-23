@@ -34,7 +34,7 @@ export type EqualsFunction = (
 
 // Extracted out of jasmine 2.5.2
 export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
-  customTesters = customTesters || [];
+  customTesters ||= [];
   return eq(a, b, [], [], customTesters, strictCheck);
 };
 

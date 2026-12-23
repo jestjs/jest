@@ -122,7 +122,7 @@ export default class FailedTestsInteractiveMode {
         `${pluralize('test', this._skippedNum)} skipped`,
       );
 
-      stats = `${stats}, ${skippedText}`;
+      stats += `, ${skippedText}`;
     }
 
     const message = [
@@ -150,7 +150,7 @@ export default class FailedTestsInteractiveMode {
         `${pluralize('test', this._skippedNum)} skipped`,
       );
 
-      stats = `${stats}, ${skippedText}`;
+      stats += `, ${skippedText}`;
     }
 
     const message = [

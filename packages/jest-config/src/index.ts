@@ -354,7 +354,7 @@ export async function readInitialOptions(
       // and use as is.
       const initialOptions = JSON.parse(config);
       // NOTE: we might need to resolve this dir to an absolute path in the future
-      initialOptions.rootDir = initialOptions.rootDir || packageRootOrConfig;
+      initialOptions.rootDir ||= packageRootOrConfig;
       return {config: initialOptions, configPath: null};
     } catch {
       throw new Error(
