@@ -33,6 +33,17 @@ test('outputs coverage report', () => {
   expect(exitCode).toBe(0);
 });
 
+test('exits unsuccessfully when the coverage report cannot be written', () => {
+  const {exitCode, stderr} = runJest(DIR, [
+    '--coverage',
+    '--coverageReporters=json',
+    '--coverageDirectory=package.json',
+  ]);
+
+  expect(stderr).toContain('Failed to write coverage reports');
+  expect(exitCode).toBe(1);
+});
+
 test('collects coverage only from specified file', () => {
   const {stdout} = runJest(
     DIR,
