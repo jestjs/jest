@@ -37,7 +37,7 @@ test('--showConfig outputs config info and exits', () => {
     .replaceAll(/"version": "(.+)"/g, '"version": "[version]"')
     .replaceAll(/"maxWorkers": (\d+)/g, '"maxWorkers": "[maxWorkers]"')
     .replaceAll(/"\S*show-config-test/g, '"<<REPLACED_ROOT_DIR>>')
-    .replaceAll(/"\S*\/jest\/packages/g, '"<<REPLACED_JEST_PACKAGES_DIR>>')
+    .replaceAll(/"\S*\/packages/g, '"<<REPLACED_JEST_PACKAGES_DIR>>')
     .replaceAll(/"seed": (-?\d+)/g, '"seed": <<RANDOM_SEED>>');
 
   expect(stdout).toMatchSnapshot();
