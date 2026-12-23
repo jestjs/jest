@@ -100,6 +100,27 @@ describe('queueRunner', () => {
     expect(fnTwo).toHaveBeenCalled();
   });
 
+  it('decides whether to skip a function when its turn comes.', async () => {
+    const calls: Array<string> = [];
+    const options: Options = {
+      clearTimeout,
+      fail: jest.fn(),
+      onException: jest.fn(),
+      queueableFns: ['one', 'two', 'three'].map(name => ({
+        fn: next => {
+          calls.push(name);
+          next();
+        },
+        shouldSkip: name === 'three' ? undefined : () => calls.length > 0,
+      })),
+      setTimeout,
+      userContext: {} as any,
+    };
+
+    await queueRunner(options);
+    expect(calls).toEqual(['one', 'three']);
+  });
+
   it('calls `fail` with arguments', async () => {
     const failFn = jest.fn(next => next.fail('miserably', 'failed'));
     const options: Options = {
