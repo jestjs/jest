@@ -432,9 +432,17 @@ export default class Runtime {
 
   requireActual<T = unknown>(from: string, moduleName: string): T {
     if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-      return this.requireInternalModule<T>(from, moduleName);
+      return this._requireFrameworkSingleton<T>(from, moduleName);
     }
     return this.requireModule<T>(from, moduleName, undefined, true);
+  }
+
+  // User code asks for these, so the user's `resolver` decides the path. Only
+  // what the module itself loads skips that resolver.
+  private _requireFrameworkSingleton<T>(from: string, moduleName: string): T {
+    return this.requireInternalModule<T>(
+      this._resolution.resolveCjs(from, moduleName),
+    );
   }
 
   requireMock<T = unknown>(from: string, moduleName: string): T {
@@ -593,7 +601,7 @@ export default class Runtime {
         return this._requireMockWithId<T>(from, moduleName, moduleID);
       }
       if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-        return this.requireInternalModule<T>(from, moduleName);
+        return this._requireFrameworkSingleton<T>(from, moduleName);
       }
       return this.requireModule<T>(from, moduleName);
     } catch (error) {
