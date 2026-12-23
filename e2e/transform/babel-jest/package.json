@@ -10,6 +10,7 @@
     "coveragePathIgnorePatterns": [
       "excludedFromCoverage"
     ],
+    "coverageProvider": "babel",
     "testEnvironment": "node",
     "transform": {
       "\\.[jt]sx?$": "babel-jest"

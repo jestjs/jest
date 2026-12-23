@@ -45,9 +45,9 @@ const generateConfigFile = (
     });
   }
 
-  if (coverageProvider === 'v8') {
+  if (coverageProvider === 'babel') {
     Object.assign(overrides, {
-      coverageProvider: 'v8',
+      coverageProvider: 'babel',
     });
   }
 

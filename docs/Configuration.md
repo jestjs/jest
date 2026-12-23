@@ -263,7 +263,7 @@ Default: `false`
 
 Indicates whether the coverage information should be collected while executing the test. Because this retrofits all executed files with coverage collection statements, it may significantly slow down your tests.
 
-Jest ships with two coverage providers: `babel` (default) and `v8`. See the [`coverageProvider`](#coverageprovider-string) option for more details.
+Jest ships with two coverage providers: `v8` (default) and `babel`. See the [`coverageProvider`](#coverageprovider-string) option for more details.
 
 :::info
 
@@ -350,7 +350,7 @@ These pattern strings match against the full path. Use the `<rootDir>` string to
 
 ### `coverageProvider` \[string]
 
-Indicates which provider should be used to instrument code for coverage. Allowed values are `babel` (default) or `v8`.
+Indicates which provider should be used to instrument code for coverage. Allowed values are `v8` (default) or `babel`.
 
 ### `coverageReporters` \[array&lt;string | \[string, options]&gt;]
 

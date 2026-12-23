@@ -1,8 +1,9 @@
 {
   "jest": {
+    "coverageProvider": "babel",
+    "testEnvironment": "node",
     "transform": {
       "\\.js$": "<rootDir>/preprocessor.js"
-    },
-    "testEnvironment": "node"
+    }
   }
 }

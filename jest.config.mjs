@@ -21,7 +21,12 @@ export default {
     '!**/__typetests__/**',
     '!**/build/**',
     '!**/vendor/**',
+    '!**/*.d.ts',
+    '!**/packages/jest-types/**',
+    '!**/types.ts',
     '!e2e/**',
+    // These `types.ts` files also contain runtime code
+    '**/packages/{jest-circus,jest-runner,jest-worker}/src/types.ts',
   ],
   modulePathIgnorePatterns: [
     '<rootDir>/\\.claude/',
