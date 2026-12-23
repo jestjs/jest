@@ -8,7 +8,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import fs from 'graceful-fs';
-import '../';
+import greeting from '../';
 
 const DIR = path.join(os.tmpdir(), 'jest-global-setup-esm');
 

@@ -6,6 +6,6 @@
  */
 
 module.exports = function doES6Stuff(testObj, multiplier) {
-  const {someNumber} = testObj;
+  const {someNumber, ...others} = testObj;
   return someNumber * multiplier;
 };

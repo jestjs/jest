@@ -54,11 +54,11 @@ Object {
       },
       "1": Object {
         "end": Object {
-          "column": 30,
+          "column": 41,
           "line": 9,
         },
         "start": Object {
-          "column": 23,
+          "column": 34,
           "line": 9,
         },
       },
