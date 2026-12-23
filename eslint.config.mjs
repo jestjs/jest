@@ -116,6 +116,7 @@ const config = defineConfig(
       'unicorn/prefer-else-if': 'error',
       'unicorn/prefer-group-by': 'error',
       'unicorn/prefer-hoisting-branch-code': 'error',
+      'unicorn/prefer-includes-over-repeated-comparisons': 'error',
       'unicorn/prefer-location-assign': 'error',
       'unicorn/prefer-map-get': 'error',
       'unicorn/prefer-named-character-references': 'error',
@@ -541,6 +542,13 @@ const config = defineConfig(
           },
         },
       ],
+    },
+  },
+  {
+    // the coverage of this file is in a snapshot
+    files: ['e2e/coverage-with-projects/packages/client/utils.js'],
+    rules: {
+      'unicorn/prefer-includes-over-repeated-comparisons': 'off',
     },
   },
   {

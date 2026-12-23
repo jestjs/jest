@@ -75,21 +75,23 @@ class PrettyFormatPluginError extends Error {
   }
 }
 
+const ARRAY_TYPES = new Set([
+  '[object Array]',
+  '[object ArrayBuffer]',
+  '[object DataView]',
+  '[object Float32Array]',
+  '[object Float64Array]',
+  '[object Int8Array]',
+  '[object Int16Array]',
+  '[object Int32Array]',
+  '[object Uint8Array]',
+  '[object Uint8ClampedArray]',
+  '[object Uint16Array]',
+  '[object Uint32Array]',
+]);
+
 function isToStringedArrayType(toStringed: string): boolean {
-  return (
-    toStringed === '[object Array]' ||
-    toStringed === '[object ArrayBuffer]' ||
-    toStringed === '[object DataView]' ||
-    toStringed === '[object Float32Array]' ||
-    toStringed === '[object Float64Array]' ||
-    toStringed === '[object Int8Array]' ||
-    toStringed === '[object Int16Array]' ||
-    toStringed === '[object Int32Array]' ||
-    toStringed === '[object Uint8Array]' ||
-    toStringed === '[object Uint8ClampedArray]' ||
-    toStringed === '[object Uint16Array]' ||
-    toStringed === '[object Uint32Array]'
-  );
+  return ARRAY_TYPES.has(toStringed);
 }
 
 function printNumber(val: number): string {

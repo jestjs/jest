@@ -472,10 +472,12 @@ function getObjectType(value: unknown): string {
 function getType(ref?: unknown): MockMetadataType | null {
   const typeName = getObjectType(ref);
   if (
-    typeName === 'Function' ||
-    typeName === 'AsyncFunction' ||
-    typeName === 'GeneratorFunction' ||
-    typeName === 'AsyncGeneratorFunction'
+    [
+      'Function',
+      'AsyncFunction',
+      'GeneratorFunction',
+      'AsyncGeneratorFunction',
+    ].includes(typeName)
   ) {
     return 'function';
   }
@@ -485,15 +487,10 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (
-    typeName === 'Number' ||
-    typeName === 'String' ||
-    typeName === 'Boolean' ||
-    typeName === 'Symbol'
-  ) {
+  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
     return 'constant';
   }
-  if (typeName === 'Map' || typeName === 'WeakMap' || typeName === 'Set') {
+  if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
     return 'collection';
   }
   if (typeName === 'RegExp') {
@@ -509,28 +506,17 @@ function getType(ref?: unknown): MockMetadataType | null {
 }
 
 function isReadonlyProp(object: unknown, prop: string): boolean {
-  if (
-    prop === 'arguments' ||
-    prop === 'caller' ||
-    prop === 'callee' ||
-    prop === 'name' ||
-    prop === 'length'
-  ) {
+  if (['arguments', 'caller', 'callee', 'name', 'length'].includes(prop)) {
     const typeName = getObjectType(object);
-    return (
-      typeName === 'Function' ||
-      typeName === 'AsyncFunction' ||
-      typeName === 'GeneratorFunction' ||
-      typeName === 'AsyncGeneratorFunction'
-    );
+    return [
+      'Function',
+      'AsyncFunction',
+      'GeneratorFunction',
+      'AsyncGeneratorFunction',
+    ].includes(typeName);
   }
 
-  if (
-    prop === 'source' ||
-    prop === 'global' ||
-    prop === 'ignoreCase' ||
-    prop === 'multiline'
-  ) {
+  if (['source', 'global', 'ignoreCase', 'multiline'].includes(prop)) {
     return getObjectType(object) === 'RegExp';
   }
 
@@ -1174,12 +1160,7 @@ export class ModuleMocker {
     }
 
     const metadata: MockMetadata<T> = {type};
-    if (
-      type === 'constant' ||
-      type === 'collection' ||
-      type === 'undefined' ||
-      type === 'null'
-    ) {
+    if (['constant', 'collection', 'undefined', 'null'].includes(type)) {
       metadata.value = component;
       return metadata;
     }

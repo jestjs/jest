@@ -243,11 +243,11 @@ export const ensureExpectedIsNonNegativeInteger = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (!(
-    typeof expected !== 'number' ||
-    !Number.isSafeInteger(expected) ||
-    expected < 0
-  )) {
+  if (
+    typeof expected === 'number' &&
+    Number.isSafeInteger(expected) &&
+    expected >= 0
+  ) {
     return;
   }
 
@@ -306,11 +306,7 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
     );
   }
 
-  if (
-    expectedType === 'date' ||
-    expectedType === 'function' ||
-    expectedType === 'regexp'
-  ) {
+  if (['date', 'function', 'regexp'].includes(expectedType)) {
     return false;
   }
 

@@ -101,9 +101,11 @@ export default class ChildProcessWorker
 
   initialize(): void {
     if (
-      this.state === WorkerStates.OUT_OF_MEMORY ||
-      this.state === WorkerStates.SHUTTING_DOWN ||
-      this.state === WorkerStates.SHUT_DOWN
+      [
+        WorkerStates.OUT_OF_MEMORY,
+        WorkerStates.SHUTTING_DOWN,
+        WorkerStates.SHUT_DOWN,
+      ].includes(this.state)
     ) {
       return;
     }
@@ -234,9 +236,11 @@ export default class ChildProcessWorker
         bufferStr.includes('Last few GCs')
       ) {
         if (
-          this.state === WorkerStates.OK ||
-          this.state === WorkerStates.STARTING ||
-          this.state === WorkerStates.SHUT_DOWN
+          [
+            WorkerStates.OK,
+            WorkerStates.STARTING,
+            WorkerStates.SHUT_DOWN,
+          ].includes(this.state)
         ) {
           this.state = WorkerStates.OUT_OF_MEMORY;
         }
@@ -538,7 +542,7 @@ export default class ChildProcessWorker
       }
 
       this._child.send([CHILD_MESSAGE_MEM_USAGE], err => {
-        if (!(err && rejectCallback)) {
+        if (!err || !rejectCallback) {
           return;
         }
 
