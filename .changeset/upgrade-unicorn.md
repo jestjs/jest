@@ -1,6 +1,13 @@
 ---
-'@jest/fake-timers': none
+'@jest/expect-utils': none
+'@jest/reporters': none
+'@jest/source-map': none
+'@jest/test-sequencer': none
+'@jest/transform': none
+jest-circus: none
+jest-config: none
 jest-matcher-utils: none
+jest-validate: none
 ---
 
-Update lint comments for `eslint-plugin-unicorn` v81
+Fix lint errors from `eslint-plugin-unicorn` v81

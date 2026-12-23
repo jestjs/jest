@@ -203,9 +203,9 @@ export class SourceMapCache {
     }
 
     const sourceMapPath =
-      registered != null && registered !== ''
-        ? registered
-        : rememberedMapPaths.get(generatedPath);
+      registered == null || registered === ''
+        ? rememberedMapPaths.get(generatedPath)
+        : registered;
 
     if (sourceMapPath != null && sourceMapPath !== '') {
       return this.parseRegisteredMap(sourceMapPath, generatedPath);

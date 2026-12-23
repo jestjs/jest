@@ -157,13 +157,9 @@ export default class VerboseReporter extends DefaultReporter {
       );
 
       const logTodoOrPendingTest = this._logTodoOrPendingTest(indentLevel);
-      if (summedTests.pending.length > 0) {
-        for (const test of summedTests.pending) logTodoOrPendingTest(test);
-      }
+      for (const test of summedTests.pending) logTodoOrPendingTest(test);
 
-      if (summedTests.todo.length > 0) {
-        for (const test of summedTests.todo) logTodoOrPendingTest(test);
-      }
+      for (const test of summedTests.todo) logTodoOrPendingTest(test);
     }
   }
 

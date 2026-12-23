@@ -208,10 +208,10 @@ export default class TestSequencer {
       } else if (hasTimeA !== hasTimeB) {
         // If only one of two tests has timing information, run it last
         return hasTimeA ? 1 : -1;
-      } else if (testA.duration != null && testB.duration != null) {
-        return testA.duration < testB.duration ? 1 : -1;
-      } else {
+      } else if (testA.duration == null || testB.duration == null) {
         return fileSize(testA) < fileSize(testB) ? 1 : -1;
+      } else {
+        return testA.duration < testB.duration ? 1 : -1;
       }
     });
   }

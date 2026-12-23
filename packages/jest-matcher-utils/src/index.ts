@@ -150,9 +150,9 @@ export function printWithType<T>(
 ): string {
   const type = getType(value);
   const hasType =
-    type !== 'null' && type !== 'undefined'
-      ? `${name} has type:  ${type}\n`
-      : '';
+    type === 'null' || type === 'undefined'
+      ? ''
+      : `${name} has type:  ${type}\n`;
   const hasValue = `${name} has value: ${print(value)}`;
   return hasType + hasValue;
 }

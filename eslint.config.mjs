@@ -323,16 +323,9 @@ const config = defineConfig(
 
       // TODO: evaluate. These were enabled before, but report more since v81
       'unicorn/isolated-functions': 'off',
-      'unicorn/no-immediate-mutation': 'off',
-      'unicorn/no-negated-condition': 'off',
-      'unicorn/no-useless-length-check': 'off',
-      'unicorn/numeric-separators-style': 'off',
       'unicorn/prefer-class-fields': 'off',
       'unicorn/prefer-default-parameters': 'off',
-      'unicorn/prefer-logical-operator-over-ternary': 'off',
-      'unicorn/prefer-math-trunc': 'off',
       'unicorn/prefer-simple-condition-first': 'off',
-      'unicorn/prefer-string-replace-all': 'off',
 
       // TODO: evaluate
       'unicorn/better-dom-traversing': 'off',
