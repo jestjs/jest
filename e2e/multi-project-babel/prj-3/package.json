@@ -1,5 +1,8 @@
 {
   "jest": {
-    "rootDir": "src"
+    "rootDir": "src",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

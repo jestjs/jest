@@ -165,7 +165,7 @@ Cross-cutting infrastructure used by multiple stages:
 
 - `jest-haste-map` — file crawl + module map (Watchman or Node fs)
 - `jest-resolve` — module resolution
-- `@jest/transform` — transform pipeline; `babel-jest` is the default
+- `@jest/transform` — transform pipeline; `babel-jest` is the transformer this repo maintains
 - `jest-worker` — worker pool
 - `jest-environment-node` / `jest-environment-jsdom` — VM context + globals
 - `jest-mock` — `jest.fn`/`jest.spyOn` implementation

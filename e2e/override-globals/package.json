@@ -3,6 +3,9 @@
     "testEnvironment": "node",
     "setupFiles": [
       "<rootDir>/setup.js"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

@@ -1,1 +1,7 @@
-{}
+{
+  "jest": {
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
+  }
+}
