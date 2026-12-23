@@ -4217,7 +4217,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@eslint-community/eslint-utils@npm:^4.4.0, @eslint-community/eslint-utils@npm:^4.8.0, @eslint-community/eslint-utils@npm:^4.9.1":
+"@eslint-community/eslint-utils@npm:^4.2.0, @eslint-community/eslint-utils@npm:^4.4.0, @eslint-community/eslint-utils@npm:^4.8.0, @eslint-community/eslint-utils@npm:^4.9.1":
   version: 4.10.1
   resolution: "@eslint-community/eslint-utils@npm:4.10.1"
   dependencies:
@@ -4228,7 +4228,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@eslint-community/regexpp@npm:^4.12.2":
+"@eslint-community/regexpp@npm:^4.11.0, @eslint-community/regexpp@npm:^4.12.2, @eslint-community/regexpp@npm:^4.8.0":
   version: 4.12.4
   resolution: "@eslint-community/regexpp@npm:4.12.4"
   checksum: 10/38ec6d7ab57f8eaea964189d88b3cf377d1729a65bf343807966e93d71219cf06a034776a18381757d803433efc140ee679a9e1081510e766e50204d972982f6
@@ -4666,6 +4666,7 @@ __metadata:
     eslint-plugin-jsdoc: "npm:^65.0.0"
     eslint-plugin-prettier: "npm:^5.4.1"
     eslint-plugin-promise: "npm:^7.2.1"
+    eslint-plugin-regexp: "npm:^3.3.3"
     eslint-plugin-unicorn: "npm:^64.0.0"
     execa: "npm:^5.1.1"
     find-process: "npm:^2.0.0"
@@ -9674,7 +9675,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"comment-parser@npm:1.4.11, comment-parser@npm:^1.4.1":
+"comment-parser@npm:1.4.11, comment-parser@npm:^1.4.0, comment-parser@npm:^1.4.1":
   version: 1.4.11
   resolution: "comment-parser@npm:1.4.11"
   checksum: 10/d8256ed1f0561ffd8b29f3f7e43a58cc4ef9229d2f367b0c4cce3aaa83fc8dfe0819c7b7df6de4a42a25fc9a34fdff457a0aded8686bcd950b477b80a21f4f1b
@@ -11341,6 +11342,23 @@ __metadata:
   peerDependencies:
     eslint: ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
   checksum: 10/9f84fbd033eea686ba3d55c31fade8172a8ea0578b64af1ba22537c05c4bcffac92cc0696325a4adc0f8bad3e65b61e33164b92463be4807235ea0f2f27b93f8
+  languageName: node
+  linkType: hard
+
+"eslint-plugin-regexp@npm:^3.3.3":
+  version: 3.3.3
+  resolution: "eslint-plugin-regexp@npm:3.3.3"
+  dependencies:
+    "@eslint-community/eslint-utils": "npm:^4.2.0"
+    "@eslint-community/regexpp": "npm:^4.11.0"
+    comment-parser: "npm:^1.4.0"
+    jsdoc-type-pratt-parser: "npm:^9.0.0"
+    refa: "npm:^0.12.1"
+    regexp-ast-analysis: "npm:^0.7.1"
+    scslre: "npm:^0.3.0"
+  peerDependencies:
+    eslint: ">=9.38.0"
+  checksum: 10/740aaca47bc1fbe3bd6fc6f55fdc2f95cb364117bd5eae8377b48aeaf65a6905663f3621d18cae11dd2f1f103f51e86c4e30e14d2327ad2c88237be1f9ec20ba
   languageName: node
   linkType: hard
 
@@ -14985,7 +15003,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdoc-type-pratt-parser@npm:~9.5.1":
+"jsdoc-type-pratt-parser@npm:^9.0.0, jsdoc-type-pratt-parser@npm:~9.5.1":
   version: 9.5.1
   resolution: "jsdoc-type-pratt-parser@npm:9.5.1"
   dependencies:
@@ -19350,6 +19368,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"refa@npm:^0.12.0, refa@npm:^0.12.1":
+  version: 0.12.1
+  resolution: "refa@npm:0.12.1"
+  dependencies:
+    "@eslint-community/regexpp": "npm:^4.8.0"
+  checksum: 10/b89411434e31637a519c065acd8fd1ec9eabc1dec38eec58dbc69a386ec21d88f97fa175e56fb3133e21c090ddb68fe7b5653ffc4bbcc9f069abc0e88c0d290c
+  languageName: node
+  linkType: hard
+
 "reflect-metadata@npm:^0.2.0, reflect-metadata@npm:^0.2.2":
   version: 0.2.2
   resolution: "reflect-metadata@npm:0.2.2"
@@ -19393,6 +19420,16 @@ __metadata:
   version: 0.13.11
   resolution: "regenerator-runtime@npm:0.13.11"
   checksum: 10/d493e9e118abef5b099c78170834f18540c4933cedf9bfabc32d3af94abfb59a7907bd7950259cbab0a929ebca7db77301e8024e5121e6482a82f78283dfd20c
+  languageName: node
+  linkType: hard
+
+"regexp-ast-analysis@npm:^0.7.0, regexp-ast-analysis@npm:^0.7.1":
+  version: 0.7.1
+  resolution: "regexp-ast-analysis@npm:0.7.1"
+  dependencies:
+    "@eslint-community/regexpp": "npm:^4.8.0"
+    refa: "npm:^0.12.1"
+  checksum: 10/92299636d9c941ee27db7568a775354d36024504c104c5d7981a89dda1b0ff1e2a56db16f92d7e166a50a1164593788c0849c5840ec9d79b39c1c040d59c442c
   languageName: node
   linkType: hard
 
@@ -20049,6 +20086,17 @@ __metadata:
   bin:
     schema-utils: bin/schema-utils.js
   checksum: 10/b8b059b77bb280740eda674fce9c149f5c5ff6c0c130965875ca59000f7852b729b94e7e8d3cfa356131d2dd71bf3705ab4f06cd8c4c7767bfa07f047056f728
+  languageName: node
+  linkType: hard
+
+"scslre@npm:^0.3.0":
+  version: 0.3.0
+  resolution: "scslre@npm:0.3.0"
+  dependencies:
+    "@eslint-community/regexpp": "npm:^4.8.0"
+    refa: "npm:^0.12.0"
+    regexp-ast-analysis: "npm:^0.7.0"
+  checksum: 10/164ec9b9a9d819838240b1df613b6c60ae00c69c4472264f354a191f73b538c064d43c0ac3accf89f5c05880ddab33846077b0cda3ad383701623d468960c005
   languageName: node
   linkType: hard
 

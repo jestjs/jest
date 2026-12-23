@@ -33,6 +33,7 @@ function stringToBytes(
     if (Number.isNaN(Number.parseFloat(input.slice(-1)))) {
       // eslint-disable-next-line prefer-const
       let [, numericString, trailingChars] =
+        // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-super-linear-move -- config values are short
         input.match(/(.*?)([^\d.-]+)$/i) || [];
 
       if (trailingChars && numericString) {

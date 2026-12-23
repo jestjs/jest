@@ -50,6 +50,7 @@ const NOT_SNAPSHOT_MATCHERS = `Snapshot matchers cannot be used with ${BOLD_WEIG
   'not',
 )}`;
 
+// eslint-disable-next-line regexp/no-super-linear-move -- only slow for thousands of carriage returns in an inline snapshot
 const INDENTATION_REGEX = /^([^\S\n]*)\S/m;
 
 // Display name in report when matcher fails same as in snapshot file,

@@ -19,6 +19,7 @@ import eslintPluginJest from 'eslint-plugin-jest';
 import eslintPluginJsdoc from 'eslint-plugin-jsdoc';
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import eslintPluginPromise from 'eslint-plugin-promise';
+import eslintPluginRegexp from 'eslint-plugin-regexp';
 import eslintPluginUnicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import {sync as readPkg} from 'read-pkg';
@@ -49,7 +50,11 @@ const config = defineConfig(
   eslintPluginPrettierRecommended,
   {
     languageOptions: {globals: {...globals.builtins, console: 'readonly'}},
-    plugins: {jsdoc: eslintPluginJsdoc, local: eslintPluginLocal},
+    plugins: {
+      jsdoc: eslintPluginJsdoc,
+      local: eslintPluginLocal,
+      regexp: eslintPluginRegexp,
+    },
     settings: {
       'import-x/ignore': ['react-native'],
       // using `new RegExp` makes sure to escape `/`
@@ -61,6 +66,8 @@ const config = defineConfig(
       'import-x/resolver-next': createTypeScriptImportResolver(),
     },
     rules: {
+      'regexp/no-super-linear-backtracking': 'error',
+      'regexp/no-super-linear-move': 'error',
       'accessor-pairs': ['warn', {setWithoutGet: true}],
       'block-scoped-var': 'off',
       'callback-return': 'off',
@@ -969,6 +976,22 @@ const config = defineConfig(
     rules: {
       'unicorn/prefer-class-fields': 'off',
       'unicorn/require-module-specifiers': 'off',
+    },
+  },
+  {
+    files: [
+      '**/__tests__/**',
+      '**/__typetests__/**',
+      '**/__benchmarks__/**',
+      '**/__mocks__/**',
+      '**/*.md/**',
+      'e2e/**',
+      'examples/**',
+      'scripts/**',
+    ],
+    rules: {
+      'regexp/no-super-linear-backtracking': 'off',
+      'regexp/no-super-linear-move': 'off',
     },
   },
 );

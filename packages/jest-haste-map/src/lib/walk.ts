@@ -13,6 +13,7 @@ export type WalkEntryKind = 'file' | 'dir';
 
 const DEFAULT_CONCURRENCY = Math.max(os.availableParallelism() * 4, 32);
 // fdir returns directory paths with a trailing separator; strip it.
+// eslint-disable-next-line regexp/no-super-linear-move -- file paths are short
 const TRAILING_SEP_RE = /[/\\]+$/;
 
 // `includeDirs` and the `dir` entry kind have no caller yet: they are for
