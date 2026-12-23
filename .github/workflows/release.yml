@@ -140,6 +140,8 @@ jobs:
       # An older run can still be approved, and would move the npm tag back
       - name: check that this is the version on main
         run: |
+          # The checkout sets origin/main to the commit that started the run
+          git fetch origin main
           version=$(jq -r .version packages/jest/package.json)
           main_version=$(git show origin/main:packages/jest/package.json | jq -r .version)
           if [[ "$version" != "$main_version" ]]; then
