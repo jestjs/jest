@@ -343,7 +343,7 @@ export const formatPath = (
   relativeTestPath: string | null = null,
 ): string => {
   // Extract the file path from the trace line.
-  const match = line.match(/(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*$)/);
+  const match = line.match(/(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*)/s);
   if (!match) {
     return line;
   }
