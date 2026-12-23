@@ -7,6 +7,7 @@
  */
 
 import {isPrimitive} from '@jest/get-type';
+import {isError as isNativeOrRealmError} from 'jest-util';
 import {
   isImmutableList,
   isImmutableOrderedKeyed,
@@ -631,7 +632,7 @@ export const isError = (value: unknown): value is Error => {
     case '[object DOMException]':
       return true;
     default:
-      return value instanceof Error;
+      return value instanceof Error || isNativeOrRealmError(value);
   }
 };
 

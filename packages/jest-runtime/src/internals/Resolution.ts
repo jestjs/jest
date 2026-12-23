@@ -21,9 +21,11 @@ export class Resolution {
   // its cache-key serialization on options-object identity.
   private readonly cjsResolveOptions: ResolveModuleConfig;
   private readonly esmResolveOptions: ResolveModuleConfig;
+  private readonly internalResolveOptions: ResolveModuleConfig;
   private readonly extensionsToTreatAsEsm: ReadonlyArray<string>;
   private readonly cjsCache = new Map<string, string>();
   private readonly esmCache = new Map<string, string>();
+  private readonly internalCache = new Map<string, string>();
   private readonly manualMockCache = new Map<string, string | null>();
 
   constructor(
@@ -49,6 +51,10 @@ export class Resolution {
     ];
     this.cjsResolveOptions = Object.freeze({conditions: this.cjsConditions});
     this.esmResolveOptions = Object.freeze({conditions: this.esmConditions});
+    this.internalResolveOptions = Object.freeze({
+      conditions: this.cjsConditions,
+      skipCustomResolver: true,
+    });
     this.extensionsToTreatAsEsm = extensionsToTreatAsEsm;
   }
 
@@ -79,6 +85,18 @@ export class Resolution {
   resolveCjs(from: string, to: string | undefined): string {
     if (!to) return from;
     return this.resolveCached(from, to, this.cjsCache, this.cjsResolveOptions);
+  }
+
+  // For what Jest's own modules load: the user's `resolver` is written for
+  // their code, and may not handle Jest's dependencies.
+  resolveInternal(from: string, to: string | undefined): string {
+    if (!to) return from;
+    return this.resolveCached(
+      from,
+      to,
+      this.internalCache,
+      this.internalResolveOptions,
+    );
   }
 
   resolveEsm(from: string, to: string | undefined): string {
@@ -244,11 +262,15 @@ export class Resolution {
     return fs.existsSync(sibling) ? sibling : null;
   }
 
-  resolveCjsStub(from: string, moduleName: string): string | null {
+  resolveCjsStub(
+    from: string,
+    moduleName: string,
+    isInternal = false,
+  ): string | null {
     return this.resolver.resolveStubModuleName(
       from,
       moduleName,
-      this.cjsResolveOptions,
+      isInternal ? this.internalResolveOptions : this.cjsResolveOptions,
     );
   }
 
@@ -288,9 +310,10 @@ export class Resolution {
     dir: string,
     name: string,
     paths?: Array<string>,
+    isInternal = false,
   ): string | null {
     return this.resolver.resolveModuleFromDirIfExists(dir, name, {
-      conditions: this.cjsConditions,
+      ...(isInternal ? this.internalResolveOptions : this.cjsResolveOptions),
       paths,
     });
   }
@@ -298,6 +321,7 @@ export class Resolution {
   clear(): void {
     this.cjsCache.clear();
     this.esmCache.clear();
+    this.internalCache.clear();
     this.manualMockCache.clear();
   }
 

@@ -9,21 +9,23 @@
     "@babel/preset-react": "^7.27.1",
     "@babel/preset-typescript": "^7.27.1",
     "@babel/register": "^7.27.1",
-    "@crowdin/cli": "^4.7.0",
+    "@changesets/changelog-github": "2.0.1",
+    "@changesets/cli": "^3.2.0",
+    "@changesets/git": "^4.0.2",
+    "@changesets/read": "^1.1.0",
+    "@changesets/types": "^7.1.0",
+    "@crowdin/cli": "^5.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.5.0",
     "@eslint/js": "^10.0.0",
     "@eslint/markdown": "^8.0.0",
     "@jest/globals": "workspace:*",
     "@jest/test-utils": "workspace:*",
-    "@lerna-lite/cli": "^4.3.0",
-    "@lerna-lite/exec": "^4.3.0",
-    "@lerna-lite/publish": "^4.3.0",
     "@microsoft/api-extractor": "^7.35.0",
-    "@tsconfig/node18": "^18.2.4",
+    "@tsconfig/node22": "^22.0.6",
     "@types/babel__core": "^7.20.5",
     "@types/babel__generator": "^7.27.0",
     "@types/babel__template": "^7.4.4",
-    "@types/node": "^18.14",
+    "@types/node": "^22.20.0",
     "@types/which": "^3.0.4",
     "@yarnpkg/types": "^4.0.1",
     "ansi-regex": "^5.0.1",
@@ -63,6 +65,7 @@
     "js-yaml": "^5.0.0",
     "netlify-plugin-cache": "^1.0.3",
     "node-notifier": "^10.0.1",
+    "octokit": "^5.0.7",
     "p-limit": "^3.1.0",
     "pkg-dir": "^5.0.0",
     "prettier": "^3.0.3",
@@ -99,7 +102,8 @@
     "build:js": "node ./scripts/build.mjs",
     "build:ts": "node ./scripts/buildTs.mjs",
     "bundle:ts": "node ./scripts/bundleTs.mjs",
-    "check-changelog": "node ./scripts/checkChangelog.mjs",
+    "check": "yarn check-copyright-headers && yarn check-changesets && yarn constraints && yarn dedupe --check && yarn verify-pnp && yarn lint:prettier:ci && yarn lint && yarn typecheck",
+    "check-changesets": "node ./scripts/checkChangesets.mts",
     "check-copyright-headers": "node ./scripts/checkCopyrightHeaders.mjs",
     "clean-all": "yarn clean-e2e && yarn build-clean && rimraf --glob './packages/*/node_modules' && rimraf './node_modules'",
     "clean-e2e": "node ./scripts/cleanE2e.mjs",
@@ -112,6 +116,7 @@
     "jest-runtime-vm-modules-ci": "yarn jest-runtime-vm-modules --color --config jest.config.ci.mjs --coverage",
     "jest-coverage": "yarn jest --coverage",
     "lint": "eslint . --cache --ext js,jsx,cjs,mjs,ts,tsx,md --concurrency auto",
+    "lint:fix": "yarn lint --fix",
     "lint:prettier-script": "prettier . \"!**/*.{js,jsx,cjs,mjs,ts,tsx}\" --cache",
     "lint:prettier": "yarn lint:prettier-script --write",
     "lint:prettier:ci": "yarn lint:prettier-script --check",
@@ -125,11 +130,13 @@
     "test-watchman": "yarn jest --color --config jest.config.ci.mjs e2e/__tests__/watchModeWatchman.test.ts packages/jest-haste-map",
     "test-with-type-info": "yarn jest e2e/__tests__/jest.config.ts.test.ts",
     "test": "yarn lint && yarn jest",
-    "typecheck": "yarn typecheck:examples && yarn typecheck:tests",
+    "typecheck": "yarn typecheck:examples && yarn typecheck:scripts && yarn typecheck:tests",
     "typecheck:examples": "tsc -p examples/expect-extend && tsc -p examples/typescript",
+    "typecheck:scripts": "tsc -p scripts",
     "typecheck:tests": "tsc -b packages/{babel-jest,babel-plugin-jest-hoist,create-jest,diff-sequences,expect,expect-utils,jest-circus,jest-cli,jest-config,jest-console,jest-haste-map,jest-runtime,jest-snapshot,jest-source-map,jest-util,jest-validate,jest-watcher,jest-worker,pretty-format}/**/__tests__",
     "verify-old-ts": "node ./scripts/verifyOldTs.mjs",
     "verify-pnp": "node ./scripts/verifyPnP.mjs",
+    "version-packages": "node ./scripts/versionPackages.mts",
     "watch": "node ./scripts/watch.mjs",
     "watch:ts": "yarn build:ts --watch"
   },
@@ -153,7 +160,6 @@
       },
       {
         "files": [
-          "lerna.json",
           "website/sidebars.json",
           "website/versioned_sidebars/*.json"
         ],
@@ -204,13 +210,13 @@
     "logo": "https://opencollective.com/jest/logo.txt"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "resolutions": {
     "@testing-library/react-native/jest-matcher-utils": "workspace:*",
     "@testing-library/react-native/pretty-format": "workspace:*",
     "@types/mdx@npm:^2.0.0": "patch:@types/mdx@npm:^2.0.0#~/.yarn/patches/@types-mdx-npm-2.0.14-ebb2ecb0d6.patch",
-    "@types/node": "18.x",
+    "@types/node": "22.x",
     "ansi-escapes/type-fest": "^2.0.0",
     "babel-jest": "workspace:*",
     "jest": "workspace:*",
@@ -220,5 +226,5 @@
     "lru-cache@^10.2.2": "patch:lru-cache@npm:10.4.3#./.yarn/patches/lru-cache-npm-10.4.3-30c10b861a.patch",
     "ts-node@^10.5.0": "patch:ts-node@npm:^10.5.0#./.yarn/patches/ts-node-npm-10.9.1-6c268be7f4.patch"
   },
-  "packageManager": "yarn@4.18.0"
+  "packageManager": "yarn@4.19.0"
 }
