@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
-    "callsites": "^3.1.0",
+    "callsites": "^4.0.0",
     "convert-source-map": "^2.0.0",
     "graceful-fs": "^4.2.11"
   },
