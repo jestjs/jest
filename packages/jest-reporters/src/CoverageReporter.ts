@@ -81,14 +81,23 @@ function logCollectionError(filename: string, error: any): void {
   );
 }
 
+function findSourceMapPath(
+  transform: RuntimeTransformResult | undefined,
+): string | undefined {
+  // Code read from the transform cache has a path even if there is no map
+  return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
+    ? transform.sourceMapPath
+    : undefined;
+}
+
 function readSourceMap(
   transform: RuntimeTransformResult | undefined,
 ): EncodedSourceMap | undefined {
-  if (!transform?.sourceMapPath || !fs.existsSync(transform.sourceMapPath)) {
-    return undefined;
-  }
+  const sourceMapPath = findSourceMapPath(transform);
 
-  return JSON.parse(fs.readFileSync(transform.sourceMapPath, 'utf8'));
+  return sourceMapPath
+    ? JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'))
+    : undefined;
 }
 
 async function loadV8Converter(
@@ -556,6 +565,15 @@ export default class CoverageReporter extends BaseReporter {
 
       if (script) {
         script.coverages.push(result);
+
+        // Projects can compile a file to the same code, but not all with a map
+        if (
+          script.transform?.sourceMapPath !==
+            codeTransformResult?.sourceMapPath &&
+          !findSourceMapPath(script.transform)
+        ) {
+          script.transform = codeTransformResult;
+        }
       } else {
         scripts.push({
           coverages: [result],
