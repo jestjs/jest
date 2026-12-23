@@ -70,8 +70,8 @@ export type SpecResult = {
   pendingReason: string;
   status: Status;
   __callsite?: {
-    getColumnNumber: () => number;
-    getLineNumber: () => number;
+    columnNumber: number;
+    lineNumber: number;
   };
 };
 

@@ -6,70 +6,39 @@
  */
 
 import {type TraceMap, originalPositionFor} from '@jridgewell/trace-mapping';
-// TODO: replace with `util.getCallSites()`.
-import callsites from 'callsites';
 import {SourceMapCache, mapSourcePosition} from './SourceMapCache';
+import {getNodeCallSite} from './nodeCallSite';
 import {nodeFileReader} from './nodeFileReader';
-import type {SourceMapRegistry} from './types';
+import type {CallSite, SourceMapRegistry} from './types';
 
 export interface SourceMapSupportInstallOptions {
   /** Turns off the once-per-map warning about maps that cannot be parsed. */
   suppressWarnings?: boolean;
 }
 
-// Copied from https://github.com/rexxars/sourcemap-decorate-callsites/blob/5b9735a156964973a75dc62fd2c7f0c1975458e8/lib/index.js#L113-L158
-export const addSourceMapConsumer = (
-  callsite: callsites.CallSite,
-  tracer: TraceMap,
-): void => {
-  const getLineNumber = callsite.getLineNumber.bind(callsite);
-  const getColumnNumber = callsite.getColumnNumber.bind(callsite);
-  let position: ReturnType<typeof originalPositionFor> | null = null;
+function mapCallSite(callSite: CallSite, tracer: TraceMap): CallSite {
+  // The needle is zero-based while V8 counts columns from one, so looking up
+  // V8's number directly finds the segment one column to the right.
+  const column = callSite.columnNumber - 1;
+  const line = callSite.lineNumber;
 
-  function getPosition() {
-    if (position != null) {
-      return position;
-    }
-
-    // The needle is zero-based while V8 counts columns from one, so looking up
-    // V8's number directly finds the segment one column to the right.
-    const line = getLineNumber();
-    const column = (getColumnNumber() ?? 1) - 1;
-
-    // The tracer throws on out-of-range needles.
-    position =
-      line == null || line < 1 || column < 0
-        ? {column: null, line: null, name: null, source: null}
-        : originalPositionFor(tracer, {column, line});
-
-    return position;
+  // The tracer throws on out-of-range needles.
+  if (line < 1 || column < 0) {
+    return callSite;
   }
 
-  Object.defineProperties(callsite, {
-    getColumnNumber: {
-      value() {
-        // TODO: return `column + 1` in Jest 31, so this matches V8 and
-        // jest-circus. Reported zero-based until then, which is what
-        // `--testLocationInResults` documents for jest-jasmine2, and changing
-        // it breaks anyone reading that field. An unmapped position falls back
-        // to V8's one-based column, as it always has — the Jest 31 change
-        // turns that fallback consistent instead of one off.
-        const {column} = getPosition();
+  const position = originalPositionFor(tracer, {column, line});
 
-        return column ?? getColumnNumber();
-      },
-      writable: false,
-    },
-    getLineNumber: {
-      value() {
-        const {line} = getPosition();
+  if (position.line == null) {
+    return callSite;
+  }
 
-        return line ?? getLineNumber();
-      },
-      writable: false,
-    },
-  });
-};
+  return {
+    ...callSite,
+    columnNumber: position.column + 1,
+    lineNumber: position.line,
+  };
+}
 
 // V8 treats an empty name as no name at all. Every fallback below has to keep
 // doing the same, which is why none of them can become `??`.
@@ -319,19 +288,11 @@ export class SourceMapSupport {
   }
 
   /** One remapped `CallSite`, `level` frames above the caller. */
-  getCallsite(
-    level: number,
-    sourceMaps?: SourceMapRegistry | null,
-  ): callsites.CallSite {
-    const levelAfterThisCall = level + 1;
-    const stack = callsites()[levelAfterThisCall];
-    const sourceMap = this.cacheFor(sourceMaps).get(stack.getFileName() ?? '');
+  getCallsite(level: number, sourceMaps?: SourceMapRegistry | null): CallSite {
+    const callSite = getNodeCallSite(level + 1);
+    const sourceMap = this.cacheFor(sourceMaps).get(callSite.scriptName);
 
-    if (sourceMap != null) {
-      addSourceMapConsumer(stack, sourceMap);
-    }
-
-    return stack;
+    return sourceMap == null ? callSite : mapCallSite(callSite, sourceMap);
   }
 
   // One cache per registry, so repeated lookups in a test file reuse it.
