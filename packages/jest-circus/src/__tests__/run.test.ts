@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 import {afterEach, beforeEach, expect, test} from '@jest/globals';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
@@ -104,4 +106,43 @@ test('expect state exposes test identities to tests and each hooks', async () =>
     ['afterAll', undefined],
   ]);
   expect(jestExpect.getState().currentTestIdentity?.()).toBeUndefined();
+});
+
+async function collectGarbage() {
+  // A `WeakRef` keeps its target alive until the current job ends.
+  await new Promise(resolve => setImmediate(resolve));
+
+  const isGarbageCollectorHidden = globalThis.gc == null;
+  setFlagsFromString('--expose-gc');
+  runInNewContext('gc')();
+  if (isGarbageCollectorHidden) {
+    setFlagsFromString('--no-expose-gc');
+  }
+}
+
+test('releases what a describe block closes over when the block finishes', async () => {
+  const fixtures: Array<WeakRef<object>> = [];
+  let retainedFixtures: Array<object | undefined> = [];
+
+  circusDescribe('outer', () => {
+    circusDescribe('uses a fixture', () => {
+      let fixture: object;
+      circusBeforeAll(() => {
+        fixture = {};
+        fixtures.push(new WeakRef(fixture));
+      });
+      circusTest('test', () => {
+        expect(fixture).toBeDefined();
+      });
+    });
+    circusTest('later test', async () => {
+      await collectGarbage();
+      retainedFixtures = fixtures.map(fixture => fixture.deref());
+    });
+  });
+
+  const result = await run();
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(retainedFixtures).toEqual([undefined]);
 });

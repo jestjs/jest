@@ -226,6 +226,43 @@ test('clears snapshot identities only for the retried subtree', async () => {
   expect(clear.mock.calls).toEqual([[targetTest], [nestedTest]]);
 });
 
+test('calls nested hooks and tests again on every attempt', async () => {
+  const calls: Array<string> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('retrying describe', () => {
+      circusDescribe('nested', () => {
+        circusBeforeAll(() => {
+          calls.push('nested beforeAll');
+        });
+        circusTest('nested test', () => {
+          calls.push('nested test');
+        });
+      });
+      circusTest('flaky', () => {
+        calls.push('flaky');
+        if (calls.length === 3) {
+          throw new Error('retry me');
+        }
+      });
+    });
+
+    getState().describeRetryOptions.set(getDescribeBlock('retrying describe'), {
+      numRetries: 1,
+    });
+  });
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(calls).toEqual([
+    'nested beforeAll',
+    'nested test',
+    'flaky',
+    'nested beforeAll',
+    'nested test',
+    'flaky',
+  ]);
+});
+
 test('shuffles each describe once at its existing lifecycle point', async () => {
   let attempt = 0;
   const attemptOrders: Array<Array<string>> = [];

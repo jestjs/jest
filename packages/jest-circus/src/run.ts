@@ -105,6 +105,33 @@ const _runTestsForDescribeBlock = async (
   describeBlock: Circus.DescribeBlock,
   runContext: RunContext,
 ): Promise<void> => {
+  await _runDescribeBlockWithRetries(describeBlock, runContext);
+
+  // A retry of an enclosing describe calls these functions again.
+  if (!runContext.insideDescribeRetry) {
+    releaseFunctions(describeBlock);
+  }
+};
+
+// The state outlives the describe, so it would keep everything these functions
+// close over in memory until the test file ends.
+const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const hook of describeBlock.hooks) {
+    hook.fn = undefined;
+  }
+  for (const child of describeBlock.children) {
+    if (child.type === 'describeBlock') {
+      releaseFunctions(child);
+    } else {
+      child.fn = undefined;
+    }
+  }
+};
+
+const _runDescribeBlockWithRetries = async (
+  describeBlock: Circus.DescribeBlock,
+  runContext: RunContext,
+): Promise<void> => {
   const state = getState();
   const retryOptions = state.describeRetryOptions.get(describeBlock);
   if (!retryOptions) {
