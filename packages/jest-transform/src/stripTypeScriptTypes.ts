@@ -1,0 +1,56 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {stripTypeScriptTypes} from 'node:module';
+import * as path from 'node:path';
+import {isError} from 'jest-util';
+
+// `.tsx` is absent on purpose - Node's strip-only mode cannot parse JSX.
+const TYPESCRIPT_EXTENSIONS = new Set(['.ts', '.mts', '.cts']);
+
+let warningBurnt = false;
+
+// Node emits a one-off `ExperimentalWarning` the first time the API is called.
+// Jest owns the decision to call it, so burn the warning on a throwaway input
+// rather than printing it out of every worker on every run. Loading the
+// TypeScript parser costs around 20ms, so this waits for a real caller instead
+// of running when the module is imported.
+function burnExperimentalWarning() {
+  warningBurnt = true;
+
+  // Restored through its descriptor so `process` gets the same function object
+  // back, rather than a bound copy.
+  const emitWarning = Object.getOwnPropertyDescriptor(process, 'emitWarning')!;
+  process.emitWarning = () => undefined;
+  try {
+    stripTypeScriptTypes('', {mode: 'strip'});
+  } finally {
+    Object.defineProperty(process, 'emitWarning', emitWarning);
+  }
+}
+
+export function canStripTypes(filename: string): boolean {
+  return TYPESCRIPT_EXTENSIONS.has(path.extname(filename));
+}
+
+export function stripTypes(code: string, filename: string): string {
+  if (!warningBurnt) {
+    burnExperimentalWarning();
+  }
+
+  try {
+    return stripTypeScriptTypes(code, {mode: 'strip'});
+  } catch (error) {
+    const reason = isError(error) ? error.message : String(error);
+
+    throw new Error(
+      `jest: failed to strip TypeScript types from ${filename}\n\n${reason}\n\n` +
+        'Node.js only erases type annotations - it cannot compile TypeScript features that emit code, such as `enum`, `namespace` and parameter properties. Configure a `transform` using `@babel/preset-typescript` or `ts-jest` to handle this file.',
+      {cause: error},
+    );
+  }
+}

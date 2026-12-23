@@ -18,7 +18,6 @@ import {normalizeIcons} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import {ErrorWithStack} from 'jest-util';
 
-// @ts-expect-error: Type assertion can be removed once @types/node is updated to 23 https://nodejs.org/api/process.html#processfeaturestypescript
 export const useNativeTypeScript = Boolean(process.features.typescript);
 
 const JEST_PATH = path.resolve(__dirname, '../packages/jest-cli/bin/jest.js');

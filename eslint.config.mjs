@@ -358,7 +358,10 @@ const config = defineConfig(
     },
   ]
     .flat()
-    .map(config => ({...config, files: ['**/*.ts', '**/*.tsx']})),
+    .map(config => ({
+      ...config,
+      files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
+    })),
 
   {
     files: [
@@ -802,6 +805,13 @@ const config = defineConfig(
       'no-console': 'off',
       'no-unused-vars': 'off',
       'unicorn/no-anonymous-default-export': 'off',
+    },
+  },
+  {
+    // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
+    files: ['scripts/*.mts'],
+    rules: {
+      'import-x/default': 'off',
     },
   },
   {
