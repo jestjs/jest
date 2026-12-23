@@ -15,6 +15,7 @@ const excludedModules = [
   'e2e/native-esm-js-esm-syntax-fallback/node_modules/',
   'e2e/native-esm-require-module/node_modules/',
   'e2e/presets/cjs/node_modules/',
+  'e2e/presets/exports-subpath/node_modules/',
   'e2e/presets/js/node_modules/',
   'e2e/presets/js-type-module/node_modules/',
   'e2e/presets/json/node_modules/',
