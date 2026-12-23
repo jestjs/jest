@@ -125,13 +125,18 @@ export const stringify = (
   }
 };
 
+// The lookbehind keeps matching linear in long runs of inner whitespace.
+const TRAILING_WHITESPACE_REGEXP = /(?<!\s)\s+$/gm;
+
 export const highlightTrailingWhitespace = (text: string): string =>
-  text.replaceAll(/\s+$/gm, chalk.inverse('$&'));
+  text.replaceAll(TRAILING_WHITESPACE_REGEXP, chalk.inverse('$&'));
 
 // Instead of inverse highlight which now implies a change,
 // replace common spaces with middle dot at the end of any line.
 const replaceTrailingSpaces = (text: string): string =>
-  text.replaceAll(/\s+$/gm, spaces => SPACE_SYMBOL.repeat(spaces.length));
+  text.replaceAll(TRAILING_WHITESPACE_REGEXP, spaces =>
+    SPACE_SYMBOL.repeat(spaces.length),
+  );
 
 export const printReceived = (object: unknown): string =>
   RECEIVED_COLOR(replaceTrailingSpaces(stringify(object)));

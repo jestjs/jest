@@ -59,7 +59,6 @@
 /reports/*
 
 coverage
-lerna-debug.log
 npm-debug.log
 npm-debug.log*
 yarn-error.log*
@@ -84,3 +83,5 @@ crowdin-cli.jar
 packages/jest-worker/src/workers/__tests__/__temp__
 
 .zed
+
+mise.local.toml
