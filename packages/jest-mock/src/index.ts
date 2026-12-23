@@ -1560,8 +1560,7 @@ export class ModuleMocker {
    * the mock-fn registry doesn't see them).
    */
   clearMocksOnScope(scope: object): void {
-    for (const key of Object.keys(scope)) {
-      const value = (scope as Record<string, unknown>)[key];
+    for (const value of Object.values(scope) as Array<unknown>) {
       // Gate on `'_isMockFunction' in value` first: that uses the `has` trap
       // and won't fire a throwing getter (e.g. a user Proxy on `globalThis`).
       // `isMockFunction` reads `._isMockFunction` directly, so we only call

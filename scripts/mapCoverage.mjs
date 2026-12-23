@@ -42,8 +42,8 @@ const mapFileCoverage = fileCoverage => {
   return fileCoverage;
 };
 
-for (const filename of Object.keys(coverage))
-  map.addFileCoverage(mapFileCoverage(coverage[filename]));
+for (const value of Object.values(coverage))
+  map.addFileCoverage(mapFileCoverage(value));
 
 const context = istanbulReport.createContext({coverageMap: map});
 

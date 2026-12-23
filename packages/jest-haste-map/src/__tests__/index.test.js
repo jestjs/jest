@@ -128,7 +128,8 @@ jest.mock('graceful-fs', () => ({
 
 const cacheFilePath = '/cache-file';
 const object = data => Object.assign(Object.create(null), data);
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 // Jest toEqual does not match Map instances from different contexts
 // This normalizes them for the uses cases in this test

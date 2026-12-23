@@ -112,17 +112,17 @@ export const deepMerge = (target: any, source: any): any => {
   if (isObject(target) && isObject(source)) {
     const mergedOutput = {...target};
 
-    for (const key of Object.keys(source)) {
-      if (isObject(source[key]) && !source[key].$$typeof) {
+    for (const [key, sourceValue] of Object.entries<any>(source)) {
+      if (isObject(sourceValue) && !sourceValue.$$typeof) {
         if (key in target) {
-          mergedOutput[key] = deepMerge(target[key], source[key]);
+          mergedOutput[key] = deepMerge(target[key], sourceValue);
         } else {
-          Object.assign(mergedOutput, {[key]: source[key]});
+          Object.assign(mergedOutput, {[key]: sourceValue});
         }
-      } else if (Array.isArray(source[key])) {
-        mergedOutput[key] = deepMergeArray(target[key], source[key]);
+      } else if (Array.isArray(sourceValue)) {
+        mergedOutput[key] = deepMergeArray(target[key], sourceValue);
       } else {
-        Object.assign(mergedOutput, {[key]: source[key]});
+        Object.assign(mergedOutput, {[key]: sourceValue});
       }
     }
 

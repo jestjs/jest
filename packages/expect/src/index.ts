@@ -117,6 +117,8 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
 
   const err = new JestAssertionError();
 
+  // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
+  // eslint-disable-next-line unicorn/prefer-object-iterable-methods
   for (const name of Object.keys(allMatchers)) {
     const matcher = allMatchers[name];
     const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;

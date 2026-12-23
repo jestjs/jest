@@ -271,8 +271,7 @@ class TestScheduler {
 
       if (testsByRunner) {
         try {
-          for (const runner of Object.keys(testRunners)) {
-            const testRunner = testRunners[runner];
+          for (const [runner, testRunner] of Object.entries(testRunners)) {
             const context = contextsByTestRunner.get(testRunner);
 
             invariant(context);

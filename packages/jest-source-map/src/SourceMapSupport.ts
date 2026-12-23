@@ -129,7 +129,9 @@ function cloneCallSite(frame: NodeJS.CallSite): NodeJS.CallSite {
   const clone: Record<string, unknown> = {};
   const source = frame as unknown as Record<string, unknown>;
 
-  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(frame))) {
+  const names = Object.getOwnPropertyNames(Object.getPrototypeOf(frame));
+
+  for (const name of names) {
     // Resolved at call time rather than now, so that accessors on the
     // prototype are not invoked here.
     clone[name] = /^(?:is|get)/.test(name)

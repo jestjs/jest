@@ -248,13 +248,13 @@ export default class FakeTimers<TimerRef = unknown> {
     // We need to hold the current shape of `this._timers` because existing
     // timers can add new ones to the map and hence would run more than necessary.
     // See https://github.com/jestjs/jest/pull/4608 for details
-    const timerEntries = [...this._timers.entries()];
+    const timerEntries = this._timers.entries().toArray();
     this._checkFakeTimers();
     for (const _immediate of this._immediates) this._runImmediate(_immediate);
 
-    for (const [timerHandle, timer] of timerEntries.sort(
-      ([, left], [, right]) => left.expiry - right.expiry,
-    )) {
+    timerEntries.sort(([, left], [, right]) => left.expiry - right.expiry);
+
+    for (const [timerHandle, timer] of timerEntries) {
       this._now = timer.expiry;
       this._runTimerHandle(timerHandle);
     }

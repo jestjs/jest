@@ -133,7 +133,7 @@ export const writeFiles = (
 ) => {
   const format = skipTrim ? dedentWithoutTrim : dedent;
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(files)) {
+  for (const [fileOrPath, contents] of Object.entries(files)) {
     const dirname = path.dirname(fileOrPath);
 
     if (dirname !== '/') {
@@ -141,7 +141,7 @@ export const writeFiles = (
     }
     fs.writeFileSync(
       path.resolve(directory, ...fileOrPath.split('/')),
-      format(files[fileOrPath]),
+      format(contents),
     );
   }
 };
@@ -151,8 +151,7 @@ export const writeSymlinks = (
   symlinks: {[existingFile: string]: string},
 ) => {
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(symlinks)) {
-    const symLinkPath = symlinks[fileOrPath];
+  for (const [fileOrPath, symLinkPath] of Object.entries(symlinks)) {
     const dirname = path.dirname(symLinkPath);
 
     if (dirname !== '/') {

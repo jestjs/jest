@@ -28,10 +28,9 @@ const getCacheDirectory = () => {
 
 const setupModuleNameMapper = (config, rootDir) => {
   if (config && config.moduleNameMapper) {
-    return Object.keys(config.moduleNameMapper).map(regex => {
-      const item = config.moduleNameMapper && config.moduleNameMapper[regex];
-      return item && [regex, item.replace('<rootDir>', rootDir)];
-    });
+    return Object.entries(config.moduleNameMapper).map(
+      ([regex, item]) => item && [regex, item.replace('<rootDir>', rootDir)],
+    );
   }
   return [];
 };
@@ -39,9 +38,9 @@ const setupModuleNameMapper = (config, rootDir) => {
 const setupTransform = (config, rootDir, cwd) => {
   if (config?.transform) {
     const transform = config.transform;
-    return Object.keys(transform).map(regex => [
+    return Object.entries(transform).map(([regex, value]) => [
       regex,
-      path.resolve(rootDir, transform[regex]),
+      path.resolve(rootDir, value),
     ]);
   }
   return [['^.+\\.[jt]sx?$', require.resolve('babel-jest'), {root: cwd}]];
