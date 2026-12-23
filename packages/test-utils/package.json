@@ -1,6 +1,6 @@
 {
   "name": "@jest/test-utils",
-  "version": "30.5.1",
+  "version": "30.5.2",
   "private": true,
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
@@ -27,6 +27,6 @@
     "@types/semver": "^7.7.0"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   }
 }
