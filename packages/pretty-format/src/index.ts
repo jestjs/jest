@@ -65,7 +65,7 @@ const isWindow = (val: unknown) =>
   typeof window !== 'undefined' && val === window;
 
 const SYMBOL_REGEXP = /^Symbol\((.*)\)[^\n\r)\u2028\u2029]*$/;
-const NEWLINE_REGEXP = /\n/gi;
+const NEWLINE_REGEXP = /\n/g;
 
 class PrettyFormatPluginError extends Error {
   constructor(message: string, stack: string) {

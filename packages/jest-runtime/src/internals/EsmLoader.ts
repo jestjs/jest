@@ -180,7 +180,7 @@ function makeRequireCycleError(
   return error;
 }
 
-const urlSchemeRegex = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const urlSchemeRegex = /^[A-Z][A-Z0-9+.-]*:/i;
 
 const ESM_TRANSFORM_OPTIONS: TransformOptions = {
   isInternalModule: false,

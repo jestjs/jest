@@ -136,7 +136,7 @@ export default class ChildProcessWorker
         ...forceColor,
       },
       // Suppress --debug / --inspect flags while preserving others (like --harmony).
-      execArgv: process.execArgv.filter(v => !/^--(debug|inspect)/.test(v)),
+      execArgv: process.execArgv.filter(v => !/^--(?:debug|inspect)/.test(v)),
       // default to advanced serialization in order to match worker threads
       serialization: 'advanced',
       silent,

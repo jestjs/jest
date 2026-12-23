@@ -12,7 +12,7 @@ const extractMessage = (str: string) =>
   extractSummary(str)
     .rest.replaceAll(
       // circus-jasmine normalization
-      /.+addSpecsToSuite (.+:\d+:\d+).+\n/g,
+      /.+addSpecsToSuite .+:\d+:\d.+\n/g,
       '',
     )
     .match(

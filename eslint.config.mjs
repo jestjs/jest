@@ -47,14 +47,11 @@ const config = defineConfig(
   eslintPluginEslintCommentsConfigs.recommended,
   eslintPluginUnicorn.configs.recommended,
   eslintPluginPromise.configs['flat/recommended'],
+  eslintPluginRegexp.configs['flat/recommended'],
   eslintPluginPrettierRecommended,
   {
     languageOptions: {globals: {...globals.builtins, console: 'readonly'}},
-    plugins: {
-      jsdoc: eslintPluginJsdoc,
-      local: eslintPluginLocal,
-      regexp: eslintPluginRegexp,
-    },
+    plugins: {jsdoc: eslintPluginJsdoc, local: eslintPluginLocal},
     settings: {
       'import-x/ignore': ['react-native'],
       // using `new RegExp` makes sure to escape `/`
@@ -66,7 +63,6 @@ const config = defineConfig(
       'import-x/resolver-next': createTypeScriptImportResolver(),
     },
     rules: {
-      'regexp/no-super-linear-backtracking': 'error',
       'regexp/no-super-linear-move': 'error',
       'accessor-pairs': ['warn', {setWithoutGet: true}],
       'block-scoped-var': 'off',
@@ -538,6 +534,7 @@ const config = defineConfig(
       'no-constant-condition': 'off',
       'no-undef': 'off',
       'no-unused-vars': 'off',
+      'prefer-regex-literals': 'off',
       'sort-keys': 'off',
       'unicorn/consistent-function-scoping': 'off',
       'unicorn/error-message': 'off',

@@ -30,14 +30,14 @@ test('--showConfig outputs config info and exits', () => {
 
   stdout = stdout
     .replaceAll('\\\\node_modules\\\\', 'node_modules')
-    .replaceAll(/\\\\\.pnp\\\\\.\[\^[/\\]+]\+\$/g, '<<REPLACED_PNP_PATH>>')
-    .replaceAll(/\\\\(?:([^.]+?)|$)/g, '/$1')
+    .replaceAll(/\\\\\.pnp\\\\\.\[\^[/\\]+\]\+\$/g, '<<REPLACED_PNP_PATH>>')
+    .replaceAll(/\\\\(?:([^.])|$)/g, '/$1')
     .replaceAll(/"cacheDirectory": "(.+)"/g, '"cacheDirectory": "/tmp/jest"')
     .replaceAll(/"id": "(.+)"/g, '"id": "[md5 hash]"')
     .replaceAll(/"version": "(.+)"/g, '"version": "[version]"')
     .replaceAll(/"maxWorkers": (\d+)/g, '"maxWorkers": "[maxWorkers]"')
-    .replaceAll(/"\S*show-config-test/gm, '"<<REPLACED_ROOT_DIR>>')
-    .replaceAll(/"\S*\/jest\/packages/gm, '"<<REPLACED_JEST_PACKAGES_DIR>>')
+    .replaceAll(/"\S*show-config-test/g, '"<<REPLACED_ROOT_DIR>>')
+    .replaceAll(/"\S*\/jest\/packages/g, '"<<REPLACED_JEST_PACKAGES_DIR>>')
     .replaceAll(/"seed": (-?\d+)/g, '"seed": <<RANDOM_SEED>>');
 
   expect(stdout).toMatchSnapshot();
