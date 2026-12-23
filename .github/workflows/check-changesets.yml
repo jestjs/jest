@@ -1,0 +1,37 @@
+name: Check Changesets
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-changesets:
+    name: Check Changesets
+    runs-on: ubuntu-latest
+    # The version PR changes every released package, and deletes the changesets
+    if: >-
+      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+          cache: yarn
+      - name: install
+        env:
+          YARN_ENABLE_SCRIPTS: false
+        run: yarn --immutable --mode=skip-build
+      - name: check changesets
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: yarn check-changesets "$BASE_REF"
