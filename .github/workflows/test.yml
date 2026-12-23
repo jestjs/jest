@@ -9,13 +9,21 @@ on:
       shard:
         required: true
         type: string
+      node-versions:
+        description: JSON array of Node versions to test
+        default: '["22.x", "24.x", "26.x"]'
+        type: string
+      jasmine:
+        description: Whether to also run the suite with jest-jasmine2
+        default: true
+        type: boolean
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        node-version: ${{ fromJSON(inputs.node-versions) }}
     name: Node v${{ matrix.node-version }}
     runs-on: ${{ inputs.os }}
 
@@ -24,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: yarn
@@ -47,6 +55,7 @@ jobs:
 
   test-jasmine:
     name: Node LTS using jest-jasmine2
+    if: inputs.jasmine
     runs-on: ${{ inputs.os }}
 
     steps:
@@ -54,7 +63,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Use Node.js LTS
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*
           cache: yarn
