@@ -28,7 +28,7 @@
     "@types/node": "^22.20.0",
     "@types/which": "^3.0.4",
     "@yarnpkg/types": "^4.0.1",
-    "ansi-regex": "^5.0.1",
+    "ansi-regex": "^6.0.0",
     "ansi-styles": "^5.2.0",
     "babel-jest": "workspace:*",
     "babel-loader": "^9.2.1",
