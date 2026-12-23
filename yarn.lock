@@ -4276,12 +4276,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@eslint/markdown@npm:^8.0.0":
-  version: 8.0.3
-  resolution: "@eslint/markdown@npm:8.0.3"
+"@eslint/markdown@npm:^9.0.0":
+  version: 9.1.0
+  resolution: "@eslint/markdown@npm:9.1.0"
   dependencies:
     "@eslint/core": "npm:^1.2.1"
-    "@eslint/plugin-kit": "npm:^0.7.2"
+    "@eslint/plugin-kit": "npm:^0.7.3"
     github-slugger: "npm:^2.0.0"
     mdast-util-from-markdown: "npm:^2.0.2"
     mdast-util-frontmatter: "npm:^2.0.1"
@@ -4291,7 +4291,7 @@ __metadata:
     micromark-extension-gfm: "npm:^3.0.0"
     micromark-extension-math: "npm:^3.1.0"
     micromark-util-normalize-identifier: "npm:^2.0.1"
-  checksum: 10/fc250423fa58197f12e2b94577b12df645150717f059edfbccd0d88e292fa325f5a7fabd6663b100512b3de1b8c2e6926996a557644ffea5577a0f08ca82e053
+  checksum: 10/63f00917c45fca124d615a2a472fa8bcfb58422c4d8133126a6e0f7f97d0ddf3abc3d8c32e4ddbb57d8a5ee2dbd95a68494c8ec74b77ddadfee26f021fa0c9ad
   languageName: node
   linkType: hard
 
@@ -4302,7 +4302,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@eslint/plugin-kit@npm:^0.7.2, @eslint/plugin-kit@npm:^0.7.3":
+"@eslint/plugin-kit@npm:^0.7.3":
   version: 0.7.3
   resolution: "@eslint/plugin-kit@npm:0.7.3"
   dependencies:
@@ -4640,7 +4640,7 @@ __metadata:
     "@crowdin/cli": "npm:^5.0.0"
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.5.0"
     "@eslint/js": "npm:^10.0.0"
-    "@eslint/markdown": "npm:^8.0.0"
+    "@eslint/markdown": "npm:^9.0.0"
     "@jest/globals": "workspace:*"
     "@jest/test-utils": "workspace:*"
     "@microsoft/api-extractor": "npm:^7.35.0"
