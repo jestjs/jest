@@ -234,6 +234,8 @@ describe('MatcherFunction', () => {
         pass: actual === 'result',
       };
     };
+
+    expect<MatcherFunction>().type.toBeAssignableFrom(toHaveContext);
   });
 
   test('context can be customized', () => {
@@ -257,6 +259,10 @@ describe('MatcherFunction', () => {
         pass: actual === 'result',
       };
     };
+
+    expect<MatcherFunctionWithContext<CustomContext>>().type.toBeAssignableFrom(
+      customContext,
+    );
   });
 
   test('context and type of `expected` can be customized', () => {

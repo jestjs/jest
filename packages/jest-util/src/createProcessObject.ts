@@ -21,20 +21,18 @@ function createProcessEnv(): NodeJS.ProcessEnv {
   const real = Object.create(proto);
   const lookup: typeof process.env = {};
 
-  function deletePropertyWin32(_target: unknown, key: unknown) {
+  function deletePropertyWin32(_target: unknown, key: string | symbol) {
+    if (typeof key === 'symbol') {
+      return delete real[key];
+    }
+
     for (const name in real) {
-      if (Object.prototype.hasOwnProperty.call(real, name)) {
-        if (typeof key === 'string') {
-          if (name.toLowerCase() === key.toLowerCase()) {
-            delete real[name];
-            delete lookup[name.toLowerCase()];
-          }
-        } else {
-          if (key === name) {
-            delete real[name];
-            delete lookup[name];
-          }
-        }
+      if (
+        Object.prototype.hasOwnProperty.call(real, name) &&
+        name.toLowerCase() === key.toLowerCase()
+      ) {
+        delete real[name];
+        delete lookup[name.toLowerCase()];
       }
     }
 

@@ -49,3 +49,10 @@ const context = istanbulReport.createContext({coverageMap: map});
 
 for (const reporter of ['json', 'lcov', 'text'])
   istanbulReports.create(reporter, {}).execute(context);
+
+// Codecov uploads everything in `coverage`, so this report has its own directory
+istanbulReports
+  .create('cobertura', {})
+  .execute(
+    istanbulReport.createContext({coverageMap: map, dir: 'coverage-cobertura'}),
+  );

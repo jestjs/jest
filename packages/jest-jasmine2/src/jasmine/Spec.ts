@@ -97,7 +97,7 @@ export default class Spec {
   markedPending?: boolean;
 
   static expand?: boolean;
-  static pendingSpecExceptionMessage: string;
+  static pendingSpecExceptionMessage = '=> marked Pending';
 
   static isPendingSpecException(e: Error) {
     return !!(
@@ -302,8 +302,6 @@ export default class Spec {
     );
   }
 }
-
-Spec.pendingSpecExceptionMessage = '=> marked Pending';
 
 const extractCustomPendingMessage = function (e: Error) {
   const fullMessage = e.toString();

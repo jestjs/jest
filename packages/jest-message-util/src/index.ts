@@ -159,8 +159,7 @@ const formatExecErrorWithSeen = (
   let cause = '';
   const subErrors = [];
 
-  if (typeof error === 'string' || !error) {
-    error ||= 'EMPTY ERROR';
+  if (typeof error === 'string') {
     message = '';
     stack = error;
   } else {

@@ -208,7 +208,7 @@ exports[`not throwing Error objects 5`] = `
 
       37 | test('Error during test', () => {
       38 |   // eslint-disable-next-line no-undef
-    > 39 |   doesNotExist.alsoThisNot;
+    > 39 |   doesNotExist.alsoThisNot();
          |   ^
       40 | });
       41 |
