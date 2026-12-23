@@ -202,12 +202,14 @@ export const runContinuous = function (
     for (const fn of pending) {
       const reject = pendingRejection.get(fn);
 
-      if (reject) {
-        console.log('stdout', normalizeStreamString(stdout, options));
-        console.log('stderr', normalizeStreamString(stderr, options));
-
-        reject();
+      if (!reject) {
+        continue;
       }
+
+      console.log('stdout', normalizeStreamString(stdout, options));
+      console.log('stderr', normalizeStreamString(stderr, options));
+
+      reject();
     }
   });
 

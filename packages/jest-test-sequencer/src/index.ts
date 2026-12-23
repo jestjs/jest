@@ -226,21 +226,23 @@ export default class TestSequencer {
     for (const test of tests) map[test.path] = test;
     for (const testResult of results.testResults) {
       const test = map[testResult.testFilePath];
-      if (test != null && !testResult.skipped) {
-        const cache = this._getCache(test);
-        const perf = testResult.perfStats;
-        const testRuntime =
-          perf.runtime ?? test.duration ?? perf.end - perf.start;
-        cache[testResult.testFilePath] = [
-          testResult.numFailingTests > 0 || testResult.testExecError
-            ? FAIL
-            : SUCCESS,
-          testRuntime || 0,
-        ];
+      if (test == null || testResult.skipped) {
+        continue;
       }
+
+      const cache = this._getCache(test);
+      const perf = testResult.perfStats;
+      const testRuntime =
+        perf.runtime ?? test.duration ?? perf.end - perf.start;
+      cache[testResult.testFilePath] = [
+        testResult.numFailingTests > 0 || testResult.testExecError
+          ? FAIL
+          : SUCCESS,
+        testRuntime || 0,
+      ];
     }
 
-    for (const [context, cache] of this._cache.entries())
+    for (const [context, cache] of this._cache)
       fs.writeFileSync(this._getCachePath(context), JSON.stringify(cache));
   }
 

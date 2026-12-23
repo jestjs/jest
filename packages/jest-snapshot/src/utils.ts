@@ -333,10 +333,12 @@ export const processPrettierAst = (
     let snapshotIndex: number | undefined;
     let snapshot: string | undefined;
     for (const [i, node] of args.entries()) {
-      if (node.type === 'TemplateLiteral') {
-        snapshotIndex = i;
-        snapshot = node.quasis[0].value.raw;
+      if (node.type !== 'TemplateLiteral') {
+        continue;
       }
+
+      snapshotIndex = i;
+      snapshot = node.quasis[0].value.raw;
     }
     if (snapshot === undefined) {
       return;

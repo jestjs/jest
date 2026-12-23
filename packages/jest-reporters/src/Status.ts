@@ -162,20 +162,22 @@ export default class Status {
     const width = process.stdout.columns;
     let content = '\n';
     for (const record of this._currentTests.get()) {
-      if (record) {
-        const {config, testPath} = record;
-
-        const projectDisplayName = config.displayName
-          ? `${printDisplayName(config)} `
-          : '';
-        const prefix = RUNNING + projectDisplayName;
-
-        content += `${wrapAnsiString(
-          prefix +
-            trimAndFormatPath(stringLength(prefix), config, testPath, width),
-          width,
-        )}\n`;
+      if (!record) {
+        continue;
       }
+
+      const {config, testPath} = record;
+
+      const projectDisplayName = config.displayName
+        ? `${printDisplayName(config)} `
+        : '';
+      const prefix = RUNNING + projectDisplayName;
+
+      content += `${wrapAnsiString(
+        prefix +
+          trimAndFormatPath(stringLength(prefix), config, testPath, width),
+        width,
+      )}\n`;
     }
 
     if (this._showStatus && this._aggregatedResults) {

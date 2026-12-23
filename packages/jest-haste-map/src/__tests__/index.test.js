@@ -48,20 +48,22 @@ jest.mock('../crawlers/watchman', () => ({
 
     for (const file in list) {
       if (
-        new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) &&
-        !ignore(file)
+        !new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) ||
+        ignore(file)
       ) {
-        const relativeFilePath = path.relative(rootDir, file);
-        if (list[file]) {
-          const hash = computeSha1 ? mockHashContents(list[file]) : null;
+        continue;
+      }
 
-          data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
-        } else {
-          const fileData = data.files.get(relativeFilePath);
-          if (fileData) {
-            removedFiles.set(relativeFilePath, fileData);
-            data.files.delete(relativeFilePath);
-          }
+      const relativeFilePath = path.relative(rootDir, file);
+      if (list[file]) {
+        const hash = computeSha1 ? mockHashContents(list[file]) : null;
+
+        data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
+      } else {
+        const fileData = data.files.get(relativeFilePath);
+        if (fileData) {
+          removedFiles.set(relativeFilePath, fileData);
+          data.files.delete(relativeFilePath);
         }
       }
     }

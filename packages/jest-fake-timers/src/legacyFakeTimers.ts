@@ -158,12 +158,14 @@ export default class FakeTimers<TimerRef = unknown> {
       }
 
       if (
-        !Object.prototype.hasOwnProperty.call(this._cancelledTicks, tick.uuid)
+        Object.prototype.hasOwnProperty.call(this._cancelledTicks, tick.uuid)
       ) {
-        // Callback may throw, so update the map prior calling.
-        this._cancelledTicks[tick.uuid] = true;
-        tick.callback();
+        continue;
       }
+
+      // Callback may throw, so update the map prior calling.
+      this._cancelledTicks[tick.uuid] = true;
+      tick.callback();
     }
 
     if (i === this._maxLoops) {
@@ -596,10 +598,12 @@ export default class FakeTimers<TimerRef = unknown> {
     let soonestTime = MS_IN_A_YEAR;
 
     for (const [uuid, timer] of this._timers.entries()) {
-      if (timer.expiry < soonestTime) {
-        soonestTime = timer.expiry;
-        nextTimerHandle = uuid;
+      if (!(timer.expiry < soonestTime)) {
+        continue;
       }
+
+      soonestTime = timer.expiry;
+      nextTimerHandle = uuid;
     }
 
     if (nextTimerHandle === null) {

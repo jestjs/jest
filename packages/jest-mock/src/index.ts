@@ -587,11 +587,13 @@ export class ModuleMocker {
       const ownNames = Object.getOwnPropertyNames(object);
 
       for (const prop of ownNames) {
-        if (!isReadonlyProp(object, prop)) {
-          const propDesc = Object.getOwnPropertyDescriptor(object, prop);
-          if ((propDesc !== undefined && !propDesc.get) || object.__esModule) {
-            slots.add(prop);
-          }
+        if (isReadonlyProp(object, prop)) {
+          continue;
+        }
+
+        const propDesc = Object.getOwnPropertyDescriptor(object, prop);
+        if ((propDesc !== undefined && !propDesc.get) || object.__esModule) {
+          slots.add(prop);
         }
       }
 
@@ -1210,12 +1212,14 @@ export class ModuleMocker {
         }
         // @ts-expect-error no index signature
         const slotMetadata = this.getMetadata<T>(component[slot], refs);
-        if (slotMetadata) {
-          if (!members) {
-            members = {};
-          }
-          members[slot] = slotMetadata;
+        if (!slotMetadata) {
+          continue;
         }
+
+        if (!members) {
+          members = {};
+        }
+        members[slot] = slotMetadata;
       }
     }
 

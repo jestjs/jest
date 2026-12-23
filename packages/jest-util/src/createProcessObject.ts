@@ -27,13 +27,15 @@ function createProcessEnv(): NodeJS.ProcessEnv {
     }
 
     for (const name in real) {
-      if (
+      if (!(
         Object.prototype.hasOwnProperty.call(real, name) &&
         name.toLowerCase() === key.toLowerCase()
-      ) {
-        delete real[name];
-        delete lookup[name.toLowerCase()];
+      )) {
+        continue;
       }
+
+      delete real[name];
+      delete lookup[name.toLowerCase()];
     }
 
     return true;

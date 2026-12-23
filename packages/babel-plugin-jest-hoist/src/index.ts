@@ -147,54 +147,56 @@ FUNCTIONS.mock = args => {
         scope = scope.parent;
       }
 
-      if (!found) {
-        let isAllowedIdentifier =
-          (scope.hasGlobal(name) && ALLOWED_IDENTIFIERS.has(name)) ||
-          /^mock/i.test(name) ||
-          // Allow istanbul's coverage variable to pass.
-          /^(?:__)?cov/.test(name);
+      if (found) {
+        continue;
+      }
 
-        if (!isAllowedIdentifier) {
-          const binding = scope.bindings[name];
+      let isAllowedIdentifier =
+        (scope.hasGlobal(name) && ALLOWED_IDENTIFIERS.has(name)) ||
+        /^mock/i.test(name) ||
+        // Allow istanbul's coverage variable to pass.
+        /^(?:__)?cov/.test(name);
 
-          if (binding?.path.isVariableDeclarator()) {
-            const {node} = binding.path;
-            const initNode = node.init;
+      if (!isAllowedIdentifier) {
+        const binding = scope.bindings[name];
 
-            if (initNode && binding.constant && scope.isPure(initNode, true)) {
-              hoistedVariables.add(node);
-              isAllowedIdentifier = true;
-            }
-          } else if (binding?.path.isImportSpecifier()) {
-            const importDecl = binding.path
-              .parentPath as NodePath<ImportDeclaration>;
-            const imported = binding.path.get('imported');
-            if (
-              importDecl.node.source.value === JEST_GLOBALS_MODULE_NAME &&
-              (imported.isIdentifier()
-                ? imported.node.name
-                : (imported.node as StringLiteral).value) ===
-                JEST_GLOBALS_MODULE_JEST_EXPORT_NAME
-            ) {
-              isAllowedIdentifier = true;
-              // Imports are already hoisted, so we don't need to add it
-              // to hoistedVariables.
-            }
+        if (binding?.path.isVariableDeclarator()) {
+          const {node} = binding.path;
+          const initNode = node.init;
+
+          if (initNode && binding.constant && scope.isPure(initNode, true)) {
+            hoistedVariables.add(node);
+            isAllowedIdentifier = true;
+          }
+        } else if (binding?.path.isImportSpecifier()) {
+          const importDecl = binding.path
+            .parentPath as NodePath<ImportDeclaration>;
+          const imported = binding.path.get('imported');
+          if (
+            importDecl.node.source.value === JEST_GLOBALS_MODULE_NAME &&
+            (imported.isIdentifier()
+              ? imported.node.name
+              : (imported.node as StringLiteral).value) ===
+              JEST_GLOBALS_MODULE_JEST_EXPORT_NAME
+          ) {
+            isAllowedIdentifier = true;
+            // Imports are already hoisted, so we don't need to add it
+            // to hoistedVariables.
           }
         }
+      }
 
-        if (!isAllowedIdentifier) {
-          throw id.buildCodeFrameError(
-            'The module factory of `jest.mock()` is not allowed to ' +
-              'reference any out-of-scope variables.\n' +
-              `Invalid variable access: ${name}\n` +
-              `Allowed objects: ${[...ALLOWED_IDENTIFIERS].join(', ')}.\n` +
-              'Note: This is a precaution to guard against uninitialized mock ' +
-              'variables. If it is ensured that the mock is required lazily, ' +
-              'variable names prefixed with `mock` (case insensitive) are permitted.\n',
-            ReferenceError,
-          );
-        }
+      if (!isAllowedIdentifier) {
+        throw id.buildCodeFrameError(
+          'The module factory of `jest.mock()` is not allowed to ' +
+            'reference any out-of-scope variables.\n' +
+            `Invalid variable access: ${name}\n` +
+            `Allowed objects: ${[...ALLOWED_IDENTIFIERS].join(', ')}.\n` +
+            'Note: This is a precaution to guard against uninitialized mock ' +
+            'variables. If it is ensured that the mock is required lazily, ' +
+            'variable names prefixed with `mock` (case insensitive) are permitted.\n',
+          ReferenceError,
+        );
       }
     }
 

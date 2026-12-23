@@ -272,15 +272,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
     });
 
     for (const pattern of [customJSPattern, customTSPattern]) {
-      if (pattern) {
-        const customTransformer = transform[pattern];
-        if (Array.isArray(customTransformer)) {
-          if (customTransformer[0] === 'babel-jest') {
-            customTransformer[0] = require.resolve('babel-jest');
-          }
-        } else if (customTransformer === 'babel-jest') {
-          transform[pattern] = require.resolve('babel-jest');
+      if (!pattern) {
+        continue;
+      }
+
+      const customTransformer = transform[pattern];
+      if (Array.isArray(customTransformer)) {
+        if (customTransformer[0] === 'babel-jest') {
+          customTransformer[0] = require.resolve('babel-jest');
         }
+      } else if (customTransformer === 'babel-jest') {
+        transform[pattern] = require.resolve('babel-jest');
       }
     }
   } else {

@@ -2303,20 +2303,22 @@ export class EsmLoader {
     const wasmModule = await WebAssembly.compile(source);
     const moduleLookup: Record<string, VMModule> = {};
     for (const {module} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleLookup[module] === undefined) {
-        const resolvedModule = await this.resolveModule<VMModule>(
-          module,
-          identifier,
-          context,
-        );
-        // Do NOT call linkAndEvaluateModule here: we are executing inside the
-        // linker callback for the parent module, so Node's cascade may already
-        // be linking resolvedModule. Calling linkAndEvaluateModule would
-        // spin-wait via setImmediate, but the cascade can't finish until this
-        // linker returns - deadlock. The SyntheticModule's body runs only
-        // after Node has fully evaluated all deps in topological order.
-        moduleLookup[module] = resolvedModule;
+      if (moduleLookup[module] !== undefined) {
+        continue;
       }
+
+      const resolvedModule = await this.resolveModule<VMModule>(
+        module,
+        identifier,
+        context,
+      );
+      // Do NOT call linkAndEvaluateModule here: we are executing inside the
+      // linker callback for the parent module, so Node's cascade may already
+      // be linking resolvedModule. Calling linkAndEvaluateModule would
+      // spin-wait via setImmediate, but the cascade can't finish until this
+      // linker returns - deadlock. The SyntheticModule's body runs only
+      // after Node has fully evaluated all deps in topological order.
+      moduleLookup[module] = resolvedModule;
     }
     return buildWasmSyntheticModule(
       wasmModule,

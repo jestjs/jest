@@ -148,14 +148,16 @@ export class DependencyResolver {
     const relatedPaths = new Set<string>();
     const changed = new Set<string>();
     for (const path of paths) {
-      if (this._hasteFS.exists(path)) {
-        const modulePath = isSnapshotPath(path)
-          ? this._snapshotResolver.resolveTestPath(path)
-          : path;
-        changed.add(modulePath);
-        if (filter(modulePath)) {
-          relatedPaths.add(modulePath);
-        }
+      if (!this._hasteFS.exists(path)) {
+        continue;
+      }
+
+      const modulePath = isSnapshotPath(path)
+        ? this._snapshotResolver.resolveTestPath(path)
+        : path;
+      changed.add(modulePath);
+      if (filter(modulePath)) {
+        relatedPaths.add(modulePath);
       }
     }
     const modules: Array<ResolvedModule> = [];

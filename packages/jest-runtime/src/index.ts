@@ -284,13 +284,15 @@ export default class Runtime {
 
     if (config.automock) {
       for (const filePath of config.setupFiles) {
-        if (filePath.includes(NODE_MODULES)) {
-          // shouldn't really matter, but in theory this will make sure the caching is correct
-          const moduleID = this.unstable_shouldLoadAsEsm(filePath)
-            ? this._resolution.getEsmModuleId(new Map(), filePath)
-            : this._resolution.getCjsModuleId(new Map(), filePath);
-          this.mockState.markTransitive(moduleID, false);
+        if (!filePath.includes(NODE_MODULES)) {
+          continue;
         }
+
+        // shouldn't really matter, but in theory this will make sure the caching is correct
+        const moduleID = this.unstable_shouldLoadAsEsm(filePath)
+          ? this._resolution.getEsmModuleId(new Map(), filePath)
+          : this._resolution.getCjsModuleId(new Map(), filePath);
+        this.mockState.markTransitive(moduleID, false);
       }
     }
 
