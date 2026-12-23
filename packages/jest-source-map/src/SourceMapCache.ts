@@ -86,12 +86,11 @@ function toUrlIfDrivePath<T extends string | null | undefined>(
 }
 
 function withDrivePathsAsUrls(
-  map: SectionedSourceMapInput,
+  input: SectionedSourceMapInput,
   reader: SourceMapFileReader,
 ): SectionedSourceMapInput {
-  if (typeof map === 'string') {
-    return withDrivePathsAsUrls(JSON.parse(map), reader);
-  }
+  const map: Exclude<SectionedSourceMapInput, string> =
+    typeof input === 'string' ? JSON.parse(input) : input;
 
   if (map instanceof TraceMap) {
     return map;

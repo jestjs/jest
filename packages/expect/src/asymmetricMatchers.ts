@@ -45,15 +45,17 @@ export function hasProperty(
   obj: object | null,
   property: string | symbol,
 ): boolean {
-  if (!obj) {
-    return false;
+  let current = obj;
+
+  while (current) {
+    if (Object.prototype.hasOwnProperty.call(current, property)) {
+      return true;
+    }
+
+    current = Object.getPrototypeOf(current);
   }
 
-  if (Object.prototype.hasOwnProperty.call(obj, property)) {
-    return true;
-  }
-
-  return hasProperty(Object.getPrototypeOf(obj), property);
+  return false;
 }
 
 export abstract class AsymmetricMatcher<
