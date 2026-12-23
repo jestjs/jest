@@ -55,7 +55,7 @@ function getMaxCols(): number {
     return 80;
   }
 
-  return Number.POSITIVE_INFINITY;
+  return Infinity;
 }
 
 type CoverageResult = {

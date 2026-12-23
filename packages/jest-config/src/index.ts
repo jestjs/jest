@@ -86,7 +86,7 @@ export async function readConfig(
   // read individual configs for every project.
   skipArgvConfigOption?: boolean,
   parentConfigDirname?: string | null,
-  projectIndex = Number.POSITIVE_INFINITY,
+  projectIndex = Infinity,
   skipMultipleConfigError = false,
   // Whether this config is read only as a project. `readConfigs` decides it,
   // as it is the only place that knows which config supplies the global config.

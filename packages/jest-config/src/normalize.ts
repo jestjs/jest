@@ -527,7 +527,7 @@ export default async function normalize(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
   configPath?: string | null,
-  projectIndex = Number.POSITIVE_INFINITY,
+  projectIndex = Infinity,
   isProjectOptions?: boolean,
 ): Promise<{
   hasDeprecationWarnings: boolean;

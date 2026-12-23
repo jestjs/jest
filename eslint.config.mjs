@@ -425,7 +425,6 @@ const config = defineConfig(
       'unicorn/prefer-boolean-return': 'off',
       'unicorn/prefer-direct-iteration': 'off',
       'unicorn/prefer-escaped-irregular-whitespace': 'off',
-      'unicorn/prefer-global-number-constants': 'off',
       'unicorn/prefer-iterator-helpers': 'off',
       'unicorn/prefer-minimal-ternary': 'off',
       'unicorn/prefer-object-define-properties': 'off',

@@ -175,15 +175,10 @@ const matchers: MatchersObject = {
     let receivedDiff = 0;
 
     if (
-      received === Number.POSITIVE_INFINITY &&
-      expected === Number.POSITIVE_INFINITY
+      (received === Infinity && expected === Infinity) ||
+      (received === -Infinity && expected === -Infinity)
     ) {
-      pass = true; // Infinity - Infinity is NaN
-    } else if (
-      received === Number.NEGATIVE_INFINITY &&
-      expected === Number.NEGATIVE_INFINITY
-    ) {
-      pass = true; // -Infinity - -Infinity is NaN
+      pass = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       expectedDiff = Math.pow(10, -precision) / 2;
       receivedDiff = Math.abs(expected - received);

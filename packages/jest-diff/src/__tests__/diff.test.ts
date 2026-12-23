@@ -79,7 +79,6 @@ describe('no visual difference', () => {
     ],
     [11, 11],
     [NaN, NaN],
-    [Number.NaN, NaN],
     [() => {}, () => {}],
     [null, null],
     [undefined, undefined],

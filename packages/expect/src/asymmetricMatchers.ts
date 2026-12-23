@@ -366,15 +366,10 @@ class CloseTo extends AsymmetricMatcher<number> {
     }
     let result: boolean;
     if (
-      other === Number.POSITIVE_INFINITY &&
-      this.sample === Number.POSITIVE_INFINITY
+      (other === Infinity && this.sample === Infinity) ||
+      (other === -Infinity && this.sample === -Infinity)
     ) {
-      result = true; // Infinity - Infinity is NaN
-    } else if (
-      other === Number.NEGATIVE_INFINITY &&
-      this.sample === Number.NEGATIVE_INFINITY
-    ) {
-      result = true; // -Infinity - -Infinity is NaN
+      result = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       result =
         Math.abs(this.sample - other) < Math.pow(10, -this.precision) / 2;
