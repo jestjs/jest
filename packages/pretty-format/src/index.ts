@@ -68,7 +68,7 @@ const isWindow = (val: unknown) =>
   // eslint-disable-next-line unicorn/prefer-global-this
   typeof window !== 'undefined' && val === window;
 
-const SYMBOL_REGEXP = /^Symbol\((.*)\)(.*)$/;
+const SYMBOL_REGEXP = /^Symbol\((.*)\)[^\n\r)\u2028\u2029]*$/;
 const NEWLINE_REGEXP = /\n/gi;
 
 class PrettyFormatPluginError extends Error {
