@@ -6,8 +6,7 @@
  */
 
 import {type TraceMap, originalPositionFor} from '@jridgewell/trace-mapping';
-// TODO: replace with `util.getCallSites()`, whose `columnNumber` landed in
-// Node 22.14 — the floor is still 18.
+// TODO: replace with `util.getCallSites()`.
 import callsites from 'callsites';
 import {SourceMapCache, mapSourcePosition} from './SourceMapCache';
 import {nodeFileReader} from './nodeFileReader';
@@ -137,12 +136,10 @@ function callSiteToString(this: NodeJS.CallSite): string {
 
       line += functionName;
 
-      // Skips the suffix when the function name already is the method name:
-      // both sides are -1 then.
       if (
         isPresent(methodName) &&
-        functionName.indexOf(`.${methodName}`) !==
-          functionName.length - methodName.length - 1
+        functionName !== methodName &&
+        !functionName.endsWith(`.${methodName}`)
       ) {
         line += ` [as ${methodName}]`;
       }
