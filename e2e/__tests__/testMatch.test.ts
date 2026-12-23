@@ -7,6 +7,7 @@
 
 import * as path from 'path';
 import tempy from 'tempy';
+import {tryRealpath} from 'jest-util';
 import {extractSummary, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
@@ -34,6 +35,7 @@ it('treats <rootDir> as a literal path in testMatch', async () => {
 
     const {exitCode, stdout} = runJest(rootDir, ['--listTests', '--runInBand']);
     expect(exitCode).toBe(0);
-    expect(stdout).toBe(path.join(rootDir, 'src', 'example.spec.js'));
+    const testPath = path.join(rootDir, 'src', 'example.spec.js');
+    expect(stdout).toBe(tryRealpath(testPath));
   });
 });
