@@ -795,10 +795,9 @@ const config = defineConfig(
   {
     // The core of @jest/source-map is platform-neutral: everything that
     // touches Node sits behind the `SourceMapFileReader` implemented in
-    // nodeFileReader.ts.
+    // nodeFileReader.ts, or in nodeCallSite.ts.
     files: [
       'packages/jest-source-map/src/SourceMapCache.ts',
-      'packages/jest-source-map/src/getCallsite.ts',
       'packages/jest-source-map/src/SourceMapSupport.ts',
     ],
     rules: {

@@ -187,7 +187,7 @@ export default async function jasmine2(
         let stack = sourceMapSupport.getCallsite(1, sourcemaps);
         const it = original(testName, fn, timeout);
 
-        if (stack.getFileName()?.startsWith(jestEachBuildDir)) {
+        if (stack.scriptName.startsWith(jestEachBuildDir)) {
           stack = sourceMapSupport.getCallsite(2, sourcemaps);
         }
         // @ts-expect-error: `it` is `void` for some reason
