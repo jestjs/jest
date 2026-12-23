@@ -727,8 +727,9 @@ export const separateMessageFromStack = (
   // (maybe it's a code frame instead), just the first non-empty line.
   // If the error is a plain "Error:" instead of a SyntaxError or TypeError we
   // remove the prefix from the message because it is generally not useful.
+  // The lookbehind skips newlines after a blank line, which keeps matching linear.
   const messageMatch = content.match(
-    /^(?:Error: )?([\S\s]*?(?=\n\s*at\s.*:\d*:\d*)|\s*.*)([\S\s]*)$/,
+    /^(?:Error: )?([\S\s]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:\d*)|\s*.*)([\S\s]*)/,
   );
   if (!messageMatch) {
     // For typescript

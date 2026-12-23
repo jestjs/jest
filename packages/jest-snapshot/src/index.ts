@@ -347,7 +347,7 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
         undefined,
         testIdentity,
       );
-      const matched = /(\d+)$/.exec(key);
+      const matched = /(?<!\d)(\d+)$/.exec(key);
       const count = matched === null ? 1 : Number(matched[1]);
 
       const message = () =>
