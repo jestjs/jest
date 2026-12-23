@@ -1,11 +1,3 @@
-## main
-
-### Features
-
-### Fixes
-
-### Chore & Maintenance
-
 ## 30.5.2
 
 ### Features
