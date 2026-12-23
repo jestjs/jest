@@ -171,12 +171,12 @@ function deleteProperty(obj: object, key: string | symbol): boolean {
     enumerable: descriptor.enumerable,
     get() {
       emitAccessWarning(obj, key);
-      return descriptor.get ? descriptor.get() : descriptor.value;
+      return descriptor.get ? descriptor.get.call(this) : descriptor.value;
     },
     set(value) {
       emitAccessWarning(obj, key);
       if (descriptor.set) {
-        descriptor.set(value);
+        descriptor.set.call(this, value);
       } else if (descriptor.writable) {
         // `this` is a derived object when the write is inherited.
         Reflect.defineProperty(this, key, {

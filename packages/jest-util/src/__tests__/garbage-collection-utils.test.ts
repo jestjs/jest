@@ -152,18 +152,26 @@ describe('deleteProperties in soft mode', () => {
     expect(obj.foo).toBe('bar');
   });
 
-  it('keeps calling the setter of accessor properties', () => {
-    const values: Array<number> = [];
-    const obj = Object.create(null) as {value: number};
-    Object.defineProperty(obj, 'value', {
-      configurable: true,
-      get: () => 1,
-      set: (value: number) => values.push(value),
+  it('calls accessors on the object they are accessed on', () => {
+    const obj = Object.create(null, {
+      stored: {configurable: true, value: 1, writable: true},
+      value: {
+        configurable: true,
+        get() {
+          return this.stored;
+        },
+        set(value: number) {
+          this.stored = value;
+        },
+      },
     });
     deleteProperties(obj);
 
+    expect(obj.value).toBe(1);
+
     obj.value = 2;
 
-    expect(values).toEqual([2]);
+    expect(obj.stored).toBe(2);
+    expect(obj.value).toBe(2);
   });
 });
