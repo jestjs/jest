@@ -153,3 +153,56 @@ test('only vetoes unowned rejections during a describe attempt', async () => {
     finishDescribeRetryAttempt();
   }
 });
+
+describe('fail', () => {
+  const makeCircusTest = () =>
+    makeTest(
+      () => {},
+      undefined,
+      false,
+      'test',
+      getState().rootDescribeBlock,
+      undefined,
+      new Error(),
+      false,
+    );
+  const error = new Error('failed');
+
+  beforeEach(() => {
+    resetState();
+  });
+
+  test('adds the error to the test that owns the call', async () => {
+    const state = getState();
+    const owner = makeCircusTest();
+    const other = makeCircusTest();
+    state.currentlyRunningTest = other;
+
+    await runInTestExecutionContext({test: owner}, () =>
+      eventHandler({error, name: 'fail'}, state),
+    );
+
+    expect(owner.errors).toEqual([error]);
+    expect(other.errors).toEqual([]);
+    expect(state.unhandledErrors).toEqual([]);
+  });
+
+  test('uses the running test when the call has no owner', async () => {
+    const state = getState();
+    const running = makeCircusTest();
+    state.currentlyRunningTest = running;
+
+    await eventHandler({error, name: 'fail'}, state);
+
+    expect(running.errors).toEqual([error]);
+    expect(state.unhandledErrors).toEqual([]);
+  });
+
+  test('is an unhandled error when no test is running', async () => {
+    const state = getState();
+
+    await eventHandler({error, name: 'fail'}, state);
+
+    expect(state.unhandledErrors).toEqual([error]);
+  });
+});

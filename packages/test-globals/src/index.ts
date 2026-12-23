@@ -42,6 +42,8 @@ declare global {
   const test: Global.TestFrameworkGlobals['test'];
   const xtest: Global.TestFrameworkGlobals['xtest'];
 
+  const fail: Global.TestFrameworkGlobals['fail'];
+
   const expect: JestExpect;
 
   const jest: Jest;

@@ -126,6 +126,7 @@ export class JestGlobals {
         beforeEach: this.environment.global.beforeEach,
         describe: this.environment.global.describe,
         expect: this.environment.global.expect as typeof expect,
+        fail: this.environment.global.fail,
         fdescribe: this.environment.global.fdescribe,
         fit: this.environment.global.fit,
         it: this.environment.global.it,

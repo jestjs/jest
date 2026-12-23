@@ -122,7 +122,12 @@ export const initialize = async ({
   };
 
   if (config.injectGlobals) {
-    Object.assign(environment.global, runtimeGlobals);
+    const injectedGlobals: Partial<RuntimeGlobals> = {...runtimeGlobals};
+    // Keep a `fail` that the project defined itself, for example in `setupFiles`.
+    if ('fail' in environment.global) {
+      delete injectedGlobals.fail;
+    }
+    Object.assign(environment.global, injectedGlobals);
   }
 
   await dispatch({

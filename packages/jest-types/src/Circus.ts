@@ -90,6 +90,10 @@ export type SyncEvent =
       promise?: Promise<unknown>;
     }
   | {
+      name: 'fail';
+      error: Error;
+    }
+  | {
       name: 'error_handled';
       promise: Promise<unknown>;
     };

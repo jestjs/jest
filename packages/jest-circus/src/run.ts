@@ -9,6 +9,7 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {discardFailCallErrors} from './failCallErrors';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -499,7 +500,7 @@ const _callCircusTest = async (
       isHook: false,
       timeout,
     });
-    if (test.failing) {
+    if (test.failing && !discardFailCallErrors(test)) {
       test.asyncError.message =
         'Failing test passed even though it was supposed to fail. Remove `.failing` to remove error.';
       await dispatch({
@@ -512,6 +513,7 @@ const _callCircusTest = async (
     }
   } catch (error) {
     if (test.failing) {
+      discardFailCallErrors(test);
       await dispatch({name: 'test_fn_success', test});
     } else {
       await dispatch({error, name: 'test_fn_failure', test});

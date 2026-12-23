@@ -468,6 +468,30 @@ test('will be run', () => {
 });
 ```
 
+### `fail(reason)`
+
+Marks the current test as failed. `reason` is optional and can be an error or any other value, which is then printed in the failure message.
+
+Use it for code that should never run, such as an event handler:
+
+```js
+test('reads the file without errors', done => {
+  const stream = readFile('data.txt');
+
+  stream.on('error', error => {
+    fail(error);
+    done();
+  });
+  stream.on('end', done);
+});
+```
+
+`fail` does not throw, so the test continues after the call, and a surrounding `try...catch` cannot hide the failure. Use `return` or `throw` if the rest of the test should not run.
+
+In a `beforeAll` hook, `fail` marks every test in the `describe` block as failed. In an `afterAll` hook, or outside of tests and hooks, it fails the test file.
+
+If your project already defines a global `fail` before the test framework is installed, for example in [`setupFiles`](Configuration.md#setupfiles-array), Jest does not replace it.
+
 ### `test(name, fn, timeout)`
 
 Also under the alias: `it(name, fn, timeout)`

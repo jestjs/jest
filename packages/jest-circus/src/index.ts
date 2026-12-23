@@ -7,7 +7,13 @@
 
 import type {Circus, Global} from '@jest/types';
 import {bind as bindEach} from 'jest-each';
-import {ErrorWithStack, convertDescriptorToString, isPromise} from 'jest-util';
+import {
+  ErrorWithStack,
+  convertDescriptorToString,
+  isError,
+  isPromise,
+} from 'jest-util';
+import {format as prettyFormat} from 'pretty-format';
 import {dispatchSync} from './state';
 
 export {
@@ -250,15 +256,29 @@ const test: Global.It = (() => {
 
 const it: Global.It = test;
 
+const fail: Global.TestFrameworkGlobals['fail'] = reason => {
+  let error: Error;
+  if (isError(reason)) {
+    error = reason;
+  } else {
+    error = new ErrorWithStack(
+      `Failed: ${prettyFormat(reason, {maxDepth: 3})}`,
+      fail,
+    );
+  }
+  dispatchSync({error, name: 'fail'});
+};
+
 export type Event = Circus.Event;
 export type State = Circus.State;
-export {afterAll, afterEach, beforeAll, beforeEach, describe, it, test};
+export {afterAll, afterEach, beforeAll, beforeEach, describe, fail, it, test};
 export default {
   afterAll,
   afterEach,
   beforeAll,
   beforeEach,
   describe,
+  fail,
   it,
   test,
 };
