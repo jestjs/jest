@@ -186,9 +186,9 @@ export const copyDir = (src: string, dest: string) => {
     if (!fs.existsSync(dest)) {
       fs.mkdirSync(dest);
     }
-    fs.readdirSync(src).map(filePath =>
-      copyDir(path.join(src, filePath), path.join(dest, filePath)),
-    );
+    for (const filePath of fs.readdirSync(src)) {
+      copyDir(path.join(src, filePath), path.join(dest, filePath));
+    }
   } else {
     fs.writeFileSync(dest, fs.readFileSync(src));
   }

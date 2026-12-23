@@ -1259,7 +1259,7 @@ export class EsmLoader {
     scratch: Map<string, ScratchEntry>,
     mode: SyncEsmMode,
     resolvedPath?: string,
-  ): {cacheKey: string} | LoadAsync {
+  ): LoadAsync | {cacheKey: string} {
     const existing = this.registries.getModuleMock(moduleID);
     if (existing instanceof Promise) {
       if (mode === 'sync-required') {
@@ -1403,7 +1403,7 @@ export class EsmLoader {
     scratch: Map<string, ScratchEntry>,
     mode: SyncEsmMode,
     resolvedPath?: string,
-  ): {cacheKey: string} | LoadAsync {
+  ): LoadAsync | {cacheKey: string} {
     // A data: URI is its own module - there is no file to have a sibling or
     // root manual mock.
     const manualMockPath = moduleName.startsWith('data:')

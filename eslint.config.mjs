@@ -129,6 +129,7 @@ const config = defineConfig(
       'unicorn/prefer-location-assign': 'error',
       'unicorn/prefer-map-get': 'error',
       'unicorn/prefer-named-character-references': 'error',
+      'unicorn/prefer-number-is-safe-integer': 'error',
       'unicorn/prefer-object-destructuring-defaults': 'error',
       'unicorn/prefer-observer-apis': 'error',
       'unicorn/prefer-query-selector': 'error',
@@ -139,6 +140,7 @@ const config = defineConfig(
       'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
       'unicorn/prefer-spread': 'error',
       'unicorn/prefer-string-coercion': 'error',
+      'unicorn/prefer-type-literal-last': 'error',
       'unicorn/require-spread-parentheses': 'error',
       'unicorn/switch-case-break-position': 'error',
     },
@@ -424,11 +426,6 @@ const config = defineConfig(
 
       // TODO: evaluate. Swapping conditions can break TypeScript narrowing
       'unicorn/prefer-simple-condition-first': 'off',
-
-      // TODO: evaluate
-      'unicorn/no-unused-builtin-method-return': 'off',
-      'unicorn/prefer-add-event-listener-options': 'off',
-      'unicorn/prefer-unary-minus': 'off',
     },
   },
   [
@@ -666,6 +663,7 @@ const config = defineConfig(
       'import-x/no-unresolved': 'off',
       'jest/no-focused-tests': 'off',
       'jest/require-to-throw-message': 'off',
+      'unicorn/no-unused-builtin-method-return': 'off',
       'no-console': 'off',
       'no-constant-condition': 'off',
       'no-undef': 'off',

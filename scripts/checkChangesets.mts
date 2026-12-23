@@ -65,7 +65,7 @@ function onlyDevDependenciesChanged(directory: string) {
 function hasInvalidSettings({metadata = {}}: NewChangeset) {
   const {author = '', commit = '', pr = 0} = metadata;
   return (
-    !Number.isInteger(pr) ||
+    !Number.isSafeInteger(pr) ||
     typeof commit !== 'string' ||
     [author].flat().some(name => typeof name !== 'string')
   );
