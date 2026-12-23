@@ -39,6 +39,7 @@ export declare const beforeAll: Global.GlobalAdditions['beforeAll'];
 export declare const beforeEach: Global.GlobalAdditions['beforeEach'];
 export declare const afterEach: Global.GlobalAdditions['afterEach'];
 export declare const afterAll: Global.GlobalAdditions['afterAll'];
+export declare const fail: (reason?: unknown) => void;
 
 declare const jest: Jest;
 

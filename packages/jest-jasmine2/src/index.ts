@@ -317,6 +317,7 @@ export default async function jasmine2(
     beforeEach,
     describe,
     expect: expect as JestExpect,
+    fail: jasmineInterface.fail,
     fdescribe,
     fit,
     it,

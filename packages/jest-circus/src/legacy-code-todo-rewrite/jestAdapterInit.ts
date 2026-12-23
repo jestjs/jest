@@ -28,14 +28,33 @@ import {
   addSerializer,
   buildSnapshotResolver,
 } from 'jest-snapshot';
+import {ErrorWithStack, isError} from 'jest-util';
+import {format as prettyFormat} from 'pretty-format';
 import globals from '..';
 import run from '../run';
-import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
+import {
+  addEventHandler,
+  dispatch,
+  dispatchSync,
+  getState as getRunnerState,
+} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
+
+const fail = (reason?: unknown): void => {
+  const error = isError(reason)
+    ? reason
+    : new ErrorWithStack(
+        reason === undefined
+          ? 'Failed'
+          : `Failed: ${prettyFormat(reason, {maxDepth: 3})}`,
+        fail,
+      );
+  dispatchSync({error, name: 'fail'});
+};
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
@@ -81,7 +100,7 @@ export const initialize = async ({
   testPath: string;
   parentProcess: typeof Process;
   sendMessageToJest?: TestFileEvent;
-  setGlobalsForRuntime: (globals: RuntimeGlobals) => void;
+  setGlobalsForRuntime: (globals: RuntimeGlobals & {fail: typeof fail}) => void;
 }): Promise<{
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
@@ -118,7 +137,7 @@ export const initialize = async ({
     ...globalsObject,
     expect: jestExpect,
   };
-  setGlobalsForRuntime(runtimeGlobals);
+  setGlobalsForRuntime({...runtimeGlobals, fail});
   environment.global[RETRY_TIMES_SETTER] = (
     retryOptions: Circus.DescribeRetryOptions,
   ) => {
