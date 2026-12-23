@@ -46,7 +46,6 @@ import {
   initialProjectOptions as VALID_PROJECT_CONFIG,
 } from './ValidConfig';
 import {getDisplayNameColor} from './color';
-import {DEFAULT_JS_PATTERN} from './constants';
 import getMaxWorkers from './getMaxWorkers';
 import {parseShardPair} from './parseShardPair';
 import setFromArgv from './setFromArgv';
@@ -325,39 +324,6 @@ const setupPreset = async (
   mergeGlobalsWithPreset(options, preset);
 
   return {...omitUndefinedValues(preset), ...options};
-};
-
-const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
-  const transform = options.transform;
-  if (transform) {
-    const customJSPattern = Object.keys(transform).find(pattern => {
-      const regex = new RegExp(pattern);
-      return regex.test('a.js') || regex.test('a.jsx');
-    });
-    const customTSPattern = Object.keys(transform).find(pattern => {
-      const regex = new RegExp(pattern);
-      return regex.test('a.ts') || regex.test('a.tsx');
-    });
-
-    for (const pattern of [customJSPattern, customTSPattern]) {
-      if (!pattern) {
-        continue;
-      }
-
-      const customTransformer = transform[pattern];
-      if (Array.isArray(customTransformer)) {
-        if (customTransformer[0] === 'babel-jest') {
-          customTransformer[0] = require.resolve('babel-jest');
-        }
-      } else if (customTransformer === 'babel-jest') {
-        transform[pattern] = require.resolve('babel-jest');
-      }
-    }
-  } else {
-    options.transform = {
-      [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
-    };
-  }
 };
 
 const normalizeCollectCoverageFrom = (
@@ -699,7 +665,8 @@ export default async function normalize(
     options.coverageDirectory = path.resolve(options.rootDir, 'coverage');
   }
 
-  setupBabelJest(options);
+  options.transform ??= {};
+
   // TODO: Type this properly
   const newOptions = {
     ...DEFAULT_CONFIG,

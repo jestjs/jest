@@ -83,13 +83,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
       ],
       "testRegex": [],
       "testRunner": "<<REPLACED_JEST_PACKAGES_DIR>>/jest-circus/build/runner.js",
-      "transform": [
-        [
-          "\\\\.[jt]sx?$",
-          "<<REPLACED_JEST_PACKAGES_DIR>>/babel-jest/build/index.js",
-          {}
-        ]
-      ],
+      "transform": [],
       "transformIgnorePatterns": [
         "/node_modules/",
         "<<REPLACED_PNP_PATH>>"

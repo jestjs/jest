@@ -1,6 +1,9 @@
 {
   "jest": {
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   },
   "dependencies": {
     "@babel/plugin-transform-explicit-resource-management": "^7.28.6"

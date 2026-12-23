@@ -2,6 +2,9 @@
   "jest": {
     "collectCoverageFrom": [
       "<rootDir>/*.ts"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

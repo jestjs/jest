@@ -35,12 +35,10 @@
     }
   },
   "dependencies": {
-    "@babel/core": "^7.27.4",
     "@jest/get-type": "workspace:*",
     "@jest/pattern": "workspace:*",
     "@jest/test-sequencer": "workspace:*",
     "@jest/types": "workspace:*",
-    "babel-jest": "workspace:*",
     "chalk": "^4.1.2",
     "ci-info": "^4.2.0",
     "deepmerge": "^4.3.1",

@@ -39,6 +39,7 @@ const pkg: PackageJson = {
   },
   jest: {
     testEnvironment: 'jsdom',
+    transform: {'\\.[jt]sx?$': require.resolve('babel-jest')},
   },
 };
 
@@ -119,7 +120,7 @@ it('successfully runs the tests with inline babel config', () => {
       jest: {
         testEnvironment: 'jsdom',
         transform: {
-          '^.+\\.(js|jsx)$': ['babel-jest', babelConfig],
+          '^.+\\.(js|jsx)$': [require.resolve('babel-jest'), babelConfig],
         },
       },
     }),

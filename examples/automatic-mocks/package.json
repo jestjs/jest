@@ -12,6 +12,9 @@
     "test": "jest"
   },
   "jest": {
-    "automock": true
+    "automock": true,
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

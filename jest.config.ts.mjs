@@ -18,6 +18,7 @@ export default {
       modulePathIgnorePatterns: baseConfig.modulePathIgnorePatterns,
       roots: ['<rootDir>/e2e/__tests__'],
       testMatch: ['<rootDir>/e2e/__tests__/ts*'],
+      transform: baseConfig.transform,
     },
   ],
   reporters: ['default', 'github-actions'],

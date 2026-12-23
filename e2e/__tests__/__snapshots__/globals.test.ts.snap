@@ -39,7 +39,7 @@ exports[`cannot have describe with no implementation 1`] = `
     > 1 | describe('describe, no implementation');
         | ^
 
-      at Object.describe (__tests__/onlyConstructs.test.js:1:1)"
+      at Object.<anonymous> (__tests__/onlyConstructs.test.js:1:1)"
 `;
 
 exports[`cannot have describe with no implementation 2`] = `
@@ -61,7 +61,7 @@ exports[`cannot test with no implementation 1`] = `
         | ^
       3 | test('test, no implementation');
 
-      at Object.it (__tests__/onlyConstructs.test.js:2:1)"
+      at Object.<anonymous> (__tests__/onlyConstructs.test.js:2:1)"
 `;
 
 exports[`cannot test with no implementation 2`] = `
@@ -83,7 +83,7 @@ exports[`cannot test with no implementation with expand arg 1`] = `
         | ^
       3 | test('test, no implementation');
 
-      at Object.it (__tests__/onlyConstructs.test.js:2:1)"
+      at Object.<anonymous> (__tests__/onlyConstructs.test.js:2:1)"
 `;
 
 exports[`cannot test with no implementation with expand arg 2`] = `

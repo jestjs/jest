@@ -13,5 +13,10 @@
   },
   "dependencies": {
     "lodash": "^4.17.19"
+  },
+  "jest": {
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }
