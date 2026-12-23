@@ -38,14 +38,14 @@
     }
   },
   "bin": {
-    "jest": "./bin/jest.js"
+    "jest": "bin/jest.js"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/jest-cli"
   },
   "bugs": {

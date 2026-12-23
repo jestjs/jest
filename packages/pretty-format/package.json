@@ -3,7 +3,7 @@
   "version": "30.5.1",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/pretty-format"
   },
   "license": "MIT",
