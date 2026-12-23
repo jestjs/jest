@@ -74,6 +74,8 @@ function hasInvalidSettings({metadata = {}}: NewChangeset) {
 const changesets = await readChangesets(rootDirectory, baseRef);
 const packagesWithChangedFiles = await getChangedPackages('!package.json');
 const changedPackages = await getChangedPackages();
+// Released changesets stay in `pre` until the stable release
+const newChangesets = changesets.filter(({id}) => !id.startsWith('pre/'));
 const packagesWithoutChangeset = changedPackages
   .filter(
     ({dir}) =>
@@ -83,7 +85,7 @@ const packagesWithoutChangeset = changedPackages
   .map(({packageJson}) => packageJson.name)
   .filter(
     name =>
-      !changesets.some(({releases}) =>
+      !newChangesets.some(({releases}) =>
         releases.some(release => release.name === name),
       ),
   );
