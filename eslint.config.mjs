@@ -73,6 +73,7 @@ const config = defineConfig(
     rules: {
       'unicorn/catch-error-name': 'error',
       'unicorn/consistent-assert': 'error',
+      'unicorn/consistent-conditional-object-spread': 'error',
       'unicorn/consistent-empty-array-spread': 'error',
       'unicorn/consistent-function-scoping': 'error',
       'unicorn/consistent-json-file-read': 'error',
@@ -134,6 +135,7 @@ const config = defineConfig(
       'unicorn/prefer-regexp-exec': 'error',
       'unicorn/prefer-scoped-selector': 'error',
       'unicorn/prefer-set-methods': 'error',
+      'unicorn/prefer-single-object-destructuring': 'error',
       'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
       'unicorn/prefer-spread': 'error',
       'unicorn/prefer-string-coercion': 'error',
@@ -426,7 +428,6 @@ const config = defineConfig(
       // TODO: evaluate
       'unicorn/no-unused-builtin-method-return': 'off',
       'unicorn/prefer-add-event-listener-options': 'off',
-      'unicorn/prefer-object-define-properties': 'off',
       'unicorn/prefer-unary-minus': 'off',
     },
   },

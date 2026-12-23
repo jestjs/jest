@@ -52,8 +52,7 @@ type RunContext = {
 };
 
 const run = async (): Promise<Circus.RunResult> => {
-  const state = getState();
-  const {rootDescribeBlock, seed, randomize} = state;
+  const {rootDescribeBlock, seed, randomize} = getState();
   jestExpect.setState({
     currentConcurrentTestName: () => {
       const test = getTestExecutionContext()?.test;

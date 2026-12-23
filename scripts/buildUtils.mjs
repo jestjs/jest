@@ -85,15 +85,11 @@ function getPackages() {
             `./${curr}`,
           ]),
         ),
-        ...(pkg.name === 'jest-circus'
-          ? {'./runner': './build/runner.js'}
-          : {}),
-        ...(pkg.name === 'expect'
-          ? {
-              './build/matchers': './build/matchers.js',
-              './build/toThrowMatchers': './build/toThrowMatchers.js',
-            }
-          : {}),
+        ...(pkg.name === 'jest-circus' && {'./runner': './build/runner.js'}),
+        ...(pkg.name === 'expect' && {
+          './build/matchers': './build/matchers.js',
+          './build/toThrowMatchers': './build/toThrowMatchers.js',
+        }),
       },
       `Package "${pkg.name}" does not export correct files`,
     );

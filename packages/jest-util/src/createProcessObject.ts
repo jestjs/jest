@@ -100,17 +100,18 @@ export default function createProcessObject(): typeof Process {
   newProcess.env = createProcessEnv();
   newProcess.send = () => true;
 
-  // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
-  Object.defineProperty(newProcess, 'exitCode', {
-    configurable: true,
-    enumerable: true,
-    value: undefined,
-    writable: true,
-  });
-
-  Object.defineProperty(newProcess, 'domain', {
-    get() {
-      return process.domain;
+  Object.defineProperties(newProcess, {
+    domain: {
+      get() {
+        return process.domain;
+      },
+    },
+    // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
+    exitCode: {
+      configurable: true,
+      enumerable: true,
+      value: undefined,
+      writable: true,
     },
   });
 
