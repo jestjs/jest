@@ -1284,7 +1284,7 @@ describe('HasteMap', () => {
     const jestWorker = require('jest-worker').Worker;
     const path = require('path');
     const dependencyExtractor = path.join(__dirname, 'dependencyExtractor.js');
-    const {__hasteMapForTest: data} = await (
+    await (
       await HasteMap.create({
         ...defaultConfig,
         dependencyExtractor,

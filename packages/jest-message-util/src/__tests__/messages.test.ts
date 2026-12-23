@@ -17,7 +17,6 @@ import {
   formatExecError,
   formatResultsErrors,
   formatStackTrace,
-  getStackTraceLines,
   getTopFrame,
   hasNestedErrors,
 } from '..';

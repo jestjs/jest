@@ -1220,7 +1220,7 @@ describe('.toBeTruthy(), .toBeFalsy()', () => {
 
 describe('.toBeNaN()', () => {
   it('{pass: true} expect(NaN).toBeNaN()', () => {
-    for (const v of [NaN, Math.sqrt(-1), Infinity - Infinity, 0 / 0]) {
+    for (const v of [NaN, Math.sqrt(-1), Infinity * 0, 0 / 0]) {
       jestExpect(v).toBeNaN();
 
       expect(() => jestExpect(v).not.toBeNaN()).toThrowErrorMatchingSnapshot();

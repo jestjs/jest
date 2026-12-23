@@ -261,7 +261,6 @@ const setupPreset = async (
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
   const transform = options.transform;
-  let babelJest;
   if (transform) {
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
@@ -275,29 +274,18 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
     for (const pattern of [customJSPattern, customTSPattern]) {
       if (pattern) {
         const customTransformer = transform[pattern];
-        /* eslint-disable no-useless-assignment */
         if (Array.isArray(customTransformer)) {
           if (customTransformer[0] === 'babel-jest') {
-            babelJest = require.resolve('babel-jest');
-            customTransformer[0] = babelJest;
-          } else if (customTransformer[0].includes('babel-jest')) {
-            babelJest = customTransformer[0];
+            customTransformer[0] = require.resolve('babel-jest');
           }
-        } else {
-          if (customTransformer === 'babel-jest') {
-            babelJest = require.resolve('babel-jest');
-            transform[pattern] = babelJest;
-          } else if (customTransformer.includes('babel-jest')) {
-            babelJest = customTransformer;
-          }
+        } else if (customTransformer === 'babel-jest') {
+          transform[pattern] = require.resolve('babel-jest');
         }
-        /* eslint-enable */
       }
     }
   } else {
-    babelJest = require.resolve('babel-jest');
     options.transform = {
-      [DEFAULT_JS_PATTERN]: babelJest,
+      [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
     };
   }
 };
