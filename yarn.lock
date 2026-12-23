@@ -4537,7 +4537,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@jest/environment-jsdom-abstract@npm:^30.0.0, @jest/environment-jsdom-abstract@workspace:*, @jest/environment-jsdom-abstract@workspace:packages/jest-environment-jsdom-abstract":
+"@jest/environment-jsdom-abstract@workspace:*, @jest/environment-jsdom-abstract@workspace:packages/jest-environment-jsdom-abstract":
   version: 0.0.0-use.local
   resolution: "@jest/environment-jsdom-abstract@workspace:packages/jest-environment-jsdom-abstract"
   dependencies:
@@ -14556,7 +14556,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jest-regex-util@npm:^30.0.0, jest-regex-util@workspace:*, jest-regex-util@workspace:packages/jest-regex-util":
+"jest-regex-util@workspace:*, jest-regex-util@workspace:packages/jest-regex-util":
   version: 0.0.0-use.local
   resolution: "jest-regex-util@workspace:packages/jest-regex-util"
   dependencies:
@@ -14745,7 +14745,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jest-util@npm:^30.0.0, jest-util@workspace:*, jest-util@workspace:packages/jest-util":
+"jest-util@workspace:*, jest-util@workspace:packages/jest-util":
   version: 0.0.0-use.local
   resolution: "jest-util@workspace:packages/jest-util"
   dependencies:
@@ -14808,7 +14808,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jest-watcher@npm:^30.0.0, jest-watcher@workspace:*, jest-watcher@workspace:packages/jest-watcher":
+"jest-watcher@workspace:*, jest-watcher@workspace:packages/jest-watcher":
   version: 0.0.0-use.local
   resolution: "jest-watcher@workspace:packages/jest-watcher"
   dependencies:
@@ -18657,7 +18657,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pretty-format@npm:^30.0.0, pretty-format@workspace:*, pretty-format@workspace:packages/pretty-format":
+"pretty-format@workspace:*, pretty-format@workspace:packages/pretty-format":
   version: 0.0.0-use.local
   resolution: "pretty-format@workspace:packages/pretty-format"
   dependencies:
