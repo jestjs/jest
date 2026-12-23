@@ -56,8 +56,9 @@ const PATH_JEST_PACKAGES =
 // filter for noisy stack trace lines
 const JASMINE_IGNORE =
   /^\s+at(?:(?:.jasmine-)|\s+jasmine\.buildExpectationResult)/;
+// `(?!jest)` stops at the first `jest` in a path segment, which keeps matching linear.
 const JEST_INTERNALS_IGNORE =
-  /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|[^/\\]*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
+  /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|(?:(?!jest)[^/\\])*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
 const ANONYMOUS_FN_IGNORE = /^\s+at <anonymous>/;
 const ANONYMOUS_PROMISE_IGNORE = /^\s+at (?:new )?Promise \(<anonymous>\)/;
 const ANONYMOUS_GENERATOR_IGNORE = /^\s+at Generator\.next \(<anonymous>\)/;
@@ -68,7 +69,8 @@ const STACK_INDENT = '      ';
 const ANCESTRY_SEPARATOR = ' \u203A ';
 const TITLE_BULLET = chalk.bold('\u25CF ');
 const STACK_TRACE_COLOR = chalk.dim;
-const STACK_PATH_REGEXP = /\s*at.*\(?(:\d*:\d*|native)\)?/;
+// `(?!at)` stops at the first `at` in a line, which keeps matching linear.
+const STACK_PATH_REGEXP = /^(?:(?!at).)*at.*(?::\d*:|native)/m;
 const EXEC_ERROR_MESSAGE = 'Test suite failed to run';
 const NOT_EMPTY_LINE_REGEXP = /^(?!$)/gm;
 
@@ -341,7 +343,7 @@ export const formatPath = (
   relativeTestPath: string | null = null,
 ): string => {
   // Extract the file path from the trace line.
-  const match = line.match(/(^\s*at .*?\(?)([^()]+)(:\d+:\d+\)?.*$)/);
+  const match = line.match(/(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*$)/);
   if (!match) {
     return line;
   }

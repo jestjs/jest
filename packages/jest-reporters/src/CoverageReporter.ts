@@ -59,10 +59,16 @@ function getMaxCols(): number {
   return Number.POSITIVE_INFINITY;
 }
 
+type CoverageResult = {
+  map: istanbulCoverage.CoverageMap;
+  reportContext: istanbulReport.Context;
+};
+
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
   private readonly _globalConfig: Config.GlobalConfig;
+  private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _v8CoverageResults: Array<V8CoverageResult>;
 
@@ -88,12 +94,19 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
+  async getCoverageMap(
+    testContexts: Set<TestContext>,
+  ): Promise<istanbulCoverage.CoverageMap> {
+    const {map} = await this._prepareCoverage(testContexts);
+    return map;
+  }
+
   override async onRunComplete(
     testContexts: Set<TestContext>,
     aggregatedResults: AggregatedResult,
   ): Promise<void> {
-    await this._addUntestedFiles(testContexts);
-    const {map, reportContext} = await this._getCoverageResult();
+    const {map, reportContext} = await this._prepareCoverage(testContexts);
+    this._preparedCoverage = undefined;
 
     try {
       const coverageReporters = this._globalConfig.coverageReporters || [];
@@ -115,6 +128,7 @@ export default class CoverageReporter extends BaseReporter {
       }
       aggregatedResults.coverageMap = map;
     } catch (error: any) {
+      this._setError(error);
       console.error(
         chalk.red(`
         Failed to write coverage reports:
@@ -125,6 +139,14 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     this._checkThreshold(map);
+  }
+
+  private _prepareCoverage(
+    testContexts: Set<TestContext>,
+  ): Promise<CoverageResult> {
+    return (this._preparedCoverage ??= this._addUntestedFiles(
+      testContexts,
+    ).then(() => this._getCoverageResult()));
   }
 
   private async _addUntestedFiles(
@@ -493,10 +515,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  private async _getCoverageResult(): Promise<{
-    map: istanbulCoverage.CoverageMap;
-    reportContext: istanbulReport.Context;
-  }> {
+  private async _getCoverageResult(): Promise<CoverageResult> {
     if (this._globalConfig.coverageProvider === 'v8') {
       const mergedCoverages = mergeProcessCovs(
         this._v8CoverageResults.map(cov => ({result: cov.map(r => r.result)})),
