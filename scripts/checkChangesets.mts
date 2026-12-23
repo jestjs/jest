@@ -92,8 +92,8 @@ const packagesWithoutChangeset = changedPackages
 
 const errors = [
   ...changesets
-    .filter(({releases}) => releases.every(({type}) => type === 'none'))
-    .map(({id}) => `.changeset/${id}.md does not release any package`),
+    .filter(({releases}) => releases.length === 0)
+    .map(({id}) => `.changeset/${id}.md does not name any package`),
   ...changesets
     .filter(hasInvalidSettings)
     .map(

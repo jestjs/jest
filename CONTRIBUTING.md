@@ -90,7 +90,7 @@ Describe the change in one paragraph, for people who use Jest
 ```
 
 - Use `patch` for fixes, cleanup, refactoring and dependency updates, `minor` for features and `major` for breaking changes.
-- Name every published package you changed. If one of them does not need a release, add it by hand with `none`, since `yarn changeset` does not offer that. At least one package must have another bump type.
+- Name every published package you changed. If one of them does not need a release, add it by hand with `none`, since `yarn changeset` does not offer that.
 - Write one paragraph, without headings, lists or code blocks.
 - The changelog links to the pull request that added the changeset. Set `pr` as shown below to link to another one.
 

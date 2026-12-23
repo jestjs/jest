@@ -232,7 +232,7 @@ Description of the change, in one paragraph
 ```
 
 - `patch` lands under **Fixes**, `minor` and `major` under **Features**.
-- `none` marks a changed package that needs no release. At least one package needs another bump type. Changes to only tests, Markdown or `devDependencies` need no changeset.
+- `none` marks a changed package that needs no release. Changes to only tests, Markdown or `devDependencies` need no changeset.
 - Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
 
 `yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
