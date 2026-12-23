@@ -123,7 +123,7 @@ export class DependencyResolver {
           moduleMap.reduce<Array<string>>((acc, module) => {
             if (
               visitedModules.has(module.file) ||
-              !module.dependencies.some(dep => changed.has(dep))
+              module.dependencies.every(dep => !changed.has(dep))
             ) {
               return acc;
             }

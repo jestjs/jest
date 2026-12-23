@@ -368,7 +368,7 @@ export default class SnapshotState {
     // Do not mark the snapshot as "checked" if the snapshot is inline and
     // there's an external snapshot. This way the external snapshot can be
     // removed with `--updateSnapshot`.
-    if (!(isInline && this._snapshotData[key] !== undefined)) {
+    if (!isInline || this._snapshotData[key] === undefined) {
       this._markKeyChecked(key, testIdentity);
     }
 

@@ -580,7 +580,7 @@ const usage = (
     )}`,
   ];
 
-  return `${messages.filter(message => !!message).join(delimiter)}\n`;
+  return `${messages.filter(Boolean).join(delimiter)}\n`;
 };
 
 const showToggleUsagePrompt = () =>

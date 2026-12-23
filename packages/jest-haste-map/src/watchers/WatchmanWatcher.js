@@ -259,7 +259,7 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
   }
 
   if (
-    !(self.capabilities.wildmatch && !this.hasIgnore) &&
+    (!self.capabilities.wildmatch || this.hasIgnore) &&
     !common.isFileIncluded(this.globs, this.dot, this.doIgnore, relativePath)
   ) {
     return;

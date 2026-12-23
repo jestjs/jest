@@ -441,7 +441,7 @@ export async function readConfigs(
             typeof root === 'string' &&
             fs.existsSync(root) &&
             !fs.lstatSync(root).isDirectory() &&
-            !constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext))
+            constants.JEST_CONFIG_EXT_ORDER.every(ext => !root.endsWith(ext))
           ) {
             return false;
           }
@@ -482,7 +482,7 @@ export async function readConfigs(
     configs = parsedConfigs.map(({projectConfig}) => projectConfig);
     if (!hasDeprecationWarnings) {
       hasDeprecationWarnings = parsedConfigs.some(
-        ({hasDeprecationWarnings}) => !!hasDeprecationWarnings,
+        ({hasDeprecationWarnings}) => hasDeprecationWarnings,
       );
     }
     // If no config was passed initially, use the one from the first project

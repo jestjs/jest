@@ -83,11 +83,10 @@ const packagesWithoutChangeset = changedPackages
       !onlyDevDependenciesChanged(dir),
   )
   .map(({packageJson}) => packageJson.name)
-  .filter(
-    name =>
-      !newChangesets.some(({releases}) =>
-        releases.some(release => release.name === name),
-      ),
+  .filter(name =>
+    newChangesets.every(({releases}) =>
+      releases.every(release => release.name !== name),
+    ),
   );
 
 const errors = [

@@ -831,7 +831,7 @@ const matchers: MatchersObject = {
     }
 
     if (
-      !(typeof expected === 'string') &&
+      typeof expected !== 'string' &&
       !(expected && typeof expected.test === 'function')
     ) {
       throw new Error(

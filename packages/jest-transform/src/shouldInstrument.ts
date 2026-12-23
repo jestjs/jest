@@ -47,8 +47,8 @@ export default function shouldInstrument(
   }
 
   if (
-    !config.testPathIgnorePatterns.some(pattern =>
-      getRegex(pattern).test(filename),
+    config.testPathIgnorePatterns.every(
+      pattern => !getRegex(pattern).test(filename),
     )
   ) {
     if (config.testRegex.some(regex => new RegExp(regex).test(filename))) {

@@ -121,7 +121,7 @@ const [firstRelease] = getPublicReleases(plan);
 if (firstRelease == null) {
   changeset('version');
 } else {
-  if (!getPublicReleases(plan).some(({name}) => name === 'jest')) {
+  if (getPublicReleases(plan).every(({name}) => name !== 'jest')) {
     fs.writeFileSync(
       path.join(
         changesetDirectory,

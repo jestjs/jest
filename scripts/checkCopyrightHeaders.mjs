@@ -137,7 +137,7 @@ function check() {
   const invalidFiles = allFiles.filter(
     file =>
       INCLUDED_PATTERNS.some(pattern => pattern.test(file)) &&
-      !IGNORED_PATTERNS.some(pattern => pattern.test(file)) &&
+      IGNORED_PATTERNS.every(pattern => !pattern.test(file)) &&
       !isDirectory(file) &&
       !isBinaryFileSync(file) &&
       needsCopyrightHeader(file),
