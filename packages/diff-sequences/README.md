@@ -15,7 +15,7 @@ To maximize flexibility and minimize memory, you write **callback** functions as
 
 If N is the sum of lengths of sequences and L is length of a longest common subsequence, then D = N – 2L is the number of **differences** in the corresponding shortest edit script.
 
-[_An O(ND) Difference Algorithm and Its Variations_](http://xmailserver.org/diff2.pdf) by Eugene W. Myers is fast when sequences have **few** differences.
+[_An O(ND) Difference Algorithm and Its Variations_](https://xmailserver.org/diff2.pdf) by Eugene W. Myers is fast when sequences have **few** differences.
 
 This package implements the **linear space** variation with optimizations so it is fast even when sequences have **many** differences.
 

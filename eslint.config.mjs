@@ -39,15 +39,36 @@ function getPackages() {
   });
 }
 
+const codeFiles = ['**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'];
+
+const markdownProcessor = eslintMarkdown.processors.markdown;
+
+// The upstream processor only returns the code blocks, which leaves the Markdown itself unlinted.
+const markdownWithCodeBlocks = {
+  ...markdownProcessor,
+  meta: {name: 'markdown-with-code-blocks'},
+  postprocess: (messages, filename) => [
+    ...markdownProcessor.postprocess(messages.slice(0, -1), filename),
+    ...messages.at(-1),
+  ],
+  preprocess: (text, filename) => [
+    ...markdownProcessor.preprocess(text, filename),
+    text,
+  ],
+};
+
 const config = defineConfig(
-  eslintJs.configs.recommended,
-  eslintMarkdown.configs.recommended,
   ...eslintMarkdown.configs.processor,
-  eslintPluginImportX.flatConfigs.errors,
-  eslintPluginEslintCommentsConfigs.recommended,
   {
-    extends: [eslintPluginUnicorn.configs.unopinionated],
-    files: ['**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'],
+    extends: [
+      eslintJs.configs.recommended,
+      eslintPluginImportX.flatConfigs.errors,
+      eslintPluginEslintCommentsConfigs.recommended,
+      eslintPluginUnicorn.configs.unopinionated,
+      eslintPluginPromise.configs['flat/recommended'],
+      eslintPluginRegexp.configs['flat/recommended'],
+    ],
+    files: codeFiles,
     // from the `recommended` preset
     rules: {
       'unicorn/catch-error-name': 'error',
@@ -68,10 +89,9 @@ const config = defineConfig(
       'unicorn/template-indent': 'error',
     },
   },
-  eslintPluginPromise.configs['flat/recommended'],
-  eslintPluginRegexp.configs['flat/recommended'],
-  eslintPluginPrettierRecommended,
+  {extends: [eslintPluginPrettierRecommended], files: codeFiles},
   {
+    files: codeFiles,
     languageOptions: {globals: {...globals.builtins, console: 'readonly'}},
     plugins: {jsdoc: eslintPluginJsdoc, local: eslintPluginLocal},
     settings: {
@@ -648,6 +668,17 @@ const config = defineConfig(
     languageOptions: {
       parserOptions: {ecmaFeatures: {jsx: true}},
       globals: globals.browser,
+    },
+  },
+
+  {
+    extends: [eslintPluginUnicorn.configs['recommended-markdown']],
+    files: ['**/*.md'],
+    language: 'markdown/gfm',
+    processor: markdownWithCodeBlocks,
+    rules: {
+      'unicorn/filename-case': 'off',
+      'unicorn/name-replacements': 'off',
     },
   },
 
