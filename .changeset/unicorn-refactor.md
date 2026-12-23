@@ -17,6 +17,7 @@ jest-changed-files: none
 jest-circus: none
 jest-config: none
 jest-diff: none
+jest-docblock: none
 jest-each: none
 jest-environment-node: none
 jest-haste-map: none

@@ -321,7 +321,7 @@ export const formatPath = (
   relativeTestPath: string | null = null,
 ): string => {
   // Extract the file path from the trace line.
-  const match = line.match(/(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*)/s);
+  const match = /(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*)/s.exec(line);
   if (!match) {
     return line;
   }
@@ -705,9 +705,10 @@ export const separateMessageFromStack = (
   // If the error is a plain "Error:" instead of a SyntaxError or TypeError we
   // remove the prefix from the message because it is generally not useful.
   // The lookbehind skips newlines after a blank line, which keeps matching linear.
-  const messageMatch = content.match(
-    /^(?:Error: )?([\s\S]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:)|\s*.*)([\s\S]*)/,
-  );
+  const messageMatch =
+    /^(?:Error: )?([\s\S]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:)|\s*.*)([\s\S]*)/.exec(
+      content,
+    );
   if (!messageMatch) {
     // For typescript
     throw new Error('If you hit this error, the regex above is buggy.');

@@ -131,6 +131,7 @@ const config = defineConfig(
       'unicorn/prefer-object-destructuring-defaults': 'error',
       'unicorn/prefer-observer-apis': 'error',
       'unicorn/prefer-query-selector': 'error',
+      'unicorn/prefer-regexp-exec': 'error',
       'unicorn/prefer-scoped-selector': 'error',
       'unicorn/prefer-set-methods': 'error',
       'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],

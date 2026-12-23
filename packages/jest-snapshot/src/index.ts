@@ -72,7 +72,7 @@ const printSnapshotName = (
 
 function stripAddedIndentation(inlineSnapshot: string) {
   // Find indentation if exists.
-  const match = inlineSnapshot.match(INDENTATION_REGEX);
+  const match = INDENTATION_REGEX.exec(inlineSnapshot);
   if (!match || !match[1]) {
     // No indentation.
     return inlineSnapshot;
