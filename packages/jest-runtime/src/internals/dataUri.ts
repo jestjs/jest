@@ -13,7 +13,7 @@ const dataURIRegex =
 // Node's own mediatype extraction (lib/internal/modules/esm/load.js) - the
 // capture is both the format-decision input and what the rejection message
 // echoes, and a failed capture reports the literal string "null".
-const nodeMediatypeRegex = /^data:([^/]+\/[^;,]+)[^,]*,/;
+const nodeMediatypeRegex = /^data:([^/]+\/[^;,]+)(?:;[^,]*)?,/;
 
 // Node's mimeToFormat: the JavaScript mime tolerates surrounding spaces and
 // matches case-insensitively (text/ and application/ alike), while
@@ -99,7 +99,7 @@ export function parseDataUri(specifier: string): {
   const isBase64 =
     parameters
       .at(-1)
-      ?.replaceAll(/^ +| +$/g, '')
+      ?.replaceAll(/^ +|(?<! ) +$/g, '')
       .toLowerCase() === 'base64';
   const decodedBody = isBase64
     ? forgivingBase64Decode(

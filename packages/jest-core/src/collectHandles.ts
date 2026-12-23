@@ -185,7 +185,7 @@ export function formatHandleErrors(
     // This hairy filtering tries to remove entries with duplicate stack traces
 
     const ansiFree: string = stripAnsi(formatted);
-    const match = ansiFree.match(/\s+at(.*)/);
+    const match = ansiFree.match(/\sat(.*)/);
     if (!match || match.length < 2) {
       continue;
     }
