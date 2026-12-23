@@ -7,11 +7,5 @@
     "automerge": false
   },
   "rangeStrategy": "replace",
-  "postUpdateOptions": ["yarnDedupeHighest"],
-  "packageRules": [
-    {
-      "matchPackageNames": ["@lerna-lite/cli", "@lerna-lite/publish"],
-      "groupName": "lerna-lite"
-    }
-  ]
+  "postUpdateOptions": ["yarnDedupeHighest"]
 }
