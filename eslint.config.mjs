@@ -329,6 +329,7 @@ const config = defineConfig(
       // TODO: evaluate. These were enabled before, but report more since v81
       'unicorn/prefer-class-fields': 'off',
       'unicorn/prefer-default-parameters': 'off',
+      'unicorn/prefer-simple-condition-first': 'off',
 
       // TODO: evaluate
       'unicorn/better-dom-traversing': 'off',
