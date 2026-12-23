@@ -71,6 +71,12 @@ describe('Resolution', () => {
       ).toBe(true);
     });
 
+    test('true for .cjs and .cts files, whatever the package says', () => {
+      const resolution = new Resolution(makeResolver(), [], []);
+      expect(resolution.isExplicitlyCommonjs('/project/entry.cjs')).toBe(true);
+      expect(resolution.isExplicitlyCommonjs('/project/entry.cts')).toBe(true);
+    });
+
     test('false for files whose extension already decides ESM', () => {
       const resolution = new Resolution(makeResolver(), [], ['.mts']);
       expect(

@@ -38,9 +38,11 @@ beforeEach(() => {
   );
 });
 
-test('.mjs is always ESM and .cjs never is, without consulting package.json', () => {
+test('.mjs and .mts are always ESM, .cjs and .cts never are, without consulting package.json', () => {
   expect(shouldLoadAsEsm('/esm-project/file.mjs', [])).toBe(true);
   expect(shouldLoadAsEsm('/esm-project/file.cjs', ['.cjs'])).toBe(false);
+  expect(shouldLoadAsEsm('/cjs-project/file.mts', [])).toBe(true);
+  expect(shouldLoadAsEsm('/esm-project/file.cts', ['.cts'])).toBe(false);
 
   expect(mockFindClosestPackageJson).not.toHaveBeenCalled();
 });
