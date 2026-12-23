@@ -27,7 +27,7 @@ it('properly escapes quotes', () => {
 });
 
 it('changes the class when hovered', async () => {
-  const {container, rerender} = render(
+  const {container} = render(
     <Link page="http://www.facebook.com">Facebook</Link>,
   );
   expect(container.firstChild).toMatchSnapshot();

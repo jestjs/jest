@@ -257,9 +257,8 @@ describe('moduleMocker', () => {
     it('mocks ES2015 non-enumerable static properties and methods', () => {
       class ClassFoo {
         static foo() {}
-        static fooProp: Function;
+        static fooProp = () => {};
       }
-      ClassFoo.fooProp = () => {};
 
       class ClassBar extends ClassFoo {}
 

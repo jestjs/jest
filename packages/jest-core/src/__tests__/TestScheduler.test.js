@@ -90,7 +90,7 @@ describe('reporters', () => {
 
   // Helper: createTestScheduler + scheduleTests([]) so reporters are set up.
   const setupScheduler = async config => {
-    const scheduler = await createTestScheduler(config, {}, {});
+    const scheduler = await createTestScheduler(config, {});
     await scheduler.scheduleTests([], mockWatcher);
     return scheduler;
   };
@@ -277,7 +277,7 @@ describe('reporters', () => {
 });
 
 test('.addReporter() .removeReporter()', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const reporter = new SummaryReporter();
   scheduler.addReporter(reporter);
   expect(scheduler._dispatcher._reporters).toContain(reporter);
@@ -313,7 +313,7 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
       path: './test/path.js',
     };
 
-    scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+    scheduler = await createTestScheduler(makeGlobalConfig(), {});
     scheduler.addReporter(mockReporter);
   });
 
@@ -414,7 +414,7 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 });
 
 test('schedule tests run in parallel per default', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -437,7 +437,7 @@ test('schedule tests run in parallel per default', async () => {
 });
 
 test('schedule tests run in serial if the runner flags them', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -460,11 +460,7 @@ test('schedule tests run in serial if the runner flags them', async () => {
 });
 
 test('should bail after `n` failures', async () => {
-  const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 2}),
-    {},
-    {},
-  );
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -496,11 +492,7 @@ test('should bail after `n` failures', async () => {
 });
 
 test('should bail after `n` failures and perform global teardown', async () => {
-  const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 3}),
-    {},
-    {},
-  );
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 3}), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -532,11 +524,7 @@ test('should bail after `n` failures and perform global teardown', async () => {
 });
 
 test('should not bail if less than `n` failures', async () => {
-  const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 2}),
-    {},
-    {},
-  );
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -568,7 +556,7 @@ test('should not bail if less than `n` failures', async () => {
 });
 
 test('should set runInBand to run in serial', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -594,7 +582,7 @@ test('should set runInBand to run in serial', async () => {
 });
 
 test('should set runInBand to not run in serial', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -620,7 +608,7 @@ test('should set runInBand to not run in serial', async () => {
 });
 
 test('passes runnerOptions as third argument to runner constructor', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -650,7 +638,7 @@ test('creates separate runner instances for same runner with different options',
   const RunnerConstructor = require('jest-runner-serial');
   RunnerConstructor.mockClear();
 
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const context1 = {
     config: makeProjectConfig({
       moduleFileExtensions: ['.js'],
@@ -691,7 +679,7 @@ test('deduplicates runners with nested options in different key order', async ()
   const RunnerConstructor = require('jest-runner-serial');
   RunnerConstructor.mockClear();
 
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const sharedContext = {
     config: makeProjectConfig({
       moduleFileExtensions: ['.js'],
