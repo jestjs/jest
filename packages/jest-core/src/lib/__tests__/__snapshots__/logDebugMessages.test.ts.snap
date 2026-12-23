@@ -125,7 +125,8 @@ exports[`prints the config object 1`] = `
     "watch": true,
     "watchAll": false,
     "watchPlugins": [],
-    "watchman": false
+    "watchman": false,
+    "workerThreads": false
   },
   "version": 123
 }
