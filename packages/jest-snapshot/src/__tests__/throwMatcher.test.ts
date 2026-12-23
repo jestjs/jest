@@ -49,7 +49,7 @@ describe('throw matcher from promise', () => {
 
     expect(mockedMatch).toHaveBeenCalledTimes(1);
     expect(mockedMatch).toHaveBeenCalledWith(
-      expect.objectContaining({received: 'coco', testName: ''}),
+      expect.objectContaining({received: 'coco', testName: 'testName'}),
     );
   });
 
@@ -65,7 +65,7 @@ describe('throw matcher from promise', () => {
 
     expect(mockedMatch).toHaveBeenCalledTimes(1);
     expect(mockedMatch).toHaveBeenCalledWith(
-      expect.objectContaining({received: 'nut', testName: ''}),
+      expect.objectContaining({received: 'nut', testName: 'testName'}),
     );
   });
 });
