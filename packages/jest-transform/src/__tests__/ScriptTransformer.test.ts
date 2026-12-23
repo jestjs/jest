@@ -19,7 +19,6 @@ import type {
   Transformer,
   TransformerFactory,
 } from '../types';
-import {supportsTypeStripping} from '../stripTypeScriptTypes';
 
 jest
   .mock('graceful-fs', () => ({
@@ -2189,7 +2188,7 @@ describe('ScriptTransformer', () => {
     });
   });
 
-  (supportsTypeStripping ? describe : describe.skip)('type stripping', () => {
+  describe('type stripping', () => {
     beforeEach(() => {
       mockFs['/fruits/durian.ts'] =
         'const weight: number = 3;\nmodule.exports = weight;';
