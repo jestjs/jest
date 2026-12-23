@@ -62,4 +62,38 @@ describe('JSDomEnvironment abstract', () => {
 
     expect(env.dom).toBeDefined();
   });
+
+  it('passes `userAgent` as resource options to jsdom version >= 28', () => {
+    let resources: unknown;
+
+    class RecordingJSDOM extends jsdomModule.JSDOM {
+      constructor(html?: string, options?: jsdomModule.ConstructorOptions) {
+        resources = options?.resources;
+        super(html, {...options, resources: undefined});
+      }
+    }
+
+    class ModernJSDOMEnvironment extends BaseJSDOMEnvironment {
+      constructor(config: JestEnvironmentConfig, context: EnvironmentContext) {
+        super(config, context, {
+          ...jsdomModule,
+          JSDOM: RecordingJSDOM,
+          ResourceLoader: undefined,
+        } as unknown as typeof jsdomModule);
+      }
+    }
+
+    const env = new ModernJSDOMEnvironment(
+      {
+        globalConfig: makeGlobalConfig(),
+        projectConfig: makeProjectConfig({
+          testEnvironmentOptions: {userAgent: 'foo'},
+        }),
+      },
+      {console, docblockPragmas: {}, testPath: __filename},
+    );
+
+    expect(env.dom).toBeDefined();
+    expect(resources).toEqual({userAgent: 'foo'});
+  });
 });
