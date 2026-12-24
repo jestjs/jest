@@ -87,6 +87,10 @@ const isBuiltInObject = (object: any) =>
 const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
 
+/** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
+export const isKeptByReference = (value: unknown): boolean =>
+  isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
+
 export default function deepCyclicCopyReplaceable<T>(
   value: T,
   cycles = new WeakMap<any, any>(),
@@ -103,7 +107,7 @@ export default function deepCyclicCopyReplaceable<T>(
   if (isMap(value)) {
     return deepCyclicCopyMap(value, cycles);
   }
-  if (isBuiltInObject(value)) {
+  if (isKeptByReference(value)) {
     return value;
   }
   if (plugins.DOMElement.test(value)) {

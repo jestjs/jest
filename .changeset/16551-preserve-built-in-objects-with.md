@@ -4,4 +4,4 @@ _:
   pr: 16551
 ---
 
-Preserve built-in objects with internal slots in `deepCyclicCopyReplaceable`
+Print the difference when a failing assertion compares objects such as `ArrayBuffer`, `DataView` or generators, instead of throwing a `TypeError`
