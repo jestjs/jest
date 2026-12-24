@@ -2,7 +2,7 @@
 
 Working notes, not published. Delete this file when the post ships.
 
-**Last checked:** 2026-12-24 (`main` at `8d317ff2c`, newest PR #16696)
+**Last checked:** 2026-12-24 (`main` at `b29b21c7b`)
 
 Status: ✅ landed · 🟡 open PR · 💡 idea or issue without a ready PR
 
@@ -25,71 +25,118 @@ What they share:
 
 27 is the closest model: 31 is also a release that flips defaults. Promises to follow up on: 30 promised more frequent majors, a leaner core and `globalsCleanup: 'on'` by default. 26 said Babel would stop being a default once V8 coverage and native ESM were stable.
 
-## Angle
+## Focus
 
-31 finishes what the 30.x minors started: Jest runs your code the way Node does, with less in between. Title ideas:
+Three themes, in this order of weight: **features**, **performance** and **native ESM**, with ESM bug fixes counted as part of the ESM story. Everything else is kept short or left to the upgrade guide.
 
-- Jest 31: Closer to Node
+Each theme covers 30.1 to 30.5 and 31 together. Readers care about what they get, not which minor it came in, but each item says which version it needs.
+
+Title ideas:
+
+- Jest 31: Faster, and Closer to Node
+- Jest 31: Native ESM Grows Up
 - Jest 31: New Defaults, Less Babel (only if #16637 and #16638 land)
 
 ## Outline
 
-1. **Intro.** What 31 is, install command, upgrade guide.
-2. **Breaking changes.** Node, TypeScript, JSON import attributes, jsdom. Link to the guide for the rest.
-3. **New defaults.** Babel, coverage provider, globals cleanup. Reason and opt-out for each.
-4. **In case you missed it: Jest 30.1 to 30.5.** The biggest section, with these headings:
+1. **Intro.** Most people missed the 30.x minors, so this post covers them too. Install command and upgrade guide.
+2. **Breaking changes.** A short list: Node, TypeScript, JSON imports, and the defaults that land. Link to the guide.
+3. **Features**
    - `whenCalledWith`
-   - Native ESM: `require(esm)`, automocks, Node parity
    - TypeScript without a transformer
    - Retrying a whole `describe`
    - Fake timers: `Temporal` and tick modes
    - Better failures: `AggregateError` and `cause`
-   - Smaller things: `defineConfig`, `--collectTests`, the agent reporter, the new watcher
-5. **Performance and memory.** 30.5 and 31 together, including the "Jest 30 is slower than 29" fixes.
-6. **What's next.** ESM mocking, reporters.
-7. **Thanks.**
+   - A short list: `defineConfig`, `--collectTests`, the agent reporter
+4. **Performance and memory**
+   - The "Jest 30 is slower than 29" fixes
+   - Less work per test file: resolution, `require`, lazy Babel, watchman
+   - Memory: source maps, V8 coverage, globals cleanup
+5. **Native ESM**
+   - Where it stands: still needs `--experimental-vm-modules`, best on Node 24.9+
+   - `require(esm)`
+   - Automocks and `__mocks__`
+   - Matches Node: import attributes, `import.meta`, `module-sync`, module format
+   - Bugs that are gone
+   - What is still missing: `jest.mock` for ESM
+6. **What's next** and **thanks**
 
-## Highlights from 30.x
+## Features
 
-### Lead items
+| Weight | Item | Since | PRs | Notes |
+| --- | --- | --- | --- | --- |
+| Lead | `mockFn.whenCalledWith(...args)` | 30.5 | #16053 | By @timkindberg. Asked for in #6180 and #13811. The snippet in the 30.5.0 release notes can be reused. |
+| Lead | TypeScript type stripping | 30.5.2 | #16421 | Used when no transformer claims the file. No `.tsx`, `enum`, `namespace` or parameter properties. Sets up #16637. |
+| Lead | Describe-level retries | 30.5 | #16322 | By @soltonigiri. `jest.retryTimes(3, {entireDescribe: true})`. |
+| Lead | `Temporal` in fake timers | 30.4 | #16128, #16131 | `Temporal.Now.*` is faked, and durations and instants are accepted. Regression in 30.5: see #16504. |
+| Short | `AggregateError` and nested `cause` in failures | 30.5 | #16316 | By @aojunhao123. The PR has good before and after output. |
+| Short | `defineConfig` and `mergeConfig` | 30.3 | #15844 | By @ahnpnl. |
+| Short | Agent reporter | 30.3 | 3f1793206 | By @cpojer. Prints only failures and the summary when an AI agent runs Jest. Not in the docs yet. |
+| Short | `--collectTests` | 30.4, 30.5 | #16006, #16259 | Lists tests without running them. `.each` is expanded since 30.5 (@alexander-turner). |
+| Short | `jest.setTimerTickMode()` | 30.3 | #15871 | By @atscott. |
+| List | React 19 in `pretty-format` | 30.4 | #16123 |  |
+| List | `jest.config.mts` | 30.4 | #16005 |  |
+| List | Per-project `verbose` and `silent` | 30.4 | #16133 |  |
+| List | Runner options as `['runner', {…}]` | 30.4.1 | #16141 |  |
+| List | `workerGracefulExitTimeout` | 30.4 | #15984 |  |
+| List | `@parcel/watcher` replaces the old watchers | 30.5 | #16188, #16187 | More reliable without watchman, mostly on Windows |
 
-| Item | Since | PRs | Notes |
-| --- | --- | --- | --- |
-| `mockFn.whenCalledWith(...args)` | 30.5 | #16053 | By @timkindberg. Asked for in #6180 and #13811. The snippet in the 30.5.0 release notes can be reused. |
-| `require(esm)` | 30.4 | #16074, #16062, #16063 | Node 24.9+, still needs `--experimental-vm-modules`. |
-| ESM automocks and `__mocks__` | 30.5 | #16391 | Node 24.9+. Graphs with top-level await still throw. `jest.unstable_mockModule` is still unstable. |
-| Module system matches Node | 30.4, 30.5 | #16050, #16143, #16363 to #16368, #16375, #16389 | One paragraph, not a list. The remaining differences are documented on the ECMAScript Modules page. |
-| TypeScript type stripping | 30.5.2 | #16421 | Used when no transformer claims the file. No `.tsx`, `enum`, `namespace` or parameter properties. Sets up #16637. |
-| Describe-level retries | 30.5 | #16322 | By @soltonigiri. `jest.retryTimes(3, {entireDescribe: true})`. |
-| `Temporal` in fake timers | 30.4 | #16128, #16131 | `Temporal.Now.*` is faked, and durations and instants are accepted. Regression in 30.5: see #16504 below. |
+## Performance and memory
 
-### Worth a short mention
+| Weight | Item | Since | PRs | Number to quote |
+| --- | --- | --- | --- | --- |
+| Lead | A worker on Node 22 no longer slows down with every test file | 31 | #16553 | By @maschwenk. 400 files with `-i`: 10.3 s to 4.9 s on Node 22. Explains part of #15718, "Jest 30 slower than 29". |
+| Lead | V8 coverage no longer keeps every test file's code in memory | 31 | #16647 | After 15 files on Node 22: 250 MB to 37 MB |
+| Lead | Module resolution | 30.5 | #16371, #16373 | 6900 to 2044 ns per warm resolution (microbenchmark on this repo) |
+| Short | `source-map-support` replaced | 30.5 | #16327 | Fixes a leak that kept every finished test file's sandbox in memory |
+| Short | Lazy Babel in `jest-snapshot` | 30.5 | #16387 | About 200 fewer modules in every test process |
+| Short | No watchman processes on warm runs | 30.5 | #16386 | 16 spawns to 0 in this repo, about 330 ms of an 800 ms run |
+| Short | Less work per `require` | 30.5 | #16376 |  |
+| Short | Globals cleanup covers plain objects, arrays, class instances and functions | 31 | #16691 | Goes with the new default, #16633 |
+| Open | Do not read the source of a cached transform | 31? | #16477 | One CI run went from 572 s to 465 s |
+| Open | Release overwritten globals | 31? | #16612 |  |
 
-| Item | Since | PRs | Notes |
-| --- | --- | --- | --- |
-| `AggregateError` and nested `cause` in failures | 30.5 | #16316 | By @aojunhao123. The PR has good before and after output. |
-| `defineConfig` and `mergeConfig` | 30.3 | #15844 | By @ahnpnl. |
-| Agent reporter | 30.3 | 3f1793206 | By @cpojer. Prints only failures and the summary when an AI agent runs Jest. Not in the docs yet. |
-| `--collectTests` | 30.4, 30.5 | #16006, #16259 | Lists tests without running them. `.each` is expanded since 30.5 (@alexander-turner). |
-| `jest.setTimerTickMode()` | 30.3 | #15871 | By @atscott. |
-| `@parcel/watcher` replaces the old watchers | 30.5 | #16188, #16187 | Users notice it through reliability, mostly on Windows and without watchman. |
-| React 19 in `pretty-format` | 30.4 | #16123 |  |
-| `jest.config.mts` | 30.4 | #16005 |  |
-| Per-project `verbose` and `silent` | 30.4 | #16133 |  |
-| Runner options as `['runner', {…}]` | 30.4.1 | #16141 |  |
-| `workerGracefulExitTimeout` | 30.4 | #15984 |  |
+## Native ESM
 
-### Performance and memory in 30.x
+### New capabilities
 
-| Item | PRs | Number to quote |
+| Weight | Item | Since | PRs | Notes |
+| --- | --- | --- | --- | --- |
+| Lead | `require(esm)` | 30.4 | #16074, #16062, #16063 | Node 24.9+. Top-level await throws `ERR_REQUIRE_ASYNC_MODULE`, as in Node. |
+| Lead | Automocks and `__mocks__` for ESM | 30.5 | #16391 | Node 24.9+. Graphs with top-level await still throw. |
+| Lead | `.js` files with ESM syntax load as ESM without `"type": "module"` | 30.4, 30.5 | #16050, #16078, #16152 |  |
+| Short | Import attributes | 30.4, 31 | #16127, #16631 | 31 requires `with {type: 'json'}`, as Node does |
+| Short | `module-sync` export condition | 30.5 | #16336 | Packages load the same file as in Node |
+| Short | CJS and ESM interop matches Node | 30.4.1, 30.5 | #16143, #16367, #16277 | `module.exports` is always the default export. This can break code that relied on `__esModule` unwrapping (#16144). |
+| Short | `import.meta.main`, `import.meta.resolve` for builtins and in `data:` URIs | 30.5 | #16367, #16341, #16368 |  |
+| Short | A resolver can be an ES module | 30.5 | #16332 |  |
+| Draft | `.mts` is always ESM, `.cts` always CommonJS | 31? | #16636 |  |
+
+### Bugs that are gone
+
+| Bug | Fixed in | PR |
 | --- | --- | --- |
-| Module resolution | #16371, #16373 | 6900 to 2044 ns per warm resolution (microbenchmark on this repo) |
-| Lazy Babel in `jest-snapshot` | #16387 | About 200 fewer modules in every test process |
-| No watchman processes on warm runs | #16386 | 16 spawns to 0 in this repo, about 330 ms of an 800 ms run |
-| Less work per `require` | #16376 |  |
-| `source-map-support` replaced | #16327 | Fixes a leak that kept every finished test file's sandbox in memory |
+| Concurrent imports could deadlock or evaluate a module twice | 30.4 | #16050 |
+| A dependency shared by overlapping graphs ran twice | 30.5 | #16375 |
+| `require()` returned a module whose evaluation had failed | 30.5 | #16364 |
+| CommonJS modules that re-export each other overflowed the stack when imported | 30.5 | #16363 |
+| Mocks from `jest.isolateModules` outlived the block | 30.5 | #16365 |
+| An async `unstable_mockModule` factory ran twice, and crashed the worker if it rejected | 30.5 | #16389 |
+| `unstable_mockModule` was ignored when the mocked file was `require()`d | 30.5 | #16389 |
+| Virtual `unstable_mockModule` mocks were ignored | 30.4 | #16081 |
+| `import()` after the environment was torn down gave no error | 30.4 | #16080 |
+| `ERR_REQUIRE_ESM` did not mention `--experimental-vm-modules` | 31 | #16573 |
 
-### Leave out
+For the post, pick three or four and link to the changelog for the rest.
+
+### Be honest about
+
+- `--experimental-vm-modules` is still needed, and `jest.unstable_mockModule` is still unstable.
+- `jest.mock` does not work for ESM (#10025, 188 👍). It is the biggest gap and belongs under "What's next".
+- ESM can still leak memory (#14605). You traced one cause to Node: nodejs/node#63186.
+- The remaining differences from Node are listed on the ECMAScript Modules page. Link to it.
+
+## Leave out
 
 - `moduleNameMapper` matching both `fs` and `node:fs`. It is in the 30.5.0 release notes (#16390), but 30.5.1 reverted it (#16417).
 - `__esModule` unwrapping for CJS imported from ESM. Added in 30.4.0 (#16050), removed in 30.4.1 (#16143).
@@ -116,24 +163,42 @@ What they share:
 | 🟡 draft | Snapshot hints must be strings | #16634 | Guide only |
 | 🟡 draft | `DescribeBlock.tests` removed | #16635 | Guide only |
 
-### Features and fixes
+### Other changes
+
+Features, performance and ESM changes are in the tables above.
 
 | Status | Change | PR | In the post? |
 | --- | --- | --- | --- |
-| ✅ | A worker on Node 22 no longer slows down with every test file | #16553 | Yes. By @maschwenk. 400 files with `-i`: 10.3 s to 4.9 s on Node 22. Explains part of #15718, "Jest 30 slower than 29". |
-| ✅ | V8 coverage no longer keeps every test file's code in memory | #16647 | Yes, next to the coverage default. After 15 files on Node 22: 250 MB to 37 MB. |
-| ✅ | `globalsCleanup` cleans plain objects, arrays, class instances and functions | #16691 | Yes, next to #16633 |
 | ✅ | Cross-realm errors are recognised in `equals` and `toThrow` | #16608 | One line. By @joshkel and @muhammadmobi. |
 | ✅ | No blocked install script warning on npm 12 | #16527 | One line. By @JounQin. |
 | ✅ | `process.exitCode` stays inside the test file | #16610 | Maybe |
 | ✅ | Slow regular expressions removed | #16675, #16677 | No |
+| ✅ | `.not.toHaveBeenCalledWith` prints the right arguments | #16426 | No. By @giaBaoJS, landed instead of #16689. |
+| ✅ | Smaller fixes | #16418, #16429, #16493, #16531 | No |
 | 🟡 | One bad file no longer loses the whole V8 coverage report | #16666 | No, but it should land before #16638 |
 | 🟡 | `yargs` v18 | #16696 | No |
-| 🟡 | `.not.toHaveBeenCalledWith` error output | #16689 | No |
 
 ## Candidates for 31
 
-My suggestions. CI state and conflicts are as of the last check.
+My suggestions, with the three themes first. CI state and conflicts are as of the last check.
+
+### Performance and memory
+
+| PR | Why |
+| --- | --- |
+| #16477, #16505, #16524 | Three PRs for the same fix: do not read a module's source when its transform is cached. One reports a CI run going from 572 s to 465 s, and Sentry saw savings too. Pick one; #16477 is the oldest and has no failing CI. Good number for the post. |
+| #16612 | Releases overwritten globals. You asked for it to wait until old Node versions were dropped, which is done. Has conflicts. |
+| #16570 (#16523) | Test files stay in memory with `--runInBand` on Node 24+. Test jobs fail, so the approach needs a look. |
+
+### Native ESM
+
+| PR | Why |
+| --- | --- |
+| #16636 | Yours. Reads the format of `.mts` and `.cts` from the extension. |
+| #16402 (#11167) | ESM `snapshotResolver` and `snapshotSerializers`, without the VM modules flag. By @soltonigiri. Your last review comments are addressed, needs a new review. Then close #12014. |
+| #16394 (#16393) | Two concurrent `import()`s fail when they share a graph with top-level await. By @Chee7ah. You said it looks good, but asked them to sign the CLA and got no answer I could find. |
+| #16540 (#16539) | Concurrent imports of an async ESM mock run its factory twice and get different modules. Test jobs fail. |
+| #16463 (#12580) | `import.meta` in `globalSetup` and `globalTeardown`. By @snmsoodan. |
 
 ### Needs a major, or goes with one that does
 
@@ -142,7 +207,6 @@ My suggestions. CI state and conflicts are as of the last check.
 | #16637, #16638, #16633, #16636 | The four default changes. Landing them early gives them time in the `next` prereleases. | Yours, drafts, no failing CI |
 | #16688 jsdom 31 (#16000) | jsdom 31 supports exactly the Node versions Jest 31 does, so this is the first release that can take it. #16630 already did part of the work. | Renovate PR, most test jobs fail |
 | #16163 `.rejects.toThrow` accepts what `.toThrow` accepts | You said in May it may have to wait for 31. | By @joshkel, not marked for 31 |
-| #16402 ESM `snapshotResolver` and `snapshotSerializers` (#11167) | Loads both outside the sandbox, which can change behaviour. | By @soltonigiri. Your last review comments are addressed, needs a new review. Then close #12014. |
 | #16425 `@jest-environment` below other comments (#12573) | Files whose pragma is ignored today would change environment. | By @irfanfandi, waiting for review, has conflicts |
 | #16349, #16414, #16634, #16635 | Already marked as breaking. #16635 also closes #9974. | Yours. #16349 has conflicts. |
 
@@ -166,14 +230,6 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 | #16447 | Stops type-only files from showing as uncovered, which #16638 lists as a known downside |
 | #16452 | Merges V8 coverage as it arrives, so large projects use less memory (#14287) |
 
-### Performance and memory
-
-| PR | Why |
-| --- | --- |
-| #16477, #16505, #16524 | Three PRs for the same fix: do not read a module's source when its transform is cached. One reports a CI run going from 572 s to 465 s, and Sentry saw savings too. Pick one; #16477 is the oldest and has no failing CI. Good number for the post. |
-| #16612 | Releases overwritten globals. You asked for it to wait until old Node versions were dropped, which is done. Has conflicts. |
-| #16570 (#16523) | Test files stay in memory with `--runInBand` on Node 24+. Test jobs fail, so the approach needs a look. |
-
 ### Can go in a minor
 
 | PR or issue | Notes |
@@ -188,7 +244,7 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 
 ### Not for 31
 
-- ESM `jest.mock` (#10025, 188 👍) and #10976. The biggest gap in the ESM story, but it needs design work. Mention under "What's next".
+- ESM `jest.mock` (#10025, 188 👍) and #10976. The biggest gap in the ESM story, but it needs design work. See "Be honest about" above.
 - #5913 looks partly fixed by #16656. #16449 covers the test environment part.
 - #16164 can be closed, since #16608 replaced it.
 
@@ -204,3 +260,4 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 ## Log
 
 - 2026-12-24: First version. Covers the 361 PRs merged since 30.0.0 and all open PRs.
+- 2026-12-24: Refocused on features, performance and native ESM. #16418, #16426, #16429, #16493 and #16531 landed.
