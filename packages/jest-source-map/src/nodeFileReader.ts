@@ -12,7 +12,7 @@ import type {SourceMapFileReader} from './types';
 
 // A scheme needs at least two characters before the colon, so a Windows drive
 // letter is not mistaken for one.
-const ABSOLUTE_URI_REGEXP = /^[a-zA-Z][\w+\-.]+:/;
+const ABSOLUTE_URI_REGEXP = /^[a-z][\w+\-.]+:/i;
 
 function toPath(url: string): string {
   if (!url.startsWith('file:')) {
