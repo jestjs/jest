@@ -10,8 +10,8 @@
 const mockFiles = new Map();
 function __setMockFiles(newMockFiles) {
   mockFiles.clear();
-  for (const fileName of Object.keys(newMockFiles)) {
-    mockFiles.set(fileName, newMockFiles[fileName]);
+  for (const [fileName, value] of Object.entries(newMockFiles)) {
+    mockFiles.set(fileName, value);
   }
 }
 
