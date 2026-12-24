@@ -1113,10 +1113,10 @@ describe('moduleMocker', () => {
 
   describe('withImplementation', () => {
     it('sets an implementation which is available within the callback', () => {
-      const mock1 = jest.fn();
-      const mock2 = jest.fn();
+      const mock1 = moduleMocker.fn();
+      const mock2 = moduleMocker.fn();
 
-      const Module = jest.fn(() => ({someFn: mock1}));
+      const Module = moduleMocker.fn(() => ({someFn: mock1}));
       const testFn = function () {
         const m = new Module();
         m.someFn();
@@ -1138,10 +1138,10 @@ describe('moduleMocker', () => {
     });
 
     it('returns a promise if the provided callback is asynchronous', async () => {
-      const mock1 = jest.fn();
-      const mock2 = jest.fn();
+      const mock1 = moduleMocker.fn();
+      const mock2 = moduleMocker.fn();
 
-      const Module = jest.fn(() => ({someFn: mock1}));
+      const Module = moduleMocker.fn(() => ({someFn: mock1}));
       const testFn = function () {
         const m = new Module();
         m.someFn();
@@ -1167,7 +1167,7 @@ describe('moduleMocker', () => {
     });
 
     it('restores the previous implementation after the callback throws', () => {
-      const mock = jest
+      const mock = moduleMocker
         .fn(() => 'outside callback')
         .mockImplementationOnce(() => 'once');
 
@@ -1186,7 +1186,7 @@ describe('moduleMocker', () => {
     });
 
     it('restores the previous implementation when the thenable getter throws', () => {
-      const mock = jest.fn(() => 'outside callback');
+      const mock = moduleMocker.fn(() => 'outside callback');
       // eslint-disable-next-line unicorn/no-thenable
       const thenable = Object.defineProperty({}, 'then', {
         get() {
@@ -1205,7 +1205,9 @@ describe('moduleMocker', () => {
     });
 
     it('restores whenCalledWith fallbacks after the callback rejects', async () => {
-      const mock = jest.fn<(arg?: string) => string>(() => 'outside callback');
+      const mock = moduleMocker.fn<(arg?: string) => string>(
+        () => 'outside callback',
+      );
       mock.whenCalledWith('branch').mockReturnValue('branch');
 
       await expect(
@@ -1223,7 +1225,7 @@ describe('moduleMocker', () => {
     });
 
     it('mockImplementationOnce does not bleed into withImplementation', () => {
-      const mock = jest
+      const mock = moduleMocker
         .fn(() => 'outside callback')
         .mockImplementationOnce(() => 'once');
 
@@ -1239,7 +1241,7 @@ describe('moduleMocker', () => {
     });
 
     it('mockReturnValueOnce does not bleed into withImplementation', () => {
-      const mock = jest
+      const mock = moduleMocker
         .fn(() => 'outside callback')
         .mockReturnValueOnce('once');
 
