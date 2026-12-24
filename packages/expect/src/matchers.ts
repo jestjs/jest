@@ -166,15 +166,10 @@ const matchers: MatchersObject = {
     let receivedDiff = 0;
 
     if (
-      received === Number.POSITIVE_INFINITY &&
-      expected === Number.POSITIVE_INFINITY
+      (received === Infinity && expected === Infinity) ||
+      (received === -Infinity && expected === -Infinity)
     ) {
-      pass = true; // Infinity - Infinity is NaN
-    } else if (
-      received === Number.NEGATIVE_INFINITY &&
-      expected === Number.NEGATIVE_INFINITY
-    ) {
-      pass = true; // -Infinity - -Infinity is NaN
+      pass = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       expectedDiff = Math.pow(10, -precision) / 2;
       receivedDiff = Math.abs(expected - received);
@@ -265,7 +260,7 @@ const matchers: MatchersObject = {
       `Expected:${isNot ? ' not' : ''} > ${this.utils.printExpected(
         expected,
       )}\n` +
-      `Received:${isNot ? '    ' : ''}   ${this.utils.printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${this.utils.printReceived(received)}`;
 
     return {message, pass};
   },
@@ -288,7 +283,7 @@ const matchers: MatchersObject = {
       `Expected:${isNot ? ' not' : ''} >= ${this.utils.printExpected(
         expected,
       )}\n` +
-      `Received:${isNot ? '    ' : ''}    ${this.utils.printReceived(
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${this.utils.printReceived(
         received,
       )}`;
 
@@ -379,7 +374,7 @@ const matchers: MatchersObject = {
       `Expected:${isNot ? ' not' : ''} < ${this.utils.printExpected(
         expected,
       )}\n` +
-      `Received:${isNot ? '    ' : ''}   ${this.utils.printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${this.utils.printReceived(received)}`;
 
     return {message, pass};
   },
@@ -402,7 +397,7 @@ const matchers: MatchersObject = {
       `Expected:${isNot ? ' not' : ''} <= ${this.utils.printExpected(
         expected,
       )}\n` +
-      `Received:${isNot ? '    ' : ''}    ${this.utils.printReceived(
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${this.utils.printReceived(
         received,
       )}`;
 
@@ -563,7 +558,7 @@ const matchers: MatchersObject = {
           `${printLabel(labelExpected)}${
             isNot ? 'not ' : ''
           }${this.utils.printExpected(expected)}\n` +
-          `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+          `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
             isNot
               ? printReceivedStringContainExpectedSubstring(
                   this.utils,
@@ -598,7 +593,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${
           isNot ? 'not ' : ''
         }${this.utils.printExpected(expected)}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(this.utils, received, index)
             : this.utils.printReceived(received)
@@ -660,7 +655,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${
           isNot ? 'not ' : ''
         }${this.utils.printExpected(expected)}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(this.utils, received, index)
             : this.utils.printReceived(received)
@@ -766,7 +761,7 @@ const matchers: MatchersObject = {
               received.length,
             )}\n`) +
         `${printLabel(labelReceivedValue)}${
-          isNot ? '    ' : ''
+          isNot ? ' '.repeat(4) : ''
         }${this.utils.printReceived(received)}`
       );
     };
@@ -949,7 +944,7 @@ const matchers: MatchersObject = {
     }
 
     if (
-      !(typeof expected === 'string') &&
+      typeof expected !== 'string' &&
       !(expected && typeof expected.test === 'function')
     ) {
       throw new Error(

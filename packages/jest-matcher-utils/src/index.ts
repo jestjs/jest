@@ -118,11 +118,11 @@ export const stringify = (
 
   if (result.length >= MAX_LENGTH && maxDepth > 1) {
     return stringify(object, Math.floor(maxDepth / 2), maxWidth);
-  } else if (result.length >= MAX_LENGTH && maxWidth > 1) {
-    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
-  } else {
-    return result;
   }
+  if (result.length >= MAX_LENGTH && maxWidth > 1) {
+    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
+  }
+  return result;
 };
 
 // The lookbehind keeps matching linear in long runs of inner whitespace.
@@ -162,19 +162,21 @@ export const ensureNoExpected = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (expected !== undefined) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, '', options),
-        // Because expected is omitted in hint above,
-        // expected is black instead of green in message below.
-        'this matcher must not have an expected argument',
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (expected === undefined) {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, '', options),
+      // Because expected is omitted in hint above,
+      // expected is black instead of green in message below.
+      'this matcher must not have an expected argument',
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -185,17 +187,19 @@ export const ensureActualIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof actual !== 'number' && typeof actual !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${RECEIVED_COLOR('received')} value must be a number or bigint`,
-        printWithType('Received', actual, printReceived),
-      ),
-    );
+  if (typeof actual === 'number' || typeof actual === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${RECEIVED_COLOR('received')} value must be a number or bigint`,
+      printWithType('Received', actual, printReceived),
+    ),
+  );
 };
 
 /**
@@ -206,17 +210,19 @@ export const ensureExpectedIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof expected !== 'number' && typeof expected !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (typeof expected === 'number' || typeof expected === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -238,20 +244,22 @@ export const ensureExpectedIsNonNegativeInteger = (
   options?: MatcherHintOptions,
 ): void => {
   if (
-    typeof expected !== 'number' ||
-    !Number.isSafeInteger(expected) ||
-    expected < 0
+    typeof expected === 'number' &&
+    Number.isSafeInteger(expected) &&
+    expected >= 0
   ) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 // Given array of diffs, return concatenated string:
@@ -298,11 +306,7 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
     );
   }
 
-  if (
-    expectedType === 'date' ||
-    expectedType === 'function' ||
-    expectedType === 'regexp'
-  ) {
+  if (['date', 'function', 'regexp'].includes(expectedType)) {
     return false;
   }
 
@@ -332,11 +336,11 @@ export const printDiffOrStringify = (
   if (
     typeof expected === 'string' &&
     typeof received === 'string' &&
+    expected !== received &&
     expected.length > 0 &&
     received.length > 0 &&
     expected.length <= MAX_DIFF_STRING_LENGTH &&
-    received.length <= MAX_DIFF_STRING_LENGTH &&
-    expected !== received
+    received.length <= MAX_DIFF_STRING_LENGTH
   ) {
     if (expected.includes('\n') || received.includes('\n')) {
       return diffStringsUnified(expected, received, {

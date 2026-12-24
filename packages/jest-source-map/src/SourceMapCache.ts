@@ -29,7 +29,7 @@ export interface MappedPosition extends GeneratedPosition {
 // The *last* sourceMappingURL wins, so one inside a comment or a string does
 // not shadow the real one.
 function findSourceMapUrl(fileContent: string): string | null {
-  const lastMatch = [...fileContent.matchAll(mapFileCommentRegex)].at(-1);
+  const lastMatch = fileContent.matchAll(mapFileCommentRegex).toArray().at(-1);
 
   return lastMatch == null ? null : (lastMatch[1] ?? lastMatch[2] ?? null);
 }
@@ -86,12 +86,11 @@ function toUrlIfDrivePath<T extends string | null | undefined>(
 }
 
 function withDrivePathsAsUrls(
-  map: SectionedSourceMapInput,
+  input: SectionedSourceMapInput,
   reader: SourceMapFileReader,
 ): SectionedSourceMapInput {
-  if (typeof map === 'string') {
-    return withDrivePathsAsUrls(JSON.parse(map), reader);
-  }
+  const map: Exclude<SectionedSourceMapInput, string> =
+    typeof input === 'string' ? JSON.parse(input) : input;
 
   if (map instanceof TraceMap) {
     return map;

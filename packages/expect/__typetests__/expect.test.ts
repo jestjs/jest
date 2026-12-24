@@ -115,13 +115,12 @@ describe('Expect', () => {
                 `expected ${actual} not to be within range ${floor} - ${ceiling}`,
               pass: true,
             };
-          } else {
-            return {
-              message: () =>
-                `expected ${actual} to be within range ${floor} - ${ceiling}`,
-              pass: false,
-            };
           }
+          return {
+            message: () =>
+              `expected ${actual} to be within range ${floor} - ${ceiling}`,
+            pass: false,
+          };
         },
       }),
     ).type.toBe<void>();

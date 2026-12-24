@@ -43,11 +43,11 @@ export class ImportAttributeValidator {
     attributes: ImportAttributes,
     referencingIdentifier: string,
   ): void {
-    for (const key of Object.keys(attributes)) {
+    for (const [key, value] of Object.entries(attributes)) {
       if (key !== 'type') {
         throw makeImportAttributeError(
           'ERR_IMPORT_ATTRIBUTE_UNSUPPORTED',
-          `Import attribute "${key}" with value "${attributes[key]}" is not supported (importing "${modulePath}" from ${referencingIdentifier})`,
+          `Import attribute "${key}" with value "${value}" is not supported (importing "${modulePath}" from ${referencingIdentifier})`,
         );
       }
     }

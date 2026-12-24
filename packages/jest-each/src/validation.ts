@@ -63,7 +63,7 @@ export const validateTemplateTableArguments = (
         headings.join(' | '),
       )}\n\n` +
         `Received:\n${RECEIVED_COLOR(pretty(data))}\n\n` +
-        `Missing ${RECEIVED_COLOR(missingData.toString())} ${pluralize(
+        `Missing ${RECEIVED_COLOR(String(missingData))} ${pluralize(
           'argument',
           missingData,
         )}`,

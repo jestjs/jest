@@ -113,7 +113,8 @@ export const createMatcher = (
 
     if (expected === undefined) {
       return toThrow(this.utils, matcherName, options, thrown);
-    } else if (typeof expected === 'function') {
+    }
+    if (typeof expected === 'function') {
       return toThrowExpectedClass(
         this.utils,
         matcherName,
@@ -121,7 +122,8 @@ export const createMatcher = (
         thrown,
         expected,
       );
-    } else if (typeof expected === 'string') {
+    }
+    if (typeof expected === 'string') {
       return toThrowExpectedString(
         this.utils,
         matcherName,
@@ -129,7 +131,8 @@ export const createMatcher = (
         thrown,
         expected,
       );
-    } else if (expected !== null && typeof expected.test === 'function') {
+    }
+    if (expected !== null && typeof expected.test === 'function') {
       return toThrowExpectedRegExp(
         this.utils,
         matcherName,
@@ -137,10 +140,8 @@ export const createMatcher = (
         thrown,
         expected,
       );
-    } else if (
-      expected !== null &&
-      typeof expected.asymmetricMatch === 'function'
-    ) {
+    }
+    if (expected !== null && typeof expected.asymmetricMatch === 'function') {
       return toThrowExpectedAsymmetric(
         this.utils,
         matcherName,
@@ -148,7 +149,8 @@ export const createMatcher = (
         thrown,
         expected,
       );
-    } else if (expected !== null && typeof expected === 'object') {
+    }
+    if (expected !== null && typeof expected === 'object') {
       return toThrowExpectedObject(
         this.utils,
         matcherName,
@@ -156,21 +158,20 @@ export const createMatcher = (
         thrown,
         expected,
       );
-    } else {
-      throw new Error(
-        this.utils.matcherErrorMessage(
-          this.utils.matcherHint(matcherName, undefined, undefined, options),
-          `${this.utils.EXPECTED_COLOR(
-            'expected',
-          )} value must be a string or regular expression or class or error`,
-          this.utils.printWithType(
-            'Expected',
-            expected,
-            this.utils.printExpected,
-          ),
-        ),
-      );
     }
+    throw new Error(
+      this.utils.matcherErrorMessage(
+        this.utils.matcherHint(matcherName, undefined, undefined, options),
+        `${this.utils.EXPECTED_COLOR(
+          'expected',
+        )} value must be a string or regular expression or class or error`,
+        this.utils.printWithType(
+          'Expected',
+          expected,
+          this.utils.printExpected,
+        ),
+      ),
+    );
   };
 
 const matchers: MatchersObject = {
@@ -522,24 +523,23 @@ const formatReceived = (
 const formatStack = (thrown: Thrown | null) => {
   if (thrown === null || !thrown.isError) {
     return '';
-  } else {
-    const config = {
-      rootDir: process.cwd(),
-      testMatch: [],
-    };
-    const options = {
-      noStackTrace: false,
-    };
-    if (thrown.value instanceof AggregateError) {
-      return formatExecError(thrown.value, config, options);
-    } else {
-      return formatStackTrace(
-        separateMessageFromStack(thrown.value.stack!).stack,
-        config,
-        options,
-      );
-    }
   }
+
+  const config = {
+    rootDir: process.cwd(),
+    testMatch: [],
+  };
+  const options = {
+    noStackTrace: false,
+  };
+  if (thrown.value instanceof AggregateError) {
+    return formatExecError(thrown.value, config, options);
+  }
+  return formatStackTrace(
+    separateMessageFromStack(thrown.value.stack!).stack,
+    config,
+    options,
+  );
 };
 
 function createMessageAndCause(error: Error) {

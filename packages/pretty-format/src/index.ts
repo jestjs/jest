@@ -75,21 +75,23 @@ class PrettyFormatPluginError extends Error {
   }
 }
 
+const ARRAY_TYPES = new Set([
+  '[object Array]',
+  '[object ArrayBuffer]',
+  '[object DataView]',
+  '[object Float32Array]',
+  '[object Float64Array]',
+  '[object Int8Array]',
+  '[object Int16Array]',
+  '[object Int32Array]',
+  '[object Uint8Array]',
+  '[object Uint8ClampedArray]',
+  '[object Uint16Array]',
+  '[object Uint32Array]',
+]);
+
 function isToStringedArrayType(toStringed: string): boolean {
-  return (
-    toStringed === '[object Array]' ||
-    toStringed === '[object ArrayBuffer]' ||
-    toStringed === '[object DataView]' ||
-    toStringed === '[object Float32Array]' ||
-    toStringed === '[object Float64Array]' ||
-    toStringed === '[object Int8Array]' ||
-    toStringed === '[object Int16Array]' ||
-    toStringed === '[object Int32Array]' ||
-    toStringed === '[object Uint8Array]' ||
-    toStringed === '[object Uint8ClampedArray]' ||
-    toStringed === '[object Uint16Array]' ||
-    toStringed === '[object Uint32Array]'
-  );
+  return ARRAY_TYPES.has(toStringed);
 }
 
 function printNumber(val: number): string {
@@ -97,7 +99,7 @@ function printNumber(val: number): string {
 }
 
 function printBigInt(val: bigint): string {
-  return String(`${val}n`);
+  return `${val}n`;
 }
 
 function printFunction(val: Function, printFunctionName: boolean): string {
@@ -215,17 +217,17 @@ function printComplexValue(
   refs = [...refs, val];
 
   const hitMaxDepth = ++depth > config.maxDepth;
-  const min = config.min;
-
   if (
-    config.callToJSON &&
     !hitMaxDepth &&
+    !hasCalledToJSON &&
+    config.callToJSON &&
     val.toJSON &&
-    typeof val.toJSON === 'function' &&
-    !hasCalledToJSON
+    typeof val.toJSON === 'function'
   ) {
     return printer(val.toJSON(), config, indentation, depth, refs, true);
   }
+
+  const min = config.min;
 
   const toStringed = toString.call(val);
   if (toStringed === '[object Arguments]') {
@@ -244,11 +246,10 @@ function printComplexValue(
     return hitMaxDepth
       ? `[${val.constructor.name}]`
       : `${
-          min
+          min ||
+          (!config.printBasicPrototype && val.constructor.name === 'Array')
             ? ''
-            : !config.printBasicPrototype && val.constructor.name === 'Array'
-              ? ''
-              : `${val.constructor.name} `
+            : `${val.constructor.name} `
         }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
@@ -282,11 +283,10 @@ function printComplexValue(
   return hitMaxDepth || isWindow(val)
     ? `[${getConstructorName(val)}]`
     : `${
-        min
+        min ||
+        (!config.printBasicPrototype && getConstructorName(val) === 'Object')
           ? ''
-          : !config.printBasicPrototype && getConstructorName(val) === 'Object'
-            ? ''
-            : `${getConstructorName(val)} `
+          : `${getConstructorName(val)} `
       }{${printObjectProperties(
         val,
         config,
@@ -411,8 +411,8 @@ export const DEFAULT_OPTIONS = toOptionsSubtype({
   escapeString: true,
   highlight: false,
   indent: 2,
-  maxDepth: Number.POSITIVE_INFINITY,
-  maxWidth: Number.POSITIVE_INFINITY,
+  maxDepth: Infinity,
+  maxWidth: Infinity,
   min: false,
   plugins: [],
   printBasicPrototype: true,
@@ -433,16 +433,18 @@ function validateOptions(options: OptionsReceived) {
     );
   }
 
-  if (options.theme !== undefined) {
-    if (options.theme === null) {
-      throw new Error('pretty-format: Option "theme" must not be null.');
-    }
+  if (options.theme === undefined) {
+    return;
+  }
 
-    if (typeof options.theme !== 'object') {
-      throw new TypeError(
-        `pretty-format: Option "theme" must be of type "object" but instead received "${typeof options.theme}".`,
-      );
-    }
+  if (options.theme === null) {
+    throw new Error('pretty-format: Option "theme" must not be null.');
+  }
+
+  if (typeof options.theme !== 'object') {
+    throw new TypeError(
+      `pretty-format: Option "theme" must be of type "object" but instead received "${typeof options.theme}".`,
+    );
   }
 }
 

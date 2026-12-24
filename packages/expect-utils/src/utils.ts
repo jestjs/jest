@@ -238,63 +238,62 @@ export const iterableEquality = (
   if (a.size !== undefined) {
     if (a.size !== b.size) {
       return false;
-    } else if (isA<Set<unknown>>('Set', a) || isImmutableUnorderedSet(a)) {
+    }
+    if (isA<Set<unknown>>('Set', a) || isImmutableUnorderedSet(a)) {
       let allFound = true;
       for (const aValue of a) {
-        if (!b.has(aValue)) {
-          let has = false;
-          for (const bValue of b) {
-            const isEqual = equals(aValue, bValue, filteredCustomTesters);
-            if (isEqual === true) {
-              has = true;
-            }
-          }
+        if (b.has(aValue)) {
+          continue;
+        }
 
-          if (has === false) {
-            allFound = false;
-            break;
+        let has = false;
+        for (const bValue of b) {
+          const isEqual = equals(aValue, bValue, filteredCustomTesters);
+          if (isEqual === true) {
+            has = true;
           }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.
       aStack.pop();
       bStack.pop();
       return allFound;
-    } else if (
-      isA<Map<unknown, unknown>>('Map', a) ||
-      isImmutableUnorderedKeyed(a)
-    ) {
+    }
+    if (isA<Map<unknown, unknown>>('Map', a) || isImmutableUnorderedKeyed(a)) {
       let allFound = true;
       for (const aEntry of a) {
         if (
-          !b.has(aEntry[0]) ||
-          !equals(aEntry[1], b.get(aEntry[0]), filteredCustomTesters)
+          b.has(aEntry[0]) &&
+          equals(aEntry[1], b.get(aEntry[0]), filteredCustomTesters)
         ) {
-          let has = false;
-          for (const bEntry of b) {
-            const matchedKey = equals(
-              aEntry[0],
-              bEntry[0],
-              filteredCustomTesters,
-            );
+          continue;
+        }
 
-            let matchedValue = false;
-            if (matchedKey === true) {
-              matchedValue = equals(
-                aEntry[1],
-                bEntry[1],
-                filteredCustomTesters,
-              );
-            }
-            if (matchedValue === true) {
-              has = true;
-            }
-          }
+        let has = false;
+        for (const bEntry of b) {
+          const matchedKey = equals(
+            aEntry[0],
+            bEntry[0],
+            filteredCustomTesters,
+          );
 
-          if (has === false) {
-            allFound = false;
-            break;
+          let matchedValue = false;
+          if (matchedKey === true) {
+            matchedValue = equals(aEntry[1], bEntry[1], filteredCustomTesters);
           }
+          if (matchedValue === true) {
+            has = true;
+          }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.

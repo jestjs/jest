@@ -74,11 +74,11 @@ export const printCloseTo = (
       : utils.stringify(expectedDiff);
 
   return (
-    `Expected precision:  ${isNot ? '    ' : ''}  ${utils.stringify(precision)}\n` +
+    `Expected precision:  ${isNot ? ' '.repeat(4) : ''}  ${utils.stringify(precision)}\n` +
     `Expected difference: ${isNot ? 'not ' : ''}< ${utils.EXPECTED_COLOR(
       expectedDiffString,
     )}\n` +
-    `Received difference: ${isNot ? '    ' : ''}  ${utils.RECEIVED_COLOR(
+    `Received difference: ${isNot ? ' '.repeat(4) : ''}  ${utils.RECEIVED_COLOR(
       receivedDiffString,
     )}`
   );
@@ -130,7 +130,7 @@ const printConstructorName = (
   typeof constructor.name === 'string'
     ? constructor.name.length === 0
       ? `${label} name is an empty string`
-      : `${label}: ${isNot ? (isExpected ? 'not ' : '    ') : ''}${
+      : `${label}: ${isNot ? (isExpected ? 'not ' : ' '.repeat(4)) : ''}${
           isExpected
             ? utils.EXPECTED_COLOR(constructor.name)
             : utils.RECEIVED_COLOR(constructor.name)

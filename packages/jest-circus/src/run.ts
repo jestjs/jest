@@ -52,8 +52,7 @@ type RunContext = {
 };
 
 const run = async (): Promise<Circus.RunResult> => {
-  const state = getState();
-  const {rootDescribeBlock, seed, randomize} = state;
+  const {rootDescribeBlock, seed, randomize} = getState();
   jestExpect.setState({
     currentConcurrentTestName: () => {
       const test = getTestExecutionContext()?.test;
@@ -317,7 +316,7 @@ const _runTestsForDescribeBlockOnce = async (
     hasRetryTimes: boolean,
   ) => {
     // no retry if the test passed or had errors before the test ran
-    if (test.errors.length === 0 || hasErrorsBeforeTestRun || !hasRetryTimes) {
+    if (hasErrorsBeforeTestRun || !hasRetryTimes || test.errors.length === 0) {
       return;
     }
 

@@ -65,7 +65,8 @@ const WATCH_PROJECT_MOCK = {
   },
 };
 
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 describe('watchman watch', () => {
   beforeEach(() => {

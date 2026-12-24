@@ -19,19 +19,19 @@ jobs:
   prepare-yarn-cache-ubuntu:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
 
@@ -102,7 +102,7 @@ jobs:
         run: yarn dedupe --check
 
   test-ubuntu:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-ubuntu
     strategy:
       fail-fast: false
@@ -113,7 +113,7 @@ jobs:
       os: ubuntu-latest
       shard: ${{ matrix.shard }}
   test-macos:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-macos
     strategy:
       fail-fast: false
@@ -126,7 +126,7 @@ jobs:
       node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-windows
     strategy:
       fail-fast: false
