@@ -126,8 +126,8 @@ describe('jest-each', () => {
             {foo: 'bar'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
           [
             'world',
@@ -138,8 +138,8 @@ describe('jest-each', () => {
             {baz: 'qux'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
         ]);
         const testFunction = get(eachObject, keyPath);
@@ -352,8 +352,8 @@ describe('jest-each', () => {
             f: {key: 'foo'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
           {
             a: 'world',
@@ -364,8 +364,8 @@ describe('jest-each', () => {
             f: {key: 'bar'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
         ]);
         const testFunction = get(eachObject, keyPath);

@@ -49,9 +49,7 @@ describe('moduleMocker', () => {
       expect(moduleMocker.getMetadata('banana').value).toBe('banana');
       expect(moduleMocker.getMetadata(27).value).toBe(27);
       expect(moduleMocker.getMetadata(false).value).toBe(false);
-      expect(moduleMocker.getMetadata(Number.POSITIVE_INFINITY).value).toEqual(
-        Number.POSITIVE_INFINITY,
-      );
+      expect(moduleMocker.getMetadata(Infinity).value).toEqual(Infinity);
     });
 
     it('does not retrieve metadata for arrays', () => {
@@ -257,9 +255,8 @@ describe('moduleMocker', () => {
     it('mocks ES2015 non-enumerable static properties and methods', () => {
       class ClassFoo {
         static foo() {}
-        static fooProp: Function;
+        static fooProp = () => {};
       }
-      ClassFoo.fooProp = () => {};
 
       class ClassBar extends ClassFoo {}
 
@@ -803,9 +800,8 @@ describe('moduleMocker', () => {
         if (result % 2 === 1) {
           // throw error if result is odd
           throw error;
-        } else {
-          return result;
         }
+        return result;
       });
 
       expect(fn(2, 4)).toBe(8);
@@ -869,9 +865,8 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(4);
@@ -909,39 +904,39 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          const recursiveResult = fn(value - 1);
-
-          if (value === 3) {
-            // All recursive calls have been made at this point.
-            expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
-            // But only the last 3 calls have returned at this point.
-            expect(fn.mock.results).toEqual([
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'return',
-                value: 3,
-              },
-              {
-                type: 'return',
-                value: 1,
-              },
-              {
-                type: 'return',
-                value: 0,
-              },
-            ]);
-          }
-
-          return value + recursiveResult;
         }
+
+        const recursiveResult = fn(value - 1);
+
+        if (value === 3) {
+          // All recursive calls have been made at this point.
+          expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
+          // But only the last 3 calls have returned at this point.
+          expect(fn.mock.results).toEqual([
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'return',
+              value: 3,
+            },
+            {
+              type: 'return',
+              value: 1,
+            },
+            {
+              type: 'return',
+              value: 0,
+            },
+          ]);
+        }
+
+        return value + recursiveResult;
       });
 
       fn(4);
@@ -952,13 +947,10 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 3) {
           fn.mockClear();
-        }
-
-        if (value === 0) {
+        } else if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(3);
@@ -1113,10 +1105,10 @@ describe('moduleMocker', () => {
 
   describe('withImplementation', () => {
     it('sets an implementation which is available within the callback', () => {
-      const mock1 = jest.fn();
-      const mock2 = jest.fn();
+      const mock1 = moduleMocker.fn();
+      const mock2 = moduleMocker.fn();
 
-      const Module = jest.fn(() => ({someFn: mock1}));
+      const Module = moduleMocker.fn(() => ({someFn: mock1}));
       const testFn = function () {
         const m = new Module();
         m.someFn();
@@ -1138,10 +1130,10 @@ describe('moduleMocker', () => {
     });
 
     it('returns a promise if the provided callback is asynchronous', async () => {
-      const mock1 = jest.fn();
-      const mock2 = jest.fn();
+      const mock1 = moduleMocker.fn();
+      const mock2 = moduleMocker.fn();
 
-      const Module = jest.fn(() => ({someFn: mock1}));
+      const Module = moduleMocker.fn(() => ({someFn: mock1}));
       const testFn = function () {
         const m = new Module();
         m.someFn();
@@ -1166,8 +1158,66 @@ describe('moduleMocker', () => {
       expect.assertions(4);
     });
 
+    it('restores the previous implementation after the callback throws', () => {
+      const mock = moduleMocker
+        .fn(() => 'outside callback')
+        .mockImplementationOnce(() => 'once');
+
+      expect(() =>
+        mock.withImplementation(
+          () => 'inside callback',
+          () => {
+            expect(mock()).toBe('inside callback');
+            throw new Error('boom');
+          },
+        ),
+      ).toThrow('boom');
+
+      expect(mock()).toBe('once');
+      expect(mock()).toBe('outside callback');
+    });
+
+    it('restores the previous implementation when the thenable getter throws', () => {
+      const mock = moduleMocker.fn(() => 'outside callback');
+      // eslint-disable-next-line unicorn/no-thenable
+      const thenable = Object.defineProperty({}, 'then', {
+        get() {
+          throw new Error('boom');
+        },
+      }) as Promise<unknown>;
+
+      expect(() =>
+        mock.withImplementation(
+          () => 'inside callback',
+          () => thenable,
+        ),
+      ).toThrow('boom');
+
+      expect(mock()).toBe('outside callback');
+    });
+
+    it('restores whenCalledWith fallbacks after the callback rejects', async () => {
+      const mock = moduleMocker.fn<(arg?: string) => string>(
+        () => 'outside callback',
+      );
+      mock.whenCalledWith('branch').mockReturnValue('branch');
+
+      await expect(
+        mock.withImplementation(
+          () => 'inside callback',
+          async () => {
+            expect(mock('other')).toBe('inside callback');
+            throw new Error('boom');
+          },
+        ),
+      ).rejects.toThrow('boom');
+
+      expect(mock('branch')).toBe('branch');
+      expect(mock('other')).toBe('outside callback');
+    });
+
     it('mockImplementationOnce does not bleed into withImplementation', () => {
-      const mock = jest
+      const mock = moduleMocker
         .fn(() => 'outside callback')
         .mockImplementationOnce(() => 'once');
 
@@ -1183,7 +1233,7 @@ describe('moduleMocker', () => {
     });
 
     it('mockReturnValueOnce does not bleed into withImplementation', () => {
-      const mock = jest
+      const mock = moduleMocker
         .fn(() => 'outside callback')
         .mockReturnValueOnce('once');
 
@@ -1337,16 +1387,16 @@ describe('moduleMocker', () => {
 
     describe('should throw', () => {
       it.each`
-        value         | type
-        ${'foo'}      | ${'string'}
-        ${1}          | ${'number'}
-        ${Number.NaN} | ${'number'}
-        ${1n}         | ${'bigint'}
-        ${Symbol()}   | ${'symbol'}
-        ${true}       | ${'boolean'}
-        ${false}      | ${'boolean'}
-        ${undefined}  | ${'undefined'}
-        ${null}       | ${'null'}
+        value        | type
+        ${'foo'}     | ${'string'}
+        ${1}         | ${'number'}
+        ${NaN}       | ${'number'}
+        ${1n}        | ${'bigint'}
+        ${Symbol()}  | ${'symbol'}
+        ${true}      | ${'boolean'}
+        ${false}     | ${'boolean'}
+        ${undefined} | ${'undefined'}
+        ${null}      | ${'null'}
       `(
         'when primitive value $value is provided instead of an object',
         ({value, type}) => {
@@ -2297,16 +2347,16 @@ describe('moduleMocker', () => {
 
     describe('should throw', () => {
       it.each`
-        value         | type
-        ${'foo'}      | ${'string'}
-        ${1}          | ${'number'}
-        ${Number.NaN} | ${'number'}
-        ${1n}         | ${'bigint'}
-        ${Symbol()}   | ${'symbol'}
-        ${true}       | ${'boolean'}
-        ${false}      | ${'boolean'}
-        ${undefined}  | ${'undefined'}
-        ${null}       | ${'null'}
+        value        | type
+        ${'foo'}     | ${'string'}
+        ${1}         | ${'number'}
+        ${NaN}       | ${'number'}
+        ${1n}        | ${'bigint'}
+        ${Symbol()}  | ${'symbol'}
+        ${true}      | ${'boolean'}
+        ${false}     | ${'boolean'}
+        ${undefined} | ${'undefined'}
+        ${null}      | ${'null'}
       `(
         'when primitive value $value is provided instead of an object',
         ({value, type}) => {

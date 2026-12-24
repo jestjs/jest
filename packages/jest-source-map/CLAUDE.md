@@ -4,13 +4,12 @@
 
 - `SourceMapSupport#install(sourceMaps, options?)` — replaces `Error.prepareStackTrace` in the current realm so every `error.stack` is rendered against the original sources. `jest-runner` holds one instance per worker and installs once per test file. `{suppressWarnings: true}` turns off the broken-map warning.
 - `SourceMapSupport#getCallsite(level, sourceMaps?)` — one remapped `CallSite`, used by `jest-jasmine2` for `--testLocationInResults`.
-- `getCallsite(level, sourceMaps?)` — deprecated free-function alias of the method, kept for compatibility. Self-contained: it carries its own module-level registry cache and dies together with it.
 
 `SourceMapCache` / `mapSourcePosition(cache, position)` are the map loader behind both, and are internal — they are not exported from `src/index.ts`.
 
 ## Module layout
 
-`SourceMapCache.ts` (the loader and `mapSourcePosition`), `SourceMapSupport.ts` and `getCallsite.ts` have no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
+`SourceMapCache.ts` (the loader and `mapSourcePosition`) and `SourceMapSupport.ts` have no Node imports — an `eslint.config.mjs` block bans `node:` and `graceful-fs` imports in them. Everything platform-specific — `graceful-fs`, `pathToFileURL`/`fileURLToPath`, `Buffer` — lives behind the `SourceMapFileReader` interface in `types.ts`, implemented once by `nodeFileReader.ts`. `nodeCallSite.ts` does the same for `util.getCallSites()`. A `SourceMapSupport` instance wires the reader in and holds all the formatter state — active cache, per-registry cache reuse, warning bookkeeping — rather than the module.
 
 There is no browser reader today. The seam exists so adding one is a new file rather than a rewrite.
 
@@ -28,7 +27,7 @@ Node's own support is not an alternative: `--enable-source-maps` and `module.set
 
 **The naming policy is deliberately not spec-correct.** A frame's name is `mappedName(the frame's own position) || v8FunctionName()`. The map's `name` at a call-site position is the identifier being _called_ there, not the enclosing function, so each frame ends up annotated with the call on its line — `at Object.toBeTruthy (assertionCount.test.js:12:17)`, `at Object.setTimeout (inside.js:9:3)`. That reads better in a test failure than the enclosing function's name, which is usually `Object.<anonymous>`. `SourceMapSupport.test.ts` pins these shapes; treat a change there as a product decision, not a bug fix.
 
-**`callSiteToString` decides the exact text of every non-native frame.** It is V8's own `CallSite#toString` copied by way of `source-map-support`, and every frame with a filename goes through it — including the arithmetic that suppresses `[as method]` when `functionName === methodName` (both sides evaluate to `-1`). Rewriting it in "cleaner" JavaScript is how you silently change hundreds of e2e snapshots.
+**`callSiteToString` decides the exact text of every non-native frame.** It is V8's own `CallSite#toString` copied by way of `source-map-support`, and every frame with a filename goes through it — including the check that suppresses `[as method]` when the function name is the method name or ends in `.method`. That check follows V8 where `source-map-support` does not: for two different names of equal length, and for a name such as `foo.bar.bar`. Rewriting it in "cleaner" JavaScript is how you silently change hundreds of e2e snapshots.
 
 **The error header keeps its trailing separator.** `Error: ` with an empty message, not `Error`. `failureDetailsProperty` snapshots that.
 

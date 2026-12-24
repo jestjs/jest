@@ -35,10 +35,12 @@ describe('watch mode with watchman', () => {
   });
 
   afterEach(async () => {
-    if (testRun) {
-      await testRun.end();
-      testRun = undefined;
+    if (!testRun) {
+      return;
     }
+
+    await testRun.end();
+    testRun = undefined;
   });
 
   afterAll(() => cleanup(DIR));
