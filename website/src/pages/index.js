@@ -90,28 +90,6 @@ const Sponsor = ({
   </a>
 );
 
-const Backer = ({
-  fromAccount: {name, slug, website, imageUrl},
-  totalDonations,
-}) => (
-  <a
-    key={slug}
-    className="backer-item"
-    title={`$${totalDonations.value} by ${name || slug}`}
-    target="_blank"
-    rel="nofollow noopener"
-    href={website || `https://opencollective.com/${slug}`}
-  >
-    {
-      <img
-        className="backer-avatar"
-        src={imageUrl}
-        alt={name || slug ? `${name || slug}'s avatar` : 'avatar'}
-      />
-    }
-  </a>
-);
-
 class Contributors extends React.Component {
   render() {
     return (

@@ -579,9 +579,8 @@ describe('toThrow', () => {
       }
       if (resolve) {
         return err || 'apple';
-      } else {
-        throw err || 'apple';
       }
+      throw err || 'apple';
     };
 
     test('passes', async () => {
