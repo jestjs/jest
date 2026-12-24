@@ -48,10 +48,12 @@ export default function wrapAnsiString(
               lines[lines.length - 1] += chunk;
               lastLineLength += chunk.length;
               token = remaining;
-              if (token.length > 0) {
-                lines.push('');
-                lastLineLength = 0;
+              if (token.length === 0) {
+                continue;
               }
+
+              lines.push('');
+              lastLineLength = 0;
             }
           } else {
             lines[lines.length - 1] += token;
