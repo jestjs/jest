@@ -262,7 +262,7 @@ describe('MockState', () => {
       expect(() =>
         mockState.setMock('/from', 'missing-pkg', () => ({})),
       ).toThrow(
-        /Cannot find module 'missing-pkg' from '\/from'[\S\s]*pass `\{virtual: true\}`/,
+        /Cannot find module 'missing-pkg' from '\/from'[\s\S]*pass `\{virtual: true\}`/,
       );
     });
 
@@ -278,7 +278,7 @@ describe('MockState', () => {
       expect(() =>
         mockState.setModuleMock('/from', 'missing-pkg', () => ({})),
       ).toThrow(
-        /Cannot find module 'missing-pkg' from '\/from'[\S\s]*pass `\{virtual: true\}`/,
+        /Cannot find module 'missing-pkg' from '\/from'[\s\S]*pass `\{virtual: true\}`/,
       );
     });
 

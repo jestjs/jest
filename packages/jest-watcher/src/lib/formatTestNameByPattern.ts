@@ -16,7 +16,7 @@ export default function formatTestNameByPattern(
   pattern: string,
   width: number,
 ): string {
-  const inlineTestName = testName.replaceAll(/(\r\n|\n|\r)/gm, ENTER);
+  const inlineTestName = testName.replaceAll(/\r\n|\n|\r/g, ENTER);
 
   let regexp;
 
@@ -48,13 +48,12 @@ export default function formatTestNameByPattern(
         startPatternIndex,
         slicedTestName.length + DOTS.length,
       );
-    } else {
-      return colorize(
-        slicedTestName + DOTS,
-        Math.min(startPatternIndex, slicedTestName.length),
-        endPatternIndex,
-      );
     }
+    return colorize(
+      slicedTestName + DOTS,
+      Math.min(startPatternIndex, slicedTestName.length),
+      endPatternIndex,
+    );
   }
 
   return `${chalk.dim(slicedTestName)}${chalk.reset(DOTS)}`;
