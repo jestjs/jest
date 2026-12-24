@@ -55,6 +55,7 @@ const bigIntValueOf = BigInt.prototype.valueOf;
 const booleanValueOf = Boolean.prototype.valueOf;
 const numberValueOf = Number.prototype.valueOf;
 const stringValueOf = String.prototype.valueOf;
+const symbolValueOf = Symbol.prototype.valueOf;
 
 /**
  * Explicitly comparing typeof constructor to function avoids undefined as name
@@ -203,7 +204,11 @@ function printBasicValue(
     return printFunction(val, printFunctionName);
   }
   if (toStringed === '[object Symbol]') {
-    return printSymbol(val);
+    return printBoxedPrimitive(
+      val,
+      symbolValueOf,
+      primitive => `[Symbol: ${printSymbol(primitive)}]`,
+    );
   }
   if (toStringed === '[object Number]') {
     return printBoxedPrimitive(

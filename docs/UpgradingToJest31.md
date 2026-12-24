@@ -46,7 +46,7 @@ This affects tests that check these assertion errors, such as tests of custom ma
 
 ### Boxed primitives in `pretty-format`
 
-`Number`, `String`, `Boolean` and `BigInt` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+`Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
 
 Run Jest with `-u` to update snapshots that contain these objects.
 

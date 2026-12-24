@@ -312,9 +312,14 @@ describe('prettyFormat()', () => {
     const val = Object(BigInt(123));
     expect(prettyFormat(val)).toBe('[BigInt: 123n]');
   });
+
+  it('prints a Symbol wrapper object', () => {
+    const val = Object(Symbol('symbol'));
+    expect(prettyFormat(val)).toBe('[Symbol: Symbol(symbol)]');
+  });
   /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
 
-  it.each(['Number', 'String', 'Boolean', 'BigInt'])(
+  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol'])(
     'prints a plain object tagged as %s as an object',
     tag => {
       const val = {[Symbol.toStringTag]: tag};
