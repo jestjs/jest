@@ -42,6 +42,14 @@ When a promise settles the wrong way with an error, the assertion error that `.r
 
 This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
 
+## Snapshots and Output Changes
+
+### Boxed primitives in `pretty-format`
+
+`Number`, `String`, `Boolean` and `BigInt` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+
+Run Jest with `-u` to update snapshots that contain these objects.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute

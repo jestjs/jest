@@ -1,5 +1,5 @@
 ---
-pretty-format: patch
+pretty-format: major
 _:
   pr: 16409
 ---
