@@ -1,5 +1,5 @@
 ---
-expect: minor
+expect: major
 _:
   pr: 16484
 ---

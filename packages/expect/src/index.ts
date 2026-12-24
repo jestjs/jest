@@ -164,7 +164,7 @@ const getMessage = (message?: () => string) =>
   matcherUtils.RECEIVED_COLOR('No message was specified for this matcher.');
 
 // `instanceof` misses errors created in another realm, and `isError` misses
-// objects that only inherit from `Error`, such as the errors axios throws.
+// objects that only inherit from `Error.prototype`.
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
