@@ -20,13 +20,14 @@ export default function deepCyclicCopy<T>(
   options = {blacklist: EMPTY, keepPrototype: false, ...options};
   if (typeof value !== 'object' || value === null || Buffer.isBuffer(value)) {
     return value;
-  } else if (cycles.has(value)) {
-    return cycles.get(value);
-  } else if (Array.isArray(value)) {
-    return deepCyclicCopyArray(value, options, cycles);
-  } else {
-    return deepCyclicCopyObject(value, options, cycles);
   }
+  if (cycles.has(value)) {
+    return cycles.get(value);
+  }
+  if (Array.isArray(value)) {
+    return deepCyclicCopyArray(value, options, cycles);
+  }
+  return deepCyclicCopyObject(value, options, cycles);
 }
 
 function deepCyclicCopyObject<T>(
