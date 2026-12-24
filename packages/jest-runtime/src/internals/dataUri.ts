@@ -13,7 +13,7 @@ const dataURIRegex =
 // Node's own mediatype extraction (lib/internal/modules/esm/load.js) - the
 // capture is both the format-decision input and what the rejection message
 // echoes, and a failed capture reports the literal string "null".
-const nodeMediatypeRegex = /^data:([^/]+\/[^;,]+)[^,]*,/;
+const nodeMediatypeRegex = /^data:([^/]+\/[^;,]+)(?:;[^,]*)?,/;
 
 // Node's mimeToFormat: the JavaScript mime tolerates surrounding spaces and
 // matches case-insensitively (text/ and application/ alike), while
@@ -44,7 +44,7 @@ function forgivingPercentDecode(input: string): Buffer {
   while (index < input.length) {
     if (
       input[index] === '%' &&
-      /^[0-9A-Fa-f]{2}$/.test(input.slice(index + 1, index + 3))
+      /^[0-9A-F]{2}$/i.test(input.slice(index + 1, index + 3))
     ) {
       if (literalStart < index) {
         chunks.push(Buffer.from(input.slice(literalStart, index), 'utf8'));
@@ -72,7 +72,7 @@ function forgivingBase64Decode(input: string): Buffer {
   if (data.length % 4 === 0) {
     data = data.replace(/={1,2}$/, '');
   }
-  if (data.length % 4 === 1 || !/^[A-Za-z0-9+/]*$/.test(data)) {
+  if (data.length % 4 === 1 || !/^[A-Z0-9+/]*$/i.test(data)) {
     throw makeInvalidUrlError();
   }
   return Buffer.from(data, 'base64');
@@ -99,7 +99,7 @@ export function parseDataUri(specifier: string): {
   const isBase64 =
     parameters
       .at(-1)
-      ?.replaceAll(/^ +| +$/g, '')
+      ?.replaceAll(/^ +|(?<! ) +$/g, '')
       .toLowerCase() === 'base64';
   const decodedBody = isBase64
     ? forgivingBase64Decode(
