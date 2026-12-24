@@ -107,15 +107,6 @@ type ResolvedSyncSpecifier = {
   modulePath: string;
 };
 
-// Shape of the third arg Node passes to the `module.link` callback. TC39 final
-// is `{attributes}`; legacy was `{assert}`. `@types/node@18` only types the
-// legacy field, so we declare both ourselves.
-// TODO(jest next major): drop `assert` once we require Node 22+.
-type ModuleLinkExtra = {
-  assert?: ImportAttributes;
-  attributes?: ImportAttributes;
-};
-
 // Source-text entries carry their dep cacheKeys (used for `linkRequests`).
 // `'prelinked'` covers everything that arrives already linked - mocks, core,
 // JSON, wasm, @jest/globals, plus modules adopted from the registry, which
@@ -189,7 +180,7 @@ function makeRequireCycleError(
   return error;
 }
 
-const urlSchemeRegex = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const urlSchemeRegex = /^[A-Z][A-Z0-9+.-]*:/i;
 
 const ESM_TRANSFORM_OPTIONS: TransformOptions = {
   isInternalModule: false,
@@ -450,10 +441,12 @@ export class EsmLoader {
     // condition sets diverge: those genuinely reference different files.
     let moduleID: string;
     try {
-      moduleID =
+      moduleID = this.mockState.getEsmModuleId(
+        from,
         this.resolution.resolveEsm(from, moduleName) === modulePath
-          ? this.mockState.getEsmModuleId(from, moduleName)
-          : this.mockState.getEsmModuleId(from, modulePath);
+          ? moduleName
+          : modulePath,
+      );
     } catch {
       moduleID = this.mockState.getEsmModuleId(from, modulePath);
     }
@@ -579,10 +572,9 @@ export class EsmLoader {
       throw makeRequireCycleError(canonicalRootPath, requiredFrom);
     }
 
-    const context = this.getContext();
-
     if (this.transformCache.hasMutex(rootKey)) return LOAD_ASYNC;
 
+    const context = this.getContext();
     const scratch = new Map<string, ScratchEntry>();
     const worklist: Array<WorklistEntry> = [
       {cacheKey: rootKey, modulePath: canonicalRootPath},
@@ -663,10 +655,15 @@ export class EsmLoader {
   ): void {
     for (const [cacheKey, entry] of scratch) {
       const committed = registry.get(cacheKey);
-      if (!committed || committed instanceof Promise) continue;
-      // Prelinked entries adopted from the registry (or committed eagerly,
-      // like @jest/globals synthetics) already hold the registry's module.
-      if (committed === entry.module) continue;
+      if (
+        !committed ||
+        committed instanceof Promise ||
+        // Prelinked entries adopted from the registry (or committed eagerly,
+        // like @jest/globals synthetics) already hold the registry's module.
+        committed === entry.module
+      ) {
+        continue;
+      }
       if (committed.status === 'errored') throw committed.error;
       if (committed.status === 'evaluated' || committed.status === 'linked') {
         scratch.set(cacheKey, {
@@ -890,15 +887,12 @@ export class EsmLoader {
         initializeImportMeta: meta => {
           const metaUrl = cacheKey;
           meta.url = metaUrl;
-          // @ts-expect-error Jest uses @types/node@18.
           meta.filename = modulePath;
-          // @ts-expect-error Jest uses @types/node@18.
           meta.dirname = path.dirname(modulePath);
           meta.resolve = (specifier, parent: string | URL = metaUrl) => {
             const parentPath = fileURLToPath(parent);
             return this.resolveForImportMeta(parentPath, specifier);
           };
-          // @ts-expect-error Jest uses @types/node@18.
           meta.main = modulePath === this.testPath;
           (meta as JestImportMeta).jest =
             this.jestGlobals.jestObjectFor(modulePath);
@@ -994,8 +988,11 @@ export class EsmLoader {
   // both parsers reject) confirm as CJS, and the build surfaces the same
   // canonical compile error it always has.
   private pendingCjsBuildIsUnmarkedEsm(pending: PendingCjsBuild): boolean {
-    if (path.extname(pending.modulePath) === '.node') return false;
-    if (this.resolution.isExplicitlyCommonjs(pending.modulePath)) return false;
+    if (
+      path.extname(pending.modulePath) === '.node' ||
+      this.resolution.isExplicitlyCommonjs(pending.modulePath)
+    )
+      return false;
     return hasEsmSyntax(
       this.transformCache.transform(pending.modulePath, undefined),
     );
@@ -1262,7 +1259,7 @@ export class EsmLoader {
     scratch: Map<string, ScratchEntry>,
     mode: SyncEsmMode,
     resolvedPath?: string,
-  ): {cacheKey: string} | LoadAsync {
+  ): LoadAsync | {cacheKey: string} {
     const existing = this.registries.getModuleMock(moduleID);
     if (existing instanceof Promise) {
       if (mode === 'sync-required') {
@@ -1406,7 +1403,7 @@ export class EsmLoader {
     scratch: Map<string, ScratchEntry>,
     mode: SyncEsmMode,
     resolvedPath?: string,
-  ): {cacheKey: string} | LoadAsync {
+  ): LoadAsync | {cacheKey: string} {
     // A data: URI is its own module - there is no file to have a sibling or
     // root manual mock.
     const manualMockPath = moduleName.startsWith('data:')
@@ -1459,9 +1456,7 @@ export class EsmLoader {
           this.requireModule,
           this.cjsExportsCache,
         );
-        const evaluated = evaluateSyntheticModule(synthetic);
-        if (isPromise(evaluated)) return LOAD_ASYNC;
-        return evaluated;
+        return evaluateSyntheticModule(synthetic);
       } catch (error) {
         if (!(error instanceof CjsParseError)) throw error;
         if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
@@ -1677,7 +1672,6 @@ export class EsmLoader {
       identifier: specifier,
       initializeImportMeta: meta => {
         meta.url = specifier;
-        // @ts-expect-error Jest uses @types/node@18.
         meta.main = false;
         meta.resolve = this.dataUriMetaResolve(specifier);
         (meta as JestImportMeta).jest =
@@ -1874,23 +1868,16 @@ export class EsmLoader {
     if (!registry.has(cacheKey)) {
       const context = this.getContext();
 
-      let transformResolve: () => void;
-      let transformReject: (error?: unknown) => void;
-
-      const mutex = new Promise<void>((resolve, reject) => {
-        transformResolve = resolve;
-        transformReject = reject;
-      });
+      const {
+        promise: mutex,
+        resolve: transformResolve,
+        reject: transformReject,
+      } = Promise.withResolvers<void>();
       // Prevent an unhandled-rejection warning when no concurrent caller is
       // awaiting the mutex — the originating caller re-throws the error itself.
       // Concurrent waiters still see the rejection because they await `mutex`.
       mutex.catch(noop);
       this.transformCache.setMutex(cacheKey, mutex);
-
-      invariant(
-        transformResolve! && transformReject!,
-        'Promise initialization should be sync - please report this bug to Jest!',
-      );
 
       try {
         if (isWasm(modulePath)) {
@@ -1948,15 +1935,12 @@ export class EsmLoader {
             initializeImportMeta: meta => {
               const metaUrl = cacheKey;
               meta.url = metaUrl;
-              // @ts-expect-error Jest uses @types/node@18.
               meta.filename = modulePath;
-              // @ts-expect-error Jest uses @types/node@18.
               meta.dirname = path.dirname(modulePath);
               meta.resolve = (specifier, parent: string | URL = metaUrl) => {
                 const parentPath = fileURLToPath(parent);
                 return this.resolveForImportMeta(parentPath, specifier);
               };
-              // @ts-expect-error Jest uses @types/node@18.
               meta.main = modulePath === this.testPath;
               (meta as JestImportMeta).jest =
                 this.jestGlobals.jestObjectFor(modulePath);
@@ -2058,7 +2042,6 @@ export class EsmLoader {
           importModuleDynamically: this.dynamicImport,
           initializeImportMeta: meta => {
             meta.url = specifier;
-            // @ts-expect-error Jest uses @types/node@18.
             meta.main = false;
             meta.resolve = this.dataUriMetaResolve(specifier);
             (meta as JestImportMeta).jest =
@@ -2135,10 +2118,9 @@ export class EsmLoader {
             referencingModule.identifier,
             referencingModule.context,
           );
-          const extraAttrs = extra as ModuleLinkExtra | undefined;
           this.importAttributeValidator.validate(
             resolved.identifier,
-            extraAttrs?.attributes ?? extraAttrs?.assert ?? {},
+            extra.attributes,
             referencingModule.identifier,
           );
           return resolved;
@@ -2323,20 +2305,22 @@ export class EsmLoader {
     const wasmModule = await WebAssembly.compile(source);
     const moduleLookup: Record<string, VMModule> = {};
     for (const {module} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleLookup[module] === undefined) {
-        const resolvedModule = await this.resolveModule<VMModule>(
-          module,
-          identifier,
-          context,
-        );
-        // Do NOT call linkAndEvaluateModule here: we are executing inside the
-        // linker callback for the parent module, so Node's cascade may already
-        // be linking resolvedModule. Calling linkAndEvaluateModule would
-        // spin-wait via setImmediate, but the cascade can't finish until this
-        // linker returns - deadlock. The SyntheticModule's body runs only
-        // after Node has fully evaluated all deps in topological order.
-        moduleLookup[module] = resolvedModule;
+      if (moduleLookup[module] !== undefined) {
+        continue;
       }
+
+      const resolvedModule = await this.resolveModule<VMModule>(
+        module,
+        identifier,
+        context,
+      );
+      // Do NOT call linkAndEvaluateModule here: we are executing inside the
+      // linker callback for the parent module, so Node's cascade may already
+      // be linking resolvedModule. Calling linkAndEvaluateModule would
+      // spin-wait via setImmediate, but the cascade can't finish until this
+      // linker returns - deadlock. The SyntheticModule's body runs only
+      // after Node has fully evaluated all deps in topological order.
+      moduleLookup[module] = resolvedModule;
     }
     return buildWasmSyntheticModule(
       wasmModule,

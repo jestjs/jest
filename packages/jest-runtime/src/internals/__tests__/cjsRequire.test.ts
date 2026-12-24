@@ -170,7 +170,8 @@ describe('RequireBuilder', () => {
 
     test('resolves moduleNameMapper before walking options.paths', () => {
       const resolveCjsStub = jest.fn(
-        (_from: string, _moduleName: string) => '/mapped.js',
+        (_from: string, _moduleName: string, _isInternal?: boolean) =>
+          '/mapped.js',
       );
       const resolveCjsFromDirIfExists = jest.fn(() => null);
       const builder = makeBuilder({
@@ -183,7 +184,11 @@ describe('RequireBuilder', () => {
       expect(resolveVia(builder, '@foo/js', {paths: ['./a']})).toBe(
         '/mapped.js',
       );
-      expect(resolveCjsStub).toHaveBeenCalledWith('/a/b/from.js', '@foo/js');
+      expect(resolveCjsStub).toHaveBeenCalledWith(
+        '/a/b/from.js',
+        '@foo/js',
+        false,
+      );
       expect(resolveCjsFromDirIfExists).not.toHaveBeenCalled();
     });
 
@@ -214,7 +219,9 @@ describe('RequireBuilder', () => {
 
     test('returns an outside-vm marker for internal modules with the option set', () => {
       const builder = makeBuilder({
-        resolution: makeResolution({resolveCjs: jest.fn(() => '/resolved.js')}),
+        resolution: makeResolution({
+          resolveInternal: jest.fn(() => '/resolved.js'),
+        }),
       });
       const requireFn = builder.for(sampleFrom, internalOptions);
       const resolved = requireFn.resolve('lodash', {

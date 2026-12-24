@@ -104,9 +104,8 @@ describe('onRunComplete', () => {
                 return fileCoverage[path];
               },
             };
-          } else {
-            return undefined;
           }
+          return undefined;
         },
         files() {
           return Object.keys(fileCoverage);
@@ -119,6 +118,27 @@ describe('onRunComplete', () => {
         return Promise.resolve(map);
       },
     }));
+  });
+
+  test('prepares coverage without writing reports and reuses it on completion', async () => {
+    const transformCoverage = jest.fn(async map => map);
+    libSourceMaps.createSourceMapStore.mockReturnValue({transformCoverage});
+    istanbulReports.create.mockClear();
+
+    const testReporter = new CoverageReporter({coverageReporters: ['json']});
+    const testContexts = new Set();
+    const map = await testReporter.getCoverageMap(testContexts);
+
+    expect(map.files()).toContain(
+      path.resolve(__dirname, '__fixtures__/path-test/100pc_coverage_file.js'),
+    );
+    expect(istanbulReports.create).not.toHaveBeenCalled();
+
+    await testReporter.onRunComplete(testContexts, mockAggResults);
+
+    expect(mockAggResults.coverageMap).toBe(map);
+    expect(transformCoverage).toHaveBeenCalledTimes(1);
+    expect(istanbulReports.create).toHaveBeenCalledTimes(1);
   });
 
   test('getLastError() returns an error when threshold is not met for global', async () => {
@@ -445,7 +465,7 @@ describe('onRunComplete', () => {
         ((process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true') &&
         !process.env.JEST_WORKER_ID
           ? 80
-          : Number.POSITIVE_INFINITY),
+          : Infinity),
     });
     expect(istanbulReports.create).toHaveBeenCalledWith('lcov', {
       maxCols: 10,
@@ -495,7 +515,7 @@ describe('onRunComplete', () => {
       await testReporter.onRunComplete(new Set(), {}, mockAggResults);
 
       expect(istanbulReports.create).toHaveBeenCalledWith('json', {
-        maxCols: process.stdout.columns || Number.POSITIVE_INFINITY,
+        maxCols: process.stdout.columns || Infinity,
       });
     });
   });
