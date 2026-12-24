@@ -122,9 +122,8 @@ function eq(
     // URLs are compared by their href property which contains the entire url string.
     case '[object URL]':
       return a.href === b.href;
-    // Blobs and Files expose their state through prototype getters, so the key
-    // comparison below does not see it. Matching ones still go through it, to
-    // compare any properties that were added to them.
+    // Matching Blobs and Files still need the key comparison below, which sees
+    // added properties but not these prototype getters.
     case '[object Blob]':
       if (a.size !== b.size || a.type !== b.type) {
         return false;

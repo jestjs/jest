@@ -261,6 +261,14 @@ describe('toEqual', () => {
       expect({files: [a]}).not.toEqual({files: [b]});
     });
 
+    it('compares properties that were added to a blob', () => {
+      const createBlobWithPath = (path: string) =>
+        Object.assign(new Blob(['a'], {type: 'text/plain'}), {path});
+
+      expect(createBlobWithPath('x')).toEqual(createBlobWithPath('x'));
+      expect(createBlobWithPath('x')).not.toEqual(createBlobWithPath('y'));
+    });
+
     it('compares properties that were added to a file', () => {
       expect(createFileWithPath('x/a.png')).toEqual(
         createFileWithPath('x/a.png'),
