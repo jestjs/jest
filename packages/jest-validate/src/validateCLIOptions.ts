@@ -67,9 +67,8 @@ const validateDeprecatedOptions = (
 
     if (opt.fatal) {
       throw new ValidationError(name, message, comment);
-    } else {
-      logValidationWarning(name, message, comment);
     }
+    logValidationWarning(name, message, comment);
   }
 };
 

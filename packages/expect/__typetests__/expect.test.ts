@@ -115,13 +115,12 @@ describe('Expect', () => {
                 `expected ${actual} not to be within range ${floor} - ${ceiling}`,
               pass: true,
             };
-          } else {
-            return {
-              message: () =>
-                `expected ${actual} to be within range ${floor} - ${ceiling}`,
-              pass: false,
-            };
           }
+          return {
+            message: () =>
+              `expected ${actual} to be within range ${floor} - ${ceiling}`,
+            pass: false,
+          };
         },
       }),
     ).type.toBe<void>();
@@ -234,6 +233,8 @@ describe('MatcherFunction', () => {
         pass: actual === 'result',
       };
     };
+
+    expect<MatcherFunction>().type.toBeAssignableFrom(toHaveContext);
   });
 
   test('context can be customized', () => {
@@ -257,6 +258,10 @@ describe('MatcherFunction', () => {
         pass: actual === 'result',
       };
     };
+
+    expect<MatcherFunctionWithContext<CustomContext>>().type.toBeAssignableFrom(
+      customContext,
+    );
   });
 
   test('context and type of `expected` can be customized', () => {

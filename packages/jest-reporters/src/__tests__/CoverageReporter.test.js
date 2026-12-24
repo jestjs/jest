@@ -115,9 +115,8 @@ describe('onRunComplete', () => {
                   : fileCoverage[path];
               },
             };
-          } else {
-            return undefined;
           }
+          return undefined;
         },
         files() {
           return Object.keys(fileCoverage);
@@ -477,7 +476,7 @@ describe('onRunComplete', () => {
         ((process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true') &&
         !process.env.JEST_WORKER_ID
           ? 80
-          : Number.POSITIVE_INFINITY),
+          : Infinity),
     });
     expect(istanbulReports.create).toHaveBeenCalledWith('lcov', {
       maxCols: 10,
@@ -635,7 +634,7 @@ describe('onRunComplete', () => {
       await testReporter.onRunComplete(new Set(), {}, mockAggResults);
 
       expect(istanbulReports.create).toHaveBeenCalledWith('json', {
-        maxCols: process.stdout.columns || Number.POSITIVE_INFINITY,
+        maxCols: process.stdout.columns || Infinity,
       });
     });
   });

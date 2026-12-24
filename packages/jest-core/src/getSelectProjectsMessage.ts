@@ -31,18 +31,19 @@ function getNoSelectionWarning(opts: {
       'You provided values for --selectProjects and --ignoreProjects, but no projects were found matching the selection.\n' +
         'Are you ignoring all the selected projects?\n',
     );
-  } else if (opts.ignoreProjects) {
+  }
+  if (opts.ignoreProjects) {
     return chalk.yellow(
       'You provided values for --ignoreProjects, but no projects were found matching the selection.\n' +
         'Are you ignoring all projects?\n',
     );
-  } else if (opts.selectProjects) {
+  }
+  if (opts.selectProjects) {
     return chalk.yellow(
       'You provided values for --selectProjects but no projects were found matching the selection.\n',
     );
-  } else {
-    return chalk.yellow('No projects were found.\n');
   }
+  return chalk.yellow('No projects were found.\n');
 }
 
 function getProjectsRunningMessage(
