@@ -17,18 +17,18 @@ jobs:
   prepare-yarn-cache-macos:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
 
   test-macos:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-macos
     strategy:
       fail-fast: false
@@ -41,7 +41,7 @@ jobs:
       node-versions: '["22.x", "24.x"]'
 
   test-windows:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-windows
     strategy:
       fail-fast: false

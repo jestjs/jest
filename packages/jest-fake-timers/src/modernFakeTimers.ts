@@ -137,10 +137,12 @@ export default class FakeTimers {
   }
 
   useRealTimers(): void {
-    if (this._fakingTime) {
-      this._clock.uninstall();
-      this._fakingTime = false;
+    if (!this._fakingTime) {
+      return;
     }
+
+    this._clock.uninstall();
+    this._fakingTime = false;
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
@@ -156,11 +158,13 @@ export default class FakeTimers {
   }
 
   reset(): void {
-    if (this._checkFakeTimers()) {
-      const {now} = this._clock;
-      this._clock.reset();
-      this._clock.setSystemTime(now);
+    if (!this._checkFakeTimers()) {
+      return;
     }
+
+    const {now} = this._clock;
+    this._clock.reset();
+    this._clock.setSystemTime(now);
   }
 
   setSystemTime(now?: number | Date | TemporalTimelike): void {

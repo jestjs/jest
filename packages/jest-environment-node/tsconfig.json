@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "build",
     "rootDir": "src",
-    "lib": ["es2023", "ESNext.Disposable"]
+    "lib": ["es2023", "ESNext.Disposable", "ESNext.Iterator"]
   },
   "include": ["./src/**/*"],
   "exclude": ["./**/__tests__/**/*"],
