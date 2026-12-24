@@ -11,6 +11,7 @@ import {type FileCoverage, createFileCoverage} from 'istanbul-lib-coverage';
 import {readInitialCoverage} from 'istanbul-lib-instrument';
 import {createScriptTransformer, shouldInstrument} from '@jest/transform';
 import type {Config} from '@jest/types';
+import hasExecutableCode from './hasExecutableCode';
 
 type SingleV8Coverage = V8Coverage[number];
 
@@ -23,47 +24,6 @@ export type CoverageWorkerResult =
       kind: 'V8Coverage';
       result: SingleV8Coverage;
     };
-
-// What transformers leave behind for a file that only holds types
-const NOT_EXECUTABLE = [
-  // Whitespace and line breaks
-  /\s+/y,
-  // Semicolons, including those that end the statements below
-  /;/y,
-  // Line comments, such as `//# sourceMappingURL=types.js.map`
-  /\/\/.*/y,
-  // Block comments, such as license headers
-  /\/\*[\s\S]*?\*\//y,
-  // The strict mode directive: `'use strict'`
-  /(["'])use strict\1/y,
-  // The marker that keeps a file without imports or exports a module: `export {}`
-  /export\s*\{\s*\}/y,
-  // The CommonJS marker for a compiled ES module:
-  // `Object.defineProperty(exports, '__esModule', {value: true})`
-  /Object\.defineProperty\(\s*exports\s*,\s*(["'])__esModule\1\s*,\s*\{\s*value\s*:\s*(?:true|!0),?\s*\}\s*\)/y,
-];
-
-function skipNotExecutable(code: string, position: number): number {
-  for (const pattern of NOT_EXECUTABLE) {
-    pattern.lastIndex = position;
-    if (pattern.test(code)) {
-      return pattern.lastIndex;
-    }
-  }
-  return position;
-}
-
-function hasExecutableCode(code: string): boolean {
-  let position = 0;
-  while (position < code.length) {
-    const nextPosition = skipNotExecutable(code, position);
-    if (nextPosition === position) {
-      return true;
-    }
-    position = nextPosition;
-  }
-  return false;
-}
 
 export default async function generateEmptyCoverage(
   source: string,
