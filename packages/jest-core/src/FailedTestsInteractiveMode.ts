@@ -44,7 +44,7 @@ export default class FailedTestsInteractiveMode {
         this._skippedNum += 1;
         // move skipped test to the end
         this._testAssertions.push(this._testAssertions.shift()!);
-        if (this._testAssertions.length - this._skippedNum > 0) {
+        if (this._testAssertions.length > this._skippedNum) {
           this._run();
         } else {
           this._drawUIDoneWithSkipped();
@@ -122,7 +122,7 @@ export default class FailedTestsInteractiveMode {
         `${pluralize('test', this._skippedNum)} skipped`,
       );
 
-      stats = `${stats}, ${skippedText}`;
+      stats += `, ${skippedText}`;
     }
 
     const message = [
@@ -150,7 +150,7 @@ export default class FailedTestsInteractiveMode {
         `${pluralize('test', this._skippedNum)} skipped`,
       );
 
-      stats = `${stats}, ${skippedText}`;
+      stats += `, ${skippedText}`;
     }
 
     const message = [

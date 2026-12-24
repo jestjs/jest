@@ -19,7 +19,7 @@ jest.retryTimes(3);
 
 it.concurrent('retries', () => {
   const tries = Number.parseInt(fs.readFileSync(countPath, 'utf8'), 10);
-  fs.writeFileSync(countPath, `${tries + 1}`, 'utf8');
+  fs.writeFileSync(countPath, String(tries + 1), 'utf8');
   expect(tries).toBe(3);
 });
 
