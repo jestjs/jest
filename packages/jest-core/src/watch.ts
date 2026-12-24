@@ -229,19 +229,21 @@ export default async function watch(
   let isWatchUsageDisplayed = false;
 
   const emitFileChange = () => {
-    if (hooks.isUsed('onFileChange')) {
-      const projects = searchSources.map(({context, searchSource}) => ({
-        config: context.config,
-        testPaths: searchSource
-          .findMatchingTests(
-            new TestPathPatterns([]).toExecutor({
-              rootDir: context.config.rootDir,
-            }),
-          )
-          .tests.map(t => t.path),
-      }));
-      hooks.getEmitter().onFileChange({projects});
+    if (!hooks.isUsed('onFileChange')) {
+      return;
     }
+
+    const projects = searchSources.map(({context, searchSource}) => ({
+      config: context.config,
+      testPaths: searchSource
+        .findMatchingTests(
+          new TestPathPatterns([]).toExecutor({
+            rootDir: context.config.rootDir,
+          }),
+        )
+        .tests.map(t => t.path),
+    }));
+    hooks.getEmitter().onFileChange({projects});
   };
 
   emitFileChange();
@@ -252,32 +254,36 @@ export default async function watch(
         isValidPath(globalConfig, filePath),
       );
 
-      if (validPaths.length > 0) {
-        const context = (contexts[index] = createContext(
-          contexts[index].config,
-          {hasteFS, moduleMap},
-        ));
-
-        activePlugin = null;
-
-        searchSources = [...searchSources];
-        searchSources[index] = {
-          context,
-          searchSource: new SearchSource(context),
-        };
-        emitFileChange();
-        startRun(globalConfig);
+      if (validPaths.length === 0) {
+        return;
       }
+
+      const context = (contexts[index] = createContext(contexts[index].config, {
+        hasteFS,
+        moduleMap,
+      }));
+
+      activePlugin = null;
+
+      searchSources = [...searchSources];
+      searchSources[index] = {
+        context,
+        searchSource: new SearchSource(context),
+      };
+      emitFileChange();
+      startRun(globalConfig);
     });
   }
 
   if (!hasExitListener) {
     hasExitListener = true;
     process.on('exit', () => {
-      if (activePlugin) {
-        outputStream.write(ansiEscapes.cursorDown());
-        outputStream.write(ansiEscapes.eraseDown);
+      if (!activePlugin) {
+        return;
       }
+
+      outputStream.write(ansiEscapes.cursorDown());
+      outputStream.write(ansiEscapes.eraseDown);
     });
   }
 
@@ -580,7 +586,7 @@ const usage = (
     )}`,
   ];
 
-  return `${messages.filter(message => !!message).join(delimiter)}\n`;
+  return `${messages.filter(Boolean).join(delimiter)}\n`;
 };
 
 const showToggleUsagePrompt = () =>

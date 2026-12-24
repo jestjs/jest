@@ -1595,7 +1595,7 @@ Automatically restore mock state and implementation before every test. Equivalen
 
 ### `rootDir` \[string]
 
-Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](http://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
+Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
 
 The root directory that Jest should scan for tests and modules within. If you put your Jest config inside your `package.json` and want the root directory to be the root of your repo, the value for this config param will default to the directory of the `package.json`.
 
@@ -2427,7 +2427,7 @@ class CustomSequencer extends Sequencer {
     const shardEnd = shardSize * shardIndex;
 
     return [...tests]
-      .sort((a, b) => (a.path > b.path ? 1 : -1))
+      .sort((a, b) => a.path.localeCompare(b.path, 'en'))
       .slice(shardStart, shardEnd);
   }
 
@@ -2439,7 +2439,9 @@ class CustomSequencer extends Sequencer {
     // Test structure information
     // https://github.com/jestjs/jest/blob/6b8b1404a1d9254e7d5d90a8934087a9c9899dab/packages/jest-runner/src/types.ts#L17-L21
     const copyTests = [...tests];
-    return copyTests.sort((testA, testB) => (testA.path > testB.path ? 1 : -1));
+    return copyTests.sort((testA, testB) =>
+      testA.path.localeCompare(testB.path),
+    );
   }
 }
 

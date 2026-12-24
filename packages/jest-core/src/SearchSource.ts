@@ -288,20 +288,20 @@ export default class SearchSource {
       paths = this.filterPathsWin32(paths);
     }
 
-    if (globalConfig.runTestsByPath && paths && paths.length > 0) {
+    if (paths && globalConfig.runTestsByPath && paths.length > 0) {
       return this.findTestsByPaths(paths);
-    } else if (globalConfig.findRelatedTests && paths && paths.length > 0) {
+    }
+    if (paths && globalConfig.findRelatedTests && paths.length > 0) {
       return this.findRelatedTestsFromPattern(
         paths,
         globalConfig.collectCoverage,
       );
-    } else {
-      return this.findMatchingTests(
-        globalConfig.testPathPatterns.toExecutor({
-          rootDir: projectConfig.rootDir,
-        }),
-      );
     }
+    return this.findMatchingTests(
+      globalConfig.testPathPatterns.toExecutor({
+        rootDir: projectConfig.rootDir,
+      }),
+    );
   }
 
   public filterPathsWin32(paths: Array<string>): Array<string> {
@@ -368,12 +368,14 @@ export default class SearchSource {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
     const relatedSourcesSet = new Set<string>();
     for (const filePath of changedFiles) {
-      if (this.isTestFilePath(filePath)) {
-        const sourcePaths = dependencyResolver.resolve(filePath, {
-          skipNodeResolution: this._context.config.skipNodeResolution,
-        });
-        for (const sourcePath of sourcePaths) relatedSourcesSet.add(sourcePath);
+      if (!this.isTestFilePath(filePath)) {
+        continue;
       }
+
+      const sourcePaths = dependencyResolver.resolve(filePath, {
+        skipNodeResolution: this._context.config.skipNodeResolution,
+      });
+      for (const sourcePath of sourcePaths) relatedSourcesSet.add(sourcePath);
     }
     return [...relatedSourcesSet];
   }
