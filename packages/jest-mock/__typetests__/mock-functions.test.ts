@@ -333,13 +333,9 @@ describe('jest.fn()', () => {
 
     if (returnValue.type === 'incomplete') {
       expect(returnValue.value).type.toBe<undefined>();
-    }
-
-    if (returnValue.type === 'return') {
+    } else if (returnValue.type === 'return') {
       expect(returnValue.value).type.toBe<boolean>();
-    }
-
-    if (returnValue.type === 'throw') {
+    } else if (returnValue.type === 'throw') {
       expect(returnValue.value).type.toBe<unknown>();
     }
   });

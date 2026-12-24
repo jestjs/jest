@@ -68,15 +68,19 @@ export function initializeGarbageCollectionUtils(
  * @param value the given value.
  */
 export function deleteProperties(value: unknown): void {
-  if (getDeletionMode() !== 'off' && canDeleteProperties(value)) {
-    const protectedKeys = getProtectedKeys(
-      value,
-      Reflect.get(value, PROTECT_SYMBOL),
-    );
-    for (const key of Reflect.ownKeys(value)) {
-      if (!protectedKeys.includes(key) && key !== PROTECT_SYMBOL) {
-        deleteProperty(value, key);
-      }
+  if (getDeletionMode() === 'off' || !canDeleteProperties(value)) {
+    return;
+  }
+
+  const protectedProperties = Reflect.get(value, PROTECT_SYMBOL);
+  const isFullyProtected = protectedProperties?.length === 0;
+  if (isFullyProtected) {
+    return;
+  }
+  const protectedKeys = getProtectedKeys(value, protectedProperties);
+  for (const key of Reflect.ownKeys(value)) {
+    if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
+      deleteProperty(value, key);
     }
   }
 }
@@ -166,20 +170,26 @@ function deleteProperty(obj: object, key: string | symbol): boolean {
     return Reflect.deleteProperty(obj, key);
   }
 
-  const originalGetter = descriptor.get ?? (() => descriptor.value);
-  const originalSetter =
-    descriptor.set ?? (value => Reflect.set(obj, key, value));
-
   return Reflect.defineProperty(obj, key, {
     configurable: true,
     enumerable: descriptor.enumerable,
     get() {
       emitAccessWarning(obj, key);
-      return originalGetter();
+      return descriptor.get ? descriptor.get.call(this) : descriptor.value;
     },
     set(value) {
       emitAccessWarning(obj, key);
-      return originalSetter(value);
+      if (descriptor.set) {
+        descriptor.set.call(this, value);
+      } else if (descriptor.writable) {
+        // `this` is a derived object when the write is inherited.
+        Reflect.defineProperty(this, key, {
+          configurable: true,
+          enumerable: this === obj ? descriptor.enumerable : true,
+          value,
+          writable: true,
+        });
+      }
     },
   });
 }
