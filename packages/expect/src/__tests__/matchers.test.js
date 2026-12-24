@@ -717,10 +717,7 @@ describe('.toEqual()', () => {
     [1, 1],
     [NaN, NaN],
     [0, 0],
-    [0, 0],
     [new Number(0), new Number(0)],
-    ['abc', 'abc'],
-    ['abc', 'abc'],
     ['abc', 'abc'],
     [[1], [1]],
     [
