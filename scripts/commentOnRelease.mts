@@ -59,7 +59,7 @@ async function getReleasedThreads() {
   const pullRequests = await getMergedPullRequests();
   const issueNumbers = new Set(
     pullRequests.flatMap(({body}) =>
-      [...(body ?? '').matchAll(closingReference)].map(([, issueNumber]) =>
+      Array.from((body ?? '').matchAll(closingReference), ([, issueNumber]) =>
         Number(issueNumber),
       ),
     ),

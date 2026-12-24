@@ -70,8 +70,8 @@ export type SpecResult = {
   pendingReason: string;
   status: Status;
   __callsite?: {
-    getColumnNumber: () => number;
-    getLineNumber: () => number;
+    columnNumber: number;
+    lineNumber: number;
   };
 };
 
@@ -97,7 +97,7 @@ export default class Spec {
   markedPending?: boolean;
 
   static expand?: boolean;
-  static pendingSpecExceptionMessage: string;
+  static pendingSpecExceptionMessage = '=> marked Pending';
 
   static isPendingSpecException(e: Error) {
     return !!(
@@ -135,12 +135,9 @@ export default class Spec {
     this.initError = new Error();
     this.initError.name = '';
 
-    // Without this line v8 stores references to all closures
-    // in the stack in the Error object. This line stringifies the stack
-    // property to allow garbage-collecting objects on the stack
-    // https://crbug.com/v8/7142
-    // eslint-disable-next-line no-self-assign
-    this.initError.stack = this.initError.stack;
+    // Read the stack here. Until something reads it, V8 keeps every closure
+    // on the stack in memory: https://crbug.com/v8/7142
+    void this.initError.stack;
 
     this.queueableFn.initError = this.initError;
 
@@ -167,7 +164,7 @@ export default class Spec {
     } else {
       this.result.failedExpectations.push(expectationResult);
 
-      if (this.throwOnExpectationFailure && !isError) {
+      if (!isError && this.throwOnExpectationFailure) {
         throw new ExpectationFailed();
       }
     }
@@ -180,10 +177,10 @@ export default class Spec {
     this.onStart(this);
 
     if (
+      enabled === false ||
       !this.isExecutable() ||
       this.markedPending ||
-      this.markedTodo ||
-      enabled === false
+      this.markedTodo
     ) {
       complete(enabled);
       return;
@@ -272,7 +269,7 @@ export default class Spec {
   }
 
   status(enabled?: boolean) {
-    if (this.disabled || enabled === false) {
+    if (enabled === false || this.disabled) {
       return 'disabled';
     }
 
@@ -286,9 +283,8 @@ export default class Spec {
 
     if (this.result.failedExpectations.length > 0) {
       return 'failed';
-    } else {
-      return 'passed';
     }
+    return 'passed';
   }
 
   isExecutable() {
@@ -306,8 +302,6 @@ export default class Spec {
     );
   }
 }
-
-Spec.pendingSpecExceptionMessage = '=> marked Pending';
 
 const extractCustomPendingMessage = function (e: Error) {
   const fullMessage = e.toString();
