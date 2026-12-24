@@ -259,7 +259,7 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
   }
 
   if (
-    !(self.capabilities.wildmatch && !this.hasIgnore) &&
+    (!self.capabilities.wildmatch || this.hasIgnore) &&
     !common.isFileIncluded(this.globs, this.dot, this.doIgnore, relativePath)
   ) {
     return;
@@ -337,12 +337,11 @@ WatchmanWatcher.prototype.close = function () {
 function handleError(self, error) {
   if (error == null) {
     return false;
-  } else {
-    if (!self._closed) {
-      self.emit('error', error);
-    }
-    return true;
   }
+  if (!self._closed) {
+    self.emit('error', error);
+  }
+  return true;
 }
 
 /**
@@ -360,7 +359,6 @@ function handleWarning(self, resp) {
     }
     self._console.warn(resp.warning);
     return true;
-  } else {
-    return false;
   }
+  return false;
 }

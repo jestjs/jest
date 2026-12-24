@@ -27,9 +27,11 @@ describe('suite retry', () => {
   });
 
   afterAll(() => {
-    if (flakyInvocations === 2) {
-      expect(suiteAttempts).toBe(2);
-      expect(passingInvocations).toBe(2);
+    if (flakyInvocations !== 2) {
+      return;
     }
+
+    expect(suiteAttempts).toBe(2);
+    expect(passingInvocations).toBe(2);
   });
 });

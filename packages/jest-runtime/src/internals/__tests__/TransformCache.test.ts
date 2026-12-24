@@ -150,10 +150,8 @@ describe('TransformCache', () => {
       const {cache} = makeFixture();
       expect(cache.hasMutex('/key')).toBe(false);
 
-      let resolveMutex!: () => void;
-      const mutexPromise = new Promise<void>(resolve => {
-        resolveMutex = resolve;
-      });
+      const {promise: mutexPromise, resolve: resolveMutex} =
+        Promise.withResolvers<void>();
       cache.setMutex('/key', mutexPromise);
 
       expect(cache.hasMutex('/key')).toBe(true);
