@@ -75,7 +75,7 @@ export class RequireBuilder {
         isInternal,
         resolveOptions,
       );
-      if (resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION] && isInternal) {
+      if (isInternal && resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION]) {
         return createOutsideJestVmPath(resolved);
       }
       return resolved;
@@ -182,7 +182,6 @@ export class RequireBuilder {
     from: string,
     moduleName: string | undefined,
   ): Array<string> | null {
-    const fromDir = path.resolve(from, '..');
     if (moduleName == null) {
       throw new Error(
         'The first argument to require.resolve.paths must be a string. Received null or undefined.',
@@ -194,6 +193,7 @@ export class RequireBuilder {
       );
     }
 
+    const fromDir = path.resolve(from, '..');
     if (moduleName[0] === '.') {
       return [fromDir];
     }
