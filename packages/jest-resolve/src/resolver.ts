@@ -252,8 +252,6 @@ export default class Resolver {
       this._prepareForResolution(dirname, moduleName, options);
     const resolver = this._getCustomResolver(options);
 
-    let module;
-
     // 1. If we have already resolved this module for this directory name,
     // return a value from the cache.
     const cacheResult = this._moduleNameCache.get(key);
@@ -262,7 +260,7 @@ export default class Resolver {
     }
 
     // 2. Check if the module is a haste module.
-    module = this.getModule(moduleName);
+    let module = this.getModule(moduleName);
     if (module) {
       this._moduleNameCache.set(key, module);
       return module;
@@ -276,7 +274,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 
@@ -328,8 +326,6 @@ export default class Resolver {
       this._prepareForResolution(dirname, moduleName, options);
     const resolver = this._getCustomResolver(options);
 
-    let module;
-
     // 1. If we have already resolved this module for this directory name,
     // return a value from the cache.
     const cacheResult = this._moduleNameCache.get(key);
@@ -338,7 +334,7 @@ export default class Resolver {
     }
 
     // 2. Check if the module is a haste module.
-    module = this.getModule(moduleName);
+    let module = this.getModule(moduleName);
     if (module) {
       this._moduleNameCache.set(key, module);
       return module;
@@ -352,7 +348,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = async (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 

@@ -28,8 +28,10 @@ describe('local retry', () => {
 });
 
 afterAll(() => {
-  if (rootAttempts === 2) {
-    expect(innerAttempts).toBe(4);
-    expect(testInvocations).toBe(4);
+  if (rootAttempts !== 2) {
+    return;
   }
+
+  expect(innerAttempts).toBe(4);
+  expect(testInvocations).toBe(4);
 });
