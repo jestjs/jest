@@ -35,8 +35,6 @@ describe('promise beforeAll', () => {
   describe('done - with error thrown', () => {
     beforeAll(done => {
       throw new Error('fail');
-      // eslint-disable-next-line no-unreachable
-      done();
     });
     it('fails', () => {});
   });

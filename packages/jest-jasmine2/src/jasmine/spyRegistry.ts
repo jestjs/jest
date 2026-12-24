@@ -103,11 +103,10 @@ export default class SpyRegistry {
       if (obj[methodName] && isSpy(obj[methodName])) {
         if (this.respy) {
           return obj[methodName];
-        } else {
-          throw new Error(
-            getErrorMsg(`${methodName} has already been spied upon`),
-          );
         }
+        throw new Error(
+          getErrorMsg(`${methodName} has already been spied upon`),
+        );
       }
 
       let descriptor;
@@ -191,11 +190,10 @@ export default class SpyRegistry {
       if (obj[propertyName] && isSpy(obj[propertyName])) {
         if (this.respy) {
           return obj[propertyName];
-        } else {
-          throw new Error(
-            getErrorMsg(`${propertyName} has already been spied upon`),
-          );
         }
+        throw new Error(
+          getErrorMsg(`${propertyName} has already been spied upon`),
+        );
       }
 
       const originalDescriptor = descriptor;
