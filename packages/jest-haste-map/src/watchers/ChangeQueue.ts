@@ -186,10 +186,9 @@ export class ChangeQueue {
           this._callbacks.cleanup();
           if (promise) {
             return promise.then(add);
-          } else {
-            // If a file in node_modules has changed, emit an event regardless.
-            add();
           }
+          // If a file in node_modules has changed, emit an event regardless.
+          add();
         } else {
           add();
         }
@@ -224,9 +223,9 @@ export class ChangeQueue {
     // wins, so search from the end to land on the same file a rebuild would.
     // `files` has already had this path deleted, so a survivor found here is one
     // the haste map still tracks.
-    const survivor = [...(this._hasteMap.mockDuplicates.get(mockName) ?? [])]
-      .reverse()
-      .find(candidate => this._hasteMap.files.has(candidate));
+    const survivor = [
+      ...(this._hasteMap.mockDuplicates.get(mockName) ?? []),
+    ].findLast(candidate => this._hasteMap.files.has(candidate));
 
     if (survivor == null) {
       this._hasteMap.mocks.delete(mockName);
@@ -236,22 +235,24 @@ export class ChangeQueue {
   }
 
   private _emitChange(): void {
-    if (this._eventsQueue.length > 0) {
-      this._mustCopy = true;
-      this._pendingEventKeys.clear();
-      const {emit, rootDir} = this._callbacks;
-      const changeEvent: ChangeEvent = {
-        eventsQueue: this._eventsQueue,
-        hasteFS: new HasteFS({files: this._hasteMap.files, rootDir}),
-        moduleMap: new HasteModuleMap({
-          duplicates: this._hasteMap.duplicates,
-          map: this._hasteMap.map,
-          mocks: this._hasteMap.mocks,
-          rootDir,
-        }),
-      };
-      emit(changeEvent);
-      this._eventsQueue = [];
+    if (this._eventsQueue.length === 0) {
+      return;
     }
+
+    this._mustCopy = true;
+    this._pendingEventKeys.clear();
+    const {emit, rootDir} = this._callbacks;
+    const changeEvent: ChangeEvent = {
+      eventsQueue: this._eventsQueue,
+      hasteFS: new HasteFS({files: this._hasteMap.files, rootDir}),
+      moduleMap: new HasteModuleMap({
+        duplicates: this._hasteMap.duplicates,
+        map: this._hasteMap.map,
+        mocks: this._hasteMap.mocks,
+        rootDir,
+      }),
+    };
+    emit(changeEvent);
+    this._eventsQueue = [];
   }
 }
