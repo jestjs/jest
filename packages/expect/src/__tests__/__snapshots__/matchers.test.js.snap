@@ -2174,8 +2174,11 @@ exports[`.toEqual() {pass: false} expect([97, 98, 99]).toEqual([97, 98, 100]) 1`
 exports[`.toEqual() {pass: false} expect([Number: 0]).toEqual([Number: 1]) 1`] = `
 <d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
 
-Expected: <g>[Number: 1]</>
-Received: <r>[Number: 0]</>
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<g>- [Number: 1]</>
+<r>+ [Number: 0]</>
 `;
 
 exports[`.toEqual() {pass: false} expect([Number: 0]).toEqual(0) 1`] = `
