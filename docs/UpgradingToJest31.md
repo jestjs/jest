@@ -24,6 +24,12 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Test Runner Behavior Changes
 
+### Dots after a `$variable` in `.each` titles
+
+A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
