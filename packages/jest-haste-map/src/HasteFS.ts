@@ -36,9 +36,8 @@ export default class HasteFS implements IHasteFS {
       return fileMetadata[H.DEPENDENCIES]
         ? fileMetadata[H.DEPENDENCIES].split(H.DEPENDENCY_DELIM)
         : [];
-    } else {
-      return null;
     }
+    return null;
   }
 
   getSha1(file: string): string | null {
