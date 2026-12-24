@@ -35,12 +35,14 @@ export default abstract class WorkerAbstract
     return this.#state;
   }
   protected set state(value: WorkerStates) {
-    if (this.#state !== value) {
-      const oldState = this.#state;
-      this.#state = value;
-
-      this.emit(WorkerEvents.STATE_CHANGE, value, oldState);
+    if (this.#state === value) {
+      return;
     }
+
+    const oldState = this.#state;
+    this.#state = value;
+
+    this.emit(WorkerEvents.STATE_CHANGE, value, oldState);
   }
 
   constructor(options: WorkerOptions) {
