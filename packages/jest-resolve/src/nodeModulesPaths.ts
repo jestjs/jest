@@ -29,7 +29,7 @@ export default function nodeModulesPaths(
   const basedirAbs = path.resolve(basedir);
 
   let prefix = '/';
-  if (/^([A-Za-z]:)/.test(basedirAbs)) {
+  if (/^[a-z]:/i.test(basedirAbs)) {
     prefix = '';
   } else if (/^\\\\/.test(basedirAbs)) {
     prefix = '\\\\';

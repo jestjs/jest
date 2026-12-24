@@ -72,7 +72,7 @@ export class V8CoverageCollector {
       throw new Error('You need to call `stopCollectingV8Coverage` first.');
     }
     const sources = this.sources;
-    const loadedFilenames = [...sources.keys()];
+    const loadedFilenames = sources.keys().toArray();
     return this.result
       .filter(res => res.url.startsWith('file://'))
       .map(res => ({...res, url: fileURLToPath(res.url)}))
