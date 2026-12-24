@@ -40,7 +40,7 @@ export default class Timer {
   elapsed: () => number;
 
   constructor(options?: {now?: () => number}) {
-    options = options || {};
+    options ||= {};
 
     const now = options.now || defaultNow;
     let startTime: number;

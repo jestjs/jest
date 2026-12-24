@@ -32,37 +32,38 @@ export type SetupOptions = {
 const addSuppressedErrors = (result: SpecResult) => {
   const {suppressedErrors} = jestExpect.getState();
   jestExpect.setState({suppressedErrors: []});
-  if (suppressedErrors.length > 0) {
-    result.status = 'failed';
-
-    result.failedExpectations = suppressedErrors.map(error => ({
-      actual: '',
-      // passing error for custom test reporters
-      error,
-      expected: '',
-      matcherName: '',
-      message: error.message,
-      passed: false,
-      stack: error.stack,
-    }));
+  if (suppressedErrors.length === 0) {
+    return;
   }
+
+  result.status = 'failed';
+
+  result.failedExpectations = suppressedErrors.map(error => ({
+    actual: '',
+    // passing error for custom test reporters
+    error,
+    expected: '',
+    matcherName: '',
+    message: error.message,
+    passed: false,
+    stack: error.stack,
+  }));
 };
 
 const addAssertionErrors = (result: SpecResult) => {
   const assertionErrors = jestExpect.extractExpectedAssertionsErrors();
-  if (assertionErrors.length > 0) {
-    const jasmineErrors = assertionErrors.map(({actual, error, expected}) => ({
-      actual,
-      expected,
-      message: error.stack,
-      passed: false,
-    }));
-    result.status = 'failed';
-    result.failedExpectations = [
-      ...result.failedExpectations,
-      ...jasmineErrors,
-    ];
+  if (assertionErrors.length === 0) {
+    return;
   }
+
+  const jasmineErrors = assertionErrors.map(({actual, error, expected}) => ({
+    actual,
+    expected,
+    message: error.stack,
+    passed: false,
+  }));
+  result.status = 'failed';
+  result.failedExpectations = [...result.failedExpectations, ...jasmineErrors];
 };
 
 const patchJasmine = () => {
