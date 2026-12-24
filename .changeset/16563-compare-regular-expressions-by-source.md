@@ -1,5 +1,5 @@
 ---
-'@jest/expect-utils': patch
+'@jest/expect-utils': major
 _:
   pr: 16563
 ---
