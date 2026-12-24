@@ -12,7 +12,6 @@ describe('async jasmine', () => {
   it('works with beforeAll', () => {
     const {json, stderr} = runWithJson('jasmine-async', [
       'promiseBeforeAll.test.js',
-      '--testRunner=jest-jasmine2',
     ]);
 
     expect(json.numTotalTests).toBe(4);
@@ -128,6 +127,14 @@ describe('async jasmine', () => {
         '[[afterAll]]',
       ]);
     }
+  });
+
+  it('leaves no concurrent test running after a failed beforeAll', () => {
+    const {json, stderr} = runWithJson('jasmine-async', [
+      'concurrentFailedBeforeAll.test.js',
+    ]);
+    expect(json.numFailedTests).toBe(1);
+    expect(stderr).toMatch('running in afterAll: 0');
   });
 
   it('works with concurrent within a describe block when invoked with testNamePattern', () => {

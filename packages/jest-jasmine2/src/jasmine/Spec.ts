@@ -95,6 +95,7 @@ export default class Spec {
   currentRun?: ReturnType<typeof queueRunner>;
   markedTodo?: boolean;
   markedPending?: boolean;
+  concurrent?: boolean;
 
   static expand?: boolean;
   static pendingSpecExceptionMessage = '=> marked Pending';
@@ -187,11 +188,12 @@ export default class Spec {
     }
 
     const fns = this.beforeAndAfterFns();
+    let allFns = fns.befores.concat(this.queueableFn, fns.afters);
     // A failed beforeAll already recorded its error on every affected spec.
-    const allFns =
-      this.result.failedExpectations.length > 0
-        ? fns.afters
-        : fns.befores.concat(this.queueableFn, fns.afters);
+    if (this.result.failedExpectations.length > 0) {
+      // Concurrent bodies start before beforeAll, so they still have to finish.
+      allFns = this.concurrent ? [this.queueableFn, ...fns.afters] : fns.afters;
+    }
 
     this.currentRun = this.queueRunnerFactory({
       queueableFns: allFns,
