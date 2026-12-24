@@ -7,7 +7,8 @@
 
 import runJest, {type RunJestResult} from '../runJest';
 
-const getLog = (result: RunJestResult) => result.stdout.split('\n')[1].trim();
+const getLog = (result: RunJestResult) =>
+  result.stdout.split('\n', 2)[1].trim();
 
 describe('Environment override', () => {
   it('uses jsdom when specified', () => {
