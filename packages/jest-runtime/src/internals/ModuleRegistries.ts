@@ -246,16 +246,21 @@ export class ModuleRegistries {
           const keys = new Set<string>(
             (this.isolation?.cjs ?? this.moduleRegistry).keys(),
           );
-          for (const [key, entry] of this.isolation?.esm ??
-            this.esModuleRegistry) {
-            if (!isLiveEsm(entry)) continue;
-            // Only file URLs become paths; core, data: and synthetic keys
-            // are not path-addressable and stay invisible, as in Node.
-            // `pathToFileURL` percent-encodes literal `?`/`#`, so their
-            // presence always means a query or fragment - an instance a
-            // path key cannot address.
-            if (!key.startsWith('file://')) continue;
-            if (key.includes('?') || key.includes('#')) continue;
+          const esmRegistry = this.isolation?.esm ?? this.esModuleRegistry;
+          for (const [key, entry] of esmRegistry) {
+            if (
+              !isLiveEsm(entry) ||
+              // Only file URLs become paths; core, data: and synthetic keys
+              // are not path-addressable and stay invisible, as in Node.
+              !key.startsWith('file://') ||
+              // `pathToFileURL` percent-encodes literal `?`/`#`, so their
+              // presence always means a query or fragment - an instance a
+              // path key cannot address.
+              key.includes('?') ||
+              key.includes('#')
+            ) {
+              continue;
+            }
             keys.add(fileURLToPath(key));
           }
           return [...keys];
