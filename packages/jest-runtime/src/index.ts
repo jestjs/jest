@@ -9,6 +9,7 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import slash from 'slash';
 import type {JestEnvironment} from '@jest/environment';
+import {EXTENSION as SnapshotExtension} from '@jest/snapshot-utils';
 import type {SourceMapRegistry} from '@jest/source-map';
 import type {TestContext, V8CoverageResult} from '@jest/test-result';
 import {
@@ -23,8 +24,7 @@ import {formatStackTrace, separateMessageFromStack} from 'jest-message-util';
 import type {ModuleMocker} from 'jest-mock';
 import {escapePathForRegex} from 'jest-regex-util';
 import Resolver from 'jest-resolve';
-import {EXTENSION as SnapshotExtension} from 'jest-snapshot';
-import {createDirectory, deepCyclicCopy, invariant} from 'jest-util';
+import {createDirectory, invariant} from 'jest-util';
 import {
   decodePossibleOutsideJestVmPath,
   findSiblingsWithFileExtension,
@@ -284,13 +284,15 @@ export default class Runtime {
 
     if (config.automock) {
       for (const filePath of config.setupFiles) {
-        if (filePath.includes(NODE_MODULES)) {
-          // shouldn't really matter, but in theory this will make sure the caching is correct
-          const moduleID = this.unstable_shouldLoadAsEsm(filePath)
-            ? this._resolution.getEsmModuleId(new Map(), filePath)
-            : this._resolution.getCjsModuleId(new Map(), filePath);
-          this.mockState.markTransitive(moduleID, false);
+        if (!filePath.includes(NODE_MODULES)) {
+          continue;
         }
+
+        // shouldn't really matter, but in theory this will make sure the caching is correct
+        const moduleID = this.unstable_shouldLoadAsEsm(filePath)
+          ? this._resolution.getEsmModuleId(new Map(), filePath)
+          : this._resolution.getCjsModuleId(new Map(), filePath);
+        this.mockState.markTransitive(moduleID, false);
       }
     }
 
@@ -532,13 +534,14 @@ export default class Runtime {
   // package can resolve `require` and `import` to different ESM files, and a
   // mock served to require() must describe the file require() would load.
   private _esmMockTarget(from: string, moduleName: string): string | null {
-    // With an async-only resolver the sync resolution below silently falls
-    // back to the default resolver; declining the shortcut lets the fallback
-    // load reach requireEsmModule's ERR_REQUIRE_ASYNC_MODULE guard.
-    if (!supportsSyncEvaluate || !this._resolution.canResolveSync()) {
-      return null;
-    }
-    if (this._resolution.isCoreModule(moduleName)) {
+    if (
+      !supportsSyncEvaluate ||
+      // With an async-only resolver the sync resolution below silently falls
+      // back to the default resolver; declining the shortcut lets the fallback
+      // load reach requireEsmModule's ERR_REQUIRE_ASYNC_MODULE guard.
+      !this._resolution.canResolveSync() ||
+      this._resolution.isCoreModule(moduleName)
+    ) {
       return null;
     }
     let modulePath: string;
@@ -655,14 +658,16 @@ export default class Runtime {
 
     this.transformCache.clear();
 
-    if (this._environment) {
-      if (this._environment.global) {
-        this._moduleMocker.clearMocksOnScope?.(this._environment.global);
-      }
+    if (!this._environment) {
+      return;
+    }
 
-      if (this._environment.fakeTimers) {
-        this._environment.fakeTimers.clearAllTimers();
-      }
+    if (this._environment.global) {
+      this._moduleMocker.clearMocksOnScope?.(this._environment.global);
+    }
+
+    if (this._environment.fakeTimers) {
+      this._environment.fakeTimers.clearAllTimers();
     }
   }
 
@@ -675,7 +680,9 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    return deepCyclicCopy(this._environment.global.__coverage__);
+    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
+    // plain data.
+    return structuredClone(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
@@ -771,10 +778,12 @@ export default class Runtime {
     const formattedMessage = `\n${message}${
       stackTrace ? `\n${stackTrace}` : ''
     }`;
-    if (!this.loggedReferenceErrors.has(formattedMessage)) {
-      console.error(formattedMessage);
-      this.loggedReferenceErrors.add(formattedMessage);
+    if (this.loggedReferenceErrors.has(formattedMessage)) {
+      return;
     }
+
+    console.error(formattedMessage);
+    this.loggedReferenceErrors.add(formattedMessage);
   }
 
   setGlobalsForRuntime(globals: EnvironmentGlobals): void {

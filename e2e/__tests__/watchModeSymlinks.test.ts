@@ -58,10 +58,12 @@ describe('watch mode with symlinks', () => {
   });
 
   afterEach(async () => {
-    if (testRun) {
-      await testRun.end();
-      testRun = undefined;
+    if (!testRun) {
+      return;
     }
+
+    await testRun.end();
+    testRun = undefined;
   });
 
   afterAll(() => {

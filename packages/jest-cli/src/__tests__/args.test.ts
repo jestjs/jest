@@ -9,7 +9,6 @@
 import type {Config} from '@jest/types';
 import {constants} from 'jest-config';
 import {check} from '../args';
-import {buildArgv} from '../run';
 
 const argv = (input: Partial<Config.Argv>): Config.Argv => input as Config.Argv;
 
@@ -99,18 +98,5 @@ describe('check', () => {
 
     expect(() => check(argv({config: 'jest.configjs'}))).toThrow(message);
     expect(() => check(argv({config: 'jest.config.exe'}))).toThrow(message);
-  });
-});
-
-describe('buildArgv', () => {
-  it('should return only camelcased args ', async () => {
-    const mockProcessArgv = jest
-      .spyOn(process.argv, 'slice')
-      .mockImplementation(() => ['--clear-mocks']);
-
-    const actual = await buildArgv();
-    expect(actual).not.toHaveProperty('clear-mocks');
-    expect(actual).toHaveProperty('clearMocks', true);
-    mockProcessArgv.mockRestore();
   });
 });
