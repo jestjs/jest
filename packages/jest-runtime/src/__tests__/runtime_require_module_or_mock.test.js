@@ -303,8 +303,7 @@ describe('isolateModules', () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
-    let exports;
-    exports = runtime.requireModuleOrMock(
+    let exports = runtime.requireModuleOrMock(
       runtime.__mockRootPath,
       'ModuleWithState',
     );
@@ -434,8 +433,7 @@ describe('isolateModulesAsync', () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
-    let exports;
-    exports = runtime.requireModuleOrMock(
+    let exports = runtime.requireModuleOrMock(
       runtime.__mockRootPath,
       'ModuleWithState',
     );

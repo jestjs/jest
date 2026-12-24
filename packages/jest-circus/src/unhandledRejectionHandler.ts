@@ -24,7 +24,7 @@ const takeUnhandledRejectionErrors = (
   state: Circus.State,
   errorsByPromise: Map<Promise<unknown>, Circus.Exception>,
 ): Array<Circus.Exception> => {
-  const errors = [...errorsByPromise.values()];
+  const errors = errorsByPromise.values().toArray();
   for (const promise of errorsByPromise.keys()) {
     state.unhandledRejectionErrorByPromiseTarget.delete(promise);
   }

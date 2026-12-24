@@ -146,14 +146,11 @@ export default class TestSequencer {
         );
 
         return {
-          hash: crypto
-            .createHash('sha1')
-            .update(relativeTestPath)
-            .digest('hex'),
+          hash: crypto.createHash('sha1').update(relativeTestPath).digest(),
           test,
         };
       })
-      .sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0))
+      .sort((a, b) => a.hash.compare(b.hash))
       .slice(shardStart, shardEnd)
       .map(result => result.test);
   }
@@ -193,7 +190,7 @@ export default class TestSequencer {
      */
     const stats: {[path: string]: number} = {};
     const fileSize = ({path, context: {hasteFS}}: Test) =>
-      stats[path] || (stats[path] = hasteFS.getSize(path) ?? 0);
+      (stats[path] ||= hasteFS.getSize(path) ?? 0);
 
     for (const test of tests) {
       test.duration = this.time(test);
@@ -201,18 +198,19 @@ export default class TestSequencer {
     return tests.sort((testA, testB) => {
       const failedA = this.hasFailed(testA);
       const failedB = this.hasFailed(testB);
-      const hasTimeA = testA.duration != null;
-      const hasTimeB = testB.duration != null;
       if (failedA !== failedB) {
         return failedA ? -1 : 1;
-      } else if (hasTimeA !== hasTimeB) {
+      }
+      const hasTimeA = testA.duration != null;
+      const hasTimeB = testB.duration != null;
+      if (hasTimeA !== hasTimeB) {
         // If only one of two tests has timing information, run it last
         return hasTimeA ? 1 : -1;
-      } else if (testA.duration != null && testB.duration != null) {
-        return testA.duration < testB.duration ? 1 : -1;
-      } else {
-        return fileSize(testA) < fileSize(testB) ? 1 : -1;
       }
+      if (testA.duration != null && testB.duration != null) {
+        return testA.duration < testB.duration ? 1 : -1;
+      }
+      return fileSize(testA) < fileSize(testB) ? 1 : -1;
     });
   }
 
@@ -225,21 +223,23 @@ export default class TestSequencer {
     for (const test of tests) map[test.path] = test;
     for (const testResult of results.testResults) {
       const test = map[testResult.testFilePath];
-      if (test != null && !testResult.skipped) {
-        const cache = this._getCache(test);
-        const perf = testResult.perfStats;
-        const testRuntime =
-          perf.runtime ?? test.duration ?? perf.end - perf.start;
-        cache[testResult.testFilePath] = [
-          testResult.numFailingTests > 0 || testResult.testExecError
-            ? FAIL
-            : SUCCESS,
-          testRuntime || 0,
-        ];
+      if (test == null || testResult.skipped) {
+        continue;
       }
+
+      const cache = this._getCache(test);
+      const perf = testResult.perfStats;
+      const testRuntime =
+        perf.runtime ?? test.duration ?? perf.end - perf.start;
+      cache[testResult.testFilePath] = [
+        testResult.numFailingTests > 0 || testResult.testExecError
+          ? FAIL
+          : SUCCESS,
+        testRuntime || 0,
+      ];
     }
 
-    for (const [context, cache] of this._cache.entries())
+    for (const [context, cache] of this._cache)
       fs.writeFileSync(this._getCachePath(context), JSON.stringify(cache));
   }
 
