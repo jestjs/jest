@@ -375,6 +375,7 @@ const isObjectWithKeys = (a: any) =>
 const getterKeysByClassName: Record<string, Array<string> | undefined> = {
   '[object Blob]': ['size', 'type'],
   '[object File]': ['name', 'size', 'type'],
+  '[object RegExp]': ['flags', 'source'],
   '[object URL]': ['href'],
 };
 

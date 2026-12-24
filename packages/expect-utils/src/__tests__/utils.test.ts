@@ -281,6 +281,13 @@ describe('subsetEquality()', () => {
     expect(subsetEquality('foo', {foo: 'baz'})).toBe(false);
   });
 
+  test('compares regular expressions by source and flags', () => {
+    expect(subsetEquality({foo: /a/i}, {foo: /a/i})).toBe(true);
+    expect(subsetEquality({foo: /a/i}, {foo: /b/i})).toBe(false);
+    expect(subsetEquality({foo: /a/i}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+  });
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });
