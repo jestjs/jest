@@ -17,7 +17,7 @@ import Link from '../Link';
 
 it('renders correctly', () => {
   const {container} = render(
-    <Link page="http://www.facebook.com">Facebook</Link>,
+    <Link page="https://www.facebook.com">Facebook</Link>,
   );
   expect(container.firstChild).toMatchSnapshot();
 });
@@ -30,7 +30,7 @@ exports[`renders correctly 1`] = `
 <a
   aria-label="normal"
   class="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
 >
   Facebook
 </a>
@@ -47,7 +47,7 @@ The snapshot is directly scoped to the data you render – in our example the `<
 
 :::info
 
-More information on how snapshot testing works and why we built it can be found on the [release blog post](/blog/2016/07/27/jest-14). We recommend reading [this blog post](http://benmccormick.org/2016/09/19/testing-with-jest-snapshots-first-impressions/) to get a good sense of when you should use snapshot testing. We also recommend watching this [egghead video](https://egghead.io/lessons/javascript-use-jest-s-snapshot-testing-feature?pl=testing-javascript-with-jest-a36c4074) on Snapshot Testing with Jest.
+More information on how snapshot testing works and why we built it can be found on the [release blog post](/blog/2016/07/27/jest-14). We recommend reading [this blog post](https://benmccormick.org/2016/09/19/testing-with-jest-snapshots-first-impressions/) to get a good sense of when you should use snapshot testing. We also recommend watching this [egghead video](https://egghead.io/lessons/javascript-use-jest-s-snapshot-testing-feature?pl=testing-javascript-with-jest-a36c4074) on Snapshot Testing with Jest.
 
 :::
 
@@ -61,7 +61,7 @@ One such situation can arise if we intentionally change the address the Link com
 // Updated test case with a Link to a different address
 it('renders correctly', () => {
   const {container} = render(
-    <Link page="http://www.instagram.com">Instagram</Link>,
+    <Link page="https://www.instagram.com">Instagram</Link>,
   );
   expect(container.firstChild).toMatchSnapshot();
 });
