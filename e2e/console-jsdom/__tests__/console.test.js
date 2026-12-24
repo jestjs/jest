@@ -31,7 +31,7 @@ test('can mock console.error calls from jsdom', () => {
   function onError(event) {}
 
   globalThis.addEventListener('error', onError);
-  fakeNode.addEventListener(evtType, callCallback, false);
+  fakeNode.addEventListener(evtType, callCallback, {capture: false});
   evt.initEvent(evtType, false, false);
   fakeNode.dispatchEvent(evt);
   globalThis.removeEventListener('error', onError);

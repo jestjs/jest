@@ -177,7 +177,7 @@ jest.mock(
         code: (require('dedent') as typeof import('dedent').default)`
           module.exports = {
             filename: ${filename},
-            rawFirstLine: ${content.split('\n')[0]},
+            rawFirstLine: ${content.split('\n', 1)[0]},
           };
         `,
       }),
@@ -2180,7 +2180,7 @@ describe('ScriptTransformer', () => {
     });
 
     // @ts-expect-error - private property
-    expect([...scriptTransformer._transformCache.entries()]).toEqual([
+    expect(scriptTransformer._transformCache.entries().toArray()).toEqual([
       ['\\.js$test_preprocessor', expect.any(Object)],
     ]);
   });
@@ -2273,8 +2273,8 @@ describe('ScriptTransformer', () => {
       );
 
       expect(result.sourceMapPath).toBeNull();
-      expect(result.code.split('\n')[0]).toHaveLength(
-        mockFs['/fruits/durian.ts'].split('\n')[0].length,
+      expect(result.code.split('\n', 1)[0]).toHaveLength(
+        mockFs['/fruits/durian.ts'].split('\n', 1)[0].length,
       );
     });
 
