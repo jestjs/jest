@@ -34,7 +34,8 @@ const specifiers = [];
 for (const entry of fs.readdirSync(nodeModules)) {
   if (entry.startsWith('.')) continue;
   if (entry.startsWith('@')) {
-    for (const scoped of fs.readdirSync(path.join(nodeModules, entry))) {
+    const scopedEntries = fs.readdirSync(path.join(nodeModules, entry));
+    for (const scoped of scopedEntries) {
       specifiers.push(`${entry}/${scoped}`);
     }
   } else {
