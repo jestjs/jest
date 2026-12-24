@@ -34,6 +34,14 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+## Matcher Changes
+
+### `.resolves` and `.rejects` failures have a `cause`
+
+When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
+
+This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
