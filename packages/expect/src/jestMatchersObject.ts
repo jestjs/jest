@@ -58,9 +58,7 @@ export const setMatchers = (
   isInternal: boolean,
   expect: Expect,
 ): void => {
-  for (const key of Object.keys(matchers)) {
-    const matcher = matchers[key];
-
+  for (const [key, matcher] of Object.entries(matchers)) {
     if (typeof matcher !== 'function') {
       throw new TypeError(
         `expect.extend: \`${key}\` is not a valid matcher. Must be a function, is "${getType(
@@ -73,54 +71,56 @@ export const setMatchers = (
       value: isInternal,
     });
 
-    if (!isInternal) {
-      // expect is defined
+    if (isInternal) {
+      continue;
+    }
 
-      class CustomMatcher extends AsymmetricMatcher<
-        [unknown, ...Array<unknown>]
-      > {
-        constructor(inverse = false, ...sample: [unknown, ...Array<unknown>]) {
-          super(sample, inverse);
-        }
+    // expect is defined
 
-        asymmetricMatch(other: unknown) {
-          const {pass} = matcher.call(
-            this.getMatcherContext(),
-            other,
-            ...this.sample,
-          ) as SyncExpectationResult;
-
-          return this.inverse ? !pass : pass;
-        }
-
-        toString() {
-          return `${this.inverse ? 'not.' : ''}${key}`;
-        }
-
-        override getExpectedType() {
-          return 'any';
-        }
-
-        override toAsymmetricMatcher() {
-          return `${this.toString()}<${this.sample.map(String).join(', ')}>`;
-        }
+    class CustomMatcher extends AsymmetricMatcher<
+      [unknown, ...Array<unknown>]
+    > {
+      constructor(inverse = false, ...sample: [unknown, ...Array<unknown>]) {
+        super(sample, inverse);
       }
 
-      Object.defineProperty(expect, key, {
-        configurable: true,
-        enumerable: true,
-        value: (...sample: [unknown, ...Array<unknown>]) =>
-          new CustomMatcher(false, ...sample),
-        writable: true,
-      });
-      Object.defineProperty(expect.not, key, {
-        configurable: true,
-        enumerable: true,
-        value: (...sample: [unknown, ...Array<unknown>]) =>
-          new CustomMatcher(true, ...sample),
-        writable: true,
-      });
+      asymmetricMatch(other: unknown) {
+        const {pass} = matcher.call(
+          this.getMatcherContext(),
+          other,
+          ...this.sample,
+        ) as SyncExpectationResult;
+
+        return this.inverse ? !pass : pass;
+      }
+
+      toString() {
+        return `${this.inverse ? 'not.' : ''}${key}`;
+      }
+
+      override getExpectedType() {
+        return 'any';
+      }
+
+      override toAsymmetricMatcher() {
+        return `${this.toString()}<${this.sample.map(String).join(', ')}>`;
+      }
     }
+
+    Object.defineProperty(expect, key, {
+      configurable: true,
+      enumerable: true,
+      value: (...sample: [unknown, ...Array<unknown>]) =>
+        new CustomMatcher(false, ...sample),
+      writable: true,
+    });
+    Object.defineProperty(expect.not, key, {
+      configurable: true,
+      enumerable: true,
+      value: (...sample: [unknown, ...Array<unknown>]) =>
+        new CustomMatcher(true, ...sample),
+      writable: true,
+    });
   }
 
   Object.assign((globalThis as any)[JEST_MATCHERS_OBJECT].matchers, matchers);

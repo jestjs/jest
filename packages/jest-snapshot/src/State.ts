@@ -282,12 +282,14 @@ export default class SnapshotState {
     // first was its own; a foreign write in between keeps the flag earned.
     const writes = record.writes;
     if (
-      writes !== undefined &&
-      this._writeCount - writes.writeCountBefore === writes.ownWrites
+      writes === undefined ||
+      this._writeCount - writes.writeCountBefore !== writes.ownWrites
     ) {
-      this._dirty = writes.dirtyBefore;
-      this._writeCount = writes.writeCountBefore;
+      return;
     }
+
+    this._dirty = writes.dirtyBefore;
+    this._writeCount = writes.writeCountBefore;
   }
 
   private _incrementSnapshotCount(
@@ -311,7 +313,7 @@ export default class SnapshotState {
       saved: false,
     };
 
-    if ((this._dirty || this._uncheckedKeys.size > 0) && !isEmpty) {
+    if (!isEmpty && (this._dirty || this._uncheckedKeys.size > 0)) {
       if (hasExternalSnapshots) {
         saveSnapshotFile(this._snapshotData, this._snapshotPath);
       }
@@ -342,11 +344,13 @@ export default class SnapshotState {
   }
 
   removeUncheckedKeys(): void {
-    if (this._updateSnapshot === 'all' && this._uncheckedKeys.size > 0) {
-      this._dirty = true;
-      for (const key of this._uncheckedKeys) delete this._snapshotData[key];
-      this._uncheckedKeys.clear();
+    if (this._updateSnapshot !== 'all' || this._uncheckedKeys.size === 0) {
+      return;
     }
+
+    this._dirty = true;
+    for (const key of this._uncheckedKeys) delete this._snapshotData[key];
+    this._uncheckedKeys.clear();
   }
 
   match({
@@ -368,7 +372,7 @@ export default class SnapshotState {
     // Do not mark the snapshot as "checked" if the snapshot is inline and
     // there's an external snapshot. This way the external snapshot can be
     // removed with `--updateSnapshot`.
-    if (!(isInline && this._snapshotData[key] !== undefined)) {
+    if (!isInline || this._snapshotData[key] === undefined) {
       this._markKeyChecked(key, testIdentity);
     }
 
@@ -450,30 +454,26 @@ export default class SnapshotState {
         key,
         pass: true,
       };
-    } else {
-      if (pass) {
-        this._incrementSnapshotCount('matched', testIdentity);
-        return {
-          actual: '',
-          count,
-          expected: '',
-          key,
-          pass: true,
-        };
-      } else {
-        this._incrementSnapshotCount('unmatched', testIdentity);
-        return {
-          actual: removeExtraLineBreaks(receivedSerialized),
-          count,
-          expected:
-            expected === undefined
-              ? undefined
-              : removeExtraLineBreaks(expected),
-          key,
-          pass: false,
-        };
-      }
     }
+    if (pass) {
+      this._incrementSnapshotCount('matched', testIdentity);
+      return {
+        actual: '',
+        count,
+        expected: '',
+        key,
+        pass: true,
+      };
+    }
+    this._incrementSnapshotCount('unmatched', testIdentity);
+    return {
+      actual: removeExtraLineBreaks(receivedSerialized),
+      count,
+      expected:
+        expected === undefined ? undefined : removeExtraLineBreaks(expected),
+      key,
+      pass: false,
+    };
   }
 
   fail(

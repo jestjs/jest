@@ -69,12 +69,12 @@ export function diff(a: any, b: any, options?: DiffOptions): string | null {
   let expectedType = aType;
   let omitDifference = false;
   if (aType === 'object' && typeof a.asymmetricMatch === 'function') {
-    if (a.$$typeof !== Symbol.for('jest.asymmetricMatcher')) {
+    if (
       // Do not know expected type of user-defined asymmetric matcher.
-      return null;
-    }
-    if (typeof a.getExpectedType !== 'function') {
+      a.$$typeof !== Symbol.for('jest.asymmetricMatcher') ||
       // For example, expect.anything() matches either null or undefined
+      typeof a.getExpectedType !== 'function'
+    ) {
       return null;
     }
     expectedType = a.getExpectedType();
@@ -126,12 +126,22 @@ function comparePrimitive(
     : diffLinesUnified(aFormat.split('\n'), bFormat.split('\n'), options);
 }
 
+// The default comparator coerces each element with implicit `ToString`, which
+// throws for a symbol. Insertion order is a better fallback than no diff.
+function sortForDiff<T>(values: Array<T>): Array<T> {
+  try {
+    return [...values].sort();
+  } catch {
+    return values;
+  }
+}
+
 function sortMap(map: Map<unknown, unknown>) {
-  return new Map([...map].sort());
+  return new Map(sortForDiff([...map]));
 }
 
 function sortSet(set: Set<unknown>) {
-  return new Set([...set].sort());
+  return new Set(sortForDiff([...set]));
 }
 
 function compareObjects(
@@ -191,16 +201,16 @@ function getObjectsDifference(
 
   if (aCompare === bCompare) {
     return getCommonMessage(NO_DIFF_MESSAGE, options);
-  } else {
-    const aDisplay = prettyFormat(a, formatOptions);
-    const bDisplay = prettyFormat(b, formatOptions);
-
-    return diffLinesUnified2(
-      aDisplay.split('\n'),
-      bDisplay.split('\n'),
-      aCompare.split('\n'),
-      bCompare.split('\n'),
-      options,
-    );
   }
+
+  const aDisplay = prettyFormat(a, formatOptions);
+  const bDisplay = prettyFormat(b, formatOptions);
+
+  return diffLinesUnified2(
+    aDisplay.split('\n'),
+    bDisplay.split('\n'),
+    aCompare.split('\n'),
+    bCompare.split('\n'),
+    options,
+  );
 }
