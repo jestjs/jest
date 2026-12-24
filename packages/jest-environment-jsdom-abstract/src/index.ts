@@ -30,6 +30,23 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
+function createResources(
+  jsdomModule: typeof jsdom,
+  userAgent: unknown,
+): jsdom.ResourceLoader | undefined {
+  if (typeof userAgent !== 'string') {
+    return undefined;
+  }
+
+  if (typeof jsdomModule.ResourceLoader === 'function') {
+    // JSDOM 27 and older take a `ResourceLoader` instance
+    return new jsdomModule.ResourceLoader({userAgent});
+  }
+
+  // JSDOM 28+ takes the options themselves, which `@types/jsdom` does not describe
+  return {userAgent} as unknown as jsdom.ResourceLoader;
+}
+
 export default abstract class BaseJSDOMEnvironment implements JestEnvironment<number> {
   dom: jsdom.JSDOM | null;
   fakeTimers: LegacyFakeTimers<number> | null;
@@ -47,7 +64,7 @@ export default abstract class BaseJSDOMEnvironment implements JestEnvironment<nu
   ) {
     const {projectConfig} = config;
 
-    const {JSDOM, ResourceLoader, VirtualConsole} = jsdomModule;
+    const {JSDOM, VirtualConsole} = jsdomModule;
 
     const virtualConsole = new VirtualConsole();
 
@@ -80,12 +97,10 @@ export default abstract class BaseJSDOMEnvironment implements JestEnvironment<nu
         : '<!DOCTYPE html>',
       {
         pretendToBeVisual: true,
-        resources:
-          typeof projectConfig.testEnvironmentOptions.userAgent === 'string'
-            ? new ResourceLoader({
-                userAgent: projectConfig.testEnvironmentOptions.userAgent,
-              })
-            : undefined,
+        resources: createResources(
+          jsdomModule,
+          projectConfig.testEnvironmentOptions.userAgent,
+        ),
         runScripts: 'dangerously',
         url: 'http://localhost/',
         virtualConsole,

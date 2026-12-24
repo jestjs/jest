@@ -66,56 +66,60 @@ module.exports = ({template}) => {
 
           path.parentPath.replaceWithSourceString('jestNow');
         }
-        if (
+        if (!(
           path.node.name === 'fs' &&
           path.parent.property &&
           ['readFileSync', 'writeFileSync', 'existsSync'].includes(
             path.parent.property.name,
           )
-        ) {
-          if (
-            !state.jestInjectedRead &&
-            path.parent.property.name === 'readFileSync'
-          ) {
-            state.jestInjectedRead = true;
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', fsReadFileDeclaration());
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', symbolDeclaration());
-
-            path.parentPath.replaceWithSourceString('jestReadFile');
-          }
-          if (
-            !state.jestInjectedWrite &&
-            path.parent.property.name === 'writeFileSync'
-          ) {
-            state.jestInjectedWrite = true;
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', fsWriteFileDeclaration());
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', symbolDeclaration());
-
-            path.parentPath.replaceWithSourceString('jestWriteFile');
-          }
-          if (
-            !state.jestInjectedExists &&
-            path.parent.property.name === 'existsSync'
-          ) {
-            state.jestInjectedExists = true;
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', fsExistsFileDeclaration());
-            path
-              .findParent(p => p.isProgram())
-              .unshiftContainer('body', symbolDeclaration());
-
-            path.parentPath.replaceWithSourceString('jestExistsFile');
-          }
+        )) {
+          return;
         }
+
+        if (
+          !state.jestInjectedRead &&
+          path.parent.property.name === 'readFileSync'
+        ) {
+          state.jestInjectedRead = true;
+          path
+            .findParent(p => p.isProgram())
+            .unshiftContainer('body', fsReadFileDeclaration());
+          path
+            .findParent(p => p.isProgram())
+            .unshiftContainer('body', symbolDeclaration());
+
+          path.parentPath.replaceWithSourceString('jestReadFile');
+        }
+        if (
+          !state.jestInjectedWrite &&
+          path.parent.property.name === 'writeFileSync'
+        ) {
+          state.jestInjectedWrite = true;
+          path
+            .findParent(p => p.isProgram())
+            .unshiftContainer('body', fsWriteFileDeclaration());
+          path
+            .findParent(p => p.isProgram())
+            .unshiftContainer('body', symbolDeclaration());
+
+          path.parentPath.replaceWithSourceString('jestWriteFile');
+        }
+        if (
+          state.jestInjectedExists ||
+          path.parent.property.name !== 'existsSync'
+        ) {
+          return;
+        }
+
+        state.jestInjectedExists = true;
+        path
+          .findParent(p => p.isProgram())
+          .unshiftContainer('body', fsExistsFileDeclaration());
+        path
+          .findParent(p => p.isProgram())
+          .unshiftContainer('body', symbolDeclaration());
+
+        path.parentPath.replaceWithSourceString('jestExistsFile');
       },
     },
   };
