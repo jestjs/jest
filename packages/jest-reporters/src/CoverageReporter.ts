@@ -32,6 +32,7 @@ import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
 import getWatermarks from './getWatermarks';
+import hasExecutableCode from './hasExecutableCode';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
@@ -671,6 +672,15 @@ export default class CoverageReporter extends BaseReporter {
         if (source != null && !fs.existsSync(filePath)) {
           sourcesNotOnDisk.set(filePath, source);
         }
+      }
+
+      if (transform && !hasExecutableCode(transform.code)) {
+        return Object.fromEntries(
+          Object.keys(coverageData).map(filePath => [
+            filePath,
+            istanbulCoverage.createFileCoverage(filePath).data,
+          ]),
+        );
       }
 
       return coverageData;
