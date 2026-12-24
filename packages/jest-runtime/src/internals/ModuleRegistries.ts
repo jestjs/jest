@@ -9,7 +9,8 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
-import type {JestModule, ModuleRegistry} from './moduleTypes';
+import type {Module} from '@jest/environment';
+import type {InitialModule, JestModule, ModuleRegistry} from './moduleTypes';
 
 // Only expose ESM entries whose `namespace` is readable without throwing or
 // exposing TDZ values: `unlinked`/`linking` throw `ERR_VM_MODULE_STATUS`,
@@ -269,6 +270,24 @@ export class ModuleRegistries {
       },
     );
     return this.requireCacheProxy;
+  }
+
+  // Every module holds the main module, so a single module that outlives its
+  // test file would keep everything the file loaded. Starting from the main
+  // module as well reaches modules that `jest.resetModules()` already dropped.
+  releaseChildren(mainModule: Module | null): void {
+    const pending: Array<InitialModule | Module | JestModule | null> = [
+      mainModule,
+      ...this.moduleRegistry.values(),
+    ];
+    while (pending.length > 0) {
+      const module = pending.pop();
+      if (!module || !('children' in module)) continue;
+      const {children} = module;
+      if (!Array.isArray(children) || children.length === 0) continue;
+      module.children = [];
+      for (const child of children) pending.push(child as Module);
+    }
   }
 
   clearForReset(): void {

@@ -460,6 +460,25 @@ describe('Runtime requireModule module.children', () => {
     expect(parentModule.children).toHaveLength(0);
   });
 
+  it('keeps children across resetModules and releases them on teardown', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children).toHaveLength(1);
+
+    const reloadedParentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    expect(reloadedParentModule.children).toHaveLength(1);
+
+    runtime.teardown();
+    expect(reloadedParentModule.children).toHaveLength(0);
+  });
+
   testWithSyncEsm('records a require()d ES module', async () => {
     const runtime = await createRuntime(__filename);
     const {esmExports, module: parentModule} = runtime.requireModule(

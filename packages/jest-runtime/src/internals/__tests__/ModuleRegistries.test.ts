@@ -7,6 +7,7 @@
 
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
+import type {Module} from '@jest/environment';
 import {ModuleRegistries} from '../ModuleRegistries';
 import type {InitialModule, JestModule} from '../moduleTypes';
 
@@ -321,6 +322,54 @@ describe('ModuleRegistries', () => {
       const wrapper = registries.wrapEsmForRequireCache('/x.mjs', esm);
       const wrapperAgain = registries.wrapEsmForRequireCache('/x.mjs', esm);
       expect(wrapper).toBe(wrapperAgain);
+    });
+  });
+
+  describe('releaseChildren', () => {
+    const link = (parent: InitialModule, ...children: Array<InitialModule>) => {
+      parent.children = children as Array<Module>;
+    };
+
+    test('empties the children of registered modules, including cycles', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js');
+      const child = fakeCjs('/child.js');
+      link(parent, child);
+      link(child, parent);
+      registries.getActiveCjsRegistry().set('/parent.js', parent);
+      registries.getActiveCjsRegistry().set('/child.js', child);
+
+      registries.releaseChildren(null);
+
+      expect(parent.children).toEqual([]);
+      expect(child.children).toEqual([]);
+    });
+
+    test('reaches modules dropped by a reset through the main module', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const main = fakeCjs('/main.js');
+      const parent = fakeCjs('/parent.js');
+      link(main, parent);
+      link(parent, fakeCjs('/child.js'));
+      registries.getActiveCjsRegistry().set('/main.js', main);
+      registries.getActiveCjsRegistry().set('/parent.js', parent);
+      registries.clearForReset();
+      expect(parent.children).toHaveLength(1);
+
+      registries.releaseChildren(main as Module);
+
+      expect(main.children).toEqual([]);
+      expect(parent.children).toEqual([]);
+    });
+
+    test('ignores entries whose children are not an array', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const overwritten = fakeCjs('/overwritten.js');
+      Object.assign(overwritten, {children: undefined});
+      registries.getActiveCjsRegistry().set('/overwritten.js', overwritten);
+      registries.getActiveCjsRegistry().set('/esm.mjs', fakeEsm());
+
+      expect(() => registries.releaseChildren(null)).not.toThrow();
     });
   });
 
