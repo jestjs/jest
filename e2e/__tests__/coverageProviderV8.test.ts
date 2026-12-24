@@ -91,6 +91,24 @@ test('prints correct coverage report, if an ESM module is put under test without
   expect(stdout).toMatchSnapshot();
 });
 
+test('meets a coverage threshold for a file that only holds types', () => {
+  const {stderr, exitCode} = runJest(
+    path.join(DIR, 'cjs-with-babel-transformer'),
+    [
+      '--coverage',
+      '--coverage-provider',
+      'v8',
+      '--coverage-threshold',
+      '{"./types.ts": {"lines": 100}}',
+      '--no-cache',
+    ],
+    {stripAnsi: true},
+  );
+
+  expect(stderr).not.toContain('Jest: Coverage');
+  expect(exitCode).toBe(0);
+});
+
 test('prints correct coverage report, if a TS module is transpiled by custom transformer to ESM put under test', () => {
   const sourcemapDir = path.join(DIR, 'esm-with-custom-transformer');
 
