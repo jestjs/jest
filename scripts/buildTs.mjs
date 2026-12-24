@@ -25,7 +25,7 @@ const {stdout: allWorkspacesString} = await execa('yarn', [
 ]);
 
 const workspacesWithTs = new Map(
-  JSON.parse(`[${allWorkspacesString.split('\n').join(',')}]`)
+  JSON.parse(`[${allWorkspacesString.replaceAll('\n', ',')}]`)
     .filter(({location}) =>
       packagesWithTs.some(({packageDir}) => packageDir.endsWith(location)),
     )
@@ -46,12 +46,12 @@ for (const {packageDir, pkg} of packagesWithTs) {
     ...Object.keys(pkg.devDependencies || {}),
   ]
     .filter(dep => {
-      if (!workspacesWithTs.has(dep)) {
-        return false;
-      }
-
-      // nothing should depend on these
-      if (dep === 'jest-circus' || dep === 'jest-jasmine2') {
+      if (
+        // nothing should depend on these
+        dep === 'jest-circus' ||
+        dep === 'jest-jasmine2' ||
+        !workspacesWithTs.has(dep)
+      ) {
         return false;
       }
 
@@ -64,11 +64,7 @@ for (const {packageDir, pkg} of packagesWithTs) {
 
       // only test files depend on '@jest/test-utils', i.e. it is always a dev dependency
       // see additional checks below
-      if (dep === '@jest/test-utils') {
-        return false;
-      }
-
-      return true;
+      return dep !== '@jest/test-utils';
     })
     .map(dep =>
       path.relative(
@@ -230,17 +226,19 @@ try {
           ([filename]) => filename,
         );
 
-        if (filesWithNodeReference.length > 0) {
-          assert.ok(
-            pkg.dependencies,
-            `Package \`${pkg.name}\` is missing \`dependencies\``,
-          );
-          assert.strictEqual(
-            pkg.dependencies['@types/node'],
-            '*',
-            `Package \`${pkg.name}\` is missing a dependency on \`@types/node\``,
-          );
+        if (filesWithNodeReference.length === 0) {
+          return;
         }
+
+        assert.ok(
+          pkg.dependencies,
+          `Package \`${pkg.name}\` is missing \`dependencies\``,
+        );
+        assert.strictEqual(
+          pkg.dependencies['@types/node'],
+          '*',
+          `Package \`${pkg.name}\` is missing a dependency on \`@types/node\``,
+        );
       }),
     ),
   );
