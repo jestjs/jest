@@ -494,9 +494,9 @@ class ScriptTransformer {
       writeCacheFile(sourceMapPath, sourceMapContent);
     }
 
-    // The code cache is only read back when `config.cache` is on. Source maps
-    // are still written: stack traces and coverage read them by path.
-    if (this._config.cache) {
+    // The code cache is only read back when `config.cache` is on, but an entry
+    // left by an earlier run must not go stale.
+    if (this._config.cache || fs.existsSync(cacheFilePath)) {
       writeCodeCacheFile(cacheFilePath, code);
     }
 

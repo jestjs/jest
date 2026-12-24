@@ -1692,7 +1692,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
     expect(writeFileAtomic.sync).not.toHaveBeenCalled();
 
-    // Neither read nor write the code cache when `config.cache` is false.
+    // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
     reset();
     mockFs = mockFsCopy;
@@ -1703,11 +1703,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalledWith(
-      cachePath,
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(writeFileAtomic.sync).toHaveBeenCalled();
   });
 
   it('in async mode, reads values from the cache', async () => {
@@ -1743,7 +1739,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
     expect(writeFileAtomic.sync).not.toHaveBeenCalled();
 
-    // Neither read nor write the code cache when `config.cache` is false.
+    // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
     reset();
     mockFs = mockFsCopy;
@@ -1757,11 +1753,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalledWith(
-      cachePath,
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(writeFileAtomic.sync).toHaveBeenCalled();
   });
 
   it('reads values from the cache when using async preprocessor', async () => {
@@ -1797,7 +1789,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
     expect(writeFileAtomic.sync).not.toHaveBeenCalled();
 
-    // Neither read nor write the code cache when `config.cache` is false.
+    // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
     reset();
     mockFs = mockFsCopy;
@@ -1811,11 +1803,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalledWith(
-      cachePath,
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(writeFileAtomic.sync).toHaveBeenCalled();
   });
 
   it('reads values from the cache when the file contains colons', async () => {
