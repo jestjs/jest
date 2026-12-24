@@ -642,6 +642,9 @@ export default class CoverageReporter extends BaseReporter {
         map.merge(coverage);
       }
 
+      // Files without executable code, which V8 has no results for
+      map.merge(this._coverageMap);
+
       const reportContext = istanbulReport.createContext({
         coverageMap: map,
         dir: this._globalConfig.coverageDirectory,
