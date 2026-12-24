@@ -24,6 +24,10 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Test Runner Behavior Changes
 
+### `--testLocationInResults` columns
+
+`column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
@@ -32,8 +36,23 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 
 ## Module & Runtime Changes
 
+### JSON imports need an import attribute
+
+Under native ESM, importing JSON without an import attribute throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node. Jest 30 printed a warning.
+
+```js
+import config from './config.json' with {type: 'json'};
+
+const {default: data} = await import('./data.json', {with: {type: 'json'}});
+```
+
 ### Custom resolvers are not called for Jest's own modules
 
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
 
 The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.
+
+## Package API Changes
+
+- `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
+- `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
