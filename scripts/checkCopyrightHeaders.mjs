@@ -137,20 +137,22 @@ function check() {
   const invalidFiles = allFiles.filter(
     file =>
       INCLUDED_PATTERNS.some(pattern => pattern.test(file)) &&
-      !IGNORED_PATTERNS.some(pattern => pattern.test(file)) &&
+      IGNORED_PATTERNS.every(pattern => !pattern.test(file)) &&
       !isDirectory(file) &&
       !isBinaryFileSync(file) &&
       needsCopyrightHeader(file),
   );
 
-  if (invalidFiles.length > 0) {
-    console.log(`Meta copyright header check failed for the following files:
+  if (invalidFiles.length === 0) {
+    return;
+  }
+
+  console.log(`Meta copyright header check failed for the following files:
 
   ${invalidFiles.join('\n  ')}
 
 Please include the header or exclude the files in \`scripts/checkCopyrightHeaders.mjs\``);
-    process.exit(1);
-  }
+  process.exit(1);
 }
 
 check();

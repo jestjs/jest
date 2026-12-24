@@ -260,14 +260,16 @@ test('works with multiple contexts', async () => {
       throw new TypeError('Must be called with a string');
     }
 
-    return cacheName.startsWith(`${path.sep}cache${path.sep}`)
-      ? JSON.stringify({
-          '/test-a.js': [SUCCESS, 5],
-          '/test-b.js': [FAIL, 1],
-        })
-      : JSON.stringify({
-          '/test-c.js': [FAIL],
-        });
+    return JSON.stringify(
+      cacheName.startsWith(`${path.sep}cache${path.sep}`)
+        ? {
+            '/test-a.js': [SUCCESS, 5],
+            '/test-b.js': [FAIL, 1],
+          }
+        : {
+            '/test-c.js': [FAIL],
+          },
+    );
   });
 
   const testPaths = [
@@ -362,10 +364,10 @@ test('return third shard', async () => {
 });
 
 test('returns expected 100/10 shards', async () => {
-  const allTests = toTests(Array.from({length: 100}).map((_, i) => `/${i}.js`));
+  const allTests = toTests(Array.from({length: 100}, (_, i) => `/${i}.js`));
 
   const shards = await Promise.all(
-    Array.from({length: 10}).map(async (_, i) =>
+    Array.from({length: 10}, async (_, i) =>
       sequencer.shard(allTests, {
         shardCount: 10,
         shardIndex: i + 1,
@@ -379,10 +381,10 @@ test('returns expected 100/10 shards', async () => {
 });
 
 test('returns expected 100/8 shards', async () => {
-  const allTests = toTests(Array.from({length: 100}).map((_, i) => `/${i}.js`));
+  const allTests = toTests(Array.from({length: 100}, (_, i) => `/${i}.js`));
 
   const shards = await Promise.all(
-    Array.from({length: 8}).map(async (_, i) =>
+    Array.from({length: 8}, async (_, i) =>
       sequencer.shard(allTests, {
         shardCount: 8,
         shardIndex: i + 1,
@@ -396,10 +398,10 @@ test('returns expected 100/8 shards', async () => {
 });
 
 test('returns expected 55/12 shards', async () => {
-  const allTests = toTests(Array.from({length: 55}).map((_, i) => `/${i}.js`));
+  const allTests = toTests(Array.from({length: 55}, (_, i) => `/${i}.js`));
 
   const shards = await Promise.all(
-    Array.from({length: 12}).map(async (_, i) =>
+    Array.from({length: 12}, async (_, i) =>
       sequencer.shard(allTests, {
         shardCount: 12,
         shardIndex: i + 1,

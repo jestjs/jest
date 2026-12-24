@@ -35,18 +35,20 @@ function testWorkerFarm() {
     let count = 0;
 
     async function countToFinish() {
-      if (++count === calls) {
-        workerFarm.end(api);
-        const endTime = performance.now();
-
-        // Let all workers go down.
-        await sleep(2000);
-
-        resolve({
-          globalTime: endTime - startTime - 2000,
-          processingTime: endTime - startProcess,
-        });
+      if (++count !== calls) {
+        return;
       }
+
+      workerFarm.end(api);
+      const endTime = performance.now();
+
+      // Let all workers go down.
+      await sleep(2000);
+
+      resolve({
+        globalTime: endTime - startTime - 2000,
+        processingTime: endTime - startProcess,
+      });
     }
 
     const api = workerFarm(
@@ -86,17 +88,19 @@ function testJestWorker() {
     let count = 0;
 
     async function countToFinish() {
-      if (++count === calls) {
-        const endTime = performance.now();
-
-        // Let all workers go down.
-        await farm.end();
-
-        resolve({
-          globalTime: endTime - startTime - 2000,
-          processingTime: endTime - startProcess,
-        });
+      if (++count !== calls) {
+        return;
       }
+
+      const endTime = performance.now();
+
+      // Let all workers go down.
+      await farm.end();
+
+      resolve({
+        globalTime: endTime - startTime - 2000,
+        processingTime: endTime - startProcess,
+      });
     }
 
     const farm = new JestWorker(require.resolve('./workers/jest_worker'), {
