@@ -1706,6 +1706,53 @@ describe('ScriptTransformer', () => {
     expect(writeFileAtomic.sync).toHaveBeenCalled();
   });
 
+  it.each(['ENOENT', 'EPERM'])(
+    'treats %s during cache read as a cache miss on Windows',
+    async code => {
+      const transformConfig: Config.ProjectConfig = {
+        ...config,
+        transform: [['\\.js$', 'test_preprocessor', {}]],
+      };
+      const firstTransformer = await createScriptTransformer(transformConfig);
+      const {code: transformedCode} = firstTransformer.transform(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+      const cachePath = getCachePath(mockFs, config);
+      const mockFsCopy = mockFs;
+      reset();
+      mockFs = mockFsCopy;
+
+      const readMockFile = jest
+        .mocked(fs.readFileSync)
+        .getMockImplementation()!;
+      jest.mocked(fs.readFileSync).mockImplementation((path, options) => {
+        if (path === cachePath) {
+          throw Object.assign(new Error(code), {code});
+        }
+        return readMockFile(path, options);
+      });
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', {value: 'win32'});
+
+      try {
+        const scriptTransformer =
+          await createScriptTransformer(transformConfig);
+        const result = scriptTransformer.transform(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
+        expect(result.code).toBe(transformedCode);
+        expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+        expect(fs.unlinkSync).not.toHaveBeenCalled();
+      } finally {
+        Object.defineProperty(process, 'platform', {value: originalPlatform});
+      }
+    },
+  );
+
   it('in async mode, reads values from the cache', async () => {
     const transformConfig: Config.ProjectConfig = {
       ...config,
