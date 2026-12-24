@@ -9,9 +9,10 @@
 
 import {equals, iterableEquality} from '@jest/expect-utils';
 import {getType, isPrimitive} from '@jest/get-type';
-import type * as MatcherUtils from 'jest-matcher-utils';
+import type {MatcherHintOptions} from 'jest-matcher-utils';
 import {getCustomEqualityTesters} from './jestMatchersObject';
 import type {
+  JestMatcherUtils,
   MatcherFunction,
   MatchersObject,
   SyncExpectationResult,
@@ -25,7 +26,7 @@ const PRINT_LIMIT = 3;
 const NO_ARGUMENTS = 'called with 0 arguments';
 
 const printExpectedArgs = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
 ): string =>
   expected.length === 0
@@ -33,7 +34,7 @@ const printExpectedArgs = (
     : expected.map(arg => utils.printExpected(arg)).join(', ');
 
 const printReceivedArgs = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: Array<unknown>,
   expected?: Array<unknown>,
 ): string =>
@@ -49,7 +50,7 @@ const printReceivedArgs = (
         )
         .join(', ');
 
-const printCommon = (utils: typeof MatcherUtils, val: unknown) =>
+const printCommon = (utils: JestMatcherUtils, val: unknown) =>
   utils.DIM_COLOR(utils.stringify(val));
 
 const isEqualValue = (expected: unknown, received: unknown): boolean =>
@@ -71,7 +72,7 @@ const countReturns = (results: Array<any>): number =>
   );
 
 const printNumberOfReturns = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   countReturns: number,
   countCalls: number,
 ): string =>
@@ -101,7 +102,7 @@ const getRightAlignedPrinter = (label: string): PrintLabel => {
 type IndexedCall = [number, Array<unknown>];
 
 const printReceivedCallsNegative = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   indexedCalls: Array<IndexedCall>,
   isOnlyCall: boolean,
@@ -131,7 +132,7 @@ const printReceivedCallsNegative = (
 };
 
 const printExpectedReceivedCallsPositive = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   indexedCalls: Array<IndexedCall>,
   expand: boolean,
@@ -220,7 +221,7 @@ const printExpectedReceivedCallsPositive = (
 const indentation = 'Received'.replaceAll(/\w/g, ' ');
 
 const printDiffCall = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   received: Array<unknown>,
   expand: boolean,
@@ -307,7 +308,7 @@ const isLineDiffableArg = (expected: unknown, received: unknown): boolean => {
 };
 
 const printResult = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   result: any,
   expected: unknown,
 ) =>
@@ -324,7 +325,7 @@ type IndexedResult = [number, any];
 // Return either empty string or one line per indexed result,
 // so additional empty line can separate from `Number of returns` which follows.
 const printReceivedResults = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   expected: unknown,
   indexedResults: Array<IndexedResult>,
@@ -360,7 +361,7 @@ const printReceivedResults = (
 const createToHaveBeenCalledMatcher = (): MatcherFunction<[unknown]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = '';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -421,7 +422,7 @@ const createToHaveBeenCalledMatcher = (): MatcherFunction<[unknown]> =>
 const createToHaveReturnedMatcher = (): MatcherFunction<[unknown]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = '';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -495,7 +496,7 @@ const createToHaveReturnedMatcher = (): MatcherFunction<[unknown]> =>
 const createToHaveBeenCalledTimesMatcher = (): MatcherFunction<[number]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = 'expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -549,7 +550,7 @@ const createToHaveBeenCalledTimesMatcher = (): MatcherFunction<[number]> =>
 const createToHaveReturnedTimesMatcher = (): MatcherFunction<[number]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = 'expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -619,7 +620,7 @@ const createToHaveReturnedTimesMatcher = (): MatcherFunction<[number]> =>
 const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
   function (received: any, ...expected): SyncExpectationResult {
     const expectedArgument = '...expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -709,7 +710,7 @@ const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
 const createToHaveReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = 'expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -809,7 +810,7 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
 > =>
   function (received: any, ...expected): SyncExpectationResult {
     const expectedArgument = '...expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -909,7 +910,7 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
 const createToHaveLastReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
   function (received: any, expected): SyncExpectationResult {
     const expectedArgument = 'expected';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
@@ -1020,7 +1021,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
 > =>
   function (received: any, nth, ...expected): SyncExpectationResult {
     const expectedArgument = 'n';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       expectedColor: (arg: string) => arg,
       isNot: this.isNot,
       promise: this.promise,
@@ -1173,7 +1174,7 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
 > =>
   function (received: any, nth, expected): SyncExpectationResult {
     const expectedArgument = 'n';
-    const options: MatcherUtils.MatcherHintOptions = {
+    const options: MatcherHintOptions = {
       expectedColor: (arg: string) => arg,
       isNot: this.isNot,
       promise: this.promise,
@@ -1351,11 +1352,11 @@ const isSpy = (received: any) =>
   typeof received.calls.count === 'function';
 
 const ensureMockOrSpy = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: any,
   matcherName: string,
   expectedArgument: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
 ) => {
   if (!isMock(received) && !isSpy(received)) {
     throw new Error(
@@ -1371,11 +1372,11 @@ const ensureMockOrSpy = (
 };
 
 const ensureMock = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: any,
   matcherName: string,
   expectedArgument: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
 ) => {
   if (!isMock(received)) {
     throw new Error(

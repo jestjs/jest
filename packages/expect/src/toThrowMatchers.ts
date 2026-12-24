@@ -7,7 +7,7 @@
  */
 
 import {isError} from '@jest/expect-utils';
-import type * as MatcherUtils from 'jest-matcher-utils';
+import type {MatcherHintOptions} from 'jest-matcher-utils';
 import {
   formatExecError,
   formatStackTrace,
@@ -23,6 +23,7 @@ import {
 } from './print';
 import type {
   ExpectationResult,
+  JestMatcherUtils,
   MatcherFunction,
   MatchersObject,
   SyncExpectationResult,
@@ -179,9 +180,9 @@ const matchers: MatchersObject = {
 };
 
 const toThrowExpectedRegExp = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
   expected: RegExp,
 ): SyncExpectationResult => {
@@ -222,9 +223,9 @@ type AsymmetricMatcher = {
 };
 
 const toThrowExpectedAsymmetric = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
   expected: AsymmetricMatcher,
 ): SyncExpectationResult => {
@@ -260,9 +261,9 @@ const toThrowExpectedAsymmetric = (
 };
 
 const toThrowExpectedObject = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
   expected: Error,
 ): SyncExpectationResult => {
@@ -328,9 +329,9 @@ const toThrowExpectedObject = (
 };
 
 const toThrowExpectedClass = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
   expected: Function,
 ): SyncExpectationResult => {
@@ -393,9 +394,9 @@ const toThrowExpectedClass = (
 };
 
 const toThrowExpectedString = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
   expected: string,
 ): SyncExpectationResult => {
@@ -432,9 +433,9 @@ const toThrowExpectedString = (
 };
 
 const toThrow = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   matcherName: string,
-  options: MatcherUtils.MatcherHintOptions,
+  options: MatcherHintOptions,
   thrown: Thrown | null,
 ): SyncExpectationResult => {
   const pass = thrown !== null;
@@ -459,13 +460,13 @@ const toThrow = (
 };
 
 const formatExpected = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   expected: unknown,
 ) => `${label + utils.printExpected(expected)}\n`;
 
 const formatReceived = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   thrown: Thrown | null,
   key: string,

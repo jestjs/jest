@@ -6,14 +6,14 @@
  *
  */
 
-import type * as MatcherUtils from 'jest-matcher-utils';
+import type {JestMatcherUtils} from './types';
 
 // Format substring but do not enclose in double quote marks.
 // The replacement is compatible with pretty-format package.
 const printSubstring = (val: string): string => val.replaceAll(/"|\\/g, '\\$&');
 
 export const printReceivedStringContainExpectedSubstring = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: string,
   start: number,
   length: number, // not end
@@ -25,7 +25,7 @@ export const printReceivedStringContainExpectedSubstring = (
   );
 
 export const printReceivedStringContainExpectedResult = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: string,
   result: RegExpExecArray | null,
 ): string =>
@@ -42,7 +42,7 @@ export const printReceivedStringContainExpectedResult = (
 // However, items have default stringify depth (instead of depth - 1)
 // so expected item looks consistent by itself and enclosed in the array.
 export const printReceivedArrayContainExpectedItem = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   received: Array<unknown>,
   index: number,
 ): string =>
@@ -56,7 +56,7 @@ export const printReceivedArrayContainExpectedItem = (
   );
 
 export const printCloseTo = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   receivedDiff: number,
   expectedDiff: number,
   precision: number,
@@ -85,26 +85,26 @@ export const printCloseTo = (
 };
 
 export const printExpectedConstructorName = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   expected: Function,
 ): string => `${printConstructorName(utils, label, expected, false, true)}\n`;
 
 export const printExpectedConstructorNameNot = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   expected: Function,
 ): string => `${printConstructorName(utils, label, expected, true, true)}\n`;
 
 export const printReceivedConstructorName = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   received: Function,
 ): string => `${printConstructorName(utils, label, received, false, false)}\n`;
 
 // Do not call function if received is equal to expected.
 export const printReceivedConstructorNameNot = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   received: Function,
   expected: Function,
@@ -121,7 +121,7 @@ export const printReceivedConstructorNameNot = (
     : `${printConstructorName(utils, label, received, false, false)}\n`;
 
 const printConstructorName = (
-  utils: typeof MatcherUtils,
+  utils: JestMatcherUtils,
   label: string,
   constructor: Function,
   isNot: boolean,
