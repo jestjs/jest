@@ -24,7 +24,7 @@ export const formatPrettyObject = (value: unknown): string =>
     ? value.toString()
     : value === undefined
       ? 'undefined'
-      : JSON.stringify(value, null, 2).split('\n').join('\n    ');
+      : JSON.stringify(value, null, 2).replaceAll('\n', '\n    ');
 
 export class ValidationError extends Error {
   override name: string;
