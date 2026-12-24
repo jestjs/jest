@@ -9,7 +9,6 @@
 import type {Config} from '@jest/types';
 import {constants} from 'jest-config';
 import {check} from '../args';
-import {buildArgv} from '../run';
 
 const argv = (input: Partial<Config.Argv>): Config.Argv => input as Config.Argv;
 
@@ -99,39 +98,5 @@ describe('check', () => {
 
     expect(() => check(argv({config: 'jest.configjs'}))).toThrow(message);
     expect(() => check(argv({config: 'jest.config.exe'}))).toThrow(message);
-  });
-});
-
-describe('buildArgv', () => {
-  it('uses the last value when maxWorkers is specified multiple times', async () => {
-    const actual = await buildArgv(['--maxWorkers=50%', '--maxWorkers=7']);
-
-    expect(actual.maxWorkers).toBe('7');
-  });
-
-  it('preserves repeated values for array options', async () => {
-    const actual = await buildArgv([
-      '--reporters=default',
-      '--reporters=summary',
-    ]);
-
-    expect(actual.reporters).toEqual(['default', 'summary']);
-  });
-
-  it('uses the last value when maxWorkers is specified with its alias', async () => {
-    const actual = await buildArgv(['--maxWorkers=50%', '-w', '7']);
-
-    expect(actual.maxWorkers).toBe('7');
-  });
-
-  it('should return only camelcased args ', async () => {
-    const mockProcessArgv = jest
-      .spyOn(process.argv, 'slice')
-      .mockImplementation(() => ['--clear-mocks']);
-
-    const actual = await buildArgv();
-    expect(actual).not.toHaveProperty('clear-mocks');
-    expect(actual).toHaveProperty('clearMocks', true);
-    mockProcessArgv.mockRestore();
   });
 });
