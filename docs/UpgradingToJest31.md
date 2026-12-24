@@ -60,6 +60,12 @@ expect({message: 'hello'}).toMatchObject({
 });
 ```
 
+### `toMatchObject` compares `URL`, `Blob` and `File` objects
+
+`toMatchObject` and snapshot property matchers compare an expected `URL` by `href`, a `Blob` by `size` and `type`, and a `File` also by `name`. In Jest 30 any two `URL` objects matched, and in the jsdom environment any two `Blob` or `File` objects.
+
+If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
