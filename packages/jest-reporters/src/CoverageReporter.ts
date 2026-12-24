@@ -6,7 +6,7 @@
  */
 
 import * as path from 'node:path';
-import {type ProcessCov, mergeProcessCovs} from '@bcoe/v8-coverage';
+import {mergeProcessCovs} from '@bcoe/v8-coverage';
 import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
 import chalk from 'chalk';
 import {glob} from 'glob';
@@ -35,12 +35,18 @@ import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
 
+type V8Script = {
+  coverages: Array<V8CoverageResult[number]['result']>;
+  transform: RuntimeTransformResult | undefined;
+  url: string;
+};
+
 const FAIL_COLOR = chalk.bold.red;
 const RUNNING_TEST_COLOR = chalk.bold.dim;
 
-// Maximum number of unmerged V8 `ScriptCoverage` entries kept in memory before
-// they are merged into the running total. Without this, every test file's raw
-// V8 coverage output is retained until the end of the run, growing the main
+// Maximum number of unmerged V8 script coverages kept in memory before they
+// are merged into the running total. Without this, every test file's raw V8
+// coverage output is retained until the end of the run, growing the main
 // process memory without bound on large codebases (see #14287).
 const V8_COVERAGE_MERGE_THRESHOLD = 10_000;
 
@@ -61,13 +67,75 @@ function getMaxCols(): number {
     return 80;
   }
 
-  return Number.POSITIVE_INFINITY;
+  return Infinity;
 }
 
 type CoverageResult = {
   map: istanbulCoverage.CoverageMap;
   reportContext: istanbulReport.Context;
 };
+
+function logCollectionError(filename: string, error: any): void {
+  console.error(
+    chalk.red(
+      [
+        `Failed to collect coverage from ${filename}`,
+        `ERROR: ${error.message}`,
+        `STACK: ${error.stack}`,
+      ].join('\n'),
+    ),
+  );
+}
+
+function findSourceMapPath(
+  transform: RuntimeTransformResult | undefined,
+): string | undefined {
+  // Code read from the transform cache has a path even if there is no map
+  return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
+    ? transform.sourceMapPath
+    : undefined;
+}
+
+function readSourceMap(
+  transform: RuntimeTransformResult | undefined,
+): EncodedSourceMap | undefined {
+  const sourceMapPath = findSourceMapPath(transform);
+
+  return sourceMapPath
+    ? JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'))
+    : undefined;
+}
+
+async function loadV8Converter(
+  {transform, url}: V8Script,
+  sourceMap: EncodedSourceMap | undefined,
+) {
+  if (transform && sourceMap) {
+    const converter = v8toIstanbul(url, 0, {
+      originalSource: transform.originalCode,
+      source: transform.code,
+      sourceMap: {sourcemap: {file: url, ...sourceMap}},
+    });
+    await converter.load();
+    return converter;
+  }
+
+  const source = transform?.code ?? fs.readFileSync(url, 'utf8');
+
+  try {
+    const converter = v8toIstanbul(url, 0, {source});
+    await converter.load();
+    return converter;
+  } catch {
+    // Loading follows `sourceMappingURL` comments, and throws if the map or its
+    // source is missing. The replacement keeps the length, so offsets still fit.
+    const converter = v8toIstanbul(url, 0, {
+      source: source.replaceAll('sourceMappingURL=', 'sourceMappingUrl='),
+    });
+    await converter.load();
+    return converter;
+  }
+}
 
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
@@ -76,9 +144,8 @@ export default class CoverageReporter extends BaseReporter {
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _v8CoverageResults: Array<V8CoverageResult>;
-  private _v8MergedCoverage: ProcessCov | undefined;
+  private _v8MergedScripts: Array<V8Script>;
   private _v8UnmergedScriptCoverageCount: number;
-  private readonly _v8CodeTransformResults: Map<string, RuntimeTransformResult>;
 
   static readonly filename = __filename;
 
@@ -89,9 +156,8 @@ export default class CoverageReporter extends BaseReporter {
     this._globalConfig = globalConfig;
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._v8CoverageResults = [];
-    this._v8MergedCoverage = undefined;
+    this._v8MergedScripts = [];
     this._v8UnmergedScriptCoverageCount = 0;
-    this._v8CodeTransformResults = new Map();
   }
 
   override onTestResult(_test: Test, testResult: TestResult): void {
@@ -105,23 +171,10 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  /**
-   * Records raw V8 coverage for a test file. Once the pending results grow
-   * past `V8_COVERAGE_MERGE_THRESHOLD` script coverages, they are merged into
-   * the running total and the raw chunks are dropped, so the main process
-   * memory stays bounded for the rest of the run instead of accumulating
-   * every test file's raw output until the end (see #14287).
-   */
+  // Once the pending results grow past the threshold, they are merged into
+  // the running total and the raw chunks are dropped, so main process memory
+  // stays bounded instead of accumulating every test file's raw output.
   private _addV8CoverageResult(v8Coverage: V8CoverageResult): void {
-    for (const {codeTransformResult, result} of v8Coverage) {
-      if (
-        codeTransformResult &&
-        !this._v8CodeTransformResults.has(result.url)
-      ) {
-        this._v8CodeTransformResults.set(result.url, codeTransformResult);
-      }
-    }
-
     this._v8CoverageResults.push(v8Coverage);
     this._v8UnmergedScriptCoverageCount += v8Coverage.length;
 
@@ -131,27 +184,19 @@ export default class CoverageReporter extends BaseReporter {
   }
 
   private _mergeV8CoverageResults(): void {
-    const processCovs = this._v8CoverageResults.map(cov => ({
-      result: cov.map(r => r.result),
+    // Grouping keeps scripts compiled to different code apart, same as the
+    // end-of-run conversion, so merged offsets still line up per transform.
+    this._v8MergedScripts = this._groupV8Scripts().map(script => ({
+      coverages: [
+        mergeProcessCovs(
+          script.coverages.map(coverage => ({result: [coverage]})),
+        ).result[0],
+      ],
+      transform: script.transform,
+      url: script.url,
     }));
-
-    if (this._v8MergedCoverage !== undefined) {
-      processCovs.unshift(this._v8MergedCoverage);
-    }
-
-    this._v8MergedCoverage = mergeProcessCovs(processCovs);
     this._v8CoverageResults.length = 0;
     this._v8UnmergedScriptCoverageCount = 0;
-  }
-
-  private _hasV8CoverageData(filename: string): boolean {
-    return (
-      (this._v8MergedCoverage?.result.some(res => res.url === filename) ??
-        false) ||
-      this._v8CoverageResults.some(v8Res =>
-        v8Res.some(innerRes => innerRes.result.url === filename),
-      )
-    );
   }
 
   async getCoverageMap(
@@ -260,7 +305,11 @@ export default class CoverageReporter extends BaseReporter {
       const filename = fileObj.path;
       const config = fileObj.config;
 
-      const hasCoverageData = this._hasV8CoverageData(filename);
+      const hasCoverageData =
+        this._v8MergedScripts.some(script => script.url === filename) ||
+        this._v8CoverageResults.some(v8Res =>
+          v8Res.some(innerRes => innerRes.result.url === filename),
+        );
 
       if (
         !hasCoverageData &&
@@ -293,15 +342,7 @@ export default class CoverageReporter extends BaseReporter {
             }
           }
         } catch (error: any) {
-          console.error(
-            chalk.red(
-              [
-                `Failed to collect coverage from ${filename}`,
-                `ERROR: ${error.message}`,
-                `STACK: ${error.stack}`,
-              ].join('\n'),
-            ),
-          );
+          logCollectionError(filename, error);
         }
       }
     });
@@ -324,55 +365,57 @@ export default class CoverageReporter extends BaseReporter {
   private _checkThreshold(map: istanbulCoverage.CoverageMap) {
     const {coverageThreshold} = this._globalConfig;
 
-    if (coverageThreshold) {
-      function check(
-        name: string,
-        thresholds: Config.CoverageThresholdValue,
-        actuals: istanbulCoverage.CoverageSummaryData,
-      ) {
-        return (
-          ['statements', 'branches', 'lines', 'functions'] as Array<
-            keyof istanbulCoverage.CoverageSummaryData
-          >
-        ).reduce<Array<string>>((errors, key) => {
-          const actual = actuals[key].pct;
-          const actualUncovered = actuals[key].total - actuals[key].covered;
-          const threshold = thresholds[key];
+    if (!coverageThreshold) {
+      return;
+    }
 
-          if (threshold !== undefined) {
-            if (threshold < 0) {
-              if (threshold * -1 < actualUncovered) {
-                errors.push(
-                  `Jest: Uncovered count for ${key} (${actualUncovered}) ` +
-                    `exceeds ${name} threshold (${-1 * threshold})`,
-                );
-              }
-            } else if (actual < threshold) {
+    function check(
+      name: string,
+      thresholds: Config.CoverageThresholdValue,
+      actuals: istanbulCoverage.CoverageSummaryData,
+    ) {
+      return (
+        ['statements', 'branches', 'lines', 'functions'] as Array<
+          keyof istanbulCoverage.CoverageSummaryData
+        >
+      ).reduce<Array<string>>((errors, key) => {
+        const actual = actuals[key].pct;
+        const actualUncovered = actuals[key].total - actuals[key].covered;
+        const threshold = thresholds[key];
+
+        if (threshold !== undefined) {
+          if (threshold < 0) {
+            if (-threshold < actualUncovered) {
               errors.push(
-                `Jest: Coverage for ${key} (${actual}%) does not meet "${name}" threshold (${threshold}%)`,
+                `Jest: Uncovered count for ${key} (${actualUncovered}) ` +
+                  `exceeds ${name} threshold (${-threshold})`,
               );
             }
+          } else if (actual < threshold) {
+            errors.push(
+              `Jest: Coverage for ${key} (${actual}%) does not meet "${name}" threshold (${threshold}%)`,
+            );
           }
-          return errors;
-        }, []);
-      }
+        }
+        return errors;
+      }, []);
+    }
 
-      const THRESHOLD_GROUP_TYPES = {
-        GLOB: 'glob',
-        GLOBAL: 'global',
-        PATH: 'path',
-      };
-      const coveredFiles = map.files();
-      const thresholdGroups = Object.keys(coverageThreshold);
-      const groupTypeByThresholdGroup: {[index: string]: string} = {};
-      const filesByGlob: {[index: string]: Array<string>} = {};
+    const THRESHOLD_GROUP_TYPES = {
+      GLOB: 'glob',
+      GLOBAL: 'global',
+      PATH: 'path',
+    };
+    const coveredFiles = map.files();
+    const thresholdGroups = Object.keys(coverageThreshold);
+    const groupTypeByThresholdGroup: {[index: string]: string} = {};
+    const filesByGlob: {[index: string]: Array<string>} = {};
 
-      const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
-        Array<[string, string | undefined]>
-      >((files, file) => {
-        const pathOrGlobMatches = thresholdGroups.reduce<
-          Array<[string, string]>
-        >((agg, thresholdGroup) => {
+    const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
+      Array<[string, string | undefined]>
+    >((files, file) => {
+      const pathOrGlobMatches = thresholdGroups.reduce<Array<[string, string]>>(
+        (agg, thresholdGroup) => {
           // Skip 'global' here as it will be handled separately for all files
           if (thresholdGroup === THRESHOLD_GROUP_TYPES.GLOBAL) {
             return agg;
@@ -417,193 +460,243 @@ export default class CoverageReporter extends BaseReporter {
           }
 
           return agg;
-        }, []);
+        },
+        [],
+      );
 
-        if (pathOrGlobMatches.length > 0) {
-          files.push(...pathOrGlobMatches);
-          return files;
-        }
-
-        // Neither a glob or a path? Toss it in global if there's a global threshold:
-        if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
-          groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
-            THRESHOLD_GROUP_TYPES.GLOBAL;
-          files.push([file, THRESHOLD_GROUP_TYPES.GLOBAL]);
-          return files;
-        }
-
-        // A covered file that doesn't have a threshold:
-        files.push([file, undefined]);
-
+      if (pathOrGlobMatches.length > 0) {
+        files.push(...pathOrGlobMatches);
         return files;
-      }, []);
+      }
 
-      // Mark global threshold group if it exists
+      // Neither a glob or a path? Toss it in global if there's a global threshold:
       if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
         groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
           THRESHOLD_GROUP_TYPES.GLOBAL;
+        files.push([file, THRESHOLD_GROUP_TYPES.GLOBAL]);
+        return files;
       }
 
-      const getFilesInThresholdGroup = (thresholdGroup: string) =>
-        coveredFilesSortedIntoThresholdGroup
-          .filter(fileAndGroup => fileAndGroup[1] === thresholdGroup)
-          .map(fileAndGroup => fileAndGroup[0]);
+      // A covered file that doesn't have a threshold:
+      files.push([file, undefined]);
 
-      function combineCoverage(filePaths: Array<string>) {
-        return filePaths
-          .map(filePath => map.fileCoverageFor(filePath))
-          .reduce(
-            (
-              combinedCoverage:
-                istanbulCoverage.CoverageSummary | null | undefined,
-              nextFileCoverage: istanbulCoverage.FileCoverage,
-            ) => {
-              if (combinedCoverage === undefined || combinedCoverage === null) {
-                return nextFileCoverage.toSummary();
-              }
-              return combinedCoverage.merge(nextFileCoverage.toSummary());
-            },
-            undefined,
+      return files;
+    }, []);
+
+    // Mark global threshold group if it exists
+    if (thresholdGroups.includes(THRESHOLD_GROUP_TYPES.GLOBAL)) {
+      groupTypeByThresholdGroup[THRESHOLD_GROUP_TYPES.GLOBAL] =
+        THRESHOLD_GROUP_TYPES.GLOBAL;
+    }
+
+    const getFilesInThresholdGroup = (thresholdGroup: string) =>
+      coveredFilesSortedIntoThresholdGroup
+        .filter(fileAndGroup => fileAndGroup[1] === thresholdGroup)
+        .map(fileAndGroup => fileAndGroup[0]);
+
+    function combineCoverage(filePaths: Array<string>) {
+      return filePaths
+        .map(filePath => map.fileCoverageFor(filePath))
+        .reduce(
+          (
+            combinedCoverage:
+              istanbulCoverage.CoverageSummary | null | undefined,
+            nextFileCoverage: istanbulCoverage.FileCoverage,
+          ) => {
+            if (combinedCoverage === undefined || combinedCoverage === null) {
+              return nextFileCoverage.toSummary();
+            }
+            return combinedCoverage.merge(nextFileCoverage.toSummary());
+          },
+          undefined,
+        );
+    }
+
+    let errors: Array<string> = [];
+
+    for (const thresholdGroup of thresholdGroups) {
+      switch (groupTypeByThresholdGroup[thresholdGroup]) {
+        case THRESHOLD_GROUP_TYPES.GLOBAL: {
+          const globalFiles = getFilesInThresholdGroup(
+            THRESHOLD_GROUP_TYPES.GLOBAL,
           );
+          const coverage = combineCoverage(
+            globalFiles.length > 0 ? globalFiles : coveredFiles,
+          );
+          if (coverage) {
+            errors = [
+              ...errors,
+              ...check(
+                thresholdGroup,
+                coverageThreshold[thresholdGroup],
+                coverage,
+              ),
+            ];
+          }
+          break;
+        }
+        case THRESHOLD_GROUP_TYPES.PATH: {
+          const coverage = combineCoverage(
+            getFilesInThresholdGroup(thresholdGroup),
+          );
+          if (coverage) {
+            errors = [
+              ...errors,
+              ...check(
+                thresholdGroup,
+                coverageThreshold[thresholdGroup],
+                coverage,
+              ),
+            ];
+          }
+          break;
+        }
+        case THRESHOLD_GROUP_TYPES.GLOB:
+          for (const fileMatchingGlob of getFilesInThresholdGroup(
+            thresholdGroup,
+          )) {
+            errors = [
+              ...errors,
+              ...check(
+                fileMatchingGlob,
+                coverageThreshold[thresholdGroup],
+                map.fileCoverageFor(fileMatchingGlob).toSummary(),
+              ),
+            ];
+          }
+
+          break;
+        default:
+          // If the file specified by path is not found, error is returned.
+          if (thresholdGroup !== THRESHOLD_GROUP_TYPES.GLOBAL) {
+            errors = [
+              ...errors,
+              `Jest: Coverage data for ${thresholdGroup} was not found.`,
+            ];
+          }
+        // Sometimes all files in the coverage data are matched by
+        // PATH and GLOB threshold groups in which case, don't error when
+        // the global threshold group doesn't match any files.
       }
+    }
 
-      let errors: Array<string> = [];
+    errors = errors.filter(
+      err => err !== undefined && err !== null && err.length > 0,
+    );
 
-      for (const thresholdGroup of thresholdGroups) {
-        switch (groupTypeByThresholdGroup[thresholdGroup]) {
-          case THRESHOLD_GROUP_TYPES.GLOBAL: {
-            const globalFiles = getFilesInThresholdGroup(
-              THRESHOLD_GROUP_TYPES.GLOBAL,
-            );
-            const coverage = combineCoverage(
-              globalFiles.length > 0 ? globalFiles : coveredFiles,
-            );
-            if (coverage) {
-              errors = [
-                ...errors,
-                ...check(
-                  thresholdGroup,
-                  coverageThreshold[thresholdGroup],
-                  coverage,
-                ),
-              ];
-            }
-            break;
-          }
-          case THRESHOLD_GROUP_TYPES.PATH: {
-            const coverage = combineCoverage(
-              getFilesInThresholdGroup(thresholdGroup),
-            );
-            if (coverage) {
-              errors = [
-                ...errors,
-                ...check(
-                  thresholdGroup,
-                  coverageThreshold[thresholdGroup],
-                  coverage,
-                ),
-              ];
-            }
-            break;
-          }
-          case THRESHOLD_GROUP_TYPES.GLOB:
-            for (const fileMatchingGlob of getFilesInThresholdGroup(
-              thresholdGroup,
-            )) {
-              errors = [
-                ...errors,
-                ...check(
-                  fileMatchingGlob,
-                  coverageThreshold[thresholdGroup],
-                  map.fileCoverageFor(fileMatchingGlob).toSummary(),
-                ),
-              ];
-            }
+    if (errors.length === 0) {
+      return;
+    }
 
-            break;
-          default:
-            // If the file specified by path is not found, error is returned.
-            if (thresholdGroup !== THRESHOLD_GROUP_TYPES.GLOBAL) {
-              errors = [
-                ...errors,
-                `Jest: Coverage data for ${thresholdGroup} was not found.`,
-              ];
-            }
-          // Sometimes all files in the coverage data are matched by
-          // PATH and GLOB threshold groups in which case, don't error when
-          // the global threshold group doesn't match any files.
+    this.log(`${FAIL_COLOR(errors.join('\n'))}`);
+    this._setError(new Error(errors.join('\n')));
+  }
+
+  // V8 reports offsets into the compiled code, so results for the same file only
+  // line up if every project compiled it to the same code.
+  private _groupV8Scripts(): Array<V8Script> {
+    const scriptsByUrl = new Map<string, Array<V8Script>>();
+
+    const mergedResults = this._v8MergedScripts.flatMap(script =>
+      script.coverages.map(result => ({
+        codeTransformResult: script.transform,
+        result,
+      })),
+    );
+
+    for (const {codeTransformResult, result} of [
+      ...mergedResults,
+      ...this._v8CoverageResults.flat(),
+    ]) {
+      const scripts = scriptsByUrl.get(result.url) ?? [];
+      scriptsByUrl.set(result.url, scripts);
+
+      const script = scripts.find(
+        ({transform}) => transform?.code === codeTransformResult?.code,
+      );
+
+      if (script) {
+        script.coverages.push(result);
+
+        // Projects can compile a file to the same code, but not all with a map
+        if (
+          script.transform?.sourceMapPath !==
+            codeTransformResult?.sourceMapPath &&
+          !findSourceMapPath(script.transform)
+        ) {
+          script.transform = codeTransformResult;
+        }
+      } else {
+        scripts.push({
+          coverages: [result],
+          transform: codeTransformResult,
+          url: result.url,
+        });
+      }
+    }
+
+    return scriptsByUrl.values().toArray().flat();
+  }
+
+  private async _convertV8Script(
+    script: V8Script,
+    sourcesNotOnDisk: Map<string, string>,
+  ): Promise<istanbulCoverage.CoverageMapData> {
+    const {coverages, transform, url} = script;
+
+    try {
+      const sourceMap = readSourceMap(transform);
+      const converter = await loadV8Converter(script, sourceMap);
+      const merged = mergeProcessCovs(
+        coverages.map(coverage => ({result: [coverage]})),
+      );
+      converter.applyCoverage(merged.result[0].functions);
+      const coverageData = converter.toIstanbul();
+      // The only source in a map is the transformed file, whatever its name
+      const hasSingleSource = sourceMap?.sources.length === 1;
+
+      for (const [index, filePath] of Object.keys(coverageData).entries()) {
+        const source =
+          sourceMap?.sourcesContent?.[index] ??
+          (hasSingleSource || filePath === url
+            ? transform?.originalCode
+            : undefined);
+
+        if (source != null && !fs.existsSync(filePath)) {
+          sourcesNotOnDisk.set(filePath, source);
         }
       }
 
-      errors = errors.filter(
-        err => err !== undefined && err !== null && err.length > 0,
-      );
-
-      if (errors.length > 0) {
-        this.log(`${FAIL_COLOR(errors.join('\n'))}`);
-        this._setError(new Error(errors.join('\n')));
-      }
+      return coverageData;
+    } catch (error) {
+      logCollectionError(url, error);
+      return {};
     }
   }
 
   private async _getCoverageResult(): Promise<CoverageResult> {
     if (this._globalConfig.coverageProvider === 'v8') {
-      const processCovs = this._v8CoverageResults.map(cov => ({
-        result: cov.map(r => r.result),
-      }));
+      const map = istanbulCoverage.createCoverageMap({});
+      const sourcesNotOnDisk = new Map<string, string>();
 
-      if (this._v8MergedCoverage !== undefined) {
-        processCovs.unshift(this._v8MergedCoverage);
-      }
-
-      const mergedCoverages = mergeProcessCovs(processCovs);
-
-      const transformedCoverage = await Promise.all(
-        mergedCoverages.result.map(async res => {
-          const fileTransform = this._v8CodeTransformResults.get(res.url);
-
-          let sourcemapContent: EncodedSourceMap | undefined = undefined;
-
-          if (
-            fileTransform?.sourceMapPath &&
-            fs.existsSync(fileTransform.sourceMapPath)
-          ) {
-            sourcemapContent = JSON.parse(
-              fs.readFileSync(fileTransform.sourceMapPath, 'utf8'),
-            );
-          }
-
-          const converter = v8toIstanbul(
-            res.url,
-            0,
-            fileTransform && sourcemapContent
-              ? {
-                  originalSource: fileTransform.originalCode,
-                  source: fileTransform.code,
-                  sourceMap: {
-                    sourcemap: {file: res.url, ...sourcemapContent},
-                  },
-                }
-              : {source: fs.readFileSync(res.url, 'utf8')},
-          );
-
-          await converter.load();
-
-          converter.applyCoverage(res.functions);
-
-          const istanbulData = converter.toIstanbul();
-
-          return istanbulData;
-        }),
+      const convertedScripts = await Promise.all(
+        this._groupV8Scripts().map(script =>
+          this._convertV8Script(script, sourcesNotOnDisk),
+        ),
       );
 
-      const map = istanbulCoverage.createCoverageMap({});
+      for (const coverage of convertedScripts) {
+        map.merge(coverage);
+      }
 
-      for (const res of transformedCoverage) map.merge(res);
+      // Files without executable code, which V8 has no results for
+      map.merge(this._coverageMap);
 
       const reportContext = istanbulReport.createContext({
         coverageMap: map,
         dir: this._globalConfig.coverageDirectory,
+        sourceFinder: filePath =>
+          sourcesNotOnDisk.get(filePath) ?? fs.readFileSync(filePath, 'utf8'),
         watermarks: getWatermarks(this._globalConfig),
       });
 
