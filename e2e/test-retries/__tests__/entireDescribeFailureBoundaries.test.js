@@ -83,12 +83,14 @@ describe('process error after a todo test', () => {
 
   beforeAll(async () => {
     attempt += 1;
-    if (attempt === 2) {
-      setTimeout(() => {
-        throw new Error('process error after todo');
-      }, 0);
-      await new Promise(resolve => setTimeout(resolve, 50));
+    if (attempt !== 2) {
+      return;
     }
+
+    setTimeout(() => {
+      throw new Error('process error after todo');
+    }, 0);
+    await new Promise(resolve => setTimeout(resolve, 50));
   });
 
   test('schedules a retry', () => {

@@ -24,16 +24,62 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Test Runner Behavior Changes
 
+### Dots after a `$variable` in `.each` titles
+
+A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### `--testLocationInResults` columns
+
+`column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+## Matcher Changes
+
+### `toMatchObject` compares regular expressions
+
+`toMatchObject` and snapshot property matchers compare an expected regular expression by its source and flags. In Jest 30 it matched every value.
+
+It does not test a string against the expression. Use `expect.stringMatching` for that:
+
+```js
+expect({message: 'hello'}).toMatchObject({
+  message: expect.stringMatching(/hello/),
+});
+```
+
+### `.resolves` and `.rejects` failures have a `cause`
+
+When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
+
+This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
+
 ## Module & Runtime Changes
+
+### JSON imports need an import attribute
+
+Under native ESM, importing JSON without an import attribute throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node. Jest 30 printed a warning.
+
+```js
+import config from './config.json' with {type: 'json'};
+
+const {default: data} = await import('./data.json', {with: {type: 'json'}});
+```
 
 ### Custom resolvers are not called for Jest's own modules
 
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
 
 The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.
+
+## Package API Changes
+
+- `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
+- `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
+- Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
