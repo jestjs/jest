@@ -167,29 +167,35 @@ test('reports the other files when a script has no file on disk', () => {
   expect(stdout).toMatchSnapshot();
 });
 
-test('shows the original source in the HTML report when only the source map has it', () => {
-  const coverageDirectory = path.join(tmpdir(), 'coverage-provider-v8-html');
-  cleanup(coverageDirectory);
+test.each([
+  ['the source map', 'sourcemap-source-not-on-disk'],
+  ['the transformer', 'sourcemap-without-sources-content'],
+])(
+  'shows the original source in the HTML report when only %s has it',
+  (_, fixture) => {
+    const coverageDirectory = path.join(tmpdir(), 'coverage-provider-v8-html');
+    cleanup(coverageDirectory);
 
-  const {exitCode} = runJest(
-    path.join(DIR, 'sourcemap-source-not-on-disk'),
-    [
-      '--coverage',
-      '--coverage-provider',
-      'v8',
-      '--coverage-reporters',
-      'html',
-      '--coverage-directory',
-      coverageDirectory,
-      '--no-cache',
-    ],
-    {stripAnsi: true},
-  );
+    const {exitCode} = runJest(
+      path.join(DIR, fixture),
+      [
+        '--coverage',
+        '--coverage-provider',
+        'v8',
+        '--coverage-reporters',
+        'html',
+        '--coverage-directory',
+        coverageDirectory,
+        '--no-cache',
+      ],
+      {stripAnsi: true},
+    );
 
-  expect(exitCode).toBe(0);
-  expect(
-    fs.readFileSync(path.join(coverageDirectory, 'original.ts.html'), 'utf8'),
-  ).toContain('covered, uncovered');
+    expect(exitCode).toBe(0);
+    expect(
+      fs.readFileSync(path.join(coverageDirectory, 'original.ts.html'), 'utf8'),
+    ).toContain('covered, uncovered');
 
-  cleanup(coverageDirectory);
-});
+    cleanup(coverageDirectory);
+  },
+);

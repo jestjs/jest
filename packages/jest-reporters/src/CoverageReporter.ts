@@ -605,11 +605,15 @@ export default class CoverageReporter extends BaseReporter {
       );
       converter.applyCoverage(merged.result[0].functions);
       const coverageData = converter.toIstanbul();
+      // The only source in a map is the transformed file, whatever its name
+      const hasSingleSource = sourceMap?.sources.length === 1;
 
       for (const [index, filePath] of Object.keys(coverageData).entries()) {
         const source =
           sourceMap?.sourcesContent?.[index] ??
-          (filePath === url ? transform?.originalCode : undefined);
+          (hasSingleSource || filePath === url
+            ? transform?.originalCode
+            : undefined);
 
         if (source != null && !fs.existsSync(filePath)) {
           sourcesNotOnDisk.set(filePath, source);
