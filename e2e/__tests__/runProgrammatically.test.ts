@@ -19,3 +19,10 @@ test('run Jest programmatically esm', () => {
   const {stdout} = run('node index.js --version', dir);
   expect(stdout).toMatch(/\d{2}(?:\.\d{1,2}){2}\S*-dev$/);
 });
+
+test('buildArgv returns only camelcased args', () => {
+  const {stdout} = run('node build-argv.js --clear-mocks', dir);
+  const argv = JSON.parse(stdout);
+  expect(argv).not.toHaveProperty('clear-mocks');
+  expect(argv).toHaveProperty('clearMocks', true);
+});

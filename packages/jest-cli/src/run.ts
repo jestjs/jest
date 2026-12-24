@@ -55,7 +55,8 @@ export async function buildArgv(
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check).argv;
+    .check(args.check)
+    .parse();
 
   validateCLIOptions(
     argv,
