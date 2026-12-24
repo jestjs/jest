@@ -16,7 +16,11 @@ Iterative: `yarn watch` (webpack), `yarn watch:ts` (declarations). Clean: `yarn 
 
 ## Testing
 
+**Set `FORCE_COLOR=1` on every test run, not only on snapshot updates.** Many unit snapshots contain ANSI escape sequences, and an agent shell has no TTY, so chalk turns colors off. If the variable is unset or `0`, those snapshots fail although the code is correct. Use `FORCE_COLOR=1` for e2e tests too: `e2e/runJest.ts` turns colors off for the Jest processes that it starts. To get readable output, strip the escape sequences from the output; do not set `FORCE_COLOR=0`.
+
 ```bash
+export FORCE_COLOR=1              # repeat in each new shell or tool call
+
 yarn jest <path>                  # specific file or directory
 yarn jest-runtime-vm-modules      # jest-runtime with --experimental-vm-modules (ESM tests)
 yarn workspace <name> test        # one package
@@ -51,7 +55,7 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 
 ### Test gotchas worth memorizing
 
-- **Snapshot updates with ANSI colors**: many snapshots contain chalk-rendered ANSI escape sequences. Always update snapshots with `FORCE_COLOR=1 yarn jest <path> -u` so the color output is preserved. Running without `FORCE_COLOR=1` strips the sequences and produces wrong snapshots.
+- **Snapshot updates with ANSI colors**: update with `FORCE_COLOR=1 yarn jest <path> -u`. Without `FORCE_COLOR=1`, `-u` removes the escape sequences from the snapshots and writes wrong ones.
 - **Windows CI on path-shaped assertions**: when comparing against a value built via `path.join`/`path.dirname`/`path.basename`, build the expected value with `path.join` too. Hardcoded POSIX strings (`'/path/to/x'`) fail on Windows.
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
 - **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`.
@@ -201,7 +205,7 @@ Tracing tips:
 ```bash
 yarn eslint --cache --fix <files>     # per edit during development
 yarn build:js
-yarn jest <affected>                   # or yarn jest --config jest.config.ci.mjs
+FORCE_COLOR=1 yarn jest <affected>     # or add --config jest.config.ci.mjs
 yarn build:ts                          # slow, and only `yarn check` needs the types
 yarn check                             # the "Static Checks" CI job and the changeset check
 yarn lint-ts-files                     # type-aware ESLint, not part of `yarn check`
