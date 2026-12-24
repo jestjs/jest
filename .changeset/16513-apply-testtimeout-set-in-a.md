@@ -1,6 +1,6 @@
 ---
-jest-circus: patch
-jest-jasmine2: patch
+jest-circus: major
+jest-jasmine2: major
 _:
   pr: 16513
 ---
