@@ -336,13 +336,14 @@ const normalizeCollectCoverageFrom = (
 
 const normalizeUnmockedModulePathPatterns = (
   options: Config.InitialOptionsWithRootDir,
-  key:
+  key: keyof Pick<Config.InitialOptions,
     | 'coveragePathIgnorePatterns'
     | 'modulePathIgnorePatterns'
     | 'testPathIgnorePatterns'
     | 'transformIgnorePatterns'
     | 'watchPathIgnorePatterns'
-    | 'unmockedModulePathPatterns',
+    | 'unmockedModulePathPatterns'
+  >,
 ) =>
   // _replaceRootDirTags is specifically well-suited for substituting
   // <rootDir> in paths (it deals with properly interpreting relative path
