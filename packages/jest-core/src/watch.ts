@@ -289,11 +289,14 @@ export default async function watch(
   }
 
   const startRunForChangesDuringRun = () => {
-    if (
-      !hasChangesDuringRun ||
-      isRunning ||
-      rerunsForChangesDuringRun >= MAX_RERUNS_FOR_CHANGES_DURING_RUN
-    ) {
+    if (!hasChangesDuringRun || isRunning) {
+      return;
+    }
+
+    if (rerunsForChangesDuringRun >= MAX_RERUNS_FOR_CHANGES_DURING_RUN) {
+      outputStream.write(
+        '\nFiles changed during the last run. Press Enter to run the tests again.\n',
+      );
       return;
     }
 

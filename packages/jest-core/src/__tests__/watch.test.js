@@ -958,23 +958,33 @@ describe('Watch mode flows', () => {
     it('stops rerunning the tests when every run changes a file', async () => {
       const changeFile = () =>
         emitChange(path.join(__dirname, 'generated.json'), {});
+      const message =
+        '\nFiles changed during the last run. Press Enter to run the tests again.\n';
+      const countMessages = () =>
+        pipe.write.mock.calls.filter(([text]) => text === message).length;
 
       await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
       runJestMock.mockImplementation(changeFile);
       changeFile();
+      expect(countMessages()).toBe(0);
       finishRun();
       await waitForRuns();
       expect(runJestMock).toHaveBeenCalledTimes(3);
+      // Only the last run skips a change, so the message is shown once
+      expect(countMessages()).toBe(1);
+      expect(pipe.write).toHaveBeenLastCalledWith(message);
 
       // A change between two runs starts a run and resets the limit
       changeFile();
       await waitForRuns();
       expect(runJestMock).toHaveBeenCalledTimes(6);
+      expect(countMessages()).toBe(2);
 
       // So does a key press
       stdin.emit(KEYS.ENTER);
       await waitForRuns();
       expect(runJestMock).toHaveBeenCalledTimes(9);
+      expect(countMessages()).toBe(3);
     });
 
     it.each([
