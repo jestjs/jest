@@ -64,6 +64,11 @@ const {print: preRunMessagePrint} = preRunMessage;
 
 let hasExitListener = false;
 
+// A test that writes to a watched file changes it in every run, so reruns for
+// changes during a run need a limit. A key press or a file change between runs
+// resets the count.
+const MAX_RERUNS_FOR_CHANGES_DURING_RUN = 2;
+
 const INTERNAL_PLUGINS = [
   FailedTestsInteractivePlugin,
   TestPathPatternPlugin,
@@ -226,6 +231,7 @@ export default async function watch(
   let isRunning = false;
   // A file changed while a run was in progress, so that run did not see it.
   let hasChangesDuringRun = false;
+  let rerunsForChangesDuringRun = 0;
   let testWatcher: TestWatcher;
   let shouldDisplayWatchUsage = true;
   let isWatchUsageDisplayed = false;
@@ -275,15 +281,24 @@ export default async function watch(
       emitFileChange();
       if (isRunning) {
         hasChangesDuringRun = true;
+      } else {
+        rerunsForChangesDuringRun = 0;
       }
       startRun(globalConfig);
     });
   }
 
   const startRunForChangesDuringRun = () => {
-    if (hasChangesDuringRun && !isRunning) {
-      startRun(globalConfig);
+    if (
+      !hasChangesDuringRun ||
+      isRunning ||
+      rerunsForChangesDuringRun >= MAX_RERUNS_FOR_CHANGES_DURING_RUN
+    ) {
+      return;
     }
+
+    rerunsForChangesDuringRun++;
+    startRun(globalConfig);
   };
 
   if (!hasExitListener) {
@@ -352,6 +367,9 @@ export default async function watch(
         testWatcher,
       });
     } catch (error) {
+      // `onComplete` is not called when `runJest` throws before the end.
+      isRunning = false;
+
       // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
       // continuous watch mode execution. We need to reprint them to the
       // terminal and give just a little bit of extra space so they fit below
@@ -366,7 +384,15 @@ export default async function watch(
     startRunForChangesDuringRun();
   };
 
+  const interruptRun = () => {
+    // The user stopped the run, so do not start another one right after it.
+    hasChangesDuringRun = false;
+    testWatcher.setState({interrupted: true});
+  };
+
   const onKeypress = (key: string) => {
+    rerunsForChangesDuringRun = 0;
+
     if (key === KEYS.CONTROL_C || key === KEYS.CONTROL_D) {
       if (typeof stdin.setRawMode === 'function') {
         stdin.setRawMode(false);
@@ -392,7 +418,7 @@ export default async function watch(
       testWatcher &&
       ['q', KEYS.ENTER, 'a', 'o', 'f', ...pluginKeys].includes(key)
     ) {
-      testWatcher.setState({interrupted: true});
+      interruptRun();
       return;
     }
 
@@ -403,7 +429,7 @@ export default async function watch(
 
     if (matchingWatchPlugin != null) {
       if (isRunning) {
-        testWatcher.setState({interrupted: true});
+        interruptRun();
         return;
       }
       // "activate" the plugin, which has jest ignore keystrokes so the plugin
