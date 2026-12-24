@@ -1,5 +1,5 @@
 ---
-'@jest/snapshot-utils': patch
+'@jest/snapshot-utils': minor
 jest-runtime: patch
 jest-snapshot: patch
 _:
