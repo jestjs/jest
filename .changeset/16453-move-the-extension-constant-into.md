@@ -6,4 +6,4 @@ _:
   pr: 16453
 ---
 
-Move the `EXTENSION` constant into the dependency-free `@jest/snapshot-utils` package so `jest-runtime` no longer pulls in the babel-heavy `jest-snapshot` bundle just to build the haste map's `extensions` list
+Move the `EXTENSION` constant into `@jest/snapshot-utils`, so `jest-runtime` no longer depends on `jest-snapshot`
