@@ -86,7 +86,7 @@ export const collectSpecs = (
       // the passed bucket and flagged as `wouldRun`.
       let status: Status;
       let wouldRun: true | undefined;
-      if (!isEnabled(child) || deselected) {
+      if (deselected || !isEnabled(child)) {
         status = 'pending';
       } else if (child.markedTodo) {
         status = 'todo';

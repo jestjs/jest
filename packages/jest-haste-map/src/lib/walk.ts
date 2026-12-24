@@ -125,10 +125,12 @@ export function walk(
           }
         });
       }
-      if (inflight === 0 && !finished) {
-        finished = true;
-        done(null);
+      if (inflight !== 0 || finished) {
+        return;
       }
+
+      finished = true;
+      done(null);
     }
 
     pump();

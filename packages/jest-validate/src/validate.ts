@@ -45,7 +45,7 @@ const _validate = (
         options,
       );
 
-      hasDeprecationWarnings = hasDeprecationWarnings || isDeprecatedKey;
+      hasDeprecationWarnings ||= isDeprecatedKey;
     } else if (Object.hasOwnProperty.call(exampleConfig, key)) {
       if (
         typeof options.condition === 'function' &&

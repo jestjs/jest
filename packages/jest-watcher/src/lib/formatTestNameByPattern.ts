@@ -48,13 +48,12 @@ export default function formatTestNameByPattern(
         startPatternIndex,
         slicedTestName.length + DOTS.length,
       );
-    } else {
-      return colorize(
-        slicedTestName + DOTS,
-        Math.min(startPatternIndex, slicedTestName.length),
-        endPatternIndex,
-      );
     }
+    return colorize(
+      slicedTestName + DOTS,
+      Math.min(startPatternIndex, slicedTestName.length),
+      endPatternIndex,
+    );
   }
 
   return `${chalk.dim(slicedTestName)}${chalk.reset(DOTS)}`;

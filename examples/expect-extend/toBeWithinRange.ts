@@ -29,17 +29,16 @@ const toBeWithinRange: MatcherFunction<[floor: unknown, ceiling: unknown]> =
           )}`,
         pass: true,
       };
-    } else {
-      return {
-        message: () =>
-          `expected ${this.utils.printReceived(
-            actual,
-          )} to be within range ${this.utils.printExpected(
-            `${floor} - ${ceiling}`,
-          )}`,
-        pass: false,
-      };
     }
+    return {
+      message: () =>
+        `expected ${this.utils.printReceived(
+          actual,
+        )} to be within range ${this.utils.printExpected(
+          `${floor} - ${ceiling}`,
+        )}`,
+      pass: false,
+    };
   };
 
 expect.extend({

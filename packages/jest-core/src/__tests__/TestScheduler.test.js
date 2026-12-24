@@ -555,6 +555,41 @@ test('should not bail if less than `n` failures', async () => {
   expect(setState).not.toHaveBeenCalled();
 });
 
+test('should not bail if `bail` is `undefined`', async () => {
+  const scheduler = await createTestScheduler(
+    makeGlobalConfig({bail: undefined}),
+    {},
+  );
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+
+  const tests = [test];
+  const setState = jest.fn();
+  await scheduler.scheduleTests(tests, {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState,
+  });
+  await mockSerialRunner.runTests.mock.calls[0][3](test, {
+    numFailingTests: 1,
+    snapshot: {},
+    testResults: [{}],
+  });
+  expect(setState).not.toHaveBeenCalled();
+});
+
 test('should set runInBand to run in serial', async () => {
   const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {

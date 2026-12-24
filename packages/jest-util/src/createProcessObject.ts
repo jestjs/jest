@@ -27,13 +27,15 @@ function createProcessEnv(): NodeJS.ProcessEnv {
     }
 
     for (const name in real) {
-      if (
+      if (!(
         Object.prototype.hasOwnProperty.call(real, name) &&
         name.toLowerCase() === key.toLowerCase()
-      ) {
-        delete real[name];
-        delete lookup[name.toLowerCase()];
+      )) {
+        continue;
       }
+
+      delete real[name];
+      delete lookup[name.toLowerCase()];
     }
 
     return true;
@@ -53,9 +55,8 @@ function createProcessEnv(): NodeJS.ProcessEnv {
   function getPropertyWin32(_target: unknown, key: any) {
     if (typeof key === 'string') {
       return lookup[key in proto ? key : key.toLowerCase()];
-    } else {
-      return real[key];
     }
+    return real[key];
   }
 
   const proxy = new Proxy(real, {
@@ -99,17 +100,18 @@ export default function createProcessObject(): typeof Process {
   newProcess.env = createProcessEnv();
   newProcess.send = () => true;
 
-  // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
-  Object.defineProperty(newProcess, 'exitCode', {
-    configurable: true,
-    enumerable: true,
-    value: undefined,
-    writable: true,
-  });
-
-  Object.defineProperty(newProcess, 'domain', {
-    get() {
-      return process.domain;
+  Object.defineProperties(newProcess, {
+    domain: {
+      get() {
+        return process.domain;
+      },
+    },
+    // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
+    exitCode: {
+      configurable: true,
+      enumerable: true,
+      value: undefined,
+      writable: true,
     },
   });
 

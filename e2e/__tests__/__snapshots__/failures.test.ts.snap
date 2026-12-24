@@ -848,7 +848,7 @@ exports[`works with node assert 1`] = `
 
       48 |
       49 | test('assert.strictEqual', () => {
-    > 50 |   assert.strictEqual(1, Number.NaN);
+    > 50 |   assert.strictEqual(1, NaN);
          |          ^
       51 | });
       52 |

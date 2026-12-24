@@ -311,7 +311,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    */
   clear(): void {
     for (const {value} of [
-      ...[...this.propertyToValue.entries()].map(([property, value]) => ({
+      ...this.propertyToValue.entries().map(([property, value]) => ({
         property,
         value,
       })),
@@ -366,16 +366,18 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
 
   private register(property: string | symbol, value: unknown) {
     const currentValue = this.propertyToValue.get(property);
-    if (value !== currentValue) {
-      if (!this.isEnvSetup && canDeleteProperties(value)) {
-        protectProperties(value);
-      }
-      if (currentValue) {
-        this.leftovers.push({property, value: currentValue});
-      }
-
-      this.propertyToValue.set(property, value);
+    if (value === currentValue) {
+      return;
     }
+
+    if (!this.isEnvSetup && canDeleteProperties(value)) {
+      protectProperties(value);
+    }
+    if (currentValue) {
+      this.leftovers.push({property, value: currentValue});
+    }
+
+    this.propertyToValue.set(property, value);
   }
 }
 

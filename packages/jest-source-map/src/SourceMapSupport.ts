@@ -60,12 +60,11 @@ function frameToString(frame: NodeJS.CallSite): string {
 // prints.
 function callSiteToString(this: NodeJS.CallSite): string {
   let fileLocation = '';
-  let fileName;
 
   if (this.isNative()) {
     fileLocation = 'native';
   } else {
-    fileName = this.getScriptNameOrSourceURL();
+    const fileName = this.getScriptNameOrSourceURL();
 
     if (!isPresent(fileName) && this.isEval()) {
       fileLocation = `${this.getEvalOrigin() ?? ''}, `;
@@ -92,7 +91,7 @@ function callSiteToString(this: NodeJS.CallSite): string {
   let line = '';
   const functionName = this.getFunctionName();
   const isConstructor = this.isConstructor();
-  const isMethodCall = !(this.isToplevel() || isConstructor);
+  const isMethodCall = !(isConstructor || this.isToplevel());
 
   if (isMethodCall) {
     const typeName = this.getTypeName();
@@ -106,8 +105,8 @@ function callSiteToString(this: NodeJS.CallSite): string {
       line += functionName;
 
       if (
-        isPresent(methodName) &&
         functionName !== methodName &&
+        isPresent(methodName) &&
         !functionName.endsWith(`.${methodName}`)
       ) {
         line += ` [as ${methodName}]`;
@@ -130,7 +129,9 @@ function cloneCallSite(frame: NodeJS.CallSite): NodeJS.CallSite {
   const clone: Record<string, unknown> = {};
   const source = frame as unknown as Record<string, unknown>;
 
-  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(frame))) {
+  const names = Object.getOwnPropertyNames(Object.getPrototypeOf(frame));
+
+  for (const name of names) {
     // Resolved at call time rather than now, so that accessors on the
     // prototype are not invoked here.
     clone[name] = /^(?:is|get)/.test(name)

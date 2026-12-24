@@ -49,9 +49,7 @@ describe('moduleMocker', () => {
       expect(moduleMocker.getMetadata('banana').value).toBe('banana');
       expect(moduleMocker.getMetadata(27).value).toBe(27);
       expect(moduleMocker.getMetadata(false).value).toBe(false);
-      expect(moduleMocker.getMetadata(Number.POSITIVE_INFINITY).value).toEqual(
-        Number.POSITIVE_INFINITY,
-      );
+      expect(moduleMocker.getMetadata(Infinity).value).toEqual(Infinity);
     });
 
     it('does not retrieve metadata for arrays', () => {
@@ -802,9 +800,8 @@ describe('moduleMocker', () => {
         if (result % 2 === 1) {
           // throw error if result is odd
           throw error;
-        } else {
-          return result;
         }
+        return result;
       });
 
       expect(fn(2, 4)).toBe(8);
@@ -868,9 +865,8 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(4);
@@ -908,39 +904,39 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 0) {
           return 0;
-        } else {
-          const recursiveResult = fn(value - 1);
-
-          if (value === 3) {
-            // All recursive calls have been made at this point.
-            expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
-            // But only the last 3 calls have returned at this point.
-            expect(fn.mock.results).toEqual([
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'incomplete',
-                value: undefined,
-              },
-              {
-                type: 'return',
-                value: 3,
-              },
-              {
-                type: 'return',
-                value: 1,
-              },
-              {
-                type: 'return',
-                value: 0,
-              },
-            ]);
-          }
-
-          return value + recursiveResult;
         }
+
+        const recursiveResult = fn(value - 1);
+
+        if (value === 3) {
+          // All recursive calls have been made at this point.
+          expect(fn.mock.calls).toEqual([[4], [3], [2], [1], [0]]);
+          // But only the last 3 calls have returned at this point.
+          expect(fn.mock.results).toEqual([
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'incomplete',
+              value: undefined,
+            },
+            {
+              type: 'return',
+              value: 3,
+            },
+            {
+              type: 'return',
+              value: 1,
+            },
+            {
+              type: 'return',
+              value: 0,
+            },
+          ]);
+        }
+
+        return value + recursiveResult;
       });
 
       fn(4);
@@ -951,13 +947,10 @@ describe('moduleMocker', () => {
       const fn = moduleMocker.fn(value => {
         if (value === 3) {
           fn.mockClear();
-        }
-
-        if (value === 0) {
+        } else if (value === 0) {
           return 0;
-        } else {
-          return value + fn(value - 1);
         }
+        return value + fn(value - 1);
       });
 
       fn(3);
@@ -1336,16 +1329,16 @@ describe('moduleMocker', () => {
 
     describe('should throw', () => {
       it.each`
-        value         | type
-        ${'foo'}      | ${'string'}
-        ${1}          | ${'number'}
-        ${Number.NaN} | ${'number'}
-        ${1n}         | ${'bigint'}
-        ${Symbol()}   | ${'symbol'}
-        ${true}       | ${'boolean'}
-        ${false}      | ${'boolean'}
-        ${undefined}  | ${'undefined'}
-        ${null}       | ${'null'}
+        value        | type
+        ${'foo'}     | ${'string'}
+        ${1}         | ${'number'}
+        ${NaN}       | ${'number'}
+        ${1n}        | ${'bigint'}
+        ${Symbol()}  | ${'symbol'}
+        ${true}      | ${'boolean'}
+        ${false}     | ${'boolean'}
+        ${undefined} | ${'undefined'}
+        ${null}      | ${'null'}
       `(
         'when primitive value $value is provided instead of an object',
         ({value, type}) => {
@@ -2296,16 +2289,16 @@ describe('moduleMocker', () => {
 
     describe('should throw', () => {
       it.each`
-        value         | type
-        ${'foo'}      | ${'string'}
-        ${1}          | ${'number'}
-        ${Number.NaN} | ${'number'}
-        ${1n}         | ${'bigint'}
-        ${Symbol()}   | ${'symbol'}
-        ${true}       | ${'boolean'}
-        ${false}      | ${'boolean'}
-        ${undefined}  | ${'undefined'}
-        ${null}       | ${'null'}
+        value        | type
+        ${'foo'}     | ${'string'}
+        ${1}         | ${'number'}
+        ${NaN}       | ${'number'}
+        ${1n}        | ${'bigint'}
+        ${Symbol()}  | ${'symbol'}
+        ${true}      | ${'boolean'}
+        ${false}     | ${'boolean'}
+        ${undefined} | ${'undefined'}
+        ${null}      | ${'null'}
       `(
         'when primitive value $value is provided instead of an object',
         ({value, type}) => {

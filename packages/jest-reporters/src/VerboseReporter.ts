@@ -117,13 +117,14 @@ export default class VerboseReporter extends DefaultReporter {
   private _getIcon(status: string) {
     if (status === 'failed') {
       return chalk.red(ICONS.failed);
-    } else if (status === 'pending') {
-      return chalk.yellow(ICONS.pending);
-    } else if (status === 'todo') {
-      return chalk.magenta(ICONS.todo);
-    } else {
-      return chalk.green(ICONS.success);
     }
+    if (status === 'pending') {
+      return chalk.yellow(ICONS.pending);
+    }
+    if (status === 'todo') {
+      return chalk.magenta(ICONS.todo);
+    }
+    return chalk.green(ICONS.success);
   }
 
   private _logTest(test: AssertionResult, indentLevel: number) {

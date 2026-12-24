@@ -23,12 +23,12 @@ const stringStartRe = /(\r?\n|^) *\* ?/g;
 const STRING_ARRAY: ReadonlyArray<string> = [];
 
 export function extract(contents: string): string {
-  const match = contents.match(docblockRe);
+  const match = docblockRe.exec(contents);
   return match ? match[0].trimStart() : '';
 }
 
 export function strip(contents: string): string {
-  const matchResult = contents.match(docblockRe);
+  const matchResult = docblockRe.exec(contents);
   const match = matchResult?.[0];
   return match == null ? contents : contents.slice(match.length);
 }

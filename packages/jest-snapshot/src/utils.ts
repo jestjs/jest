@@ -112,22 +112,23 @@ export const deepMerge = (target: any, source: any): any => {
   if (isObject(target) && isObject(source)) {
     const mergedOutput = {...target};
 
-    for (const key of Object.keys(source)) {
-      if (isObject(source[key]) && !source[key].$$typeof) {
+    for (const [key, sourceValue] of Object.entries<any>(source)) {
+      if (isObject(sourceValue) && !sourceValue.$$typeof) {
         if (key in target) {
-          mergedOutput[key] = deepMerge(target[key], source[key]);
+          mergedOutput[key] = deepMerge(target[key], sourceValue);
         } else {
-          Object.assign(mergedOutput, {[key]: source[key]});
+          Object.assign(mergedOutput, {[key]: sourceValue});
         }
-      } else if (Array.isArray(source[key])) {
-        mergedOutput[key] = deepMergeArray(target[key], source[key]);
+      } else if (Array.isArray(sourceValue)) {
+        mergedOutput[key] = deepMergeArray(target[key], sourceValue);
       } else {
-        Object.assign(mergedOutput, {[key]: source[key]});
+        Object.assign(mergedOutput, {[key]: sourceValue});
       }
     }
 
     return mergedOutput;
-  } else if (Array.isArray(target) && Array.isArray(source)) {
+  }
+  if (Array.isArray(target) && Array.isArray(source)) {
     return deepMergeArray(target, source);
   }
 
@@ -153,18 +154,18 @@ const indent = (
       if (index === 0) {
         // First line is either a 1-line snapshot or a blank line.
         return line;
-      } else if (index === lines.length - 1) {
+      }
+      if (index === lines.length - 1) {
         // The last line should be placed on the same level as the expect call.
         return indentation.repeat(numIndents) + line;
-      } else {
-        // Do not indent empty lines.
-        if (line === '') {
-          return line;
-        }
-
-        // Not last line, indent one level deeper than expect call.
-        return indentation.repeat(numIndents + 1) + line;
       }
+      // Do not indent empty lines.
+      if (line === '') {
+        return line;
+      }
+
+      // Not last line, indent one level deeper than expect call.
+      return indentation.repeat(numIndents + 1) + line;
     })
     .join('\n');
 };
@@ -332,10 +333,12 @@ export const processPrettierAst = (
     let snapshotIndex: number | undefined;
     let snapshot: string | undefined;
     for (const [i, node] of args.entries()) {
-      if (node.type === 'TemplateLiteral') {
-        snapshotIndex = i;
-        snapshot = node.quasis[0].value.raw;
+      if (node.type !== 'TemplateLiteral') {
+        continue;
       }
+
+      snapshotIndex = i;
+      snapshot = node.quasis[0].value.raw;
     }
     if (snapshot === undefined) {
       return;
@@ -351,10 +354,11 @@ export const processPrettierAst = (
     snapshot = indent(
       snapshot,
       Math.ceil(
-        useSpaces
-          ? startColumn / (options?.tabWidth ?? 1)
-          : // Each tab is 2 characters.
-            startColumn / 2,
+        startColumn /
+          (useSpaces
+            ? (options?.tabWidth ?? 1)
+            : // Each tab is 2 characters.
+              2),
       ),
       useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
     );

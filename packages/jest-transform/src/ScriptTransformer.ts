@@ -934,9 +934,8 @@ const stripShebang = (content: string) => {
   // to keep stack trace line numbers correct.
   if (content.startsWith('#!')) {
     return content.replace(/^#!.*/, '');
-  } else {
-    return content;
   }
+  return content;
 };
 
 /**
@@ -1061,7 +1060,7 @@ function getScriptCacheKey(
 
   return [
     filename,
-    mtime.getTime().toString(),
+    String(mtime.getTime()),
     instrument ? 'instrumented' : '',
     callerSupport(options),
   ]
@@ -1085,10 +1084,12 @@ const calcTransformRegExp = (config: Config.ProjectConfig) => {
     return undefined;
   }
 
-  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> = [];
-  for (const item of config.transform) {
-    transformRegexp.push([new RegExp(item[0]), item[1], item[2]]);
-  }
+  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> =
+    Array.from(config.transform, item => [
+      new RegExp(item[0]),
+      item[1],
+      item[2],
+    ]);
 
   return transformRegexp;
 };

@@ -24,13 +24,15 @@ class CustomJSDOMEnvironment extends BaseJSDOMEnvironment {
 
 describe('JSDomEnvironment abstract', () => {
   it('should work with custom jsdom version <= 26', () => {
-    Object.defineProperty(jsdomModule.VirtualConsole.prototype, 'sendTo', {
-      value: jest.fn(),
-      writable: true,
-    });
-    Object.defineProperty(jsdomModule.VirtualConsole.prototype, 'forwardTo', {
-      value: undefined,
-      writable: true,
+    Object.defineProperties(jsdomModule.VirtualConsole.prototype, {
+      forwardTo: {
+        value: undefined,
+        writable: true,
+      },
+      sendTo: {
+        value: jest.fn(),
+        writable: true,
+      },
     });
     const env = new CustomJSDOMEnvironment(
       {
@@ -44,13 +46,15 @@ describe('JSDomEnvironment abstract', () => {
   });
 
   it('should work with custom jsdom version >= 27', () => {
-    Object.defineProperty(jsdomModule.VirtualConsole.prototype, 'sendTo', {
-      value: undefined,
-      writable: true,
-    });
-    Object.defineProperty(jsdomModule.VirtualConsole.prototype, 'forwardTo', {
-      value: jest.fn(),
-      writable: true,
+    Object.defineProperties(jsdomModule.VirtualConsole.prototype, {
+      forwardTo: {
+        value: jest.fn(),
+        writable: true,
+      },
+      sendTo: {
+        value: undefined,
+        writable: true,
+      },
     });
     const env = new CustomJSDOMEnvironment(
       {
