@@ -78,13 +78,20 @@ export function getPath<Obj extends Template>(
   obj: Obj,
   path: Array<string>,
 ): unknown;
-export function getPath(
-  template: Template,
-  [head, ...tail]: Array<string>,
-): unknown {
-  if (template === null) return 'null';
-  if (template === undefined) return 'undefined';
-  if (!head || !Object.prototype.hasOwnProperty.call(template, head))
-    return template;
-  return getPath(template[head] as Template, tail);
+export function getPath(template: Template, path: Array<string>): unknown {
+  let current = template;
+
+  for (const key of path) {
+    if (
+      current == null ||
+      !key ||
+      !Object.prototype.hasOwnProperty.call(current, key)
+    ) {
+      break;
+    }
+
+    current = current[key] as Template;
+  }
+
+  return current ?? String(current);
 }
