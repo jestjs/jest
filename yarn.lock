@@ -4691,7 +4691,7 @@ __metadata:
     jest-changed-files: "workspace:*"
     jest-junit: "npm:^17.0.0"
     jest-mock: "workspace:*"
-    jest-serializer-ansi-escapes: "npm:^4.0.0"
+    jest-serializer-ansi-escapes: "npm:^5.0.0"
     jest-silent-reporter: "npm:^0.6.0"
     jest-snapshot: "workspace:*"
     jest-util: "workspace:*"
@@ -4712,7 +4712,7 @@ __metadata:
     strip-json-comments: "npm:^3.1.1"
     tempy: "npm:^1.0.1"
     ts-node: "npm:^10.5.0"
-    tstyche: "npm:^7.0.0"
+    tstyche: "npm:^8.0.0"
     typescript: "npm:^5.8.3"
     typescript-eslint: "npm:^8.38.0"
     webpack: "npm:^5.68.0"
@@ -14301,7 +14301,7 @@ __metadata:
     jest-config: "workspace:*"
     jest-util: "workspace:*"
     jest-validate: "workspace:*"
-    yargs: "npm:^17.7.2"
+    yargs: "npm:^18.2.1"
   peerDependencies:
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
@@ -14660,6 +14660,7 @@ __metadata:
     "@jest/environment": "workspace:*"
     "@jest/fake-timers": "workspace:*"
     "@jest/globals": "workspace:*"
+    "@jest/snapshot-utils": "workspace:*"
     "@jest/source-map": "workspace:*"
     "@jest/test-result": "workspace:*"
     "@jest/test-utils": "workspace:*"
@@ -14679,19 +14680,18 @@ __metadata:
     jest-mock: "workspace:*"
     jest-regex-util: "workspace:*"
     jest-resolve: "workspace:*"
-    jest-snapshot: "workspace:*"
     jest-util: "workspace:*"
     slash: "npm:^3.0.0"
     strip-bom: "npm:^4.0.0"
   languageName: unknown
   linkType: soft
 
-"jest-serializer-ansi-escapes@npm:^4.0.0":
-  version: 4.0.0
-  resolution: "jest-serializer-ansi-escapes@npm:4.0.0"
+"jest-serializer-ansi-escapes@npm:^5.0.0":
+  version: 5.0.0
+  resolution: "jest-serializer-ansi-escapes@npm:5.0.0"
   dependencies:
-    pretty-ansi: "npm:^3.0.0"
-  checksum: 10/3287b8a639488e00c0726d0bd985e5d07d9e2c833ebe8d6a7431842f5a653ea55771aef8a3dde4a0f72185ce2273ae6fc8f34d4295c8596c2f573e9649d3cbcf
+    pretty-ansi: "npm:^4.0.0"
+  checksum: 10/1c0afe33c209d4edfa7b689fb23781ea03d3244695f989a88a72abbe4b01e96226e883ab6b8769c30cdf7d67332dae36e767ba8fa3a1510f78fd0a3b85d0a869
   languageName: node
   linkType: hard
 
@@ -18645,10 +18645,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pretty-ansi@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "pretty-ansi@npm:3.0.0"
-  checksum: 10/335308c3593d23fdaac67ac8bce72264dd9ee6f1808b6e642408a9bab64fef5b0124b961bed0f2c1397616b434a6e248fe1561b6438d4d2d034d8a1c125e32db
+"pretty-ansi@npm:^4.0.0":
+  version: 4.0.0
+  resolution: "pretty-ansi@npm:4.0.0"
+  checksum: 10/32d6b19567133ac5cb36bb7c74b3f02639d38f54f2a7ea5ca422d57901b9feb69e9bf20f07f332a06a29fc51b6d2dfa3506ee1116216d1113a1d4fa1ad5f63a4
   languageName: node
   linkType: hard
 
@@ -21070,6 +21070,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tagged-tag@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "tagged-tag@npm:1.0.0"
+  checksum: 10/e37653df3e495daa7ea7790cb161b810b00075bba2e4d6c93fb06a709e747e3ae9da11a120d0489833203926511b39e038a2affbd9d279cfb7a2f3fcccd30b5d
+  languageName: node
+  linkType: hard
+
 "tapable@npm:^2.0.0, tapable@npm:^2.2.1, tapable@npm:^2.3.3, tapable@npm:^2.3.5":
   version: 2.3.6
   resolution: "tapable@npm:2.3.6"
@@ -21505,17 +21512,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tstyche@npm:^7.0.0":
-  version: 7.2.5
-  resolution: "tstyche@npm:7.2.5"
+"tstyche@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "tstyche@npm:8.0.0"
   peerDependencies:
-    typescript: ">=5.4"
+    typescript: ">=5.4 <7.0 || >=7.1"
   peerDependenciesMeta:
     typescript:
       optional: true
   bin:
     tstyche: ./dist/bin.js
-  checksum: 10/450e9b98ab6f62dd5e2169b2d30ade4e4bed559a73df3c08c0d8587c972e4d71387c2daf1a0fc0097c1bfdc987ced266890a3c6dff6e996500abca4af2463078
+  checksum: 10/a6b59baaa0954955803b5a1f3647724eaeaf700a26159fdaf94e74b027ec73fa7a9350e62ab1213237537d0132a60b7400bea87180a3805349ee68ebd06d57a8
   languageName: node
   linkType: hard
 
@@ -21572,7 +21579,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"type-fest@npm:^2.0.0, type-fest@npm:^2.13.0, type-fest@npm:^2.5.0":
+"type-fest@npm:^2.13.0, type-fest@npm:^2.5.0":
   version: 2.19.0
   resolution: "type-fest@npm:2.19.0"
   checksum: 10/7bf9e8fdf34f92c8bb364c0af14ca875fac7e0183f2985498b77be129dc1b3b1ad0a6b3281580f19e48c6105c037fb966ad9934520c69c6434d17fd0af4eed78
@@ -21583,6 +21590,15 @@ __metadata:
   version: 4.41.0
   resolution: "type-fest@npm:4.41.0"
   checksum: 10/617ace794ac0893c2986912d28b3065ad1afb484cad59297835a0807dc63286c39e8675d65f7de08fafa339afcb8fe06a36e9a188b9857756ae1e92ee8bda212
+  languageName: node
+  linkType: hard
+
+"type-fest@npm:^6.0.0":
+  version: 6.0.3
+  resolution: "type-fest@npm:6.0.3"
+  dependencies:
+    tagged-tag: "npm:^1.0.0"
+  checksum: 10/bfbaad94baf766ff547fccb0658bd1cc199ab78eb66877772f6036c9dd7df9ca7f281fbd9a5a5d0402ec013ae5051c0d14aa59fba9abd87f175eb98eb0654bb7
   languageName: node
   linkType: hard
 
@@ -22996,7 +23012,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yargs@npm:^17.6.2, yargs@npm:^17.7.2":
+"yargs@npm:^17.6.2":
   version: 17.7.3
   resolution: "yargs@npm:17.7.3"
   dependencies:
@@ -23011,7 +23027,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yargs@npm:^18.0.0":
+"yargs@npm:^18.0.0, yargs@npm:^18.2.1":
   version: 18.2.1
   resolution: "yargs@npm:18.2.1"
   dependencies:

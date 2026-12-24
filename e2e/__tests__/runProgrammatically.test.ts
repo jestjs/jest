@@ -19,3 +19,29 @@ test('run Jest programmatically esm', () => {
   const {stdout} = run('node index.js --version', dir);
   expect(stdout).toMatch(/\d{2}(?:\.\d{1,2}){2}\S*-dev$/);
 });
+
+describe('buildArgv', () => {
+  const buildArgv = (args: string) =>
+    JSON.parse(run(`node build-argv.js ${args}`, dir).stdout);
+
+  test('uses the last value when maxWorkers is specified multiple times', () => {
+    const argv = buildArgv('--maxWorkers=50% --maxWorkers=7');
+    expect(argv.maxWorkers).toBe('7');
+  });
+
+  test('preserves repeated values for array options', () => {
+    const argv = buildArgv('--reporters=default --reporters=summary');
+    expect(argv.reporters).toEqual(['default', 'summary']);
+  });
+
+  test('uses the last value when maxWorkers is specified with its alias', () => {
+    const argv = buildArgv('--maxWorkers=50% -w 7');
+    expect(argv.maxWorkers).toBe('7');
+  });
+
+  test('returns only camelcased args', () => {
+    const argv = buildArgv('--clear-mocks');
+    expect(argv).not.toHaveProperty('clear-mocks');
+    expect(argv).toHaveProperty('clearMocks', true);
+  });
+});

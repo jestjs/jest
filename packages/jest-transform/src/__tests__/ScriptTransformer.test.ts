@@ -811,6 +811,45 @@ describe('ScriptTransformer', () => {
     );
   });
 
+  it('writes only the source map when `config.cache` is false', async () => {
+    config = {
+      ...config,
+      cache: false,
+      transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+    };
+    const scriptTransformer = await createScriptTransformer(config);
+
+    const map = {
+      mappings: ';AAAA',
+      version: 3,
+    };
+
+    jest
+      .mocked(
+        (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+      )
+      .mockReturnValue({
+        code: 'content',
+        map,
+      });
+
+    const result = scriptTransformer.transform(
+      '/fruits/banana.js',
+      getCoverageOptions(),
+    );
+    expect(result.code).toBe('content');
+    expect(result.sourceMapPath).toEqual(expect.any(String));
+    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+      result.sourceMapPath,
+      JSON.stringify(map),
+      {
+        encoding: 'utf8',
+        fsync: false,
+      },
+    );
+  });
+
   it('in async mode, writes source map if preprocessor supplies it', async () => {
     config = {
       ...config,

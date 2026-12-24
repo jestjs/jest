@@ -6,16 +6,10 @@
  *
  */
 
-import {
-  equals,
-  getObjectKeys,
-  isA,
-  iterableEquality,
-  subsetEquality,
-} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
+import {equals, getObjectKeys, isA} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import type {
   AsymmetricMatcher as AsymmetricMatcherInterface,
   MatcherContext,
@@ -34,12 +28,6 @@ function fnNameFor(func: () => unknown) {
     .match(/^(?:async)?\s*function\s*(?:\*\s*)?([\w$]+)\s*\(/);
   return matches ? matches[1] : '<anonymous>';
 }
-
-const utils = Object.freeze({
-  ...matcherUtils,
-  iterableEquality,
-  subsetEquality,
-});
 
 export function hasProperty(
   obj: object | null,
@@ -76,7 +64,7 @@ export abstract class AsymmetricMatcher<
       ...getState<MatcherState>(),
       equals,
       isNot: this.inverse,
-      utils,
+      utils: matcherUtils,
     };
   }
 
