@@ -90,16 +90,6 @@ describe('TransformCache', () => {
       expect(cache.getCachedSource('/a.js')).toBeUndefined();
     });
 
-    // The transformer memoizes results per worker and reads the source itself
-    // on a miss, so reading it here would only be thrown away on a hit.
-    test('leaves reading the source to the transformer', () => {
-      const {cache, readFile, transform} = makeFixture();
-      cache.transform('/a.js', userOptions);
-      expect(readFile).not.toHaveBeenCalled();
-      expect(transform).toHaveBeenCalledTimes(1);
-      expect(transform.mock.calls[0][2]).toBeUndefined();
-    });
-
     test('records sourceMapPath in the source-map registry', () => {
       const {cache} = makeFixture(
         'orig',

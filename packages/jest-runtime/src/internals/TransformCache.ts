@@ -41,10 +41,8 @@ export class TransformCache {
     this.getFullTransformationOptions = getFullTransformationOptions;
   }
 
-  // The source is not read up front: the transformer memoizes its results for
-  // the life of the worker (keyed on the file's mtime) and ignores the source
-  // on a hit, and on a miss reads it into the same `cacheFS` this runtime
-  // shares with it. Reading it here re-read every module once per test file.
+  // The transformer caches results for the life of the worker, and reads the
+  // source into the shared `cacheFS` on a miss.
   transform(filename: string, options?: TransformOptions): string {
     if (options?.isInternalModule) return this.fileCache.readFile(filename);
 
