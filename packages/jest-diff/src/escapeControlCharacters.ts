@@ -8,7 +8,7 @@
 // Escape control characters to make them visible in diffs
 export const escapeControlCharacters = (str: string): string =>
   str.replaceAll(
-    /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g,
+    /[\u0000-\u0008\v\f\u000E-\u001F\u007F-\u009F]/g,
     (match: string) => {
       switch (match) {
         case '\b':

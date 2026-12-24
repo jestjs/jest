@@ -25,8 +25,7 @@ module.exports = defineConfig({
     // 1. Enforce same dependency version across workspaces (with exceptions)
     for (const dependency of Yarn.dependencies()) {
       const {ident, type} = dependency;
-      if (type === 'peerDependencies') continue;
-      if (EXCEPTIONS.has(ident)) continue;
+      if (type === 'peerDependencies' || EXCEPTIONS.has(ident)) continue;
       const allDeps = allNonPeerDeps.filter(d => d.ident === ident);
       const uniqueRanges = [...new Set(allDeps.map(d => d.range))];
       if (uniqueRanges.length > 1) {

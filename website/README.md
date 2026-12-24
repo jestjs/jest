@@ -1,6 +1,6 @@
 # Jest website
 
-The Jest website is based on [Docusaurus 2](http://docusaurus.io/).
+The Jest website is based on [Docusaurus 2](https://docusaurus.io/).
 
 ## Run the dev server
 

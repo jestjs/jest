@@ -83,8 +83,9 @@ describe('TransformCache', () => {
     });
 
     test('skips transform for internal modules and returns raw source', () => {
-      const {cache, transform} = makeFixture('orig');
+      const {cache, readFile, transform} = makeFixture('orig');
       expect(cache.transform('/a.js', internalOptions)).toBe('orig');
+      expect(readFile).toHaveBeenCalledWith('/a.js');
       expect(transform).not.toHaveBeenCalled();
       expect(cache.getCachedSource('/a.js')).toBeUndefined();
     });
@@ -105,7 +106,6 @@ describe('TransformCache', () => {
       expect(transform).toHaveBeenCalledWith(
         '/a.js',
         expect.objectContaining({collectCoverage: false}),
-        'console.log("orig")',
       );
     });
   });
@@ -130,6 +130,14 @@ describe('TransformCache', () => {
       ).resolves.toBe('orig');
       expect(transformAsync).not.toHaveBeenCalled();
     });
+
+    test('leaves reading the source to the transformer', async () => {
+      const {cache, readFile, transformAsync} = makeFixture();
+      await cache.transformAsync('/a.js', userOptions);
+      expect(readFile).not.toHaveBeenCalled();
+      expect(transformAsync).toHaveBeenCalledTimes(1);
+      expect(transformAsync.mock.calls[0][2]).toBeUndefined();
+    });
   });
 
   describe('mutex', () => {
@@ -137,10 +145,8 @@ describe('TransformCache', () => {
       const {cache} = makeFixture();
       expect(cache.hasMutex('/key')).toBe(false);
 
-      let resolveMutex!: () => void;
-      const mutexPromise = new Promise<void>(resolve => {
-        resolveMutex = resolve;
-      });
+      const {promise: mutexPromise, resolve: resolveMutex} =
+        Promise.withResolvers<void>();
       cache.setMutex('/key', mutexPromise);
 
       expect(cache.hasMutex('/key')).toBe(true);

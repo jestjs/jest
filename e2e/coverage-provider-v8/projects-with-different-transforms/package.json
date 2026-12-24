@@ -1,0 +1,36 @@
+{
+  "name": "projects-with-different-transforms",
+  "version": "1.0.0",
+  "jest": {
+    "projects": [
+      {
+        "displayName": "plain",
+        "transform": {
+          "module\\.js$": [
+            "babel-jest",
+            {
+              "babelrc": false,
+              "configFile": false,
+              "plugins": []
+            }
+          ]
+        }
+      },
+      {
+        "displayName": "injected",
+        "transform": {
+          "module\\.js$": [
+            "babel-jest",
+            {
+              "babelrc": false,
+              "configFile": false,
+              "plugins": [
+                "./injectHelperPlugin.js"
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
