@@ -9,23 +9,10 @@
 
 import {equals, iterableEquality} from '@jest/expect-utils';
 import {getType, isPrimitive} from '@jest/get-type';
-import {
-  DIM_COLOR,
-  EXPECTED_COLOR,
-  type MatcherHintOptions,
-  RECEIVED_COLOR,
-  diff,
-  ensureExpectedIsNonNegativeInteger,
-  ensureNoExpected,
-  matcherErrorMessage,
-  matcherHint,
-  printExpected,
-  printReceived,
-  printWithType,
-  stringify,
-} from 'jest-matcher-utils';
+import type {MatcherHintOptions} from 'jest-matcher-utils';
 import {getCustomEqualityTesters} from './jestMatchersObject';
 import type {
+  JestMatcherUtils,
   MatcherFunction,
   MatchersObject,
   SyncExpectationResult,
@@ -38,12 +25,16 @@ const PRINT_LIMIT = 3;
 
 const NO_ARGUMENTS = 'called with 0 arguments';
 
-const printExpectedArgs = (expected: Array<unknown>): string =>
+const printExpectedArgs = (
+  utils: JestMatcherUtils,
+  expected: Array<unknown>,
+): string =>
   expected.length === 0
     ? NO_ARGUMENTS
-    : expected.map(arg => printExpected(arg)).join(', ');
+    : expected.map(arg => utils.printExpected(arg)).join(', ');
 
 const printReceivedArgs = (
+  utils: JestMatcherUtils,
   received: Array<unknown>,
   expected?: Array<unknown>,
 ): string =>
@@ -54,12 +45,13 @@ const printReceivedArgs = (
           Array.isArray(expected) &&
           i < expected.length &&
           isEqualValue(expected[i], arg)
-            ? printCommon(arg)
-            : printReceived(arg),
+            ? printCommon(utils, arg)
+            : utils.printReceived(arg),
         )
         .join(', ');
 
-const printCommon = (val: unknown) => DIM_COLOR(stringify(val));
+const printCommon = (utils: JestMatcherUtils, val: unknown) =>
+  utils.DIM_COLOR(utils.stringify(val));
 
 const isEqualValue = (expected: unknown, received: unknown): boolean =>
   equals(expected, received, [...getCustomEqualityTesters(), iterableEquality]);
@@ -80,13 +72,14 @@ const countReturns = (results: Array<any>): number =>
   );
 
 const printNumberOfReturns = (
+  utils: JestMatcherUtils,
   countReturns: number,
   countCalls: number,
 ): string =>
-  `\nNumber of returns: ${printReceived(countReturns)}${
+  `\nNumber of returns: ${utils.printReceived(countReturns)}${
     countCalls === countReturns
       ? ''
-      : `\nNumber of calls:   ${printReceived(countCalls)}`
+      : `\nNumber of calls:   ${utils.printReceived(countCalls)}`
   }`;
 
 type PrintLabel = (string: string, isExpectedCall: boolean) => string;
@@ -109,6 +102,7 @@ const getRightAlignedPrinter = (label: string): PrintLabel => {
 type IndexedCall = [number, Array<unknown>];
 
 const printReceivedCallsNegative = (
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   indexedCalls: Array<IndexedCall>,
   isOnlyCall: boolean,
@@ -120,7 +114,8 @@ const printReceivedCallsNegative = (
 
   const label = 'Received:     ';
   if (isOnlyCall) {
-    return `${label + printReceivedArgs(indexedCalls[0], expected)}\n`;
+    return `${label + printReceivedArgs(utils, indexedCalls[0][1], expected)}
+`;
   }
 
   const printAligned = getRightAlignedPrinter(label);
@@ -130,20 +125,21 @@ const printReceivedCallsNegative = (
       `${
         printed +
         printAligned(String(i + 1), i === iExpectedCall) +
-        printReceivedArgs(args, expected)
+        printReceivedArgs(utils, args, expected)
       }\n`,
     '',
   )}`;
 };
 
 const printExpectedReceivedCallsPositive = (
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   indexedCalls: Array<IndexedCall>,
   expand: boolean,
   isOnlyCall: boolean,
   iExpectedCall?: number,
 ) => {
-  const expectedLine = `Expected: ${printExpectedArgs(expected)}\n`;
+  const expectedLine = `Expected: ${printExpectedArgs(utils, expected)}\n`;
   if (indexedCalls.length === 0) {
     return expectedLine;
   }
@@ -155,8 +151,8 @@ const printExpectedReceivedCallsPositive = (
     if (isLineDiffableCall(expected, received)) {
       // Display diff without indentation.
       const lines = [
-        EXPECTED_COLOR('- Expected'),
-        RECEIVED_COLOR('+ Received'),
+        utils.EXPECTED_COLOR('- Expected'),
+        utils.RECEIVED_COLOR('+ Received'),
         '',
       ];
 
@@ -164,12 +160,12 @@ const printExpectedReceivedCallsPositive = (
       for (let i = 0; i < length; i += 1) {
         if (i < expected.length && i < received.length) {
           if (isEqualValue(expected[i], received[i])) {
-            lines.push(`  ${printCommon(received[i])},`);
+            lines.push(`  ${printCommon(utils, received[i])},`);
             continue;
           }
 
           if (isLineDiffableArg(expected[i], received[i])) {
-            const difference = diff(expected[i], received[i], {expand});
+            const difference = utils.diff(expected[i], received[i], {expand});
             if (
               typeof difference === 'string' &&
               difference.includes('- Expected') &&
@@ -183,17 +179,23 @@ const printExpectedReceivedCallsPositive = (
         }
 
         if (i < expected.length) {
-          lines.push(`${EXPECTED_COLOR(`- ${stringify(expected[i])}`)},`);
+          lines.push(
+            `${utils.EXPECTED_COLOR(`- ${utils.stringify(expected[i])}`)},`,
+          );
         }
         if (i < received.length) {
-          lines.push(`${RECEIVED_COLOR(`+ ${stringify(received[i])}`)},`);
+          lines.push(
+            `${utils.RECEIVED_COLOR(`+ ${utils.stringify(received[i])}`)},`,
+          );
         }
       }
 
       return `${lines.join('\n')}\n`;
     }
 
-    return `${expectedLine + label + printReceivedArgs(received, expected)}\n`;
+    return `${
+      expectedLine + label + printReceivedArgs(utils, received, expected)
+    }\n`;
   }
 
   const printAligned = getRightAlignedPrinter(label);
@@ -209,8 +211,8 @@ const printExpectedReceivedCallsPositive = (
         ((i === iExpectedCall || iExpectedCall === undefined) &&
         isLineDiffableCall(expected, received)
           ? aligned.replace(': ', '\n') +
-            printDiffCall(expected, received, expand)
-          : aligned + printReceivedArgs(received, expected))
+            printDiffCall(utils, expected, received, expand)
+          : aligned + printReceivedArgs(utils, received, expected))
       }\n`;
     }, '')
   );
@@ -219,6 +221,7 @@ const printExpectedReceivedCallsPositive = (
 const indentation = 'Received'.replaceAll(/\w/g, ' ');
 
 const printDiffCall = (
+  utils: JestMatcherUtils,
   expected: Array<unknown>,
   received: Array<unknown>,
   expand: boolean,
@@ -227,11 +230,11 @@ const printDiffCall = (
     .map((arg, i) => {
       if (i < expected.length) {
         if (isEqualValue(expected[i], arg)) {
-          return `${indentation}  ${printCommon(arg)},`;
+          return `${indentation}  ${printCommon(utils, arg)},`;
         }
 
         if (isLineDiffableArg(expected[i], arg)) {
-          const difference = diff(expected[i], arg, {expand});
+          const difference = utils.diff(expected[i], arg, {expand});
 
           if (
             typeof difference === 'string' &&
@@ -253,8 +256,8 @@ const printDiffCall = (
       return `${
         indentation +
         (i < expected.length
-          ? `  ${printReceived(arg)}`
-          : RECEIVED_COLOR(`+ ${stringify(arg)}`))
+          ? `  ${utils.printReceived(arg)}`
+          : utils.RECEIVED_COLOR(`+ ${utils.stringify(arg)}`))
       },`;
     })
     .join('\n');
@@ -304,20 +307,25 @@ const isLineDiffableArg = (expected: unknown, received: unknown): boolean => {
   return true;
 };
 
-const printResult = (result: any, expected: unknown) =>
+const printResult = (
+  utils: JestMatcherUtils,
+  result: any,
+  expected: unknown,
+) =>
   result.type === 'throw'
     ? 'function call threw an error'
     : result.type === 'incomplete'
       ? 'function call has not returned yet'
       : isEqualValue(expected, result.value)
-        ? printCommon(result.value)
-        : printReceived(result.value);
+        ? printCommon(utils, result.value)
+        : utils.printReceived(result.value);
 
 type IndexedResult = [number, any];
 
 // Return either empty string or one line per indexed result,
 // so additional empty line can separate from `Number of returns` which follows.
 const printReceivedResults = (
+  utils: JestMatcherUtils,
   label: string,
   expected: unknown,
   indexedResults: Array<IndexedResult>,
@@ -329,7 +337,7 @@ const printReceivedResults = (
   }
 
   if (isOnlyCall && (iExpectedCall === 0 || iExpectedCall === undefined)) {
-    return `${label + printResult(indexedResults[0][1], expected)}\n`;
+    return `${label + printResult(utils, indexedResults[0][1], expected)}\n`;
   }
 
   const printAligned = getRightAlignedPrinter(label);
@@ -343,7 +351,7 @@ const printReceivedResults = (
         `${
           printed +
           printAligned(String(i + 1), i === iExpectedCall) +
-          printResult(result, expected)
+          printResult(utils, result, expected)
         }\n`,
       '',
     )
@@ -351,14 +359,20 @@ const printReceivedResults = (
 };
 
 const createToHaveBeenCalledMatcher = (): MatcherFunction<[unknown]> =>
-  function (received: any, expected: unknown): SyncExpectationResult {
+  function (received: any, expected): SyncExpectationResult {
     const expectedArgument = '';
     const options: MatcherHintOptions = {
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureNoExpected(expected, 'toHaveBeenCalled', options);
-    ensureMockOrSpy(received, 'toHaveBeenCalled', expectedArgument, options);
+    this.utils.ensureNoExpected(expected, 'toHaveBeenCalled', options);
+    ensureMockOrSpy(
+      this.utils,
+      received,
+      'toHaveBeenCalled',
+      expectedArgument,
+      options,
+    );
 
     const receivedIsSpy = isSpy(received);
     const receivedName = receivedIsSpy ? 'spy' : received.getMockName();
@@ -372,19 +386,19 @@ const createToHaveBeenCalledMatcher = (): MatcherFunction<[unknown]> =>
     const message = pass
       ? () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveBeenCalled',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of calls: ${printExpected(0)}\n` +
-          `Received number of calls: ${printReceived(count)}\n\n` +
+          `Expected number of calls: ${this.utils.printExpected(0)}\n` +
+          `Received number of calls: ${this.utils.printReceived(count)}\n\n` +
           calls
             .reduce((lines: Array<string>, args: any, i: number) => {
               if (lines.length < PRINT_LIMIT) {
-                lines.push(`${i + 1}: ${printReceivedArgs(args)}`);
+                lines.push(`${i + 1}: ${printReceivedArgs(this.utils, args)}`);
               }
 
               return lines;
@@ -392,15 +406,15 @@ const createToHaveBeenCalledMatcher = (): MatcherFunction<[unknown]> =>
             .join('\n')
       : () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveBeenCalled',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of calls: >= ${printExpected(1)}\n` +
-          `Received number of calls:    ${printReceived(count)}`;
+          `Expected number of calls: >= ${this.utils.printExpected(1)}\n` +
+          `Received number of calls:    ${this.utils.printReceived(count)}`;
 
     return {message, pass};
   };
@@ -412,8 +426,14 @@ const createToHaveReturnedMatcher = (): MatcherFunction<[unknown]> =>
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureNoExpected(expected, 'toHaveReturned', options);
-    ensureMock(received, 'toHaveReturned', expectedArgument, options);
+    this.utils.ensureNoExpected(expected, 'toHaveReturned', options);
+    ensureMock(
+      this.utils,
+      received,
+      'toHaveReturned',
+      expectedArgument,
+      options,
+    );
 
     const receivedName = received.getMockName();
 
@@ -428,19 +448,21 @@ const createToHaveReturnedMatcher = (): MatcherFunction<[unknown]> =>
     const message = pass
       ? () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveReturned',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of returns: ${printExpected(0)}\n` +
-          `Received number of returns: ${printReceived(count)}\n\n` +
+          `Expected number of returns: ${this.utils.printExpected(0)}\n` +
+          `Received number of returns: ${this.utils.printReceived(count)}\n\n` +
           received.mock.results
             .reduce((lines: Array<string>, result: any, i: number) => {
               if (result.type === 'return' && lines.length < PRINT_LIMIT) {
-                lines.push(`${i + 1}: ${printReceived(result.value)}`);
+                lines.push(
+                  `${i + 1}: ${this.utils.printReceived(result.value)}`,
+                );
               }
 
               return lines;
@@ -448,23 +470,23 @@ const createToHaveReturnedMatcher = (): MatcherFunction<[unknown]> =>
             .join('\n') +
           (received.mock.calls.length === count
             ? ''
-            : `\n\nReceived number of calls:   ${printReceived(
+            : `\n\nReceived number of calls:   ${this.utils.printReceived(
                 received.mock.calls.length,
               )}`)
       : () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveReturned',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of returns: >= ${printExpected(1)}\n` +
-          `Received number of returns:    ${printReceived(count)}` +
+          `Expected number of returns: >= ${this.utils.printExpected(1)}\n` +
+          `Received number of returns:    ${this.utils.printReceived(count)}` +
           (received.mock.calls.length === count
             ? ''
-            : `\nReceived number of calls:      ${printReceived(
+            : `\nReceived number of calls:      ${this.utils.printReceived(
                 received.mock.calls.length,
               )}`);
 
@@ -478,12 +500,13 @@ const createToHaveBeenCalledTimesMatcher = (): MatcherFunction<[number]> =>
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureExpectedIsNonNegativeInteger(
+    this.utils.ensureExpectedIsNonNegativeInteger(
       expected,
       'toHaveBeenCalledTimes',
       options,
     );
     ensureMockOrSpy(
+      this.utils,
       received,
       'toHaveBeenCalledTimes',
       expectedArgument,
@@ -501,25 +524,25 @@ const createToHaveBeenCalledTimesMatcher = (): MatcherFunction<[number]> =>
     const message = pass
       ? () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveBeenCalledTimes',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of calls: not ${printExpected(expected)}`
+          `Expected number of calls: not ${this.utils.printExpected(expected)}`
       : () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveBeenCalledTimes',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of calls: ${printExpected(expected)}\n` +
-          `Received number of calls: ${printReceived(count)}`;
+          `Expected number of calls: ${this.utils.printExpected(expected)}\n` +
+          `Received number of calls: ${this.utils.printReceived(count)}`;
 
     return {message, pass};
   };
@@ -531,12 +554,18 @@ const createToHaveReturnedTimesMatcher = (): MatcherFunction<[number]> =>
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureExpectedIsNonNegativeInteger(
+    this.utils.ensureExpectedIsNonNegativeInteger(
       expected,
       'toHaveReturnedTimes',
       options,
     );
-    ensureMock(received, 'toHaveReturnedTimes', expectedArgument, options);
+    ensureMock(
+      this.utils,
+      received,
+      'toHaveReturnedTimes',
+      expectedArgument,
+      options,
+    );
 
     const receivedName = received.getMockName();
 
@@ -551,33 +580,37 @@ const createToHaveReturnedTimesMatcher = (): MatcherFunction<[number]> =>
     const message = pass
       ? () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveReturnedTimes',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of returns: not ${printExpected(expected)}` +
+          `Expected number of returns: not ${this.utils.printExpected(
+            expected,
+          )}` +
           (received.mock.calls.length === count
             ? ''
-            : `\n\nReceived number of calls:       ${printReceived(
+            : `\n\nReceived number of calls:       ${this.utils.printReceived(
                 received.mock.calls.length,
               )}`)
       : () =>
           // eslint-disable-next-line prefer-template
-          matcherHint(
+          this.utils.matcherHint(
             'toHaveReturnedTimes',
             receivedName,
             expectedArgument,
             options,
           ) +
           '\n\n' +
-          `Expected number of returns: ${printExpected(expected)}\n` +
-          `Received number of returns: ${printReceived(count)}` +
+          `Expected number of returns: ${this.utils.printExpected(
+            expected,
+          )}\n` +
+          `Received number of returns: ${this.utils.printReceived(count)}` +
           (received.mock.calls.length === count
             ? ''
-            : `\nReceived number of calls:   ${printReceived(
+            : `\nReceived number of calls:   ${this.utils.printReceived(
                 received.mock.calls.length,
               )}`);
 
@@ -592,6 +625,7 @@ const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
       promise: this.promise,
     };
     ensureMockOrSpy(
+      this.utils,
       received,
       'toHaveBeenCalledWith',
       expectedArgument,
@@ -621,22 +655,24 @@ const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenCalledWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: not ${printExpectedArgs(expected)}\n` +
-            (calls.length === 1 && stringify(calls[0]) === stringify(expected)
+            `Expected: not ${printExpectedArgs(this.utils, expected)}\n` +
+            (calls.length === 1 &&
+            this.utils.stringify(calls[0]) === this.utils.stringify(expected)
               ? ''
               : printReceivedCallsNegative(
+                  this.utils,
                   expected,
                   indexedCalls,
                   calls.length === 1,
                 )) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         }
       : () => {
@@ -650,7 +686,7 @@ const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenCalledWith',
               receivedName,
               expectedArgument,
@@ -658,12 +694,13 @@ const createToHaveBeenCalledWithMatcher = (): MatcherFunction<Array<unknown>> =>
             ) +
             '\n\n' +
             printExpectedReceivedCallsPositive(
+              this.utils,
               expected,
               indexedCalls,
               isExpand(this.expand),
               calls.length === 1,
             ) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         };
 
@@ -677,7 +714,13 @@ const createToHaveReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureMock(received, 'toHaveReturnedWith', expectedArgument, options);
+    ensureMock(
+      this.utils,
+      received,
+      'toHaveReturnedWith',
+      expectedArgument,
+      options,
+    );
 
     const receivedName = received.getMockName();
     const {calls, results} = received.mock;
@@ -698,25 +741,31 @@ const createToHaveReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveReturnedWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: not ${printExpected(expected)}\n` +
+            `Expected: not ${this.utils.printExpected(expected)}\n` +
             (results.length === 1 &&
             results[0].type === 'return' &&
-            stringify(results[0].value) === stringify(expected)
+            this.utils.stringify(results[0].value) ===
+              this.utils.stringify(expected)
               ? ''
               : printReceivedResults(
+                  this.utils,
                   'Received:     ',
                   expected,
                   indexedResults,
                   results.length === 1,
                 )) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         }
       : () => {
@@ -730,21 +779,26 @@ const createToHaveReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveReturnedWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: ${printExpected(expected)}\n` +
+            `Expected: ${this.utils.printExpected(expected)}\n` +
             printReceivedResults(
+              this.utils,
               'Received: ',
               expected,
               indexedResults,
               results.length === 1,
             ) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         };
 
@@ -761,6 +815,7 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
       promise: this.promise,
     };
     ensureMockOrSpy(
+      this.utils,
       received,
       'toHaveBeenLastCalledWith',
       expectedArgument,
@@ -788,23 +843,25 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenLastCalledWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: not ${printExpectedArgs(expected)}\n` +
-            (calls.length === 1 && stringify(calls[0]) === stringify(expected)
+            `Expected: not ${printExpectedArgs(this.utils, expected)}\n` +
+            (calls.length === 1 &&
+            this.utils.stringify(calls[0]) === this.utils.stringify(expected)
               ? ''
               : printReceivedCallsNegative(
+                  this.utils,
                   expected,
                   indexedCalls,
                   calls.length === 1,
                   iLast,
                 )) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         }
       : () => {
@@ -828,7 +885,7 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenLastCalledWith',
               receivedName,
               expectedArgument,
@@ -836,13 +893,14 @@ const createToHaveBeenLastCalledWithMatcher = (): MatcherFunction<
             ) +
             '\n\n' +
             printExpectedReceivedCallsPositive(
+              this.utils,
               expected,
               indexedCalls,
               isExpand(this.expand),
               calls.length === 1,
               iLast,
             ) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         };
 
@@ -856,7 +914,13 @@ const createToHaveLastReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
       isNot: this.isNot,
       promise: this.promise,
     };
-    ensureMock(received, 'toHaveLastReturnedWith', expectedArgument, options);
+    ensureMock(
+      this.utils,
+      received,
+      'toHaveLastReturnedWith',
+      expectedArgument,
+      options,
+    );
 
     const receivedName = received.getMockName();
 
@@ -876,26 +940,32 @@ const createToHaveLastReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveLastReturnedWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: not ${printExpected(expected)}\n` +
+            `Expected: not ${this.utils.printExpected(expected)}\n` +
             (results.length === 1 &&
             results[0].type === 'return' &&
-            stringify(results[0].value) === stringify(expected)
+            this.utils.stringify(results[0].value) ===
+              this.utils.stringify(expected)
               ? ''
               : printReceivedResults(
+                  this.utils,
                   'Received:     ',
                   expected,
                   indexedResults,
                   results.length === 1,
                   iLast,
                 )) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         }
       : () => {
@@ -919,22 +989,27 @@ const createToHaveLastReturnedWithMatcher = (): MatcherFunction<[unknown]> =>
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveLastReturnedWith',
               receivedName,
               expectedArgument,
               options,
             ) +
             '\n\n' +
-            `Expected: ${printExpected(expected)}\n` +
+            `Expected: ${this.utils.printExpected(expected)}\n` +
             printReceivedResults(
+              this.utils,
               'Received: ',
               expected,
               indexedResults,
               results.length === 1,
               iLast,
             ) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         };
 
@@ -953,6 +1028,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
       secondArgument: '...expected',
     };
     ensureMockOrSpy(
+      this.utils,
       received,
       'toHaveBeenNthCalledWith',
       expectedArgument,
@@ -961,15 +1037,15 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
 
     if (!Number.isSafeInteger(nth) || nth < 1) {
       throw new Error(
-        matcherErrorMessage(
-          matcherHint(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(
             'toHaveBeenNthCalledWith',
             undefined,
             expectedArgument,
             options,
           ),
           `${expectedArgument} must be a positive integer`,
-          printWithType(expectedArgument, nth, stringify),
+          this.utils.printWithType(expectedArgument, nth, this.utils.stringify),
         ),
       );
     }
@@ -1000,7 +1076,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenNthCalledWith',
               receivedName,
               expectedArgument,
@@ -1008,16 +1084,18 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
             ) +
             '\n\n' +
             `n: ${nth}\n` +
-            `Expected: not ${printExpectedArgs(expected)}\n` +
-            (calls.length === 1 && stringify(calls[0]) === stringify(expected)
+            `Expected: not ${printExpectedArgs(this.utils, expected)}\n` +
+            (calls.length === 1 &&
+            this.utils.stringify(calls[0]) === this.utils.stringify(expected)
               ? ''
               : printReceivedCallsNegative(
+                  this.utils,
                   expected,
                   indexedCalls,
                   calls.length === 1,
                   iNth,
                 )) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         }
       : () => {
@@ -1068,7 +1146,7 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveBeenNthCalledWith',
               receivedName,
               expectedArgument,
@@ -1077,13 +1155,14 @@ const createToHaveBeenNthCalledWithMatcher = (): MatcherFunction<
             '\n\n' +
             `n: ${nth}\n` +
             printExpectedReceivedCallsPositive(
+              this.utils,
               expected,
               indexedCalls,
               isExpand(this.expand),
               calls.length === 1,
               iNth,
             ) +
-            `\nNumber of calls: ${printReceived(calls.length)}`
+            `\nNumber of calls: ${this.utils.printReceived(calls.length)}`
           );
         };
 
@@ -1101,19 +1180,24 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
       promise: this.promise,
       secondArgument: 'expected',
     };
-    ensureMock(received, 'toHaveNthReturnedWith', expectedArgument, options);
-
+    ensureMock(
+      this.utils,
+      received,
+      'toHaveNthReturnedWith',
+      expectedArgument,
+      options,
+    );
     if (!Number.isSafeInteger(nth) || nth < 1) {
       throw new Error(
-        matcherErrorMessage(
-          matcherHint(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(
             'toHaveNthReturnedWith',
             undefined,
             expectedArgument,
             options,
           ),
           `${expectedArgument} must be a positive integer`,
-          printWithType(expectedArgument, nth, stringify),
+          this.utils.printWithType(expectedArgument, nth, this.utils.stringify),
         ),
       );
     }
@@ -1140,7 +1224,7 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveNthReturnedWith',
               receivedName,
               expectedArgument,
@@ -1148,19 +1232,25 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
             ) +
             '\n\n' +
             `n: ${nth}\n` +
-            `Expected: not ${printExpected(expected)}\n` +
+            `Expected: not ${this.utils.printExpected(expected)}\n` +
             (results.length === 1 &&
             results[0].type === 'return' &&
-            stringify(results[0].value) === stringify(expected)
+            this.utils.stringify(results[0].value) ===
+              this.utils.stringify(expected)
               ? ''
               : printReceivedResults(
+                  this.utils,
                   'Received:     ',
                   expected,
                   indexedResults,
                   results.length === 1,
                   iNth,
                 )) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         }
       : () => {
@@ -1211,7 +1301,7 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
 
           return (
             // eslint-disable-next-line prefer-template
-            matcherHint(
+            this.utils.matcherHint(
               'toHaveNthReturnedWith',
               receivedName,
               expectedArgument,
@@ -1219,15 +1309,20 @@ const createToHaveNthReturnedWithMatcher = (): MatcherFunction<
             ) +
             '\n\n' +
             `n: ${nth}\n` +
-            `Expected: ${printExpected(expected)}\n` +
+            `Expected: ${this.utils.printExpected(expected)}\n` +
             printReceivedResults(
+              this.utils,
               'Received: ',
               expected,
               indexedResults,
               results.length === 1,
               iNth,
             ) +
-            printNumberOfReturns(countReturns(results), calls.length)
+            printNumberOfReturns(
+              this.utils,
+              countReturns(results),
+              calls.length,
+            )
           );
         };
 
@@ -1257,6 +1352,7 @@ const isSpy = (received: any) =>
   typeof received.calls.count === 'function';
 
 const ensureMockOrSpy = (
+  utils: JestMatcherUtils,
   received: any,
   matcherName: string,
   expectedArgument: string,
@@ -1264,16 +1360,19 @@ const ensureMockOrSpy = (
 ) => {
   if (!isMock(received) && !isSpy(received)) {
     throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherName, undefined, expectedArgument, options),
-        `${RECEIVED_COLOR('received')} value must be a mock or spy function`,
-        printWithType('Received', received, printReceived),
+      utils.matcherErrorMessage(
+        utils.matcherHint(matcherName, undefined, expectedArgument, options),
+        `${utils.RECEIVED_COLOR(
+          'received',
+        )} value must be a mock or spy function`,
+        utils.printWithType('Received', received, utils.printReceived),
       ),
     );
   }
 };
 
 const ensureMock = (
+  utils: JestMatcherUtils,
   received: any,
   matcherName: string,
   expectedArgument: string,
@@ -1281,10 +1380,10 @@ const ensureMock = (
 ) => {
   if (!isMock(received)) {
     throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherName, undefined, expectedArgument, options),
-        `${RECEIVED_COLOR('received')} value must be a mock function`,
-        printWithType('Received', received, printReceived),
+      utils.matcherErrorMessage(
+        utils.matcherHint(matcherName, undefined, expectedArgument, options),
+        `${utils.RECEIVED_COLOR('received')} value must be a mock function`,
+        utils.printWithType('Received', received, utils.printReceived),
       ),
     );
   }
