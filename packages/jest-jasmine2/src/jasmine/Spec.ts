@@ -187,7 +187,15 @@ export default class Spec {
     }
 
     const fns = this.beforeAndAfterFns();
-    const allFns = fns.befores.concat(this.queueableFn).concat(fns.afters);
+    const initialFailureCount = this.result.failedExpectations.length;
+    // A failing `beforeEach` skips the remaining setup and the test itself, but
+    // the `afterEach` hooks still have to clean up.
+    const shouldSkip = () =>
+      this.result.failedExpectations.length > initialFailureCount;
+    const allFns = fns.befores
+      .concat(this.queueableFn)
+      .map((queueableFn): QueueableFn => ({...queueableFn, shouldSkip}))
+      .concat(fns.afters);
 
     this.currentRun = this.queueRunnerFactory({
       queueableFns: allFns,

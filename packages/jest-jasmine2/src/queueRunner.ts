@@ -27,6 +27,7 @@ export type QueueableFn = {
   fn: (done: DoneFn) => void;
   timeout?: () => number;
   initError?: Error;
+  shouldSkip?: () => boolean;
 };
 
 type PromiseCallback = (() => void | PromiseLike<void>) | undefined | null;
@@ -86,7 +87,8 @@ export default function queueRunner(options: Options): PromiseLike<void> & {
   };
 
   const result = options.queueableFns.reduce(
-    (promise, fn) => promise.then(() => mapper(fn)),
+    (promise, fn) =>
+      promise.then(() => (fn.shouldSkip?.() ? undefined : mapper(fn))),
     Promise.resolve(),
   );
 
