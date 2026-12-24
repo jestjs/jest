@@ -31,7 +31,7 @@
     "jest-regex-util": "workspace:*",
     "jest-util": "workspace:*",
     "pirates": "^4.0.7",
-    "slash": "^3.0.0",
+    "slash": "^5.0.0",
     "write-file-atomic": "^8.0.0"
   },
   "devDependencies": {

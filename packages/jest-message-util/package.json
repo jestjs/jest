@@ -30,7 +30,7 @@
     "jest-util": "workspace:*",
     "picomatch": "^4.0.3",
     "pretty-format": "workspace:*",
-    "slash": "^3.0.0",
+    "slash": "^5.0.0",
     "stack-utils": "^2.0.6"
   },
   "devDependencies": {

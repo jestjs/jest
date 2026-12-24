@@ -35,7 +35,7 @@
     "@types/fb-watchman": "^2.0.5",
     "@types/graceful-fs": "^4.1.9",
     "@types/picomatch": "^4.0.0",
-    "slash": "^3.0.0"
+    "slash": "^5.0.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
