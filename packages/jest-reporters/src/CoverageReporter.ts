@@ -588,7 +588,7 @@ export default class CoverageReporter extends BaseReporter {
       }
     }
 
-    return [...scriptsByUrl.values()].flat();
+    return scriptsByUrl.values().toArray().flat();
   }
 
   private async _convertV8Script(
