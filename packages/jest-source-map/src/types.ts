@@ -10,6 +10,16 @@ import type {SectionedSourceMapInput} from '@jridgewell/trace-mapping';
 /** Transformed file path to the map file written for it. */
 export type SourceMapRegistry = ReadonlyMap<string, string>;
 
+/** A stack frame, with the property names `util.getCallSites()` uses. */
+export interface CallSite {
+  /** One-based. */
+  columnNumber: number;
+  functionName: string;
+  /** One-based. */
+  lineNumber: number;
+  scriptName: string;
+}
+
 /** The platform's mapping between file names, URLs and bytes. */
 export interface SourceMapFileReader {
   /**

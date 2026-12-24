@@ -98,7 +98,7 @@ Example with slight modifications:
 
 ```js
 validate(config, {
-  comment: '  Documentation: http://custom-docs.com',
+  comment: '  Documentation: https://custom-docs.com',
   deprecatedConfig,
   exampleConfig,
   title: {
@@ -118,7 +118,7 @@ This will output:
   Unknown option transformx with value "<rootDir>/node_modules/babel-jest" was found.
   This is either a typing error or a user mistake. Fixing it will remove this message.
 
-  Documentation: http://custom-docs.com
+  Documentation: https://custom-docs.com
 ```
 
 #### Error:
@@ -138,7 +138,7 @@ This will output:
     }
   }
 
-  Documentation: http://custom-docs.com
+  Documentation: https://custom-docs.com
 ```
 
 ## Example validating multiple types
@@ -173,7 +173,7 @@ validate(config, {
     "bar": 2
   }
 
-  Documentation: http://custom-docs.com
+  Documentation: https://custom-docs.com
 ```
 
 #### Deprecation
@@ -192,7 +192,7 @@ Custom Deprecation:
 
   Please update your configuration.
 
-  Documentation: http://custom-docs.com
+  Documentation: https://custom-docs.com
 ```
 
 ## Example validating CLI arguments

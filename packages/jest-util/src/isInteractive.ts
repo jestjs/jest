@@ -8,12 +8,11 @@
 import {isCI} from 'ci-info';
 
 function checkIsInteractive(): boolean {
-  if (isCI) {
-    return false;
-  }
-
-  // this can happen in a browser with polyfills: https://github.com/defunctzombie/node-process/issues/41
-  if (process.stdout == null) {
+  if (
+    isCI ||
+    // this can happen in a browser with polyfills: https://github.com/defunctzombie/node-process/issues/41
+    process.stdout == null
+  ) {
     return false;
   }
 
