@@ -170,11 +170,11 @@ export const json = function (
   } catch (error: any) {
     throw new Error(
       dedent`
-      Can't parse JSON.
-      ERROR: ${error.name} ${error.message}
-      STDOUT: ${result.stdout}
-      STDERR: ${result.stderr}
-    `,
+        Can't parse JSON.
+        ERROR: ${error.name} ${error.message}
+        STDOUT: ${result.stdout}
+        STDERR: ${result.stderr}
+      `,
       {cause: error},
     );
   }
@@ -202,12 +202,14 @@ export const runContinuous = function (
     for (const fn of pending) {
       const reject = pendingRejection.get(fn);
 
-      if (reject) {
-        console.log('stdout', normalizeStreamString(stdout, options));
-        console.log('stderr', normalizeStreamString(stderr, options));
-
-        reject();
+      if (!reject) {
+        continue;
       }
+
+      console.log('stdout', normalizeStreamString(stdout, options));
+      console.log('stderr', normalizeStreamString(stderr, options));
+
+      reject();
     }
   });
 
@@ -261,11 +263,13 @@ export const runContinuous = function (
     async waitUntil(fn: ConditionFunction) {
       await new Promise<void>((resolve, reject) => {
         const check: CheckerFunction = state => {
-          if (fn(state)) {
-            pending.delete(check);
-            pendingRejection.delete(check);
-            resolve();
+          if (!fn(state)) {
+            return;
           }
+
+          pending.delete(check);
+          pendingRejection.delete(check);
+          resolve();
         };
         const error = new ErrorWithStack(
           'Process exited',
