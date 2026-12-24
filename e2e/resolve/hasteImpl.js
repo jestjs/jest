@@ -15,6 +15,6 @@ module.exports = {
     const isMock = filePath.includes('__mocks__');
 
     // Mocks are automatically parsed by Jest already.
-    return name.startsWith('Test') && !isMock ? name : null;
+    return !isMock && name.startsWith('Test') ? name : null;
   },
 };

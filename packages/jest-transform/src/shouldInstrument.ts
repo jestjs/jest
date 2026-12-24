@@ -47,22 +47,21 @@ export default function shouldInstrument(
   }
 
   if (
-    !config.testPathIgnorePatterns.some(pattern =>
-      getRegex(pattern).test(filename),
+    config.testPathIgnorePatterns.every(
+      pattern => !getRegex(pattern).test(filename),
     )
   ) {
-    if (config.testRegex.some(regex => new RegExp(regex).test(filename))) {
-      return false;
-    }
-
-    if (globsToMatcher(config.testMatch)(replacePathSepForGlob(filename))) {
+    if (
+      config.testRegex.some(regex => new RegExp(regex).test(filename)) ||
+      globsToMatcher(config.testMatch)(replacePathSepForGlob(filename))
+    ) {
       return false;
     }
   }
 
   if (
-    options.collectCoverageFrom.length === 0 &&
     loadedFilenames != null &&
+    options.collectCoverageFrom.length === 0 &&
     !loadedFilenames.includes(filename)
   ) {
     return false;
@@ -83,43 +82,21 @@ export default function shouldInstrument(
   if (
     config.coveragePathIgnorePatterns.some(pattern =>
       new RegExp(pattern).test(filename),
-    )
+    ) ||
+    config.globalSetup === filename ||
+    config.globalTeardown === filename ||
+    config.setupFiles.includes(filename) ||
+    config.setupFilesAfterEnv.includes(filename) ||
+    MOCKS_PATTERN.test(filename)
   ) {
     return false;
   }
 
-  if (config.globalSetup === filename) {
-    return false;
-  }
-
-  if (config.globalTeardown === filename) {
-    return false;
-  }
-
-  if (config.setupFiles.includes(filename)) {
-    return false;
-  }
-
-  if (config.setupFilesAfterEnv.includes(filename)) {
-    return false;
-  }
-
-  if (MOCKS_PATTERN.test(filename)) {
-    return false;
-  }
-
   if (options.changedFiles && !options.changedFiles.has(filename)) {
-    if (!options.sourcesRelatedToTestsInChangedFiles) {
-      return false;
-    }
-    if (!options.sourcesRelatedToTestsInChangedFiles.has(filename)) {
+    if (!options.sourcesRelatedToTestsInChangedFiles?.has(filename)) {
       return false;
     }
   }
 
-  if (filename.endsWith('.json')) {
-    return false;
-  }
-
-  return true;
+  return !filename.endsWith('.json');
 }

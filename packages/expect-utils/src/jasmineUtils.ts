@@ -34,7 +34,7 @@ export type EqualsFunction = (
 
 // Extracted out of jasmine 2.5.2
 export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
-  customTesters = customTesters || [];
+  customTesters ||= [];
   return eq(a, b, [], [], customTesters, strictCheck);
 };
 
@@ -69,8 +69,6 @@ function eq(
   customTesters: Array<Tester>,
   strictCheck: boolean | undefined,
 ): boolean {
-  let result = true;
-
   const asymmetricResult = asymmetricMatch(a, b);
   if (asymmetricResult !== undefined) {
     return asymmetricResult;
@@ -106,13 +104,13 @@ function eq(
       if (typeof a !== typeof b) {
         // One is a primitive, one a `new Primitive()`
         return false;
-      } else if (typeof a !== 'object' && typeof b !== 'object') {
+      }
+      if (typeof a !== 'object' && typeof b !== 'object') {
         // both are proper primitives
         return false;
-      } else {
-        // both are `new Primitive()`s
-        return Object.is(a.valueOf(), b.valueOf());
       }
+      // both are `new Primitive()`s
+      return Object.is(a.valueOf(), b.valueOf());
     case '[object Date]':
       // Coerce dates to numeric primitive values. Dates are compared by their
       // millisecond representations. Note that invalid dates with millisecond representations
@@ -143,7 +141,8 @@ function eq(
     // circular reference is not equal to non-circular one
     if (aStack[length] === a) {
       return bStack[length] === b;
-    } else if (bStack[length] === b) {
+    }
+    if (bStack[length] === b) {
       return false;
     }
   }
@@ -187,16 +186,14 @@ function eq(
     key = aKeys[size];
 
     // Deep compare each member
-    if (strictCheck)
-      result =
-        hasKey(b, key) &&
-        eq(a[key], b[key], aStack, bStack, customTesters, strictCheck);
-    else
-      result =
-        (hasKey(b, key) || isAsymmetric(a[key]) || a[key] === undefined) &&
-        eq(a[key], b[key], aStack, bStack, customTesters, strictCheck);
+    const canCompare =
+      hasKey(b, key) ||
+      (!strictCheck && (isAsymmetric(a[key]) || a[key] === undefined));
 
-    if (!result) {
+    if (
+      !canCompare ||
+      !eq(a[key], b[key], aStack, bStack, customTesters, strictCheck)
+    ) {
       return false;
     }
   }
@@ -204,7 +201,7 @@ function eq(
   aStack.pop();
   bStack.pop();
 
-  return result;
+  return true;
 }
 
 function keys(obj: object, hasKey: (obj: object, key: string) => boolean) {
