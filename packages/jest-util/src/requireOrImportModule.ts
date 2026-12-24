@@ -68,8 +68,7 @@ export default async function requireOrImportModule<T>(
       error.code === 'ERR_REQUIRE_ASYNC_MODULE'
     ) {
       return importModule(filePath, applyInteropRequireDefault);
-    } else {
-      throw error;
     }
+    throw error;
   }
 }
