@@ -156,8 +156,8 @@ export default class Jasmine2Reporter implements Reporter {
         : null;
     const location = specResult.__callsite
       ? {
-          column: specResult.__callsite.getColumnNumber(),
-          line: specResult.__callsite.getLineNumber(),
+          column: specResult.__callsite.columnNumber,
+          line: specResult.__callsite.lineNumber,
         }
       : null;
     const results: AssertionResult = {

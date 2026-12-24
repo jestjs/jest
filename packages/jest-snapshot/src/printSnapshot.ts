@@ -173,12 +173,9 @@ const isLineDiffable = (received: unknown): boolean => {
   if (
     receivedType === 'date' ||
     receivedType === 'function' ||
-    receivedType === 'regexp'
+    receivedType === 'regexp' ||
+    received instanceof Error
   ) {
-    return false;
-  }
-
-  if (received instanceof Error) {
     return false;
   }
 

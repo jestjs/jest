@@ -230,7 +230,8 @@ export const callAsyncCircusFn = (
           }
           reject(errorAtDone);
           throw errorAtDone;
-        } else if (!completed) {
+        }
+        if (!completed) {
           testOrHook.seenDone = true;
         }
 
