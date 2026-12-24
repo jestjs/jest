@@ -136,3 +136,16 @@ it('checks that process.env works as expected in Windows platforms', () => {
   expect(Object.prototype.hasOwnProperty.call(fake, 'PROP_string')).toBe(false);
   expect(Object.prototype.hasOwnProperty.call(fake, 'PROP_string')).toBe(false);
 });
+
+it('deletes symbol properties of process.env in Windows platforms', () => {
+  Object.defineProperty(process, 'platform', {get: () => 'win32'});
+  requireCreateProcessObject();
+
+  const symbol = Symbol('key') as unknown as string;
+  const fake = createProcessObject().env;
+  fake[symbol] = 'foo';
+
+  delete fake[symbol];
+
+  expect(fake[symbol]).toBeUndefined();
+});

@@ -31,7 +31,7 @@ test('triggers unexpected token error message for non-JS assets', () => {
 
   expect(stdout).toBe('');
   expect(stderr).toMatch(/Jest encountered an unexpected token/);
-  expect(stderr).toMatch(/.style {}/);
+  expect(stderr).toMatch(/.style \{\}/);
   expect(stderr).toMatch(/Unexpected token ./);
 });
 

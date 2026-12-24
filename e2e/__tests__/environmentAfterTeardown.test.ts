@@ -15,7 +15,7 @@ test('prints useful error for environment methods after test is done w/o `waitFo
   const interestingLines = stderr.split('\n').slice(9, 18).join('\n');
 
   expect(interestingLines).toMatchSnapshot();
-  expect(stderr.split('\n')[9]).toBe(
+  expect(stderr.split('\n', 10)[9]).toBe(
     'ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From __tests__/afterTeardown.test.js.',
   );
 });
@@ -27,7 +27,7 @@ test('prints useful error for environment methods after test is done w/ `waitFor
   const interestingLines = stderr.split('\n').slice(5, 14).join('\n');
 
   expect(interestingLines).toMatchSnapshot();
-  expect(stderr.split('\n')[5]).toMatch(
+  expect(stderr.split('\n', 6)[5]).toMatch(
     'ReferenceError: You are trying to access a property or method of the Jest environment outside of the scope of the test code.',
   );
 });

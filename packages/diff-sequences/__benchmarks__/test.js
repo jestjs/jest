@@ -19,6 +19,10 @@
 
 'use strict';
 
+if (!globalThis.gc) {
+  throw new Error('GC not present, start with: node --expose-gc test.js');
+}
+
 const Benchmark = require('benchmark');
 const diffBaseline = require('diff').diffLines;
 const diffImproved = require('../').default;
@@ -134,31 +138,31 @@ const getItems = (n, callback) => {
 // Received: 1 2 3 4 x0 5 6 7 8 9 and so on
 const change2 = i => {
   const j = i % 10;
-  return j === 4 ? `x${i - 4}` : j < 4 ? `${i + 1}` : `${i}`;
+  return j === 4 ? `x${i - 4}` : String(j < 4 ? i + 1 : i);
 };
 
 const testLength = n => {
-  const all = getItems(n, i => `${i}`);
-
   writeHeading3(n);
+
+  const all = getItems(n, String);
 
   for (const tenth of [2, 4, 8]) {
     testDeleteInsert(
       tenth,
       all,
-      getItems(n, i => i % 10 >= tenth && `${i}`),
+      getItems(n, i => i % 10 >= tenth && String(i)),
     );
   }
   testChange(
     1,
     all,
-    getItems(n, i => (i % 10 === 0 ? `x${i}` : `${i}`)),
+    getItems(n, i => (i % 10 === 0 ? `x${i}` : String(i))),
   );
   testChange(2, all, getItems(n, change2));
   testChange(
     5,
     all,
-    getItems(n, i => (i % 2 === 0 ? `x${i}` : `${i}`)),
+    getItems(n, i => (i % 2 === 0 ? `x${i}` : String(i))),
   );
   testChange(
     10,
@@ -166,10 +170,6 @@ const testLength = n => {
     getItems(n, i => `x${i}`),
   ); // simulate TDD
 };
-
-if (!globalThis.gc) {
-  throw new Error('GC not present, start with: node --expose-gc test.js');
-}
 
 writeHeading2();
 
