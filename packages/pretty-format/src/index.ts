@@ -13,6 +13,7 @@ import {
   printObjectProperties,
 } from './collections';
 import AsymmetricMatcher from './plugins/AsymmetricMatcher';
+import BlobAndFile from './plugins/BlobAndFile';
 import DOMCollection from './plugins/DOMCollection';
 import DOMElement from './plugins/DOMElement';
 import Immutable from './plugins/Immutable';
@@ -595,6 +596,7 @@ export function format(val: unknown, options?: OptionsReceived): string {
 
 export const plugins = {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
