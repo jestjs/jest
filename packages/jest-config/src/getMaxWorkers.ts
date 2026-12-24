@@ -16,19 +16,21 @@ export default function getMaxWorkers(
 ): number {
   if (argv.runInBand) {
     return 1;
-  } else if (argv.maxWorkers) {
-    return parseWorkers(argv.maxWorkers);
-  } else if (defaultOptions && defaultOptions.maxWorkers) {
-    return parseWorkers(defaultOptions.maxWorkers);
-  } else {
-    // In watch mode, Jest should be unobtrusive and not use all available CPUs.
-    const numCpus = availableParallelism();
-    const isWatchModeEnabled = argv.watch || argv.watchAll;
-    return Math.max(
-      isWatchModeEnabled ? Math.floor(numCpus / 2) : numCpus - 1,
-      1,
-    );
   }
+  if (argv.maxWorkers) {
+    return parseWorkers(argv.maxWorkers);
+  }
+  if (defaultOptions && defaultOptions.maxWorkers) {
+    return parseWorkers(defaultOptions.maxWorkers);
+  }
+
+  // In watch mode, Jest should be unobtrusive and not use all available CPUs.
+  const numCpus = availableParallelism();
+  const isWatchModeEnabled = argv.watch || argv.watchAll;
+  return Math.max(
+    isWatchModeEnabled ? Math.floor(numCpus / 2) : numCpus - 1,
+    1,
+  );
 }
 
 const parseWorkers = (maxWorkers: string | number): number => {
@@ -36,7 +38,7 @@ const parseWorkers = (maxWorkers: string | number): number => {
 
   if (
     typeof maxWorkers === 'string' &&
-    maxWorkers.trim().endsWith('%') &&
+    maxWorkers.trimEnd().endsWith('%') &&
     parsed > 0 &&
     parsed <= 100
   ) {

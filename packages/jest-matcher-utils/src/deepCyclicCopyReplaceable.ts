@@ -48,19 +48,23 @@ export default function deepCyclicCopyReplaceable<T>(
 ): T {
   if (typeof value !== 'object' || value === null) {
     return value;
-  } else if (cycles.has(value)) {
-    return cycles.get(value);
-  } else if (Array.isArray(value)) {
-    return deepCyclicCopyArray(value, cycles);
-  } else if (isMap(value)) {
-    return deepCyclicCopyMap(value, cycles);
-  } else if (isBuiltInObject(value)) {
-    return value;
-  } else if (plugins.DOMElement.test(value)) {
-    return (value as unknown as Element).cloneNode(true) as unknown as T;
-  } else {
-    return deepCyclicCopyObject(value, cycles);
   }
+  if (cycles.has(value)) {
+    return cycles.get(value);
+  }
+  if (Array.isArray(value)) {
+    return deepCyclicCopyArray(value, cycles);
+  }
+  if (isMap(value)) {
+    return deepCyclicCopyMap(value, cycles);
+  }
+  if (isBuiltInObject(value)) {
+    return value;
+  }
+  if (plugins.DOMElement.test(value)) {
+    return (value as unknown as Element).cloneNode(true) as unknown as T;
+  }
+  return deepCyclicCopyObject(value, cycles);
 }
 
 function deepCyclicCopyObject<T>(object: T, cycles: WeakMap<any, unknown>): T {
