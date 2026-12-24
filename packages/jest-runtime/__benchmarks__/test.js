@@ -179,9 +179,7 @@ function median(cwd, mode, rounds) {
         env: {
           ...process.env,
           BENCHMARK_ROUNDS: String(rounds),
-          ...(mode === 'esm'
-            ? {NODE_OPTIONS: '--experimental-vm-modules'}
-            : undefined),
+          ...(mode === 'esm' && {NODE_OPTIONS: '--experimental-vm-modules'}),
         },
         stdio: 'pipe',
       },

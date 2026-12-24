@@ -131,13 +131,11 @@ Suppose we have a class that fetches users from our API. The class uses [axios](
 ```js title="users.js"
 import axios from 'axios';
 
-class Users {
+export default class Users {
   static all() {
     return axios.get('/users.json').then(resp => resp.data);
   }
 }
-
-export default Users;
 ```
 
 Now, in order to test this method without actually hitting the API (and thus creating slow and fragile tests), we can use the `jest.mock(...)` function to automatically mock the axios module.

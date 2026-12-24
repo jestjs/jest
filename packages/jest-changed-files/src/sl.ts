@@ -57,15 +57,17 @@ const adapter: SCMAdapter = {
       if (subprocess.stdout) {
         subprocess.stdout.once('data', (data: Buffer | string) => {
           data = Buffer.isBuffer(data) ? data.toString() : data;
-          if (data.codePointAt(0) === 27) {
-            subprocess.cancel();
-            isSteamLocomotive = true;
+          if (data.codePointAt(0) !== 27) {
+            return;
           }
+
+          subprocess.cancel();
+          isSteamLocomotive = true;
         });
       }
 
       const result = await subprocess;
-      if (result.killed && isSteamLocomotive) {
+      if (isSteamLocomotive && result.killed) {
         return null;
       }
 
