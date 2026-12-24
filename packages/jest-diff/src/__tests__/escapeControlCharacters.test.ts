@@ -19,7 +19,7 @@ describe('escapeControlCharacters', () => {
   });
 
   test('escapes NULL character', () => {
-    const input = 'before\u0000after';
+    const input = 'before\0after';
     expect(escapeControlCharacters(input)).toBe('before\\x00after');
   });
 
@@ -29,17 +29,17 @@ describe('escapeControlCharacters', () => {
   });
 
   test('escapes backspace character to \\b', () => {
-    const input = 'before\u0008after';
+    const input = 'before\bafter';
     expect(escapeControlCharacters(input)).toBe('before\\bafter');
   });
 
   test('escapes vertical tab character to \\v', () => {
-    const input = 'before\u000Bafter';
+    const input = 'before\vafter';
     expect(escapeControlCharacters(input)).toBe('before\\vafter');
   });
 
   test('escapes form feed character to \\f', () => {
-    const input = 'before\u000Cafter';
+    const input = 'before\fafter';
     expect(escapeControlCharacters(input)).toBe('before\\fafter');
   });
 
@@ -77,7 +77,7 @@ describe('escapeControlCharacters', () => {
   });
 
   test('handles string with only control characters', () => {
-    const input = '\u0000\u0001\u0002\u0003';
+    const input = '\0\u0001\u0002\u0003';
     expect(escapeControlCharacters(input)).toBe('\\x00\\x01\\x02\\x03');
   });
 

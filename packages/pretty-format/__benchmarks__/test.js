@@ -149,8 +149,8 @@ test('a function constructor', new Function());
 test('an anonymous function', () => {});
 function named() {}
 test('a named function', named);
-test('Infinity', Number.POSITIVE_INFINITY);
-test('-Infinity', Number.NEGATIVE_INFINITY);
+test('Infinity', Infinity);
+test('-Infinity', -Infinity);
 test('an empty map', new Map());
 const mapWithValues = new Map();
 const mapWithNonStringKeys = new Map();
@@ -159,7 +159,7 @@ mapWithValues.set('prop2', 'value2');
 mapWithNonStringKeys.set({prop: 'value'}, {prop: 'value'});
 test('a map with values', mapWithValues);
 test('a map with non-string keys', mapWithNonStringKeys);
-test('NaN', Number.NaN);
+test('NaN', NaN);
 test('null', null);
 test('a number', 123);
 test('a date', new Date(10e11));
@@ -172,6 +172,7 @@ const objectWithPropsAndSymbols = {
 };
 test('an object with properties and symbols', objectWithPropsAndSymbols);
 test('an object with sorted properties', {a: 2, b: 1});
+// eslint-disable-next-line prefer-regex-literals
 test('regular expressions from constructors', new RegExp('regexp'));
 test('regular expressions from literals', /regexp/gi);
 test('an empty set', new Set());
