@@ -388,9 +388,9 @@ describe('SearchSource', () => {
         path.resolve('packages/programs (x86)/my-program.ts'),
       ]);
     });
-    it('should allow no results found', () => {
+    it('should keep a path that is not in the haste map', () => {
       const result = searchSource.filterPathsWin32(['not/exists']);
-      expect(result).toHaveLength(0);
+      expect(result).toEqual([path.resolve('not/exists')]);
     });
   });
 

@@ -326,9 +326,8 @@ export default class SearchSource {
           path.resolve(this._context.config.cwd, p),
         );
         const matcher = globsToMatcher([normalizedPath], options);
-        return allFiles.map(normalizePosix).find(matcher);
+        return allFiles.map(normalizePosix).find(matcher) ?? normalizedPath;
       })
-      .filter(p => p !== undefined)
       .map(p => path.resolve(p));
     return paths;
   }

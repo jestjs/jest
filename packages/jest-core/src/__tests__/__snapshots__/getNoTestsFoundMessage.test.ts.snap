@@ -72,7 +72,7 @@ Jest Documentation: https://jestjs.io/docs/configuration
 Pattern: <yellow>/path/pattern</color> - 0 matches
 <yellow>1 path passed to \`--findRelatedTests\` is not known to Jest, so no related tests were looked up for it:</color>
 <yellow>  src/foo.ts</color>
-<yellow>Make sure it is inside \`roots\`, not matched by \`modulePathIgnorePatterns\`, and has an extension listed in \`moduleFileExtensions\`.</color>"
+<yellow>Make sure it exists, is inside \`roots\`, is not matched by \`modulePathIgnorePatterns\`, and has an extension listed in \`moduleFileExtensions\`.</color>"
 `;
 
 exports[`getNoTestsFoundMessage with paths that --findRelatedTests skipped lists them with passWithNoTests too 1`] = `
@@ -80,5 +80,5 @@ exports[`getNoTestsFoundMessage with paths that --findRelatedTests skipped lists
 <yellow>2 paths passed to \`--findRelatedTests\` are not known to Jest, so no related tests were looked up for them:</color>
 <yellow>  src/foo.ts</color>
 <yellow>  src/bar.css</color>
-<yellow>Make sure they are inside \`roots\`, not matched by \`modulePathIgnorePatterns\`, and have an extension listed in \`moduleFileExtensions\`.</color>"
+<yellow>Make sure they exist, are inside \`roots\`, are not matched by \`modulePathIgnorePatterns\`, and have an extension listed in \`moduleFileExtensions\`.</color>"
 `;

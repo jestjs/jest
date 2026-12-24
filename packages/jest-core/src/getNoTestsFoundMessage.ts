@@ -16,6 +16,8 @@ import getNoTestFoundRelatedToChangedFiles from './getNoTestFoundRelatedToChange
 import getNoTestFoundVerbose from './getNoTestFoundVerbose';
 import type {TestRunData} from './types';
 
+const MAX_SKIPPED_PATHS_TO_LIST = 10;
+
 export default function getNoTestsFoundMessage(
   testRunData: TestRunData,
   globalConfig: Config.GlobalConfig,
@@ -63,8 +65,11 @@ function getSkippedPathsMessage(
     return '';
   }
 
-  const skippedPaths = (testRunData[0].matches.skippedPaths ?? []).filter(p =>
-    testRunData.every(({matches}) => matches.skippedPaths?.includes(p)),
+  const skippedPathsByProject = testRunData.map(
+    ({matches}) => new Set(matches.skippedPaths),
+  );
+  const skippedPaths = [...skippedPathsByProject[0]].filter(skippedPath =>
+    skippedPathsByProject.every(projectPaths => projectPaths.has(skippedPath)),
   );
 
   if (skippedPaths.length === 0) {
@@ -72,16 +77,22 @@ function getSkippedPathsMessage(
   }
 
   const one = skippedPaths.length === 1;
-  const list = skippedPaths
-    .map(p => `  ${path.relative(globalConfig.rootDir, p)}`)
-    .join('\n');
+  const lines = skippedPaths
+    .slice(0, MAX_SKIPPED_PATHS_TO_LIST)
+    .map(
+      skippedPath =>
+        `  ${path.relative(globalConfig.rootDir, skippedPath) || '.'}`,
+    );
+  if (skippedPaths.length > MAX_SKIPPED_PATHS_TO_LIST) {
+    lines.push(`  and ${skippedPaths.length - MAX_SKIPPED_PATHS_TO_LIST} more`);
+  }
   return `\n${chalk.yellow(
     `${pluralize('path', skippedPaths.length, 's')} passed to ` +
       `\`--findRelatedTests\` ${one ? 'is' : 'are'} not known to Jest, ` +
       `so no related tests were looked up for ${one ? 'it' : 'them'}:\n` +
-      `${list}\n` +
-      `Make sure ${one ? 'it is' : 'they are'} inside \`roots\`, ` +
-      'not matched by `modulePathIgnorePatterns`, and ' +
+      `${lines.join('\n')}\n` +
+      `Make sure ${one ? 'it exists, is' : 'they exist, are'} inside \`roots\`, ` +
+      `${one ? 'is' : 'are'} not matched by \`modulePathIgnorePatterns\`, and ` +
       `${one ? 'has' : 'have'} an extension listed in \`moduleFileExtensions\`.`,
   )}`;
 }

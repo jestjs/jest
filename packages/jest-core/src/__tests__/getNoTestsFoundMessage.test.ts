@@ -80,6 +80,18 @@ describe('getNoTestsFoundMessage', () => {
       expect(withSlashes(message)).toMatchSnapshot();
     });
 
+    test('lists at most 10 paths', () => {
+      const config = createGlobalConfig({findRelatedTests: true});
+      const skippedPaths = Array.from(
+        {length: 12},
+        (_, index) => `/root/dir/src/file-${index + 1}.ts`,
+      );
+      const {message} = getNoTestsFoundMessage([testRun(skippedPaths)], config);
+      expect(withSlashes(message)).toContain('src/file-10.ts');
+      expect(withSlashes(message)).not.toContain('src/file-11.ts');
+      expect(message).toContain('and 2 more');
+    });
+
     test('leaves out a path another project knows', () => {
       const config = createGlobalConfig({
         findRelatedTests: true,

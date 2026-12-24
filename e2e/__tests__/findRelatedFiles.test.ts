@@ -38,12 +38,6 @@ describe('--findRelatedTests flag', () => {
   });
 
   test('says which paths it skipped because they are outside roots', () => {
-    if (process.platform === 'win32') {
-      // On Windows, paths Jest doesn't know are dropped before the related
-      // tests are looked up (filterPathsWin32), so none are reported.
-      return;
-    }
-
     writeFiles(DIR, {
       '.watchmanconfig': '{}',
       'package.json': JSON.stringify({
