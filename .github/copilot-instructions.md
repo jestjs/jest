@@ -64,7 +64,9 @@ Lint changed files after every edit:
 yarn eslint --cache --fix <files>
 ```
 
-Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.mjs`), with a local plugin at `.eslintplugin/index.mjs` providing `local/no-restricted-types-eventually`, `local/prefer-rest-params-eventually`, `local/prefer-spread-eventually`. Markdown code blocks are linted too.
+Full lint (`yarn lint` and `yarn lint-ts-files`) before pushing. ESLint 10.x flat config (`eslint.config.mjs`), with a local plugin at `.eslintplugin/index.mjs` providing `local/no-restricted-types-eventually`, `local/prefer-rest-params-eventually`, `local/prefer-spread-eventually`. Markdown code blocks are linted too.
+
+`yarn lint` does not run the rules that need type information. `yarn lint-ts-files` runs them (`scripts/lintTs.mjs`) on the `src/` of every TypeScript package outside its `packagesNotToTest` list, and accepts `--fix`. It works without a build. CI runs it in the "TypeScript Compatibility" job, so a branch can pass `yarn lint` and still fail CI.
 
 ### Hard rules (CI fails)
 
@@ -73,7 +75,7 @@ Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.m
 - **`node:` protocol** for Node built-ins in source files (`import * as path from 'node:path'`). **Exception**: `expect`, `expect-utils`, `jest-matcher-utils`, `jest-message-util`, `jest-pattern`, `jest-regex-util`, `jest-util` are consumed by webpack/browser bundles — they must NOT use `node:`. ESLint enforces this with `no-restricted-syntax` (see CHANGELOG #16167).
 - **`sort-keys`** alphabetical in source. Off in tests.
 - **`import-x/order`** alphabetical within groups (`builtin → external → internal → parent → sibling → index`, `newlines-between: never`). Auto-fix handles it.
-- **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. Warned via `local/no-restricted-types-eventually`.
+- **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. `yarn lint` rejects the wrappers, but only `yarn lint-ts-files` rejects `Function`.
 - **Copyright header** on every `.js`/`.ts`/`.tsx`/`.mjs`/`.cjs`:
   ```javascript
   /**
@@ -87,7 +89,7 @@ Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.m
 
 ### Prettier
 
-`bracketSpacing: false`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`. Let `yarn lint:prettier` rewrite — never hand-format.
+`bracketSpacing: false`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`. Let `yarn lint:fix` (JS and TS) and `yarn lint:prettier` (all other files) rewrite — never hand-format.
 
 ## Mock typing patterns
 
@@ -201,7 +203,8 @@ yarn eslint --cache --fix <files>     # per edit during development
 yarn build:js
 yarn jest <affected>                   # or yarn jest --config jest.config.ci.mjs
 yarn build:ts                          # slow, and only `yarn check` needs the types
-yarn check                             # the static checks CI runs
+yarn check                             # the "Static Checks" CI job and the changeset check
+yarn lint-ts-files                     # type-aware ESLint, not part of `yarn check`
 ```
 
 ## Yarn constraints
@@ -232,7 +235,7 @@ Description of the change, in one paragraph
 ```
 
 - `patch` lands under **Fixes**, `minor` and `major` under **Features**.
-- `none` marks a changed package that needs no release. At least one package needs another bump type. Changes to only tests, Markdown or `devDependencies` need no changeset.
+- `none` marks a changed package that needs no release. Changes to only tests, Markdown or `devDependencies` need no changeset.
 - Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
 
 `yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.

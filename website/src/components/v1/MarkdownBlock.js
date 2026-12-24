@@ -26,9 +26,8 @@ function getMarkdown(children) {
       id: children.props.id,
       message: children?.props?.children,
     });
-  } else {
-    return children;
   }
+  return children;
 }
 
 export default function MarkdownBlock({children}) {
