@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {runInContext} from 'vm';
 import type {EnvironmentContext} from '@jest/environment';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import NodeEnvironment from '../';
@@ -114,6 +115,51 @@ describe('globals cleanup', () => {
       expect(typeof Reflect.get).toBe('function');
     },
   );
+});
+
+describe('globals cleanup in on mode', () => {
+  const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
+  let previousMode: unknown;
+  let env: NodeEnvironment;
+
+  beforeEach(() => {
+    previousMode = Reflect.get(globalThis, deletionModeSymbol);
+    Reflect.set(globalThis, deletionModeSymbol, 'on');
+    env = new NodeEnvironment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+  });
+
+  afterEach(() => {
+    Reflect.set(globalThis, deletionModeSymbol, previousMode);
+  });
+
+  it.each([
+    ['a plain object', '({foo: 1})'],
+    ['an array', '[1]'],
+    ['a class instance', 'new (class { foo = 1; })()'],
+    ['a function', 'Object.assign(() => {}, {foo: 1})'],
+  ])('deletes the properties of %s created in the sandbox', async (_, code) => {
+    const value = runInContext(
+      `globalThis.probe = ${code}`,
+      env.getVmContext()!,
+    );
+    expect(Object.keys(value)).toHaveLength(1);
+
+    await env.teardown();
+
+    expect(Object.keys(value)).toHaveLength(0);
+  });
+
+  it('keeps the properties of an object created outside the sandbox', async () => {
+    const value = {foo: 1};
+    Reflect.set(env.global, 'probe', value);
+
+    await env.teardown();
+
+    expect(value).toEqual({foo: 1});
+  });
 });
 
 describe('lazy globals', () => {
