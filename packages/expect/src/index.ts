@@ -8,8 +8,7 @@
 
 /* eslint-disable local/prefer-spread-eventually */
 
-import {equals, iterableEquality, subsetEquality} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
+import {equals} from '@jest/expect-utils';
 import {ErrorWithStack, isError, isPromise} from 'jest-util';
 import {
   any,
@@ -37,6 +36,7 @@ import {
   setMatchers,
   setState,
 } from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import matchers from './matchers';
 import spyMatchers from './spyMatchers';
 import toThrowMatchers, {
@@ -295,11 +295,6 @@ const makeThrowingMatcher = (
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     let throws = true;
-    const utils: MatcherUtils['utils'] = {
-      ...matcherUtils,
-      iterableEquality,
-      subsetEquality,
-    };
 
     const matcherUtilsThing: MatcherUtils = {
       customTesters: getCustomEqualityTesters(),
@@ -310,7 +305,7 @@ const makeThrowingMatcher = (
       // failures in a test.
       dontThrow: () => (throws = false),
       equals,
-      utils,
+      utils: matcherUtils,
     };
 
     const matcherContext: MatcherContext = {
