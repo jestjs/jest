@@ -306,78 +306,80 @@ const extendOverlappablePathsF = (
     aIndexPrev1 = aIndexesF[iF];
     aIndexesF[iF] = aLast;
 
-    if (kMinOverlapF <= kF && kF <= kMaxOverlapF) {
-      // Solve for iR of reverse path with (d - 1) changes in diagonal kF:
-      // kR = kF + baDeltaLength
-      // kR = (d - 1) - 2 * iR
-      const iR = (d - 1 - (kF + baDeltaLength)) / 2;
+    if (kF < kMinOverlapF || kF > kMaxOverlapF) {
+      continue;
+    }
 
-      // If this forward path overlaps the reverse path in this diagonal,
-      // then this is the middle change of the index intervals.
-      if (iR <= iMaxR && aIndexesR[iR] - 1 <= aLast) {
-        // Unlike the Myers algorithm which finds only the middle “snake”
-        // this package can find two common subsequences per division.
-        // Last point of previous path segment is on an adjacent diagonal.
-        const bLastPrev = bF + aLastPrev - (insert ? kF + 1 : kF - 1);
+    // Solve for iR of reverse path with (d - 1) changes in diagonal kF:
+    // kR = kF + baDeltaLength
+    // kR = (d - 1) - 2 * iR
+    const iR = (d - 1 - (kF + baDeltaLength)) / 2;
 
-        // Because of invariant that intervals preceding the middle change
-        // cannot have common items at the end,
-        // move in reverse direction along a diagonal of common items.
-        const nCommonR = countCommonItemsR(
-          aStart,
-          aLastPrev,
-          bStart,
-          bLastPrev,
-          isCommon,
-        );
+    // If this forward path overlaps the reverse path in this diagonal,
+    // then this is the middle change of the index intervals.
+    if (iR <= iMaxR && aIndexesR[iR] - 1 <= aLast) {
+      // Unlike the Myers algorithm which finds only the middle “snake”
+      // this package can find two common subsequences per division.
+      // Last point of previous path segment is on an adjacent diagonal.
+      const bLastPrev = bF + aLastPrev - (insert ? kF + 1 : kF - 1);
 
-        const aIndexPrevFirst = aLastPrev - nCommonR;
-        const bIndexPrevFirst = bLastPrev - nCommonR;
+      // Because of invariant that intervals preceding the middle change
+      // cannot have common items at the end,
+      // move in reverse direction along a diagonal of common items.
+      const nCommonR = countCommonItemsR(
+        aStart,
+        aLastPrev,
+        bStart,
+        bLastPrev,
+        isCommon,
+      );
 
-        const aEndPreceding = aIndexPrevFirst + 1;
-        const bEndPreceding = bIndexPrevFirst + 1;
+      const aIndexPrevFirst = aLastPrev - nCommonR;
+      const bIndexPrevFirst = bLastPrev - nCommonR;
 
-        division.nChangePreceding = d - 1;
-        if (d - 1 === aEndPreceding + bEndPreceding - aStart - bStart) {
-          // Optimization: number of preceding changes in forward direction
-          // is equal to number of items in preceding interval,
-          // therefore it cannot contain any common items.
-          division.aEndPreceding = aStart;
-          division.bEndPreceding = bStart;
-        } else {
-          division.aEndPreceding = aEndPreceding;
-          division.bEndPreceding = bEndPreceding;
-        }
+      const aEndPreceding = aIndexPrevFirst + 1;
+      const bEndPreceding = bIndexPrevFirst + 1;
 
-        division.nCommonPreceding = nCommonR;
-        if (nCommonR !== 0) {
-          division.aCommonPreceding = aEndPreceding;
-          division.bCommonPreceding = bEndPreceding;
-        }
-
-        division.nCommonFollowing = nCommonF;
-        if (nCommonF !== 0) {
-          division.aCommonFollowing = aFirst + 1;
-          division.bCommonFollowing = bFirst + 1;
-        }
-
-        const aStartFollowing = aLast + 1;
-        const bStartFollowing = bFirst + nCommonF + 1;
-
-        division.nChangeFollowing = d - 1;
-        if (d - 1 === aEnd + bEnd - aStartFollowing - bStartFollowing) {
-          // Optimization: number of changes in reverse direction
-          // is equal to number of items in following interval,
-          // therefore it cannot contain any common items.
-          division.aStartFollowing = aEnd;
-          division.bStartFollowing = bEnd;
-        } else {
-          division.aStartFollowing = aStartFollowing;
-          division.bStartFollowing = bStartFollowing;
-        }
-
-        return true;
+      division.nChangePreceding = d - 1;
+      if (d - 1 === aEndPreceding + bEndPreceding - aStart - bStart) {
+        // Optimization: number of preceding changes in forward direction
+        // is equal to number of items in preceding interval,
+        // therefore it cannot contain any common items.
+        division.aEndPreceding = aStart;
+        division.bEndPreceding = bStart;
+      } else {
+        division.aEndPreceding = aEndPreceding;
+        division.bEndPreceding = bEndPreceding;
       }
+
+      division.nCommonPreceding = nCommonR;
+      if (nCommonR !== 0) {
+        division.aCommonPreceding = aEndPreceding;
+        division.bCommonPreceding = bEndPreceding;
+      }
+
+      division.nCommonFollowing = nCommonF;
+      if (nCommonF !== 0) {
+        division.aCommonFollowing = aFirst + 1;
+        division.bCommonFollowing = bFirst + 1;
+      }
+
+      const aStartFollowing = aLast + 1;
+      const bStartFollowing = bFirst + nCommonF + 1;
+
+      division.nChangeFollowing = d - 1;
+      if (d - 1 === aEnd + bEnd - aStartFollowing - bStartFollowing) {
+        // Optimization: number of changes in reverse direction
+        // is equal to number of items in following interval,
+        // therefore it cannot contain any common items.
+        division.aStartFollowing = aEnd;
+        division.bStartFollowing = bEnd;
+      } else {
+        division.aStartFollowing = aStartFollowing;
+        division.bStartFollowing = bStartFollowing;
+      }
+
+      return true;
     }
   }
 
@@ -439,83 +441,85 @@ const extendOverlappablePathsR = (
     aIndexPrev1 = aIndexesR[iR];
     aIndexesR[iR] = aLast;
 
-    if (kMinOverlapR <= kR && kR <= kMaxOverlapR) {
-      // Solve for iF of forward path with d changes in diagonal kR:
-      // kF = kR - baDeltaLength
-      // kF = 2 * iF - d
-      const iF = (d + (kR - baDeltaLength)) / 2;
+    if (kR < kMinOverlapR || kR > kMaxOverlapR) {
+      continue;
+    }
 
-      // If this reverse path overlaps the forward path in this diagonal,
-      // then this is a middle change of the index intervals.
-      if (iF <= iMaxF && aLast - 1 <= aIndexesF[iF]) {
-        const bLast = bFirst - nCommonR;
+    // Solve for iF of forward path with d changes in diagonal kR:
+    // kF = kR - baDeltaLength
+    // kF = 2 * iF - d
+    const iF = (d + (kR - baDeltaLength)) / 2;
 
-        division.nChangePreceding = d;
-        if (d === aLast + bLast - aStart - bStart) {
-          // Optimization: number of changes in reverse direction
-          // is equal to number of items in preceding interval,
-          // therefore it cannot contain any common items.
-          division.aEndPreceding = aStart;
-          division.bEndPreceding = bStart;
-        } else {
-          division.aEndPreceding = aLast;
-          division.bEndPreceding = bLast;
-        }
+    // If this reverse path overlaps the forward path in this diagonal,
+    // then this is a middle change of the index intervals.
+    if (iF <= iMaxF && aLast - 1 <= aIndexesF[iF]) {
+      const bLast = bFirst - nCommonR;
 
-        division.nCommonPreceding = nCommonR;
-        if (nCommonR !== 0) {
+      division.nChangePreceding = d;
+      if (d === aLast + bLast - aStart - bStart) {
+        // Optimization: number of changes in reverse direction
+        // is equal to number of items in preceding interval,
+        // therefore it cannot contain any common items.
+        division.aEndPreceding = aStart;
+        division.bEndPreceding = bStart;
+      } else {
+        division.aEndPreceding = aLast;
+        division.bEndPreceding = bLast;
+      }
+
+      division.nCommonPreceding = nCommonR;
+      if (nCommonR !== 0) {
+        // The last point of reverse path segment is start of common subsequence.
+        division.aCommonPreceding = aLast;
+        division.bCommonPreceding = bLast;
+      }
+
+      division.nChangeFollowing = d - 1;
+      if (d === 1) {
+        // There is no previous path segment.
+        division.nCommonFollowing = 0;
+        division.aStartFollowing = aEnd;
+        division.bStartFollowing = bEnd;
+      } else {
+        // Unlike the Myers algorithm which finds only the middle “snake”
+        // this package can find two common subsequences per division.
+        // Last point of previous path segment is on an adjacent diagonal.
+        const bLastPrev = bR + aLastPrev - (insert ? kR - 1 : kR + 1);
+
+        // Because of invariant that intervals following the middle change
+        // cannot have common items at the start,
+        // move in forward direction along a diagonal of common items.
+        const nCommonF = countCommonItemsF(
+          aLastPrev,
+          aEnd,
+          bLastPrev,
+          bEnd,
+          isCommon,
+        );
+
+        division.nCommonFollowing = nCommonF;
+        if (nCommonF !== 0) {
           // The last point of reverse path segment is start of common subsequence.
-          division.aCommonPreceding = aLast;
-          division.bCommonPreceding = bLast;
+          division.aCommonFollowing = aLastPrev;
+          division.bCommonFollowing = bLastPrev;
         }
 
-        division.nChangeFollowing = d - 1;
-        if (d === 1) {
-          // There is no previous path segment.
-          division.nCommonFollowing = 0;
+        const aStartFollowing = aLastPrev + nCommonF; // aFirstPrev
+        const bStartFollowing = bLastPrev + nCommonF; // bFirstPrev
+
+        if (d - 1 === aEnd + bEnd - aStartFollowing - bStartFollowing) {
+          // Optimization: number of changes in forward direction
+          // is equal to number of items in following interval,
+          // therefore it cannot contain any common items.
           division.aStartFollowing = aEnd;
           division.bStartFollowing = bEnd;
         } else {
-          // Unlike the Myers algorithm which finds only the middle “snake”
-          // this package can find two common subsequences per division.
-          // Last point of previous path segment is on an adjacent diagonal.
-          const bLastPrev = bR + aLastPrev - (insert ? kR - 1 : kR + 1);
-
-          // Because of invariant that intervals following the middle change
-          // cannot have common items at the start,
-          // move in forward direction along a diagonal of common items.
-          const nCommonF = countCommonItemsF(
-            aLastPrev,
-            aEnd,
-            bLastPrev,
-            bEnd,
-            isCommon,
-          );
-
-          division.nCommonFollowing = nCommonF;
-          if (nCommonF !== 0) {
-            // The last point of reverse path segment is start of common subsequence.
-            division.aCommonFollowing = aLastPrev;
-            division.bCommonFollowing = bLastPrev;
-          }
-
-          const aStartFollowing = aLastPrev + nCommonF; // aFirstPrev
-          const bStartFollowing = bLastPrev + nCommonF; // bFirstPrev
-
-          if (d - 1 === aEnd + bEnd - aStartFollowing - bStartFollowing) {
-            // Optimization: number of changes in forward direction
-            // is equal to number of items in following interval,
-            // therefore it cannot contain any common items.
-            division.aStartFollowing = aEnd;
-            division.bStartFollowing = bEnd;
-          } else {
-            division.aStartFollowing = aStartFollowing;
-            division.bStartFollowing = bStartFollowing;
-          }
+          division.aStartFollowing = aStartFollowing;
+          division.bStartFollowing = bStartFollowing;
         }
-
-        return true;
       }
+
+      return true;
     }
   }
 
@@ -799,74 +803,76 @@ export default function diffSequence(
 
   // Unless both sequences consist of common items only,
   // find common items in the half-trimmed index intervals.
-  if (aLength !== nCommonF || bLength !== nCommonF) {
-    // Invariant: intervals do not have common items at the start.
-    // The start of an index interval is closed like array slice method.
-    const aStart = nCommonF;
-    const bStart = nCommonF;
+  if (aLength === nCommonF && bLength === nCommonF) {
+    return;
+  }
 
-    // Count common items from the end in the reverse direction.
-    const nCommonR = countCommonItemsR(
+  // Invariant: intervals do not have common items at the start.
+  // The start of an index interval is closed like array slice method.
+  const aStart = nCommonF;
+  const bStart = nCommonF;
+
+  // Count common items from the end in the reverse direction.
+  const nCommonR = countCommonItemsR(
+    aStart,
+    aLength - 1,
+    bStart,
+    bLength - 1,
+    isCommon,
+  );
+
+  // Invariant: intervals do not have common items at the end.
+  // The end of an index interval is open like array slice method.
+  const aEnd = aLength - nCommonR;
+  const bEnd = bLength - nCommonR;
+
+  // Unless one sequence consists of common items only,
+  // therefore the other trimmed index interval consists of changes only,
+  // find common items in the trimmed index intervals.
+  const nCommonFR = nCommonF + nCommonR;
+  if (aLength !== nCommonFR && bLength !== nCommonFR) {
+    const nChange = 0; // number of change items is not yet known
+    const transposed = false; // call the original unwrapped functions
+    const callbacks = [{foundSubsequence, isCommon}];
+
+    // Indexes in sequence a of last points in furthest reaching paths
+    // from outside the start at top left in the forward direction:
+    const aIndexesF = [NOT_YET_SET];
+    // from the end at bottom right in the reverse direction:
+    const aIndexesR = [NOT_YET_SET];
+
+    // Initialize one object as output of all calls to divide function.
+    const division = {
+      aCommonFollowing: NOT_YET_SET,
+      aCommonPreceding: NOT_YET_SET,
+      aEndPreceding: NOT_YET_SET,
+      aStartFollowing: NOT_YET_SET,
+      bCommonFollowing: NOT_YET_SET,
+      bCommonPreceding: NOT_YET_SET,
+      bEndPreceding: NOT_YET_SET,
+      bStartFollowing: NOT_YET_SET,
+      nChangeFollowing: NOT_YET_SET,
+      nChangePreceding: NOT_YET_SET,
+      nCommonFollowing: NOT_YET_SET,
+      nCommonPreceding: NOT_YET_SET,
+    };
+
+    // Find and return common subsequences in the trimmed index intervals.
+    findSubsequences(
+      nChange,
       aStart,
-      aLength - 1,
+      aEnd,
       bStart,
-      bLength - 1,
-      isCommon,
+      bEnd,
+      transposed,
+      callbacks,
+      aIndexesF,
+      aIndexesR,
+      division,
     );
+  }
 
-    // Invariant: intervals do not have common items at the end.
-    // The end of an index interval is open like array slice method.
-    const aEnd = aLength - nCommonR;
-    const bEnd = bLength - nCommonR;
-
-    // Unless one sequence consists of common items only,
-    // therefore the other trimmed index interval consists of changes only,
-    // find common items in the trimmed index intervals.
-    const nCommonFR = nCommonF + nCommonR;
-    if (aLength !== nCommonFR && bLength !== nCommonFR) {
-      const nChange = 0; // number of change items is not yet known
-      const transposed = false; // call the original unwrapped functions
-      const callbacks = [{foundSubsequence, isCommon}];
-
-      // Indexes in sequence a of last points in furthest reaching paths
-      // from outside the start at top left in the forward direction:
-      const aIndexesF = [NOT_YET_SET];
-      // from the end at bottom right in the reverse direction:
-      const aIndexesR = [NOT_YET_SET];
-
-      // Initialize one object as output of all calls to divide function.
-      const division = {
-        aCommonFollowing: NOT_YET_SET,
-        aCommonPreceding: NOT_YET_SET,
-        aEndPreceding: NOT_YET_SET,
-        aStartFollowing: NOT_YET_SET,
-        bCommonFollowing: NOT_YET_SET,
-        bCommonPreceding: NOT_YET_SET,
-        bEndPreceding: NOT_YET_SET,
-        bStartFollowing: NOT_YET_SET,
-        nChangeFollowing: NOT_YET_SET,
-        nChangePreceding: NOT_YET_SET,
-        nCommonFollowing: NOT_YET_SET,
-        nCommonPreceding: NOT_YET_SET,
-      };
-
-      // Find and return common subsequences in the trimmed index intervals.
-      findSubsequences(
-        nChange,
-        aStart,
-        aEnd,
-        bStart,
-        bEnd,
-        transposed,
-        callbacks,
-        aIndexesF,
-        aIndexesR,
-        division,
-      );
-    }
-
-    if (nCommonR !== 0) {
-      foundSubsequence(nCommonR, aEnd, bEnd);
-    }
+  if (nCommonR !== 0) {
+    foundSubsequence(nCommonR, aEnd, bEnd);
   }
 }
