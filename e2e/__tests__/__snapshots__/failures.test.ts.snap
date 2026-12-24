@@ -208,7 +208,7 @@ exports[`not throwing Error objects 5`] = `
 
       37 | test('Error during test', () => {
       38 |   // eslint-disable-next-line no-undef
-    > 39 |   doesNotExist.alsoThisNot;
+    > 39 |   doesNotExist.alsoThisNot();
          |   ^
       40 | });
       41 |
@@ -910,7 +910,7 @@ exports[`works with node assert 1`] = `
 
       48 |
       49 | test('assert.strictEqual', () => {
-    > 50 |   assert.strictEqual(1, Number.NaN);
+    > 50 |   assert.strictEqual(1, NaN);
          |          ^
       51 | });
       52 |
