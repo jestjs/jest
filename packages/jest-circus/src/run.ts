@@ -52,8 +52,7 @@ type RunContext = {
 };
 
 const run = async (): Promise<Circus.RunResult> => {
-  const state = getState();
-  const {rootDescribeBlock, seed, randomize} = state;
+  const {rootDescribeBlock, seed, randomize} = getState();
   jestExpect.setState({
     currentConcurrentTestName: () => {
       const test = getTestExecutionContext()?.test;
@@ -114,6 +113,7 @@ const _runTestsForDescribeBlock = async (
   }
 
   let numRetriesAvailable =
+    // eslint-disable-next-line unicorn/prefer-math-trunc -- `Infinity` must not retry forever
     Number.parseInt(String(retryOptions.numRetries), 10) || 0;
   const tests = getTestsForDescribeBlock(describeBlock);
   while (true) {
@@ -317,7 +317,7 @@ const _runTestsForDescribeBlockOnce = async (
     hasRetryTimes: boolean,
   ) => {
     // no retry if the test passed or had errors before the test ran
-    if (test.errors.length === 0 || hasErrorsBeforeTestRun || !hasRetryTimes) {
+    if (hasErrorsBeforeTestRun || !hasRetryTimes || test.errors.length === 0) {
       return;
     }
 

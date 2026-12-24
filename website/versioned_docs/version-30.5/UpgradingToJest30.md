@@ -182,7 +182,7 @@ Some TypeScript types related to mock functions have been removed from the publi
 - `MockFunctionMetadataType`
 - `SpyInstance`
 
-If you were using `jest.SpyInstance` (for instance, to annotate the return of `jest.spyOn`), you should update to using [`jest.Spied`](./MockFunctionAPI.md#jestspiedsource).
+If you were using `jest.SpyInstance` (for instance, to annotate the return of `jest.spyOn`), you should update to using [`jest.Spied`](MockFunctionAPI.md#jestspiedsource).
 
 ### `jest.mock` only works with case-sensitive module path
 

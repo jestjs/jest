@@ -395,11 +395,10 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
 const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
   const {isExpectingAssertions} = jestExpect.getState();
   const failures = jestExpect.extractExpectedAssertionsErrors();
-  if (isExpectingAssertions && test.errors.length > 0) {
-    // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-    return;
+  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
+  if (!isExpectingAssertions || test.errors.length === 0) {
+    test.errors.push(...failures.map(failure => failure.error));
   }
-  test.errors.push(...failures.map(failure => failure.error));
 };
 
 // Get suppressed errors from ``jest-matchers`` that weren't throw during
