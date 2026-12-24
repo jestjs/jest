@@ -46,35 +46,20 @@ describe('ImportAttributeValidator', () => {
       expect(error?.message).toMatch(/not of type "css"/);
     });
 
-    test('warns once per (referencer, module) when no attribute is present', () => {
+    test('throws ERR_IMPORT_ATTRIBUTE_MISSING when no attribute is present', () => {
       const {json, referencer} = uniquePaths();
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      let error: NodeJS.ErrnoException | null = null;
       try {
         validator.validate(json, {}, referencer);
-        validator.validate(json, {}, referencer);
-        validator.validate(json, {}, referencer);
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining(
-            'importing JSON without an import attribute is deprecated',
-          ),
-        );
-      } finally {
-        warnSpy.mockRestore();
+      } catch (error_) {
+        error = error_ as NodeJS.ErrnoException;
       }
-    });
-
-    test('warns again for a different referencer importing the same module', () => {
-      const {json, referencer} = uniquePaths();
-      const otherReferencer = `${referencer}-other`;
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validator.validate(json, {}, referencer);
-        validator.validate(json, {}, otherReferencer);
-        expect(warnSpy).toHaveBeenCalledTimes(2);
-      } finally {
-        warnSpy.mockRestore();
-      }
+      expect(error).toBeInstanceOf(TypeError);
+      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_MISSING');
+      expect(error?.message).toContain(
+        `Module "${json}" needs an import attribute of "type: json"`,
+      );
+      expect(error?.message).toContain(referencer);
     });
 
     test('treats data:application/json URIs as JSON modules', () => {
@@ -94,33 +79,19 @@ describe('ImportAttributeValidator', () => {
       expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE');
     });
 
-    test('truncates data: URI payload in the deprecation warning', () => {
+    test('truncates data: URI payload in the missing-attribute error', () => {
       const {referencer} = uniquePaths();
       const huge = 'a'.repeat(10_000);
       const dataUri = `data:application/json,${encodeURIComponent(huge)}`;
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      let error: NodeJS.ErrnoException | null = null;
       try {
         validator.validate(dataUri, {}, referencer);
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        const message = warnSpy.mock.calls[0][0];
-        expect(message).toContain('data:application/json,…');
-        expect(message).not.toContain(huge);
-      } finally {
-        warnSpy.mockRestore();
+      } catch (error_) {
+        error = error_ as NodeJS.ErrnoException;
       }
-    });
-
-    test('warning mentions both static and dynamic syntax', () => {
-      const {json, referencer} = uniquePaths();
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validator.validate(json, {}, referencer);
-        const message = warnSpy.mock.calls[0][0];
-        expect(message).toContain("with { type: 'json' }");
-        expect(message).toContain("{ with: { type: 'json' } }");
-      } finally {
-        warnSpy.mockRestore();
-      }
+      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_MISSING');
+      expect(error?.message).toContain('data:application/json,…');
+      expect(error?.message).not.toContain(huge);
     });
   });
 
@@ -189,20 +160,5 @@ describe('ImportAttributeValidator', () => {
       }
       expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_UNSUPPORTED');
     });
-  });
-
-  test('a fresh validator warns again for an already-warned pair', () => {
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      validator.validate('/pair.json', {}, '/referencer.mjs');
-      new ImportAttributeValidator().validate(
-        '/pair.json',
-        {},
-        '/referencer.mjs',
-      );
-      expect(warnSpy).toHaveBeenCalledTimes(2);
-    } finally {
-      warnSpy.mockRestore();
-    }
   });
 });
