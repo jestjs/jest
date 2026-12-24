@@ -12,23 +12,23 @@ export type Pragmas = Record<string, string | Array<string>>;
 
 const commentEndRe = /\*\/$/;
 const commentStartRe = /^\/\*\*?/;
-const docblockRe = /^\s*(\/\*\*?(.|\r?\n)*?\*\/)/;
-const lineCommentRe = /(^|(?<!\s)\s+)\/\/([^\n\r]*)/g;
-const ltrimNewlineRe = /^(\r?\n)+/;
+const docblockRe = /^\s*\/\*\*?(?:.|\r?\n)*?\*\//;
+const lineCommentRe = /(?:^|(?<!\s)\s+)\/\/[^\n\r]*/g;
+const ltrimNewlineRe = /^(?:\r?\n)+/;
 const multilineRe =
   // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
-  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/[^]*)([^\s@][^\n\r@]+?) *\r?\n/g;
+  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]+?) *\r?\n/g;
 const propertyRe = /(?:^|\r?\n) *@(\S+) *([^\n\r]*)/g;
 const stringStartRe = /(\r?\n|^) *\* ?/g;
 const STRING_ARRAY: ReadonlyArray<string> = [];
 
 export function extract(contents: string): string {
-  const match = contents.match(docblockRe);
+  const match = docblockRe.exec(contents);
   return match ? match[0].trimStart() : '';
 }
 
 export function strip(contents: string): string {
-  const matchResult = contents.match(docblockRe);
+  const matchResult = docblockRe.exec(contents);
   const match = matchResult?.[0];
   return match == null ? contents : contents.slice(match.length);
 }

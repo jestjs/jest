@@ -48,20 +48,22 @@ jest.mock('../crawlers/watchman', () => ({
 
     for (const file in list) {
       if (
-        new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) &&
-        !ignore(file)
+        !new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) ||
+        ignore(file)
       ) {
-        const relativeFilePath = path.relative(rootDir, file);
-        if (list[file]) {
-          const hash = computeSha1 ? mockHashContents(list[file]) : null;
+        continue;
+      }
 
-          data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
-        } else {
-          const fileData = data.files.get(relativeFilePath);
-          if (fileData) {
-            removedFiles.set(relativeFilePath, fileData);
-            data.files.delete(relativeFilePath);
-          }
+      const relativeFilePath = path.relative(rootDir, file);
+      if (list[file]) {
+        const hash = computeSha1 ? mockHashContents(list[file]) : null;
+
+        data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
+      } else {
+        const fileData = data.files.get(relativeFilePath);
+        if (fileData) {
+          removedFiles.set(relativeFilePath, fileData);
+          data.files.delete(relativeFilePath);
         }
       }
     }
@@ -126,7 +128,8 @@ jest.mock('graceful-fs', () => ({
 
 const cacheFilePath = '/cache-file';
 const object = data => Object.assign(Object.create(null), data);
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 // Jest toEqual does not match Map instances from different contexts
 // This normalizes them for the uses cases in this test
@@ -1284,7 +1287,7 @@ describe('HasteMap', () => {
     const jestWorker = require('jest-worker').Worker;
     const path = require('path');
     const dependencyExtractor = path.join(__dirname, 'dependencyExtractor.js');
-    const {__hasteMapForTest: data} = await (
+    await (
       await HasteMap.create({
         ...defaultConfig,
         dependencyExtractor,
@@ -1469,7 +1472,7 @@ describe('HasteMap', () => {
     }
 
     function hm_it(title, fn, options) {
-      options = options || {};
+      options ||= {};
       (options.only ? it.only : it)(title, async () => {
         if (options.mockFs) {
           mockFs = options.mockFs;

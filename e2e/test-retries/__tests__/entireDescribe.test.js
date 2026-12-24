@@ -52,25 +52,27 @@ test.todo('does not run todo tests');
 
 afterAll(() => {
   events.push(`afterAll ${attempt}`);
-  if (attempt === 2) {
-    expect(skippedInvocations).toBe(0);
-    expect(events).toEqual([
-      'beforeAll 1',
-      'first 1',
-      'second 1',
-      'third 1',
-      'nested beforeAll 1',
-      'nested test 1',
-      'nested afterAll 1',
-      'afterAll 1',
-      'beforeAll 2',
-      'first 2',
-      'second 2',
-      'third 2',
-      'nested beforeAll 2',
-      'nested test 2',
-      'nested afterAll 2',
-      'afterAll 2',
-    ]);
+  if (attempt !== 2) {
+    return;
   }
+
+  expect(skippedInvocations).toBe(0);
+  expect(events).toEqual([
+    'beforeAll 1',
+    'first 1',
+    'second 1',
+    'third 1',
+    'nested beforeAll 1',
+    'nested test 1',
+    'nested afterAll 1',
+    'afterAll 1',
+    'beforeAll 2',
+    'first 2',
+    'second 2',
+    'third 2',
+    'nested beforeAll 2',
+    'nested test 2',
+    'nested afterAll 2',
+    'afterAll 2',
+  ]);
 });

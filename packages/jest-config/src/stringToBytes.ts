@@ -34,7 +34,7 @@ function stringToBytes(
       // eslint-disable-next-line prefer-const
       let [, numericString, trailingChars] =
         // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-super-linear-move -- config values are short
-        input.match(/(.*?)([^\d.-]+)$/i) || [];
+        input.match(/(.*?)([^\d.-]+)$/) || [];
 
       if (trailingChars && numericString) {
         const numericValue = Number.parseFloat(numericString);
@@ -71,19 +71,19 @@ function stringToBytes(
   if (typeof input === 'number') {
     if (input === 0) {
       return 0;
-    } else if (input <= 1 && input > 0) {
+    }
+    if (input <= 1 && input > 0) {
       if (percentageReference) {
         return Math.floor(input * percentageReference);
-      } else {
-        throw new Error(
-          'For a percentage based memory limit a percentageReference must be supplied',
-        );
       }
-    } else if (input > 1) {
-      return Math.floor(input);
-    } else {
-      throw new Error('Unexpected numerical input');
+      throw new Error(
+        'For a percentage based memory limit a percentageReference must be supplied',
+      );
     }
+    if (input > 1) {
+      return Math.floor(input);
+    }
+    throw new Error('Unexpected numerical input');
   }
 
   throw new Error('Unexpected input');
