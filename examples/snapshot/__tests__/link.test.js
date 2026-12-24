@@ -11,7 +11,7 @@ afterEach(() => cleanup());
 
 it('renders correctly', () => {
   const {container} = render(
-    <Link page="http://www.facebook.com">Facebook</Link>,
+    <Link page="https://www.facebook.com">Facebook</Link>,
   );
   expect(container.firstChild).toMatchSnapshot();
 });
@@ -28,7 +28,7 @@ it('properly escapes quotes', () => {
 
 it('changes the class when hovered', async () => {
   const {container} = render(
-    <Link page="http://www.facebook.com">Facebook</Link>,
+    <Link page="https://www.facebook.com">Facebook</Link>,
   );
   expect(container.firstChild).toMatchSnapshot();
 
