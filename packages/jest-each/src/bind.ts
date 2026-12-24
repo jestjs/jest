@@ -72,7 +72,7 @@ export default function bind<EachCallback extends Global.TestCallback>(
       } catch (error: any) {
         const err = new Error(error.message);
         err.stack = errorWithStack.stack?.replace(
-          /^Error: /s,
+          /^Error: /,
           `Error: ${error.message}`,
         );
 

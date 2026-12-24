@@ -57,7 +57,7 @@ export default function setFromArgv(
 
   return {
     ...options,
-    ...(isJSONString(argv.config) ? JSON.parse(argv.config) : null),
+    ...(isJSONString(argv.config) && JSON.parse(argv.config)),
     ...argvToOptions,
   };
 }

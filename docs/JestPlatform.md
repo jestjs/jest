@@ -108,7 +108,7 @@ const configByUser = {
 };
 
 const result = validate(configByUser, {
-  comment: '  Documentation: http://custom-docs.com',
+  comment: '  Documentation: https://custom-docs.com',
   exampleConfig: {transform: '<rootDir>/node_modules/babel-jest'},
 });
 
