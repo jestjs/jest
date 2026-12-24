@@ -21,14 +21,14 @@ describe('CustomConsole', () => {
 
     const stdout = new Writable({
       write(chunk: string, _encoding, callback) {
-        _stdout += chunk.toString();
+        _stdout += chunk;
         callback();
       },
     }) as WriteStream;
 
     const stderr = new Writable({
       write(chunk: string, _encoding, callback) {
-        _stderr += chunk.toString();
+        _stderr += chunk;
         callback();
       },
     }) as WriteStream;

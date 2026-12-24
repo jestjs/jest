@@ -36,18 +36,17 @@ export class DependencyResolver {
 
   resolve(file: string, options?: ResolveModuleConfig): Array<string> {
     const dependencies = this._hasteFS.getDependencies(file);
-    const fallbackOptions: ResolveModuleConfig = {conditions: undefined};
     if (!dependencies) {
       return [];
     }
 
+    const fallbackOptions: ResolveModuleConfig = {conditions: undefined};
     return dependencies.reduce<Array<string>>((acc, dependency) => {
       if (this._resolver.isCoreModule(dependency)) {
         return acc;
       }
 
       let resolvedDependency;
-      let resolvedMockDependency;
       try {
         resolvedDependency = this._resolver.resolveModule(
           file,
@@ -72,6 +71,7 @@ export class DependencyResolver {
 
       acc.push(resolvedDependency);
 
+      let resolvedMockDependency;
       // If we resolve a dependency, then look for a mock dependency
       // of the same name in that dependency's directory.
       try {
@@ -123,7 +123,7 @@ export class DependencyResolver {
           moduleMap.reduce<Array<string>>((acc, module) => {
             if (
               visitedModules.has(module.file) ||
-              !module.dependencies.some(dep => changed.has(dep))
+              module.dependencies.every(dep => !changed.has(dep))
             ) {
               return acc;
             }
@@ -148,23 +148,25 @@ export class DependencyResolver {
     const relatedPaths = new Set<string>();
     const changed = new Set<string>();
     for (const path of paths) {
-      if (this._hasteFS.exists(path)) {
-        const modulePath = isSnapshotPath(path)
-          ? this._snapshotResolver.resolveTestPath(path)
-          : path;
-        changed.add(modulePath);
-        if (filter(modulePath)) {
-          relatedPaths.add(modulePath);
-        }
+      if (!this._hasteFS.exists(path)) {
+        continue;
+      }
+
+      const modulePath = isSnapshotPath(path)
+        ? this._snapshotResolver.resolveTestPath(path)
+        : path;
+      changed.add(modulePath);
+      if (filter(modulePath)) {
+        relatedPaths.add(modulePath);
       }
     }
-    const modules: Array<ResolvedModule> = [];
-    for (const file of this._hasteFS.getAbsoluteFileIterator()) {
-      modules.push({
+    const modules: Array<ResolvedModule> = Array.from(
+      this._hasteFS.getAbsoluteFileIterator(),
+      file => ({
         dependencies: this.resolve(file, options),
         file,
-      });
-    }
+      }),
+    );
     return collectModules(relatedPaths, modules, changed);
   }
 
