@@ -31,7 +31,6 @@ test('exits the process after test are done but before timers complete', async (
     extensions: ['js', 'json', 'png'],
     forceNodeFilesystemAPI: true,
     id: 'tmp',
-    ignorePattern: / ^/,
     maxWorkers: 2,
     mocksPattern: '',
     platforms: ['ios', 'android'],

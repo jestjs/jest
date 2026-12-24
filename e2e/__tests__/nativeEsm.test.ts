@@ -86,7 +86,6 @@ test('supports top-level await', () => {
   expect(exitCode).toBe(0);
 });
 
-// minimum version supported by discord.js is 16.9, but they use syntax from 16.11
 test('support re-exports from CJS of dual packages', () => {
   const {exitCode, stderr, stdout} = runJest(
     DIR,
@@ -145,21 +144,16 @@ test('runs WebAssembly (Wasm) test with native ESM', () => {
   expect(exitCode).toBe(0);
 });
 
-test('warns but does not throw on JSON import without attribute', () => {
+test('throws on JSON import without attribute', () => {
   const {exitCode, stderr, stdout} = runJest(
     DIR,
     ['native-esm-missing-import-assertions.test.js'],
     {nodeOptions: '--experimental-vm-modules --no-warnings'},
   );
 
-  const {summary} = extractSummary(stderr);
-
-  expect(summary).toMatchSnapshot();
-  expect(stderr).toContain(
-    'importing JSON without an import attribute is deprecated',
-  );
+  expect(stderr).toContain('needs an import attribute of "type: json"');
   expect(stdout).toBe('');
-  expect(exitCode).toBe(0);
+  expect(exitCode).toBe(1);
 });
 
 (isolatedVmInstalled ? test : test.skip)(

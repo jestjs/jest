@@ -125,7 +125,7 @@ const pearMatcher = path => /pear/.test(path);
 const normalize = path =>
   process.platform === 'win32' ? path.replaceAll('/', '\\') : path;
 const createMap = obj =>
-  new Map(Object.keys(obj).map(key => [normalize(key), obj[key]]));
+  new Map(Object.entries(obj).map(([key, value]) => [normalize(key), value]));
 
 const rootDir = '/project';
 let mockResponse;

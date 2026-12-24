@@ -122,9 +122,7 @@ async function runTestInternal(
         : projectConfig.testRunner,
     );
   const Runtime: typeof RuntimeClass = interopRequireDefault(
-    projectConfig.runtime
-      ? require(projectConfig.runtime)
-      : require('jest-runtime'),
+    require(projectConfig.runtime || 'jest-runtime'),
   ).default;
 
   const consoleOut = globalConfig.useStderr ? process.stderr : process.stdout;
@@ -174,14 +172,14 @@ async function runTestInternal(
       testPath: path,
     },
   );
-  const loadTestEnvironmentEnd = Date.now();
-
   if (typeof environment.getVmContext !== 'function') {
     console.error(
       `Test environment found at "${testEnvironment}" does not export a "getVmContext" method, which is mandatory from Jest 27. This method is a replacement for "runScript".`,
     );
     process.exit(1);
   }
+
+  const loadTestEnvironmentEnd = Date.now();
 
   const leakDetector = projectConfig.detectLeaks
     ? new LeakDetector(environment)
@@ -211,14 +209,16 @@ async function runTestInternal(
   let isTornDown = false;
 
   const tearDownEnv = async () => {
-    if (!isTornDown) {
-      runtime.teardown();
+    if (isTornDown) {
+      return;
+    }
 
-      try {
-        await environment.teardown();
-      } finally {
-        isTornDown = true;
-      }
+    runtime.teardown();
+
+    try {
+      await environment.teardown();
+    } finally {
+      isTornDown = true;
     }
   };
 
@@ -298,8 +298,7 @@ async function runTestInternal(
       // Access all stacks before uninstalling sourcemaps
       let e = error;
       while (typeof e === 'object' && e !== null && 'stack' in e) {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        e.stack;
+        void e.stack;
         e = e?.cause;
       }
 
