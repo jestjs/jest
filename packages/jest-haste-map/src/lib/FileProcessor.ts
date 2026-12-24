@@ -219,9 +219,8 @@ export class FileProcessor {
       if (existingMockPath) {
         const secondMockPath = fastPath.relative(rootDir, filePath);
         if (existingMockPath !== secondMockPath) {
-          // Both mocks keep working, because each one is found through the
-          // module it sits next to. Asking for one of them to be deleted would
-          // be wrong.
+          // A path-based require finds each mock through the module it sits next
+          // to. A bare name gets only one of them.
           const bothMocksAreAdjacent =
             this._isAdjacentMock(hasteMap, existingMockPath) &&
             this._isAdjacentMock(hasteMap, secondMockPath);

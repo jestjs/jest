@@ -822,6 +822,34 @@ describe('HasteMap', () => {
     );
   });
 
+  it('does not throw on duplicate mocks that each sit next to a module if "throwOnModuleCollision" is set to true', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'index.js')] = `
+      // module2
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock
+    `;
+
+    const hasteMap = await HasteMap.create({
+      ...defaultConfig,
+      hasteImplModulePath: undefined,
+      mocksPattern: '__mocks__',
+      throwOnModuleCollision: true,
+    });
+
+    await expect(hasteMap.build()).resolves.toBeDefined();
+  });
+
   it('warns on duplicate mocks when only one sits next to a module', async () => {
     mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
       // module1
