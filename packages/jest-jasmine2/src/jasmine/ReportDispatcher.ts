@@ -80,7 +80,7 @@ export default class ReportDispatcher implements Reporter {
     return this;
 
     function dispatch(method: keyof Reporter, args: unknown) {
-      if (reporters.length === 0 && fallbackReporter !== null) {
+      if (fallbackReporter !== null && reporters.length === 0) {
         reporters.push(fallbackReporter);
       }
       for (const reporter of reporters) {

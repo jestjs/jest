@@ -65,9 +65,9 @@ const formatTitle = (
     .reduce<string>(
       (formattedTitle, value) => {
         const [placeholder] = getMatchingPlaceholders(formattedTitle);
-        const normalisedValue = normalisePlaceholderValue(value);
         if (!placeholder) return formattedTitle;
 
+        const normalisedValue = normalisePlaceholderValue(value);
         if (placeholder === PRETTY_PLACEHOLDER)
           return interpolatePrettyPlaceholder(formattedTitle, normalisedValue);
 
@@ -96,8 +96,8 @@ const interpolateEscapedPlaceholders = (title: string) =>
 
 const interpolateTitleIndexAndNumber = (title: string, index: number) =>
   title
-    .replace(INDEX_PLACEHOLDER, index.toString())
-    .replace(NUMBER_PLACEHOLDER, (index + 1).toString());
+    .replace(INDEX_PLACEHOLDER, String(index))
+    .replace(NUMBER_PLACEHOLDER, String(index + 1));
 
 const interpolatePrettyPlaceholder = (title: string, value: unknown) => {
   const prettyValue = pretty(value, {maxDepth: 1, min: true});
