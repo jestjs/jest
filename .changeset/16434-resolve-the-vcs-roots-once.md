@@ -1,6 +1,6 @@
 ---
 '@jest/core': patch
-jest-changed-files: patch
+jest-changed-files: minor
 _:
   pr: 16434
 ---

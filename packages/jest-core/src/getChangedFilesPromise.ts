@@ -15,10 +15,8 @@ import {
 } from 'jest-changed-files';
 import {formatExecError} from 'jest-message-util';
 
-// Resolving the VCS roots shells out to `git`, `hg` and `sl` once per root,
-// which dominates startup time when many projects are configured. The roots
-// do not change between watch re-runs, so resolve them once per set of roots
-// and reuse the result instead of spawning the subprocesses on every run.
+// Finding the repos spawns `git`, `hg` and `sl` once per root, so watch re-runs
+// reuse the result. A repo created or removed in between is not noticed.
 const reposCache = new Map<string, Promise<Repos>>();
 
 const findReposOnce = (roots: Array<string>): Promise<Repos> => {
