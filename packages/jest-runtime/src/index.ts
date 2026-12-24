@@ -680,8 +680,8 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    // Same algorithm as the worker IPC (`serialization: 'advanced'`) that carries
-    // coverage out of a worker, and far faster than a JS deep copy of the maps
+    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
+    // plain data.
     return structuredClone(this._environment.global.__coverage__);
   }
 
