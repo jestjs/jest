@@ -141,7 +141,7 @@ describe('node crawler', () => {
       '/project/fruits/pear.js',
       '/project/fruits/strawberry.js',
       '/project/fruits/tomato.js',
-    ].join('\n');
+    ].join('\0');
 
     mockSpawnExit = 0;
   });
@@ -154,8 +154,9 @@ describe('node crawler', () => {
       '/project/fruits/pear.js',
       '/project/fruits/strawberry.js',
       '/project/fruits/tomato.js',
-      '/project/vegetables/melon.json',
-    ].join('\n');
+      '/project/vegetables/water\nmelon.json',
+      '',
+    ].join('\0');
 
     const {hasteMap, removedFiles} = await nodeCrawl({
       data: {
@@ -179,6 +180,7 @@ describe('node crawler', () => {
       '-iname',
       '*.json',
       ')',
+      '-print0',
     ]);
 
     expect(hasteMap.files).not.toBeNull();
@@ -187,7 +189,7 @@ describe('node crawler', () => {
       createMap({
         'fruits/strawberry.js': ['', 32, 42, 0, '', null],
         'fruits/tomato.js': ['', 33, 42, 0, '', null],
-        'vegetables/melon.json': ['', 34, 42, 0, '', null],
+        'vegetables/water\nmelon.json': ['', 34, 42, 0, '', null],
       }),
     );
 
@@ -276,7 +278,19 @@ describe('node crawler', () => {
 
     expect(childProcess.spawn).toHaveBeenLastCalledWith(
       'find',
-      ['.', '-type', 'f', '(', '-iname', '*.ts', '-o', '-iname', '*.js', ')'],
+      [
+        '.',
+        '-type',
+        'f',
+        '(',
+        '-iname',
+        '*.ts',
+        '-o',
+        '-iname',
+        '*.js',
+        ')',
+        '-print0',
+      ],
       {cwd: expect.any(String)},
     );
     expect(hasteMap.files).toEqual(
@@ -420,6 +434,7 @@ describe('node crawler', () => {
       '-iname',
       '*.js',
       ')',
+      '-print0',
     ]);
   });
 

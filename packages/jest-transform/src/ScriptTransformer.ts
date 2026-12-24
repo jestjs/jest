@@ -494,7 +494,11 @@ class ScriptTransformer {
       writeCacheFile(sourceMapPath, sourceMapContent);
     }
 
-    writeCodeCacheFile(cacheFilePath, code);
+    // The code cache is only read back when `config.cache` is on, but an entry
+    // left by an earlier run must not go stale.
+    if (this._config.cache || fs.existsSync(cacheFilePath)) {
+      writeCodeCacheFile(cacheFilePath, code);
+    }
 
     return {
       code,
@@ -1003,6 +1007,9 @@ const writeCacheFile = (cachePath: string, fileData: string) => {
 const cacheWriteErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
   process.platform === 'win32' && e.code === 'EPERM';
 
+const cacheReadErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
+  process.platform === 'win32' && (e.code === 'ENOENT' || e.code === 'EPERM');
+
 const readCacheFile = (cachePath: string): string | null => {
   if (!fs.existsSync(cachePath)) {
     return null;
@@ -1016,11 +1023,8 @@ const readCacheFile = (cachePath: string): string | null => {
       throw error;
     }
     // on windows write-file-atomic is not atomic which can
-    // result in this error
-    if (
-      (error as NodeJS.ErrnoException).code === 'ENOENT' &&
-      process.platform === 'win32'
-    ) {
+    // result in ENOENT or EPERM when reading during another worker's rename
+    if (cacheReadErrorSafeToIgnore(error)) {
       return null;
     }
 

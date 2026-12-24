@@ -281,6 +281,25 @@ describe('subsetEquality()', () => {
     expect(subsetEquality('foo', {foo: 'baz'})).toBe(false);
   });
 
+  test('a regular expression is not an object with keys', () => {
+    expect(subsetEquality(/a/, /b/)).toBeUndefined();
+    expect(subsetEquality({foo: /a/}, {foo: /b/})).toBe(false);
+    expect(subsetEquality({foo: /a/}, {foo: /a/i})).toBe(false);
+    expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 5}, {foo: /5/})).toBe(false);
+    expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
+  });
+
+  test('a regular expression from another realm is not an object with keys', () => {
+    const context = createContext({});
+    expect(
+      subsetEquality({foo: /a/}, {foo: runInContext('/b/', context)}),
+    ).toBe(false);
+    expect(
+      subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
+    ).toBe(true);
+  });
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });
@@ -863,4 +882,21 @@ describe('jasmineUtils primitives comparison', () => {
       expect(equals(value, value)).toBe(true);
     });
   }
+});
+
+describe('jasmineUtils boxed primitives comparison', () => {
+  /* eslint-disable unicorn/new-for-builtins */
+  test('compares boxed bigints by value', () => {
+    expect(equals(Object(BigInt(1)), Object(BigInt(1)))).toBe(true);
+    expect(equals(Object(BigInt(1)), Object(BigInt(2)))).toBe(false);
+    expect(equals(Object(BigInt(1)), BigInt(1))).toBe(false);
+  });
+
+  test('compares boxed symbols by identity', () => {
+    const symbol = Symbol('a');
+    expect(equals(Object(symbol), Object(symbol))).toBe(true);
+    expect(equals(Object(symbol), Object(Symbol('a')))).toBe(false);
+    expect(equals(Object(symbol), symbol)).toBe(false);
+  });
+  /* eslint-enable */
 });

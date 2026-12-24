@@ -24,12 +24,14 @@ import {
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
+  isKeptByReference,
 } from './deepCyclicCopyReplaceable';
 
 export {SERIALIZABLE_PROPERTIES};
 
 const {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
@@ -44,6 +46,7 @@ const PLUGINS = [
   DOMCollection,
   Immutable,
   AsymmetricMatcher,
+  BlobAndFile,
 ];
 
 type MatcherHintColor = (arg: string) => string; // subset of Chalk type
@@ -439,6 +442,14 @@ function _replaceMatchedToAsymmetricMatcher(
   receivedCycles: Array<unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
+    return {replacedExpected, replacedReceived};
+  }
+
+  // These are the user's own objects, so nothing may be written to them.
+  if (
+    isKeptByReference(replacedExpected) ||
+    isKeptByReference(replacedReceived)
+  ) {
     return {replacedExpected, replacedReceived};
   }
 
