@@ -190,15 +190,10 @@ const matchers: MatchersObject = {
     let receivedDiff = 0;
 
     if (
-      received === Number.POSITIVE_INFINITY &&
-      expected === Number.POSITIVE_INFINITY
+      (received === Infinity && expected === Infinity) ||
+      (received === -Infinity && expected === -Infinity)
     ) {
-      pass = true; // Infinity - Infinity is NaN
-    } else if (
-      received === Number.NEGATIVE_INFINITY &&
-      expected === Number.NEGATIVE_INFINITY
-    ) {
-      pass = true; // -Infinity - -Infinity is NaN
+      pass = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       expectedDiff = Math.pow(10, -precision) / 2;
       receivedDiff = Math.abs(expected - received);
@@ -281,7 +276,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} > ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}   ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -302,7 +297,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} >= ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}    ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -375,7 +370,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} < ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}   ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}   ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -396,7 +391,7 @@ const matchers: MatchersObject = {
       matcherHint(matcherName, undefined, undefined, options) +
       '\n\n' +
       `Expected:${isNot ? ' not' : ''} <= ${printExpected(expected)}\n` +
-      `Received:${isNot ? '    ' : ''}    ${printReceived(received)}`;
+      `Received:${isNot ? ' '.repeat(4) : ''}    ${printReceived(received)}`;
 
     return {message, pass};
   },
@@ -533,7 +528,7 @@ const matchers: MatchersObject = {
           `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
             expected,
           )}\n` +
-          `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+          `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
             isNot
               ? printReceivedStringContainExpectedSubstring(
                   received,
@@ -564,7 +559,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
           expected,
         )}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(received, index)
             : printReceived(received)
@@ -617,7 +612,7 @@ const matchers: MatchersObject = {
         `${printLabel(labelExpected)}${isNot ? 'not ' : ''}${printExpected(
           expected,
         )}\n` +
-        `${printLabel(labelReceived)}${isNot ? '    ' : ''}${
+        `${printLabel(labelReceived)}${isNot ? ' '.repeat(4) : ''}${
           isNot && Array.isArray(received)
             ? printReceivedArrayContainExpectedItem(received, index)
             : printReceived(received)
@@ -714,7 +709,7 @@ const matchers: MatchersObject = {
           : `${printLabel(labelReceivedLength)}${printReceived(
               received.length,
             )}\n`) +
-        `${printLabel(labelReceivedValue)}${isNot ? '    ' : ''}${printReceived(
+        `${printLabel(labelReceivedValue)}${isNot ? ' '.repeat(4) : ''}${printReceived(
           received,
         )}`
       );
@@ -846,7 +841,7 @@ const matchers: MatchersObject = {
     }
 
     if (
-      !(typeof expected === 'string') &&
+      typeof expected !== 'string' &&
       !(expected && typeof expected.test === 'function')
     ) {
       throw new Error(

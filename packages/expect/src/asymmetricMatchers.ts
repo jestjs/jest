@@ -31,7 +31,7 @@ function fnNameFor(func: () => unknown) {
 
   const matches = functionToString
     .call(func)
-    .match(/^(?:async)?\s*function\s*\*?\s*([\w$]+)\s*\(/);
+    .match(/^(?:async)?\s*function\s*(?:\*\s*)?([\w$]+)\s*\(/);
   return matches ? matches[1] : '<anonymous>';
 }
 
@@ -45,15 +45,17 @@ export function hasProperty(
   obj: object | null,
   property: string | symbol,
 ): boolean {
-  if (!obj) {
-    return false;
+  let current = obj;
+
+  while (current) {
+    if (Object.prototype.hasOwnProperty.call(current, property)) {
+      return true;
+    }
+
+    current = Object.getPrototypeOf(current);
   }
 
-  if (Object.prototype.hasOwnProperty.call(obj, property)) {
-    return true;
-  }
-
-  return hasProperty(Object.getPrototypeOf(obj), property);
+  return false;
 }
 
 export abstract class AsymmetricMatcher<
@@ -370,15 +372,10 @@ class CloseTo extends AsymmetricMatcher<number> {
     }
     let result: boolean;
     if (
-      other === Number.POSITIVE_INFINITY &&
-      this.sample === Number.POSITIVE_INFINITY
+      (other === Infinity && this.sample === Infinity) ||
+      (other === -Infinity && this.sample === -Infinity)
     ) {
-      result = true; // Infinity - Infinity is NaN
-    } else if (
-      other === Number.NEGATIVE_INFINITY &&
-      this.sample === Number.NEGATIVE_INFINITY
-    ) {
-      result = true; // -Infinity - -Infinity is NaN
+      result = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       result =
         Math.abs(this.sample - other) < Math.pow(10, -this.precision) / 2;

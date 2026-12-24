@@ -9,7 +9,8 @@ import path from 'node:path';
 import runJest, {type RunJestResult} from '../runJest';
 import {runYarnInstall} from '../Utils';
 
-const getLog = (result: RunJestResult) => result.stdout.split('\n')[1].trim();
+const getLog = (result: RunJestResult) =>
+  result.stdout.split('\n', 2)[1].trim();
 
 const dir = path.resolve(__dirname, '../custom-jsdom-version/v27');
 
