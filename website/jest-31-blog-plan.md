@@ -154,7 +154,7 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 | --- | --- | --- |
 | `objectContaining`, `arrayContaining` and `arrayOf` accept any `Set` or `Map` (#16508) | #16512, #16552 | #16552: one shared place, and it has tests for it. Close the other. |
 | Any two `File` or `Blob` objects are equal in jsdom (#16613) | #16614, #16651, #16670 | #16670: the only one that still compares added properties |
-| One `Set` value can match several (#16546) | #16547 | Review, has conflicts |
+| One `Set` value can match several (#16546) | #16547 | Not as it is. From reading the diff, it matches greedily, so `new Set([{a: 1}, 2])` would stop equalling `new Set([expect.anything(), {a: 1}])`. A comment on the issue has a version that avoids this. Has conflicts. |
 | `toMatchObject` accepts any regular expression | #16563 | Review |
 | `toMatchObject` accepts any `URL` | #16626 | Review |
 
