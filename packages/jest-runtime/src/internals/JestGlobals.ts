@@ -357,11 +357,10 @@ export class JestGlobals {
 
         if (fakeTimers === this.environment.fakeTimersModern) {
           return fakeTimers.getRealSystemTime();
-        } else {
-          throw new TypeError(
-            '`jest.getRealSystemTime()` is not available when using legacy fake timers.',
-          );
         }
+        throw new TypeError(
+          '`jest.getRealSystemTime()` is not available when using legacy fake timers.',
+        );
       },
       getSeed: () => this.globalConfig.seed,
       getTimerCount: () => _getFakeTimers().getTimerCount(),
