@@ -85,7 +85,7 @@ test('should support importing node core modules', () => {
     devDependencies: {
       colors: '^1.4.0',
       'iso-constants': '^0.1.2',
-      yargs: '^17.5.1',
+      yargs: '^18.2.1',
     },
     jest: {
       testEnvironment: 'node',

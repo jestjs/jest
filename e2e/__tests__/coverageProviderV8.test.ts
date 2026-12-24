@@ -5,7 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'os';
 import * as path from 'path';
+import * as fs from 'graceful-fs';
+import {cleanup} from '../Utils';
 import runJest from '../runJest';
 
 const DIR = path.resolve(__dirname, '../coverage-provider-v8');
@@ -118,3 +121,81 @@ test('vm script coverage generator', () => {
   expect(exitCode).toBe(0);
   expect(stdout).toMatchSnapshot();
 });
+
+test('reports a file whose source map is missing', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'missing-sourcemap-file'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
+test('reports the right lines for an untransformed file with a shebang', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'shebang'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
+test('reports the right lines when projects transform a file differently', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'projects-with-different-transforms'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
+test('reports the other files when a script has no file on disk', () => {
+  const {stderr, stdout, exitCode} = runJest(
+    path.join(DIR, 'source-not-on-disk'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stderr).toMatch(/Failed to collect coverage from .*generated\.js/);
+  expect(stdout).toMatchSnapshot();
+});
+
+test.each([
+  ['the source map', 'sourcemap-source-not-on-disk'],
+  ['the transformer', 'sourcemap-without-sources-content'],
+])(
+  'shows the original source in the HTML report when only %s has it',
+  (_, fixture) => {
+    const coverageDirectory = path.join(tmpdir(), 'coverage-provider-v8-html');
+    cleanup(coverageDirectory);
+
+    const {exitCode} = runJest(
+      path.join(DIR, fixture),
+      [
+        '--coverage',
+        '--coverage-provider',
+        'v8',
+        '--coverage-reporters',
+        'html',
+        '--coverage-directory',
+        coverageDirectory,
+        '--no-cache',
+      ],
+      {stripAnsi: true},
+    );
+
+    expect(exitCode).toBe(0);
+    expect(
+      fs.readFileSync(path.join(coverageDirectory, 'original.ts.html'), 'utf8'),
+    ).toContain('covered, uncovered');
+
+    cleanup(coverageDirectory);
+  },
+);
