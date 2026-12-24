@@ -60,6 +60,12 @@ When a promise settles the wrong way with an error, the assertion error that `.r
 
 This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
 
+### `Blob` and `File` objects are compared by their metadata
+
+Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.
+
+If a test now fails, check that it expects the right file. The content is not compared.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
