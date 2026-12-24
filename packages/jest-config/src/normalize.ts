@@ -336,7 +336,8 @@ const normalizeCollectCoverageFrom = (
 
 const normalizeUnmockedModulePathPatterns = (
   options: Config.InitialOptionsWithRootDir,
-  key: keyof Pick<Config.InitialOptions,
+  key: keyof Pick<
+    Config.InitialOptions,
     | 'coveragePathIgnorePatterns'
     | 'modulePathIgnorePatterns'
     | 'testPathIgnorePatterns'
