@@ -1191,11 +1191,11 @@ export class Volume {
   equals(other) {
     if (this.unit === other.unit) {
       return this.amount === other.amount;
-    } else if (this.unit === 'L' && other.unit === 'mL') {
-      return this.amount * 1000 === other.unit;
-    } else {
-      return this.amount === other.unit * 1000;
     }
+    if (this.unit === 'L' && other.unit === 'mL') {
+      return this.amount * 1000 === other.unit;
+    }
+    return this.amount === other.unit * 1000;
   }
 }
 ```
@@ -1210,11 +1210,11 @@ function areVolumesEqual(a, b) {
 
   if (isAVolume && isBVolume) {
     return a.equals(b);
-  } else if (isAVolume === isBVolume) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAVolume === isBVolume) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areVolumesEqual]);
@@ -1248,11 +1248,11 @@ export class Volume {
   equals(other: Volume): boolean {
     if (this.unit === other.unit) {
       return this.amount === other.amount;
-    } else if (this.unit === 'L' && other.unit === 'mL') {
-      return this.amount * 1000 === other.amount;
-    } else {
-      return this.amount === other.amount * 1000;
     }
+    if (this.unit === 'L' && other.unit === 'mL') {
+      return this.amount * 1000 === other.amount;
+    }
+    return this.amount === other.amount * 1000;
   }
 }
 ```
@@ -1267,11 +1267,11 @@ function areVolumesEqual(a: unknown, b: unknown): boolean | undefined {
 
   if (isAVolume && isBVolume) {
     return a.equals(b);
-  } else if (isAVolume === isBVolume) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAVolume === isBVolume) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areVolumesEqual]);
@@ -1321,11 +1321,11 @@ function areAuthorEqual(a, b) {
   if (isAAuthor && isBAuthor) {
     // Authors are equal if they have the same name
     return a.name === b.name;
-  } else if (isAAuthor === isBAuthor) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAAuthor === isBAuthor) {
+    return undefined;
+  }
+  return false;
 }
 
 function areBooksEqual(a, b, customTesters) {
@@ -1339,11 +1339,11 @@ function areBooksEqual(a, b, customTesters) {
     return (
       a.name === b.name && this.equals(a.authors, b.authors, customTesters)
     );
-  } else if (isABook === isBBook) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isABook === isBBook) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areAuthorsEqual, areBooksEqual]);
@@ -1402,17 +1402,16 @@ function toBeWithinRange(actual, floor, ceiling) {
         )}`,
       pass: true,
     };
-  } else {
-    return {
-      message: () =>
-        `expected ${this.utils.printReceived(
-          actual,
-        )} to be within range ${this.utils.printExpected(
-          `${floor} - ${ceiling}`,
-        )}`,
-      pass: false,
-    };
   }
+  return {
+    message: () =>
+      `expected ${this.utils.printReceived(
+        actual,
+      )} to be within range ${this.utils.printExpected(
+        `${floor} - ${ceiling}`,
+      )}`,
+    pass: false,
+  };
 }
 
 expect.extend({
@@ -1478,17 +1477,16 @@ const toBeWithinRange: MatcherFunction<[floor: unknown, ceiling: unknown]> =
           )}`,
         pass: true,
       };
-    } else {
-      return {
-        message: () =>
-          `expected ${this.utils.printReceived(
-            actual,
-          )} to be within range ${this.utils.printExpected(
-            `${floor} - ${ceiling}`,
-          )}`,
-        pass: false,
-      };
     }
+    return {
+      message: () =>
+        `expected ${this.utils.printReceived(
+          actual,
+        )} to be within range ${this.utils.printExpected(
+          `${floor} - ${ceiling}`,
+        )}`,
+      pass: false,
+    };
   };
 
 expect.extend({
@@ -1558,13 +1556,11 @@ expect.extend({
           `expected ${received} not to be divisible by ${externalValue}`,
         pass: true,
       };
-    } else {
-      return {
-        message: () =>
-          `expected ${received} to be divisible by ${externalValue}`,
-        pass: false,
-      };
     }
+    return {
+      message: () => `expected ${received} to be divisible by ${externalValue}`,
+      pass: false,
+    };
   },
 });
 
