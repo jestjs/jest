@@ -36,6 +36,18 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 
 ## Matcher Changes
 
+### `toMatchObject` compares regular expressions
+
+`toMatchObject` and snapshot property matchers compare an expected regular expression by its source and flags. In Jest 30 it matched every value.
+
+It does not test a string against the expression. Use `expect.stringMatching` for that:
+
+```js
+expect({message: 'hello'}).toMatchObject({
+  message: expect.stringMatching(/hello/),
+});
+```
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
