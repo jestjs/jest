@@ -137,17 +137,19 @@ describe('Replaceable', () => {
       const symbolKey = Symbol('jest');
       const symbolKey2 = Symbol('awesome');
       const object = {a: 1, [symbolKey]: 3};
-      Object.defineProperty(object, 'b', {
-        configurable: true,
-        enumerable: false,
-        value: 2,
-        writable: true,
-      });
-      Object.defineProperty(object, symbolKey2, {
-        configurable: true,
-        enumerable: false,
-        value: 4,
-        writable: true,
+      Object.defineProperties(object, {
+        b: {
+          configurable: true,
+          enumerable: false,
+          value: 2,
+          writable: true,
+        },
+        [symbolKey2]: {
+          configurable: true,
+          enumerable: false,
+          value: 4,
+          writable: true,
+        },
       });
       const replaceable = new Replaceable(object);
       const cb = jest.fn();

@@ -36,13 +36,13 @@ export default function globsToMatcher(
   globs: Array<string>,
   picomatchOptions?: picomatch.PicomatchOptions,
 ): Matcher {
-  const dot = picomatchOptions?.dot ?? true;
   if (globs.length === 0) {
     // Since there were no globs given, we can simply have a fast path here and
     // return with a very simple function.
     return () => false;
   }
 
+  const dot = picomatchOptions?.dot ?? true;
   // The cache is keyed on the glob alone, so it can only answer for matchers
   // that do not depend on caller supplied options.
   const cacheable = picomatchOptions === undefined;

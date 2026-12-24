@@ -272,15 +272,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
     });
 
     for (const pattern of [customJSPattern, customTSPattern]) {
-      if (pattern) {
-        const customTransformer = transform[pattern];
-        if (Array.isArray(customTransformer)) {
-          if (customTransformer[0] === 'babel-jest') {
-            customTransformer[0] = require.resolve('babel-jest');
-          }
-        } else if (customTransformer === 'babel-jest') {
-          transform[pattern] = require.resolve('babel-jest');
+      if (!pattern) {
+        continue;
+      }
+
+      const customTransformer = transform[pattern];
+      if (Array.isArray(customTransformer)) {
+        if (customTransformer[0] === 'babel-jest') {
+          customTransformer[0] = require.resolve('babel-jest');
         }
+      } else if (customTransformer === 'babel-jest') {
+        transform[pattern] = require.resolve('babel-jest');
       }
     }
   } else {
@@ -550,7 +552,7 @@ export default async function normalize(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
   configPath?: string | null,
-  projectIndex = Number.POSITIVE_INFINITY,
+  projectIndex = Infinity,
   isProjectOptions?: boolean,
 ): Promise<{
   hasDeprecationWarnings: boolean;
@@ -787,17 +789,16 @@ export default async function normalize(
         const moduleNameMapper = oldOptions[key];
         value =
           moduleNameMapper &&
-          Object.keys(moduleNameMapper).map(regex => {
-            const item = moduleNameMapper && moduleNameMapper[regex];
-            return item && [regex, _replaceRootDirTags(options.rootDir, item)];
-          });
+          Object.entries(moduleNameMapper).map(
+            ([regex, item]) =>
+              item && [regex, _replaceRootDirTags(options.rootDir, item)],
+          );
         break;
       case 'transform':
         const transform = oldOptions[key];
         value =
           transform &&
-          Object.keys(transform).map(regex => {
-            const transformElement = transform[regex];
+          Object.entries(transform).map(([regex, transformElement]) => {
             return [
               regex,
               resolve(newOptions.resolver, {
@@ -1060,16 +1061,15 @@ export default async function normalize(
                 rootDir: options.rootDir,
               }),
             };
-          } else {
-            return {
-              config: watchPlugin[1] || {},
-              path: resolveWatchPlugin(newOptions.resolver, {
-                filePath: watchPlugin[0],
-                requireResolveFunction: requireResolve,
-                rootDir: options.rootDir,
-              }),
-            };
           }
+          return {
+            config: watchPlugin[1] || {},
+            path: resolveWatchPlugin(newOptions.resolver, {
+              filePath: watchPlugin[0],
+              requireResolveFunction: requireResolve,
+              rootDir: options.rootDir,
+            }),
+          };
         });
         break;
     }
@@ -1139,7 +1139,7 @@ export default async function normalize(
     newOptions.onlyChanged = newOptions.watch;
   }
 
-  newOptions.randomize = newOptions.randomize || argv.randomize;
+  newOptions.randomize ||= argv.randomize;
 
   newOptions.showSeed =
     newOptions.randomize || newOptions.showSeed || argv.showSeed;

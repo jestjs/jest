@@ -101,9 +101,11 @@ export default class ChildProcessWorker
 
   initialize(): void {
     if (
-      this.state === WorkerStates.OUT_OF_MEMORY ||
-      this.state === WorkerStates.SHUTTING_DOWN ||
-      this.state === WorkerStates.SHUT_DOWN
+      [
+        WorkerStates.OUT_OF_MEMORY,
+        WorkerStates.SHUTTING_DOWN,
+        WorkerStates.SHUT_DOWN,
+      ].includes(this.state)
     ) {
       return;
     }
@@ -213,13 +215,15 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this._workerReadyPromise = undefined;
-      this._resolveWorkerReady = undefined;
-
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this._workerReadyPromise = undefined;
+    this._resolveWorkerReady = undefined;
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _detectOutOfMemoryCrash(): void {
@@ -232,9 +236,11 @@ export default class ChildProcessWorker
         bufferStr.includes('Last few GCs')
       ) {
         if (
-          this.state === WorkerStates.OK ||
-          this.state === WorkerStates.STARTING ||
-          this.state === WorkerStates.SHUT_DOWN
+          [
+            WorkerStates.OK,
+            WorkerStates.STARTING,
+            WorkerStates.SHUT_DOWN,
+          ].includes(this.state)
         ) {
           this.state = WorkerStates.OUT_OF_MEMORY;
         }
@@ -250,10 +256,12 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _onMessage(response: ParentMessage) {
@@ -322,28 +330,30 @@ export default class ChildProcessWorker
   }
 
   private _performRestartIfRequired(): void {
-    if (this._memoryUsageCheck) {
-      this._memoryUsageCheck = false;
+    if (!this._memoryUsageCheck) {
+      return;
+    }
 
-      let limit = this._childIdleMemoryUsageLimit;
+    this._memoryUsageCheck = false;
 
-      // TODO: At some point it would make sense to make use of
-      // stringToBytes found in jest-config, however as this
-      // package does not have any dependencies on an other jest
-      // packages that can wait until some other time.
-      if (limit && limit > 0 && limit <= 1) {
-        limit = Math.floor(totalmem() * limit);
-      } else if (limit) {
-        limit = Math.floor(limit);
-      }
+    let limit = this._childIdleMemoryUsageLimit;
 
-      if (
-        limit &&
-        this._childIdleMemoryUsage &&
-        this._childIdleMemoryUsage > limit
-      ) {
-        this._restart();
-      }
+    // TODO: At some point it would make sense to make use of
+    // stringToBytes found in jest-config, however as this
+    // package does not have any dependencies on an other jest
+    // packages that can wait until some other time.
+    if (limit && limit > 0 && limit <= 1) {
+      limit = Math.floor(totalmem() * limit);
+    } else if (limit) {
+      limit = Math.floor(limit);
+    }
+
+    if (
+      limit &&
+      this._childIdleMemoryUsage &&
+      this._childIdleMemoryUsage > limit
+    ) {
+      this._restart();
     }
   }
 
@@ -443,9 +453,9 @@ export default class ChildProcessWorker
       this._request = null;
 
       if (
+        hasRequest &&
         this._childIdleMemoryUsageLimit !== null &&
-        this._child.connected &&
-        hasRequest
+        this._child.connected
       ) {
         if (this._childIdleMemoryUsageLimit === 0) {
           // Special case: `idleMemoryLimit` of `0` means always restart.
@@ -522,7 +532,7 @@ export default class ChildProcessWorker
       });
       this._memoryUsagePromise = promise;
 
-      if (!this._child.connected && rejectCallback) {
+      if (rejectCallback && !this._child.connected) {
         rejectCallback(new Error('Child process is not running.'));
 
         this._memoryUsagePromise = undefined;
@@ -532,12 +542,14 @@ export default class ChildProcessWorker
       }
 
       this._child.send([CHILD_MESSAGE_MEM_USAGE], err => {
-        if (err && rejectCallback) {
-          this._memoryUsagePromise = undefined;
-          this._resolveMemoryUsage = undefined;
-
-          rejectCallback(err);
+        if (!err || !rejectCallback) {
+          return;
         }
+
+        this._memoryUsagePromise = undefined;
+        this._resolveMemoryUsage = undefined;
+
+        rejectCallback(err);
       });
 
       return promise;

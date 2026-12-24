@@ -177,7 +177,7 @@ jest.mock(
         code: (require('dedent') as typeof import('dedent').default)`
           module.exports = {
             filename: ${filename},
-            rawFirstLine: ${content.split('\n')[0]},
+            rawFirstLine: ${content.split('\n', 1)[0]},
           };
         `,
       }),
@@ -804,6 +804,45 @@ describe('ScriptTransformer', () => {
     expect(writeFileAtomic.sync).toHaveBeenCalledWith(
       result.sourceMapPath,
       mapStr,
+      {
+        encoding: 'utf8',
+        fsync: false,
+      },
+    );
+  });
+
+  it('writes only the source map when `config.cache` is false', async () => {
+    config = {
+      ...config,
+      cache: false,
+      transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+    };
+    const scriptTransformer = await createScriptTransformer(config);
+
+    const map = {
+      mappings: ';AAAA',
+      version: 3,
+    };
+
+    jest
+      .mocked(
+        (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+      )
+      .mockReturnValue({
+        code: 'content',
+        map,
+      });
+
+    const result = scriptTransformer.transform(
+      '/fruits/banana.js',
+      getCoverageOptions(),
+    );
+    expect(result.code).toBe('content');
+    expect(result.sourceMapPath).toEqual(expect.any(String));
+    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+      result.sourceMapPath,
+      JSON.stringify(map),
       {
         encoding: 'utf8',
         fsync: false,
@@ -2129,7 +2168,7 @@ describe('ScriptTransformer', () => {
     });
 
     // @ts-expect-error - private property
-    expect([...scriptTransformer._transformCache.entries()]).toEqual([
+    expect(scriptTransformer._transformCache.entries().toArray()).toEqual([
       ['\\.js$test_preprocessor', expect.any(Object)],
     ]);
   });
@@ -2222,8 +2261,8 @@ describe('ScriptTransformer', () => {
       );
 
       expect(result.sourceMapPath).toBeNull();
-      expect(result.code.split('\n')[0]).toHaveLength(
-        mockFs['/fruits/durian.ts'].split('\n')[0].length,
+      expect(result.code.split('\n', 1)[0]).toHaveLength(
+        mockFs['/fruits/durian.ts'].split('\n', 1)[0].length,
       );
     });
 

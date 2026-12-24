@@ -8,9 +8,8 @@
 
 /* eslint-disable local/prefer-spread-eventually */
 
-import {equals, iterableEquality, subsetEquality} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
-import {ErrorWithStack, isPromise} from 'jest-util';
+import {equals} from '@jest/expect-utils';
+import {ErrorWithStack, isError, isPromise} from 'jest-util';
 import {
   any,
   anything,
@@ -37,6 +36,7 @@ import {
   setMatchers,
   setState,
 } from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import matchers from './matchers';
 import spyMatchers from './spyMatchers';
 import toThrowMatchers, {
@@ -92,7 +92,8 @@ const createToThrowErrorMatchingSnapshotMatcher = function (
 const getPromiseMatcher = (name: string, matcher: RawMatcherFn) => {
   if (name === 'toThrow') {
     return createThrowMatcher(name, true);
-  } else if (
+  }
+  if (
     name === 'toThrowErrorMatchingSnapshot' ||
     name === 'toThrowErrorMatchingInlineSnapshot'
   ) {
@@ -116,6 +117,8 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
 
   const err = new JestAssertionError();
 
+  // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
+  // eslint-disable-next-line unicorn/prefer-object-iterable-methods
   for (const name of Object.keys(allMatchers)) {
     const matcher = allMatchers[name];
     const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
@@ -159,6 +162,11 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
 const getMessage = (message?: () => string) =>
   (message && message()) ||
   matcherUtils.RECEIVED_COLOR('No message was specified for this matcher.');
+
+// `instanceof` misses errors created in another realm, and `isError` misses
+// objects that only inherit from `Error.prototype`.
+const isErrorLike = (value: unknown): value is Error =>
+  isError(value) || value instanceof Error;
 
 const makeResolveMatcher =
   (
@@ -211,6 +219,9 @@ const makeResolveMatcher =
           )}\n\n` +
           'Received promise rejected instead of resolved\n' +
           `Rejected to value: ${matcherUtils.printReceived(error)}`;
+        if (isErrorLike(error)) {
+          outerErr.cause = error;
+        }
         throw outerErr;
       },
     );
@@ -262,6 +273,9 @@ const makeRejectMatcher =
           )}\n\n` +
           'Received promise resolved instead of rejected\n' +
           `Resolved to value: ${matcherUtils.printReceived(result)}`;
+        if (isErrorLike(result)) {
+          outerErr.cause = result;
+        }
         throw outerErr;
       },
       error =>
@@ -281,11 +295,6 @@ const makeThrowingMatcher = (
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     let throws = true;
-    const utils: MatcherUtils['utils'] = {
-      ...matcherUtils,
-      iterableEquality,
-      subsetEquality,
-    };
 
     const matcherUtilsThing: MatcherUtils = {
       customTesters: getCustomEqualityTesters(),
@@ -296,7 +305,7 @@ const makeThrowingMatcher = (
       // failures in a test.
       dontThrow: () => (throws = false),
       equals,
-      utils,
+      utils: matcherUtils,
     };
 
     const matcherContext: MatcherContext = {
@@ -315,7 +324,7 @@ const makeThrowingMatcher = (
 
       getState().assertionCalls++;
 
-      if ((result.pass && isNot) || (!result.pass && !isNot)) {
+      if ((isNot && result.pass) || (!isNot && !result.pass)) {
         // XOR
         const message = getMessage(result.message);
         let error;
@@ -342,9 +351,8 @@ const makeThrowingMatcher = (
 
         if (throws) {
           throw error;
-        } else {
-          getState().suppressedErrors.push(error);
         }
+        getState().suppressedErrors.push(error);
       } else {
         getState().numPassingAsserts++;
       }
@@ -364,10 +372,8 @@ const makeThrowingMatcher = (
       throw error;
     };
 
-    let potentialResult: ExpectationResult;
-
     try {
-      potentialResult =
+      const potentialResult: ExpectationResult =
         matcher[INTERNAL_MATCHER_FLAG] === true
           ? matcher.call(matcherContext, actual, ...args)
           : // It's a trap specifically for inline snapshot to capture this name
@@ -386,9 +392,8 @@ const makeThrowingMatcher = (
         return potentialResult
           .then(aResult => processResult(aResult, asyncError))
           .catch(handleError);
-      } else {
-        return processResult(potentialResult);
       }
+      return processResult(potentialResult);
     } catch (error: any) {
       return handleError(error);
     }

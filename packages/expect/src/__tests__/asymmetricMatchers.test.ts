@@ -428,8 +428,8 @@ describe('closeTo', () => {
     [1.23, 1.226],
     [1.23, 1.225],
     [1.23, 1.234],
-    [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
-    [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+    [Infinity, Infinity],
+    [-Infinity, -Infinity],
   ]) {
     test(`${expected} closeTo ${received} return true`, () => {
       jestExpect(closeTo(expected).asymmetricMatch(received)).toBe(true);
@@ -443,9 +443,9 @@ describe('closeTo', () => {
     [0, 0.01],
     [1, 1.23],
     [1.23, 1.2249999],
-    [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
-    [Number.POSITIVE_INFINITY, 1.23],
-    [Number.NEGATIVE_INFINITY, -1.23],
+    [Infinity, -Infinity],
+    [Infinity, 1.23],
+    [-Infinity, -1.23],
   ]) {
     test(`${expected} closeTo ${received} return false`, () => {
       jestExpect(closeTo(expected).asymmetricMatch(received)).toBe(false);

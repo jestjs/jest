@@ -70,8 +70,8 @@ export type SpecResult = {
   pendingReason: string;
   status: Status;
   __callsite?: {
-    getColumnNumber: () => number;
-    getLineNumber: () => number;
+    columnNumber: number;
+    lineNumber: number;
   };
 };
 
@@ -95,6 +95,7 @@ export default class Spec {
   currentRun?: ReturnType<typeof queueRunner>;
   markedTodo?: boolean;
   markedPending?: boolean;
+  concurrent?: boolean;
 
   static expand?: boolean;
   static pendingSpecExceptionMessage = '=> marked Pending';
@@ -135,12 +136,9 @@ export default class Spec {
     this.initError = new Error();
     this.initError.name = '';
 
-    // Without this line v8 stores references to all closures
-    // in the stack in the Error object. This line stringifies the stack
-    // property to allow garbage-collecting objects on the stack
-    // https://crbug.com/v8/7142
-    // eslint-disable-next-line no-self-assign
-    this.initError.stack = this.initError.stack;
+    // Read the stack here. Until something reads it, V8 keeps every closure
+    // on the stack in memory: https://crbug.com/v8/7142
+    void this.initError.stack;
 
     this.queueableFn.initError = this.initError;
 
@@ -167,7 +165,7 @@ export default class Spec {
     } else {
       this.result.failedExpectations.push(expectationResult);
 
-      if (this.throwOnExpectationFailure && !isError) {
+      if (!isError && this.throwOnExpectationFailure) {
         throw new ExpectationFailed();
       }
     }
@@ -180,17 +178,22 @@ export default class Spec {
     this.onStart(this);
 
     if (
+      enabled === false ||
       !this.isExecutable() ||
       this.markedPending ||
-      this.markedTodo ||
-      enabled === false
+      this.markedTodo
     ) {
       complete(enabled);
       return;
     }
 
     const fns = this.beforeAndAfterFns();
-    const allFns = fns.befores.concat(this.queueableFn).concat(fns.afters);
+    let allFns = fns.befores.concat(this.queueableFn, fns.afters);
+    // A failed beforeAll already recorded its error on every affected spec.
+    if (this.result.failedExpectations.length > 0) {
+      // Concurrent bodies start before beforeAll, so they still have to finish.
+      allFns = this.concurrent ? [this.queueableFn, ...fns.afters] : fns.afters;
+    }
 
     this.currentRun = this.queueRunnerFactory({
       queueableFns: allFns,
@@ -268,7 +271,7 @@ export default class Spec {
   }
 
   status(enabled?: boolean) {
-    if (this.disabled || enabled === false) {
+    if (enabled === false || this.disabled) {
       return 'disabled';
     }
 
@@ -282,9 +285,8 @@ export default class Spec {
 
     if (this.result.failedExpectations.length > 0) {
       return 'failed';
-    } else {
-      return 'passed';
     }
+    return 'passed';
   }
 
   isExecutable() {
