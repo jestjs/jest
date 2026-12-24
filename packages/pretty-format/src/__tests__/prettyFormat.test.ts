@@ -165,12 +165,12 @@ describe('prettyFormat()', () => {
   });
 
   it('prints Infinity', () => {
-    const val = Number.POSITIVE_INFINITY;
+    const val = Infinity;
     expect(prettyFormat(val)).toBe('Infinity');
   });
 
   it('prints -Infinity', () => {
-    const val = Number.NEGATIVE_INFINITY;
+    const val = -Infinity;
     expect(prettyFormat(val)).toBe('-Infinity');
   });
 
@@ -228,7 +228,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints NaN', () => {
-    const val = Number.NaN;
+    const val = NaN;
     expect(prettyFormat(val)).toBe('NaN');
   });
 
@@ -330,7 +330,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints an invalid date', () => {
-    const val = new Date(Number.POSITIVE_INFINITY);
+    const val = new Date(Infinity);
     expect(prettyFormat(val)).toBe('Date { NaN }');
   });
 
@@ -412,6 +412,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints regular expressions from constructors', () => {
+    // eslint-disable-next-line prefer-regex-literals
     const val = new RegExp('regexp');
     expect(prettyFormat(val)).toBe('/regexp/');
   });
@@ -629,7 +630,7 @@ describe('prettyFormat()', () => {
 
   describe('maxWidth option', () => {
     it('applies to arrays', () => {
-      const val = Array.from({length: 1_000_000}).fill('x');
+      const val = Array.from({length: 1_000_000}, () => 'x');
       expect(prettyFormat(val, {maxWidth: 5})).toEqual(
         [
           'Array [',
@@ -966,15 +967,7 @@ describe('prettyFormat()', () => {
       const val = {
         boolean: [false, true],
         null: null,
-        number: [
-          0,
-          -0,
-          123,
-          -123,
-          Number.POSITIVE_INFINITY,
-          Number.NEGATIVE_INFINITY,
-          Number.NaN,
-        ],
+        number: [0, -0, 123, -123, Infinity, -Infinity, NaN],
         string: ['', 'non-empty'],
         undefined,
       };
