@@ -24,7 +24,7 @@ import {formatStackTrace, separateMessageFromStack} from 'jest-message-util';
 import type {ModuleMocker} from 'jest-mock';
 import {escapePathForRegex} from 'jest-regex-util';
 import Resolver from 'jest-resolve';
-import {createDirectory, deepCyclicCopy, invariant} from 'jest-util';
+import {createDirectory, invariant} from 'jest-util';
 import {
   decodePossibleOutsideJestVmPath,
   findSiblingsWithFileExtension,
@@ -680,7 +680,9 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    return deepCyclicCopy(this._environment.global.__coverage__);
+    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
+    // plain data.
+    return structuredClone(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
