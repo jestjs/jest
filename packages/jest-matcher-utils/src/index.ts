@@ -30,6 +30,7 @@ export {SERIALIZABLE_PROPERTIES};
 
 const {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
@@ -44,6 +45,7 @@ const PLUGINS = [
   DOMCollection,
   Immutable,
   AsymmetricMatcher,
+  BlobAndFile,
 ];
 
 type MatcherHintColor = (arg: string) => string; // subset of Chalk type

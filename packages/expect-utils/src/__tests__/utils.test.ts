@@ -281,11 +281,23 @@ describe('subsetEquality()', () => {
     expect(subsetEquality('foo', {foo: 'baz'})).toBe(false);
   });
 
-  test('compares regular expressions by source and flags', () => {
-    expect(subsetEquality({foo: /a/i}, {foo: /a/i})).toBe(true);
-    expect(subsetEquality({foo: /a/i}, {foo: /b/i})).toBe(false);
-    expect(subsetEquality({foo: /a/i}, {foo: /a/})).toBe(false);
+  test('a regular expression is not an object with keys', () => {
+    expect(subsetEquality(/a/, /b/)).toBeUndefined();
+    expect(subsetEquality({foo: /a/}, {foo: /b/})).toBe(false);
+    expect(subsetEquality({foo: /a/}, {foo: /a/i})).toBe(false);
     expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 5}, {foo: /5/})).toBe(false);
+    expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
+  });
+
+  test('a regular expression from another realm is not an object with keys', () => {
+    const context = createContext({});
+    expect(
+      subsetEquality({foo: /a/}, {foo: runInContext('/b/', context)}),
+    ).toBe(false);
+    expect(
+      subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
+    ).toBe(true);
   });
 
   test('null does not return errors', () => {

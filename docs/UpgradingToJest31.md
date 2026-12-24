@@ -36,6 +36,24 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 
 ## Matcher Changes
 
+### `toMatchObject` compares regular expressions
+
+`toMatchObject` and snapshot property matchers compare an expected regular expression by its source and flags. In Jest 30 it matched every value.
+
+It does not test a string against the expression. Use `expect.stringMatching` for that:
+
+```js
+expect({message: 'hello'}).toMatchObject({
+  message: expect.stringMatching(/hello/),
+});
+```
+
+### `toMatchObject` compares `URL`, `Blob` and `File` objects
+
+`toMatchObject` and snapshot property matchers compare an expected `URL` by `href`, a `Blob` by `size` and `type`, and a `File` also by `name`. In Jest 30 any two `URL` objects matched, and in the jsdom environment any two `Blob` or `File` objects.
+
+If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
