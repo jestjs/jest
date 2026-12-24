@@ -33,6 +33,7 @@ const getCommonMessage = (message: string, options?: DiffOptions) => {
 
 const {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
@@ -47,6 +48,7 @@ const PLUGINS = [
   DOMCollection,
   Immutable,
   AsymmetricMatcher,
+  BlobAndFile,
 ];
 const FORMAT_OPTIONS = {
   plugins: PLUGINS,
