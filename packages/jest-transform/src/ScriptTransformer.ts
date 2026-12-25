@@ -385,9 +385,11 @@ class ScriptTransformer {
           babelPluginIstanbul,
           {
             compact: false,
-            // files outside `cwd` will not be instrumented
-            cwd: this._config.rootDir,
+            // `shouldInstrument` has already selected this file. The plugin
+            // skips files outside `cwd` and files below a `node_modules` folder.
+            cwd: path.parse(path.resolve(filename)).root,
             exclude: [],
+            excludeNodeModules: false,
             extension: false,
             inputSourceMap: inputMap,
             useInlineSourceMaps: false,
