@@ -72,14 +72,10 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
   );
 }
 
-interface AdjacentMapUrl {
-  modifiedTime: number;
-  sourceMapUrl: string | null;
-}
-
-// Learning that a file carries no `sourceMappingURL` comment means reading all
-// of it, and every test file's cache asks again, so the answer outlives them.
-const adjacentMapUrls = new Map<string, AdjacentMapUrl>();
+// Modification times of the files without a `sourceMappingURL` comment, so the
+// next test file's cache does not read them again. A URL that was found is not
+// kept: V8 can back it with the text of the whole file.
+const unmappedFiles = new Map<string, number>();
 
 const WINDOWS_DRIVE_PATH_REGEXP = /^[a-z]:[\\/]/i;
 
@@ -252,10 +248,12 @@ export class SourceMapCache {
     // Taken before the read, so a write that lands in between leaves an entry
     // the next lookup sees as stale.
     const modifiedTime = this.reader.modifiedTime(generatedPath);
-    const cached = adjacentMapUrls.get(generatedPath);
 
-    if (modifiedTime != null && cached?.modifiedTime === modifiedTime) {
-      return cached.sourceMapUrl;
+    if (
+      modifiedTime != null &&
+      unmappedFiles.get(generatedPath) === modifiedTime
+    ) {
+      return null;
     }
 
     const fileContent = this.reader.read(generatedPath);
@@ -268,8 +266,8 @@ export class SourceMapCache {
 
     const sourceMapUrl = findSourceMapUrl(fileContent);
 
-    if (modifiedTime != null) {
-      adjacentMapUrls.set(generatedPath, {modifiedTime, sourceMapUrl});
+    if (modifiedTime != null && sourceMapUrl == null) {
+      unmappedFiles.set(generatedPath, modifiedTime);
     }
 
     return sourceMapUrl;
