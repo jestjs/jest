@@ -78,6 +78,12 @@ Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by 
 
 If a test now fails, check that it expects the right file. The content is not compared.
 
+### `ArrayBuffer` and `DataView` snapshots contain the bytes
+
+`pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
+
+If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
