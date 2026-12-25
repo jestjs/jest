@@ -2599,6 +2599,24 @@ describe('moduleMocker.clearMocksOnScope', () => {
     const forged = {_isMockFunction: true};
     expect(() => moduleMocker.clearMocksOnScope({forged})).not.toThrow();
   });
+
+  it('skips accessor properties without invoking their getters', () => {
+    const getter = jest.fn(() => {
+      throw new Error('getter should not run');
+    });
+    const fn = moduleMocker.fn();
+    fn();
+    const scope = {fn};
+    Object.defineProperty(scope, 'lazyGlobal', {
+      configurable: true,
+      enumerable: true,
+      get: getter,
+    });
+
+    expect(() => moduleMocker.clearMocksOnScope(scope)).not.toThrow();
+    expect(getter).not.toHaveBeenCalled();
+    expect(fn.mock.calls).toHaveLength(0);
+  });
 });
 
 describe('mocked', () => {

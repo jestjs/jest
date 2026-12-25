@@ -1574,7 +1574,14 @@ export class ModuleMocker {
    * the mock-fn registry doesn't see them).
    */
   clearMocksOnScope(scope: object): void {
-    for (const value of Object.values(scope) as Array<unknown>) {
+    for (const key of Object.keys(scope)) {
+      // Inspect the property descriptor instead of calling Object.values(scope)
+      // so lazy accessor getters on globalThis are not invoked during teardown.
+      const descriptor = Object.getOwnPropertyDescriptor(scope, key);
+      if (descriptor == null || !('value' in descriptor)) {
+        continue;
+      }
+      const value = descriptor.value as unknown;
       // Gate on `'_isMockFunction' in value` first: that uses the `has` trap
       // and won't fire a throwing getter (e.g. a user Proxy on `globalThis`).
       // `isMockFunction` reads `._isMockFunction` directly, so we only call
