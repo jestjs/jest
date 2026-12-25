@@ -14,7 +14,7 @@ import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
-import {replacePathSepForRegex} from 'jest-regex-util';
+import {escapePathForRegex, replacePathSepForRegex} from 'jest-regex-util';
 import Resolver, {
   preloadResolver,
   resolveRunner,
@@ -145,6 +145,12 @@ function verifyDirectoryExists(path: string, key: string) {
   }
 }
 
+function omitUndefinedValues<T extends object>(config: T): T {
+  return Object.fromEntries(
+    Object.entries(config).filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
 const mergeOptionWithPreset = <T extends 'moduleNameMapper' | 'transform'>(
   options: Config.InitialOptions,
   preset: Config.InitialOptions,
@@ -256,7 +262,7 @@ const setupPreset = async (
   mergeOptionWithPreset(options, preset, 'transform');
   mergeGlobalsWithPreset(options, preset);
 
-  return {...preset, ...options};
+  return {...omitUndefinedValues(preset), ...options};
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
@@ -334,18 +340,21 @@ const normalizeTestMatch = (rootDir: string, patterns: Array<string>) => {
   const directory = escapeDirectory(rootDir.slice(root.length));
 
   return patterns.map(pattern => {
-    if (!pattern.startsWith('<rootDir>')) {
+    const rootTag = /^(!*)<rootDir>/.exec(pattern);
+    if (!rootTag) {
       return replacePathSepForGlob(pattern);
     }
 
+    const [tag, negation] = rootTag;
+    const suffix = pattern.slice(tag.length);
     // A Windows separator before . or .. is not an escaped dot in a glob.
-    const suffix = pattern.slice('<rootDir>'.length);
     const glob = replacePathSepForGlob(
       path.sep === '\\'
         ? suffix.replaceAll(/\\(?=\.{1,2}(?:[\\/]|$))/g, '/')
         : suffix,
     );
-    return prefix + path.posix.resolve('/', directory, `./${glob}`).slice(1);
+    const resolved = path.posix.resolve('/', directory, `./${glob}`);
+    return negation + prefix + resolved.slice(1);
   });
 };
 
@@ -361,14 +370,12 @@ const normalizeUnmockedModulePathPatterns = (
     | 'unmockedModulePathPatterns'
   >,
 ) =>
-  // _replaceRootDirTags is specifically well-suited for substituting
-  // <rootDir> in paths (it deals with properly interpreting relative path
-  // separators, etc).
-  //
-  // For patterns, direct global substitution is far more ideal, so we
-  // special case substitutions for patterns here.
+  // Normalize separators before inserting the already escaped path. A callback
+  // keeps replacement tokens like $& in directory names literal.
   options[key]!.map(pattern =>
-    replacePathSepForRegex(pattern.replaceAll('<rootDir>', options.rootDir)),
+    replacePathSepForRegex(pattern).replaceAll('<rootDir>', () =>
+      escapePathForRegex(options.rootDir),
+    ),
   );
 
 const normalizeMissingOptions = (
@@ -580,7 +587,7 @@ export default async function normalize(
   });
 
   let options = normalizeMissingOptions(
-    normalizeRootDir(setFromArgv(initialOptions, argv)),
+    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
     configPath,
     projectIndex,
   );
@@ -824,7 +831,7 @@ export default async function normalize(
         value = normalizeUnmockedModulePathPatterns(oldOptions, key);
         break;
       case 'haste':
-        value = {...oldOptions[key]};
+        value = {...DEFAULT_CONFIG.haste, ...oldOptions[key]};
         if (value.hasteImplModulePath != null) {
           const resolvedHasteImpl = resolve(newOptions.resolver, {
             filePath: replaceRootDirInPath(
@@ -877,10 +884,12 @@ export default async function normalize(
         value =
           key === 'testMatch'
             ? normalizeTestMatch(options.rootDir, patterns)
-            : _replaceRootDirTags(
-                escapeGlobCharacters(options.rootDir),
-                patterns,
-              ).map(replacePathSepForGlob);
+            : patterns.map(directory =>
+                replaceRootDirInPath(
+                  options.rootDir,
+                  replacePathSepForGlob(directory),
+                ).replaceAll(path.sep, '/'),
+              );
         break;
       }
       case 'testRegex': {
@@ -990,6 +999,7 @@ export default async function normalize(
       case 'cache':
       case 'changedSince':
       case 'changedFilesWithAncestor':
+      case 'ci':
       case 'clearMocks':
       case 'collectCoverage':
       case 'coverageProvider':

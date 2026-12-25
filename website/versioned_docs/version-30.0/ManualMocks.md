@@ -21,7 +21,7 @@ When we require that module in our tests (meaning we want to use the manual mock
 
 :::
 
-## Mocking Node modules
+## Mocking Node modules {#mocking-node-modules}
 
 If the module you are mocking is a Node module (e.g.: `lodash`), the mock should be placed in the `__mocks__` directory adjacent to `node_modules` (unless you configured [`roots`](Configuration.md#roots-arraystring) to point to a folder other than the project root) and will be **automatically** mocked. There's no need to explicitly call `jest.mock('module_name')`.
 
@@ -144,7 +144,7 @@ To ensure that a manual mock and its real implementation stay in sync, it might 
 
 The code for this example is available at [examples/manual-mocks](https://github.com/jestjs/jest/tree/main/examples/manual-mocks).
 
-## Using with ES module imports
+## Using with ES module imports {#using-with-es-module-imports}
 
 If you're using [ES module imports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import) then you'll normally be inclined to put your `import` statements at the top of the test file. But often you need to instruct Jest to use a mock before modules use it. For this reason, Jest will automatically hoist `jest.mock` calls to the top of the module (before any imports). To learn more about this and see it in action, see [this repo](https://github.com/kentcdodds/how-jest-mocking-works).
 

@@ -11,6 +11,7 @@ import type {MockMetadata, ModuleMocker} from 'jest-mock';
 import Resolver from 'jest-resolve';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
+import {decodeRelativeSpecifier} from './decodeRelativeSpecifier';
 
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 
@@ -32,6 +33,11 @@ function canonicalizeDataUri(moduleName: string): string {
   } catch {
     return moduleName;
   }
+}
+
+// The form an `import` of the same specifier is looked up under.
+function canonicalizeImportSpecifier(moduleName: string): string {
+  return decodeRelativeSpecifier(canonicalizeDataUri(moduleName));
 }
 
 const NO_MOCK: MockDecision = Object.freeze({moduleID: '', shouldMock: false});
@@ -339,7 +345,7 @@ export class MockState {
     factory: () => Promise<unknown> | unknown,
     options?: {virtual?: boolean},
   ): void {
-    moduleName = canonicalizeDataUri(moduleName);
+    moduleName = canonicalizeImportSpecifier(moduleName);
     if (options?.virtual) {
       const mockPath = this.resolution.getModulePath(from, moduleName);
       this.virtualEsmMocks.set(mockPath, true);
@@ -399,7 +405,7 @@ export class MockState {
   }
 
   unmockEsm(from: string, moduleName: string): void {
-    moduleName = canonicalizeDataUri(moduleName);
+    moduleName = canonicalizeImportSpecifier(moduleName);
     const moduleID = this.resolution.getEsmModuleId(
       this.virtualEsmMocks,
       from,
