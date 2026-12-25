@@ -43,6 +43,7 @@ import {
 import {
   buildCjsAsEsmSyntheticModule,
   buildCoreSyntheticModule,
+  buildErroredSyntheticModule,
   buildJsonSyntheticModule,
   buildWasmSyntheticModule,
   evaluateSyntheticModule,
@@ -772,7 +773,10 @@ export class EsmLoader {
           );
           if (!committed) return LOAD_ASYNC;
         } catch (error) {
-          if (!(error instanceof CjsParseError)) throw error;
+          if (!(error instanceof CjsParseError)) {
+            this.commitCjsFailure(pending, error, context, registry);
+            throw error;
+          }
           if (this.resolution.isExplicitlyCommonjs(pending.modulePath)) {
             throw error.cause;
           }
@@ -1012,6 +1016,20 @@ export class EsmLoader {
       (a, b) =>
         (rank.get(a.cacheKey) ?? unreached) -
         (rank.get(b.cacheKey) ?? unreached),
+    );
+  }
+
+  // Node runs an imported CJS module once even when its body throws: the
+  // failure stays cached and a later import rethrows the same error.
+  private commitCjsFailure(
+    failed: {cacheKey: string; modulePath: string},
+    error: unknown,
+    context: VMContext,
+    registry: ModuleRegistry | Map<string, JestModule>,
+  ): void {
+    registry.set(
+      failed.cacheKey,
+      buildErroredSyntheticModule(error, failed.modulePath, context),
     );
   }
 
@@ -2228,6 +2246,9 @@ export class EsmLoader {
     const cacheKey = fileCacheKey(modulePath, suffix);
     const cached = registry.get(cacheKey);
     if (cached) {
+      if (!(cached instanceof Promise) && cached.status === 'errored') {
+        throw cached.error;
+      }
       return cached as SyntheticModule | Promise<VMModule>;
     }
 
@@ -2235,7 +2256,10 @@ export class EsmLoader {
     try {
       synthetic = this.buildCjsAsEsmSyntheticModule(from, modulePath, context);
     } catch (error) {
-      if (!(error instanceof CjsParseError)) throw error;
+      if (!(error instanceof CjsParseError)) {
+        this.commitCjsFailure({cacheKey, modulePath}, error, context, registry);
+        throw error;
+      }
       if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
       return this.loadEsmModule(modulePath, suffix);
     }
