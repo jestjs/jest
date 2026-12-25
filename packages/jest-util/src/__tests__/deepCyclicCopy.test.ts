@@ -41,6 +41,33 @@ it('copies symbols', () => {
   expect(deepCyclicCopy(obj)[symbol]).toBe(42);
 });
 
+it('copies an own `__proto__` property without changing the prototype', () => {
+  const obj = JSON.parse('{"__proto__": {"polluted": true}}');
+  const copy = deepCyclicCopy(obj);
+
+  expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+  expect(Object.getOwnPropertyDescriptor(copy, '__proto__')?.value).toEqual({
+    polluted: true,
+  });
+});
+
+it('keeps a property non-enumerable and read-only', () => {
+  const obj = Object.defineProperty({}, 'hidden', {
+    enumerable: false,
+    value: 42,
+    writable: false,
+  });
+
+  expect(
+    Object.getOwnPropertyDescriptor(deepCyclicCopy(obj), 'hidden'),
+  ).toEqual({
+    configurable: true,
+    enumerable: false,
+    value: 42,
+    writable: false,
+  });
+});
+
 it('copies arrays as array objects', () => {
   const array = [null, 42, 'foo', 'bar', [], {}];
 

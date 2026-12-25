@@ -84,7 +84,6 @@ function logCollectionError(filename: string, error: any): void {
 function findSourceMapPath(
   transform: RuntimeTransformResult | undefined,
 ): string | undefined {
-  // Code read from the transform cache has a path even if there is no map
   return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
     ? transform.sourceMapPath
     : undefined;
@@ -280,14 +279,14 @@ export default class CoverageReporter extends BaseReporter {
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
+    const filesWithV8Coverage = new Set(
+      this._v8CoverageResults.flat().map(({result}) => result.url),
+    );
+
     const instrumentation = [...candidateConfigsByPath].map(
       async ([filename, configs]) => {
-        const hasCoverageData = this._v8CoverageResults.some(v8Res =>
-          v8Res.some(innerRes => innerRes.result.url === filename),
-        );
-
         if (
-          !hasCoverageData &&
+          !filesWithV8Coverage.has(filename) &&
           (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
           'worker' in worker
         ) {
