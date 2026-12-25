@@ -7,6 +7,7 @@
 
 import {access, mkdir, rm, writeFile} from 'fs/promises';
 import {dirname, join} from 'path';
+import {setFlagsFromString} from 'v8';
 import {transformFileAsync} from '@babel/core';
 import {
   CHILD_MESSAGE_CALL,
@@ -273,6 +274,10 @@ describe.each([
         // Larger limits cause the worker OOM to abort the parent process on
         // Node 25 (V8 14.1). 8 MB is reliably safe across all Node versions.
         options.resourceLimits = {maxOldGenerationSizeMb: 8};
+        // Make sure the 8 MB limit is enforced: V8 lets `--max-old-space-size`,
+        // e.g. from `NODE_OPTIONS`, override `resourceLimits`. 0 means "not
+        // set", not "unlimited", and only affects threads created after this.
+        setFlagsFromString('--max-old-space-size=0');
       } else if (workerClass === ChildProcessWorker) {
         options.forkOptions = {
           // Forcibly set the heap limit so we can crash the process easily.
