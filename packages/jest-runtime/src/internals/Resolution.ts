@@ -27,6 +27,8 @@ export class Resolution {
   private readonly esmCache = new Map<string, string>();
   private readonly internalCache = new Map<string, string>();
   private readonly manualMockCache = new Map<string, string | null>();
+  private readonly cjsMockModuleCache = new Map<string, string | null>();
+  private readonly esmMockModuleCache = new Map<string, string | null>();
 
   constructor(
     resolver: Resolver,
@@ -149,17 +151,19 @@ export class Resolution {
   }
 
   getCjsMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.cjsMockModuleCache,
       this.cjsResolveOptions,
     );
   }
 
   getEsmMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.esmMockModuleCache,
       this.esmResolveOptions,
     );
   }
@@ -323,6 +327,29 @@ export class Resolution {
     this.esmCache.clear();
     this.internalCache.clear();
     this.manualMockCache.clear();
+    this.cjsMockModuleCache.clear();
+    this.esmMockModuleCache.clear();
+  }
+
+  // The resolver tries every `moduleNameMapper` pattern on each call, and
+  // `require()` asks before it looks in the module registry.
+  private getMockModuleCached(
+    from: string,
+    moduleName: string,
+    cache: Map<string, string | null>,
+    resolveOptions: ResolveModuleConfig,
+  ): string | null {
+    const key = `${from}\0${moduleName}`;
+    let mockModule = cache.get(key);
+    if (mockModule === undefined) {
+      mockModule = this.resolver.getMockModule(
+        from,
+        moduleName,
+        resolveOptions,
+      );
+      cache.set(key, mockModule);
+    }
+    return mockModule;
   }
 
   private resolveCached(

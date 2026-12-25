@@ -14,6 +14,7 @@ import {
   shouldInstrument,
 } from '@jest/transform';
 import type {Config} from '@jest/types';
+import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
 export class V8CoverageCollector {
@@ -45,10 +46,7 @@ export class V8CoverageCollector {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
     this.result = await this.instrumenter.stopInstrumenting();
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
   }
 
   // Snapshot transforms about to be cleared (e.g. by `resetModules`) so the
@@ -61,10 +59,13 @@ export class V8CoverageCollector {
     ) {
       return;
     }
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
+  }
+
+  private addTransforms(sources: Map<string, TransformResult>): void {
+    for (const [filename, transform] of this.transformCache.getEntries()) {
+      sources.set(filename, transform);
+    }
   }
 
   getResult(): V8CoverageResult {
@@ -73,26 +74,30 @@ export class V8CoverageCollector {
     }
     const sources = this.sources;
     const loadedFilenames = sources.keys().toArray();
-    return this.result
-      .filter(res => res.url.startsWith('file://'))
-      .map(res => ({...res, url: fileURLToPath(res.url)}))
-      .filter(
-        res =>
-          // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
-          res.url.startsWith(
-            this.coverageOptions.globalRootDir ?? this.config.rootDir,
-          ) &&
-          shouldInstrument(
-            res.url,
-            this.coverageOptions,
-            this.config,
-            loadedFilenames,
-          ),
-      )
-      .map(result => ({
-        codeTransformResult: sources.get(result.url),
-        result,
-      }));
+    return (
+      this.result
+        .filter(res => res.url.startsWith('file://'))
+        .map(res => ({...res, url: fileURLToPath(res.url)}))
+        // A wasm file runs as generated glue code that has no source to map to.
+        .filter(res => !isWasm(res.url))
+        .filter(
+          res =>
+            // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
+            res.url.startsWith(
+              this.coverageOptions.globalRootDir ?? this.config.rootDir,
+            ) &&
+            shouldInstrument(
+              res.url,
+              this.coverageOptions,
+              this.config,
+              loadedFilenames,
+            ),
+        )
+        .map(result => ({
+          codeTransformResult: sources.get(result.url),
+          result,
+        }))
+    );
   }
 
   reset(): void {

@@ -295,6 +295,56 @@ describe('Resolution', () => {
       });
     });
 
+    test('asks the resolver once for each importer and name', () => {
+      const resolver = makeResolver();
+      const r = new Resolution(resolver, [], []);
+
+      r.getCjsMockModule('/a', 'foo');
+      r.getCjsMockModule('/a', 'foo');
+      expect(resolver.getMockModule).toHaveBeenCalledTimes(1);
+
+      r.getCjsMockModule('/b', 'foo');
+      r.getCjsMockModule('/a', 'bar');
+      expect(resolver.getMockModule).toHaveBeenCalledTimes(3);
+    });
+
+    test('remembers that a name has no mock module', () => {
+      const resolver = makeResolver();
+      jest.mocked(resolver.getMockModule).mockReturnValue(null);
+      const r = new Resolution(resolver, [], []);
+
+      expect(r.getCjsMockModule('/a', 'foo')).toBeNull();
+      expect(r.getCjsMockModule('/a', 'foo')).toBeNull();
+      expect(resolver.getMockModule).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps the cjs and esm answers apart', () => {
+      const resolver = makeResolver();
+      jest
+        .mocked(resolver.getMockModule)
+        .mockImplementation((_from, _name, options) =>
+          options?.conditions === undefined ||
+          options.conditions.includes('require')
+            ? '/cjs-mock'
+            : '/esm-mock',
+        );
+      const r = new Resolution(resolver, [], []);
+
+      expect(r.getCjsMockModule('/a', 'foo')).toBe('/cjs-mock');
+      expect(r.getEsmMockModule('/a', 'foo')).toBe('/esm-mock');
+    });
+
+    test('clear() makes the next lookup ask the resolver again', () => {
+      const resolver = makeResolver();
+      const r = new Resolution(resolver, [], []);
+
+      r.getCjsMockModule('/a', 'foo');
+      r.clear();
+      r.getCjsMockModule('/a', 'foo');
+
+      expect(resolver.getMockModule).toHaveBeenCalledTimes(2);
+    });
+
     test('getEsmMockModuleAsync uses esm conditions', async () => {
       const resolver = makeResolver();
       const r = new Resolution(resolver, [], []);
