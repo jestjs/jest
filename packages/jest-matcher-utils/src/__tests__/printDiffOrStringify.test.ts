@@ -147,6 +147,30 @@ describe('printDiffOrStringify', () => {
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
     });
 
+    test('asymmetricMatcher that reads a private field', () => {
+      class Box {
+        #content: number;
+        constructor(content: number) {
+          this.#content = content;
+        }
+        getContent() {
+          return this.#content;
+        }
+      }
+      const boxOfOne = {
+        $$typeof: Symbol.for('jest.asymmetricMatcher'),
+        asymmetricMatch: (value: Box) => value.getContent() === 1,
+        toAsymmetricMatcher: () => 'BoxOfOne',
+      };
+
+      const difference = testDiffOrStringify(
+        {box: boxOfOne, id: 1},
+        {box: new Box(1), id: 2},
+      );
+
+      expect(difference).toContain('  "box": BoxOfOne');
+    });
+
     test('custom asymmetricMatcher', () => {
       expect.extend({
         equal5(received: unknown) {

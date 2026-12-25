@@ -110,7 +110,7 @@ async function runTestInternal(
     });
   }
 
-  const cacheFS = new Map([[path, testSource]]);
+  const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
   const TestEnvironment: typeof JestEnvironment =
@@ -205,6 +205,8 @@ async function runTestInternal(
     path,
     globalConfig,
   );
+  // The runtime's constructor empties `cacheFS`.
+  cacheFS.set(path, testSource);
 
   let isTornDown = false;
 
