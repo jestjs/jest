@@ -484,6 +484,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         extensions: options.extensions,
         forceNodeFilesystemAPI: options.forceNodeFilesystemAPI,
         ignore: this._ignore.bind(this),
+        retainAllFiles: options.retainAllFiles,
         rootDir: options.rootDir,
         roots: options.roots,
         watchmanSockname: watchmanAvailability?.sockname,
