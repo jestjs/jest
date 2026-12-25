@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import anymatch from 'anymatch';
 import watchman from 'fb-watchman';
 import fs from 'graceful-fs';
+import {findNestedWatchRoot} from '../lib/findNestedWatchRoot';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
 import * as common from './common';
 
@@ -127,14 +128,29 @@ WatchmanWatcher.prototype.init = function () {
 
     handleWarning(self, resp);
 
-    self.watchProjectInfo = {
-      relativePath: resp.relative_path ?? '',
-      root: resp.watch,
-    };
+    const nested = findNestedWatchRoot(resp.watch, resp.relative_path);
+    if (nested) {
+      self.client.command(['watch', nested.root], (watchError, watchResp) => {
+        if (handleError(self, watchError)) {
+          return;
+        }
+
+        handleWarning(self, watchResp);
+
+        subscribeToProject(watchResp.watch, nested.relativePath);
+      });
+      return;
+    }
+
+    subscribeToProject(resp.watch, resp.relative_path ?? '');
+  }
+
+  function subscribeToProject(root, relativePath) {
+    self.watchProjectInfo = {relativePath, root};
 
     // The subscription then also reports what changed between the crawl and
     // now. A reconnect has no such clock, and starts from the current one.
-    const initialClock = self._getInitialClock?.(resp.watch);
+    const initialClock = self._getInitialClock?.(root);
     self._getInitialClock = undefined;
     if (initialClock === undefined) {
       self.client.command(['clock', getWatchRoot()], onClock);

@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import * as watchman from 'fb-watchman';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
+import {findNestedWatchRoot} from '../lib/findNestedWatchRoot';
 import normalizePathSep from '../lib/normalizePathSep';
 import {connectClientToSockname} from '../lib/watchmanSockname';
 import type {
@@ -31,9 +32,12 @@ type WatchmanCapabilityCheckResponse = {
   version: string;
 };
 
-type WatchmanWatchProjectResponse = {
+type WatchmanWatchResponse = {
   watch: string;
-  relative_path: string;
+};
+
+type WatchmanWatchProjectResponse = WatchmanWatchResponse & {
+  relative_path?: string;
 };
 
 type WatchmanQueryResponse = {
@@ -157,16 +161,29 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
       ),
     );
 
+  async function watchProject(
+    root: string,
+  ): Promise<WatchmanWatchProjectResponse> {
+    const response = await cmd<WatchmanWatchProjectResponse>(
+      'watch-project',
+      root,
+    );
+    const nested = findNestedWatchRoot(response.watch, response.relative_path);
+    if (!nested) {
+      return response;
+    }
+
+    const {watch} = await cmd<WatchmanWatchResponse>('watch', nested.root);
+    return {relative_path: nested.relativePath, watch};
+  }
+
   async function getWatchmanRoots(
     roots: Array<string>,
   ): Promise<WatchmanRoots> {
     const watchmanRoots = new Map();
     await Promise.all(
       roots.map(async root => {
-        const response = await cmd<WatchmanWatchProjectResponse>(
-          'watch-project',
-          root,
-        );
+        const response = await watchProject(root);
         const existing = watchmanRoots.get(response.watch);
         // A root can only be filtered if it was never seen with a
         // relative_path before.

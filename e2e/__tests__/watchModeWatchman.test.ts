@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {execFileSync} from 'child_process';
 import * as os from 'os';
 import * as path from 'path';
 import {skipSuiteOnWindows, skipSuiteWithoutWatchman} from '@jest/test-utils';
@@ -19,12 +20,14 @@ skipSuiteWithoutWatchman();
 // (`/var` -> `/private/var`) unresolved, event paths would not be relative to
 // the watched root.
 const DIR = path.resolve(fs.realpathSync(os.tmpdir()), 'watch-mode-watchman');
+const PARENT_DIR = `${DIR}-parent`;
 
 describe('watch mode with watchman', () => {
   let testRun: ReturnType<typeof runContinuous> | undefined;
 
   beforeEach(() => {
     cleanup(DIR);
+    cleanup(PARENT_DIR);
     writeFiles(DIR, {
       '.watchmanconfig': '{}',
       '__tests__/first.test.js': `
@@ -43,7 +46,10 @@ describe('watch mode with watchman', () => {
     testRun = undefined;
   });
 
-  afterAll(() => cleanup(DIR));
+  afterAll(() => {
+    cleanup(DIR);
+    cleanup(PARENT_DIR);
+  });
 
   const numberOfTestRuns = (stderr: string): number =>
     stderr.match(/Ran all test suites\./g)?.length ?? 0;
@@ -104,6 +110,38 @@ describe('watch mode with watchman', () => {
     await testRun.waitUntil(({stderr}) => numberOfTestRuns(stderr) === 3);
     expect(testRun.getCurrentOutput().stderr).toContain(
       'Test Suites: 1 passed, 1 total',
+    );
+  });
+
+  test('watches a project that an already watched parent ignores', async () => {
+    const nested = path.join(PARENT_DIR, 'worktrees', 'nested');
+    writeFiles(PARENT_DIR, {
+      '.watchmanconfig': JSON.stringify({ignore_dirs: ['worktrees']}),
+      'worktrees/nested/.watchmanconfig': '{}',
+      'worktrees/nested/__tests__/nested.test.js': `
+        test('first', () => { expect(1).toBe(1); });
+      `,
+      'worktrees/nested/package.json': JSON.stringify({
+        jest: {testEnvironment: 'node'},
+      }),
+    });
+    execFileSync('watchman', ['watch', PARENT_DIR]);
+
+    testRun = runContinuous(nested, ['--watchAll']);
+
+    await testRun.waitUntil(({stderr}) => numberOfTestRuns(stderr) === 1);
+    expect(testRun.getCurrentOutput().stderr).toContain(
+      'Test Suites: 1 passed, 1 total',
+    );
+
+    fs.appendFileSync(
+      path.join(nested, '__tests__', 'nested.test.js'),
+      "test('second', () => { expect(2).toBe(2); });\n",
+    );
+
+    await testRun.waitUntil(({stderr}) => numberOfTestRuns(stderr) === 2);
+    expect(testRun.getCurrentOutput().stderr).toContain(
+      'Tests:       2 passed, 2 total',
     );
   });
 });
