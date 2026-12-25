@@ -18,6 +18,7 @@ test('fails because of unhandled promise rejection in test', () => {
   const {stderr, exitCode} = runJest(dir, ['unhandledRejectionTest.test.js']);
 
   expect(exitCode).toBe(1);
+  expect(stderr).toContain('Unhandled promise rejection');
   const sortedSummary = extractSortedSummary(stderr);
   expect(sortedSummary).toMatchSnapshot();
 });

@@ -34,6 +34,12 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
 
+### `testTimeout` in a project config
+
+Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
+
+If tests now time out, raise the project's `testTimeout` or remove it.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
@@ -54,6 +60,12 @@ expect({message: 'hello'}).toMatchObject({
 });
 ```
 
+### `toMatchObject` compares `URL`, `Blob` and `File` objects
+
+`toMatchObject` and snapshot property matchers compare an expected `URL` by `href`, a `Blob` by `size` and `type`, and a `File` also by `name`. In Jest 30 any two `URL` objects matched, and in the jsdom environment any two `Blob` or `File` objects.
+
+If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
@@ -65,6 +77,12 @@ This affects tests that check these assertion errors, such as tests of custom ma
 Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.
 
 If a test now fails, check that it expects the right file. The content is not compared.
+
+### `ArrayBuffer` and `DataView` snapshots contain the bytes
+
+`pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
+
+If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
 ## Module & Runtime Changes
 

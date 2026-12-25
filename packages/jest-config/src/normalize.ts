@@ -324,6 +324,31 @@ const normalizeCollectCoverageFrom = (
   return value;
 };
 
+const normalizeTestMatch = (rootDir: string, patterns: Array<string>) => {
+  // Windows path resolution treats glob escapes as separators. Keep the drive
+  // or UNC share intact and resolve only the part below it with POSIX rules.
+  const {root} = path.parse(rootDir);
+  const escapeDirectory = (dir: string) =>
+    escapeGlobCharacters(dir.replaceAll(path.sep, '/'));
+  const prefix = escapeDirectory(root);
+  const directory = escapeDirectory(rootDir.slice(root.length));
+
+  return patterns.map(pattern => {
+    if (!pattern.startsWith('<rootDir>')) {
+      return replacePathSepForGlob(pattern);
+    }
+
+    // A Windows separator before . or .. is not an escaped dot in a glob.
+    const suffix = pattern.slice('<rootDir>'.length);
+    const glob = replacePathSepForGlob(
+      path.sep === '\\'
+        ? suffix.replaceAll(/\\(?=\.{1,2}(?:[\\/]|$))/g, '/')
+        : suffix,
+    );
+    return prefix + path.posix.resolve('/', directory, `./${glob}`).slice(1);
+  });
+};
+
 const normalizeUnmockedModulePathPatterns = (
   options: Config.InitialOptionsWithRootDir,
   key: keyof Pick<
@@ -844,20 +869,18 @@ export default async function normalize(
       case 'moduleDirectories':
       case 'testMatch': {
         const option = oldOptions[key];
-        const rawValue =
-          option == null || Array.isArray(option) ? option : [option];
-        const replacedRootDirTags = _replaceRootDirTags(
-          escapeGlobCharacters(options.rootDir),
-          rawValue,
-        );
-
-        if (replacedRootDirTags) {
-          value = Array.isArray(replacedRootDirTags)
-            ? replacedRootDirTags.map(replacePathSepForGlob)
-            : replacePathSepForGlob(replacedRootDirTags);
-        } else {
-          value = replacedRootDirTags;
+        if (option == null) {
+          value = option;
+          break;
         }
+        const patterns = Array.isArray(option) ? option : [option];
+        value =
+          key === 'testMatch'
+            ? normalizeTestMatch(options.rootDir, patterns)
+            : _replaceRootDirTags(
+                escapeGlobCharacters(options.rootDir),
+                patterns,
+              ).map(replacePathSepForGlob);
         break;
       }
       case 'testRegex': {

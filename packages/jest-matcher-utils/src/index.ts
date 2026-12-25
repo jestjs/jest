@@ -24,6 +24,7 @@ import {
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
+  isKeptByReference,
 } from './deepCyclicCopyReplaceable';
 
 export {SERIALIZABLE_PROPERTIES};
@@ -441,6 +442,14 @@ function _replaceMatchedToAsymmetricMatcher(
   receivedCycles: Array<unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
+    return {replacedExpected, replacedReceived};
+  }
+
+  // These are the user's own objects, so nothing may be written to them.
+  if (
+    isKeptByReference(replacedExpected) ||
+    isKeptByReference(replacedReceived)
+  ) {
     return {replacedExpected, replacedReceived};
   }
 
