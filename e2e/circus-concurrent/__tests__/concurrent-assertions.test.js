@@ -33,10 +33,7 @@ test('sequential assertions', async () => {
   expect('seq').toBe('seq');
 });
 
-let release;
-const bothAsserted = new Promise(resolve => {
-  release = resolve;
-});
+const {promise: bothAsserted, resolve: release} = Promise.withResolvers();
 let assertionsMade = 0;
 
 test.concurrent.each([1, 2])('same title', async value => {
