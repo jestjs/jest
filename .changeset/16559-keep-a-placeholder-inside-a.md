@@ -1,5 +1,5 @@
 ---
-jest-each: patch
+jest-each: major
 _:
   pr: 16559
 ---
