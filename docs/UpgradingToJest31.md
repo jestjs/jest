@@ -134,6 +134,19 @@ Run Jest with `-u` to update snapshots that contain these objects.
 
 ## Module & Runtime Changes
 
+### jsdom 31
+
+`jest-environment-jsdom` uses jsdom 31, where Jest 30 used jsdom 26. See the [jsdom releases](https://github.com/jsdom/jsdom/releases) for all changes. These are the most likely to affect tests:
+
+- The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
+- The errors that jsdom reports through `console.error` have the original error as their `cause`. In Jest 30 it was `detail`.
+- The `load` event of the page fires only on `window`. Listeners on `document` are no longer called.
+- Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- `window.matchMedia` exists, so a mock that is only installed when it is missing no longer applies.
+- The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
+
+To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.
+
 ### JSON imports need an import attribute
 
 Under native ESM, importing JSON without an import attribute throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node. Jest 30 printed a warning.
