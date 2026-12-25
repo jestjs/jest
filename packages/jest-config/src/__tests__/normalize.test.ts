@@ -1155,6 +1155,27 @@ describe('moduleDirectories', () => {
       '/root/node_modules',
     ]);
   });
+
+  it('normalizes module directory separators without escaping <rootDir>', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleDirectories: [
+          'node_modules',
+          'lib\\nested',
+          '<rootDir>/src\\nested',
+        ],
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleDirectories).toEqual([
+      'node_modules',
+      'lib/nested',
+      `${rootDir}/src/nested`,
+    ]);
+  });
 });
 
 describe('preset', () => {
