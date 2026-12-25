@@ -910,16 +910,9 @@ type HasteConfig = {
   /** The platform to use as the default, e.g. 'ios'. */
   defaultPlatform?: string | null;
   /**
-   * Force use of Node's `fs` APIs (via `fdir`) rather than shelling out to
-   * the system `find` binary. Defaults to `false` on Linux/macOS.
-   *
-   * **Consider setting this to `true`**: `find(1)` receives no ignore
-   * predicate, so it traverses ignored directories (e.g. `node_modules`,
-   * `.git`) in full and discards the results afterward. The Node `fs` crawler
-   * prunes those subtrees at `readdir` time. For most projects where
-   * `node_modules` dwarfs source files, this makes the Node crawler faster
-   * in practice despite `find(1)` being native code. A future Jest version
-   * may flip this default.
+   * Crawl with Node's `fs` APIs (via `fdir`) rather than shelling out to the
+   * system `find` binary. Defaults to `true`. Set it to `false` to use `find`
+   * on Linux and macOS.
    */
   forceNodeFilesystemAPI?: boolean;
   /**

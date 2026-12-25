@@ -184,8 +184,6 @@ describe('syntheticBuilders', () => {
     );
   });
 
-  // `buildWasmSyntheticModule` is exercised by the `nativeEsm` e2e suite,
-  // which loads `e2e/native-esm/add.wasm`. A unit test would have to
-  // hand-roll wasm bytecode and pull `WebAssembly` types into the test
-  // typecheck config; the e2e coverage is sufficient.
+  // `buildWasmModuleSource` is exercised by the `nativeEsm` e2e suite and by
+  // the wasm fixtures of `runtime_esm_sync_graph.test.ts`.
 });
