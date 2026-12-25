@@ -25,7 +25,9 @@ let libSourceMaps;
 let CoverageReporter;
 let istanbulReports;
 
+import * as os from 'os';
 import * as path from 'path';
+import * as fs from 'graceful-fs';
 
 const relativeFixtureDir = path
   .relative(process.cwd(), path.join(__dirname, '__fixtures__'))
@@ -41,6 +43,85 @@ beforeEach(() => {
   libCoverage = require('istanbul-lib-coverage');
   libSourceMaps = require('istanbul-lib-source-maps');
   istanbulReports = require('istanbul-reports');
+});
+
+describe('getCoverageMap', () => {
+  const url = path.resolve('module.js');
+  const code = 'function uncovered() {\n  return 1;\n}\n';
+  let directory;
+
+  beforeEach(() => {
+    // Other tests replace functions on the shared `istanbul-lib-coverage`.
+    jest.resetModules();
+    CoverageReporter = require('../CoverageReporter').default;
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-reporter-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(directory, {force: true, recursive: true});
+  });
+
+  test.each([
+    ['first', ['with.map', 'missing.map']],
+    ['last', ['missing.map', 'with.map']],
+  ])(
+    'uses the source map if only the %s project has one for the same code',
+    async (_, sourceMapNames) => {
+      fs.writeFileSync(
+        path.join(directory, 'with.map'),
+        JSON.stringify({
+          // Every line comes from two lines further down
+          mappings: 'AAEA,sBAAsB;AACtB,WAAW;AACX,CAAC',
+          names: [],
+          sources: ['module.js'],
+          sourcesContent: [`// one\n// two\n${code}`],
+          version: 3,
+        }),
+      );
+
+      const testReporter = new CoverageReporter(
+        {collectCoverage: true, coverageProvider: 'v8'},
+        {},
+      );
+      for (const sourceMapName of sourceMapNames) {
+        testReporter.onTestResult(
+          {},
+          {
+            v8Coverage: [
+              {
+                codeTransformResult: {
+                  code,
+                  originalCode: `// one\n// two\n${code}`,
+                  sourceMapPath: path.join(directory, sourceMapName),
+                },
+                result: {
+                  functions: [
+                    {
+                      functionName: 'uncovered',
+                      isBlockCoverage: false,
+                      ranges: [
+                        {count: 0, endOffset: code.length - 1, startOffset: 0},
+                      ],
+                    },
+                  ],
+                  scriptId: '1',
+                  url,
+                },
+              },
+            ],
+          },
+        );
+      }
+
+      const coverageMap = await testReporter.getCoverageMap(new Set());
+
+      expect(coverageMap.fileCoverageFor(url).getUncoveredLines()).toEqual([
+        '3',
+        '4',
+        '5',
+      ]);
+    },
+  );
 });
 
 describe('onRunComplete', () => {

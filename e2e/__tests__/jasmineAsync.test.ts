@@ -10,7 +10,9 @@ import runJest, {json as runWithJson} from '../runJest';
 
 describe('async jasmine', () => {
   it('works with beforeAll', () => {
-    const {json} = runWithJson('jasmine-async', ['promiseBeforeAll.test.js']);
+    const {json, stderr} = runWithJson('jasmine-async', [
+      'promiseBeforeAll.test.js',
+    ]);
 
     expect(json.numTotalTests).toBe(4);
     expect(json.numPassedTests).toBe(1);
@@ -22,6 +24,8 @@ describe('async jasmine', () => {
     expect(message).toMatch('timeout');
     expect(message).toMatch('done - with error thrown');
     expect(message).toMatch('done - with error called back');
+    expect(message).toMatch(/at .*beforeAll .*promiseBeforeAll\.test\.js/);
+    expect(stderr).toMatch(/after failed setup: cleanup\s/);
   });
 
   it('works with beforeEach', () => {
@@ -123,6 +127,14 @@ describe('async jasmine', () => {
         '[[afterAll]]',
       ]);
     }
+  });
+
+  it('leaves no concurrent test running after a failed beforeAll', () => {
+    const {json, stderr} = runWithJson('jasmine-async', [
+      'concurrentFailedBeforeAll.test.js',
+    ]);
+    expect(json.numFailedTests).toBe(1);
+    expect(stderr).toMatch('running in afterAll: 0');
   });
 
   it('works with concurrent within a describe block when invoked with testNamePattern', () => {

@@ -368,8 +368,23 @@ const isObjectWithKeys = (a: any) =>
   !(a instanceof Error) &&
   !Array.isArray(a) &&
   !(a instanceof Date) &&
+  !isA('RegExp', a) &&
   !(a instanceof Set) &&
   !(a instanceof Map);
+
+// `getObjectKeys` misses the state of these types: it is in prototype getters.
+const getterKeysByClassName: Record<string, Array<string> | undefined> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['name', 'size', 'type'],
+  '[object URL]': ['href'],
+};
+
+const getSubsetKeys = (subset: object): Array<string | symbol> => {
+  const className = Object.prototype.toString.call(subset);
+  const getterKeys = getterKeysByClassName[className] ?? [];
+
+  return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
+};
 
 export const subsetEquality = (
   object: unknown,
@@ -391,7 +406,7 @@ export const subsetEquality = (
       if (seenReferences.has(subset)) return undefined;
       seenReferences.set(subset, true);
 
-      const matchResult = getObjectKeys(subset).every(key => {
+      const matchResult = getSubsetKeys(subset).every(key => {
         if (isObjectWithKeys(subset[key])) {
           if (seenReferences.has(subset[key])) {
             return equals(object[key], subset[key], filteredCustomTesters);
