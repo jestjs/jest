@@ -76,6 +76,12 @@ expect({message: 'hello'}).toMatchObject({
 
 If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
 
+### `toHaveProperty` compares properties of primitives
+
+`toHaveProperty(keyPath, value)` compares the value when the last property belongs to a primitive. In Jest 30 `expect({name: 'Ada'}).toHaveProperty('name.length', 6)` passed, because the matcher only checked that `length` exists. The same applies to a `Proxy` that returns a value for a property that the `in` operator does not find.
+
+If a test now fails, check that it expects the right value.
+
 ### `arrayContaining`, `arrayOf` and `objectContaining` compare iterables
 
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
