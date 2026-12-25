@@ -714,37 +714,56 @@ describe('resolveModule', () => {
 
 describe('mapped module cache', () => {
   const src = require.resolve('../');
-  const makeResolver = (resolver: string) =>
+  const makeResolver = (resolver?: string) =>
     new Resolver(ModuleMap.create('/'), {
       extensions: ['.js'],
       moduleNameMapper: [{moduleName: '$1', regex: /^mapped\/(.*)$/}],
-      resolver: require.resolve(`../__mocks__/${resolver}`),
+      resolver,
     } as ResolverConfig);
+  let findNodeModule: jest.SpiedFunction<typeof Resolver.findNodeModule>;
+  let findNodeModuleAsync: jest.SpiedFunction<
+    typeof Resolver.findNodeModuleAsync
+  >;
 
   beforeEach(() => {
-    mockUserResolver.mockReset().mockImplementation(name => `/${name}.js`);
-    mockUserResolverAsync.async
-      .mockReset()
+    findNodeModule = jest
+      .spyOn(Resolver, 'findNodeModule')
+      .mockImplementation(name => `/${name}.js`);
+    findNodeModuleAsync = jest
+      .spyOn(Resolver, 'findNodeModuleAsync')
       .mockImplementation(async name => `/${name}.js`);
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('resolves a mapped name once per directory', () => {
-    const resolver = makeResolver('userResolver');
+    const resolver = makeResolver();
 
     expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
     expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
-    expect(mockUserResolver).toHaveBeenCalledTimes(1);
+    expect(findNodeModule).toHaveBeenCalledTimes(1);
 
     resolver.resolveStubModuleName(src, 'mapped/b');
     resolver.resolveStubModuleName('/elsewhere/index.js', 'mapped/a');
-    expect(mockUserResolver).toHaveBeenCalledTimes(3);
+    expect(findNodeModule).toHaveBeenCalledTimes(3);
+  });
+
+  it('resolves a mapped name once per directory asynchronously', async () => {
+    const resolver = makeResolver();
+    const resolve = () => resolver.resolveStubModuleNameAsync(src, 'mapped/a');
+
+    await expect(resolve()).resolves.toBe('/a.js');
+    await expect(resolve()).resolves.toBe('/a.js');
+    expect(findNodeModuleAsync).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the results for different conditions apart', () => {
-    mockUserResolver.mockImplementation(
+    findNodeModule.mockImplementation(
       (name, options) => `/${options.conditions!.join(',')}/${name}.js`,
     );
-    const resolver = makeResolver('userResolver');
+    const resolver = makeResolver();
     const resolve = (condition: string) =>
       resolver.resolveStubModuleName(src, 'mapped/a', {
         conditions: [condition],
@@ -755,43 +774,48 @@ describe('mapped module cache', () => {
     expect(resolve('require')).toBe('/require/a.js');
   });
 
-  it('does not cache a mapped name that cannot be resolved', () => {
-    mockUserResolver.mockImplementationOnce(() => {
-      throw new Error('not found');
-    });
-    const resolver = makeResolver('userResolver');
+  it('does not cache a mapped name that cannot be resolved', async () => {
+    findNodeModule.mockReturnValueOnce(null);
+    findNodeModuleAsync.mockResolvedValueOnce(null);
+    const resolver = makeResolver();
 
     expect(() => resolver.resolveStubModuleName(src, 'mapped/a')).toThrow(
       'Could not locate module',
     );
-    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
-  });
-
-  it('resolves a mapped name once with an async resolver', async () => {
-    const resolver = makeResolver('userResolverAsync');
-
-    await expect(
-      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
-    ).resolves.toBe('/a.js');
-    await expect(
-      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
-    ).resolves.toBe('/a.js');
-    expect(mockUserResolverAsync.async).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not cache a mapped name that an async resolver cannot resolve', async () => {
-    mockUserResolverAsync.async.mockImplementationOnce(async () => {
-      throw new Error('not found');
-    });
-    const resolver = makeResolver('userResolverAsync');
-
     await expect(
       resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
     ).rejects.toThrow('Could not locate module');
-    await expect(
-      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
-    ).resolves.toBe('/a.js');
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
   });
+
+  it.each(['sync', 'async'])(
+    'keeps the hooks of a custom resolver apart when %s runs first',
+    async first => {
+      jest.restoreAllMocks();
+      const hooks = require('../__mocks__/userResolverDual');
+      jest.spyOn(hooks, 'sync').mockReturnValue('/sync.js');
+      jest.spyOn(hooks, 'async').mockResolvedValue('/async.js');
+      const resolver = makeResolver(
+        require.resolve('../__mocks__/userResolverDual'),
+      );
+      const expectSync = () =>
+        expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe(
+          '/sync.js',
+        );
+      const expectAsync = () =>
+        expect(
+          resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+        ).resolves.toBe('/async.js');
+
+      if (first === 'sync') {
+        expectSync();
+        await expectAsync();
+      } else {
+        await expectAsync();
+        expectSync();
+      }
+    },
+  );
 });
 
 describe('resolveModuleAsync', () => {

@@ -905,8 +905,10 @@ export default class Resolver {
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
-        const cacheKey = key + stringifyOptions(options);
-        const cacheResult = this._mappedModuleNameCache.get(cacheKey);
+        // The sync and async hooks of a custom resolver may disagree.
+        const cacheKey = resolver ? null : key + stringifyOptions(options);
+        const cacheResult =
+          cacheKey && this._mappedModuleNameCache.get(cacheKey);
         if (cacheResult) {
           return cacheResult;
         }
@@ -946,7 +948,9 @@ export default class Resolver {
             resolver,
           );
         }
-        this._mappedModuleNameCache.set(cacheKey, module);
+        if (cacheKey) {
+          this._mappedModuleNameCache.set(cacheKey, module);
+        }
         return module;
       }
     }
@@ -972,8 +976,10 @@ export default class Resolver {
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
-        const cacheKey = key + stringifyOptions(options);
-        const cacheResult = this._mappedModuleNameCache.get(cacheKey);
+        // The sync and async hooks of a custom resolver may disagree.
+        const cacheKey = resolver ? null : key + stringifyOptions(options);
+        const cacheResult =
+          cacheKey && this._mappedModuleNameCache.get(cacheKey);
         if (cacheResult) {
           return cacheResult;
         }
@@ -1014,7 +1020,9 @@ export default class Resolver {
             resolver,
           );
         }
-        this._mappedModuleNameCache.set(cacheKey, module);
+        if (cacheKey) {
+          this._mappedModuleNameCache.set(cacheKey, module);
+        }
         return module;
       }
     }
