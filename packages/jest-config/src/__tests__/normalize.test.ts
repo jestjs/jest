@@ -794,6 +794,22 @@ describe('testPathIgnorePatterns', () => {
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
   });
+
+  it('treats each <rootDir> as a literal path and preserves the surrounding regex', async () => {
+    const rootDir = '/root/app (copy)/$&';
+    const {options} = await normalize(
+      {
+        rootDir,
+        testPathIgnorePatterns: ['^<rootDir>/build/|^<rootDir>/dist/'],
+      },
+      {} as Config.Argv,
+    );
+
+    const ignored = new RegExp(options.testPathIgnorePatterns[0]);
+    expect(path.join(rootDir, 'build', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'dist', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'src', 'test.js')).not.toMatch(ignored);
+  });
 });
 
 describe('modulePathIgnorePatterns', () => {

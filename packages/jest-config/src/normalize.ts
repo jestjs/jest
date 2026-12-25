@@ -14,7 +14,7 @@ import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
-import {replacePathSepForRegex} from 'jest-regex-util';
+import {escapePathForRegex, replacePathSepForRegex} from 'jest-regex-util';
 import Resolver, {
   preloadResolver,
   resolveRunner,
@@ -361,14 +361,12 @@ const normalizeUnmockedModulePathPatterns = (
     | 'unmockedModulePathPatterns'
   >,
 ) =>
-  // _replaceRootDirTags is specifically well-suited for substituting
-  // <rootDir> in paths (it deals with properly interpreting relative path
-  // separators, etc).
-  //
-  // For patterns, direct global substitution is far more ideal, so we
-  // special case substitutions for patterns here.
+  // Normalize separators before inserting the already escaped path. A callback
+  // keeps replacement tokens like $& in directory names literal.
   options[key]!.map(pattern =>
-    replacePathSepForRegex(pattern.replaceAll('<rootDir>', options.rootDir)),
+    replacePathSepForRegex(pattern).replaceAll('<rootDir>', () =>
+      escapePathForRegex(options.rootDir),
+    ),
   );
 
 const normalizeMissingOptions = (
