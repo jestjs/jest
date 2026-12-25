@@ -66,6 +66,12 @@ expect({message: 'hello'}).toMatchObject({
 
 If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
 
+### `arrayContaining`, `arrayOf` and `objectContaining` compare iterables
+
+`expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
+
+If a test now fails, check that it expects the right contents. The comparison consumes generators and other iterators, so a test that expects the same iterator object it received now fails. Use `expect.any(Object)` for that property, or check it with `toBe`.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
@@ -77,6 +83,12 @@ This affects tests that check these assertion errors, such as tests of custom ma
 Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.
 
 If a test now fails, check that it expects the right file. The content is not compared.
+
+### `ArrayBuffer` and `DataView` snapshots contain the bytes
+
+`pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
+
+If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
 ## Module & Runtime Changes
 
