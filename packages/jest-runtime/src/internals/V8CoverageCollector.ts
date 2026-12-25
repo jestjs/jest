@@ -45,10 +45,7 @@ export class V8CoverageCollector {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
     this.result = await this.instrumenter.stopInstrumenting();
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
   }
 
   // Snapshot transforms about to be cleared (e.g. by `resetModules`) so the
@@ -61,10 +58,13 @@ export class V8CoverageCollector {
     ) {
       return;
     }
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
+  }
+
+  private addTransforms(sources: Map<string, TransformResult>): void {
+    for (const [filename, transform] of this.transformCache.getEntries()) {
+      sources.set(filename, transform);
+    }
   }
 
   getResult(): V8CoverageResult {
