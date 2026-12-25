@@ -28,9 +28,13 @@
     "@jest/test-utils": "workspace:*"
   },
   "peerDependencies": {
+    "@napi-rs/canvas": "^1.0.13",
     "canvas": "^3.0.0"
   },
   "peerDependenciesMeta": {
+    "@napi-rs/canvas": {
+      "optional": true
+    },
     "canvas": {
       "optional": true
     }
