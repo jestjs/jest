@@ -400,14 +400,15 @@ describe('ParcelWatcher', () => {
       });
     }
 
-    it('emits add for the files inside a created directory', async () => {
+    it('emits add for a created directory and the files inside it', async () => {
       const watcher = makeWatcher(root);
       await waitReady(watcher);
-      const events = nextEvents(watcher, 2);
+      const events = nextEvents(watcher, 3);
 
       subscribeCallback(null, [{path: path.join(root, 'pkg'), type: 'create'}]);
 
       await expect(events).resolves.toEqual([
+        'add pkg',
         `add ${path.join('pkg', 'index.js')}`,
         `add ${path.join('pkg', 'lib', 'a.js')}`,
       ]);
@@ -418,7 +419,7 @@ describe('ParcelWatcher', () => {
       await waitReady(watcher);
       const onChange = jest.fn();
       watcher.on('all', onChange);
-      const events = nextEvents(watcher, 2);
+      const events = nextEvents(watcher, 3);
 
       subscribeCallback(null, [
         {path: path.join(root, 'pkg'), type: 'create'},
@@ -428,7 +429,36 @@ describe('ParcelWatcher', () => {
       await events;
       await new Promise(resolve => setTimeout(resolve, 50));
 
-      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenCalledTimes(3);
+    });
+
+    it('walks a directory that is reported as updated', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const events = nextEvents(watcher, 3);
+
+      subscribeCallback(null, [{path: path.join(root, 'pkg'), type: 'update'}]);
+
+      await expect(events).resolves.toEqual([
+        'add pkg',
+        `add ${path.join('pkg', 'index.js')}`,
+        `add ${path.join('pkg', 'lib', 'a.js')}`,
+      ]);
+    });
+
+    it('emits delete for a directory whose parent is reported as created', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const events = nextEvents(watcher, 4);
+
+      subscribeCallback(null, [
+        {path: path.join(root, 'pkg'), type: 'create'},
+        {path: path.join(root, 'pkg', 'gone'), type: 'delete'},
+      ]);
+
+      await expect(events).resolves.toContain(
+        `delete ${path.join('pkg', 'gone')}`,
+      );
     });
 
     it('emits delete for a path outside the globs', async () => {

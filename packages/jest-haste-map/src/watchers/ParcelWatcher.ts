@@ -216,6 +216,10 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     }
 
     const eventPaths = new Set(events.map(event => event.path));
+    const deletedPaths = new Set(
+      events.filter(event => event.type === 'delete').map(event => event.path),
+    );
+    const existingPaths = eventPaths.difference(deletedPaths);
 
     for (const event of events) {
       const absPath = event.path;
@@ -235,11 +239,11 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       if (event.type === 'delete') {
         // A path outside the globs can be a directory, whose delete is the only
         // event for its files. A parent's delete in the same batch covers it.
-        if (matchesGlob || !this._hasAncestorIn(eventPaths, absPath)) {
+        if (matchesGlob || !this._hasAncestorIn(deletedPaths, absPath)) {
           this.emit(DELETE_EVENT, relPath, this.root);
           this.emit(ALL_EVENT, DELETE_EVENT, relPath, this.root);
         }
-      } else if (matchesGlob || event.type === 'create') {
+      } else {
         const type = event.type === 'create' ? ADD_EVENT : CHANGE_EVENT;
         fs.lstat(absPath, (error, stat) => {
           if (error) {
@@ -248,8 +252,10 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
             }
             return;
           }
-          if (type === ADD_EVENT && stat.isDirectory()) {
-            if (!this._hasAncestorIn(eventPaths, absPath)) {
+          if (stat.isDirectory()) {
+            if (!this._hasAncestorIn(existingPaths, absPath)) {
+              // The directory can have replaced another one at the same path.
+              this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
               this._emitFilesIn(absPath, eventPaths);
             }
             return;

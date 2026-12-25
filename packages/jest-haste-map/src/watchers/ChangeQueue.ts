@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import * as fs from 'graceful-fs';
 import type {Stats} from 'graceful-fs';
 import {invariant} from 'jest-util';
 import HasteFS from '../HasteFS';
@@ -85,7 +86,12 @@ export class ChangeQueue {
     const {ignore, rootDir} = this._callbacks;
 
     filePath = path.join(root, normalizePathSep(filePath));
-    if ((stat && stat.isDirectory()) || ignore(filePath)) {
+    if (ignore(filePath)) {
+      return;
+    }
+
+    if (stat?.isDirectory()) {
+      this._enqueue(() => this._removeReplacedFiles(filePath));
       return;
     }
 
@@ -126,6 +132,17 @@ export class ChangeQueue {
       return null;
     }
 
+    // A `touch` of a directory reports all the files in it as added. This check
+    // runs in the queue, since an earlier delete of the file can be pending.
+    const metadata = this._hasteMap.files.get(relativeFilePath);
+    if (
+      type === 'add' &&
+      metadata?.[H.MTIME] === stat?.mtime.getTime() &&
+      metadata?.[H.SIZE] === stat?.size
+    ) {
+      return null;
+    }
+
     this._copyHasteMapOncePerFrame();
 
     const add = () => {
@@ -137,7 +154,7 @@ export class ChangeQueue {
     // If it's not an addition, delete the file and all its metadata.
     if (this._hasteMap.files.has(relativeFilePath)) {
       this._removeFile(relativeFilePath);
-    } else if (type === 'delete') {
+    } else {
       // A directory can carry a tracked extension, e.g. `chart.js`.
       this._removeFilesIn(filePath);
     }
@@ -232,7 +249,10 @@ export class ChangeQueue {
 
   // A watcher reports a deleted or moved directory as one event for the
   // directory, without events for the files that were in it.
-  private _removeFilesIn(directoryPath: string): void {
+  private _removeFilesIn(
+    directoryPath: string,
+    shouldRemove: (filePath: string) => boolean = () => true,
+  ): void {
     const {rootDir} = this._callbacks;
     const relativeDirectory = fastPath.relative(rootDir, directoryPath);
     if (!this._hasTrackedFilesIn(relativeDirectory)) {
@@ -245,13 +265,32 @@ export class ChangeQueue {
       .filter(relativeFilePath => relativeFilePath.startsWith(prefix))
       .toArray();
 
-    this._copyHasteMapOncePerFrame();
     for (const relativeFilePath of trackedFiles) {
       const filePath = fastPath.resolve(rootDir, relativeFilePath);
-      this._removeFile(relativeFilePath);
-      this._pendingEventKeys.add(`delete:${filePath}:`);
-      this._eventsQueue.push({filePath, stat: undefined, type: 'delete'});
+      if (shouldRemove(filePath)) {
+        this._removeFileAndEmit(relativeFilePath, filePath);
+      }
     }
+  }
+
+  // A directory can take the place of another directory, or of a file, without
+  // an event for what was there before.
+  private _removeReplacedFiles(directoryPath: string): void {
+    const relativePath = fastPath.relative(
+      this._callbacks.rootDir,
+      directoryPath,
+    );
+    if (this._hasteMap.files.has(relativePath)) {
+      this._removeFileAndEmit(relativePath, directoryPath);
+    }
+    this._removeFilesIn(directoryPath, filePath => !fs.existsSync(filePath));
+  }
+
+  private _removeFileAndEmit(relativeFilePath: string, filePath: string): void {
+    this._copyHasteMapOncePerFrame();
+    this._removeFile(relativeFilePath);
+    this._pendingEventKeys.add(`delete:${filePath}:`);
+    this._eventsQueue.push({filePath, stat: undefined, type: 'delete'});
   }
 
   private _hasTrackedFilesIn(relativeDirectory: string): boolean {
