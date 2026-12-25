@@ -1113,12 +1113,20 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: ['<rootDir>/**/*.js'],
+        testMatch: [
+          '<rootDir>/**/*.js',
+          '!<rootDir>/generated/**',
+          '!!<rootDir>/generated/keep.js',
+        ],
       },
       {} as Config.Argv,
     );
 
-    expect(options.testMatch).toEqual(['/root/**/*.js']);
+    expect(options.testMatch).toEqual([
+      '/root/**/*.js',
+      '!/root/generated/**',
+      '!!/root/generated/keep.js',
+    ]);
   });
 
   it('normalizes testMatch to array', async () => {
