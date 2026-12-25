@@ -15,6 +15,7 @@ type TestExecutionContext = {
 };
 
 const testExecutionContext = new AsyncLocalStorage<TestExecutionContext>();
+const contexts = new Set<TestExecutionContext>();
 let activeDescribeRetryAttempts = 0;
 
 export const getTestExecutionContext = (): TestExecutionContext | undefined =>
@@ -23,17 +24,27 @@ export const getTestExecutionContext = (): TestExecutionContext | undefined =>
 export const runInTestExecutionContext = <T>(
   context: TestExecutionContext,
   callback: () => T,
-): T =>
-  testExecutionContext.run(
-    {...testExecutionContext.getStore(), ...context},
-    callback,
-  );
+): T => {
+  const store = {...testExecutionContext.getStore(), ...context};
+  contexts.add(store);
+  return testExecutionContext.run(store, callback);
+};
 
 // This module is evaluated once per test file. Before Node 24, an enabled
 // `AsyncLocalStorage` adds work to every promise created afterwards until
 // `disable()` is called, so a worker would get slower with every file.
+//
+// Sockets and timers opened by a test keep the store they were created in, and
+// can outlive the test file. Emptying the stores lets the tests, and through
+// their unformatted stack traces the whole runtime, be collected anyway.
 export const disableTestExecutionContext = (): void => {
   testExecutionContext.disable();
+  for (const store of contexts) {
+    store.describeBlock = undefined;
+    store.hook = undefined;
+    store.test = undefined;
+  }
+  contexts.clear();
 };
 
 export const startDescribeRetryAttempt = (): void => {
