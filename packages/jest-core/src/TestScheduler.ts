@@ -193,6 +193,16 @@ class TestScheduler {
         this._globalConfig,
         test.path,
       );
+      // In band the error comes from the test file's vm context, and keeping it
+      // in the results would keep that context alive for the rest of the run.
+      if (typeof error === 'object' && error !== null) {
+        testResult.testExecError = {
+          code: error.code,
+          message: error.message,
+          stack: error.stack,
+          type: error.type,
+        };
+      }
       addResult(aggregatedResults, testResult);
       await this._dispatcher.onTestFileResult(
         test,
