@@ -70,7 +70,7 @@ module.exports = mergeConfig(
 
 ```ts tab title="jest.config.ts"
 import {defineConfig, mergeConfig} from 'jest';
-import jestConfig from './jest.config';
+import jestConfig from './jest.base.config.ts';
 
 export default mergeConfig(
   jestConfig,
@@ -98,7 +98,7 @@ module.exports = defineConfig(() =>
 
 ```ts tab title="jest.config.ts"
 import {defineConfig, mergeConfig} from 'jest';
-import jestConfig from './jest.config';
+import jestConfig from './jest.base.config.ts';
 
 export default defineConfig(() =>
   mergeConfig(
@@ -145,7 +145,7 @@ export default defineConfig(() =>
 
 Jest tries to load `jest.config.ts`, `.cts`, and `.mts` using Node's built-in TypeScript support first. Type stripping is enabled by default in Node.js 22.18+ (22.x) and 23.6+ (23.x and newer), so configs using syntax Node can execute do not need a separate config loader. Node strips erasable types but does not type-check, read `tsconfig.json` for path aliases, or compile TypeScript features that generate code.
 
-Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax and can run natively in a package with `"type": "module"`. To use ESM regardless of package type, use `jest.config.mts`:
+Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax and can run natively unless the package sets `"type": "commonjs"`. Native ESM needs file extensions in relative imports, such as `./jest.base.config.ts`. To use ESM regardless of package type, use `jest.config.mts`:
 
 ```ts title="jest.config.mts"
 import {defineConfig} from 'jest';
@@ -167,11 +167,13 @@ module.exports = defineConfig({
 
 If native loading is unavailable for a `.ts` or `.cts` config, Jest uses [`ts-node`](https://npmjs.com/package/ts-node) by default. It also retries with a loader if native loading fails with a syntax error; for other errors, it retries only when a loader is explicitly selected. Use a `@jest-config-loader` docblock to select [`esbuild-register`](https://npmjs.com/package/esbuild-register) instead. Install whichever loader the fallback uses. The docblock selects the fallback loader; it does not prevent native loading when that succeeds. `.mts` requires native TypeScript support and has no loader fallback.
 
-For example, to configure the `ts-node` fallback and enable `transpileOnly`:
+For example, to configure the `ts-node` fallback and enable `transpileOnly`, put both pragmas in the first comment of the file:
 
 ```ts title="jest.config.ts"
-/** @jest-config-loader ts-node */
-/** @jest-config-loader-options {"transpileOnly": true} */
+/**
+ * @jest-config-loader ts-node
+ * @jest-config-loader-options {"transpileOnly": true}
+ */
 
 import {defineConfig} from 'jest';
 
