@@ -261,4 +261,20 @@ describe('spyOn with overloaded methods (issue #15998)', () => {
       Mock<(value: number) => number>
     >();
   });
+
+  test('mockResolvedValue rejects values for a return type of `never`', () => {
+    interface Overloaded {
+      (value: string): Promise<string>;
+      (value: number): never;
+    }
+    const mock = fn<() => never>();
+    const spy = spyOn({method: null as unknown as Overloaded}, 'method');
+
+    expect(mock.mockResolvedValue).type.not.toBeCallableWith(123);
+    expect(mock.mockResolvedValueOnce).type.not.toBeCallableWith(123);
+    expect(spy.mockResolvedValue).type.not.toBeCallableWith(123);
+    expect(spy.mockResolvedValueOnce).type.not.toBeCallableWith(123);
+    expect(spy.mockResolvedValue).type.toBeCallableWith('test');
+    expect(spy.mockResolvedValueOnce).type.toBeCallableWith('test');
+  });
 });

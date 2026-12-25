@@ -154,8 +154,9 @@ type ResolveType<T extends FunctionLike> = [
     ? U
     : never;
 
-type LastResolveType<T extends FunctionLike> =
-  ReturnType<T> extends PromiseLike<infer U> ? U : never;
+type LastResolveType<T extends FunctionLike> = ResolveType<
+  (...args: Parameters<T>) => ReturnType<T>
+>;
 
 type RejectType<T extends FunctionLike> = [
   Extract<OverloadedReturnType<T>, PromiseLike<any>>,
