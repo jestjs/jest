@@ -68,6 +68,17 @@ describe('crawl', () => {
     expect(mockNodeCrawl).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the cached clocks when it falls back to node', async () => {
+    mockWatchmanCrawl.mockRejectedValue(new Error('watchman unavailable'));
+    mockNodeCrawl.mockResolvedValue(mockResult);
+    const data = createEmptyMap();
+    data.clocks.set('', 'c:from-an-earlier-run');
+
+    await crawl({...crawlerOptions, data}, true);
+
+    expect(data.clocks.size).toBe(0);
+  });
+
   it('throws a combined error when watchman fails and node retry also fails', async () => {
     mockWatchmanCrawl.mockRejectedValue(new Error('watchman error'));
     mockNodeCrawl.mockRejectedValue(new Error('node error'));
