@@ -225,7 +225,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       dependencyExtractor: options.dependencyExtractor || null,
       enableSymlinks: options.enableSymlinks ?? false,
       extensions: options.extensions,
-      forceNodeFilesystemAPI: options.forceNodeFilesystemAPI ?? false,
+      forceNodeFilesystemAPI: options.forceNodeFilesystemAPI ?? true,
       hasteImplModulePath: options.hasteImplModulePath,
       id: options.id,
       maxWorkers: options.maxWorkers,

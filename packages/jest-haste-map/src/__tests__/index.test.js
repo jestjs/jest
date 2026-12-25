@@ -580,6 +580,32 @@ describe('HasteMap', () => {
     ).resolves.not.toThrow();
   });
 
+  it('crawls with the Node fs APIs unless `forceNodeFilesystemAPI` is false', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+
+    const withDefault = await HasteMap.create({
+      ...defaultConfig,
+      useWatchman: false,
+    });
+    await withDefault.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: true}),
+    );
+
+    const withFind = await HasteMap.create({
+      ...defaultConfig,
+      forceNodeFilesystemAPI: false,
+      useWatchman: false,
+    });
+    await withFind.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: false}),
+    );
+  });
+
   describe('builds a haste map on a fresh cache with SHA-1s', () => {
     it.each([false, true])('uses watchman: %s', async useWatchman => {
       const node = require('../crawlers/node').nodeCrawl;
