@@ -106,6 +106,14 @@ If a test now fails, check that it expects the right file. The content is not co
 
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
+## Snapshots and Output Changes
+
+### Boxed primitives in `pretty-format`
+
+`Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+
+Run Jest with `-u` to update snapshots that contain these objects.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
