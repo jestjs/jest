@@ -28,6 +28,10 @@ const localeMapping = new Map(
   ),
 );
 
+// Translated docs are downloaded from Crowdin, so git has no update date or author for them
+const isDefaultLocale =
+  process.env.DOCUSAURUS_CURRENT_LOCALE === i18n.defaultLocale;
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   i18n,
@@ -40,7 +44,11 @@ const config = {
   projectName: 'jest',
   favicon: 'img/favicon/favicon.ico',
   onBrokenLinks: 'warn',
-  onBrokenMarkdownLinks: 'warn',
+  markdown: {
+    hooks: {
+      onBrokenMarkdownLinks: 'warn',
+    },
+  },
   presets: [
     [
       '@docusaurus/preset-classic',
@@ -48,8 +56,8 @@ const config = {
       ({
         docs: {
           // homePageId: 'getting-started',
-          showLastUpdateAuthor: true,
-          showLastUpdateTime: true,
+          showLastUpdateAuthor: isDefaultLocale,
+          showLastUpdateTime: isDefaultLocale,
           editUrl: ({locale, versionDocsDirPath, docPath}) => {
             const translation =
               locale === 'en' ? 'en' : localeMapping.get(locale) || locale;

@@ -53,6 +53,14 @@ A `.` that follows a `$variable` and is not part of its key path stays in the ti
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### `%` inside values in `.each` titles
+
+A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
+
+Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
@@ -160,6 +168,41 @@ The resolver still handles everything your tests and source files load, includin
 Without Watchman, Jest finds files with the Node `fs` APIs, also when the config sets [`haste`](/docs/configuration#haste-object). In Jest 30, a config with `haste` but without `forceNodeFilesystemAPI` used the system `find` on Linux and macOS.
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
+
+### A CommonJS module that throws on `import` runs once
+
+When native ESM imports a CommonJS module that throws, Jest keeps the error and later imports of the module throw it again, as in Node. Jest 30 ran the module again on every import.
+
+If a test changes the environment or registers a mock and then imports the module again, call `jest.resetModules()` first:
+
+```js
+process.env.PORT = 'invalid';
+await expect(import('./config.cjs')).rejects.toThrow('Invalid port');
+
+jest.resetModules();
+process.env.PORT = '8080';
+await import('./config.cjs');
+```
+
+### Failed ESM imports have the error codes of Node
+
+An `import` that fails for one of these reasons has the error code that Node gives it. In Jest 30 the code was `MODULE_NOT_FOUND`, which is still the code of a failed `require()`.
+
+| Import                                    | Code                             |
+| ----------------------------------------- | -------------------------------- |
+| Missing file or package                   | `ERR_MODULE_NOT_FOUND`           |
+| Unknown `node:` specifier                 | `ERR_UNKNOWN_BUILTIN_MODULE`     |
+| URL scheme other than `file:` and `data:` | `ERR_UNSUPPORTED_ESM_URL_SCHEME` |
+
+Update code that checks `error.code` after a failed `import()`.
+
+### Relative and absolute ESM imports are percent-decoded
+
+Under native ESM, Jest decodes percent-encoding in a relative or absolute specifier, as Node does. `import './a%20b.mjs'` loads the file `a b.mjs`. The same applies to `jest.unstable_mockModule`.
+
+- To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
+- To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
+- A `moduleNameMapper` pattern now matches the decoded specifier.
 
 ## Package API Changes
 

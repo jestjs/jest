@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
 import type {V8CoverageResult} from '@jest/test-result';
@@ -14,6 +15,7 @@ import {
   shouldInstrument,
 } from '@jest/transform';
 import type {Config} from '@jest/types';
+import {globsToMatcher} from 'jest-util';
 import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
@@ -74,6 +76,19 @@ export class V8CoverageCollector {
     }
     const sources = this.sources;
     const loadedFilenames = sources.keys().toArray();
+    const {collectCoverageFrom, globalRootDir} = this.coverageOptions;
+    const rootDir = globalRootDir ?? this.config.rootDir;
+    // Exclusion-only globs implicitly match every script V8 reports, including
+    // Jest itself. Seed the matcher with the root directory, which cannot match
+    // an external file, so these scripts need an explicit inclusion.
+    const matchesExternal =
+      collectCoverageFrom.length > 0
+        ? globsToMatcher(['.', ...collectCoverageFrom])
+        : undefined;
+    const rootPrefixes = [
+      rootDir,
+      ...(matchesExternal ? this.config.roots : []),
+    ].map(root => path.join(root, path.sep));
     return (
       this.result
         .filter(res => res.url.startsWith('file://'))
@@ -81,17 +96,19 @@ export class V8CoverageCollector {
         // A wasm file runs as generated glue code that has no source to map to.
         .filter(res => !isWasm(res.url))
         .filter(
-          res =>
-            // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
-            res.url.startsWith(
-              this.coverageOptions.globalRootDir ?? this.config.rootDir,
-            ) &&
-            shouldInstrument(
-              res.url,
-              this.coverageOptions,
-              this.config,
-              loadedFilenames,
-            ),
+          ({url}) =>
+            rootPrefixes.some(prefix => url.startsWith(prefix)) ||
+            (matchesExternal &&
+              (sources.has(url) ||
+                matchesExternal(path.relative(rootDir, url)))),
+        )
+        .filter(res =>
+          shouldInstrument(
+            res.url,
+            this.coverageOptions,
+            this.config,
+            loadedFilenames,
+          ),
         )
         .map(result => ({
           codeTransformResult: sources.get(result.url),

@@ -6,6 +6,7 @@
  *
  */
 
+import {runInNewContext} from 'vm';
 import deepCyclicCopy from '../deepCyclicCopy';
 
 it('returns the same value for primitive or function values', () => {
@@ -33,6 +34,27 @@ it('does not execute getters/setters, but copies them', () => {
   expect(Object.getOwnPropertyDescriptor(copy, 'foo')).toBeDefined();
   expect(fn).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'copies the stack of an error by value when keepPrototype = %s',
+  keepPrototype => {
+    const error = runInNewContext(
+      "new Error('outer', {cause: new TypeError('inner')})",
+    );
+    const copy = deepCyclicCopy(error, {keepPrototype});
+
+    expect(Object.getOwnPropertyDescriptor(copy, 'stack')).toEqual({
+      configurable: true,
+      enumerable: false,
+      value: error.stack,
+      writable: true,
+    });
+    expect(copy.stack).toContain('Error: outer');
+    expect(Object.getOwnPropertyDescriptor(copy.cause, 'stack')?.value).toBe(
+      error.cause.stack,
+    );
+  },
+);
 
 it('copies symbols', () => {
   const symbol = Symbol('foo');

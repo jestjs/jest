@@ -69,6 +69,23 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  it('drops an add event for a tracked file with the same mtime and size', async () => {
+    const hasteMap = createEmptyMap();
+    const banana = path.join('src', 'Banana.js');
+    hasteMap.files.set(banana, ['Banana', 1000, 42, 1, '', null]);
+    const callbacks = makeCallbacks();
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('add', banana, ROOT, STAT);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    expect(callbacks.emit).not.toHaveBeenCalled();
+    queue.stop();
+  });
+
   it('deduplicates events with the same type/path/mtime key', async () => {
     const hasteMap = createEmptyMap();
     const callbacks = makeCallbacks();
@@ -216,6 +233,91 @@ describe('ChangeQueue', () => {
       type: 'delete',
     });
     queue.stop();
+  });
+
+  describe('deleted directories', () => {
+    const METADATA = ['', 999, 42, 1, '', null] as const;
+
+    async function deleteDirectory(
+      trackedFiles: Array<string>,
+      directory: string,
+    ) {
+      const hasteMap = createEmptyMap();
+      for (const file of trackedFiles) {
+        hasteMap.files.set(file, [...METADATA]);
+      }
+      const callbacks = makeCallbacks();
+
+      const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+      queue.start();
+      queue.onChange('delete', directory, ROOT, undefined);
+      await Promise.resolve();
+      jest.advanceTimersByTime(INTERVAL);
+      queue.stop();
+
+      return jest.mocked(callbacks.emit).mock.calls.map(([event]) => event);
+    }
+
+    it('removes the tracked files inside the directory', async () => {
+      const inside = path.join('src', 'pkg', 'index.js');
+      const nested = path.join('src', 'pkg', 'lib', 'a.js');
+      const sibling = path.join('src', 'pkg-other.js');
+
+      const [event] = await deleteDirectory(
+        [inside, nested, sibling],
+        path.join('src', 'pkg'),
+      );
+
+      expect(event.eventsQueue).toEqual([
+        {filePath: path.join(ROOT, inside), stat: undefined, type: 'delete'},
+        {filePath: path.join(ROOT, nested), stat: undefined, type: 'delete'},
+      ]);
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
+      expect(event.hasteFS.exists(path.join(ROOT, nested))).toBe(false);
+      expect(event.hasteFS.exists(path.join(ROOT, sibling))).toBe(true);
+    });
+
+    it('removes the tracked files inside a directory named like a file', async () => {
+      const inside = path.join('node_modules', 'chart.js', 'main.js');
+
+      const [event] = await deleteDirectory(
+        [inside],
+        path.join('node_modules', 'chart.js'),
+      );
+
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
+    });
+
+    it('emits nothing when no tracked file is inside the path', async () => {
+      const events = await deleteDirectory(
+        [path.join('src', 'index.js')],
+        path.join('src', 'assets'),
+      );
+
+      expect(events).toEqual([]);
+    });
+  });
+
+  it('removes the files that a created directory replaced', async () => {
+    const hasteMap = createEmptyMap();
+    const gone = path.join('src', 'pkg', 'gone.js');
+    hasteMap.files.set(gone, ['', 999, 42, 1, '', null]);
+    const callbacks = makeCallbacks();
+    const directoryStat = {isDirectory: () => true} as unknown as Stats;
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('add', path.join('src', 'pkg'), ROOT, directoryStat);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+    queue.stop();
+
+    const [event] = jest.mocked(callbacks.emit).mock.calls[0];
+    expect(event.eventsQueue).toEqual([
+      {filePath: path.join(ROOT, gone), stat: undefined, type: 'delete'},
+    ]);
+    expect(event.hasteFS.exists(path.join(ROOT, gone))).toBe(false);
   });
 
   describe('extension filtering', () => {

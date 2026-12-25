@@ -170,6 +170,56 @@ describe('Runtime sync ESM graph', () => {
     expect(entry.namespace.mainValue).toBe(true);
   });
 
+  testWithSyncEsm(
+    'runs the CJS dependencies of a graph in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './cjs-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual(['a', 'b', 'c']);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS dependency once and rethrows the same error',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const importGraph = () =>
+        runtime
+          .unstable_importModule(FROM, './import-cjs-throws.mjs')
+          .catch((error: unknown) => error);
+
+      const first = await importGraph();
+      const second = await importGraph();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS module once across dynamic imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-cjs-throws.mjs',
+      )) as any;
+      const load = () =>
+        m.namespace.loadCjsThrows().catch((error: unknown) => error);
+
+      const first = await load();
+      const second = await load();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
   testWithVmEsm('pulls a CJS dependency into the sync ESM graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
@@ -384,6 +434,104 @@ describe('Runtime sync ESM graph - error surfacing', () => {
       runtime.unstable_importModule(FROM, './does-not-exist.mjs'),
     ).rejects.toThrow('Cannot find module');
   });
+
+  testWithVmEsm(
+    'reports the error codes of Node when an import does not resolve',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        namespace.importFailureCode('missing-package'),
+      ).resolves.toBe('ERR_MODULE_NOT_FOUND');
+      await expect(
+        namespace.importFailureCode('node:not-a-builtin'),
+      ).resolves.toBe('ERR_UNKNOWN_BUILTIN_MODULE');
+      await expect(
+        namespace.importFailureCode('https://example.com/module.mjs'),
+      ).resolves.toBe('ERR_UNSUPPORTED_ESM_URL_SCHEME');
+    },
+  );
+
+  testWithVmEsm(
+    'reports the error codes of Node when a module mock is registered',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './mock-target.mjs', () => ({}));
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
+  testWithVmEsm(
+    'reports an unknown builtin in a static import as ERR_UNKNOWN_BUILTIN_MODULE',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
+  testWithVmEsm(
+    'decodes percent-encoding in a relative specifier',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-percent-encoded.mjs',
+      )) as any;
+      expect(m.namespace.encoded.url).toBe(
+        pathToFileURL(path.join(ROOT_DIR, 'percent encoded.mjs')).href,
+      );
+      expect(m.namespace.encoded).toBe(m.namespace.literal);
+    },
+  );
+
+  testWithVmEsm(
+    'applies a module mock registered with a percent-encoded specifier',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './percent%20encoded.mjs', () => ({
+        url: 'mocked',
+      }));
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-percent-encoded.mjs',
+      )) as any;
+      expect(m.namespace.encoded.url).toBe('mocked');
+      expect(m.namespace.literal.url).toBe('mocked');
+    },
+  );
+
+  testWithVmEsm(
+    'rejects a relative specifier with an encoded path separator',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+      await expect(namespace.importFailureCode('./a%2Fb.mjs')).resolves.toBe(
+        'ERR_INVALID_MODULE_SPECIFIER',
+      );
+    },
+  );
 
   testWithVmEsm('surfaces errors thrown by a mock factory', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
