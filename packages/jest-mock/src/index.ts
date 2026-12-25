@@ -106,20 +106,8 @@ export type SpiedClass<T extends ClassLike = UnknownClass> = MockInstance<
   (...args: ConstructorParameters<T>) => InstanceType<T>
 >;
 
-// Keep the pre-existing implementation signature while retaining every
-// overload in `T` for the return-value helpers on `MockInstance<T>`.
 export type SpiedFunction<T extends FunctionLike = UnknownFunction> =
-  MockInstance<T> & {
-    mockImplementation(
-      fn: (...args: Parameters<T>) => ReturnType<T>,
-    ): SpiedFunction<T>;
-    mockImplementationOnce(
-      fn: (...args: Parameters<T>) => ReturnType<T>,
-    ): SpiedFunction<T>;
-  } & Pick<
-      MockInstance<(...args: Parameters<T>) => ReturnType<T>>,
-      'withImplementation'
-    >;
+  MockInstance<(...args: Parameters<T>) => ReturnType<T>, T>;
 
 export type SpiedGetter<T> = MockInstance<() => T>;
 
@@ -166,6 +154,9 @@ type ResolveType<T extends FunctionLike> = [
     ? U
     : never;
 
+type LastResolveType<T extends FunctionLike> =
+  ReturnType<T> extends PromiseLike<infer U> ? U : never;
+
 type RejectType<T extends FunctionLike> = [
   Extract<OverloadedReturnType<T>, PromiseLike<any>>,
 ] extends [never]
@@ -174,6 +165,7 @@ type RejectType<T extends FunctionLike> = [
 
 export interface MockInstance<
   T extends FunctionLike = UnknownFunction,
+  Overloads extends FunctionLike = T,
 > extends Disposable {
   _isMockFunction: true;
   _protoImpl: Function;
@@ -189,12 +181,21 @@ export interface MockInstance<
   withImplementation(fn: T, callback: () => void): void;
   mockName(name: string): this;
   mockReturnThis(): this;
-  mockReturnValue(value: OverloadedReturnType<T>): this;
-  mockReturnValueOnce(value: OverloadedReturnType<T>): this;
-  mockResolvedValue(value: ResolveType<T>): this;
-  mockResolvedValueOnce(value: ResolveType<T>): this;
-  mockRejectedValue(value: RejectType<T>): this;
-  mockRejectedValueOnce(value: RejectType<T>): this;
+  // The signature for the last overload of `T` comes first in each pair:
+  // TypeScript takes the types of callback parameters from it. `NoInfer` keeps
+  // the other overloads out of a return type inferred from the mock.
+  /* eslint-disable @typescript-eslint/unified-signatures */
+  mockReturnValue(value: ReturnType<T>): this;
+  mockReturnValue(value: NoInfer<OverloadedReturnType<Overloads>>): this;
+  mockReturnValueOnce(value: ReturnType<T>): this;
+  mockReturnValueOnce(value: NoInfer<OverloadedReturnType<Overloads>>): this;
+  mockResolvedValue(value: LastResolveType<T>): this;
+  mockResolvedValue(value: NoInfer<ResolveType<Overloads>>): this;
+  mockResolvedValueOnce(value: LastResolveType<T>): this;
+  mockResolvedValueOnce(value: NoInfer<ResolveType<Overloads>>): this;
+  /* eslint-enable @typescript-eslint/unified-signatures */
+  mockRejectedValue(value: RejectType<Overloads>): this;
+  mockRejectedValueOnce(value: RejectType<Overloads>): this;
   whenCalledWith(...args: FunctionParameters<T>): Mock<T>;
 }
 

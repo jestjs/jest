@@ -6,7 +6,13 @@
  */
 
 import {describe, expect, test} from 'tstyche';
-import {type SpiedFunction, spyOn} from 'jest-mock';
+import {
+  type Mock,
+  type MockInstance,
+  type SpiedFunction,
+  fn,
+  spyOn,
+} from 'jest-mock';
 
 describe('spyOn with overloaded methods (issue #15998)', () => {
   function callbackable(): Promise<void>;
@@ -160,5 +166,99 @@ describe('spyOn with overloaded methods (issue #15998)', () => {
     ).type.toBe<SpiedFunction<Overloaded>>();
     expect(spy.mockReturnValue).type.not.toBeCallableWith(16);
     expect(spy.mockResolvedValue).type.not.toBeCallableWith(true);
+  });
+
+  test('infers the parameters of an implementation from the last overload', () => {
+    interface Overloaded {
+      (value: string): string;
+      (value: number): number;
+    }
+    const target = {method: null as unknown as Overloaded};
+
+    spyOn(target, 'method').mockImplementation(value => {
+      expect(value).type.toBe<number>();
+      return value;
+    });
+    spyOn(target, 'method').withImplementation(
+      value => {
+        expect(value).type.toBe<number>();
+        return value;
+      },
+      () => {},
+    );
+  });
+
+  test('mockReturnValue accepts `ReturnType` of a generic function type', () => {
+    function mockValue<T extends (...args: any) => any>(
+      mock: MockInstance<T>,
+      value: ReturnType<T>,
+    ) {
+      return mock.mockReturnValue(value).mockReturnValueOnce(value);
+    }
+
+    expect(mockValue).type.toBeCallableWith(
+      spyOn(o, 'callbackable'),
+      undefined,
+    );
+  });
+
+  test('infers the parameters of a returned function from the last overload', () => {
+    interface Overloaded {
+      (value: string): (result: string) => void;
+      (value: number): (result: number) => void;
+    }
+    interface OverloadedAsync {
+      (value: string): Promise<(result: string) => void>;
+      (value: number): Promise<(result: number) => void>;
+    }
+    const target = {
+      asyncMethod: null as unknown as OverloadedAsync,
+      method: null as unknown as Overloaded,
+    };
+
+    spyOn(target, 'method')
+      .mockReturnValue(result => {
+        expect(result).type.toBe<number>();
+      })
+      .mockReturnValueOnce(result => {
+        expect(result).type.toBe<number>();
+      });
+    spyOn(target, 'asyncMethod')
+      .mockResolvedValue(result => {
+        expect(result).type.toBe<number>();
+      })
+      .mockResolvedValueOnce(result => {
+        expect(result).type.toBe<number>();
+      });
+  });
+
+  test('infers the return type of the last overload from a mock', () => {
+    interface Overloaded {
+      (value: string): string;
+      (value: number): number;
+    }
+    const target = {method: null as unknown as Overloaded};
+    const returnTypeOf = <R>(_mock: MockInstance<(...args: any) => R>): R =>
+      null as R;
+
+    expect(returnTypeOf(spyOn(target, 'method'))).type.toBe<number>();
+    expect(returnTypeOf(fn<Overloaded>())).type.toBe<number>();
+  });
+
+  test('a branch of `whenCalledWith` accepts a plain implementation', () => {
+    expect(
+      spyOn(Array, 'isArray').whenCalledWith(1).mockImplementation,
+    ).type.toBeCallableWith(() => true);
+  });
+
+  test('a mock of the last overload is assignable to a spy', () => {
+    interface Overloaded {
+      (value: string): string;
+      (value: number): number;
+    }
+
+    expect<SpiedFunction<Overloaded>>().type.toBeAssignableFrom<
+      Mock<(value: number) => number>
+    >();
   });
 });
