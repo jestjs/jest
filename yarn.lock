@@ -14407,11 +14407,8 @@ __metadata:
     "@types/jsdom": "npm:^21.1.7"
     jsdom: "npm:^26.1.0"
   peerDependencies:
-    "@napi-rs/canvas": ^1.0.13
     canvas: ^3.0.0
   peerDependenciesMeta:
-    "@napi-rs/canvas":
-      optional: true
     canvas:
       optional: true
   languageName: unknown
