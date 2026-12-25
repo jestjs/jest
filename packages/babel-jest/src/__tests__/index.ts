@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import type {
   BabelFileResult,
   TransformOptions as BabelTransformOptions,
@@ -272,6 +273,27 @@ function defineTests({
           },
         ],
       ]);
+    });
+
+    test('instruments a file inside `rootDir` when Jest runs from a subfolder', () => {
+      const config = makeProjectConfig({
+        cwd: __dirname,
+        rootDir: path.dirname(__dirname),
+      });
+
+      const result = defaultBabelJestTransformer.process(
+        sourceString,
+        path.join(config.rootDir, 'dummy_path.js'),
+        {
+          cacheFS: new Map<string, string>(),
+          config,
+          configString: JSON.stringify(config),
+          instrument: true,
+          transformerConfig: {},
+        } as TransformOptions<BabelTransformOptions>,
+      );
+
+      expect(result.code).toContain('cov_');
     });
   });
 }

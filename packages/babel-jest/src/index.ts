@@ -67,7 +67,7 @@ function addIstanbulInstrumentation(
         babelIstanbulPlugin,
         {
           // files outside `cwd` will not be instrumented
-          cwd: transformOptions.config.cwd,
+          cwd: transformOptions.config.rootDir,
           exclude: [],
           extension: [path.extname(filename)],
         },
