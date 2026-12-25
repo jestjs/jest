@@ -1685,6 +1685,34 @@ describe('HasteMap', () => {
         }
       });
 
+      it('starts when a changed path cannot be read', async () => {
+        mockNodeCrawl(() => {
+          mockEmitters[fruits].emit('all', 'change', 'Banana.js', fruits);
+        });
+        const error = Object.assign(new Error('permission denied'), {
+          code: 'EACCES',
+        });
+        fs.lstatSync.mockImplementationOnce(() => {
+          throw error;
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        try {
+          const {hasteFS} = await hm.build();
+
+          expect(hasteFS.exists(bananaPath)).toBe(true);
+          expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining('permission denied'),
+          );
+        } finally {
+          await hm.end();
+        }
+      });
+
       it('closes the watchers when the crawl fails', async () => {
         mockNodeCrawl(() => {
           throw new Error('node error');

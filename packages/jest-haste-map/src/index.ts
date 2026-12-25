@@ -23,6 +23,7 @@ import {WorkerPool} from './lib/WorkerPool';
 import {buildIgnoreMatcher} from './lib/buildIgnoreMatcher';
 import * as fastPath from './lib/fast_path';
 import getPlatformExtension from './lib/getPlatformExtension';
+import {isIgnorableFileError} from './lib/isIgnorableFileError';
 import normalizePathSep from './lib/normalizePathSep';
 import {copyMap, createEmptyMap} from './lib/util';
 import {getWatchmanAvailability} from './lib/watchmanSockname';
@@ -553,6 +554,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     this._changeQueue = new ChangeQueue(hasteMap, this._options.extensions, {
       cleanup: () => this._workerPool.end(),
       emit: event => this.emit('change', event),
+      hasListeners: () => this.listenerCount('change') > 0,
       ignore: filePath => this._ignore(filePath),
       mocksPattern: this._options.mocksPattern,
       onError: error =>
@@ -598,8 +600,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       extensions: this._options.extensions,
       getWatchmanClock,
       ignorePattern: this._options.ignorePattern,
-      onError: error =>
-        this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
+      onError: error => this._onWatchError(error),
       roots: this._options.roots,
       useWatchman,
     });
@@ -620,7 +621,16 @@ class HasteMap extends EventEmitter implements IHasteMap {
   // compared with the map as it is now, whatever its events said.
   private _replayChangesDuringBuild(hasteMap: InternalHasteMap): void {
     for (const [absolutePath, watchedPath] of this._pathsChangedDuringBuild) {
-      const stat = lstatIfPresent(absolutePath);
+      let stat;
+      try {
+        stat = lstatIfPresent(absolutePath);
+      } catch (error) {
+        // A path that cannot be read must not stop Jest from starting.
+        if (!isIgnorableFileError(error as NodeJS.ErrnoException)) {
+          this._onWatchError(error as Error);
+        }
+        continue;
+      }
       const isTracked = hasteMap.files.has(
         fastPath.relative(this._options.rootDir, absolutePath),
       );
@@ -632,6 +642,10 @@ class HasteMap extends EventEmitter implements IHasteMap {
       );
     }
     this._pathsChangedDuringBuild.clear();
+  }
+
+  private _onWatchError(error: Error): void {
+    this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`);
   }
 
   private _crawlClock(
