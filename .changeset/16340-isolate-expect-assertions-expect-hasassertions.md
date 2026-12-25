@@ -1,6 +1,6 @@
 ---
 expect: patch
-jest-circus: patch
+jest-circus: major
 _:
   pr: 16340
 ---
