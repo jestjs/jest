@@ -2220,6 +2220,27 @@ describe('ScriptTransformer', () => {
     ]);
   });
 
+  it.each([
+    ['outside `rootDir`', '/fruits/banana.js', {rootDir: '/styles'}],
+    [
+      'below a `node_modules` folder',
+      '/node_modules/react.js',
+      {coveragePathIgnorePatterns: []},
+    ],
+  ])('instruments a file %s', async (_placement, filename, overrides) => {
+    const scriptTransformer = await createScriptTransformer({
+      ...config,
+      ...overrides,
+    });
+
+    const result = scriptTransformer.transform(
+      filename,
+      getCoverageOptions({collectCoverage: true}),
+    );
+
+    expect(result.code).toContain('cov_');
+  });
+
   describe('source map path of code read from the cache', () => {
     const transformOptions = {
       instrument: false,

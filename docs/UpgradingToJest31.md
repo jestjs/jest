@@ -46,6 +46,16 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+### More files in `babel` coverage
+
+With `coverageProvider: 'babel'`, coverage includes every file your config selects. Jest 30 left out these files:
+
+- `babel-jest`: files outside the working directory. A monorepo package that a test loads from a sibling folder is one example.
+- `@jest/transform`: files outside `rootDir`. It instruments files that have no transformer, or a transformer without `canInstrument`.
+- Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
+
+Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions
