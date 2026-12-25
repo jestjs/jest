@@ -2220,6 +2220,59 @@ describe('ScriptTransformer', () => {
     ]);
   });
 
+  describe('source map path of code read from the cache', () => {
+    const transformOptions = {
+      instrument: false,
+      supportsDynamicImport: false,
+      supportsExportNamespaceFrom: false,
+      supportsStaticESM: false,
+      supportsTopLevelAwait: false,
+    };
+
+    async function transformTwice(map: FixedRawSourceMap | null) {
+      const scriptTransformer = await createScriptTransformer({
+        ...config,
+        transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+      });
+      jest
+        .mocked(
+          (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+        )
+        .mockReturnValue({code: 'content', map});
+
+      const written = scriptTransformer.transformSource(
+        '/fruits/banana.js',
+        'banana',
+        transformOptions,
+      );
+      const read = scriptTransformer.transformSource(
+        '/fruits/banana.js',
+        'banana',
+        transformOptions,
+      );
+
+      return {read, written};
+    }
+
+    it('is null when the transformer gave no map', async () => {
+      const {read} = await transformTwice(null);
+
+      expect(read.sourceMapPath).toBeNull();
+    });
+
+    it('is the path of the map the transformer gave', async () => {
+      const {read, written} = await transformTwice({
+        mappings: ';AAAA',
+        names: [],
+        sources: ['banana.js'],
+        version: 3,
+      });
+
+      expect(read.sourceMapPath).toBe(written.sourceMapPath);
+      expect(mockFs[read.sourceMapPath!]).toContain('"mappings":";AAAA"');
+    });
+  });
+
   it('keeps instrumented code apart from plain code a transformer gave one cache key', async () => {
     const scriptTransformer = await createScriptTransformer({
       ...config,
