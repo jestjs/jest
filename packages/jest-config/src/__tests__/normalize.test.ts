@@ -1178,6 +1178,25 @@ describe('moduleDirectories', () => {
   });
 });
 
+describe('moduleNameMapper', () => {
+  it('expands <rootDir> in fallback paths without changing their order', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleNameMapper: {
+          '^assets/(.*)$': ['<rootDir>/photos/$1', '<rootDir>/images/$1'],
+        },
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleNameMapper).toEqual([
+      ['^assets/(.*)$', [`${rootDir}/photos/$1`, `${rootDir}/images/$1`]],
+    ]);
+  });
+});
+
 describe('preset', () => {
   beforeEach(() => {
     const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
