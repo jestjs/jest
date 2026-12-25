@@ -55,7 +55,13 @@ export async function buildArgv(
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check).argv;
+    .check(args.check)
+    .parse();
+
+  // maxWorkers is a scalar option, so repeated values should use the last one.
+  if (Array.isArray(argv.maxWorkers)) {
+    argv.maxWorkers = argv.maxWorkers.at(-1) as string;
+  }
 
   validateCLIOptions(
     argv,

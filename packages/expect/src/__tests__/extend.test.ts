@@ -10,6 +10,7 @@ import {equals, iterableEquality, subsetEquality} from '@jest/expect-utils';
 import {alignedAnsiStyleSerializer} from '@jest/test-utils';
 import * as matcherUtils from 'jest-matcher-utils';
 import jestExpect from '../';
+import matchers from '../matchers';
 
 expect.addSnapshotSerializer(alignedAnsiStyleSerializer);
 
@@ -66,6 +67,7 @@ declare module '../types' {
     toFailWithoutMessage(): R;
     toBeOne(): R;
     toAllowOverridingExistingMatcher(): R;
+    toContainWithCustomUtils(expected: unknown): R;
   }
 }
 
@@ -107,6 +109,25 @@ it('exposes matcherUtils in context', () => {
   });
 
   jestExpect('test').shouldNotError();
+});
+
+it('built-in matchers print with the utils of the context they are called with', () => {
+  jestExpect.extend({
+    toContainWithCustomUtils(actual: unknown, expected: unknown) {
+      const utils = {
+        ...this.utils,
+        printExpected: (value: unknown) => `custom expected ${value}`,
+        stringify: (value: unknown) => `custom item ${value}`,
+      };
+
+      return matchers.toContain.call({...this, utils}, actual, expected);
+    },
+  });
+
+  const assertion = () => jestExpect([1, 2]).not.toContainWithCustomUtils(2);
+
+  expect(assertion).toThrow('custom expected 2');
+  expect(assertion).toThrow('custom item 1');
 });
 
 it('is ok if there is no message specified', () => {

@@ -938,21 +938,34 @@ export class ModuleMocker {
         const previousImplementation = mockConfig.mockImpl;
         const previousSpecificImplementations = mockConfig.specificMockImpls;
         const previousFallbackImpl = mockConfig.fallbackImpl;
+        const restore = () => {
+          mockConfig.mockImpl = previousImplementation;
+          mockConfig.specificMockImpls = previousSpecificImplementations;
+          mockConfig.fallbackImpl = previousFallbackImpl;
+        };
         mockConfig.mockImpl = fn;
         mockConfig.specificMockImpls = [];
 
-        const returnedValue = callback();
+        try {
+          const returnedValue = callback();
 
-        if (isPromise(returnedValue)) {
-          return returnedValue.then(() => {
-            mockConfig.mockImpl = previousImplementation;
-            mockConfig.specificMockImpls = previousSpecificImplementations;
-            mockConfig.fallbackImpl = previousFallbackImpl;
-          });
+          if (isPromise(returnedValue)) {
+            return this._environmentGlobal.Promise.resolve(returnedValue).then(
+              () => {
+                restore();
+              },
+              error => {
+                restore();
+                throw error;
+              },
+            );
+          }
+        } catch (error) {
+          restore();
+          throw error;
         }
-        mockConfig.mockImpl = previousImplementation;
-        mockConfig.specificMockImpls = previousSpecificImplementations;
-        mockConfig.fallbackImpl = previousFallbackImpl;
+
+        restore();
       }
 
       f.mockImplementation = (fn: T) => {
