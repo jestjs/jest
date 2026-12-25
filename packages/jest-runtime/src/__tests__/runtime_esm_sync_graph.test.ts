@@ -71,6 +71,40 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithVmEsm(
+    'reports the error codes of Node when an import does not resolve',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        namespace.importFailureCode('missing-package'),
+      ).resolves.toBe('ERR_MODULE_NOT_FOUND');
+      await expect(
+        namespace.importFailureCode('node:not-a-builtin'),
+      ).resolves.toBe('ERR_UNKNOWN_BUILTIN_MODULE');
+      await expect(
+        namespace.importFailureCode('https://example.com/module.mjs'),
+      ).resolves.toBe('ERR_UNSUPPORTED_ESM_URL_SCHEME');
+    },
+  );
+
+  testWithVmEsm(
+    'reports an unknown builtin in a static import as ERR_UNKNOWN_BUILTIN_MODULE',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
