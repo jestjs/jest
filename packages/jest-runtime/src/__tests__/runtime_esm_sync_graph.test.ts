@@ -170,6 +170,56 @@ describe('Runtime sync ESM graph', () => {
     expect(entry.namespace.mainValue).toBe(true);
   });
 
+  testWithSyncEsm(
+    'runs the CJS dependencies of a graph in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './cjs-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual(['a', 'b', 'c']);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS dependency once and rethrows the same error',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const importGraph = () =>
+        runtime
+          .unstable_importModule(FROM, './import-cjs-throws.mjs')
+          .catch((error: unknown) => error);
+
+      const first = await importGraph();
+      const second = await importGraph();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS module once across dynamic imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-cjs-throws.mjs',
+      )) as any;
+      const load = () =>
+        m.namespace.loadCjsThrows().catch((error: unknown) => error);
+
+      const first = await load();
+      const second = await load();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
   testWithVmEsm('pulls a CJS dependency into the sync ESM graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(

@@ -44,6 +44,7 @@ import {
 import {
   buildCjsAsEsmSyntheticModule,
   buildCoreSyntheticModule,
+  buildErroredSyntheticModule,
   buildJsonSyntheticModule,
   buildWasmModuleSource,
   evaluateSyntheticModule,
@@ -731,10 +732,12 @@ export class EsmLoader {
     // nothing. A build whose file turns out to hold unmarked ESM syntax
     // re-enters the worklist, which can in turn discover more CJS deps.
     // Node evaluates these bodies interleaved with the ESM bodies in
-    // post-order; here they run in discovery order before the ESM bodies -
-    // see the divergences list in docs/ECMAScriptModules.md.
+    // post-order; here they run before the ESM bodies, in the order that
+    // traversal reaches them - see the divergences list in
+    // docs/ECMAScriptModules.md.
     const pendingBuilds: PendingBuilds = {cjs: [], mocks: []};
     const confirmedCjsBuilds: Array<PendingCjsBuild> = [];
+    let confirmedCjsBuildsAreSorted = true;
     while (
       worklist.length > 0 ||
       pendingBuilds.cjs.length > 0 ||
@@ -756,6 +759,7 @@ export class EsmLoader {
           });
         } else {
           confirmedCjsBuilds.push(pending);
+          confirmedCjsBuildsAreSorted = false;
         }
         continue;
       }
@@ -783,6 +787,10 @@ export class EsmLoader {
         // safe. A build can still surface a CjsParseError the lexer missed
         // (V8 sees ESM syntax the lexer tolerates); that file re-enters the
         // worklist like any other unmarked-ESM fallback.
+        if (!confirmedCjsBuildsAreSorted) {
+          this.sortByEvaluationOrder(confirmedCjsBuilds, rootKey, scratch);
+          confirmedCjsBuildsAreSorted = true;
+        }
         const pending = confirmedCjsBuilds.shift()!;
         try {
           const committed = this.tryCommitSynthetic(
@@ -798,7 +806,10 @@ export class EsmLoader {
           );
           if (!committed) return LOAD_ASYNC;
         } catch (error) {
-          if (!(error instanceof CjsParseError)) throw error;
+          if (!(error instanceof CjsParseError)) {
+            this.commitCjsFailure(pending, error, context, registry);
+            throw error;
+          }
           if (this.resolution.isExplicitlyCommonjs(pending.modulePath)) {
             throw error.cause;
           }
@@ -1013,6 +1024,46 @@ export class EsmLoader {
     );
 
     return rootModule;
+  }
+
+  // Node evaluates a graph depth-first in import order, so the CJS bodies
+  // run in the order that traversal first reaches them.
+  private sortByEvaluationOrder(
+    builds: Array<PendingCjsBuild>,
+    rootKey: string,
+    scratch: Map<string, ScratchEntry>,
+  ): void {
+    const rank = new Map<string, number>();
+    const stack = [rootKey];
+    while (stack.length > 0) {
+      const cacheKey = stack.pop()!;
+      if (rank.has(cacheKey)) continue;
+      rank.set(cacheKey, rank.size);
+      const entry = scratch.get(cacheKey);
+      if (entry?.kind === 'source') {
+        stack.push(...entry.deps.toReversed());
+      }
+    }
+    const unreached = rank.size;
+    builds.sort(
+      (a, b) =>
+        (rank.get(a.cacheKey) ?? unreached) -
+        (rank.get(b.cacheKey) ?? unreached),
+    );
+  }
+
+  // Node runs an imported CJS module once even when its body throws: the
+  // failure stays cached and a later import rethrows the same error.
+  private commitCjsFailure(
+    failed: {cacheKey: string; modulePath: string},
+    error: unknown,
+    context: VMContext,
+    registry: ModuleRegistry | Map<string, JestModule>,
+  ): void {
+    registry.set(
+      failed.cacheKey,
+      buildErroredSyntheticModule(error, failed.modulePath, context),
+    );
   }
 
   // `hasEsmSyntax` is the discriminator every CjsParseError producer gates
@@ -2235,6 +2286,9 @@ export class EsmLoader {
     const cacheKey = fileCacheKey(modulePath, suffix);
     const cached = registry.get(cacheKey);
     if (cached) {
+      if (!(cached instanceof Promise) && cached.status === 'errored') {
+        throw cached.error;
+      }
       return cached as SyntheticModule | Promise<VMModule>;
     }
 
@@ -2242,7 +2296,10 @@ export class EsmLoader {
     try {
       synthetic = this.buildCjsAsEsmSyntheticModule(from, modulePath, context);
     } catch (error) {
-      if (!(error instanceof CjsParseError)) throw error;
+      if (!(error instanceof CjsParseError)) {
+        this.commitCjsFailure({cacheKey, modulePath}, error, context, registry);
+        throw error;
+      }
       if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
       return this.loadEsmModule(modulePath, suffix);
     }

@@ -22,6 +22,16 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 - The minimum TypeScript version is now 5.7. Update TypeScript if you use type definitions of Jest or any of its packages.
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
 
+## Configuration Changes
+
+### `ci` in the config file
+
+Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
+
+### Options set to `undefined`
+
+An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -106,6 +116,14 @@ If a test now fails, check that it expects the right file. The content is not co
 
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
+## Snapshots and Output Changes
+
+### Boxed primitives in `pretty-format`
+
+`Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+
+Run Jest with `-u` to update snapshots that contain these objects.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
@@ -129,6 +147,21 @@ The resolver still handles everything your tests and source files load, includin
 Without Watchman, Jest finds files with the Node `fs` APIs, also when the config sets [`haste`](/docs/configuration#haste-object). In Jest 30, a config with `haste` but without `forceNodeFilesystemAPI` used the system `find` on Linux and macOS.
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
+
+### A CommonJS module that throws on `import` runs once
+
+When native ESM imports a CommonJS module that throws, Jest keeps the error and later imports of the module throw it again, as in Node. Jest 30 ran the module again on every import.
+
+If a test changes the environment or registers a mock and then imports the module again, call `jest.resetModules()` first:
+
+```js
+process.env.PORT = 'invalid';
+await expect(import('./config.cjs')).rejects.toThrow('Invalid port');
+
+jest.resetModules();
+process.env.PORT = '8080';
+await import('./config.cjs');
+```
 
 ### Failed ESM imports have the error codes of Node
 
