@@ -52,6 +52,16 @@ const makeRetryErrorFormatter =
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
 
+let isSetUp = false;
+
+export const teardown = async (): Promise<void> => {
+  if (!isSetUp) {
+    return;
+  }
+  isSetUp = false;
+  await dispatch({name: 'teardown'});
+};
+
 export const initialize = async ({
   config,
   environment,
@@ -125,6 +135,7 @@ export const initialize = async ({
     Object.assign(environment.global, runtimeGlobals);
   }
 
+  isSetUp = true;
   await dispatch({
     name: 'setup',
     parentProcess,
@@ -244,7 +255,7 @@ export const collectTestsWithoutRunning = async ({
     skipped: rootDescribeBlock.mode === 'skip',
   });
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
@@ -318,7 +329,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   const emptyTestResult = createEmptyTestResult();
 

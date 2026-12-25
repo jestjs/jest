@@ -35,6 +35,16 @@ If your project does not install `@babel/core`, do one of the following:
 
 Projects that replace the default `transform` with one that does not use `babel-jest` need no change.
 
+## Configuration Changes
+
+### `ci` in the config file
+
+Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
+
+### Options set to `undefined`
+
+An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -118,6 +128,14 @@ If a test now fails, check that it expects the right file. The content is not co
 `pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
 
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
+
+## Snapshots and Output Changes
+
+### Boxed primitives in `pretty-format`
+
+`Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+
+Run Jest with `-u` to update snapshots that contain these objects.
 
 ## Module & Runtime Changes
 

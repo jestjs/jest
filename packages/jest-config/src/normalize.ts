@@ -14,7 +14,7 @@ import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
-import {replacePathSepForRegex} from 'jest-regex-util';
+import {escapePathForRegex, replacePathSepForRegex} from 'jest-regex-util';
 import Resolver, {
   preloadResolver,
   resolveRunner,
@@ -145,6 +145,12 @@ function verifyDirectoryExists(path: string, key: string) {
   }
 }
 
+function omitUndefinedValues<T extends object>(config: T): T {
+  return Object.fromEntries(
+    Object.entries(config).filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
 const mergeOptionWithPreset = <T extends 'moduleNameMapper' | 'transform'>(
   options: Config.InitialOptions,
   preset: Config.InitialOptions,
@@ -256,7 +262,7 @@ const setupPreset = async (
   mergeOptionWithPreset(options, preset, 'transform');
   mergeGlobalsWithPreset(options, preset);
 
-  return {...preset, ...options};
+  return {...omitUndefinedValues(preset), ...options};
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
@@ -361,14 +367,12 @@ const normalizeUnmockedModulePathPatterns = (
     | 'unmockedModulePathPatterns'
   >,
 ) =>
-  // _replaceRootDirTags is specifically well-suited for substituting
-  // <rootDir> in paths (it deals with properly interpreting relative path
-  // separators, etc).
-  //
-  // For patterns, direct global substitution is far more ideal, so we
-  // special case substitutions for patterns here.
+  // Normalize separators before inserting the already escaped path. A callback
+  // keeps replacement tokens like $& in directory names literal.
   options[key]!.map(pattern =>
-    replacePathSepForRegex(pattern.replaceAll('<rootDir>', options.rootDir)),
+    replacePathSepForRegex(pattern).replaceAll('<rootDir>', () =>
+      escapePathForRegex(options.rootDir),
+    ),
   );
 
 const normalizeMissingOptions = (
@@ -580,7 +584,7 @@ export default async function normalize(
   });
 
   let options = normalizeMissingOptions(
-    normalizeRootDir(setFromArgv(initialOptions, argv)),
+    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
     configPath,
     projectIndex,
   );
@@ -824,7 +828,7 @@ export default async function normalize(
         value = normalizeUnmockedModulePathPatterns(oldOptions, key);
         break;
       case 'haste':
-        value = {...oldOptions[key]};
+        value = {...DEFAULT_CONFIG.haste, ...oldOptions[key]};
         if (value.hasteImplModulePath != null) {
           const resolvedHasteImpl = resolve(newOptions.resolver, {
             filePath: replaceRootDirInPath(
@@ -990,6 +994,7 @@ export default async function normalize(
       case 'cache':
       case 'changedSince':
       case 'changedFilesWithAncestor':
+      case 'ci':
       case 'clearMocks':
       case 'collectCoverage':
       case 'coverageProvider':
