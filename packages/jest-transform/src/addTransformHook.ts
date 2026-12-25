@@ -64,7 +64,7 @@ export default function addTransformHook({
       }
 
       const isRequire = context.conditions.includes('require');
-      if (!isRequire && !loaded.format?.startsWith('commonjs')) {
+      if (!isRequire && loaded.format?.startsWith('commonjs') !== true) {
         return loaded;
       }
 
