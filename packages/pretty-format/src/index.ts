@@ -100,6 +100,20 @@ function isToStringedArrayType(toStringed: string): boolean {
   return ARRAY_TYPES.has(toStringed);
 }
 
+function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
+  try {
+    if (toStringed === '[object ArrayBuffer]') {
+      return new Int8Array(val);
+    }
+    if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
+      return new Int8Array(val.buffer, val.byteOffset, val.byteLength);
+    }
+  } catch {
+    // The bytes of a detached or out-of-bounds buffer cannot be read.
+  }
+  return val;
+}
+
 function printNumber(val: number): string {
   return Object.is(val, -0) ? '-0' : String(val);
 }
@@ -303,14 +317,15 @@ function printComplexValue(
         )}]`;
   }
   if (isToStringedArrayType(toStringed)) {
-    return hitMaxDepth
-      ? `[${val.constructor.name}]`
-      : `${
-          min ||
-          (!config.printBasicPrototype && val.constructor.name === 'Array')
-            ? ''
-            : `${val.constructor.name} `
-        }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
+    if (hitMaxDepth) {
+      return `[${val.constructor.name}]`;
+    }
+    const items = getListItems(val, toStringed);
+    return `${
+      min || (!config.printBasicPrototype && val.constructor.name === 'Array')
+        ? ''
+        : `${val.constructor.name} `
+    }[${printListItems(items, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
     return hitMaxDepth

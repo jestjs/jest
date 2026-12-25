@@ -15,6 +15,7 @@ import {
   printReceived,
 } from 'jest-matcher-utils';
 import {format as prettyFormat} from 'pretty-format';
+import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 
 interface AssertionErrorWithStack extends AssertionError {
   stack: string;
@@ -47,6 +48,18 @@ const formatNodeAssertErrors = (
       let error;
       if (Array.isArray(errors)) {
         const [originalError, asyncError] = errors;
+
+        if (originalError instanceof UnhandledPromiseRejection) {
+          const {cause} = originalError;
+          return isAssertionError(cause)
+            ? [
+                new UnhandledPromiseRejection({
+                  message: assertionErrorMessage(cause, {expand: state.expand}),
+                }),
+                asyncError,
+              ]
+            : errors;
+        }
 
         if (originalError == null) {
           error = asyncError;

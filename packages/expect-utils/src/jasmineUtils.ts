@@ -101,6 +101,8 @@ function eq(
     case '[object Boolean]':
     case '[object String]':
     case '[object Number]':
+    case '[object BigInt]':
+    case '[object Symbol]':
       if (typeof a !== typeof b) {
         // One is a primitive, one a `new Primitive()`
         return false;
