@@ -148,6 +148,21 @@ Without Watchman, Jest finds files with the Node `fs` APIs, also when the config
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
 
+### A CommonJS module that throws on `import` runs once
+
+When native ESM imports a CommonJS module that throws, Jest keeps the error and later imports of the module throw it again, as in Node. Jest 30 ran the module again on every import.
+
+If a test changes the environment or registers a mock and then imports the module again, call `jest.resetModules()` first:
+
+```js
+process.env.PORT = 'invalid';
+await expect(import('./config.cjs')).rejects.toThrow('Invalid port');
+
+jest.resetModules();
+process.env.PORT = '8080';
+await import('./config.cjs');
+```
+
 ## Package API Changes
 
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
