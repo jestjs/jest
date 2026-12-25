@@ -62,6 +62,19 @@ function copyObject<T extends object>(
       continue;
     }
 
+    // V8 defines `stack` as a getter that returns `undefined` on the copy, and
+    // that keeps the realm of the error, such as a test file's, in memory.
+    if (
+      key === 'stack' &&
+      descriptor.get &&
+      Object.prototype.toString.call(object) === '[object Error]'
+    ) {
+      delete descriptor.get;
+      delete descriptor.set;
+      descriptor.value = Reflect.get(object, key);
+      descriptor.writable = true;
+    }
+
     // A property with a symbol key is copied as it is.
     if (typeof key === 'string') {
       if (blacklist.has(key)) {
