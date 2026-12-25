@@ -44,8 +44,9 @@ import {
   buildCjsAsEsmSyntheticModule,
   buildCoreSyntheticModule,
   buildJsonSyntheticModule,
-  buildWasmSyntheticModule,
+  buildWasmModuleSource,
   evaluateSyntheticModule,
+  initializeWasmImportMeta,
   syntheticFromExports,
 } from './syntheticBuilders';
 
@@ -109,7 +110,7 @@ type ResolvedSyncSpecifier = {
 
 // Source-text entries carry their dep cacheKeys (used for `linkRequests`).
 // `'prelinked'` covers everything that arrives already linked - mocks, core,
-// JSON, wasm, @jest/globals, plus modules adopted from the registry, which
+// JSON, @jest/globals, plus modules adopted from the registry, which
 // may be `SourceTextModule`s rather than `SyntheticModule`s - so it never
 // appears in the link-requests pass.
 type ScratchEntry =
@@ -1539,11 +1540,6 @@ export class EsmLoader {
     );
   }
 
-  // Construct a wasm SyntheticModule for the sync graph. Wasm imports are
-  // resolved (sync) and enqueued like static-import deps. The SyntheticModule's
-  // body closure-captures `scratch`; by evaluate-cascade time, every dep entry
-  // is fully evaluated so `module.namespace` is safe to read.
-  //
   // Uses `new WebAssembly.Module(bytes)` (sync, blocks on large modules).
   private buildSyncWasmEntry({
     bytes,
@@ -1567,40 +1563,18 @@ export class EsmLoader {
     worklist: Array<WorklistEntry>;
   }): ScratchEntry | LoadAsync {
     const wasmModule = new WebAssembly.Module(bytes);
-
-    const moduleSpecToCacheKey = new Map<string, string>();
-    for (const {module: depSpec} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleSpecToCacheKey.has(depSpec)) continue;
-      const resolved = this.resolveSpecifierForSyncGraph(
-        identifier,
-        depSpec,
-        context,
-        scratch,
-        registry,
-        mode,
-        pendingBuilds,
-      );
-      if (resolved === LOAD_ASYNC) return LOAD_ASYNC;
-      moduleSpecToCacheKey.set(depSpec, resolved.cacheKey);
-      if (resolved.enqueue) worklist.push(resolved.enqueue);
-    }
-
-    const synthetic = buildWasmSyntheticModule(
-      wasmModule,
-      identifier,
-      context,
-      depSpec => {
-        const depKey = moduleSpecToCacheKey.get(depSpec)!;
-        const depEntry = scratch.get(depKey)!;
-        return depEntry.module.namespace as Record<string, unknown>;
-      },
-    );
-
-    return {
+    return this.buildSyncSourceEntry({
       cacheKey,
-      kind: 'prelinked',
-      module: synthetic,
-    };
+      code: buildWasmModuleSource(wasmModule),
+      context,
+      identifier,
+      initializeImportMeta: meta => initializeWasmImportMeta(meta, wasmModule),
+      mode,
+      pendingBuilds,
+      registry,
+      scratch,
+      worklist,
+    });
   }
 
   // `import.meta.resolve` inside a data: module. A data: base URL is not
@@ -2298,36 +2272,16 @@ export class EsmLoader {
     source: BufferSource,
     identifier: string,
     context: VMContext,
-  ): Promise<SyntheticModule> {
+  ): Promise<VMModule> {
     // Use async `WebAssembly.compile` (rather than the sync constructor used
     // by the v24.9+ sync core) to avoid blocking the event loop on large wasm
     // modules in the legacy async path.
     const wasmModule = await WebAssembly.compile(source);
-    const moduleLookup: Record<string, VMModule> = {};
-    for (const {module} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleLookup[module] !== undefined) {
-        continue;
-      }
-
-      const resolvedModule = await this.resolveModule<VMModule>(
-        module,
-        identifier,
-        context,
-      );
-      // Do NOT call linkAndEvaluateModule here: we are executing inside the
-      // linker callback for the parent module, so Node's cascade may already
-      // be linking resolvedModule. Calling linkAndEvaluateModule would
-      // spin-wait via setImmediate, but the cascade can't finish until this
-      // linker returns - deadlock. The SyntheticModule's body runs only
-      // after Node has fully evaluated all deps in topological order.
-      moduleLookup[module] = resolvedModule;
-    }
-    return buildWasmSyntheticModule(
-      wasmModule,
-      identifier,
+    return new SourceTextModule(buildWasmModuleSource(wasmModule), {
       context,
-      depSpec => moduleLookup[depSpec].namespace as Record<string, unknown>,
-    );
+      identifier,
+      initializeImportMeta: meta => initializeWasmImportMeta(meta, wasmModule),
+    });
   }
 
   // Shared async dynamic-import callback installed on every SourceTextModule
