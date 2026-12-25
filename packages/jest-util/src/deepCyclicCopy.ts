@@ -17,59 +17,90 @@ export default function deepCyclicCopy<T>(
   options?: DeepCyclicCopyOptions,
   cycles = new WeakMap<any, any>(),
 ): T {
-  options = {blacklist: EMPTY, keepPrototype: false, ...options};
+  return copyValue(
+    value,
+    options?.keepPrototype ?? false,
+    options?.blacklist ?? EMPTY,
+    cycles,
+  );
+}
+
+function copyValue<T>(
+  value: T,
+  keepPrototype: boolean,
+  blacklist: Set<string>,
+  cycles: WeakMap<any, any>,
+): T {
   if (typeof value !== 'object' || value === null || Buffer.isBuffer(value)) {
     return value;
   }
-  if (cycles.has(value)) {
-    return cycles.get(value);
+  const existingCopy = cycles.get(value);
+  if (existingCopy !== undefined) {
+    return existingCopy;
   }
   if (Array.isArray(value)) {
-    return deepCyclicCopyArray(value, options, cycles);
+    return copyArray(value, keepPrototype, cycles);
   }
-  return deepCyclicCopyObject(value, options, cycles);
+  return copyObject(value, keepPrototype, blacklist, cycles);
 }
 
-function deepCyclicCopyObject<T>(
+function copyObject<T extends object>(
   object: T,
-  options: DeepCyclicCopyOptions,
+  keepPrototype: boolean,
+  blacklist: Set<string>,
   cycles: WeakMap<any, any>,
 ): T {
-  const newObject = options.keepPrototype
+  const newObject = keepPrototype
     ? Object.create(Object.getPrototypeOf(object))
     : {};
 
-  const descriptors = Object.getOwnPropertyDescriptors(object);
-
   cycles.set(object, newObject);
 
-  for (const key of Object.keys(descriptors)) {
-    if (options.blacklist && options.blacklist.has(key)) {
-      delete descriptors[key];
+  for (const key of Reflect.ownKeys(object)) {
+    const descriptor = Reflect.getOwnPropertyDescriptor(object, key);
+    if (!descriptor) {
       continue;
     }
 
-    const descriptor = descriptors[key];
-    if (descriptor.value !== undefined) {
-      descriptor.value = deepCyclicCopy(
-        descriptor.value,
-        {blacklist: EMPTY, keepPrototype: options.keepPrototype},
-        cycles,
-      );
+    // A property with a symbol key is copied as it is.
+    if (typeof key === 'string') {
+      if (blacklist.has(key)) {
+        continue;
+      }
+      if (descriptor.value !== undefined) {
+        descriptor.value = copyValue(
+          descriptor.value,
+          keepPrototype,
+          EMPTY,
+          cycles,
+        );
+      }
+      descriptor.configurable = true;
+      // Assignment equals `defineProperty` here: the copy is a new plain
+      // object, and `Object.prototype` has a setter for `__proto__` only.
+      if (
+        !keepPrototype &&
+        key !== '__proto__' &&
+        descriptor.enumerable &&
+        descriptor.writable
+      ) {
+        newObject[key] = descriptor.value;
+        continue;
+      }
     }
 
-    descriptor.configurable = true;
+    Object.defineProperty(newObject, key, descriptor);
   }
 
-  return Object.defineProperties(newObject, descriptors);
+  return newObject;
 }
 
-function deepCyclicCopyArray<T>(
+function copyArray<T>(
   array: Array<T>,
-  options: DeepCyclicCopyOptions,
+  keepPrototype: boolean,
   cycles: WeakMap<any, any>,
 ): T {
-  const newArray = options.keepPrototype
+  const newArray = keepPrototype
     ? new (Object.getPrototypeOf(array).constructor)(array.length)
     : [];
   const length = array.length;
@@ -77,11 +108,7 @@ function deepCyclicCopyArray<T>(
   cycles.set(array, newArray);
 
   for (let i = 0; i < length; i++) {
-    newArray[i] = deepCyclicCopy(
-      array[i],
-      {blacklist: EMPTY, keepPrototype: options.keepPrototype},
-      cycles,
-    );
+    newArray[i] = copyValue(array[i], keepPrototype, EMPTY, cycles);
   }
 
   return newArray;
