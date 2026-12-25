@@ -126,8 +126,8 @@ describe('jest-each', () => {
             {foo: 'bar'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
           [
             'world',
@@ -138,8 +138,8 @@ describe('jest-each', () => {
             {baz: 'qux'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
         ]);
         const testFunction = get(eachObject, keyPath);
@@ -352,8 +352,8 @@ describe('jest-each', () => {
             f: {key: 'foo'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
           {
             a: 'world',
@@ -364,8 +364,8 @@ describe('jest-each', () => {
             f: {key: 'bar'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
         ]);
         const testFunction = get(eachObject, keyPath);
@@ -506,6 +506,23 @@ describe('jest-each', () => {
         expect(globalMock).toHaveBeenNthCalledWith(
           2,
           'aggregate rows',
+          expectFunction,
+          undefined,
+        );
+      });
+
+      test('keeps a `.` that is not part of a $variable.path in the title', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)([
+          {major: 1, minor: 2, next: {major: 3}},
+        ]);
+        const testFunction = get(eachObject, keyPath);
+        testFunction('v$major.$minor is below $next.major.', noop);
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'v1.2 is below 3.',
           expectFunction,
           undefined,
         );

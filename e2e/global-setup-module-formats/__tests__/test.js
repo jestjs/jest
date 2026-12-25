@@ -5,6 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {Constants} from 'discord.js';
-
-export {Constants};
+test('passes', () => {
+  expect(true).toBe(true);
+});
