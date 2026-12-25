@@ -17,7 +17,8 @@
 
 [context.production]
   # Do not build the site if there's no site-related changes
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- website/ docs/ netlify.toml"
+  # Without a build cache, Netlify sets both refs to the same commit, so the diff is always empty
+  ignore = '[ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- website/ docs/ netlify.toml'
 
 # deploy preview build (faster config)
 [context.deploy-preview]
