@@ -854,18 +854,18 @@ const matchers: MatchersObject = {
     }
 
     const result = getPath(received, expectedPath);
-    const {lastTraversedObject, endPropIsDefined, hasEndProp, value} = result;
+    const {lastTraversedObject, hasEndProp, value} = result;
     const receivedPath = result.traversedPath;
     const hasCompletePath = receivedPath.length === expectedPathLength;
-    const receivedValue = hasCompletePath ? result.value : lastTraversedObject;
+    const receivedValue = hasCompletePath ? value : lastTraversedObject;
 
     const pass =
-      hasValue && endPropIsDefined
-        ? equals(value, expectedValue, [
-            ...this.customTesters,
-            iterableEquality,
-          ])
-        : Boolean(hasEndProp);
+      Boolean(hasEndProp) &&
+      (!hasValue ||
+        equals(value, expectedValue, [
+          ...this.customTesters,
+          iterableEquality,
+        ]));
 
     const message = pass
       ? () =>

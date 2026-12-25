@@ -3363,6 +3363,15 @@ Received path: <r>[]</>
 Received value: <r>""</>
 `;
 
+exports[`.toHaveProperty() {pass: false} expect("abc").toHaveProperty('0', "b") 1`] = `
+<d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>, </><g>value</><d>)</>
+
+Expected path: <g>[0]</>
+
+Expected value: <g>"b"</>
+Received value: <r>"a"</>
+`;
+
 exports[`.toHaveProperty() {pass: false} expect("abc").toHaveProperty('a.b.c') 1`] = `
 <d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>)</>
 
@@ -3541,6 +3550,15 @@ Expected path: <g>"not"</>
 Received path: <r>[]</>
 
 Received value: <r>{"key": 1}</>
+`;
+
+exports[`.toHaveProperty() {pass: false} expect({"name": "Ada"}).toHaveProperty('name.length', 6) 1`] = `
+<d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>, </><g>value</><d>)</>
+
+Expected path: <g>"name.length"</>
+
+Expected value: <g>6</>
+Received value: <r>3</>
 `;
 
 exports[`.toHaveProperty() {pass: false} expect({}).toHaveProperty('a') 1`] = `
