@@ -75,6 +75,11 @@ export function replaceFunctionsWithStringReferences<T>(
   }
 
   if (isPlainObject(value)) {
+    // The serializer calls `toJSON`, so it has to run before the clone loses it.
+    if (typeof value.toJSON === 'function') {
+      return replaceFunctionsWithStringReferences(value.toJSON(), cycles) as T;
+    }
+
     const cloned: Record<string, unknown> = {};
     cycles.set(value, cloned);
 

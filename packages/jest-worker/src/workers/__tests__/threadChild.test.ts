@@ -474,6 +474,10 @@ it('reports client errors carrying functions', () => {
     './my-fancy-worker',
   ]);
 
+  jest.mocked(messagePort.postMessage).mockImplementationOnce(() => {
+    throw dataCloneError;
+  });
+
   messagePort.emit('message', [
     CHILD_MESSAGE_CALL,
     true,
@@ -481,11 +485,13 @@ it('reports client errors carrying functions', () => {
     [],
   ]);
 
-  expect(jest.mocked(messagePort.postMessage).mock.calls[0][0]).toEqual([
+  const [type, name, message, , extra] = jest.mocked(messagePort.postMessage)
+    .mock.calls[1][0] as Array<unknown>;
+
+  expect([type, name, message]).toEqual([
     PARENT_MESSAGE_CLIENT_ERROR,
     'Error',
     'Boo with a function',
-    expect.any(String),
-    {handler: '[Function doThing]'},
   ]);
+  expect(unpackMessage(extra)).toEqual({handler: '[Function doThing]'});
 });

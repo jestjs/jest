@@ -117,6 +117,27 @@ describe('message transferring', () => {
     });
   });
 
+  it('uses the result of `toJSON`', () => {
+    class Money {
+      constructor(private readonly amount: number) {}
+
+      toJSON() {
+        return {amount: this.amount, currency: 'NOK'};
+      }
+    }
+    const message = {
+      actual: {id: 1, toJSON: () => ({id: 1})},
+      handler() {},
+      price: new Money(5),
+    };
+
+    expect(unpackMessage(packMessage(message))).toEqual({
+      actual: {id: 1},
+      handler: '[Function handler]',
+      price: {amount: 5, currency: 'NOK'},
+    });
+  });
+
   it('packs and unpacks cyclic messages', () => {
     const message: Record<string, unknown> = {name: 'toBe'};
     message.self = message;

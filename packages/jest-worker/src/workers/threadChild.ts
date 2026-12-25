@@ -23,10 +23,7 @@ import {
   type ParentMessageMemUsage,
 } from '../types';
 import {isDataCloneError} from './isDataCloneError';
-import {
-  packMessage,
-  replaceFunctionsWithStringReferences,
-} from './safeMessageTransferring';
+import {packMessage} from './safeMessageTransferring';
 
 type UnknownFunction = (...args: Array<unknown>) => unknown | Promise<unknown>;
 
@@ -159,9 +156,7 @@ function reportError(error: Error, type: PARENT_MESSAGE_ERROR) {
     error.constructor && error.constructor.name,
     error.message,
     error.stack,
-    typeof error === 'object'
-      ? replaceFunctionsWithStringReferences({...error})
-      : error,
+    typeof error === 'object' ? {...error} : error,
   ];
 
   try {
