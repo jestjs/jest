@@ -63,6 +63,7 @@ export default class Resolver {
   private readonly _moduleMap: IModuleMap;
   private readonly _moduleIDCache: Map<string, string>;
   private readonly _moduleNameCache: Map<string, string>;
+  private readonly _mappedModuleNameCache: Map<string, string>;
   private readonly _modulePathCache: Map<string, Array<string>>;
   private readonly _supportsNativePlatform: boolean;
   private readonly _extensions: Array<string>;
@@ -89,6 +90,7 @@ export default class Resolver {
     this._moduleMap = moduleMap;
     this._moduleIDCache = new Map();
     this._moduleNameCache = new Map();
+    this._mappedModuleNameCache = new Map();
     this._modulePathCache = new Map();
     this._isCoreModuleCache = new Map();
 
@@ -896,15 +898,19 @@ export default class Resolver {
 
     const dirname = path.dirname(from);
 
-    const {extensions, moduleDirectory, paths} = this._prepareForResolution(
-      dirname,
-      moduleName,
-    );
+    const {extensions, key, moduleDirectory, paths} =
+      this._prepareForResolution(dirname, moduleName);
     const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
+        const cacheKey = key + stringifyOptions(options);
+        const cacheResult = this._mappedModuleNameCache.get(cacheKey);
+        if (cacheResult) {
+          return cacheResult;
+        }
+
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
         const mapModuleName = this._getMapModuleName(matches);
@@ -940,6 +946,7 @@ export default class Resolver {
             resolver,
           );
         }
+        this._mappedModuleNameCache.set(cacheKey, module);
         return module;
       }
     }
@@ -958,15 +965,19 @@ export default class Resolver {
 
     const dirname = path.dirname(from);
 
-    const {extensions, moduleDirectory, paths} = this._prepareForResolution(
-      dirname,
-      moduleName,
-    );
+    const {extensions, key, moduleDirectory, paths} =
+      this._prepareForResolution(dirname, moduleName);
     const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
+        const cacheKey = key + stringifyOptions(options);
+        const cacheResult = this._mappedModuleNameCache.get(cacheKey);
+        if (cacheResult) {
+          return cacheResult;
+        }
+
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
         const mapModuleName = this._getMapModuleName(matches);
@@ -1003,6 +1014,7 @@ export default class Resolver {
             resolver,
           );
         }
+        this._mappedModuleNameCache.set(cacheKey, module);
         return module;
       }
     }

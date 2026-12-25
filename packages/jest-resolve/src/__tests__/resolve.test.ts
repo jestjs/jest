@@ -712,6 +712,74 @@ describe('resolveModule', () => {
   });
 });
 
+describe('mapped module cache', () => {
+  const src = require.resolve('../');
+  const makeResolver = (resolver: string) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^mapped\/(.*)$/}],
+      resolver: require.resolve(`../__mocks__/${resolver}`),
+    } as ResolverConfig);
+
+  beforeEach(() => {
+    mockUserResolver.mockReset().mockImplementation(name => `/${name}.js`);
+    mockUserResolverAsync.async
+      .mockReset()
+      .mockImplementation(async name => `/${name}.js`);
+  });
+
+  it('resolves a mapped name once per directory', () => {
+    const resolver = makeResolver('userResolver');
+
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+    expect(mockUserResolver).toHaveBeenCalledTimes(1);
+
+    resolver.resolveStubModuleName(src, 'mapped/b');
+    resolver.resolveStubModuleName('/elsewhere/index.js', 'mapped/a');
+    expect(mockUserResolver).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the results for different conditions apart', () => {
+    mockUserResolver.mockImplementation(
+      (name, options) => `/${options.conditions!.join(',')}/${name}.js`,
+    );
+    const resolver = makeResolver('userResolver');
+    const resolve = (condition: string) =>
+      resolver.resolveStubModuleName(src, 'mapped/a', {
+        conditions: [condition],
+      });
+
+    expect(resolve('require')).toBe('/require/a.js');
+    expect(resolve('import')).toBe('/import/a.js');
+    expect(resolve('require')).toBe('/require/a.js');
+  });
+
+  it('does not cache a mapped name that cannot be resolved', () => {
+    mockUserResolver.mockImplementationOnce(() => {
+      throw new Error('not found');
+    });
+    const resolver = makeResolver('userResolver');
+
+    expect(() => resolver.resolveStubModuleName(src, 'mapped/a')).toThrow(
+      'Could not locate module',
+    );
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+  });
+
+  it('resolves a mapped name once with an async resolver', async () => {
+    const resolver = makeResolver('userResolverAsync');
+
+    await expect(
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+    ).resolves.toBe('/a.js');
+    await expect(
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+    ).resolves.toBe('/a.js');
+    expect(mockUserResolverAsync.async).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('resolveModuleAsync', () => {
   let moduleMap: IModuleMap;
   beforeEach(() => {
