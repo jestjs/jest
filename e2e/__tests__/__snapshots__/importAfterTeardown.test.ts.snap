@@ -6,18 +6,21 @@ exports[`prints useful error for imports after test is done w/ \`waitForUnhandle
 
   ● import after done
 
-    ReferenceError: You are trying to \`import\` a file outside of the scope of the test code.
+    Unhandled promise rejection
 
-       8 | test('import after done', () => {
-       9 |   setTimeout(async () => {
-    > 10 |     const {double} = await import('../double.mjs');
-         |                      ^
-      11 |     expect(double(5)).toBe(10);
-      12 |   }, 0);
-      13 | });
+    Cause:
+        ReferenceError: You are trying to \`import\` a file outside of the scope of the test code.
 
-      at TestState.throwIfBetweenTests (../../packages/jest-runtime/build/index.js:<<REPLACED>>)
-      at Timeout._onTimeout (__tests__/lateImport.test.mjs:10:22)"
+           8 | test('import after done', () => {
+           9 |   setTimeout(async () => {
+        > 10 |     const {double} = await import('../double.mjs');
+             |                      ^
+          11 |     expect(double(5)).toBe(10);
+          12 |   }, 0);
+          13 | });
+
+          at TestState.throwIfBetweenTests (../../packages/jest-runtime/build/index.js:<<REPLACED>>)
+          at Timeout._onTimeout (__tests__/lateImport.test.mjs:10:22)"
 `;
 
 exports[`prints useful error for imports after test is done w/o \`waitForUnhandledRejections\` 1`] = `
