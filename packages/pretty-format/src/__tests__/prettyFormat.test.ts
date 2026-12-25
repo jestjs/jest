@@ -97,6 +97,25 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(view)).toBe('DataView [\n  -1,\n]');
   });
 
+  it('prints detached buffers and views without bytes', () => {
+    const buffer = new ArrayBuffer(3);
+    const view = new DataView(buffer);
+    structuredClone(buffer, {transfer: [buffer]});
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
+  it('prints detached buffers and views from another realm without bytes', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = new ArrayBuffer(3);
+      const view = new DataView(buffer);
+      buffer.transfer();
+      [buffer, view];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
   it('prints a nested array', () => {
     const val = [[1, 2, 3]];
     expect(prettyFormat(val)).toBe(
