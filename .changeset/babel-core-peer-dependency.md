@@ -1,5 +1,7 @@
 ---
+'@jest/core': major
 jest: major
+jest-cli: major
 jest-config: major
 ---
 

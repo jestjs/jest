@@ -6,8 +6,10 @@ title: Getting Started
 Install Jest using your favorite package manager:
 
 ```bash npm2yarn
-npm install --save-dev jest
+npm install --save-dev jest @babel/core
 ```
+
+Jest transforms your code with [Babel](https://babeljs.io/) by default, which needs `@babel/core`.
 
 Let's get started by writing a test for a hypothetical function that adds two numbers. First, create a `sum.js` file:
 
