@@ -1628,6 +1628,17 @@ describe('HasteMap', () => {
       });
     }
 
+    hm_it('gives the watchers the clock of the crawl', async () => {
+      const [, watcherOptions] = mockWatcherConstructor.mock.calls.at(-1);
+
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'fruits')),
+      ).toBe('c:fake-clock:1');
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'unknown')),
+      ).toBeUndefined();
+    });
+
     hm_it('provides a new set of hasteHS and moduleMap', async hm => {
       const initialResult = await hm.build();
       const filePath = path.join('/', 'project', 'fruits', 'Banana.js');

@@ -22,6 +22,7 @@ import {WorkerPool} from './lib/WorkerPool';
 import {buildIgnoreMatcher} from './lib/buildIgnoreMatcher';
 import * as fastPath from './lib/fast_path';
 import getPlatformExtension from './lib/getPlatformExtension';
+import normalizePathSep from './lib/normalizePathSep';
 import {copyMap, createEmptyMap} from './lib/util';
 import {getWatchmanAvailability} from './lib/watchmanSockname';
 import type {
@@ -525,6 +526,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     this._watcherDriver = new WatcherDriver({
       console: this._console,
       extensions: this._options.extensions,
+      getWatchmanClock: watchRoot => this._crawlClock(hasteMap, watchRoot),
       ignorePattern: this._options.ignorePattern,
       onError: error =>
         this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
@@ -558,6 +560,16 @@ class HasteMap extends EventEmitter implements IHasteMap {
       this._changeQueue.stop();
       throw error;
     }
+  }
+
+  private _crawlClock(
+    hasteMap: InternalHasteMap,
+    watchRoot: string,
+  ): string | undefined {
+    const clock = hasteMap.clocks.get(
+      fastPath.relative(this._options.rootDir, normalizePathSep(watchRoot)),
+    );
+    return typeof clock === 'string' ? clock : undefined;
   }
 
   /**
