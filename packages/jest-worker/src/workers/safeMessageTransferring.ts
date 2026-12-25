@@ -78,8 +78,8 @@ export function replaceFunctionsWithStringReferences<T>(
     const cloned: Record<string, unknown> = {};
     cycles.set(value, cloned);
 
-    for (const key of Object.keys(value)) {
-      cloned[key] = replaceFunctionsWithStringReferences(value[key], cycles);
+    for (const [key, entry] of Object.entries(value)) {
+      cloned[key] = replaceFunctionsWithStringReferences(entry, cycles);
     }
 
     return cloned as unknown as T;
