@@ -22,13 +22,44 @@ const jestAdapter = async (
   testPath: string,
   sendMessageToJest?: TestFileEvent,
 ): Promise<TestResult> => {
+  const frameworkInitializer = runtime.requireInternalModule<
+    typeof import('./jestAdapterInit')
+  >(FRAMEWORK_INITIALIZER);
+
+  try {
+    return await runTestFile(
+      frameworkInitializer,
+      globalConfig,
+      config,
+      environment,
+      runtime,
+      testPath,
+      sendMessageToJest,
+    );
+  } catch (error) {
+    try {
+      await frameworkInitializer.teardown();
+    } catch {
+      // The error that stopped the test file is the one to report.
+    }
+    throw error;
+  }
+};
+
+const runTestFile = async (
+  frameworkInitializer: typeof import('./jestAdapterInit'),
+  globalConfig: Config.GlobalConfig,
+  config: Config.ProjectConfig,
+  environment: JestEnvironment,
+  runtime: Runtime,
+  testPath: string,
+  sendMessageToJest?: TestFileEvent,
+): Promise<TestResult> => {
   const {
     collectTestsWithoutRunning,
     initialize,
     runAndTransformResultsToJestFormat,
-  } = runtime.requireInternalModule<typeof import('./jestAdapterInit')>(
-    FRAMEWORK_INITIALIZER,
-  );
+  } = frameworkInitializer;
 
   const {globals, snapshotState} = await initialize({
     config,
