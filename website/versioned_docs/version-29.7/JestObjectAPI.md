@@ -792,7 +792,7 @@ Returns the `jest` object for chaining.
 
 Restores all mocks and replaced properties back to their original value. Equivalent to calling [`.mockRestore()`](MockFunctionAPI.md#mockfnmockrestore) on every mocked function and [`.restore()`](MockFunctionAPI.md#replacedpropertyrestore) on every replaced property. Beware that `jest.restoreAllMocks()` only works for mocks created with [`jest.spyOn()`](#jestspyonobject-methodname) and properties replaced with [`jest.replaceProperty()`](#jestreplacepropertyobject-propertykey-value); other mocks will require you to manually restore them.
 
-## Fake Timers
+## Fake Timers {#fake-timers}
 
 ### `jest.useFakeTimers(fakeTimersConfig?)`
 

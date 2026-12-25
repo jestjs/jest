@@ -340,7 +340,7 @@ Default: `undefined`
 
 The directory where Jest should output its coverage files.
 
-### `coveragePathIgnorePatterns` \[array&lt;string&gt;]
+### `coveragePathIgnorePatterns` \[array&lt;string&gt;] {#coveragepathignorepatterns-arraystring}
 
 Default: `["/node_modules/"]`
 
@@ -608,7 +608,7 @@ Default: `false`
 
 Make calling deprecated APIs throw helpful error messages. Useful for easing the upgrade process.
 
-### `extensionsToTreatAsEsm` \[array&lt;string&gt;]
+### `extensionsToTreatAsEsm` \[array&lt;string&gt;] {#extensionstotreatasesm-arraystring}
 
 Default: `[]`
 
@@ -1008,7 +1008,7 @@ It is discouraged to use `'.'` as one of the `moduleDirectories`, because this p
 
 :::
 
-### `moduleFileExtensions` \[array&lt;string&gt;]
+### `moduleFileExtensions` \[array&lt;string&gt;] {#modulefileextensions-arraystring}
 
 Default: `["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "json", "node"]`
 
@@ -1016,7 +1016,7 @@ An array of file extensions your modules use. If you require modules without spe
 
 We recommend placing the extensions most commonly used in your project on the left, so if you are using TypeScript, you may want to consider moving "ts" and/or "tsx" to the beginning of the array.
 
-### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;]
+### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;] {#modulenamemapper-objectstring-string--arraystring}
 
 Default: `null`
 
@@ -1209,7 +1209,7 @@ Default: `'prettier'`
 
 Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots.
 
-### `projects` \[array&lt;string | ProjectConfig&gt;]
+### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
 Default: `undefined`
 
@@ -1582,7 +1582,7 @@ Using `'<rootDir>'` as a string token in any other path-based configuration sett
 
 :::
 
-### `roots` \[array&lt;string&gt;]
+### `roots` \[array&lt;string&gt;] {#roots-arraystring}
 
 Default: `["<rootDir>"]`
 
@@ -1608,7 +1608,7 @@ The runtime module must export a class that extends Jest's default `Runtime` cla
 
 :::warning
 
-Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-string), or [module mocks](ManualMocks.md).
+Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-node--jsdom--string), or [module mocks](ManualMocks.md).
 
 :::
 
@@ -1906,7 +1906,7 @@ module.exports = {
 };
 ```
 
-### `snapshotSerializers` \[array&lt;string&gt;]
+### `snapshotSerializers` \[array&lt;string&gt;] {#snapshotserializers-arraystring}
 
 Default: `[]`
 
@@ -2241,7 +2241,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;]
+### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2265,7 +2265,7 @@ An array of regexp pattern strings that are matched against all test paths befor
 
 These pattern strings match against the full path. Use the `<rootDir>` string token to include the path to your project's root directory to prevent it from accidentally ignoring all of your files in different environments that may have different root directories. Example: `["<rootDir>/build/", "<rootDir>/node_modules/"]`.
 
-### `testRegex` \[string | array&lt;string&gt;]
+### `testRegex` \[string | array&lt;string&gt;] {#testregex-string--arraystring}
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$`
 
@@ -2487,7 +2487,7 @@ export default defineConfig({
 
 :::
 
-### `transformIgnorePatterns` \[array&lt;string&gt;]
+### `transformIgnorePatterns` \[array&lt;string&gt;] {#transformignorepatterns-arraystring}
 
 Default: `["/node_modules/", "\\.pnp\\.[^\\\/]+$"]`
 
