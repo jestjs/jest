@@ -2,4 +2,4 @@
 jest-runtime: patch
 ---
 
-Exclude files in sibling directories such as `app-shared` from V8 coverage when the project root is `app`
+Exclude sibling directories from V8 coverage by default and honor `collectCoverageFrom` patterns that match files outside the root

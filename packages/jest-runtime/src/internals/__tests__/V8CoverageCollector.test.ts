@@ -269,6 +269,71 @@ describe('V8CoverageCollector', () => {
     expect(collector.getResult()).toHaveLength(0);
   });
 
+  test('getResult() includes sibling files matched by collectCoverageFrom', async () => {
+    const siblingPath = path.resolve(rootDir, '../root-shared/lib.js');
+    const scriptPath = path.resolve(rootDir, '../root-shared/script.js');
+    mockStopInstrumenting.mockResolvedValue([
+      {functions: [], scriptId: '1', url: pathToFileURL(siblingPath).href},
+      {functions: [], scriptId: '2', url: outsideUrl},
+      {functions: [], scriptId: '3', url: pathToFileURL(scriptPath).href},
+    ]);
+
+    // A vm.Script can have coverage without a transform cache entry.
+    const {cache, entries} = makeTransformCache();
+    entries.set(siblingPath, transform('lib'));
+    entries.set(outsidePath, transform('x'));
+    const collector = new V8CoverageCollector(
+      {...v8Options, collectCoverageFrom: ['../root-shared/*.js']},
+      config,
+      cache,
+    );
+    await collector.start();
+    await collector.stop();
+
+    expect(collector.getResult().map(({result}) => result.url)).toEqual([
+      siblingPath,
+      scriptPath,
+    ]);
+  });
+
+  test.each([
+    {collectCoverageFrom: ['!**/*.test.js'], forceCoverageMatch: []},
+    {collectCoverageFrom: ['*.js'], forceCoverageMatch: ['**/*.js']},
+  ])(
+    'getResult() ignores unrelated V8 scripts with $collectCoverageFrom and forceCoverageMatch $forceCoverageMatch',
+    async ({collectCoverageFrom, forceCoverageMatch}) => {
+      const shared = path.resolve(rootDir, '../shared');
+      const scriptPath = path.join(shared, 'script.js');
+      const importedPath = path.resolve(rootDir, '../lib/imported.js');
+      mockStopInstrumenting.mockResolvedValue([
+        {functions: [], scriptId: '1', url: insideUrl},
+        {functions: [], scriptId: '2', url: outsideUrl},
+        {functions: [], scriptId: '3', url: pathToFileURL(scriptPath).href},
+        {functions: [], scriptId: '4', url: pathToFileURL(importedPath).href},
+      ]);
+
+      const {cache, entries} = makeTransformCache();
+      entries.set(importedPath, transform('imported'));
+      const collector = new V8CoverageCollector(
+        {...v8Options, collectCoverageFrom},
+        makeProjectConfig({
+          forceCoverageMatch,
+          rootDir,
+          roots: [rootDir, shared],
+        }),
+        cache,
+      );
+      await collector.start();
+      await collector.stop();
+
+      expect(collector.getResult().map(({result}) => result.url)).toEqual([
+        insidePath,
+        scriptPath,
+        importedPath,
+      ]);
+    },
+  );
+
   test('reset() drops the result, so getResult() reports it was never stopped', async () => {
     mockStopInstrumenting.mockResolvedValue([
       {functions: [], scriptId: '3', url: insideUrl},
