@@ -45,8 +45,12 @@ const {_extensions: requireExtensions} = Module as unknown as {
 
 const extensionUsers = new Map<string, number>();
 
+// Not read on each load: a `require` hook that is added later replaces this
+// loader, and would then run twice for the added extensions.
+const loadJavaScript = requireExtensions['.js'];
+
 function loadAsJavaScript(module: NodeJS.Module, filename: string): void {
-  requireExtensions['.js'](module, filename);
+  loadJavaScript(module, filename);
 }
 
 /**

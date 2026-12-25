@@ -231,3 +231,13 @@ test('CommonJS globalSetup can require TypeScript without an extension', () => {
   expect(stdout).toContain('extensionless.ts transformed');
   expect(exitCode).toBe(0);
 });
+
+test('a `require` hook that a globalSetup adds runs once per file', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupOwnRequireHook.cjs',
+  ]);
+
+  expect(stdout).toContain('own require hook calls: 1');
+  expect(exitCode).toBe(0);
+});
