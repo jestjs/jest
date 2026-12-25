@@ -226,12 +226,37 @@ function splitQueryAndFragment(specifier: string): SplitSpecifier {
   const queryIndex = beforeFragment.indexOf('?', scanFrom);
   const splitIndex = queryIndex === -1 ? hashIndex : queryIndex;
   if (splitIndex === -1) {
-    return {pathOrSpecifier: specifier, suffix: ''};
+    return {
+      pathOrSpecifier: decodeRelativeSpecifier(specifier),
+      suffix: '',
+    };
   }
   return {
-    pathOrSpecifier: specifier.slice(0, splitIndex),
+    pathOrSpecifier: decodeRelativeSpecifier(specifier.slice(0, splitIndex)),
     suffix: specifier.slice(splitIndex),
   };
+}
+
+const relativeOrAbsoluteRegex = /^\.{0,2}\//;
+const encodedSeparatorRegex = /%2f|%5c/i;
+
+// Node resolves a relative or absolute specifier as a URL, so percent-encoding
+// in it names the decoded file: `./a%20b.mjs` is the file `a b.mjs`.
+function decodeRelativeSpecifier(specifierPath: string): string {
+  if (
+    !specifierPath.includes('%') ||
+    !relativeOrAbsoluteRegex.test(specifierPath)
+  ) {
+    return specifierPath;
+  }
+  if (encodedSeparatorRegex.test(specifierPath)) {
+    const error: NodeJS.ErrnoException = new TypeError(
+      `Invalid module "${specifierPath}" must not include encoded "/" or "\\" characters`,
+    );
+    error.code = 'ERR_INVALID_MODULE_SPECIFIER';
+    throw error;
+  }
+  return decodeURIComponent(specifierPath);
 }
 
 // ESM registry keys are serialized URLs, matching Node's per-URL module
