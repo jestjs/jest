@@ -122,13 +122,9 @@ export class ModuleExecutor {
     try {
       module.children = [];
 
-      Object.defineProperty(module, 'parent', {
-        enumerable: true,
-        get() {
-          const key = from || '';
-          return moduleRegistry.get(key) || null;
-        },
-      });
+      // `module` holds only plain values: V8 can retain an accessor, and all
+      // that it closes over, after teardown.
+      module.parent = (moduleRegistry.get(from || '') as Module) || null;
       const modulePaths = this.resolution.getModulePaths(module.path);
       const globalPaths = this.resolution.getGlobalPaths(moduleName);
       module.paths = [...modulePaths, ...globalPaths];
