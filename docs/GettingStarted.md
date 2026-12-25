@@ -107,7 +107,7 @@ module.exports = api => {
 
 :::note
 
-`babel-jest` is automatically installed when installing Jest and will automatically transform files if a babel configuration exists in your project. To avoid this behavior, you can explicitly reset the `transform` configuration option:
+`babel-jest` is automatically installed when installing Jest and will automatically transform files if a babel configuration exists in your project. It needs `@babel/core`, which you install yourself. To avoid this behavior, you can explicitly reset the `transform` configuration option:
 
 ```javascript title="jest.config.js"
 module.exports = {
