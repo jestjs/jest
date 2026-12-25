@@ -123,10 +123,25 @@ export const getObjectSubset = (
   /* eslint-enable @typescript-eslint/explicit-module-boundary-types */
   if (Array.isArray(object)) {
     if (Array.isArray(subset) && subset.length === object.length) {
+      const seenSubsets = seenReferences.get(object) ?? new Map<object, any>();
+      if (seenSubsets.has(subset)) {
+        return seenSubsets.get(subset);
+      }
+
       // The map method returns correct subclass of subset.
-      return subset.map((sub: any, i: number) =>
-        getObjectSubset(object[i], sub, customTesters, seenReferences),
-      );
+      const trimmed = subset.map(() => undefined);
+      seenReferences.set(object, seenSubsets.set(subset, trimmed));
+      for (const [index, item] of subset.entries()) {
+        if (index in subset) {
+          trimmed[index] = getObjectSubset(
+            object[index],
+            item,
+            customTesters,
+            seenReferences,
+          );
+        }
+      }
+      return trimmed;
     }
   } else if (object instanceof Date) {
     return object;

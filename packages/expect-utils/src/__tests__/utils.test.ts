@@ -280,6 +280,19 @@ describe('getObjectSubset', () => {
       );
     });
 
+    test('an array that contains itself', () => {
+      const createCircularArray = (name: string) => {
+        const array: Array<unknown> = [{name}];
+        array.push(array);
+        return array;
+      };
+      const array = createCircularArray('received');
+
+      expect(getObjectSubset(array, createCircularArray('expected'))).toEqual(
+        array,
+      );
+    });
+
     test('a circular reference compared with another subset', () => {
       type Node = {children?: Array<Node>; name: string; parent?: Node};
       const root: Node = {name: 'root'};
