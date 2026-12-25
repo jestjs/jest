@@ -249,6 +249,76 @@ describe('getObjectSubset', () => {
         nestedObj: {otherProp: {}},
       });
     });
+
+    test('circular references inside arrays', () => {
+      type TreeNode = {
+        children: Array<TreeNode>;
+        name: string;
+        parent?: TreeNode;
+      };
+      const createTree = (childName: string) => {
+        const root: TreeNode = {children: [], name: 'root'};
+        root.children.push({children: [], name: childName, parent: root});
+        return root;
+      };
+      const tree = createTree('received');
+
+      expect(getObjectSubset(tree, createTree('expected'))).toEqual(tree);
+    });
+
+    test('an object that is an item of its own array', () => {
+      type CircularObj = {a: string; refs: Array<unknown>};
+      const createCircularObj = (a: string) => {
+        const object: CircularObj = {a, refs: []};
+        object.refs.push(object);
+        return object;
+      };
+      const object = createCircularObj('hello');
+
+      expect(getObjectSubset(object, createCircularObj('world'))).toEqual(
+        object,
+      );
+    });
+
+    test('an array that contains itself', () => {
+      const createCircularArray = (name: string) => {
+        const array: Array<unknown> = [{name}];
+        array.push(array);
+        return array;
+      };
+      const array = createCircularArray('received');
+
+      expect(getObjectSubset(array, createCircularArray('expected'))).toEqual(
+        array,
+      );
+    });
+
+    test('a circular reference compared with another subset', () => {
+      type Node = {children?: Array<Node>; name: string; parent?: Node};
+      const root: Node = {name: 'root'};
+      root.children = [{name: 'received', parent: root}];
+
+      expect(
+        getObjectSubset(root, {
+          children: [{name: 'expected', parent: {name: 'root'}}],
+        }),
+      ).toEqual({children: [{name: 'received', parent: {name: 'root'}}]});
+    });
+
+    test('an object repeated on the same level is not a circular reference', () => {
+      const object = {a: 1, b: 2};
+
+      expect(getObjectSubset([object, object], [{a: 0}, {b: 0}])).toEqual([
+        {a: 1},
+        {b: 2},
+      ]);
+      expect(
+        getObjectSubset(
+          {first: object, second: object},
+          {first: {a: 0}, second: {b: 0}},
+        ),
+      ).toEqual({first: {a: 1}, second: {b: 2}});
+    });
   });
 });
 
