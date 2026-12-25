@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {setImmediate} from 'node:timers/promises';
 import type {JestEnvironment} from '@jest/environment';
 import type {TestFileEvent, TestResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
@@ -37,6 +38,9 @@ const jestAdapter = async (
       sendMessageToJest,
     );
   } catch (error) {
+    // Node reports the rejections from loading the file after the microtask
+    // queue is empty. Without a listener, they would crash the process.
+    await setImmediate();
     try {
       await frameworkInitializer.teardown();
     } catch {

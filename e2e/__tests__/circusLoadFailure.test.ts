@@ -11,10 +11,24 @@ import runJest from '../runJest';
 skipSuiteOnJasmine();
 
 test('removes its process error listeners when a test file throws while loading', () => {
-  const {exitCode, stdout} = runJest('circus-load-failure', ['--runInBand']);
+  const {exitCode, stdout} = runJest('circus-load-failure', [
+    '--runInBand',
+    '__tests__/throws.test.js',
+  ]);
 
   expect(exitCode).toBe(1);
   expect(stdout).toContain('uncaughtException: 0');
   expect(stdout).toContain('unhandledRejection: 0');
   expect(stdout).toContain('rejectionHandled: 0');
+});
+
+test('does not crash when a promise rejects before the test file throws', () => {
+  const {exitCode, stderr, stdout} = runJest('circus-load-failure', [
+    '--runInBand',
+    '__tests__/rejectsAndThrows.test.js',
+  ]);
+
+  expect(exitCode).toBe(1);
+  expect(stdout).toContain('unhandledRejection: 0');
+  expect(stderr).not.toContain('rejected while loading the test file');
 });
