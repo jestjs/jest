@@ -20,7 +20,7 @@ import {noop} from '../helpers';
 import type {CjsExportsCache} from './CjsExportsCache';
 import type {FileCache} from './FileCache';
 import type {JestGlobals} from './JestGlobals';
-import type {MockState} from './MockState';
+import type {MockDecision, MockState} from './MockState';
 import {CjsParseError} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import {type Resolution, isWasm} from './Resolution';
@@ -28,6 +28,7 @@ import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
 import {parseDataUri} from './dataUri';
+import {decodeRelativeSpecifier} from './decodeRelativeSpecifier';
 import {hasEsmSyntax} from './esmLexer';
 import {ImportAttributeValidator} from './importAttributes';
 import type {
@@ -235,28 +236,6 @@ function splitQueryAndFragment(specifier: string): SplitSpecifier {
     pathOrSpecifier: decodeRelativeSpecifier(specifier.slice(0, splitIndex)),
     suffix: specifier.slice(splitIndex),
   };
-}
-
-const relativeOrAbsoluteRegex = /^\.{0,2}\//;
-const encodedSeparatorRegex = /%2f|%5c/i;
-
-// Node resolves a relative or absolute specifier as a URL, so percent-encoding
-// in it names the decoded file: `./a%20b.mjs` is the file `a b.mjs`.
-function decodeRelativeSpecifier(specifierPath: string): string {
-  if (
-    !specifierPath.includes('%') ||
-    !relativeOrAbsoluteRegex.test(specifierPath)
-  ) {
-    return specifierPath;
-  }
-  if (encodedSeparatorRegex.test(specifierPath)) {
-    const error: NodeJS.ErrnoException = new TypeError(
-      `Invalid module "${specifierPath}" must not include encoded "/" or "\\" characters`,
-    );
-    error.code = 'ERR_INVALID_MODULE_SPECIFIER';
-    throw error;
-  }
-  return decodeURIComponent(specifierPath);
 }
 
 // ESM registry keys are serialized URLs, matching Node's per-URL module
@@ -1193,6 +1172,27 @@ export class EsmLoader {
     }
   }
 
+  // Deriving the module ID for a mock decision resolves the specifier, so an
+  // unresolvable import can fail here before it reaches `resolveImport`.
+  private shouldMockImport(from: string, specifier: string): MockDecision {
+    try {
+      return this.mockState.shouldMockEsmSync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  private async shouldMockImportAsync(
+    from: string,
+    specifier: string,
+  ): Promise<MockDecision> {
+    try {
+      return await this.mockState.shouldMockEsmAsync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
   private resolveSpecifierForSyncGraph(
     referencingIdentifier: string,
     specifier: string,
@@ -1215,7 +1215,7 @@ export class EsmLoader {
 
     // `data:` URIs pass through the split whole, so the mock decision sees
     // the full specifier - the same form the mock was registered under.
-    const {shouldMock, moduleID} = this.mockState.shouldMockEsmSync(
+    const {shouldMock, moduleID} = this.shouldMockImport(
       referencingIdentifier,
       specifierPath,
     );
@@ -2126,7 +2126,7 @@ export class EsmLoader {
     const {pathOrSpecifier: specifierPath, suffix} =
       splitQueryAndFragment(specifier);
 
-    const decision = await this.mockState.shouldMockEsmAsync(
+    const decision = await this.shouldMockImportAsync(
       referencingIdentifier,
       specifierPath,
     );

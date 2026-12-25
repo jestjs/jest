@@ -379,6 +379,25 @@ describe('Runtime sync ESM graph - error surfacing', () => {
   );
 
   testWithVmEsm(
+    'reports the error codes of Node when a module mock is registered',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './mock-target.mjs', () => ({}));
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
+  testWithVmEsm(
     'reports an unknown builtin in a static import as ERR_UNKNOWN_BUILTIN_MODULE',
     async () => {
       const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
@@ -400,6 +419,22 @@ describe('Runtime sync ESM graph - error surfacing', () => {
         pathToFileURL(path.join(ROOT_DIR, 'percent encoded.mjs')).href,
       );
       expect(m.namespace.encoded).toBe(m.namespace.literal);
+    },
+  );
+
+  testWithVmEsm(
+    'applies a module mock registered with a percent-encoded specifier',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './percent%20encoded.mjs', () => ({
+        url: 'mocked',
+      }));
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-percent-encoded.mjs',
+      )) as any;
+      expect(m.namespace.encoded.url).toBe('mocked');
+      expect(m.namespace.literal.url).toBe('mocked');
     },
   );
 

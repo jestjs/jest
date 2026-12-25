@@ -108,6 +108,26 @@ Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) 
 
 The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.
 
+### Failed ESM imports have the error codes of Node
+
+An `import` that fails for one of these reasons has the error code that Node gives it. In Jest 30 the code was `MODULE_NOT_FOUND`, which is still the code of a failed `require()`.
+
+| Import                                    | Code                             |
+| ----------------------------------------- | -------------------------------- |
+| Missing file or package                   | `ERR_MODULE_NOT_FOUND`           |
+| Unknown `node:` specifier                 | `ERR_UNKNOWN_BUILTIN_MODULE`     |
+| URL scheme other than `file:` and `data:` | `ERR_UNSUPPORTED_ESM_URL_SCHEME` |
+
+Update code that checks `error.code` after a failed `import()`.
+
+### Relative and absolute ESM imports are percent-decoded
+
+Under native ESM, Jest decodes percent-encoding in a relative or absolute specifier, as Node does. `import './a%20b.mjs'` loads the file `a b.mjs`. The same applies to `jest.unstable_mockModule`.
+
+- To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
+- To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
+- A `moduleNameMapper` pattern now matches the decoded specifier.
+
 ## Package API Changes
 
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
