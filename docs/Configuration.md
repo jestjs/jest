@@ -1424,6 +1424,8 @@ The `summaryThreshold` option behaves in the following way, if the total number 
 
 #### Custom Reporters
 
+When coverage collection is enabled, `results.coverageMap` is available to every reporter's `onRunComplete` callback, including coverage for untested files selected by `collectCoverageFrom`. Reporter callbacks and coverage report output keep their existing order; reporters no longer need to wait for the coverage reporter to populate the map.
+
 :::tip
 
 Hungry for reporters? Take a look at long list of [awesome reporters](https://github.com/jest-community/awesome-jest/blob/main/README.md#reporters) from Awesome Jest.
@@ -1581,7 +1583,7 @@ Automatically restore mock state and implementation before every test. Equivalen
 
 ### `rootDir` \[string]
 
-Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](http://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
+Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
 
 The root directory that Jest should scan for tests and modules within. If you put your Jest config inside your `package.json` and want the root directory to be the root of your repo, the value for this config param will default to the directory of the `package.json`.
 
@@ -2413,7 +2415,7 @@ class CustomSequencer extends Sequencer {
     const shardEnd = shardSize * shardIndex;
 
     return [...tests]
-      .sort((a, b) => (a.path > b.path ? 1 : -1))
+      .sort((a, b) => a.path.localeCompare(b.path, 'en'))
       .slice(shardStart, shardEnd);
   }
 
@@ -2425,7 +2427,9 @@ class CustomSequencer extends Sequencer {
     // Test structure information
     // https://github.com/jestjs/jest/blob/6b8b1404a1d9254e7d5d90a8934087a9c9899dab/packages/jest-runner/src/types.ts#L17-L21
     const copyTests = [...tests];
-    return copyTests.sort((testA, testB) => (testA.path > testB.path ? 1 : -1));
+    return copyTests.sort((testA, testB) =>
+      testA.path.localeCompare(testB.path),
+    );
   }
 }
 
@@ -2466,7 +2470,7 @@ Jest runs the code of your project as JavaScript, hence a transformer is needed 
 
 See the [Code Transformation](CodeTransformation.md) section for more details and instructions on building your own transformer.
 
-When no transformer matches a `.ts`, `.mts` or `.cts` file, Jest erases its type annotations with [`module.stripTypeScriptTypes()`](https://nodejs.org/api/module.html#modulestriptypescripttypescode-options), the same way Node does. This needs Node.js `^22.13.0` or `>=23.2.0`, and it only erases types — see [Using TypeScript](GettingStarted.md#via-nodes-type-stripping) for the limits. `transformIgnorePatterns` applies, so files under `node_modules` are left alone.
+When no transformer matches a `.ts`, `.mts` or `.cts` file, Jest erases its type annotations with [`module.stripTypeScriptTypes()`](https://nodejs.org/api/module.html#modulestriptypescripttypescode-options), the same way Node does. It only erases types — see [Using TypeScript](GettingStarted.md#via-nodes-type-stripping) for the limits. `transformIgnorePatterns` applies, so files under `node_modules` are left alone.
 
 :::tip
 
@@ -2621,6 +2625,8 @@ This option may add a noticeable overhead for fast test suites.
 Default: `[]`
 
 An array of RegExp patterns that are matched against all source file paths before re-running tests in watch mode. If the file path matches any of the patterns, when it is updated, it will not trigger a re-run of tests.
+
+Add the files that your tests write to this list. Jest cannot tell them apart from files you save, so each write can trigger a re-run.
 
 These patterns match against the full path. Use the `<rootDir>` string token to include the path to your project's root directory to prevent it from accidentally ignoring all of your files in different environments that may have different root directories. Example: `["<rootDir>/node_modules/"]`.
 

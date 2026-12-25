@@ -219,4 +219,63 @@ describe('toEqual', () => {
       });
     });
   });
+
+  describe('Blob and File', () => {
+    const createFile = (content: string, name: string, type: string) =>
+      new File([content], name, {type});
+
+    const createFileWithPath = (path: string) =>
+      Object.assign(createFile('a', 'a.png', 'image/png'), {path});
+
+    it('matches blobs with the same size and type', () => {
+      expect(new Blob(['a'], {type: 'text/plain'})).toEqual(
+        new Blob(['a'], {type: 'text/plain'}),
+      );
+    });
+
+    it('does not match blobs with a different size or type', () => {
+      const blob = new Blob(['a'], {type: 'text/plain'});
+
+      expect(blob).not.toEqual(new Blob(['bbbb'], {type: 'text/plain'}));
+      expect(blob).not.toEqual(new Blob(['a'], {type: 'image/png'}));
+    });
+
+    it('matches files with the same name, size and type', () => {
+      expect(createFile('a', 'a.png', 'image/png')).toEqual(
+        createFile('a', 'a.png', 'image/png'),
+      );
+    });
+
+    it('does not match files with a different name, size or type', () => {
+      const file = createFile('a', 'a.png', 'image/png');
+
+      expect(file).not.toEqual(createFile('a', 'b.png', 'image/png'));
+      expect(file).not.toEqual(createFile('bbbb', 'a.png', 'image/png'));
+      expect(file).not.toEqual(createFile('a', 'a.png', 'text/plain'));
+    });
+
+    it('does not match different files nested in objects and arrays', () => {
+      const a = createFile('a', 'a.png', 'image/png');
+      const b = createFile('a', 'b.png', 'image/png');
+
+      expect({files: [a]}).not.toEqual({files: [b]});
+    });
+
+    it('compares properties that were added to a blob', () => {
+      const createBlobWithPath = (path: string) =>
+        Object.assign(new Blob(['a'], {type: 'text/plain'}), {path});
+
+      expect(createBlobWithPath('x')).toEqual(createBlobWithPath('x'));
+      expect(createBlobWithPath('x')).not.toEqual(createBlobWithPath('y'));
+    });
+
+    it('compares properties that were added to a file', () => {
+      expect(createFileWithPath('x/a.png')).toEqual(
+        createFileWithPath('x/a.png'),
+      );
+      expect(createFileWithPath('x/a.png')).not.toEqual(
+        createFileWithPath('y/a.png'),
+      );
+    });
+  });
 });

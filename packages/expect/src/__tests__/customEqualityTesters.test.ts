@@ -25,11 +25,11 @@ class Volume {
   equals(other: Volume): boolean {
     if (this.unit === other.unit) {
       return this.amount === other.amount;
-    } else if (this.unit === 'L' && other.unit === 'mL') {
-      return this.amount * 1000 === other.amount;
-    } else {
-      return this.amount === other.amount * 1000;
     }
+    if (this.unit === 'L' && other.unit === 'mL') {
+      return this.amount * 1000 === other.amount;
+    }
+    return this.amount === other.amount * 1000;
   }
 }
 
@@ -50,11 +50,11 @@ const areVolumesEqual: Tester = (
 
   if (isAVolume && isBVolume) {
     return a.equals(b);
-  } else if (isAVolume === isBVolume) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAVolume === isBVolume) {
+    return undefined;
+  }
+  return false;
 };
 
 function* toIterator<T>(array: Array<T>): Iterator<T> {

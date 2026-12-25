@@ -6,7 +6,6 @@
  *
  */
 
-import * as nodeModule from 'node:module';
 import * as path from 'node:path';
 import {Writable} from 'node:stream';
 import {stripVTControlCharacters as stripAnsi} from 'node:util';
@@ -19,15 +18,7 @@ import {normalizeIcons} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import {ErrorWithStack} from 'jest-util';
 
-// @ts-expect-error: Type assertion can be removed once @types/node is updated to 23 https://nodejs.org/api/process.html#processfeaturestypescript
 export const useNativeTypeScript = Boolean(process.features.typescript);
-
-// `module.stripTypeScriptTypes` landed in Node 22.13/23.2 and works regardless
-// of `--no-experimental-strip-types`, so it is a wider gate than
-// `process.features.typescript`.
-export const supportsTypeStripping =
-  // @ts-expect-error: not yet typed in @types/node@18
-  typeof nodeModule.stripTypeScriptTypes === 'function';
 
 const JEST_PATH = path.resolve(__dirname, '../packages/jest-cli/bin/jest.js');
 
@@ -179,11 +170,11 @@ export const json = function (
   } catch (error: any) {
     throw new Error(
       dedent`
-      Can't parse JSON.
-      ERROR: ${error.name} ${error.message}
-      STDOUT: ${result.stdout}
-      STDERR: ${result.stderr}
-    `,
+        Can't parse JSON.
+        ERROR: ${error.name} ${error.message}
+        STDOUT: ${result.stdout}
+        STDERR: ${result.stderr}
+      `,
       {cause: error},
     );
   }
@@ -211,12 +202,14 @@ export const runContinuous = function (
     for (const fn of pending) {
       const reject = pendingRejection.get(fn);
 
-      if (reject) {
-        console.log('stdout', normalizeStreamString(stdout, options));
-        console.log('stderr', normalizeStreamString(stderr, options));
-
-        reject();
+      if (!reject) {
+        continue;
       }
+
+      console.log('stdout', normalizeStreamString(stdout, options));
+      console.log('stderr', normalizeStreamString(stderr, options));
+
+      reject();
     }
   });
 
@@ -270,11 +263,13 @@ export const runContinuous = function (
     async waitUntil(fn: ConditionFunction) {
       await new Promise<void>((resolve, reject) => {
         const check: CheckerFunction = state => {
-          if (fn(state)) {
-            pending.delete(check);
-            pendingRejection.delete(check);
-            resolve();
+          if (!fn(state)) {
+            return;
           }
+
+          pending.delete(check);
+          pendingRejection.delete(check);
+          resolve();
         };
         const error = new ErrorWithStack(
           'Process exited',

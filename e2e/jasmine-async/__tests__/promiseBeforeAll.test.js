@@ -26,17 +26,25 @@ describe('promise beforeAll', () => {
   });
 
   describe('with failing async', () => {
+    const events = [];
     // failing before hook
     beforeAll(() => new Promise(resolve => setTimeout(resolve, 100)), 11);
 
-    it('fails', () => {});
+    beforeEach(() => {
+      events.push('setup');
+    });
+    afterEach(() => {
+      events.push('cleanup');
+    });
+    it('fails', () => {
+      events.push('body');
+    });
+    afterAll(() => console.log('after failed setup:', events.join(',')));
   });
 
   describe('done - with error thrown', () => {
     beforeAll(done => {
       throw new Error('fail');
-      // eslint-disable-next-line no-unreachable
-      done();
     });
     it('fails', () => {});
   });

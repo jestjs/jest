@@ -44,7 +44,6 @@ export default async function readConfigFileAndSetRootDir(
   try {
     if (isTS) {
       // .mts is always ESM, so attempt import-based loading first.
-      // @ts-expect-error: Type assertion can be removed once @types/node is updated to 23 https://nodejs.org/api/process.html#processfeaturestypescript
       if (isMTS || process.features.typescript) {
         try {
           // Try native node TypeScript support first.
@@ -188,8 +187,7 @@ let registeredCompilerPromise: Promise<TsLoader>;
 
 function getRegisteredCompiler(loader: TsLoaderModule) {
   // Cache the promise to avoid multiple registrations
-  registeredCompilerPromise =
-    registeredCompilerPromise ?? registerTsLoader(loader);
+  registeredCompilerPromise ??= registerTsLoader(loader);
   return registeredCompilerPromise;
 }
 
@@ -208,7 +206,8 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         },
         ...extraTSLoaderOptions,
       });
-    } else if (loader === 'esbuild-register') {
+    }
+    if (loader === 'esbuild-register') {
       const tsLoader = await import(
         /* webpackIgnore: true */ 'esbuild-register/dist/node'
       );

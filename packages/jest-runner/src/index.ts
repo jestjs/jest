@@ -117,7 +117,7 @@ export default class TestRunner extends EmittingTestRunner {
           : undefined,
       maxRetries: 3,
       numWorkers: this._globalConfig.maxWorkers,
-      setupArgs: [{serializableResolvers: [...resolvers.values()]}],
+      setupArgs: [{serializableResolvers: resolvers.values().toArray()}],
       workerGracefulExitTimeout: this._globalConfig.workerGracefulExitTimeout,
     }) as JestWorkerFarm<TestWorker>;
 

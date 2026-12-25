@@ -66,12 +66,9 @@ function promisifyLifeCycleFunction(
     // eslint-disable-next-line unicorn/error-message
     const extraError = new Error();
 
-    // Without this line v8 stores references to all closures
-    // in the stack in the Error object. This line stringifies the stack
-    // property to allow garbage-collecting objects on the stack
-    // https://crbug.com/v8/7142
+    // Read the stack here, not in the callback below. Until something reads it,
+    // V8 keeps every closure on the stack in memory: https://crbug.com/v8/7142
     const originalExtraErrorStack = extraError.stack;
-    extraError.stack = originalExtraErrorStack;
 
     // We make *all* functions async and run `done` right away if they
     // didn't return a promise.
@@ -146,12 +143,9 @@ function promisifyIt(
     // eslint-disable-next-line unicorn/error-message
     const extraError = new Error();
 
-    // Without this line v8 stores references to all closures
-    // in the stack in the Error object. This line stringifies the stack
-    // property to allow garbage-collecting objects on the stack
-    // https://crbug.com/v8/7142
+    // Read the stack here, not in the callback below. Until something reads it,
+    // V8 keeps every closure on the stack in memory: https://crbug.com/v8/7142
     const originalExtraErrorStack = extraError.stack;
-    extraError.stack = originalExtraErrorStack;
 
     const asyncJestTest = function (done: DoneFn) {
       const wrappedFn = isGeneratorFn(fn) ? co.wrap(fn) : fn;
@@ -207,6 +201,7 @@ function makeConcurrent(
     let promise: Promise<unknown> = Promise.resolve();
 
     const spec = originalFn.call(env, specName, () => promise, timeout);
+    spec.concurrent = true;
     if (env != null && !env.specFilter(spec)) {
       return spec;
     }

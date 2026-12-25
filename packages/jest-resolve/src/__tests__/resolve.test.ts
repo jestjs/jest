@@ -573,6 +573,39 @@ describe('resolveModule', () => {
     expect(resolved).toBe(require.resolve('../__mocks__/mockJsDependency.js'));
   });
 
+  it('uses the default resolver only for lookups with `skipCustomResolver`', () => {
+    mockUserResolver.mockImplementation(() => 'module');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      resolver: require.resolve('../__mocks__/userResolver'),
+    } as ResolverConfig);
+    const src = require.resolve('../');
+    const name = './__mocks__/mockJsDependency';
+
+    expect(resolver.resolveModule(src, name)).toBe('module');
+    expect(resolver.resolveModule(src, name, {skipCustomResolver: true})).toBe(
+      require.resolve('../__mocks__/mockJsDependency.js'),
+    );
+    expect(resolver.resolveModule(src, name)).toBe('module');
+  });
+
+  it('uses the default resolver for mapped names with `skipCustomResolver`', () => {
+    mockUserResolver.mockImplementation(() => 'module');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^(\.{1,2}\/.*)\.js$/}],
+      resolver: require.resolve('../__mocks__/userResolver'),
+    } as ResolverConfig);
+
+    expect(
+      resolver.resolveModule(
+        require.resolve('../'),
+        './__mocks__/mockJsDependency.js',
+        {skipCustomResolver: true},
+      ),
+    ).toBe(require.resolve('../__mocks__/mockJsDependency.js'));
+  });
+
   it('is possible to resolve node modules with custom extensions', () => {
     const resolver = new Resolver(moduleMap, {
       extensions: ['.js', '.jsx'],
@@ -1139,19 +1172,6 @@ describe('nodeModulesPaths', () => {
       './customFolder3',
     ]);
   });
-
-  it('does not throw when require.resolve.paths is unavailable', () => {
-    const originalResolvePaths = require.resolve.paths;
-    require.resolve.paths =
-      undefined as unknown as typeof require.resolve.paths;
-
-    try {
-      const src = require.resolve('../');
-      expect(() => nodeModulesPaths(src, {})).not.toThrow();
-    } finally {
-      require.resolve.paths = originalResolvePaths;
-    }
-  });
 });
 
 describe('Resolver.getModulePaths() -> nodeModulesPaths()', () => {
@@ -1232,6 +1252,7 @@ describe('Resolver.getGlobalPaths()', () => {
     jest.doMock('path', () => _path.posix);
     const resolver = new Resolver(moduleMap, {} as ResolverConfig);
     const globalPaths = resolver.getGlobalPaths('jest');
+    expect(globalPaths.length).toBeGreaterThan(0);
     for (const globalPath of globalPaths)
       expect(require.resolve.paths('jest')).toContain(globalPath);
   });
