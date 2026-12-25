@@ -778,6 +778,20 @@ describe('mapped module cache', () => {
     ).resolves.toBe('/a.js');
     expect(mockUserResolverAsync.async).toHaveBeenCalledTimes(1);
   });
+
+  it('does not cache a mapped name that an async resolver cannot resolve', async () => {
+    mockUserResolverAsync.async.mockImplementationOnce(async () => {
+      throw new Error('not found');
+    });
+    const resolver = makeResolver('userResolverAsync');
+
+    await expect(
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+    ).rejects.toThrow('Could not locate module');
+    await expect(
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+    ).resolves.toBe('/a.js');
+  });
 });
 
 describe('resolveModuleAsync', () => {
