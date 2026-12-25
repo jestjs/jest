@@ -66,6 +66,12 @@ expect({message: 'hello'}).toMatchObject({
 
 If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
 
+### `arrayContaining`, `arrayOf` and `objectContaining` compare iterables
+
+`expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
+
+If a test now fails, check that it expects the right contents. The comparison consumes generators and other iterators, so a test that expects the same iterator object it received now fails. Use `expect.any(Object)` for that property, or check it with `toBe`.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
