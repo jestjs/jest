@@ -46,6 +46,16 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+### More files in `babel` coverage
+
+With `coverageProvider: 'babel'`, coverage includes every file your config selects. Jest 30 left out these files:
+
+- `babel-jest`: files outside the working directory. A monorepo package that a test loads from a sibling folder is one example.
+- `@jest/transform`: files outside `rootDir`. It instruments files that have no transformer, or a transformer without `canInstrument`.
+- Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
+
+Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions
@@ -65,6 +75,12 @@ expect({message: 'hello'}).toMatchObject({
 `toMatchObject` and snapshot property matchers compare an expected `URL` by `href`, a `Blob` by `size` and `type`, and a `File` also by `name`. In Jest 30 any two `URL` objects matched, and in the jsdom environment any two `Blob` or `File` objects.
 
 If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
+
+### `toHaveProperty` compares properties of primitives
+
+`toHaveProperty(keyPath, value)` compares the value when the last property belongs to a primitive. In Jest 30 `expect({name: 'Ada'}).toHaveProperty('name.length', 6)` passed, because the matcher only checked that `length` exists. The same applies to a `Proxy` that returns a value for a property that the `in` operator does not find.
+
+If a test now fails, check that it expects the right value.
 
 ### `arrayContaining`, `arrayOf` and `objectContaining` compare iterables
 
@@ -90,6 +106,14 @@ If a test now fails, check that it expects the right file. The content is not co
 
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
+## Snapshots and Output Changes
+
+### Boxed primitives in `pretty-format`
+
+`Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
+
+Run Jest with `-u` to update snapshots that contain these objects.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute
@@ -107,6 +131,12 @@ const {default: data} = await import('./data.json', {with: {type: 'json'}});
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
 
 The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.
+
+### Files are found with the Node `fs` APIs
+
+Without Watchman, Jest finds files with the Node `fs` APIs, also when the config sets [`haste`](/docs/configuration#haste-object). In Jest 30, a config with `haste` but without `forceNodeFilesystemAPI` used the system `find` on Linux and macOS.
+
+File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
 
 ## Package API Changes
 
