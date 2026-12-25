@@ -31,6 +31,7 @@ function XFollowButton() {
     <a
       href="https://x.com/intent/follow?screen_name=jestjs_&region=follow_link"
       target="_blank"
+      aria-label="Follow @jestjs_ on X"
       className={styles['x-follow-button']}
     >
       <svg
