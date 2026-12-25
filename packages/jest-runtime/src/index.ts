@@ -733,7 +733,7 @@ export default class Runtime {
 
   teardown(): void {
     this.restoreAllMocks();
-    this.registries.releaseChildren(this.testMainModule.current);
+    this.registries.releaseChildren();
     this.resetModules();
 
     this.registries.clear();

@@ -326,50 +326,39 @@ describe('ModuleRegistries', () => {
   });
 
   describe('releaseChildren', () => {
-    const link = (parent: InitialModule, ...children: Array<InitialModule>) => {
-      parent.children = children as Array<Module>;
-    };
-
-    test('empties the children of registered modules, including cycles', () => {
+    test('empties the children of every parent, including cycles', () => {
       const registries = new ModuleRegistries(module => module.namespace);
-      const parent = fakeCjs('/parent.js');
-      const child = fakeCjs('/child.js');
-      link(parent, child);
-      link(child, parent);
-      registries.getActiveCjsRegistry().set('/parent.js', parent);
-      registries.getActiveCjsRegistry().set('/child.js', child);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      registries.addChild(parent, child);
+      registries.addChild(child, parent);
 
-      registries.releaseChildren(null);
+      registries.releaseChildren();
 
       expect(parent.children).toEqual([]);
       expect(child.children).toEqual([]);
     });
 
-    test('reaches modules dropped by a reset through the main module', () => {
+    test('empties the children of modules dropped by a reset', () => {
       const registries = new ModuleRegistries(module => module.namespace);
-      const main = fakeCjs('/main.js');
-      const parent = fakeCjs('/parent.js');
-      link(main, parent);
-      link(parent, fakeCjs('/child.js'));
-      registries.getActiveCjsRegistry().set('/main.js', main);
+      const parent = fakeCjs('/parent.js') as Module;
       registries.getActiveCjsRegistry().set('/parent.js', parent);
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
       registries.clearForReset();
       expect(parent.children).toHaveLength(1);
 
-      registries.releaseChildren(main as Module);
+      registries.releaseChildren();
 
-      expect(main.children).toEqual([]);
       expect(parent.children).toEqual([]);
     });
 
-    test('ignores entries whose children are not an array', () => {
+    test('does not throw for a frozen module', () => {
       const registries = new ModuleRegistries(module => module.namespace);
-      const overwritten = fakeCjs('/overwritten.js');
-      Object.assign(overwritten, {children: undefined});
-      registries.getActiveCjsRegistry().set('/overwritten.js', overwritten);
-      registries.getActiveCjsRegistry().set('/esm.mjs', fakeEsm());
+      const parent = fakeCjs('/parent.js') as Module;
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
+      Object.freeze(parent);
 
-      expect(() => registries.releaseChildren(null)).not.toThrow();
+      expect(() => registries.releaseChildren()).not.toThrow();
     });
   });
 

@@ -57,6 +57,10 @@ export class ModuleRegistries {
 
   private requireCacheProxy: NodeJS.Require['cache'] | undefined;
 
+  // Weak, so that modules dropped by `jest.resetModules()` or an isolation
+  // block can still be collected while the test file runs.
+  private readonly parentModules = new Set<WeakRef<InitialModule | Module>>();
+
   constructor(requireEsmResult: (module: VMModule) => unknown) {
     this.requireEsmResult = requireEsmResult;
   }
@@ -272,22 +276,23 @@ export class ModuleRegistries {
     return this.requireCacheProxy;
   }
 
-  // Every module holds the main module, so a single module that outlives its
-  // test file would keep everything the file loaded. Starting from the main
-  // module as well reaches modules that `jest.resetModules()` already dropped.
-  releaseChildren(mainModule: Module | null): void {
-    const pending: Array<InitialModule | Module | JestModule | null> = [
-      mainModule,
-      ...this.moduleRegistry.values(),
-    ];
-    while (pending.length > 0) {
-      const module = pending.pop();
-      if (!module || !('children' in module)) continue;
-      const {children} = module;
-      if (!Array.isArray(children) || children.length === 0) continue;
-      module.children = [];
-      for (const child of children) pending.push(child as Module);
+  addChild(parent: InitialModule | Module, child: Module): void {
+    if (parent.children.length === 0) {
+      this.parentModules.add(new WeakRef(parent));
     }
+    parent.children.push(child);
+  }
+
+  // A module that outlives its test file would otherwise keep every module it
+  // loaded, and through `module.main` every module the file loaded.
+  releaseChildren(): void {
+    for (const reference of this.parentModules) {
+      const parent = reference.deref();
+      if (parent) {
+        Reflect.set(parent, 'children', []);
+      }
+    }
+    this.parentModules.clear();
   }
 
   clearForReset(): void {

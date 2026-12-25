@@ -220,7 +220,7 @@ export class CjsLoader {
     if (!parent || !('children' in parent) || parent.children.includes(child)) {
       return;
     }
-    parent.children.push(child);
+    this.registries.addChild(parent, child);
   }
 
   private removeChildModule(
