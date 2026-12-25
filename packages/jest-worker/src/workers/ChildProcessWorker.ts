@@ -79,6 +79,7 @@ export default class ChildProcessWorker
   private _childIdleMemoryUsage: number | null;
   private readonly _childIdleMemoryUsageLimit: number | null;
   private _memoryUsageCheck = false;
+  private _isRequestSent = false;
 
   private readonly _childWorkerPath: string;
 
@@ -131,6 +132,7 @@ export default class ChildProcessWorker
     }
 
     this._stderrBuffer = [];
+    this._memoryUsageCheck = false;
 
     const options: ForkOptions = {
       cwd: process.cwd(),
@@ -182,7 +184,11 @@ export default class ChildProcessWorker
       this._options.setupArgs,
     ]);
 
-    this._retries++;
+    if (this._isRequestSent) {
+      this._retries++;
+    }
+    this._isRequestSent = false;
+    this.state = WorkerStates.OK;
 
     // If we exceeded the amount of retries, we will emulate an error reply
     // coming from the child. This avoids code duplication related with cleaning
@@ -199,12 +205,8 @@ export default class ChildProcessWorker
         error.stack!,
         {type: 'WorkerError'},
       ]);
-
-      // Clear the request so we don't keep executing it.
-      this._request = null;
     }
 
-    this.state = WorkerStates.OK;
     if (this._resolveWorkerReady) {
       this._resolveWorkerReady();
     }
@@ -356,6 +358,8 @@ export default class ChildProcessWorker
       this._childIdleMemoryUsage > limit
     ) {
       this._restart();
+    } else {
+      this._sendRequest();
     }
   }
 
@@ -397,7 +401,7 @@ export default class ChildProcessWorker
       this.initialize();
 
       if (this._request) {
-        this._child.send(this._request);
+        this._sendRequest();
       } else {
         this._childHasNoWork = true;
       }
@@ -491,9 +495,26 @@ export default class ChildProcessWorker
     this._onCustomMessage = (...arg) => onCustomMessage(...arg);
 
     this._request = request;
+    this._isRequestSent = false;
     this._retries = 0;
+    this._sendRequest();
+  }
+
+  private _sendRequest(): void {
+    // The reply to a memory check can restart the child, which would stop a
+    // request that already runs there.
+    if (
+      !this._request ||
+      this._isRequestSent ||
+      this._memoryUsageCheck ||
+      this.state === WorkerStates.RESTARTING
+    ) {
+      return;
+    }
+
+    this._isRequestSent = true;
     // eslint-disable-next-line @typescript-eslint/no-empty-function
-    this._child.send(request, () => {});
+    this._child.send(this._request, () => {});
   }
 
   waitForExit(): Promise<void> {
