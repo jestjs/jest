@@ -71,6 +71,36 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithVmEsm(
+    'evaluates the siblings of a top-level await module in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './tla-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual([
+        'first',
+        'before await',
+        'last',
+        'after await',
+      ]);
+    },
+  );
+
+  testWithVmEsm(
+    'evaluates nothing when a graph with top-level await fails to link',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './tla-link-error-root.mjs'),
+      ).rejects.toThrow(/does not provide an export named 'missing'/);
+      expect(
+        runtime._environment.global.__tlaLinkErrorSideEffectRan,
+      ).toBeUndefined();
+    },
+  );
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
