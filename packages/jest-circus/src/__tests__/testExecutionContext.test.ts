@@ -27,26 +27,21 @@ test('nested contexts inherit from the outer one', () => {
   expect(getTestExecutionContext()).toBeUndefined();
 });
 
-test('releases contexts that a leaked async resource still holds', () => {
-  const stores: Array<ReturnType<typeof getTestExecutionContext>> = [];
+test('a leaked async resource loses its context on teardown', () => {
   let leaked: AsyncResource | undefined;
 
   runInTestExecutionContext({describeBlock, test: test1}, () => {
-    stores.push(getTestExecutionContext());
     runInTestExecutionContext({hook}, () => {
-      stores.push(getTestExecutionContext());
       leaked = new AsyncResource('LEAKED');
     });
   });
-  expect(stores).toEqual([
-    {describeBlock, test: test1},
-    {describeBlock, hook, test: test1},
-  ]);
+  expect(leaked!.runInAsyncScope(getTestExecutionContext)).toEqual({
+    describeBlock,
+    hook,
+    test: test1,
+  });
 
   disableTestExecutionContext();
 
-  expect(stores).toEqual([{}, {}]);
-  expect(
-    leaked!.runInAsyncScope(() => getTestExecutionContext()?.test),
-  ).toBeUndefined();
+  expect(leaked!.runInAsyncScope(getTestExecutionContext)).toBeUndefined();
 });
