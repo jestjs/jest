@@ -1,5 +1,12 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`.rejects exposes the resolved value as cause when it is an error 1`] = `
+<d>expect(</><r>received</><d>).</>rejects<d>.</>toThrow<d>()</>
+
+Received promise resolved instead of rejected
+Resolved to value: <r>[Error: resolved instead]</>
+`;
+
 exports[`.rejects fails for promise that resolves 1`] = `
 <d>expect(</><r>received</><d>).</>rejects<d>.</>toBe<d>()</>
 
@@ -75,6 +82,13 @@ exports[`.rejects fails non-promise value undefined 1`] = `
 <b>Matcher error</>: <r>received</> value must be a promise or a function returning a promise
 
 Received has value: <r>undefined</>
+`;
+
+exports[`.resolves exposes the rejection reason as cause when it is an error 1`] = `
+<d>expect(</><r>received</><d>).</>resolves<d>.</>toBe<d>()</>
+
+Received promise rejected instead of resolved
+Rejected to value: <r>[Error: rejected instead]</>
 `;
 
 exports[`.resolves fails for promise that rejects 1`] = `
@@ -3349,6 +3363,15 @@ Received path: <r>[]</>
 Received value: <r>""</>
 `;
 
+exports[`.toHaveProperty() {pass: false} expect("abc").toHaveProperty('0', "b") 1`] = `
+<d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>, </><g>value</><d>)</>
+
+Expected path: <g>[0]</>
+
+Expected value: <g>"b"</>
+Received value: <r>"a"</>
+`;
+
 exports[`.toHaveProperty() {pass: false} expect("abc").toHaveProperty('a.b.c') 1`] = `
 <d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>)</>
 
@@ -3527,6 +3550,15 @@ Expected path: <g>"not"</>
 Received path: <r>[]</>
 
 Received value: <r>{"key": 1}</>
+`;
+
+exports[`.toHaveProperty() {pass: false} expect({"name": "Ada"}).toHaveProperty('name.length', 6) 1`] = `
+<d>expect(</><r>received</><d>).</>toHaveProperty<d>(</><g>path</><d>, </><g>value</><d>)</>
+
+Expected path: <g>"name.length"</>
+
+Expected value: <g>6</>
+Received value: <r>3</>
 `;
 
 exports[`.toHaveProperty() {pass: false} expect({}).toHaveProperty('a') 1`] = `

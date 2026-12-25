@@ -13,6 +13,7 @@ import {
   printObjectProperties,
 } from './collections';
 import AsymmetricMatcher from './plugins/AsymmetricMatcher';
+import BlobAndFile from './plugins/BlobAndFile';
 import DOMCollection from './plugins/DOMCollection';
 import DOMElement from './plugins/DOMElement';
 import Immutable from './plugins/Immutable';
@@ -92,6 +93,20 @@ const ARRAY_TYPES = new Set([
 
 function isToStringedArrayType(toStringed: string): boolean {
   return ARRAY_TYPES.has(toStringed);
+}
+
+function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
+  try {
+    if (toStringed === '[object ArrayBuffer]') {
+      return new Int8Array(val);
+    }
+    if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
+      return new Int8Array(val.buffer, val.byteOffset, val.byteLength);
+    }
+  } catch {
+    // The bytes of a detached or out-of-bounds buffer cannot be read.
+  }
+  return val;
 }
 
 function printNumber(val: number): string {
@@ -243,14 +258,15 @@ function printComplexValue(
         )}]`;
   }
   if (isToStringedArrayType(toStringed)) {
-    return hitMaxDepth
-      ? `[${val.constructor.name}]`
-      : `${
-          min ||
-          (!config.printBasicPrototype && val.constructor.name === 'Array')
-            ? ''
-            : `${val.constructor.name} `
-        }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
+    if (hitMaxDepth) {
+      return `[${val.constructor.name}]`;
+    }
+    const items = getListItems(val, toStringed);
+    return `${
+      min || (!config.printBasicPrototype && val.constructor.name === 'Array')
+        ? ''
+        : `${val.constructor.name} `
+    }[${printListItems(items, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
     return hitMaxDepth
@@ -541,6 +557,7 @@ export function format(val: unknown, options?: OptionsReceived): string {
 
 export const plugins = {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,

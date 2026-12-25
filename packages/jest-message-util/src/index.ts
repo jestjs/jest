@@ -359,6 +359,10 @@ export function getTopFrame(lines: Array<string>): Frame | null {
       if (parsedFrame.file.startsWith('file://')) {
         parsedFrame.file = slash(fileURLToPath(parsedFrame.file));
       }
+      // A wasm file is binary, so it has no source line to show.
+      if (parsedFrame.file.endsWith('.wasm')) {
+        continue;
+      }
       return parsedFrame as Frame;
     }
   }

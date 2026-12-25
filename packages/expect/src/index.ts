@@ -8,9 +8,8 @@
 
 /* eslint-disable local/prefer-spread-eventually */
 
-import {equals, iterableEquality, subsetEquality} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
-import {ErrorWithStack, isPromise} from 'jest-util';
+import {equals} from '@jest/expect-utils';
+import {ErrorWithStack, isError, isPromise} from 'jest-util';
 import {
   any,
   anything,
@@ -37,6 +36,7 @@ import {
   setMatchers,
   setState,
 } from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import matchers from './matchers';
 import spyMatchers from './spyMatchers';
 import toThrowMatchers, {
@@ -163,6 +163,11 @@ const getMessage = (message?: () => string) =>
   (message && message()) ||
   matcherUtils.RECEIVED_COLOR('No message was specified for this matcher.');
 
+// `instanceof` misses errors created in another realm, and `isError` misses
+// objects that only inherit from `Error.prototype`.
+const isErrorLike = (value: unknown): value is Error =>
+  isError(value) || value instanceof Error;
+
 const makeResolveMatcher =
   (
     matcherName: string,
@@ -214,6 +219,9 @@ const makeResolveMatcher =
           )}\n\n` +
           'Received promise rejected instead of resolved\n' +
           `Rejected to value: ${matcherUtils.printReceived(error)}`;
+        if (isErrorLike(error)) {
+          outerErr.cause = error;
+        }
         throw outerErr;
       },
     );
@@ -265,6 +273,9 @@ const makeRejectMatcher =
           )}\n\n` +
           'Received promise resolved instead of rejected\n' +
           `Resolved to value: ${matcherUtils.printReceived(result)}`;
+        if (isErrorLike(result)) {
+          outerErr.cause = result;
+        }
         throw outerErr;
       },
       error =>
@@ -284,11 +295,6 @@ const makeThrowingMatcher = (
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     let throws = true;
-    const utils: MatcherUtils['utils'] = {
-      ...matcherUtils,
-      iterableEquality,
-      subsetEquality,
-    };
 
     const matcherUtilsThing: MatcherUtils = {
       customTesters: getCustomEqualityTesters(),
@@ -299,7 +305,7 @@ const makeThrowingMatcher = (
       // failures in a test.
       dontThrow: () => (throws = false),
       equals,
-      utils,
+      utils: matcherUtils,
     };
 
     const matcherContext: MatcherContext = {

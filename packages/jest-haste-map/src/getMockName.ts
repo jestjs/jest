@@ -7,7 +7,17 @@
 
 import * as path from 'node:path';
 
-const MOCKS_PATTERN = `${path.sep}__mocks__${path.sep}`;
+const MOCKS_DIRECTORY = '__mocks__';
+const MOCKS_PATTERN = `${path.sep}${MOCKS_DIRECTORY}${path.sep}`;
+
+// `jest-runtime` finds `dir/__mocks__/Module.js` from `dir/Module.js`. A mock
+// nested deeper in `__mocks__` is only reachable by its mock name.
+export const getAdjacentModulePath = (filePath: string): string | null => {
+  const mockDirectory = path.dirname(filePath);
+  return path.basename(mockDirectory) === MOCKS_DIRECTORY
+    ? path.join(path.dirname(mockDirectory), path.basename(filePath))
+    : null;
+};
 
 const getMockName = (filePath: string): string => {
   const mockPath = filePath.split(MOCKS_PATTERN)[1];

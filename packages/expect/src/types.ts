@@ -52,11 +52,13 @@ export type MatchersObject = {
 export type ThrowingMatcherFn = (actual: any) => void;
 export type PromiseMatcherFn = (actual: any) => Promise<void>;
 
+export type JestMatcherUtils = typeof jestMatcherUtils;
+
 export interface MatcherUtils {
   customTesters: Array<Tester>;
   dontThrow(): void;
   equals: EqualsFunction;
-  utils: typeof jestMatcherUtils & {
+  utils: JestMatcherUtils & {
     iterableEquality: Tester;
     subsetEquality: Tester;
   };
