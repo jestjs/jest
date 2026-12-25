@@ -161,6 +161,28 @@ export function buildCjsAsEsmSyntheticModule(
   );
 }
 
+// A registry entry for a module whose load threw: every later import adopts
+// it and rethrows `failure`, the same object, without running the module again.
+export function buildErroredSyntheticModule(
+  failure: unknown,
+  identifier: string,
+  context: VMContext,
+): SyntheticModule {
+  const module = new SyntheticModule(
+    [],
+    () => {
+      throw failure;
+    },
+    {context, identifier},
+  );
+  module.evaluate().catch(noop);
+  invariant(
+    module.status === 'errored',
+    `Synthetic module ${identifier} did not evaluate synchronously (status="${module.status}"). This is a bug in Jest, please report it!`,
+  );
+  return module;
+}
+
 // A SyntheticModule starts in `'linked'` and the body runs synchronously even
 // though `evaluate()` returns a Promise - return it sync so callers can store
 // the actual module rather than a Promise that can poison the registry if

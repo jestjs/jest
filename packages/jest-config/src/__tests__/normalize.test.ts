@@ -590,9 +590,16 @@ describe('haste', () => {
       {} as Config.Argv,
     );
 
-    expect(options.haste).toEqual({
-      hasteImplModulePath: '/root/haste_impl.js',
-    });
+    expect(options.haste.hasteImplModulePath).toBe('/root/haste_impl.js');
+  });
+
+  it('keeps the defaults of the options that are not set', async () => {
+    const {options} = await normalize(
+      {haste: {retainAllFiles: true}, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.haste).toEqual({...Defaults.haste, retainAllFiles: true});
   });
 });
 
@@ -1466,6 +1473,19 @@ describe('preset', () => {
 
     expect(options.setupFilesAfterEnv).toEqual(['/node_modules/b']);
   });
+
+  test('uses the preset value for an option that is set to undefined', async () => {
+    const {options} = await normalize(
+      {
+        modulePathIgnorePatterns: undefined,
+        preset: 'react-native',
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.modulePathIgnorePatterns).toEqual(['b']);
+  });
 });
 
 describe('preset with globals', () => {
@@ -2006,6 +2026,37 @@ describe('Defaults', () => {
     await normalize({...Defaults, rootDir: '/root'}, {} as Config.Argv);
 
     expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('are kept for options that are set to undefined', async () => {
+    const {options: unsetOptions} = await normalize(
+      {rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+    const {options} = await normalize(
+      {
+        rootDir: '/root/',
+        testMatch: undefined,
+        testPathIgnorePatterns: undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(unsetOptions.testMatch);
+    expect(options.testPathIgnorePatterns).toEqual(
+      unsetOptions.testPathIgnorePatterns,
+    );
+  });
+});
+
+describe('ci', () => {
+  it.each([true, false])('reads %s from the config', async ci => {
+    const {options} = await normalize(
+      {ci, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.ci).toBe(ci);
   });
 });
 

@@ -127,6 +127,29 @@ const normalize = path =>
 const createMap = obj =>
   new Map(Object.entries(obj).map(([key, value]) => [normalize(key), value]));
 
+const PRUNE_VCS_DIRECTORIES = [
+  '(',
+  '-name',
+  '.git',
+  '-o',
+  '-name',
+  '.hg',
+  '-o',
+  '-name',
+  '.sl',
+  ')',
+  '-prune',
+  '-o',
+];
+const PRUNE_IGNORED_DIRECTORIES = [
+  '(',
+  '-name',
+  'node_modules',
+  '-o',
+  ...PRUNE_VCS_DIRECTORIES.slice(1),
+];
+const FIND_OPTIONS = {stdio: ['ignore', 'pipe', 'ignore']};
+
 const rootDir = '/project';
 let mockResponse;
 let mockSpawnExit;
@@ -168,20 +191,25 @@ describe('node crawler', () => {
       roots: ['/project/fruits', '/project/vegetables'],
     });
 
-    expect(childProcess.spawn).toHaveBeenLastCalledWith('find', [
-      '/project/fruits',
-      '/project/vegetables',
-      '-type',
-      'f',
-      '(',
-      '-iname',
-      '*.js',
-      '-o',
-      '-iname',
-      '*.json',
-      ')',
-      '-print0',
-    ]);
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        '/project/vegetables',
+        ...PRUNE_IGNORED_DIRECTORIES,
+        '-type',
+        'f',
+        '(',
+        '-name',
+        '*.js',
+        '-o',
+        '-name',
+        '*.json',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
 
     expect(hasteMap.files).not.toBeNull();
 
@@ -280,18 +308,19 @@ describe('node crawler', () => {
       'find',
       [
         '.',
+        ...PRUNE_VCS_DIRECTORIES,
         '-type',
         'f',
         '(',
-        '-iname',
+        '-name',
         '*.ts',
         '-o',
-        '-iname',
+        '-name',
         '*.js',
         ')',
         '-print0',
       ],
-      {cwd: expect.any(String)},
+      {cwd: expect.any(String), stdio: 'ignore'},
     );
     expect(hasteMap.files).toEqual(
       createMap({
@@ -421,21 +450,103 @@ describe('node crawler', () => {
       roots: ['/project/fruits'],
     });
 
-    expect(childProcess.spawn).toHaveBeenLastCalledWith('find', [
-      '/project/fruits',
-      '(',
-      '-type',
-      'f',
-      '-o',
-      '-type',
-      'l',
-      ')',
-      '(',
-      '-iname',
-      '*.js',
-      ')',
-      '-print0',
-    ]);
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        ...PRUNE_IGNORED_DIRECTORIES,
+        '(',
+        '-type',
+        'f',
+        '-o',
+        '-type',
+        'l',
+        ')',
+        '(',
+        '-name',
+        '*.js',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
+  });
+
+  it('lets find descend into node_modules when all files are retained', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    await nodeCrawl({
+      data: {files: new Map()},
+      extensions: ['js'],
+      ignore: pearMatcher,
+      retainAllFiles: true,
+      rootDir,
+      roots: ['/project/fruits'],
+    });
+
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        ...PRUNE_VCS_DIRECTORIES,
+        '-type',
+        'f',
+        '(',
+        '-name',
+        '*.js',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
+  });
+
+  it('rejects when find fails to start', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const probe = childProcess.spawn.getMockImplementation();
+    childProcess.spawn
+      .mockImplementationOnce(probe)
+      .mockImplementationOnce(() => ({
+        on(event, callback) {
+          if (event === 'error') {
+            callback(new Error('spawn find EAGAIN'));
+          }
+        },
+        stdout: {on() {}, setEncoding() {}},
+      }));
+
+    await expect(
+      nodeCrawl({
+        data: {files: new Map()},
+        extensions: ['js'],
+        ignore: pearMatcher,
+        rootDir,
+        roots: ['/project/fruits'],
+      }),
+    ).rejects.toThrow('spawn find EAGAIN');
+  });
+
+  it('checks the find binary once for several crawls', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+    childProcess.spawn.mockClear();
+
+    const options = {
+      extensions: ['js'],
+      ignore: pearMatcher,
+      rootDir,
+      roots: ['/project/fruits'],
+    };
+    await nodeCrawl({...options, data: {files: new Map()}});
+    await nodeCrawl({...options, data: {files: new Map()}});
+
+    const probes = childProcess.spawn.mock.calls.filter(
+      ([, args]) => args[0] === '.',
+    );
+    expect(probes).toHaveLength(1);
   });
 
   it('handles empty results from find after filtering', async () => {
