@@ -58,12 +58,15 @@ const nodePaths = NODE_PATH
       .map(p => path.resolve(resolvedCwd, p))
   : undefined;
 
+// Not on the instance, since a `Resolver` can outlive a watch run and mapped
+// files may move in between.
+let mappedModuleNameCaches = new WeakMap<Resolver, Map<string, string>>();
+
 export default class Resolver {
   private readonly _options: ResolverConfig;
   private readonly _moduleMap: IModuleMap;
   private readonly _moduleIDCache: Map<string, string>;
   private readonly _moduleNameCache: Map<string, string>;
-  private readonly _mappedModuleNameCache: Map<string, string>;
   private readonly _modulePathCache: Map<string, Array<string>>;
   private readonly _supportsNativePlatform: boolean;
   private readonly _extensions: Array<string>;
@@ -90,7 +93,6 @@ export default class Resolver {
     this._moduleMap = moduleMap;
     this._moduleIDCache = new Map();
     this._moduleNameCache = new Map();
-    this._mappedModuleNameCache = new Map();
     this._modulePathCache = new Map();
     this._isCoreModuleCache = new Map();
 
@@ -130,6 +132,7 @@ export default class Resolver {
   static clearDefaultResolverCache(): void {
     clearFsCache();
     clearCachedLookups();
+    mappedModuleNameCaches = new WeakMap();
   }
 
   static findNodeModule(
@@ -886,6 +889,15 @@ export default class Resolver {
     );
   }
 
+  private _getMappedModuleNameCache(): Map<string, string> {
+    let cache = mappedModuleNameCaches.get(this);
+    if (!cache) {
+      cache = new Map();
+      mappedModuleNameCaches.set(this, cache);
+    }
+    return cache;
+  }
+
   resolveStubModuleName(
     from: string,
     moduleName: string,
@@ -908,7 +920,7 @@ export default class Resolver {
         // The sync and async hooks of a custom resolver may disagree.
         const cacheKey = resolver ? null : key + stringifyOptions(options);
         const cacheResult =
-          cacheKey && this._mappedModuleNameCache.get(cacheKey);
+          cacheKey && this._getMappedModuleNameCache().get(cacheKey);
         if (cacheResult) {
           return cacheResult;
         }
@@ -949,7 +961,7 @@ export default class Resolver {
           );
         }
         if (cacheKey) {
-          this._mappedModuleNameCache.set(cacheKey, module);
+          this._getMappedModuleNameCache().set(cacheKey, module);
         }
         return module;
       }
@@ -979,7 +991,7 @@ export default class Resolver {
         // The sync and async hooks of a custom resolver may disagree.
         const cacheKey = resolver ? null : key + stringifyOptions(options);
         const cacheResult =
-          cacheKey && this._mappedModuleNameCache.get(cacheKey);
+          cacheKey && this._getMappedModuleNameCache().get(cacheKey);
         if (cacheResult) {
           return cacheResult;
         }
@@ -1021,7 +1033,7 @@ export default class Resolver {
           );
         }
         if (cacheKey) {
-          this._mappedModuleNameCache.set(cacheKey, module);
+          this._getMappedModuleNameCache().set(cacheKey, module);
         }
         return module;
       }

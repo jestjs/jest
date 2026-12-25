@@ -788,6 +788,22 @@ describe('mapped module cache', () => {
     expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
   });
 
+  it('resolves mapped names again after the default resolver cache is cleared', async () => {
+    const resolver = makeResolver();
+    const resolveSync = () => resolver.resolveStubModuleName(src, 'mapped/a');
+    const resolveAsync = () =>
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a');
+    expect(resolveSync()).toBe('/a.js');
+
+    Resolver.clearDefaultResolverCache();
+    findNodeModuleAsync.mockResolvedValue('/moved.js');
+    await expect(resolveAsync()).resolves.toBe('/moved.js');
+
+    Resolver.clearDefaultResolverCache();
+    findNodeModule.mockReturnValue('/moved-again.js');
+    expect(resolveSync()).toBe('/moved-again.js');
+  });
+
   it.each(['sync', 'async'])(
     'keeps the hooks of a custom resolver apart when %s runs first',
     async first => {
