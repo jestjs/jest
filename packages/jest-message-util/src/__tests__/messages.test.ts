@@ -1035,3 +1035,12 @@ describe('frame classification', () => {
     expect(format(file, testFile)).toContain(`source of ${file}`);
   });
 });
+
+it('getTopFrame should skip wasm files', () => {
+  const frame = getTopFrame([
+    '  at /Users/user/project/add.wasm:2:33',
+    '  at Object.<anonymous> (/Users/user/project/add.test.mjs:3:29)',
+  ]);
+
+  expect(frame!.file).toBe('/Users/user/project/add.test.mjs');
+});
