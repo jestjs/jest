@@ -1,0 +1,78 @@
+min_version = "2026.10.10"
+
+[settings]
+idiomatic_version_file_enable_tools = ["yarn"]
+
+[tools]
+node = "lts"
+# `node-gyp` needs Python during `yarn install`
+python = "3"
+
+# Installs the `pypi:` tools
+uv = "latest"
+
+# The `jest-changed-files` e2e tests need `hg`
+"pypi:mercurial" = "7.2.6"
+
+# Used by the tasks below
+fd = "latest"
+ripgrep = "latest"
+
+[tasks."watchman:reset"]
+description = "Clear watchman's recrawl warning"
+skip_if = "! command -v watchman"
+# In a nested worktree, the watched root can be the main checkout
+run = '''
+root=$(watchman watch-project "$PWD" | node -p 'JSON.parse(fs.readFileSync(0, "utf8")).watch')
+watchman watch-del "$root"
+watchman watch-project "$PWD"
+'''
+
+[tasks."clean-install"]
+description = "Delete all installed and built files, then install and build again"
+run = [
+  "yarn clean-all",
+  "yarn install",
+  "yarn build",
+]
+
+[tasks."deps:audit"]
+description = "Bump every package `yarn npm audit` reports, as far as the current ranges allow"
+run = '''
+if advisories=$(yarn npm audit --recursive --all --no-deprecations --json); then exit 0; fi
+packages=$(printf '%s\n' "$advisories" | node -p '
+  const names = fs.readFileSync(0, "utf8").trim().split("\n").map(line => JSON.parse(line).value);
+  [...new Set(names)].join(" ")
+')
+yarn up --recursive $packages
+yarn dedupe
+'''
+
+[tasks."lockfiles:refresh"]
+description = "Regenerate every yarn.lock except the benchmarks', and update the e2e snapshots"
+run = [
+  "fd --glob yarn.lock --exclude benchmarks --exec-batch rm",
+  "yarn install",
+  "yarn build:js",
+  { task = "lockfiles:test" },
+]
+
+# `-u` also saves watchman's recrawl warning to snapshots, so those files run again along with the failures
+[tasks."lockfiles:test"]
+description = "Create missing e2e lockfiles and update snapshots, retrying failures and snapshots with watchman warnings"
+run = '''
+tests=$(rg --files-with-matches runYarnInstall e2e/__tests__)
+failed=
+mise run watchman:reset
+yarn jest $tests -u || failed=1
+for attempt in 1 2 3 4; do
+  polluted=$(rg --files-with-matches "watchman warning" e2e/__tests__ | sed -e "s|__snapshots__/||" -e "s|\\.snap$||" | sort -u)
+  if [ -z "$failed$polluted" ]; then exit 0; fi
+  if [ "$attempt" = 4 ]; then break; fi
+  mise run watchman:reset
+  if [ -n "$failed" ]; then failed=; yarn jest $tests -u --onlyFailures || failed=1; fi
+  if [ -n "$polluted" ]; then yarn jest $polluted -u || failed=1; fi
+done
+echo "Still failing, or watchman warnings in: $polluted" >&2
+exit 1
+'''

@@ -6,6 +6,7 @@
  *
  */
 
+import * as path from 'path';
 import chalk from 'chalk';
 import {TestPathPatterns} from '@jest/pattern';
 import {JestHook, KEYS, TestWatcher} from 'jest-watcher';
@@ -47,7 +48,11 @@ jest.doMock(
     function () {
       const args = [...arguments];
       const [{onComplete}] = args;
-      runJestMock.apply(null, args);
+      const pendingRun = runJestMock.apply(null, args);
+
+      if (pendingRun instanceof Promise) {
+        return pendingRun.then(() => onComplete(results));
+      }
 
       // Call the callback
       onComplete(results);
@@ -532,7 +537,7 @@ describe('Watch mode flows', () => {
           stdin,
         ),
       ).rejects.toThrow(
-        /Watch plugins OffendingFooThirdPartyWatchPlugin and OffendingBarThirdPartyWatchPlugin both attempted to register key <!>\.\s+Please change the key configuration for one of the conflicting plugins to avoid overlap\./m,
+        /Watch plugins OffendingFooThirdPartyWatchPlugin and OffendingBarThirdPartyWatchPlugin both attempted to register key <!>\.\s+Please change the key configuration for one of the conflicting plugins to avoid overlap\./,
       );
     });
   });
@@ -880,6 +885,164 @@ describe('Watch mode flows', () => {
     expect(runJestMock).toHaveBeenCalledTimes(1);
     stdin.emit(KEYS.ENTER);
     expect(runJestMock).toHaveBeenCalledTimes(2);
+  });
+
+  describe('a file change during a run', () => {
+    let emitChange;
+    let failRun;
+    let finishRun;
+
+    beforeEach(() => {
+      contexts = [
+        {
+          config: {
+            ...contexts[0].config,
+            haste: {},
+            moduleDirectories: ['node_modules'],
+            moduleFileExtensions: ['js'],
+          },
+        },
+      ];
+      hasteMapInstances = [
+        {
+          on: (event, listener) => {
+            if (event === 'change') {
+              emitChange = (filePath, hasteFS) =>
+                listener({
+                  eventsQueue: [{filePath}],
+                  hasteFS,
+                  moduleMap: {},
+                });
+            }
+          },
+        },
+      ];
+      const run = Promise.withResolvers();
+      finishRun = run.resolve;
+      failRun = run.reject;
+      runJestMock.mockImplementationOnce(() => run.promise);
+    });
+
+    const waitForRuns = async () => {
+      for (let i = 0; i < 10; i++) {
+        await nextTick();
+      }
+    };
+
+    it('reruns the tests once that run ends', async () => {
+      await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+
+      const latestHasteFS = {};
+      emitChange(path.join(__dirname, 'file1-test.js'), {});
+      emitChange(path.join(__dirname, 'file2-test.js'), latestHasteFS);
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+
+      finishRun();
+      await nextTick();
+      await nextTick();
+      expect(runJestMock).toHaveBeenCalledTimes(2);
+      expect(runJestMock.mock.calls[1][0].contexts[0].hasteFS).toBe(
+        latestHasteFS,
+      );
+    });
+
+    it('does not rerun the tests when nothing changed during that run', async () => {
+      await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+      finishRun();
+      await nextTick();
+      await nextTick();
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops rerunning the tests when every run changes a file', async () => {
+      const changeFile = () =>
+        emitChange(path.join(__dirname, 'generated.json'), {});
+      const message =
+        '\nFiles changed during the last run. Press Enter to run the tests again.\n';
+      const countMessages = () =>
+        pipe.write.mock.calls.filter(([text]) => text === message).length;
+
+      await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+      runJestMock.mockImplementation(changeFile);
+      changeFile();
+      expect(countMessages()).toBe(0);
+      finishRun();
+      await waitForRuns();
+      expect(runJestMock).toHaveBeenCalledTimes(3);
+      // Only the last run skips a change, so the message is shown once
+      expect(countMessages()).toBe(1);
+      expect(pipe.write).toHaveBeenLastCalledWith(message);
+
+      // A change between two runs starts a run and resets the limit
+      changeFile();
+      await waitForRuns();
+      expect(runJestMock).toHaveBeenCalledTimes(6);
+      expect(countMessages()).toBe(2);
+
+      // So does a key press
+      stdin.emit(KEYS.ENTER);
+      await waitForRuns();
+      expect(runJestMock).toHaveBeenCalledTimes(9);
+      expect(countMessages()).toBe(3);
+    });
+
+    it.each([
+      ['Enter', KEYS.ENTER],
+      ['a watch plugin key', 'p'],
+    ])(
+      'does not rerun the tests when that run is interrupted with %s',
+      async (_, key) => {
+        await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+        emitChange(path.join(__dirname, 'file1-test.js'), {});
+        stdin.emit(key);
+        expect(runJestMock.mock.calls[0][0].testWatcher.isInterrupted()).toBe(
+          true,
+        );
+
+        finishRun();
+        await waitForRuns();
+        expect(runJestMock).toHaveBeenCalledTimes(1);
+
+        emitChange(path.join(__dirname, 'file1-test.js'), {});
+        await waitForRuns();
+        expect(runJestMock).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    describe('that throws', () => {
+      let consoleErrorSpy;
+
+      beforeEach(() => {
+        consoleErrorSpy = jest
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+      });
+
+      afterEach(() => {
+        consoleErrorSpy.mockRestore();
+      });
+
+      it('reruns the tests once that run ends', async () => {
+        await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+        emitChange(path.join(__dirname, 'file1-test.js'), {});
+        failRun(new Error('globalSetup failed'));
+        await waitForRuns();
+        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+        expect(runJestMock).toHaveBeenCalledTimes(2);
+      });
+
+      it('runs the tests on the next file change', async () => {
+        await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+        failRun(new Error('globalSetup failed'));
+        await waitForRuns();
+        expect(runJestMock).toHaveBeenCalledTimes(1);
+
+        emitChange(path.join(__dirname, 'file1-test.js'), {});
+        await waitForRuns();
+        expect(runJestMock).toHaveBeenCalledTimes(2);
+      });
+    });
   });
 
   it('Pressing "t" reruns the tests in "test name pattern" mode', async () => {

@@ -16,13 +16,13 @@ import {ErrorWithStack} from 'jest-util';
 export type HandleCollectionResult = () => Promise<Array<Error>>;
 
 function stackIsFromUser(stack: string) {
-  // Either the test file, or something required by it
-  if (stack.includes('Runtime.requireModule')) {
-    return true;
-  }
-
-  // jest-jasmine it or describe call
-  if (stack.includes('asyncJestTest') || stack.includes('asyncJestLifecycle')) {
+  if (
+    // Either the test file, or something required by it
+    stack.includes('Runtime.requireModule') ||
+    // jest-jasmine it or describe call
+    stack.includes('asyncJestTest') ||
+    stack.includes('asyncJestLifecycle')
+  ) {
     return true;
   }
 
@@ -38,8 +38,6 @@ function stackIsFromUser(stack: string) {
 }
 
 const alwaysActive = () => true;
-
-const hasWeakRef = typeof WeakRef === 'function';
 
 const asyncSleep = promisify(setTimeout);
 
@@ -75,7 +73,7 @@ export default function collectHandles(): HandleCollectionResult {
       type,
       triggerAsyncId,
       // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-      resource: {} | NodeJS.Timeout,
+      resource: NodeJS.Timeout | {},
     ) {
       // Skip resources that should not generally prevent the process from
       // exiting, not last a meaningfully long time, or otherwise shouldn't be
@@ -117,26 +115,24 @@ export default function collectHandles(): HandleCollectionResult {
         }
       }
 
-      if (fromUser) {
-        let isActive: () => boolean;
-
-        // Handle that supports hasRef
-        if ('hasRef' in resource) {
-          if (hasWeakRef) {
-            const ref = new WeakRef(resource);
-            isActive = () => {
-              return ref.deref()?.hasRef() ?? false;
-            };
-          } else {
-            isActive = resource.hasRef.bind(resource);
-          }
-        } else {
-          // Handle that doesn't support hasRef
-          isActive = alwaysActive;
-        }
-
-        activeHandles.set(asyncId, {error, isActive});
+      if (!fromUser) {
+        return;
       }
+
+      let isActive: () => boolean;
+
+      // Handle that supports hasRef
+      if ('hasRef' in resource) {
+        const ref = new WeakRef(resource);
+        isActive = () => {
+          return ref.deref()?.hasRef() ?? false;
+        };
+      } else {
+        // Handle that doesn't support hasRef
+        isActive = alwaysActive;
+      }
+
+      activeHandles.set(asyncId, {error, isActive});
     },
   });
 
@@ -163,9 +159,11 @@ export default function collectHandles(): HandleCollectionResult {
     hook.disable();
 
     // Get errors for every async resource still referenced at this moment
-    const result = [...activeHandles.values()]
+    const result = activeHandles
+      .values()
       .filter(({isActive}) => isActive())
-      .map(({error}) => error);
+      .map(({error}) => error)
+      .toArray();
 
     activeHandles.clear();
     return result;
@@ -191,14 +189,14 @@ export function formatHandleErrors(
     // This hairy filtering tries to remove entries with duplicate stack traces
 
     const ansiFree: string = stripAnsi(formatted);
-    const match = ansiFree.match(/\s+at(.*)/);
+    const match = /\sat(.*)/.exec(ansiFree);
     if (!match || match.length < 2) {
       continue;
     }
 
     const stackText = ansiFree.slice(ansiFree.indexOf(match[1])).trim();
 
-    const name = ansiFree.match(/(?<=● {2}).*$/m);
+    const name = /(?<=● {2}).*$/m.exec(ansiFree);
     if (name == null || name.length === 0) {
       continue;
     }
@@ -213,7 +211,10 @@ export function formatHandleErrors(
     stacks.set(stackText, stack);
   }
 
-  return [...stacks.values()].map(({stack, names}) =>
-    stack.replace('%%OBJECT_NAME%%', [...names].join(',')),
-  );
+  return stacks
+    .values()
+    .map(({stack, names}) =>
+      stack.replace('%%OBJECT_NAME%%', [...names].join(',')),
+    )
+    .toArray();
 }
