@@ -190,6 +190,69 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  describe('deleted directories', () => {
+    const METADATA = ['', 999, 42, 1, '', null] as const;
+
+    async function deleteDirectory(
+      trackedFiles: Array<string>,
+      directory: string,
+    ) {
+      const hasteMap = createEmptyMap();
+      for (const file of trackedFiles) {
+        hasteMap.files.set(file, [...METADATA]);
+      }
+      const callbacks = makeCallbacks();
+
+      const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+      queue.start();
+      queue.onChange('delete', directory, ROOT, undefined);
+      await Promise.resolve();
+      jest.advanceTimersByTime(INTERVAL);
+      queue.stop();
+
+      return jest.mocked(callbacks.emit).mock.calls.map(([event]) => event);
+    }
+
+    it('removes the tracked files inside the directory', async () => {
+      const inside = path.join('src', 'pkg', 'index.js');
+      const nested = path.join('src', 'pkg', 'lib', 'a.js');
+      const sibling = path.join('src', 'pkg-other.js');
+
+      const [event] = await deleteDirectory(
+        [inside, nested, sibling],
+        path.join('src', 'pkg'),
+      );
+
+      expect(event.eventsQueue).toEqual([
+        {filePath: path.join(ROOT, inside), stat: undefined, type: 'delete'},
+        {filePath: path.join(ROOT, nested), stat: undefined, type: 'delete'},
+      ]);
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
+      expect(event.hasteFS.exists(path.join(ROOT, nested))).toBe(false);
+      expect(event.hasteFS.exists(path.join(ROOT, sibling))).toBe(true);
+    });
+
+    it('removes the tracked files inside a directory named like a file', async () => {
+      const inside = path.join('node_modules', 'chart.js', 'main.js');
+
+      const [event] = await deleteDirectory(
+        [inside],
+        path.join('node_modules', 'chart.js'),
+      );
+
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
+    });
+
+    it('emits nothing when no tracked file is inside the path', async () => {
+      const events = await deleteDirectory(
+        [path.join('src', 'index.js')],
+        path.join('src', 'assets'),
+      );
+
+      expect(events).toEqual([]);
+    });
+  });
+
   describe('extension filtering', () => {
     async function emitAdd(extensions: Array<string>, fileName: string) {
       const hasteMap = createEmptyMap();

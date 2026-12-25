@@ -16,6 +16,7 @@ import type {
 import anymatch from 'anymatch';
 import * as fs from 'graceful-fs';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
+import {walk} from '../lib/walk';
 import {
   ADD_EVENT,
   ALL_EVENT,
@@ -214,18 +215,31 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       return;
     }
 
+    const eventPaths = new Set(events.map(event => event.path));
+
     for (const event of events) {
       const absPath = event.path;
       const relPath = path.relative(this.root, absPath);
 
-      if (!isFileIncluded(this._glob, this._dot, this._doIgnore, relPath)) {
+      // With no globs, only the ignore pattern and the dot option apply.
+      if (!isFileIncluded([], this._dot, this._doIgnore, relPath)) {
         continue;
       }
+      const matchesGlob = isFileIncluded(
+        this._glob,
+        this._dot,
+        this._doIgnore,
+        relPath,
+      );
 
       if (event.type === 'delete') {
-        this.emit(DELETE_EVENT, relPath, this.root);
-        this.emit(ALL_EVENT, DELETE_EVENT, relPath, this.root);
-      } else {
+        // A path outside the globs can be a directory, whose delete is the only
+        // event for its files. A parent's delete in the same batch covers it.
+        if (matchesGlob || !this._hasAncestorIn(eventPaths, absPath)) {
+          this.emit(DELETE_EVENT, relPath, this.root);
+          this.emit(ALL_EVENT, DELETE_EVENT, relPath, this.root);
+        }
+      } else if (matchesGlob || event.type === 'create') {
         const type = event.type === 'create' ? ADD_EVENT : CHANGE_EVENT;
         fs.lstat(absPath, (error, stat) => {
           if (error) {
@@ -234,12 +248,60 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
             }
             return;
           }
+          if (type === ADD_EVENT && stat.isDirectory()) {
+            if (!this._hasAncestorIn(eventPaths, absPath)) {
+              this._emitFilesIn(absPath, eventPaths);
+            }
+            return;
+          }
+          if (!matchesGlob) {
+            return;
+          }
+
           this.emit(type, relPath, this.root, stat);
           this.emit(ALL_EVENT, type, relPath, this.root, stat);
         });
       }
     }
   };
+
+  private _hasAncestorIn(paths: ReadonlySet<string>, absPath: string): boolean {
+    let ancestor = path.dirname(absPath);
+    while (ancestor.length > this.root.length) {
+      if (paths.has(ancestor)) {
+        return true;
+      }
+      ancestor = path.dirname(ancestor);
+    }
+    return false;
+  }
+
+  // A created or moved-in directory arrives as one event for the directory,
+  // without events for the files already in it.
+  private _emitFilesIn(
+    directory: string,
+    reportedPaths: ReadonlySet<string>,
+  ): void {
+    walk(
+      {
+        exclude: filePath => this._doIgnore(path.relative(this.root, filePath)),
+        onEntry: (kind, filePath, stat) => {
+          const relPath = path.relative(this.root, filePath);
+          if (
+            kind !== 'file' ||
+            reportedPaths.has(filePath) ||
+            !isFileIncluded(this._glob, this._dot, this._doIgnore, relPath)
+          ) {
+            return;
+          }
+          this.emit(ADD_EVENT, relPath, this.root, stat);
+          this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
+        },
+        root: directory,
+      },
+      () => undefined,
+    );
+  }
 
   async close(): Promise<void> {
     this._closed = true;
