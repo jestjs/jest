@@ -474,7 +474,7 @@ Adds a `location` field to test results. Useful if you want to report the locati
 
 ### `--testMatch glob1 ... globN`
 
-The glob patterns Jest uses to detect test files. Please refer to the [`testMatch` configuration](Configuration.md#testmatch-arraystring) for details.
+The glob patterns Jest uses to detect test files. Please refer to the [`testMatch` configuration](Configuration.md#testmatch-string--arraystring) for details.
 
 ### `--testNamePattern=<regex>`
 
