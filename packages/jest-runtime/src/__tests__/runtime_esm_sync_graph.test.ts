@@ -71,6 +71,18 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithSyncEsm(
+    'runs the CJS dependencies of a graph in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './cjs-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual(['a', 'b', 'c']);
+    },
+  );
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(

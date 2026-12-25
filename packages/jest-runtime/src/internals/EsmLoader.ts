@@ -698,10 +698,12 @@ export class EsmLoader {
     // nothing. A build whose file turns out to hold unmarked ESM syntax
     // re-enters the worklist, which can in turn discover more CJS deps.
     // Node evaluates these bodies interleaved with the ESM bodies in
-    // post-order; here they run in discovery order before the ESM bodies -
-    // see the divergences list in docs/ECMAScriptModules.md.
+    // post-order; here they run before the ESM bodies, in the order that
+    // traversal reaches them - see the divergences list in
+    // docs/ECMAScriptModules.md.
     const pendingBuilds: PendingBuilds = {cjs: [], mocks: []};
     const confirmedCjsBuilds: Array<PendingCjsBuild> = [];
+    let confirmedCjsBuildsAreSorted = true;
     while (
       worklist.length > 0 ||
       pendingBuilds.cjs.length > 0 ||
@@ -723,6 +725,7 @@ export class EsmLoader {
           });
         } else {
           confirmedCjsBuilds.push(pending);
+          confirmedCjsBuildsAreSorted = false;
         }
         continue;
       }
@@ -750,6 +753,10 @@ export class EsmLoader {
         // safe. A build can still surface a CjsParseError the lexer missed
         // (V8 sees ESM syntax the lexer tolerates); that file re-enters the
         // worklist like any other unmarked-ESM fallback.
+        if (!confirmedCjsBuildsAreSorted) {
+          this.sortByEvaluationOrder(confirmedCjsBuilds, rootKey, scratch);
+          confirmedCjsBuildsAreSorted = true;
+        }
         const pending = confirmedCjsBuilds.shift()!;
         try {
           const committed = this.tryCommitSynthetic(
@@ -980,6 +987,32 @@ export class EsmLoader {
     );
 
     return rootModule;
+  }
+
+  // Node evaluates a graph depth-first in import order, so the CJS bodies
+  // run in the order that traversal first reaches them.
+  private sortByEvaluationOrder(
+    builds: Array<PendingCjsBuild>,
+    rootKey: string,
+    scratch: Map<string, ScratchEntry>,
+  ): void {
+    const rank = new Map<string, number>();
+    const stack = [rootKey];
+    while (stack.length > 0) {
+      const cacheKey = stack.pop()!;
+      if (rank.has(cacheKey)) continue;
+      rank.set(cacheKey, rank.size);
+      const entry = scratch.get(cacheKey);
+      if (entry?.kind === 'source') {
+        stack.push(...entry.deps.toReversed());
+      }
+    }
+    const unreached = rank.size;
+    builds.sort(
+      (a, b) =>
+        (rank.get(a.cacheKey) ?? unreached) -
+        (rank.get(b.cacheKey) ?? unreached),
+    );
   }
 
   // `hasEsmSyntax` is the discriminator every CjsParseError producer gates
