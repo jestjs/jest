@@ -213,6 +213,13 @@ export interface Replaced<T = unknown> {
   replaceValue(value: T): this;
 }
 
+type AccessorSpyState = {
+  descriptor: PropertyDescriptor;
+  isPropertyOwner: boolean;
+  object: object;
+  property: PropertyKey;
+};
+
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
   (): void;
   object: T;
@@ -528,6 +535,10 @@ export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
   private _mockState: WeakMap<Mock, MockFunctionState>;
   private _mockConfigRegistry: WeakMap<Function, MockFunctionConfig>;
+  private readonly _accessorSpies = new WeakMap<
+    FunctionLike,
+    AccessorSpyState
+  >();
   private _spyState: Set<() => void>;
   private _invocationCallCounter: number;
 
@@ -1373,12 +1384,8 @@ export class ModuleMocker {
     propertyKey: keyof T,
     accessType: 'get' | 'set',
   ): MockInstance {
-    const isPropertyOwner = Object.prototype.hasOwnProperty.call(
-      object,
-      propertyKey,
-    );
-
     let descriptor = Object.getOwnPropertyDescriptor(object, propertyKey);
+    const isPropertyOwner = descriptor !== undefined;
     let proto = Object.getPrototypeOf(object);
 
     while (!descriptor && proto !== null) {
@@ -1427,27 +1434,49 @@ export class ModuleMocker {
         );
       }
 
-      descriptor[accessType] = this._makeComponent({type: 'function'}, () => {
-        if (isPropertyOwner) {
-          // @ts-expect-error: mock is assignable
-          descriptor![accessType] = original;
-          Object.defineProperty(object, propertyKey, descriptor!);
+      // Share a descriptor so restoring one accessor cannot reinstall a spy
+      // already restored on the other side of the same property.
+      const property =
+        typeof propertyKey === 'number' ? String(propertyKey) : propertyKey;
+      const otherAccessType = accessType === 'get' ? 'set' : 'get';
+      const other = descriptor[otherAccessType];
+      const otherState = other && this._accessorSpies.get(other);
+      const state =
+        otherState?.object === object && otherState.property === property
+          ? otherState
+          : {descriptor, isPropertyOwner, object, property};
+
+      const restore = () => {
+        if (state.descriptor[accessType] !== spy) {
+          return;
+        }
+        const restored = {...state.descriptor, [accessType]: original};
+        const remaining = restored[otherAccessType];
+        if (
+          state.isPropertyOwner ||
+          (remaining && this._accessorSpies.get(remaining) === state)
+        ) {
+          Object.defineProperty(object, propertyKey, restored);
         } else {
-          // Inherited accessor: drop the own property the spy installed so the
-          // prototype accessor is exposed again instead of a stale copy.
+          // The last spy on an inherited property must expose the prototype again.
           delete object[propertyKey];
         }
-      });
+        state.descriptor = restored;
+        this._accessorSpies.delete(spy);
+        this._spyState.delete(restore);
+      };
 
-      (descriptor[accessType] as Mock).mockImplementation(function (
-        this: unknown,
-      ) {
+      const spy = this._makeComponent({type: 'function'}, restore);
+      spy.mockImplementation(function (this: unknown) {
         // @ts-expect-error - wrong context
         return original.apply(this, arguments);
       });
+      state.descriptor[accessType] = spy;
+      Object.defineProperty(object, propertyKey, state.descriptor);
+      this._accessorSpies.set(spy, state);
+      return spy;
     }
 
-    Object.defineProperty(object, propertyKey, descriptor);
     return descriptor[accessType] as Mock;
   }
 
