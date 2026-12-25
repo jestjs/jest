@@ -221,3 +221,13 @@ test('CommonJS imported by an ESM globalSetup is transformed', () => {
   expect(stdout).toContain('setup.mjs transformed');
   expect(exitCode).toBe(0);
 });
+
+test('CommonJS globalSetup can require TypeScript without an extension', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupExtensionless.cjs',
+  ]);
+
+  expect(stdout).toContain('extensionless.ts transformed');
+  expect(exitCode).toBe(0);
+});

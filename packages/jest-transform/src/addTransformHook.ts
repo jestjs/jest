@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {registerHooks} from 'node:module';
+import Module, {registerHooks} from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compileFunction} from 'node:vm';
@@ -32,6 +32,61 @@ function isCommonJS(code: string): boolean {
   } catch {
     return false;
   }
+}
+
+type RequireExtensions = Record<
+  string,
+  (module: NodeJS.Module, filename: string) => void
+>;
+
+const {_extensions: requireExtensions} = Module as unknown as {
+  _extensions: RequireExtensions;
+};
+
+const extensionUsers = new Map<string, number>();
+
+function loadAsJavaScript(module: NodeJS.Module, filename: string): void {
+  requireExtensions['.js'](module, filename);
+}
+
+/**
+ * Lets `require` and `require.resolve` leave out the given extensions until the
+ * returned function is called. Hooks for several projects can be active at once.
+ */
+function addRequireExtensions(extensions: Iterable<string>): () => void {
+  // A `resolve` hook cannot do this: Node 22 does not call it for
+  // `require.resolve`, and only Node's own lookup tries files before directories.
+  const added = [...extensions].filter(
+    extension =>
+      !(extension in requireExtensions) || extensionUsers.has(extension),
+  );
+
+  for (const extension of added) {
+    requireExtensions[extension] ??= loadAsJavaScript;
+    extensionUsers.set(extension, (extensionUsers.get(extension) ?? 0) + 1);
+  }
+
+  let removed = false;
+
+  return () => {
+    if (removed) {
+      return;
+    }
+    removed = true;
+
+    for (const extension of added) {
+      const remainingUsers = extensionUsers.get(extension)! - 1;
+      if (remainingUsers > 0) {
+        extensionUsers.set(extension, remainingUsers);
+        continue;
+      }
+
+      extensionUsers.delete(extension);
+      if (requireExtensions[extension] === loadAsJavaScript) {
+        delete requireExtensions[extension];
+      }
+    }
+  };
 }
 
 /**
@@ -93,5 +148,10 @@ export default function addTransformHook({
     },
   });
 
-  return () => hooks.deregister();
+  const removeRequireExtensions = addRequireExtensions(hookedExtensions);
+
+  return () => {
+    hooks.deregister();
+    removeRequireExtensions();
+  };
 }
