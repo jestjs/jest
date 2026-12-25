@@ -21,13 +21,17 @@ export const SNAPSHOT_VERSION_WARNING = chalk.yellow(
     'to ensure that you do not store invalid state.',
 );
 
+// Lives here and not in `jest-snapshot`, so that reading the extension does not
+// load that package.
+export const EXTENSION = 'snap';
+export const DOT_EXTENSION = `.${EXTENSION}`;
+
 const writeSnapshotVersion = () =>
   `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`;
 
 const validateSnapshotHeader = (snapshotContents: string) => {
   const headerTest = SNAPSHOT_HEADER_REGEXP.exec(snapshotContents);
   const version = headerTest && headerTest[1];
-  const guideLink = headerTest && headerTest[2];
 
   if (!version) {
     return new Error(
@@ -73,6 +77,7 @@ const validateSnapshotHeader = (snapshotContents: string) => {
     );
   }
 
+  const guideLink = headerTest && headerTest[2];
   if (guideLink !== SNAPSHOT_GUIDE_LINK) {
     return new Error(
       // eslint-disable-next-line prefer-template
@@ -139,7 +144,6 @@ export const getSnapshotData = (
 } => {
   const data = Object.create(null);
   let snapshotContents = '';
-  let dirty = false;
 
   if (fs.existsSync(snapshotPath)) {
     try {
@@ -157,7 +161,8 @@ export const getSnapshotData = (
     throw validationResult;
   }
 
-  if ((update === 'all' || update === 'new') && isInvalid) {
+  let dirty = false;
+  if (isInvalid && (update === 'all' || update === 'new')) {
     dirty = true;
   }
 
@@ -165,7 +170,7 @@ export const getSnapshotData = (
 };
 
 export const escapeBacktickString = (str: string): string =>
-  str.replaceAll(/`|\\|\${/g, '\\$&');
+  str.replaceAll(/`|\\|\$\{/g, '\\$&');
 
 const printBacktickString = (str: string): string =>
   `\`${escapeBacktickString(str)}\``;

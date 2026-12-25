@@ -6,16 +6,10 @@
  *
  */
 
-import {
-  equals,
-  getObjectKeys,
-  isA,
-  iterableEquality,
-  subsetEquality,
-} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
+import {equals, getObjectKeys, isA} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import type {
   AsymmetricMatcher as AsymmetricMatcherInterface,
   MatcherContext,
@@ -31,29 +25,25 @@ function fnNameFor(func: () => unknown) {
 
   const matches = functionToString
     .call(func)
-    .match(/^(?:async)?\s*function\s*\*?\s*([\w$]+)\s*\(/);
+    .match(/^(?:async)?\s*function\s*(?:\*\s*)?([\w$]+)\s*\(/);
   return matches ? matches[1] : '<anonymous>';
 }
-
-const utils = Object.freeze({
-  ...matcherUtils,
-  iterableEquality,
-  subsetEquality,
-});
 
 export function hasProperty(
   obj: object | null,
   property: string | symbol,
 ): boolean {
-  if (!obj) {
-    return false;
+  let current = obj;
+
+  while (current) {
+    if (Object.prototype.hasOwnProperty.call(current, property)) {
+      return true;
+    }
+
+    current = Object.getPrototypeOf(current);
   }
 
-  if (Object.prototype.hasOwnProperty.call(obj, property)) {
-    return true;
-  }
-
-  return hasProperty(Object.getPrototypeOf(obj), property);
+  return false;
 }
 
 export abstract class AsymmetricMatcher<
@@ -74,7 +64,7 @@ export abstract class AsymmetricMatcher<
       ...getState<MatcherState>(),
       equals,
       isNot: this.inverse,
-      utils,
+      utils: matcherUtils,
     };
   }
 
@@ -366,15 +356,10 @@ class CloseTo extends AsymmetricMatcher<number> {
     }
     let result: boolean;
     if (
-      other === Number.POSITIVE_INFINITY &&
-      this.sample === Number.POSITIVE_INFINITY
+      (other === Infinity && this.sample === Infinity) ||
+      (other === -Infinity && this.sample === -Infinity)
     ) {
-      result = true; // Infinity - Infinity is NaN
-    } else if (
-      other === Number.NEGATIVE_INFINITY &&
-      this.sample === Number.NEGATIVE_INFINITY
-    ) {
-      result = true; // -Infinity - -Infinity is NaN
+      result = true; // Infinity - Infinity and -Infinity - -Infinity are NaN
     } else {
       result =
         Math.abs(this.sample - other) < Math.pow(10, -this.precision) / 2;

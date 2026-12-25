@@ -48,20 +48,22 @@ jest.mock('../crawlers/watchman', () => ({
 
     for (const file in list) {
       if (
-        new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) &&
-        !ignore(file)
+        !new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) ||
+        ignore(file)
       ) {
-        const relativeFilePath = path.relative(rootDir, file);
-        if (list[file]) {
-          const hash = computeSha1 ? mockHashContents(list[file]) : null;
+        continue;
+      }
 
-          data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
-        } else {
-          const fileData = data.files.get(relativeFilePath);
-          if (fileData) {
-            removedFiles.set(relativeFilePath, fileData);
-            data.files.delete(relativeFilePath);
-          }
+      const relativeFilePath = path.relative(rootDir, file);
+      if (list[file]) {
+        const hash = computeSha1 ? mockHashContents(list[file]) : null;
+
+        data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
+      } else {
+        const fileData = data.files.get(relativeFilePath);
+        if (fileData) {
+          removedFiles.set(relativeFilePath, fileData);
+          data.files.delete(relativeFilePath);
         }
       }
     }
@@ -126,7 +128,8 @@ jest.mock('graceful-fs', () => ({
 
 const cacheFilePath = '/cache-file';
 const object = data => Object.assign(Object.create(null), data);
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 // Jest toEqual does not match Map instances from different contexts
 // This normalizes them for the uses cases in this test
@@ -782,6 +785,146 @@ describe('HasteMap', () => {
     }
   });
 
+  // `haste_impl.js` names every `index.js` file `index`, a module collision of
+  // its own, so the mock tests below run without a haste impl.
+  it('does not warn on duplicate mocks that each sit next to a module', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'index.js')] = `
+      // module2
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock
+    `;
+
+    const {__hasteMapForTest: data} = await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(data.mockDuplicates.get('index')).toEqual(
+      new Set([
+        path.join('fruits', 'module1', '__mocks__', 'index.js'),
+        path.join('fruits', 'module2', '__mocks__', 'index.js'),
+      ]),
+    );
+  });
+
+  it('does not throw on duplicate mocks that each sit next to a module if "throwOnModuleCollision" is set to true', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'index.js')] = `
+      // module2
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock
+    `;
+
+    const hasteMap = await HasteMap.create({
+      ...defaultConfig,
+      hasteImplModulePath: undefined,
+      mocksPattern: '__mocks__',
+      throwOnModuleCollision: true,
+    });
+
+    await expect(hasteMap.build()).resolves.toBeDefined();
+  });
+
+  it('warns on duplicate mocks when only one sits next to a module', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock, with nothing next to it to mock
+    `;
+
+    await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('duplicate manual mock found: index'),
+    );
+  });
+
+  it('warns on duplicate mocks nested inside a __mocks__ directory', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'subdir', 'x.js')] = `
+      // module1 subdir
+    `;
+    mockFs[
+      path.join(
+        '/',
+        'project',
+        'fruits',
+        'module1',
+        '__mocks__',
+        'subdir',
+        'x.js',
+      )
+    ] = `
+      // module1 subdir mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'subdir', 'x.js')] = `
+      // module2 subdir
+    `;
+    mockFs[
+      path.join(
+        '/',
+        'project',
+        'fruits',
+        'module2',
+        '__mocks__',
+        'subdir',
+        'x.js',
+      )
+    ] = `
+      // module2 subdir mock
+    `;
+
+    await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('duplicate manual mock found: subdir/x'),
+    );
+  });
+
   it('warns on duplicate module ids', async () => {
     mockFs[path.join('/', 'project', 'fruits', 'other', 'Strawberry.js')] = `
       const Banana = require("Banana");
@@ -1284,7 +1427,7 @@ describe('HasteMap', () => {
     const jestWorker = require('jest-worker').Worker;
     const path = require('path');
     const dependencyExtractor = path.join(__dirname, 'dependencyExtractor.js');
-    const {__hasteMapForTest: data} = await (
+    await (
       await HasteMap.create({
         ...defaultConfig,
         dependencyExtractor,
@@ -1469,7 +1612,7 @@ describe('HasteMap', () => {
     }
 
     function hm_it(title, fn, options) {
-      options = options || {};
+      options ||= {};
       (options.only ? it.only : it)(title, async () => {
         if (options.mockFs) {
           mockFs = options.mockFs;
