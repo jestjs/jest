@@ -40,6 +40,14 @@ A `.` that follows a `$variable` and is not part of its key path stays in the ti
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### `%` inside values in `.each` titles
+
+A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
+
+Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
