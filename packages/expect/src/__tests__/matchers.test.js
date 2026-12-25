@@ -1044,6 +1044,37 @@ describe('.toEqual()', () => {
     expect(actual).toEqual({x: 3});
   });
 
+  test('compares the bytes of ArrayBuffers and DataViews', () => {
+    jestExpect(Uint8Array.from([1, 2]).buffer).not.toEqual(
+      Uint8Array.from([3, 4]).buffer,
+    );
+    jestExpect(Uint8Array.from([1]).buffer).not.toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect({body: Uint8Array.from([1]).buffer}).not.toEqual({
+      body: Uint8Array.from([2]).buffer,
+    });
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).not.toEqual(
+      new DataView(Uint8Array.from([2]).buffer),
+    );
+    jestExpect(Uint8Array.from([1, 2]).buffer).toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).toEqual(
+      new DataView(Uint8Array.from([1]).buffer),
+    );
+  });
+
+  test('compares a DataView by the bytes it views', () => {
+    const {buffer} = Uint8Array.from([1, 2, 3, 4]);
+    jestExpect(new DataView(buffer, 0, 2)).not.toEqual(
+      new DataView(buffer, 2, 2),
+    );
+    jestExpect(new DataView(buffer, 2, 2)).toEqual(
+      new DataView(Uint8Array.from([3, 4]).buffer),
+    );
+  });
+
   test('objectContaining sample can be used multiple times', () => {
     // This mimics what happens when there are multiple calls to a function:
     //   expect(mockFn).toHaveBeenCalledWith(expect.objectContaining(...))
@@ -2419,6 +2450,27 @@ describe('toMatchObject()', () => {
       a: runInContext('/bar/', context),
     });
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
+  it('compares the bytes of binary data', () => {
+    jestExpect({body: Uint8Array.from([1, 2, 3])}).not.toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2])}).not.toMatchObject({
+      body: Int8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).not.toMatchObject({
+      body: Uint8Array.from([3, 4]).buffer,
+    });
+    jestExpect({
+      body: new DataView(Uint8Array.from([1]).buffer),
+    }).not.toMatchObject({body: new DataView(Uint8Array.from([2]).buffer)});
+    jestExpect({body: Uint8Array.from([1, 2]), status: 200}).toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).toMatchObject({
+      body: Uint8Array.from([1, 2]).buffer,
+    });
   });
 
   it('toMatchObject ignores symbol key properties', () => {

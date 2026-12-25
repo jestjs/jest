@@ -136,6 +136,16 @@ function eq(
         return false;
       }
       break;
+    // Binary data holds its bytes in an internal slot, which the key
+    // comparison below cannot see.
+    case '[object ArrayBuffer]':
+    case '[object SharedArrayBuffer]':
+      return equalBytes(new Uint8Array(a), new Uint8Array(b));
+    case '[object DataView]':
+      return equalBytes(
+        new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
+        new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
+      );
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -239,6 +249,20 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) {
+    return false;
+  }
+
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function isDomNode(obj: any): boolean {

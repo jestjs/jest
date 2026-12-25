@@ -72,6 +72,24 @@ If a test now fails, check that it expects the right URL or file. The content of
 
 If a test now fails, check that it expects the right contents. The comparison consumes generators and other iterators, so a test that expects the same iterator object it received now fails. Use `expect.any(Object)` for that property, or check it with `toBe`.
 
+### Binary data is compared by its bytes
+
+`toEqual`, `toMatchObject` and snapshot property matchers compare an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. In Jest 30 any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect(Uint8Array.from([1, 2]).buffer).toEqual(Uint8Array.from([3, 4]).buffer);
+```
+
+For the same reason `toMatchObject` now compares a typed array by its elements instead of treating a shorter one as a subset of a longer one, as it already did for arrays:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect({body: Uint8Array.from([1, 2, 3])}).toMatchObject({
+  body: Uint8Array.from([1, 2]),
+});
+```
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.

@@ -158,24 +158,30 @@ describe('getObjectSubset', () => {
 
       expect(getObjectSubset(object, subset)).toBe(subset);
     });
+  });
 
-    describe('Uint8Array', () => {
-      const equalObject = {'0': 0, '1': 0, '2': 0};
-      const typedArray = new Uint8Array(3);
+  describe('returns binary data as it is, since it is compared by its bytes', () => {
+    test('Uint8Array', () => {
+      const object = new Uint8Array(3);
 
-      test('expected', () => {
-        const object = equalObject;
-        const subset = typedArray;
+      expect(getObjectSubset(object, {'0': 0, '1': 0, '2': 0})).toBe(object);
+      expect(getObjectSubset(object, new Uint8Array(2))).toBe(object);
+    });
 
-        expect(getObjectSubset(object, subset)).toBe(subset);
-      });
+    test('ArrayBuffer', () => {
+      const object = Uint8Array.from([1, 2]).buffer;
 
-      test('received', () => {
-        const object = typedArray;
-        const subset = equalObject;
+      expect(getObjectSubset(object, Uint8Array.from([3, 4]).buffer)).toBe(
+        object,
+      );
+    });
 
-        expect(getObjectSubset(object, subset)).toBe(subset);
-      });
+    test('DataView', () => {
+      const object = new DataView(Uint8Array.from([1, 2]).buffer);
+
+      expect(
+        getObjectSubset(object, new DataView(Uint8Array.from([3, 4]).buffer)),
+      ).toBe(object);
     });
   });
 
@@ -368,6 +374,36 @@ describe('subsetEquality()', () => {
     expect(
       subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
     ).toBe(true);
+  });
+
+  test('binary data is not an object with keys', () => {
+    expect(
+      subsetEquality(Uint8Array.from([1]), Uint8Array.from([2])),
+    ).toBeUndefined();
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1, 2, 3])},
+        {foo: Uint8Array.from([1, 2])},
+      ),
+    ).toBe(false);
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1, 2])},
+        {foo: Uint8Array.from([1, 2])},
+      ),
+    ).toBe(true);
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1]).buffer},
+        {foo: Uint8Array.from([2]).buffer},
+      ),
+    ).toBe(false);
+    expect(
+      subsetEquality(
+        {foo: new DataView(Uint8Array.from([1]).buffer)},
+        {foo: new DataView(Uint8Array.from([2]).buffer)},
+      ),
+    ).toBe(false);
   });
 
   test('null does not return errors', () => {
