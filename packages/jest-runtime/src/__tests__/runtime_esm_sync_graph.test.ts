@@ -203,6 +203,37 @@ describe('Runtime sync ESM graph', () => {
     expect(Object.keys(m.namespace.wasmMod)).toEqual([]);
   });
 
+  // imports-js.wasm: (import "./wasm-js-dep.mjs" "f" (func)) (export "g" (func 0))
+  testWithVmEsm(
+    'evaluates a module that only a wasm file imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-wasm-only-dep.mjs',
+      )) as any;
+      m.namespace.g();
+
+      const dep = (await runtime.unstable_importModule(
+        FROM,
+        './wasm-js-dep.mjs',
+      )) as any;
+      expect(dep.namespace.calls).toBe(1);
+    },
+  );
+
+  testWithVmEsm(
+    'evaluates the imports of a wasm file before a later import of the same module',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-wasm-shared-dep.mjs',
+      )) as any;
+      expect(m.namespace.callsAfterImport).toBe(1);
+    },
+  );
+
   testWithVmEsm('treats a query suffix as a separate cache entry', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const plain = (await runtime.unstable_importModule(FROM, './a.mjs')) as any;
