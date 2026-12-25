@@ -105,6 +105,11 @@ jest.mock('graceful-fs', () => ({
 
     return false;
   }),
+  lstatSync: jest.fn(path =>
+    mockFs[path]
+      ? {isDirectory: () => false, mtime: {getTime: () => 45}, size: 55}
+      : undefined,
+  ),
   readFileSync: jest.fn((path, options) => {
     // A file change can be triggered by writing into the
     // mockChangedFiles object.
@@ -1637,6 +1642,63 @@ describe('HasteMap', () => {
       expect(
         watcherOptions.getInitialClock(path.join('/', 'project', 'unknown')),
       ).toBeUndefined();
+    });
+
+    describe('while the map is built without watchman', () => {
+      const fruits = path.join('/', 'project', 'fruits');
+      const bananaPath = path.join(fruits, 'Banana.js');
+
+      function mockNodeCrawl(crawl) {
+        require('../crawlers/node').nodeCrawl.mockImplementation(
+          async ({data}) => {
+            data.files = createMap({
+              [path.join('fruits', 'Banana.js')]: ['', 32, 42, 0, '', null],
+            });
+            crawl();
+            return {hasteMap: data, removedFiles: new Map()};
+          },
+        );
+      }
+
+      it('reports a file that is deleted after the crawl has seen it', async () => {
+        mockNodeCrawl(() => {
+          delete mockFs[bananaPath];
+          mockEmitters[fruits].emit('all', 'delete', 'Banana.js', fruits);
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+        const change = waitForItToChange(hm);
+
+        try {
+          await hm.build();
+          const {eventsQueue, hasteFS} = await change;
+
+          expect(eventsQueue).toEqual([
+            {filePath: bananaPath, stat: undefined, type: 'delete'},
+          ]);
+          expect(hasteFS.exists(bananaPath)).toBe(false);
+        } finally {
+          await hm.end();
+        }
+      });
+
+      it('closes the watchers when the crawl fails', async () => {
+        mockNodeCrawl(() => {
+          throw new Error('node error');
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        await expect(hm.build()).rejects.toThrow('node error');
+
+        expect(mockEmitters[fruits].close).toHaveBeenCalled();
+      });
     });
 
     hm_it('provides a new set of hasteHS and moduleMap', async hm => {
