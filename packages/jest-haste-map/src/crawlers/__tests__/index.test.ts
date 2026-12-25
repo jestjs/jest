@@ -28,6 +28,7 @@ const crawlerOptions = {
   extensions: ['js'],
   forceNodeFilesystemAPI: false,
   ignore: () => false,
+  retainAllFiles: false,
   rootDir: '/root',
   roots: ['/root'],
   watchmanSockname: undefined,
