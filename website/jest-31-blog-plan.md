@@ -2,7 +2,7 @@
 
 Working notes, not published. Delete this file when the post ships.
 
-**Last checked:** 2026-12-24 (`main` at `b29b21c7b`)
+**Last checked:** 2026-12-25 (`main` at `53902826d`)
 
 Status: ✅ landed · 🟡 open PR · 💡 idea or issue without a ready PR
 
@@ -40,7 +40,7 @@ Title ideas:
 ## Outline
 
 1. **Intro.** Most people missed the 30.x minors, so this post covers them too. Install command and upgrade guide.
-2. **Breaking changes.** A short list: Node, TypeScript, JSON imports, and the defaults that land. Link to the guide.
+2. **Breaking changes.** A short list: Node, TypeScript, JSON imports, stricter matchers, and the defaults that land. Link to the guide.
 3. **Features**
    - `whenCalledWith`
    - TypeScript without a transformer
@@ -50,7 +50,7 @@ Title ideas:
    - A short list: `defineConfig`, `--collectTests`, the agent reporter
 4. **Performance and memory**
    - The "Jest 30 is slower than 29" fixes
-   - Less work per test file: resolution, `require`, lazy Babel, watchman
+   - Less work per test file: file reads, resolution, `require`, lazy Babel, watchman
    - Memory: source maps, V8 coverage, globals cleanup
 5. **Native ESM**
    - Where it stands: still needs `--experimental-vm-modules`, best on Node 24.9+
@@ -70,6 +70,8 @@ Title ideas:
 | Lead | Describe-level retries | 30.5 | #16322 | By @soltonigiri. `jest.retryTimes(3, {entireDescribe: true})`. |
 | Lead | `Temporal` in fake timers | 30.4 | #16128, #16131 | `Temporal.Now.*` is faked, and durations and instants are accepted. Regression in 30.5: see #16504. |
 | Short | `AggregateError` and nested `cause` in failures | 30.5 | #16316 | By @aojunhao123. The PR has good before and after output. |
+| Short | `.resolves` and `.rejects` failures show the original error | 31 | #16484 | By @eduardorittner. Same section as `AggregateError`. The PR has before and after output. |
+| Short | Watch mode reruns when a file changes during a run | 31 | #16562 | By @bardrop. Before, the change was not tested until the next one. |
 | Short | `defineConfig` and `mergeConfig` | 30.3 | #15844 | By @ahnpnl. |
 | Short | Agent reporter | 30.3 | 3f1793206 | By @cpojer. Prints only failures and the summary when an AI agent runs Jest. Not in the docs yet. |
 | Short | `--collectTests` | 30.4, 30.5 | #16006, #16259 | Lists tests without running them. `.each` is expanded since 30.5 (@alexander-turner). |
@@ -86,15 +88,18 @@ Title ideas:
 | Weight | Item | Since | PRs | Number to quote |
 | --- | --- | --- | --- | --- |
 | Lead | A worker on Node 22 no longer slows down with every test file | 31 | #16553 | By @maschwenk. 400 files with `-i`: 10.3 s to 4.9 s on Node 22. Explains part of #15718, "Jest 30 slower than 29". |
+| Lead | Modules are not read from disk again for every test file | 31 | #16477 | By @danielnc. A CI run with 162 test files went from 572 s to 465 s (measured by @bodia-uz in #16524, the same fix). Sentry saw savings too. |
 | Lead | V8 coverage no longer keeps every test file's code in memory | 31 | #16647 | After 15 files on Node 22: 250 MB to 37 MB |
+| Short | Copying Babel coverage is faster | 31 | #16506 | By @zaqqaz. Synthetic project, 200 test files with 3,000 modules each: about 45 s to 33 s. |
+| Short | VCS roots are looked up once in watch mode | 31 | #16434 | By @Sanjays2402. Helps `--onlyChanged` with many projects. |
 | Lead | Module resolution | 30.5 | #16371, #16373 | 6900 to 2044 ns per warm resolution (microbenchmark on this repo) |
 | Short | `source-map-support` replaced | 30.5 | #16327 | Fixes a leak that kept every finished test file's sandbox in memory |
 | Short | Lazy Babel in `jest-snapshot` | 30.5 | #16387 | About 200 fewer modules in every test process |
 | Short | No watchman processes on warm runs | 30.5 | #16386 | 16 spawns to 0 in this repo, about 330 ms of an 800 ms run |
 | Short | Less work per `require` | 30.5 | #16376 |  |
 | Short | Globals cleanup covers plain objects, arrays, class instances and functions | 31 | #16691 | Goes with the new default, #16633 |
-| Open | Do not read the source of a cached transform | 31? | #16477 | One CI run went from 572 s to 465 s |
 | Open | Release overwritten globals | 31? | #16612 |  |
+| Open | Release `module.children` on teardown | 31? | #16705 | Fixes a regression from 30.5. See candidates. |
 
 ## Native ESM
 
@@ -151,6 +156,12 @@ For the post, pick three or four and link to the changelog for the rest.
 | ✅ | Node 18, 20 and 25 dropped: `^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0` | #16628 | Yes |
 | ✅ | TypeScript 5.7 or newer | #16628 | Yes |
 | ✅ | JSON imports need `with {type: 'json'}` under native ESM | #16631 | Yes. Jest 30 warned. |
+| ✅ | `toMatchObject` compares regular expressions, `URL`, `Blob` and `File` | #16563, #16701 | Yes, as "tests that passed by mistake can now fail". An expected regular expression used to match everything. By @gjreddy and you. |
+| ✅ | `toEqual` and others compare `Blob` and `File` by metadata | #16670 | Same paragraph. By @seongwon030. |
+| ✅ | `testTimeout` in a project config is applied | #16513 | One line. By @b84330808. |
+| ✅ | `.resolves` and `.rejects` failures have a `cause` | #16484 | One line here, the feature goes above |
+| ✅ | A dot after a `$variable` in `.each` titles is kept | #16643 | Guide only. By @kjhq. |
+| ✅ | Internal types are no longer importable | #16604 | Guide only. By @imssurya. |
 | ✅ | Custom resolvers no longer see Jest's own modules | #16656 | One line |
 | ✅ | `coverageMap` is ready before `onRunComplete` | #16431 | One line, for reporter authors. By @soltonigiri. |
 | ✅ | 1-indexed columns, `getCallsite` removed | #16632 | Guide only |
@@ -158,7 +169,7 @@ For the post, pick three or four and link to the changelog for the rest.
 | 🟡 draft | `coverageProvider` defaults to `v8` | #16638 | Yes, together with #16637 |
 | 🟡 draft | `globalsCleanup` defaults to `on` | #16633 | Yes. Jest 30's post announced it. |
 | 🟡 draft | `.mts` is always ESM, `.cts` always CommonJS | #16636 | Yes, one or two sentences |
-| 🟡 | `--projects` reads the global config from the cwd | #16414 | One line |
+| 🟡 | `--projects` reads the global config from the cwd | #16414 | One line. Has conflicts. |
 | 🟡 draft | Each test gets its own snapshot keys | #16349 | One line. Some snapshots of tests with duplicate names or hints need updating. |
 | 🟡 draft | Snapshot hints must be strings | #16634 | Guide only |
 | 🟡 draft | `DescribeBlock.tests` removed | #16635 | Guide only |
@@ -174,9 +185,10 @@ Features, performance and ESM changes are in the tables above.
 | ✅ | `process.exitCode` stays inside the test file | #16610 | Maybe |
 | ✅ | Slow regular expressions removed | #16675, #16677 | No |
 | ✅ | `.not.toHaveBeenCalledWith` prints the right arguments | #16426 | No. By @giaBaoJS, landed instead of #16689. |
-| ✅ | Smaller fixes | #16418, #16429, #16493, #16531 | No |
-| 🟡 | One bad file no longer loses the whole V8 coverage report | #16666 | No, but it should land before #16638 |
-| 🟡 | `yargs` v18 | #16696 | No |
+| ✅ | Smaller fixes | #16241, #16418, #16429, #16453, #16464, #16471, #16481, #16493, #16531, #16532, #16535, #16551, #16581, #16590, #16592, #16622, #16700 | No |
+| ✅ | V8 coverage: one bad file no longer loses the report, and type-only files are not uncovered | #16666, #16699 | One line, with the coverage default if #16638 lands |
+| ✅ | `module.registerHooks()` replaces `pirates` | #16703 | No |
+| ✅ | `yargs` v18 | #16696 | No |
 
 ## Candidates for 31
 
@@ -186,7 +198,7 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 
 | PR | Why |
 | --- | --- |
-| #16477, #16505, #16524 | Three PRs for the same fix: do not read a module's source when its transform is cached. One reports a CI run going from 572 s to 465 s, and Sentry saw savings too. Pick one; #16477 is the oldest and has no failing CI. Good number for the post. |
+| #16705 | Fixes a 30.5 memory regression from #16368: one leaked timer keeps every module its test file loaded. Example in the PR after 10 files: 435 MB on 30.5.2, 37 MB on 30.4.2. By @bmish, no failing CI. Should land before the post praises 30.5 memory use. |
 | #16612 | Releases overwritten globals. You asked for it to wait until old Node versions were dropped, which is done. Has conflicts. |
 | #16570 (#16523) | Test files stay in memory with `--runInBand` on Node 24+. Test jobs fail, so the approach needs a look. |
 
@@ -195,10 +207,10 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 | PR | Why |
 | --- | --- |
 | #16636 | Yours. Reads the format of `.mts` and `.cts` from the extension. |
-| #16402 (#11167) | ESM `snapshotResolver` and `snapshotSerializers`, without the VM modules flag. By @soltonigiri. Your last review comments are addressed, needs a new review. Then close #12014. |
-| #16394 (#16393) | Two concurrent `import()`s fail when they share a graph with top-level await. By @Chee7ah. You said it looks good, but asked them to sign the CLA and got no answer I could find. |
+| #16402 (#11167) | ESM `snapshotResolver` and `snapshotSerializers`, without the VM modules flag. By @soltonigiri. Your last review comments are addressed, needs a new review. Has conflicts now. Then close #12014. |
+| #16394 (#16393) | Two concurrent `import()`s fail when they share a graph with top-level await. By @Chee7ah. You said it looks good, but asked them to sign the CLA and got no answer I could find. Has conflicts. |
 | #16540 (#16539) | Concurrent imports of an async ESM mock run its factory twice and get different modules. Test jobs fail. |
-| #16463 (#12580) | `import.meta` in `globalSetup` and `globalTeardown`. By @snmsoodan. |
+| #16463 (#12580) | `import.meta` in `globalSetup` and `globalTeardown`. By @snmsoodan. Has conflicts, and #16703 changed how these files load, so it may need rework. |
 
 ### Needs a major, or goes with one that does
 
@@ -206,39 +218,32 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 | --- | --- | --- |
 | #16637, #16638, #16633, #16636 | The four default changes. Landing them early gives them time in the `next` prereleases. | Yours, drafts, no failing CI |
 | #16688 jsdom 31 (#16000) | jsdom 31 supports exactly the Node versions Jest 31 does, so this is the first release that can take it. #16630 already did part of the work. | Renovate PR, most test jobs fail |
-| #16163 `.rejects.toThrow` accepts what `.toThrow` accepts | You said in May it may have to wait for 31. | By @joshkel, not marked for 31 |
+| #16163 `.rejects.toThrow` accepts what `.toThrow` accepts | You said in May it may have to wait for 31. | By @joshkel, not marked for 31. Has conflicts. |
 | #16425 `@jest-environment` below other comments (#12573) | Files whose pragma is ignored today would change environment. | By @irfanfandi, waiting for review, has conflicts |
-| #16349, #16414, #16634, #16635 | Already marked as breaking. #16635 also closes #9974. | Yours. #16349 has conflicts. |
+| #16349, #16414, #16634, #16635 | Already marked as breaking. #16635 also closes #9974. | Yours. #16349 and #16414 have conflicts. |
 
 ### Assertions that pass when they should fail
 
-Each of these is a bug fix that will turn some green tests red, so a major is the right place. Landing them together also gives the post a "stricter equality" paragraph.
+Each of these is a bug fix that will turn some green tests red, so a major is the right place. #16563, #16670 and #16701 have landed, so the post gets a "stricter equality" paragraph. These would complete it.
 
 | Bug | PRs | Suggestion |
 | --- | --- | --- |
 | `objectContaining`, `arrayContaining` and `arrayOf` accept any `Set` or `Map` (#16508) | #16512, #16552 | #16552: one shared place, and it has tests for it. Close the other. |
-| Any two `File` or `Blob` objects are equal in jsdom (#16613) | #16614, #16651, #16670 | #16670: the only one that still compares added properties |
 | One `Set` value can match several (#16546) | #16547 | Not as it is. From reading the diff, it matches greedily, so `new Set([{a: 1}, 2])` would stop equalling `new Set([expect.anything(), {a: 1}])`. A comment on the issue has a version that avoids this. Has conflicts. |
-| `toMatchObject` accepts any regular expression | #16563 | Review |
-| `toMatchObject` accepts any `URL` | #16626 | Review |
 
 ### Coverage, before V8 becomes the default
 
-| PR | Why |
-| --- | --- |
-| #16666 | Yours. Without it, one file that cannot be converted means no report. |
-| #16447 | Stops type-only files from showing as uncovered, which #16638 lists as a known downside |
-| #16452 | Merges V8 coverage as it arrives, so large projects use less memory (#14287) |
+#16666 and #16699 have landed, so #16638 is no longer waiting for them. What is left is #16452, which merges V8 coverage as it arrives so that large projects use less memory (#14287). Static checks fail.
 
 ### Can go in a minor
 
 | PR or issue | Notes |
 | --- | --- |
 | #16504 | `Temporal` `instanceof` broke in 30.5 on Node 26. Should land before the post advertises `Temporal`. Has conflicts. |
-| #16510 | Project-level `testTimeout` is ignored. Five PRs: #16513, #16514, #16519, #16533, #16536. |
+| #16704 (#11698, 109 👍) | Brings back a global `fail()`. By @RamiNoodle733. Needs your decision, since you were against more globals in 2020. A good feature for the post if you want it. |
 | #16460 | Fake `node:timers/promises`. Good feature for the post, static checks fail. |
 | #16516 | Test progress next to `RUNS` (#14836). Visible to everyone, has conflicts. |
-| #16543, #16484 | Better messages for custom matchers and for `.resolves` and `.rejects`. #16543 has conflicts. |
+| #16543 | Better messages for custom matchers. Has conflicts. |
 | #15152 | Babel 8 installs with peer dependency errors because of `babel-preset-current-node-syntax`. Less urgent if #16637 lands. |
 | #16529 | `glob` advisory, 11 👍. Jest's own dependency is updated; what is left comes through `babel-plugin-istanbul`. |
 
@@ -246,7 +251,7 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 
 - ESM `jest.mock` (#10025, 188 👍) and #10976. The biggest gap in the ESM story, but it needs design work. See "Be honest about" above.
 - #5913 looks partly fixed by #16656. #16449 covers the test environment part.
-- #16164 can be closed, since #16608 replaced it.
+- Open PRs that something merged has replaced: #16164 (#16608), #16505 (#16477), #16651 (#16670), #16626 (#16701), and #16514, #16519, #16533 and #16536 (#16513).
 
 ## Before publishing
 
@@ -261,3 +266,4 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 
 - 2026-12-24: First version. Covers the 361 PRs merged since 30.0.0 and all open PRs.
 - 2026-12-24: Refocused on features, performance and native ESM. #16418, #16426, #16429, #16493 and #16531 landed.
+- 2026-12-25: 30 PRs landed, not counting Renovate. New for the post: #16477, #16506, #16484, #16562 and stricter `toMatchObject`. New candidates: #16705 and #16704.
