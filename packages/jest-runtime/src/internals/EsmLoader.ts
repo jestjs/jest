@@ -15,12 +15,12 @@ import {
 } from 'node:vm';
 import stripBOM from 'strip-bom';
 import type {JestEnvironment, JestImportMeta} from '@jest/environment';
-import {invariant, isPromise} from 'jest-util';
+import {invariant, isError, isPromise} from 'jest-util';
 import {noop} from '../helpers';
 import type {CjsExportsCache} from './CjsExportsCache';
 import type {FileCache} from './FileCache';
 import type {JestGlobals} from './JestGlobals';
-import type {MockState} from './MockState';
+import type {MockDecision, MockState} from './MockState';
 import {CjsParseError} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import {type Resolution, isWasm} from './Resolution';
@@ -28,6 +28,7 @@ import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
 import {parseDataUri} from './dataUri';
+import {decodeRelativeSpecifier} from './decodeRelativeSpecifier';
 import {hasEsmSyntax} from './esmLexer';
 import {ImportAttributeValidator} from './importAttributes';
 import type {
@@ -228,10 +229,13 @@ function splitQueryAndFragment(specifier: string): SplitSpecifier {
   const queryIndex = beforeFragment.indexOf('?', scanFrom);
   const splitIndex = queryIndex === -1 ? hashIndex : queryIndex;
   if (splitIndex === -1) {
-    return {pathOrSpecifier: specifier, suffix: ''};
+    return {
+      pathOrSpecifier: decodeRelativeSpecifier(specifier),
+      suffix: '',
+    };
   }
   return {
-    pathOrSpecifier: specifier.slice(0, splitIndex),
+    pathOrSpecifier: decodeRelativeSpecifier(specifier.slice(0, splitIndex)),
     suffix: specifier.slice(splitIndex),
   };
 }
@@ -254,6 +258,34 @@ function makeUnknownBuiltinError(specifier: string): NodeJS.ErrnoException {
     `No such built-in module: ${specifier}`,
   );
   error.code = 'ERR_UNKNOWN_BUILTIN_MODULE';
+  return error;
+}
+
+// Two characters at least: a single letter before the colon is a Windows
+// drive, which jest-resolve accepts as a path.
+const unsupportedUrlSchemeRegex = /^(?!file:)[a-z][\d+.a-z-]+:/i;
+
+// jest-resolve reports every failed resolution as `MODULE_NOT_FOUND`, the
+// code of `require()`. An `import` that fails in Node carries these codes.
+function toImportResolutionError(error: unknown, specifier: string): unknown {
+  if (
+    !isError(error) ||
+    (error as NodeJS.ErrnoException).code !== 'MODULE_NOT_FOUND'
+  ) {
+    return error;
+  }
+  if (specifier.startsWith('node:')) {
+    return makeUnknownBuiltinError(specifier);
+  }
+  const scheme = unsupportedUrlSchemeRegex.exec(specifier);
+  if (scheme) {
+    const unsupported: NodeJS.ErrnoException = new Error(
+      `Only URLs with a scheme in: file and data are supported by the default ESM loader. Received protocol '${scheme[0].toLowerCase()}'`,
+    );
+    unsupported.code = 'ERR_UNSUPPORTED_ESM_URL_SCHEME';
+    return unsupported;
+  }
+  (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
   return error;
 }
 
@@ -1155,7 +1187,7 @@ export class EsmLoader {
   // an unresolvable bare specifier throws ERR_MODULE_NOT_FOUND. Here the full
   // jest-resolve pipeline answers (moduleNameMapper, extension resolution,
   // haste), which is the point of the API inside a test - so a missing file
-  // throws jest-resolve's MODULE_NOT_FOUND instead of returning a URL.
+  // throws ERR_MODULE_NOT_FOUND instead of returning a URL.
   private resolveForImportMeta(parentPath: string, specifier: string): string {
     // Node echoes `node:` specifiers verbatim - even with a query or fragment,
     // which only fail later, at load time.
@@ -1163,7 +1195,7 @@ export class EsmLoader {
       return specifier;
     }
     const {pathOrSpecifier, suffix} = splitQueryAndFragment(specifier);
-    const resolved = this.resolution.resolveEsm(parentPath, pathOrSpecifier);
+    const resolved = this.resolveImport(parentPath, pathOrSpecifier);
     if (this.resolution.isCoreModule(resolved)) {
       if (suffix !== '') {
         throw makeUnknownBuiltinError(specifier);
@@ -1171,6 +1203,46 @@ export class EsmLoader {
       return canonicalCoreSpecifier(resolved);
     }
     return fileCacheKey(resolved, suffix);
+  }
+
+  private resolveImport(from: string, specifier: string): string {
+    try {
+      return this.resolution.resolveEsm(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  private async resolveImportAsync(
+    from: string,
+    specifier: string,
+  ): Promise<string> {
+    try {
+      return await this.resolution.resolveEsmAsync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  // Deriving the module ID for a mock decision resolves the specifier, so an
+  // unresolvable import can fail here before it reaches `resolveImport`.
+  private shouldMockImport(from: string, specifier: string): MockDecision {
+    try {
+      return this.mockState.shouldMockEsmSync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  private async shouldMockImportAsync(
+    from: string,
+    specifier: string,
+  ): Promise<MockDecision> {
+    try {
+      return await this.mockState.shouldMockEsmAsync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
   }
 
   private resolveSpecifierForSyncGraph(
@@ -1195,7 +1267,7 @@ export class EsmLoader {
 
     // `data:` URIs pass through the split whole, so the mock decision sees
     // the full specifier - the same form the mock was registered under.
-    const {shouldMock, moduleID} = this.mockState.shouldMockEsmSync(
+    const {shouldMock, moduleID} = this.shouldMockImport(
       referencingIdentifier,
       specifierPath,
     );
@@ -1267,10 +1339,7 @@ export class EsmLoader {
     // require() cannot await one. Bailing to the legacy path on failure
     // would execute already-resolved CJS deps before rediscovering the same
     // error, where Node runs nothing when the graph fails to resolve.
-    const resolved = this.resolution.resolveEsm(
-      referencingIdentifier,
-      specifierPath,
-    );
+    const resolved = this.resolveImport(referencingIdentifier, specifierPath);
 
     const cacheKey = fileCacheKey(resolved, suffix);
     if (
@@ -1849,10 +1918,7 @@ export class EsmLoader {
       'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
     );
     const {pathOrSpecifier, suffix} = splitQueryAndFragment(moduleName ?? '');
-    const modulePath = await this.resolution.resolveEsmAsync(
-      from,
-      pathOrSpecifier,
-    );
+    const modulePath = await this.resolveImportAsync(from, pathOrSpecifier);
     const module = await this.loadEsmModule(modulePath, suffix);
     return this.linkAndEvaluateModule(module);
   }
@@ -2085,7 +2151,7 @@ export class EsmLoader {
     const {pathOrSpecifier: specifierPath, suffix} =
       splitQueryAndFragment(specifier);
 
-    const decision = await this.mockState.shouldMockEsmAsync(
+    const decision = await this.shouldMockImportAsync(
       referencingIdentifier,
       specifierPath,
     );
@@ -2098,7 +2164,7 @@ export class EsmLoader {
       );
     }
 
-    const resolved = await this.resolution.resolveEsmAsync(
+    const resolved = await this.resolveImportAsync(
       referencingIdentifier,
       specifierPath,
     );

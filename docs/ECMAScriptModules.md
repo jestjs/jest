@@ -73,6 +73,9 @@ Jest's module system diverges from Node's in a few places:
 - The `'module.exports'` named export of an imported CJS module is exposed on every Node version, including versions older than v23 where Node itself does not provide it.
 - An `application/wasm` data: URI requires the `;base64` parameter and reports a descriptive error without it, where Node hands the percent-decoded text to WebAssembly and fails with `CompileError`.
 - A bare core specifier with a query or fragment (`import 'fs?q'`) throws `ERR_UNKNOWN_BUILTIN_MODULE`, where Node treats the whole string as a package name and fails with `ERR_MODULE_NOT_FOUND`. The `node:`-prefixed form throws the same error in both.
+- A relative import of a directory or of a file without its extension resolves as it does for `require()`, where Node throws `ERR_UNSUPPORTED_DIR_IMPORT` or `ERR_MODULE_NOT_FOUND`.
+- Percent-encoding in a bare specifier (`import 'pkg/a%20b.mjs'`) or a package import (`#lib/a%20b.mjs`) is not decoded, where Node decodes the path inside the package.
+- `import.meta.resolve()` resolves with Jest's resolver, so it throws `ERR_MODULE_NOT_FOUND` for a file that does not exist, where Node returns the URL without looking for the file.
 - Source phase imports (`import source` / `import.source()`, used for WebAssembly) throw `ERR_SOURCE_PHASE_NOT_DEFINED`: Node attaches the compiled `WebAssembly.Module` to the target through an internal API that `node:vm` does not expose, so Jest cannot provide the source object.
 - Stack traces show file paths, not `file://` URLs.
 
