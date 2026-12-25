@@ -427,12 +427,42 @@ export function replaceMatchedToAsymmetricMatcher(
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
+  const expectedCopies = new Map<unknown, unknown>();
+  const receivedCopies = new Map<unknown, unknown>();
+  const expectedCopy = deepCyclicCopyReplaceable(
+    replacedExpected,
+    expectedCopies,
+  );
+  const receivedCopy = deepCyclicCopyReplaceable(
+    replacedReceived,
+    receivedCopies,
+  );
+  const originals = new Map(
+    [...expectedCopies, ...receivedCopies].map(([original, copy]) => [
+      copy,
+      original,
+    ]),
+  );
+
   return _replaceMatchedToAsymmetricMatcher(
-    deepCyclicCopyReplaceable(replacedExpected),
-    deepCyclicCopyReplaceable(replacedReceived),
+    expectedCopy,
+    receivedCopy,
     expectedCycles,
     receivedCycles,
+    originals,
   );
+}
+
+// Copies have no private fields, so a matcher that reads one would throw.
+function matchOriginals(
+  matcher: AsymmetricMatcher,
+  value: unknown,
+  originals: Map<unknown, unknown>,
+): boolean {
+  const originalMatcher = (originals.get(matcher) ??
+    matcher) as AsymmetricMatcher;
+
+  return originalMatcher.asymmetricMatch(originals.get(value) ?? value);
 }
 
 function _replaceMatchedToAsymmetricMatcher(
@@ -440,6 +470,7 @@ function _replaceMatchedToAsymmetricMatcher(
   replacedReceived: unknown,
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
+  originals: Map<unknown, unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
     return {replacedExpected, replacedReceived};
@@ -469,11 +500,11 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedReplaceable.forEach((expectedValue: unknown, key: unknown) => {
     const receivedValue = receivedReplaceable.get(key);
     if (isAsymmetricMatcher(expectedValue)) {
-      if (expectedValue.asymmetricMatch(receivedValue)) {
+      if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
       }
     } else if (isAsymmetricMatcher(receivedValue)) {
-      if (receivedValue.asymmetricMatch(expectedValue)) {
+      if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
       }
     } else if (Replaceable.isReplaceable(expectedValue, receivedValue)) {
@@ -482,6 +513,7 @@ function _replaceMatchedToAsymmetricMatcher(
         receivedValue,
         expectedCycles,
         receivedCycles,
+        originals,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);
