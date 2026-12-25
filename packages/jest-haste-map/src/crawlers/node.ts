@@ -82,6 +82,7 @@ function find(
   extensions: Array<string>,
   ignore: IgnoreMatcher,
   enableSymlinks: boolean,
+  retainAllFiles: boolean,
   callback: Callback,
 ): void {
   const extSet = new Set(extensions);
@@ -105,6 +106,7 @@ function find(
           }
         },
         root,
+        skipNodeModules: !retainAllFiles,
         statCache,
       },
       () => {
@@ -241,7 +243,7 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
         reject,
       );
     } else {
-      find(roots, extensions, ignore, enableSymlinks, callback);
+      find(roots, extensions, ignore, enableSymlinks, retainAllFiles, callback);
     }
   });
 }
