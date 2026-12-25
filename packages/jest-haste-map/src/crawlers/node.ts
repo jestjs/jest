@@ -31,7 +31,7 @@ async function hasNativeFindSupport(
 
   try {
     return await new Promise(resolve => {
-      // Check the find binary supports the non-POSIX -iname parameter wrapped in parens.
+      // Check the find binary supports the predicates and output format we use.
       const args = [
         '.',
         '-type',
@@ -43,6 +43,7 @@ async function hasNativeFindSupport(
         '-iname',
         '*.js',
         ')',
+        '-print0',
       ];
       const child = spawn('find', args, {cwd: __dirname});
       child.on('error', () => {
@@ -124,6 +125,7 @@ function findNative(
     args.push(')');
   }
 
+  args.push('-print0');
   const child = spawn('find', args);
   if (child.stdout === null) {
     throw new Error(
@@ -137,8 +139,7 @@ function findNative(
   child.stdout.on('close', () => {
     const lines = chunks
       .join('')
-      .trim()
-      .split('\n')
+      .split('\0')
       .filter(x => x && !ignore(x));
     const result: Result = [];
     let count = lines.length;

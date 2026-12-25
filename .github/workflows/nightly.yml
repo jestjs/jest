@@ -11,34 +11,33 @@ concurrency:
 
 permissions:
   contents: read # to fetch code (actions/checkout)
-  issues: write # to create an issue and comment in it
 
 jobs:
   prepare-yarn-cache-ubuntu:
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
 
   test-ubuntu:
-    uses: ./.github/workflows/test-nightly.yml
+    uses: $/.github/workflows/test-nightly.yml
     needs: prepare-yarn-cache-ubuntu
     with:
       os: ubuntu-latest
   test-macos:
-    uses: ./.github/workflows/test-nightly.yml
+    uses: $/.github/workflows/test-nightly.yml
     needs: prepare-yarn-cache-macos
     with:
       os: macos-latest
   test-windows:
-    uses: ./.github/workflows/test-nightly.yml
+    uses: $/.github/workflows/test-nightly.yml
     needs: prepare-yarn-cache-windows
     with:
       os: windows-latest
@@ -47,7 +46,9 @@ jobs:
     needs: [test-ubuntu, test-macos, test-windows]
     if: failure()
     runs-on: ubuntu-latest
+    permissions:
+      issues: write # to create an issue and comment in it
     steps:
-      - uses: drivendataorg/failed-build-issue-action@940568ce50eeef3f31a920614cefcc6102d2f930 # v1.3.0
+      - uses: drivendataorg/failed-build-issue-action@20c082d7b8ad9e32464211b83fe07b1175164335 # v1.4.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

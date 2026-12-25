@@ -12,6 +12,7 @@ import {
   restoreGlobalErrorHandlers,
 } from './globalErrorHandlers';
 import {
+  disableTestExecutionContext,
   getTestExecutionContext,
   hasActiveDescribeRetryAttempt,
 } from './testExecutionContext';
@@ -104,7 +105,8 @@ const eventHandler: Circus.EventHandler = (event, state) => {
           ),
         );
         break;
-      } else if (hasStarted) {
+      }
+      if (hasStarted) {
         state.unhandledErrors.push(
           new Error(
             'Cannot add a hook after tests have started running. Hooks must be defined synchronously.',
@@ -143,7 +145,8 @@ const eventHandler: Circus.EventHandler = (event, state) => {
           ),
         );
         break;
-      } else if (hasStarted) {
+      }
+      if (hasStarted) {
         state.unhandledErrors.push(
           new Error(
             'Cannot add a test after tests have started running. Tests must be defined synchronously.',
@@ -267,6 +270,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         state.parentProcess,
         state.originalGlobalErrorHandlers,
       );
+      disableTestExecutionContext();
       break;
     }
     case 'error': {
@@ -301,7 +305,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
 
         const hasOwner =
           context?.test !== undefined || context?.hook !== undefined;
-        if (hasActiveDescribeRetryAttempt() && !hasOwner) {
+        if (!hasOwner && hasActiveDescribeRetryAttempt()) {
           state.processErrorGeneration++;
         }
       } else if (context?.test) {

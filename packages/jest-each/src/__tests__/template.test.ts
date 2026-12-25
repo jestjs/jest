@@ -151,6 +151,25 @@ describe('jest-each', () => {
         expect(testCallBack).not.toHaveBeenCalled();
       });
 
+      test('throws error when a column heading is empty', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        // prettier-ignore
+        const eachObject = each.withGlobal(globalTestMocks)`
+          a||expected
+          ${1}|${1}|${2}
+        `;
+        const testFunction = get(eachObject, keyPath);
+        const testCallBack = jest.fn();
+        testFunction('this will blow up :(', testCallBack);
+
+        const globalMock = get(globalTestMocks, keyPath);
+
+        expect(() => jest.mocked(globalMock).mock.calls[0][1]()).toThrow(
+          'Table headings do not conform to expected format',
+        );
+        expect(testCallBack).not.toHaveBeenCalled();
+      });
+
       test('does not throw error when there are multibyte characters in last column headings', () => {
         const globalTestMocks = getGlobalTestMocks();
         const eachObject = each.withGlobal(globalTestMocks)`
@@ -454,6 +473,24 @@ describe('jest-each', () => {
         expect(globalMock).toHaveBeenCalledTimes(1);
         expect(globalMock).toHaveBeenCalledWith(
           'interpolates object keyPath to value: {"bar": "baz"}',
+          expectFunction,
+          undefined,
+        );
+      });
+
+      test('keeps a `.` that is not part of a $key.path in the title', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)`
+          a                 | b
+          ${{foo: {bar: 1}}} | ${2}
+        `;
+        const testFunction = get(eachObject, keyPath);
+        testFunction('v$a.foo.bar.$b is above $b.', noop);
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'v1.2 is above 2.',
           expectFunction,
           undefined,
         );

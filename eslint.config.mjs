@@ -19,6 +19,7 @@ import eslintPluginJest from 'eslint-plugin-jest';
 import eslintPluginJsdoc from 'eslint-plugin-jsdoc';
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import eslintPluginPromise from 'eslint-plugin-promise';
+import eslintPluginRegexp from 'eslint-plugin-regexp';
 import eslintPluginUnicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import {sync as readPkg} from 'read-pkg';
@@ -38,16 +39,116 @@ function getPackages() {
   });
 }
 
+const codeFiles = ['**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'];
+
+const markdownProcessor = eslintMarkdown.processors.markdown;
+
+// The upstream processor only returns the code blocks, which leaves the Markdown itself unlinted.
+const markdownWithCodeBlocks = {
+  ...markdownProcessor,
+  meta: {name: 'markdown-with-code-blocks'},
+  postprocess: (messages, filename) => [
+    ...markdownProcessor.postprocess(messages.slice(0, -1), filename),
+    ...messages.at(-1),
+  ],
+  preprocess: (text, filename) => [
+    ...markdownProcessor.preprocess(text, filename),
+    text,
+  ],
+};
+
 const config = defineConfig(
-  eslintJs.configs.recommended,
-  eslintMarkdown.configs.recommended,
   ...eslintMarkdown.configs.processor,
-  eslintPluginImportX.flatConfigs.errors,
-  eslintPluginEslintCommentsConfigs.recommended,
-  eslintPluginUnicorn.configs.recommended,
-  eslintPluginPromise.configs['flat/recommended'],
-  eslintPluginPrettierRecommended,
   {
+    extends: [
+      eslintJs.configs.recommended,
+      eslintPluginImportX.flatConfigs.errors,
+      eslintPluginEslintCommentsConfigs.recommended,
+      eslintPluginUnicorn.configs.unopinionated,
+      eslintPluginPromise.configs['flat/recommended'],
+      eslintPluginRegexp.configs['flat/recommended'],
+    ],
+    files: codeFiles,
+    // from the `recommended` preset
+    rules: {
+      'unicorn/catch-error-name': 'error',
+      'unicorn/consistent-assert': 'error',
+      'unicorn/consistent-conditional-object-spread': 'error',
+      'unicorn/consistent-empty-array-spread': 'error',
+      'unicorn/consistent-function-scoping': 'error',
+      'unicorn/consistent-json-file-read': 'error',
+      'unicorn/consistent-template-literal-escape': 'error',
+      'unicorn/consistent-tuple-labels': 'error',
+      'unicorn/default-export-style': 'error',
+      'unicorn/explicit-length-check': 'error',
+      'unicorn/logical-assignment-operators': 'error',
+      'unicorn/no-adjacent-block-comments': 'error',
+      'unicorn/no-array-concat-in-loop': 'error',
+      'unicorn/no-array-splice': 'error',
+      'unicorn/no-await-expression-member': 'error',
+      'unicorn/no-confusing-array-splice': 'error',
+      'unicorn/no-confusing-array-with': 'error',
+      'unicorn/no-duplicate-if-branches': 'error',
+      'unicorn/no-duplicate-loops': 'error',
+      'unicorn/no-duplicate-set-values': 'error',
+      'unicorn/no-for-loop': 'error',
+      'unicorn/no-immediate-mutation': 'error',
+      'unicorn/no-incorrect-query-selector': 'error',
+      'unicorn/no-incorrect-template-string-interpolation': 'error',
+      'unicorn/no-late-current-target-access': 'error',
+      'unicorn/no-late-event-control': 'error',
+      'unicorn/no-leading-empty-lines': 'error',
+      'unicorn/no-loop-iterable-mutation': 'error',
+      'unicorn/no-mismatched-map-key': 'error',
+      'unicorn/no-non-function-verb-prefix': 'error',
+      'unicorn/no-object-methods-with-collections': 'error',
+      'unicorn/no-selector-as-dom-name': 'error',
+      'unicorn/no-uncalled-method': 'error',
+      'unicorn/no-unnecessary-array-flat-map': 'error',
+      'unicorn/no-unnecessary-boolean-comparison': 'error',
+      'unicorn/no-unnecessary-splice': 'error',
+      'unicorn/no-unreadable-for-of-expression': 'error',
+      'unicorn/no-unsafe-json-serialization': 'error',
+      'unicorn/no-unsafe-property-key': 'error',
+      'unicorn/no-useless-else': 'error',
+      'unicorn/no-useless-recursion': 'error',
+      'unicorn/operator-assignment': 'error',
+      'unicorn/prefer-abort-signal-any': 'error',
+      'unicorn/prefer-abort-signal-timeout': 'error',
+      'unicorn/prefer-array-from-async': 'error',
+      'unicorn/prefer-array-iterable-methods': 'error',
+      'unicorn/prefer-array-slice': 'error',
+      'unicorn/prefer-combined-guards': 'error',
+      'unicorn/prefer-continue': 'error',
+      'unicorn/prefer-dom-node-html-methods': 'error',
+      'unicorn/prefer-else-if': 'error',
+      'unicorn/prefer-group-by': 'error',
+      'unicorn/prefer-hoisting-branch-code': 'error',
+      'unicorn/prefer-includes-over-repeated-comparisons': 'error',
+      'unicorn/prefer-iterator-to-array': 'error',
+      'unicorn/prefer-location-assign': 'error',
+      'unicorn/prefer-map-get': 'error',
+      'unicorn/prefer-named-character-references': 'error',
+      'unicorn/prefer-number-is-safe-integer': 'error',
+      'unicorn/prefer-object-destructuring-defaults': 'error',
+      'unicorn/prefer-observer-apis': 'error',
+      'unicorn/prefer-query-selector': 'error',
+      'unicorn/prefer-regexp-exec': 'error',
+      'unicorn/prefer-scoped-selector': 'error',
+      'unicorn/prefer-set-methods': 'error',
+      'unicorn/prefer-simple-condition-first': 'error',
+      'unicorn/prefer-single-object-destructuring': 'error',
+      'unicorn/prefer-smaller-scope': ['error', {checkTypeAliases: false}],
+      'unicorn/prefer-spread': 'error',
+      'unicorn/prefer-string-coercion': 'error',
+      'unicorn/prefer-type-literal-last': 'error',
+      'unicorn/require-spread-parentheses': 'error',
+      'unicorn/switch-case-break-position': 'error',
+    },
+  },
+  {extends: [eslintPluginPrettierRecommended], files: codeFiles},
+  {
+    files: codeFiles,
     languageOptions: {globals: {...globals.builtins, console: 'readonly'}},
     plugins: {jsdoc: eslintPluginJsdoc, local: eslintPluginLocal},
     settings: {
@@ -61,6 +162,7 @@ const config = defineConfig(
       'import-x/resolver-next': createTypeScriptImportResolver(),
     },
     rules: {
+      'regexp/no-super-linear-move': 'error',
       'accessor-pairs': ['warn', {setWithoutGet: true}],
       'block-scoped-var': 'off',
       'callback-return': 'off',
@@ -275,9 +377,22 @@ const config = defineConfig(
       'wrap-regex': 'off',
       yoda: 'off',
 
+      // the Prettier config turns this off, since both can format `gql` and `html` templates
+      'unicorn/template-indent': 'error',
+
       // Needs Node 20 as minimum
       'unicorn/no-array-reverse': 'off',
       'unicorn/no-array-sort': 'off',
+
+      // we assign `error.stack` and use `Error.captureStackTrace`
+      'unicorn/no-error-property-assignment': 'off',
+      'unicorn/no-nonstandard-builtin-properties': 'off',
+
+      // false positives on `children` that are not DOM nodes
+      'unicorn/better-dom-traversing': 'off',
+
+      // defaults do not apply to `null`
+      'unicorn/prefer-default-parameters': 'off',
 
       // doesn't work without ESModuleInterop
       'unicorn/import-style': 'off',
@@ -287,33 +402,28 @@ const config = defineConfig(
       // enforced by `@typescript-eslint/no-this-alias` already
       'unicorn/no-this-assignment': 'off',
 
-      // Not an issue with TypeScript
-      'unicorn/no-array-callback-reference': 'off',
-
-      // reduce is fine
-      'unicorn/no-array-reduce': 'off',
-
-      // this is very aggressive (600+ files changed). might make sense to apply bit by bit over time?
-      'unicorn/prevent-abbreviations': 'off',
-
       // nah
-      'unicorn/consistent-destructuring': 'off',
+      'unicorn/consistent-compound-words': 'off',
+      'unicorn/no-global-object-property-assignment': 'off',
       'unicorn/no-lonely-if': 'off',
-      'unicorn/no-null': 'off',
       'unicorn/no-process-exit': 'off',
+      'unicorn/no-unnecessary-global-this': 'off',
       'unicorn/no-useless-undefined': 'off',
+      'unicorn/prefer-await': 'off',
+      'unicorn/prefer-class-fields': 'off',
       'unicorn/prefer-event-target': 'off',
+      'unicorn/prefer-number-coercion': 'off',
+      'unicorn/prefer-queue-microtask': 'off',
       'unicorn/prefer-switch': 'off',
       'unicorn/prefer-ternary': 'off',
       'unicorn/prefer-top-level-await': 'off',
-      'unicorn/switch-case-braces': 'off',
+      'unicorn/prefer-unicode-code-point-escapes': 'off',
+      'unicorn/require-array-sort-compare': 'off',
 
       // TODO: decide whether or not we want these
-      'unicorn/filename-case': 'off',
       'unicorn/prefer-reflect-apply': 'off',
       'unicorn/prefer-string-raw': 'off',
       'unicorn/prefer-structured-clone': 'off',
-      'unicorn/prefer-export-from': 'off',
     },
   },
   [
@@ -424,6 +534,19 @@ const config = defineConfig(
     },
   },
   {
+    // the coverage of this file is in a snapshot
+    files: ['e2e/coverage-with-projects/packages/client/utils.js'],
+    rules: {
+      'unicorn/prefer-includes-over-repeated-comparisons': 'off',
+    },
+  },
+  {
+    files: ['e2e/**'],
+    rules: {
+      'unicorn/default-export-style': 'off',
+    },
+  },
+  {
     files: ['e2e/coverage-remapping/covered.ts'],
     rules: {
       'no-constant-binary-expression': 'off',
@@ -509,6 +632,17 @@ const config = defineConfig(
     },
   },
 
+  {
+    extends: [eslintPluginUnicorn.configs['recommended-markdown']],
+    files: ['**/*.md'],
+    language: 'markdown/gfm',
+    processor: markdownWithCodeBlocks,
+    rules: {
+      'unicorn/filename-case': 'off',
+      'unicorn/name-replacements': 'off',
+    },
+  },
+
   // to make it more suitable for running on code examples in docs/ folder
   {
     files: ['**/*.md/**'],
@@ -527,10 +661,12 @@ const config = defineConfig(
       'import-x/no-unresolved': 'off',
       'jest/no-focused-tests': 'off',
       'jest/require-to-throw-message': 'off',
+      'unicorn/no-unused-builtin-method-return': 'off',
       'no-console': 'off',
       'no-constant-condition': 'off',
       'no-undef': 'off',
       'no-unused-vars': 'off',
+      'prefer-regex-literals': 'off',
       'sort-keys': 'off',
       'unicorn/consistent-function-scoping': 'off',
       'unicorn/error-message': 'off',
@@ -538,7 +674,6 @@ const config = defineConfig(
       'unicorn/no-await-expression-member': 'off',
       'unicorn/no-immediate-mutation': 'off',
       'unicorn/no-static-only-class': 'off',
-      'unicorn/prefer-class-fields': 'off',
       'unicorn/prefer-number-properties': 'off',
       'unicorn/prefer-string-raw': 'off',
       'unicorn/prefer-global-this': 'off',
@@ -652,10 +787,9 @@ const config = defineConfig(
   {
     // The core of @jest/source-map is platform-neutral: everything that
     // touches Node sits behind the `SourceMapFileReader` implemented in
-    // nodeFileReader.ts.
+    // nodeFileReader.ts, or in nodeCallSite.ts.
     files: [
       'packages/jest-source-map/src/SourceMapCache.ts',
-      'packages/jest-source-map/src/getCallsite.ts',
       'packages/jest-source-map/src/SourceMapSupport.ts',
     ],
     rules: {
@@ -693,6 +827,10 @@ const config = defineConfig(
       '@typescript-eslint/ban-ts-comment': 'off',
       '@typescript-eslint/no-empty-function': 'off',
       '@typescript-eslint/class-literal-property-style': 'off',
+      'unicorn/default-export-style': 'off',
+      'unicorn/no-constant-zero-expression': 'off',
+      'unicorn/no-incorrect-template-string-interpolation': 'off',
+      'unicorn/no-invalid-argument-count': 'off',
     },
   },
   {
@@ -805,6 +943,13 @@ const config = defineConfig(
       'no-console': 'off',
       'no-unused-vars': 'off',
       'unicorn/no-anonymous-default-export': 'off',
+    },
+  },
+  {
+    // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
+    files: ['scripts/*.mts'],
+    rules: {
+      'import-x/default': 'off',
     },
   },
   {
@@ -960,8 +1105,23 @@ const config = defineConfig(
       'e2e/babel-plugin-jest-hoist/__test_modules__/**/*',
     ],
     rules: {
-      'unicorn/prefer-class-fields': 'off',
       'unicorn/require-module-specifiers': 'off',
+    },
+  },
+  {
+    files: [
+      '**/__tests__/**',
+      '**/__typetests__/**',
+      '**/__benchmarks__/**',
+      '**/__mocks__/**',
+      '**/*.md/**',
+      'e2e/**',
+      'examples/**',
+      'scripts/**',
+    ],
+    rules: {
+      'regexp/no-super-linear-backtracking': 'off',
+      'regexp/no-super-linear-move': 'off',
     },
   },
 );

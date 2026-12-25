@@ -19,7 +19,6 @@ import type {
   Transformer,
   TransformerFactory,
 } from '../types';
-import {supportsTypeStripping} from '../stripTypeScriptTypes';
 
 jest
   .mock('graceful-fs', () => ({
@@ -178,7 +177,7 @@ jest.mock(
         code: (require('dedent') as typeof import('dedent').default)`
           module.exports = {
             filename: ${filename},
-            rawFirstLine: ${content.split('\n')[0]},
+            rawFirstLine: ${content.split('\n', 1)[0]},
           };
         `,
       }),
@@ -805,6 +804,45 @@ describe('ScriptTransformer', () => {
     expect(writeFileAtomic.sync).toHaveBeenCalledWith(
       result.sourceMapPath,
       mapStr,
+      {
+        encoding: 'utf8',
+        fsync: false,
+      },
+    );
+  });
+
+  it('writes only the source map when `config.cache` is false', async () => {
+    config = {
+      ...config,
+      cache: false,
+      transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+    };
+    const scriptTransformer = await createScriptTransformer(config);
+
+    const map = {
+      mappings: ';AAAA',
+      version: 3,
+    };
+
+    jest
+      .mocked(
+        (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+      )
+      .mockReturnValue({
+        code: 'content',
+        map,
+      });
+
+    const result = scriptTransformer.transform(
+      '/fruits/banana.js',
+      getCoverageOptions(),
+    );
+    expect(result.code).toBe('content');
+    expect(result.sourceMapPath).toEqual(expect.any(String));
+    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+      result.sourceMapPath,
+      JSON.stringify(map),
       {
         encoding: 'utf8',
         fsync: false,
@@ -1668,6 +1706,53 @@ describe('ScriptTransformer', () => {
     expect(writeFileAtomic.sync).toHaveBeenCalled();
   });
 
+  it.each(['ENOENT', 'EPERM'])(
+    'treats %s during cache read as a cache miss on Windows',
+    async code => {
+      const transformConfig: Config.ProjectConfig = {
+        ...config,
+        transform: [['\\.js$', 'test_preprocessor', {}]],
+      };
+      const firstTransformer = await createScriptTransformer(transformConfig);
+      const {code: transformedCode} = firstTransformer.transform(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+      const cachePath = getCachePath(mockFs, config);
+      const mockFsCopy = mockFs;
+      reset();
+      mockFs = mockFsCopy;
+
+      const readMockFile = jest
+        .mocked(fs.readFileSync)
+        .getMockImplementation()!;
+      jest.mocked(fs.readFileSync).mockImplementation((path, options) => {
+        if (path === cachePath) {
+          throw Object.assign(new Error(code), {code});
+        }
+        return readMockFile(path, options);
+      });
+      const originalPlatform = process.platform;
+      Object.defineProperty(process, 'platform', {value: 'win32'});
+
+      try {
+        const scriptTransformer =
+          await createScriptTransformer(transformConfig);
+        const result = scriptTransformer.transform(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
+        expect(result.code).toBe(transformedCode);
+        expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+        expect(fs.unlinkSync).not.toHaveBeenCalled();
+      } finally {
+        Object.defineProperty(process, 'platform', {value: originalPlatform});
+      }
+    },
+  );
+
   it('in async mode, reads values from the cache', async () => {
     const transformConfig: Config.ProjectConfig = {
       ...config,
@@ -2130,7 +2215,7 @@ describe('ScriptTransformer', () => {
     });
 
     // @ts-expect-error - private property
-    expect([...scriptTransformer._transformCache.entries()]).toEqual([
+    expect(scriptTransformer._transformCache.entries().toArray()).toEqual([
       ['\\.js$test_preprocessor', expect.any(Object)],
     ]);
   });
@@ -2189,7 +2274,7 @@ describe('ScriptTransformer', () => {
     });
   });
 
-  (supportsTypeStripping ? describe : describe.skip)('type stripping', () => {
+  describe('type stripping', () => {
     beforeEach(() => {
       mockFs['/fruits/durian.ts'] =
         'const weight: number = 3;\nmodule.exports = weight;';
@@ -2223,8 +2308,8 @@ describe('ScriptTransformer', () => {
       );
 
       expect(result.sourceMapPath).toBeNull();
-      expect(result.code.split('\n')[0]).toHaveLength(
-        mockFs['/fruits/durian.ts'].split('\n')[0].length,
+      expect(result.code.split('\n', 1)[0]).toHaveLength(
+        mockFs['/fruits/durian.ts'].split('\n', 1)[0].length,
       );
     });
 

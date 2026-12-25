@@ -12,7 +12,7 @@
 const {defineConfig} = require('@yarnpkg/types');
 
 const EXCEPTIONS = new Set([
-  // root needs to stay on 18.x
+  // root needs to stay on 22.x
   '@types/node',
 ]);
 
@@ -25,8 +25,7 @@ module.exports = defineConfig({
     // 1. Enforce same dependency version across workspaces (with exceptions)
     for (const dependency of Yarn.dependencies()) {
       const {ident, type} = dependency;
-      if (type === 'peerDependencies') continue;
-      if (EXCEPTIONS.has(ident)) continue;
+      if (type === 'peerDependencies' || EXCEPTIONS.has(ident)) continue;
       const allDeps = allNonPeerDeps.filter(d => d.ident === ident);
       const uniqueRanges = [...new Set(allDeps.map(d => d.range))];
       if (uniqueRanges.length > 1) {
@@ -71,7 +70,7 @@ module.exports = defineConfig({
         workspace.set(['repository', 'type'], 'git');
         workspace.set(
           ['repository', 'url'],
-          'https://github.com/jestjs/jest.git',
+          'git+https://github.com/jestjs/jest.git',
         );
         workspace.set(['repository', 'directory'], workspace.cwd);
       }
@@ -89,10 +88,7 @@ module.exports = defineConfig({
     // 6. Enforce engines.node for public workspaces
     for (const workspace of Yarn.workspaces()) {
       if (workspace.manifest.private !== true) {
-        workspace.set(
-          ['engines', 'node'],
-          '^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0',
-        );
+        workspace.set(['engines', 'node'], '^22.22.2 || ^24.15.0 || >=26.0.0');
       }
     }
 

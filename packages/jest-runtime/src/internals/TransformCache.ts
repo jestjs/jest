@@ -41,14 +41,14 @@ export class TransformCache {
     this.getFullTransformationOptions = getFullTransformationOptions;
   }
 
+  // The transformer caches results for the life of the worker, and reads the
+  // source into the shared `cacheFS` on a miss.
   transform(filename: string, options?: TransformOptions): string {
-    const source = this.fileCache.readFile(filename);
-    if (options?.isInternalModule) return source;
+    if (options?.isInternalModule) return this.fileCache.readFile(filename);
 
     const transformedFile = this.scriptTransformer.transform(
       filename,
       this.getFullTransformationOptions(options),
-      source,
     );
     this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {
@@ -61,13 +61,11 @@ export class TransformCache {
     filename: string,
     options?: TransformOptions,
   ): Promise<string> {
-    const source = this.fileCache.readFile(filename);
-    if (options?.isInternalModule) return source;
+    if (options?.isInternalModule) return this.fileCache.readFile(filename);
 
     const transformedFile = await this.scriptTransformer.transformAsync(
       filename,
       this.getFullTransformationOptions(options),
-      source,
     );
     this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {

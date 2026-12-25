@@ -5,11 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {onNodeVersions} from '@jest/test-utils';
 import runJest, {runContinuous} from '../runJest';
 
 function getTextAfterTest(stderr: string) {
-  return (stderr.split(/Ran all test suites(.*)\n/)[2] || '').trim();
+  return (stderr.split(/Ran all test suites(.*)\n/, 3)[2] || '').trim();
 }
 
 beforeAll(() => {
@@ -134,17 +133,15 @@ it('does not report child_process using unref', () => {
   expect(textAfterTest).toBe('');
 });
 
-onNodeVersions('>=18.1.0', () => {
-  it('does not report worker using unref', () => {
-    // The test here is basically that it exits cleanly without reporting anything (does not need `until`)
-    const {stderr} = runJest('detect-open-handles', [
-      'worker',
-      '--detectOpenHandles',
-    ]);
-    const textAfterTest = getTextAfterTest(stderr);
+it('does not report worker using unref', () => {
+  // The test here is basically that it exits cleanly without reporting anything (does not need `until`)
+  const {stderr} = runJest('detect-open-handles', [
+    'worker',
+    '--detectOpenHandles',
+  ]);
+  const textAfterTest = getTextAfterTest(stderr);
 
-    expect(textAfterTest).toBe('');
-  });
+  expect(textAfterTest).toBe('');
 });
 
 it('prints out info about open handlers from inside tests', async () => {

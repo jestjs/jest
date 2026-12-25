@@ -10,8 +10,49 @@
   "postUpdateOptions": ["yarnDedupeHighest"],
   "packageRules": [
     {
-      "matchPackageNames": ["@lerna-lite/cli", "@lerna-lite/publish"],
-      "groupName": "lerna-lite"
+      "description": "Match the lowest supported Node version",
+      "matchPackageNames": ["@tsconfig/node**"],
+      "matchUpdateTypes": ["replacement"],
+      "enabled": false
+    },
+    {
+      "description": "The e2e fixture needs this exact version",
+      "matchPackageNames": ["discord.js"],
+      "enabled": false
+    },
+    {
+      "description": "Aliases that must stay on Prettier 2",
+      "matchDepNames": ["prettier-2", "prettier-v2", "@types/prettier-v2"],
+      "enabled": false
+    },
+    {
+      "description": "Loaded inside the test sandbox, and newer majors are ESM only",
+      "matchDepNames": [
+        "@babel/**",
+        "@fast-check/jest",
+        "ansi-escapes",
+        "ansi-regex",
+        "ansi-styles",
+        "camelcase",
+        "chai",
+        "chalk",
+        "detect-newline",
+        "emittery",
+        "execa",
+        "get-stream",
+        "is-generator-fn",
+        "leven",
+        "p-limit",
+        "parse-json",
+        "slash",
+        "string-length",
+        "strip-bom",
+        "strip-json-comments",
+        "supports-color",
+        "tempy"
+      ],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }
