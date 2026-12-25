@@ -7,8 +7,12 @@
 
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
+import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {cleanup, writeFiles} from '../Utils';
 import runJest from '../runJest';
+
+// jest-jasmine2 also leaks when a test fails, but through other references.
+skipSuiteOnJasmine();
 
 const DIR = path.resolve(tmpdir(), 'jest_detect_leaks_failed_test_test');
 
