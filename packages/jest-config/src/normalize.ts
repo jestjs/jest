@@ -884,10 +884,12 @@ export default async function normalize(
         value =
           key === 'testMatch'
             ? normalizeTestMatch(options.rootDir, patterns)
-            : _replaceRootDirTags(
-                escapeGlobCharacters(options.rootDir),
-                patterns,
-              ).map(replacePathSepForGlob);
+            : patterns.map(directory =>
+                replaceRootDirInPath(
+                  options.rootDir,
+                  replacePathSepForGlob(directory),
+                ).replaceAll(path.sep, '/'),
+              );
         break;
       }
       case 'testRegex': {
