@@ -121,6 +121,22 @@ describe('.rejects', () => {
     }
     expect(error).toBeDefined();
     expect(error.message).toMatchSnapshot();
+    expect('cause' in error).toBe(false);
+  });
+
+  it('exposes the resolved value as cause when it is an error', async () => {
+    const resolvedError = new Error('resolved instead');
+    let error;
+    try {
+      await jestExpect(Promise.resolve(resolvedError)).rejects.toThrow(
+        'rejected',
+      );
+    } catch (error_) {
+      error = error_;
+    }
+    expect(error).toBeDefined();
+    expect(error.message).toMatchSnapshot();
+    expect(error.cause).toBe(resolvedError);
   });
 });
 
@@ -207,6 +223,20 @@ describe('.resolves', () => {
     }
     expect(error).toBeDefined();
     expect(error.message).toMatchSnapshot();
+    expect('cause' in error).toBe(false);
+  });
+
+  it('exposes the rejection reason as cause when it is an error', async () => {
+    const rejectionReason = new Error('rejected instead');
+    let error;
+    try {
+      await jestExpect(Promise.reject(rejectionReason)).resolves.toBe(4);
+    } catch (error_) {
+      error = error_;
+    }
+    expect(error).toBeDefined();
+    expect(error.message).toMatchSnapshot();
+    expect(error.cause).toBe(rejectionReason);
   });
 });
 
@@ -2029,6 +2059,8 @@ describe('.toHaveProperty()', () => {
     [{a: {b: 3}}, 'a.b', undefined],
     [1, 'a.b.c', 'test'],
     ['abc', 'a.b.c', {a: 5}],
+    ['abc', [0], 'b'],
+    [{name: 'Ada'}, 'name.length', 6],
     [{a: {b: {c: 5}}}, 'a.b', {c: 4}],
     [new Foo(), 'a', 'a'],
     [new Foo(), 'b', undefined],
@@ -2368,6 +2400,27 @@ describe('toMatchObject()', () => {
     expect(() =>
       jestExpect(b).toMatchObject(matcher),
     ).toThrowErrorMatchingSnapshot();
+  });
+
+  it('compares regular expressions by source and flags', () => {
+    jestExpect({a: /foo/}).not.toMatchObject({a: /bar/});
+    jestExpect({a: /foo/g}).not.toMatchObject({a: /foo/i});
+    jestExpect({a: 'foo'}).not.toMatchObject({a: /foo/});
+    jestExpect({a: 5}).not.toMatchObject({a: /5/});
+    jestExpect(new Error('foo')).not.toMatchObject({message: /foo/});
+    jestExpect([{a: /foo/}]).not.toMatchObject([{a: /bar/}]);
+    jestExpect(/foo/).not.toMatchObject(/bar/);
+    jestExpect({a: /foo/i, b: 1}).toMatchObject({a: /foo/i});
+    jestExpect(/foo/).toMatchObject(/foo/);
+  });
+
+  it('compares a regular expression from another realm by source and flags', () => {
+    const {createContext, runInContext} = require('vm');
+    const context = createContext({});
+    jestExpect({a: /foo/}).not.toMatchObject({
+      a: runInContext('/bar/', context),
+    });
+    jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
   });
 
   it('toMatchObject ignores symbol key properties', () => {

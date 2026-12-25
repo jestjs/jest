@@ -6,16 +6,10 @@
  *
  */
 
-import {
-  equals,
-  getObjectKeys,
-  isA,
-  iterableEquality,
-  subsetEquality,
-} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
+import {equals, getObjectKeys, isA, iterableEquality} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import type {
   AsymmetricMatcher as AsymmetricMatcherInterface,
   MatcherContext,
@@ -34,12 +28,6 @@ function fnNameFor(func: () => unknown) {
     .match(/^(?:async)?\s*function\s*(?:\*\s*)?([\w$]+)\s*\(/);
   return matches ? matches[1] : '<anonymous>';
 }
-
-const utils = Object.freeze({
-  ...matcherUtils,
-  iterableEquality,
-  subsetEquality,
-});
 
 export function hasProperty(
   obj: object | null,
@@ -76,7 +64,7 @@ export abstract class AsymmetricMatcher<
       ...getState<MatcherState>(),
       equals,
       isNot: this.inverse,
-      utils,
+      utils: matcherUtils,
     };
   }
 
@@ -211,7 +199,10 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
       (Array.isArray(other) &&
         this.sample.every(item =>
           other.some(another =>
-            equals(item, another, matcherContext.customTesters),
+            equals(item, another, [
+              ...matcherContext.customTesters,
+              iterableEquality,
+            ]),
           ),
         ));
 
@@ -233,7 +224,10 @@ class ArrayOf extends AsymmetricMatcher<unknown> {
     const result =
       Array.isArray(other) &&
       other.every(item =>
-        equals(this.sample, item, matcherContext.customTesters),
+        equals(this.sample, item, [
+          ...matcherContext.customTesters,
+          iterableEquality,
+        ]),
       );
 
     return this.inverse ? !result : result;
@@ -280,7 +274,10 @@ class ObjectContaining extends AsymmetricMatcher<
     for (const key of objectKeys) {
       if (
         !hasProperty(other, key) ||
-        !equals(this.sample[key], other[key], matcherContext.customTesters)
+        !equals(this.sample[key], other[key], [
+          ...matcherContext.customTesters,
+          iterableEquality,
+        ])
       ) {
         result = false;
         break;

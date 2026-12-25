@@ -19,9 +19,11 @@ import {
   convertDescriptorToString,
   formatTime,
   invariant,
+  isError,
   isPromise,
 } from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
+import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
@@ -319,7 +321,7 @@ export const getTestDuration = (test: Circus.TestEntry): number | null => {
 
 export const makeRunResult = (
   describeBlock: Circus.DescribeBlock,
-  unhandledErrors: Array<Error>,
+  unhandledErrors: Circus.State['unhandledErrors'],
 ): Circus.RunResult => {
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
@@ -334,10 +336,10 @@ const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
   const titles = [];
   let parent: Circus.TestEntry | Circus.DescribeBlock | undefined = test;
   do {
-    titles.unshift(parent.name);
+    titles.push(parent.name);
   } while ((parent = parent.parent));
 
-  return titles;
+  return titles.reverse();
 };
 
 export const makeSingleTestResult = (
@@ -445,6 +447,14 @@ const _getError = (
     error = errors;
     // eslint-disable-next-line unicorn/error-message
     asyncError = new Error();
+  }
+
+  if (error instanceof UnhandledPromiseRejection) {
+    const cause = _getError([error.cause, asyncError]);
+    // Failure output only renders a `cause` that is an error or a string.
+    return new UnhandledPromiseRejection(
+      isError(cause) ? cause : flattenErrorStack(cause),
+    );
   }
 
   if (error && (typeof error.stack === 'string' || error.message)) {

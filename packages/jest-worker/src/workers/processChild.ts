@@ -111,7 +111,11 @@ function reportSuccess(result: unknown) {
     ) {
       // Apply specific serialization only in error cases
       // to avoid affecting performance in regular cases.
-      process.send([PARENT_MESSAGE_OK, packMessage(result)]);
+      try {
+        process.send([PARENT_MESSAGE_OK, packMessage(result)]);
+      } catch (secondTryError) {
+        reportClientError(secondTryError as Error);
+      }
     } else {
       throw error;
     }

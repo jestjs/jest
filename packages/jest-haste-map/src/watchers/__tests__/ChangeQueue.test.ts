@@ -21,6 +21,7 @@ function makeCallbacks(overrides: Partial<Callbacks> = {}): Callbacks {
   return {
     cleanup: jest.fn(),
     emit: jest.fn<(event: ChangeEvent) => void>(),
+    hasListeners: () => true,
     ignore: jest.fn((_filePath: string) => false),
     mocksPattern: null,
     onError: jest.fn(),
@@ -84,6 +85,33 @@ describe('ChangeQueue', () => {
 
     const [event] = jest.mocked(callbacks.emit).mock.calls[0];
     expect(event.eventsQueue).toHaveLength(1);
+    queue.stop();
+  });
+
+  it('keeps the last event of each path until something listens', async () => {
+    const emit = jest.fn<(event: ChangeEvent) => void>();
+    const hasListeners = jest.fn(() => false);
+    const queue = new ChangeQueue(
+      createEmptyMap(),
+      ['js'],
+      makeCallbacks({emit, hasListeners}),
+    );
+    const mango = path.join('src', 'Mango.js');
+    queue.start();
+    queue.onChange('add', mango, ROOT, STAT);
+    await jest.advanceTimersByTimeAsync(INTERVAL);
+    queue.onChange('delete', mango, ROOT);
+    await jest.advanceTimersByTimeAsync(INTERVAL);
+    expect(emit).not.toHaveBeenCalled();
+
+    hasListeners.mockReturnValue(true);
+    jest.advanceTimersByTime(INTERVAL * 2);
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    const [event] = emit.mock.calls[0];
+    expect(event.eventsQueue).toEqual([
+      {filePath: path.join(ROOT, mango), type: 'delete'},
+    ]);
     queue.stop();
   });
 

@@ -14,7 +14,7 @@ import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
-import {replacePathSepForRegex} from 'jest-regex-util';
+import {escapePathForRegex, replacePathSepForRegex} from 'jest-regex-util';
 import Resolver, {
   preloadResolver,
   resolveRunner,
@@ -324,6 +324,31 @@ const normalizeCollectCoverageFrom = (
   return value;
 };
 
+const normalizeTestMatch = (rootDir: string, patterns: Array<string>) => {
+  // Windows path resolution treats glob escapes as separators. Keep the drive
+  // or UNC share intact and resolve only the part below it with POSIX rules.
+  const {root} = path.parse(rootDir);
+  const escapeDirectory = (dir: string) =>
+    escapeGlobCharacters(dir.replaceAll(path.sep, '/'));
+  const prefix = escapeDirectory(root);
+  const directory = escapeDirectory(rootDir.slice(root.length));
+
+  return patterns.map(pattern => {
+    if (!pattern.startsWith('<rootDir>')) {
+      return replacePathSepForGlob(pattern);
+    }
+
+    // A Windows separator before . or .. is not an escaped dot in a glob.
+    const suffix = pattern.slice('<rootDir>'.length);
+    const glob = replacePathSepForGlob(
+      path.sep === '\\'
+        ? suffix.replaceAll(/\\(?=\.{1,2}(?:[\\/]|$))/g, '/')
+        : suffix,
+    );
+    return prefix + path.posix.resolve('/', directory, `./${glob}`).slice(1);
+  });
+};
+
 const normalizeUnmockedModulePathPatterns = (
   options: Config.InitialOptionsWithRootDir,
   key: keyof Pick<
@@ -336,14 +361,12 @@ const normalizeUnmockedModulePathPatterns = (
     | 'unmockedModulePathPatterns'
   >,
 ) =>
-  // _replaceRootDirTags is specifically well-suited for substituting
-  // <rootDir> in paths (it deals with properly interpreting relative path
-  // separators, etc).
-  //
-  // For patterns, direct global substitution is far more ideal, so we
-  // special case substitutions for patterns here.
+  // Normalize separators before inserting the already escaped path. A callback
+  // keeps replacement tokens like $& in directory names literal.
   options[key]!.map(pattern =>
-    replacePathSepForRegex(pattern.replaceAll('<rootDir>', options.rootDir)),
+    replacePathSepForRegex(pattern).replaceAll('<rootDir>', () =>
+      escapePathForRegex(options.rootDir),
+    ),
   );
 
 const normalizeMissingOptions = (
@@ -844,20 +867,18 @@ export default async function normalize(
       case 'moduleDirectories':
       case 'testMatch': {
         const option = oldOptions[key];
-        const rawValue =
-          option == null || Array.isArray(option) ? option : [option];
-        const replacedRootDirTags = _replaceRootDirTags(
-          escapeGlobCharacters(options.rootDir),
-          rawValue,
-        );
-
-        if (replacedRootDirTags) {
-          value = Array.isArray(replacedRootDirTags)
-            ? replacedRootDirTags.map(replacePathSepForGlob)
-            : replacePathSepForGlob(replacedRootDirTags);
-        } else {
-          value = replacedRootDirTags;
+        if (option == null) {
+          value = option;
+          break;
         }
+        const patterns = Array.isArray(option) ? option : [option];
+        value =
+          key === 'testMatch'
+            ? normalizeTestMatch(options.rootDir, patterns)
+            : _replaceRootDirTags(
+                escapeGlobCharacters(options.rootDir),
+                patterns,
+              ).map(replacePathSepForGlob);
         break;
       }
       case 'testRegex': {
