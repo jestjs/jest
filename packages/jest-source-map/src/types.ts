@@ -23,6 +23,11 @@ export interface CallSite {
 /** The platform's mapping between file names, URLs and bytes. */
 export interface SourceMapFileReader {
   /**
+   * When the file was last written, in milliseconds. `null` for anything that
+   * is not a file on disk.
+   */
+  modifiedTime(urlOrPath: string): number | null;
+  /**
    * Takes anything the platform uses to name a file. Returns the file's text,
    * or an already-parsed map for a URL that carries one inline.
    */

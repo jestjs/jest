@@ -72,6 +72,15 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
   );
 }
 
+interface AdjacentMapUrl {
+  modifiedTime: number;
+  sourceMapUrl: string | null;
+}
+
+// Learning that a file carries no `sourceMappingURL` comment means reading all
+// of it, and every test file's cache asks again, so the answer outlives them.
+const adjacentMapUrls = new Map<string, AdjacentMapUrl>();
+
 const WINDOWS_DRIVE_PATH_REGEXP = /^[a-z]:[\\/]/i;
 
 // The tracer resolves `sources` as URLs, which reads a Windows drive path such
@@ -239,9 +248,16 @@ export class SourceMapCache {
     return map;
   }
 
-  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
-  // pre-compiled output shipping its own map.
-  private readAdjacent(generatedPath: string): TraceMap | null {
+  private findAdjacentMapUrl(generatedPath: string): string | null {
+    // Taken before the read, so a write that lands in between leaves an entry
+    // the next lookup sees as stale.
+    const modifiedTime = this.reader.modifiedTime(generatedPath);
+    const cached = adjacentMapUrls.get(generatedPath);
+
+    if (modifiedTime != null && cached?.modifiedTime === modifiedTime) {
+      return cached.sourceMapUrl;
+    }
+
     const fileContent = this.reader.read(generatedPath);
 
     // A frame can name a `data:` URL — a dynamic `import()` of one — and what
@@ -251,6 +267,18 @@ export class SourceMapCache {
     }
 
     const sourceMapUrl = findSourceMapUrl(fileContent);
+
+    if (modifiedTime != null) {
+      adjacentMapUrls.set(generatedPath, {modifiedTime, sourceMapUrl});
+    }
+
+    return sourceMapUrl;
+  }
+
+  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
+  // pre-compiled output shipping its own map.
+  private readAdjacent(generatedPath: string): TraceMap | null {
+    const sourceMapUrl = this.findAdjacentMapUrl(generatedPath);
 
     if (sourceMapUrl == null) {
       return null;
