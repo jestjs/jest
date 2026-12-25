@@ -221,9 +221,11 @@ describe('V8CoverageCollector', () => {
     const projectRoot = path.join(globalRoot, 'packages', 'project-a');
     const filePath = path.join(globalRoot, 'packages', 'project-b', 'b.js');
     const fileUrl = pathToFileURL(filePath).href;
+    const siblingPath = path.join(`${globalRoot}-sibling`, 'c.js');
 
     mockStopInstrumenting.mockResolvedValue([
       {functions: [], scriptId: '1', url: fileUrl},
+      {functions: [], scriptId: '2', url: pathToFileURL(siblingPath).href},
     ]);
 
     const projectConfig = makeProjectConfig({rootDir: projectRoot});
@@ -236,6 +238,7 @@ describe('V8CoverageCollector', () => {
 
     const {cache, entries} = makeTransformCache();
     entries.set(filePath, transform('b'));
+    entries.set(siblingPath, transform('c'));
     const collector = new V8CoverageCollector(
       optionsWithGlobalRoot,
       projectConfig,
@@ -250,12 +253,15 @@ describe('V8CoverageCollector', () => {
   });
 
   test('getResult() falls back to config.rootDir when globalRootDir is not set', async () => {
+    const siblingPath = path.join(`${rootDir}-sibling`, 'b.js');
     mockStopInstrumenting.mockResolvedValue([
       {functions: [], scriptId: '1', url: outsideUrl},
+      {functions: [], scriptId: '2', url: pathToFileURL(siblingPath).href},
     ]);
 
     const {cache, entries} = makeTransformCache();
     entries.set(outsidePath, transform('x'));
+    entries.set(siblingPath, transform('b'));
     const collector = new V8CoverageCollector(v8Options, config, cache);
     await collector.start();
     await collector.stop();

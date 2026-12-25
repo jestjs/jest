@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
 import type {V8CoverageResult} from '@jest/test-result';
@@ -74,6 +75,11 @@ export class V8CoverageCollector {
     }
     const sources = this.sources;
     const loadedFilenames = sources.keys().toArray();
+    // Include the directory separator so /app does not match /app-shared.
+    const rootPrefix = path.join(
+      this.coverageOptions.globalRootDir ?? this.config.rootDir,
+      path.sep,
+    );
     return (
       this.result
         .filter(res => res.url.startsWith('file://'))
@@ -82,10 +88,7 @@ export class V8CoverageCollector {
         .filter(res => !isWasm(res.url))
         .filter(
           res =>
-            // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
-            res.url.startsWith(
-              this.coverageOptions.globalRootDir ?? this.config.rootDir,
-            ) &&
+            res.url.startsWith(rootPrefix) &&
             shouldInstrument(
               res.url,
               this.coverageOptions,
