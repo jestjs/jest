@@ -86,7 +86,7 @@ function makeV8CoverageResult(url, seed) {
             ],
           },
         ],
-        scriptId: `${seed}`,
+        scriptId: String(seed),
         url,
       },
     },
