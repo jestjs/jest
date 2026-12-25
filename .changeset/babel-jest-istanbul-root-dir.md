@@ -2,4 +2,4 @@
 babel-jest: major
 ---
 
-Instrument every file inside `rootDir` for coverage, also when Jest runs from a subfolder: `babel-plugin-istanbul` was given the working directory as its `cwd` and skipped the files outside it
+Instrument every file Jest selects for coverage: `babel-plugin-istanbul` skipped the files outside the working directory, which lost coverage when Jest ran from a subfolder, and the files below a `node_modules` folder

@@ -267,23 +267,31 @@ function defineTests({
         [
           require.resolve('babel-plugin-istanbul'),
           {
-            cwd: '/test_root_dir/',
+            cwd: path.parse(process.cwd()).root,
             exclude: [],
+            excludeNodeModules: false,
             extension: ['.mjs'],
           },
         ],
       ]);
     });
 
-    test('instruments a file inside `rootDir` when Jest runs from a subfolder', () => {
-      const config = makeProjectConfig({
-        cwd: __dirname,
-        rootDir: path.dirname(__dirname),
-      });
+    test.each([
+      ['outside `cwd`', path.join(__dirname, '..', 'dummy_path.js')],
+      [
+        'outside `rootDir`',
+        path.join(__dirname, '..', '..', 'sibling', 'dummy_path.js'),
+      ],
+      [
+        'below a `node_modules` folder',
+        path.join(__dirname, 'node_modules', 'dummy', 'dummy_path.js'),
+      ],
+    ])('instruments a file %s', (_placement, filename) => {
+      const config = makeProjectConfig({cwd: __dirname, rootDir: __dirname});
 
       const result = defaultBabelJestTransformer.process(
         sourceString,
-        path.join(config.rootDir, 'dummy_path.js'),
+        filename,
         {
           cacheFS: new Map<string, string>(),
           config,

@@ -66,9 +66,11 @@ function addIstanbulInstrumentation(
       [
         babelIstanbulPlugin,
         {
-          // files outside `cwd` will not be instrumented
-          cwd: transformOptions.config.rootDir,
+          // Jest has already decided that this file is covered. The plugin
+          // skips files outside `cwd` and files below a `node_modules` folder.
+          cwd: path.parse(path.resolve(filename)).root,
           exclude: [],
+          excludeNodeModules: false,
           extension: [path.extname(filename)],
         },
       ],
