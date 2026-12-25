@@ -124,6 +124,8 @@ class ScriptTransformer {
       return createHash('sha1')
         .update(transformerCacheKey)
         .update('\0', 'utf8')
+        .update(transformOptions.instrument ? 'instrument' : '')
+        .update('\0', 'utf8')
         .update(callerSupport(transformOptions))
         .update('\0', 'utf8')
         .update(CACHE_VERSION)

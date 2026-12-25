@@ -2220,6 +2220,21 @@ describe('ScriptTransformer', () => {
     ]);
   });
 
+  it('keeps instrumented code apart from plain code a transformer gave one cache key', async () => {
+    const scriptTransformer = await createScriptTransformer({
+      ...config,
+      transform: [['\\.js$', 'cache_fs_preprocessor', {}]],
+    });
+
+    scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+    const instrumented = scriptTransformer.transform(
+      '/fruits/banana.js',
+      getCoverageOptions({collectCoverage: true}),
+    );
+
+    expect(instrumented.code).toContain('cov_');
+  });
+
   describe('caller support flags', () => {
     const esmOptions = {...getCoverageOptions(), supportsStaticESM: true};
     const cjsOptions = {...getCoverageOptions(), supportsStaticESM: false};
