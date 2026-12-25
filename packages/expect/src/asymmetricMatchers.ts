@@ -6,7 +6,7 @@
  *
  */
 
-import {equals, getObjectKeys, isA} from '@jest/expect-utils';
+import {equals, getObjectKeys, isA, iterableEquality} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
 import {matcherUtils} from './matcherUtils';

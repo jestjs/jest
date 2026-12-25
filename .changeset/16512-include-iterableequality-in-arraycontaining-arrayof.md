@@ -1,5 +1,5 @@
 ---
-expect: patch
+expect: major
 _:
   pr: 16512
 ---
