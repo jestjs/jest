@@ -3,7 +3,7 @@
   "jest": {
     "testEnvironment": "node",
     "transform": {
-      "\\.c?js$": "<rootDir>/transformer.cjs"
+      "\\.(?:c?js|ts)$": "<rootDir>/transformer.cjs"
     }
   }
 }

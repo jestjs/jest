@@ -134,6 +134,29 @@ describe('V8CoverageCollector', () => {
     expect(result[0].codeTransformResult).toBe(inside);
   });
 
+  test('getResult() leaves out wasm files', async () => {
+    const wasmPath = path.join(rootDir, 'add.wasm');
+    mockStopInstrumenting.mockResolvedValue([
+      {
+        functions: [],
+        scriptId: '1',
+        url: pathToFileURL(wasmPath).href,
+      },
+      {functions: [], scriptId: '2', url: insideUrl},
+    ]);
+
+    const {cache, entries} = makeTransformCache();
+    entries.set(insidePath, transform('a'));
+    entries.set(wasmPath, transform('a'));
+    const collector = new V8CoverageCollector(v8Options, config, cache);
+    await collector.start();
+    await collector.stop();
+
+    expect(collector.getResult().map(({result}) => result.url)).toEqual([
+      insidePath,
+    ]);
+  });
+
   test('snapshotTransforms() preserves entries across a TransformCache reset', async () => {
     mockStopInstrumenting.mockResolvedValue([
       {functions: [], scriptId: '3', url: insideUrl},

@@ -66,6 +66,11 @@ const projectCaches = new Map<string, ProjectCache>();
 // To reset the cache for specific changesets (rather than package version).
 const CACHE_VERSION = '1';
 
+type CachedCode = {
+  code: string;
+  hasSourceMap: boolean;
+};
+
 async function waitForPromiseWithCleanup(
   promise: Promise<unknown>,
   cleanup: () => void,
@@ -123,6 +128,8 @@ class ScriptTransformer {
     if (transformerCacheKey != null) {
       return createHash('sha1')
         .update(transformerCacheKey)
+        .update('\0', 'utf8')
+        .update(transformOptions.instrument ? 'instrument' : '')
         .update('\0', 'utf8')
         .update(callerSupport(transformOptions))
         .update('\0', 'utf8')
@@ -385,9 +392,11 @@ class ScriptTransformer {
           babelPluginIstanbul,
           {
             compact: false,
-            // files outside `cwd` will not be instrumented
-            cwd: this._config.rootDir,
+            // `shouldInstrument` has already selected this file. The plugin
+            // skips files outside `cwd` and files below a `node_modules` folder.
+            cwd: path.parse(path.resolve(filename)).root,
             exclude: [],
+            excludeNodeModules: false,
             extension: false,
             inputSourceMap: inputMap,
             useInlineSourceMaps: false,
@@ -497,7 +506,10 @@ class ScriptTransformer {
     // The code cache is only read back when `config.cache` is on, but an entry
     // left by an earlier run must not go stale.
     if (this._config.cache || fs.existsSync(cacheFilePath)) {
-      writeCodeCacheFile(cacheFilePath, code);
+      writeCodeCacheFile(cacheFilePath, {
+        code,
+        hasSourceMap: sourceMapPath != null,
+      });
     }
 
     return {
@@ -518,17 +530,17 @@ class ScriptTransformer {
     const cacheFilePath = this._getFileCachePath(filename, content, options);
     const sourceMapPath = `${cacheFilePath}.map`;
     // Ignore cache if `config.cache` is set (--no-cache)
-    const code = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    const cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
 
-    if (code != null) {
+    if (cached != null) {
       // This is broken: we return the code, and a path for the source map
       // directly from the cache. But, nothing ensures the source map actually
       // matches that source code. They could have gotten out-of-sync in case
       // two separate processes write concurrently to the same cache files.
       return {
-        code,
+        code: cached.code,
         originalCode: content,
-        sourceMapPath,
+        sourceMapPath: cached.hasSourceMap ? sourceMapPath : null,
       };
     }
 
@@ -578,17 +590,17 @@ class ScriptTransformer {
     );
     const sourceMapPath = `${cacheFilePath}.map`;
     // Ignore cache if `config.cache` is set (--no-cache)
-    const code = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    const cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
 
-    if (code != null) {
+    if (cached != null) {
       // This is broken: we return the code, and a path for the source map
       // directly from the cache. But, nothing ensures the source map actually
       // matches that source code. They could have gotten out-of-sync in case
       // two separate processes write concurrently to the same cache files.
       return {
-        code,
+        code: cached.code,
         originalCode: content,
-        sourceMapPath,
+        sourceMapPath: cached.hasSourceMap ? sourceMapPath : null,
       };
     }
 
@@ -934,6 +946,9 @@ const stripShebang = (content: string) => {
   return content;
 };
 
+const SOURCE_MAP_MARKER = 'm';
+const NO_SOURCE_MAP_MARKER = '-';
+
 /**
  * This is like `writeCacheFile` but with an additional sanity checksum. We
  * cannot use the same technique for source maps because we expose source map
@@ -941,9 +956,15 @@ const stripShebang = (content: string) => {
  * it right away. This is not a great system, because source map cache file
  * could get corrupted, out-of-sync, etc.
  */
-function writeCodeCacheFile(cachePath: string, code: string) {
+function writeCodeCacheFile(
+  cachePath: string,
+  {code, hasSourceMap}: CachedCode,
+) {
   const checksum = createHash('sha1').update(code).digest('hex').slice(0, 32);
-  writeCacheFile(cachePath, `${checksum}\n${code}`);
+  const sourceMapMarker = hasSourceMap
+    ? SOURCE_MAP_MARKER
+    : NO_SOURCE_MAP_MARKER;
+  writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
 }
 
 /**
@@ -952,15 +973,15 @@ function writeCodeCacheFile(cachePath: string, code: string) {
  * could happen if an older version of `jest-runtime` writes non-atomically to
  * the same cache, for example.
  */
-function readCodeCacheFile(cachePath: string): string | null {
+function readCodeCacheFile(cachePath: string): CachedCode | null {
   const content = readCacheFile(cachePath);
   if (content == null) {
     return null;
   }
-  const code = content.slice(33);
+  const code = content.slice(34);
   const checksum = createHash('sha1').update(code).digest('hex').slice(0, 32);
   if (checksum === content.slice(0, 32)) {
-    return code;
+    return {code, hasSourceMap: content[32] === SOURCE_MAP_MARKER};
   }
   return null;
 }

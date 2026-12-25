@@ -28,6 +28,7 @@ const CHANGE_INTERVAL = 30;
 export type Callbacks = {
   cleanup: () => void;
   emit: (event: ChangeEvent) => void;
+  hasListeners: () => boolean;
   ignore: (filePath: string) => boolean;
   mocksPattern: RegExp | null;
   onError: (error: Error) => void;
@@ -239,9 +240,15 @@ export class ChangeQueue {
       return;
     }
 
+    const {emit, hasListeners, rootDir} = this._callbacks;
+    // `jest-core` starts to listen when every project is built.
+    if (!hasListeners()) {
+      this._keepLastEventPerPath();
+      return;
+    }
+
     this._mustCopy = true;
     this._pendingEventKeys.clear();
-    const {emit, rootDir} = this._callbacks;
     const changeEvent: ChangeEvent = {
       eventsQueue: this._eventsQueue,
       hasteFS: new HasteFS({files: this._hasteMap.files, rootDir}),
@@ -254,5 +261,19 @@ export class ChangeQueue {
     };
     emit(changeEvent);
     this._eventsQueue = [];
+  }
+
+  // Some consumers never listen, so the queue must not grow with every event.
+  private _keepLastEventPerPath(): void {
+    const hasNewEvents = this._pendingEventKeys.size > 0;
+    if (!hasNewEvents) {
+      return;
+    }
+
+    this._pendingEventKeys.clear();
+    const lastEvents = new Map(
+      this._eventsQueue.map(event => [event.filePath, event]),
+    );
+    this._eventsQueue = lastEvents.values().toArray();
   }
 }
