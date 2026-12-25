@@ -19,9 +19,11 @@ import {
   convertDescriptorToString,
   formatTime,
   invariant,
+  isError,
   isPromise,
 } from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
+import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
@@ -432,10 +434,6 @@ export const getTestID = (test: Circus.TestEntry): string => {
   return testId;
 };
 
-export class UnhandledPromiseRejection {
-  constructor(readonly reason: unknown) {}
-}
-
 const _getError = (
   errors?: Circus.Exception | [Circus.Exception | undefined, Circus.Exception],
 ): Error => {
@@ -452,12 +450,11 @@ const _getError = (
   }
 
   if (error instanceof UnhandledPromiseRejection) {
-    const diagnostic = new Error('Unhandled promise rejection', {
-      cause: _getError([error.reason, asyncError]),
-    });
-    // The rejection's stack belongs to its cause, not to the reporter.
-    diagnostic.stack = diagnostic.message;
-    return diagnostic;
+    const cause = _getError([error.cause, asyncError]);
+    // Failure output only renders a `cause` that is an error or a string.
+    return new UnhandledPromiseRejection(
+      isError(cause) ? cause : flattenErrorStack(cause),
+    );
   }
 
   if (error && (typeof error.stack === 'string' || error.message)) {

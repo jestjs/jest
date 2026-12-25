@@ -8,10 +8,8 @@
 import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
-import {
-  UnhandledPromiseRejection,
-  addErrorToEachTestUnderDescribe,
-} from './utils';
+import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
+import {addErrorToEachTestUnderDescribe} from './utils';
 
 // Global values can be overwritten by mocks or tests. We'll capture
 // the original values in the variables before we require any files.
