@@ -84,7 +84,6 @@ function logCollectionError(filename: string, error: any): void {
 function findSourceMapPath(
   transform: RuntimeTransformResult | undefined,
 ): string | undefined {
-  // Code read from the transform cache has a path even if there is no map
   return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
     ? transform.sourceMapPath
     : undefined;
