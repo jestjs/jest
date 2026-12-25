@@ -121,6 +121,22 @@ describe('.rejects', () => {
     }
     expect(error).toBeDefined();
     expect(error.message).toMatchSnapshot();
+    expect('cause' in error).toBe(false);
+  });
+
+  it('exposes the resolved value as cause when it is an error', async () => {
+    const resolvedError = new Error('resolved instead');
+    let error;
+    try {
+      await jestExpect(Promise.resolve(resolvedError)).rejects.toThrow(
+        'rejected',
+      );
+    } catch (error_) {
+      error = error_;
+    }
+    expect(error).toBeDefined();
+    expect(error.message).toMatchSnapshot();
+    expect(error.cause).toBe(resolvedError);
   });
 });
 
@@ -207,6 +223,20 @@ describe('.resolves', () => {
     }
     expect(error).toBeDefined();
     expect(error.message).toMatchSnapshot();
+    expect('cause' in error).toBe(false);
+  });
+
+  it('exposes the rejection reason as cause when it is an error', async () => {
+    const rejectionReason = new Error('rejected instead');
+    let error;
+    try {
+      await jestExpect(Promise.reject(rejectionReason)).resolves.toBe(4);
+    } catch (error_) {
+      error = error_;
+    }
+    expect(error).toBeDefined();
+    expect(error.message).toMatchSnapshot();
+    expect(error.cause).toBe(rejectionReason);
   });
 });
 
@@ -249,7 +279,7 @@ describe('.toBe()', () => {
     ['four\n4\nline\nstring', '3\nline\nstring'],
     [[], []],
     [null, undefined],
-    [-0, +0],
+    [-0, 0],
   ]) {
     it(`fails for: ${stringify(a)} and ${stringify(b)}`, () => {
       expect(() => jestExpect(a).toBe(b)).toThrowErrorMatchingSnapshot();
@@ -505,6 +535,7 @@ describe('.toEqual()', () => {
     [new Number(0), new Number(1)],
     ['abc', new String('abc')],
     [new String('abc'), 'abc'],
+    // eslint-disable-next-line regexp/no-useless-flag
     [/abc/gsy, /abc/g],
     [{a: 1}, {a: 2}],
     [{a: 5}, {b: 6}],
@@ -715,12 +746,9 @@ describe('.toEqual()', () => {
     [true, true],
     [1, 1],
     [NaN, NaN],
-    [0, Number(0)],
-    [Number(0), 0],
+    [0, 0],
     [new Number(0), new Number(0)],
     ['abc', 'abc'],
-    [String('abc'), 'abc'],
-    ['abc', String('abc')],
     [[1], [1]],
     [
       [1, 2],
@@ -1219,7 +1247,7 @@ describe('.toBeTruthy(), .toBeFalsy()', () => {
 
 describe('.toBeNaN()', () => {
   it('{pass: true} expect(NaN).toBeNaN()', () => {
-    for (const v of [NaN, Math.sqrt(-1), Infinity - Infinity, 0 / 0]) {
+    for (const v of [NaN, Math.sqrt(-1), Infinity * 0, 0 / 0]) {
       jestExpect(v).toBeNaN();
 
       expect(() => jestExpect(v).not.toBeNaN()).toThrowErrorMatchingSnapshot();
@@ -1679,7 +1707,7 @@ describe('.toBeCloseTo', () => {
   for (const [n1, n2] of [
     [0, 0.01],
     [1, 1.23],
-    [1.23, 1.224_999_9],
+    [1.23, 1.2249999],
     [Infinity, -Infinity],
     [Infinity, 1.23],
     [-Infinity, -1.23],
@@ -1694,7 +1722,7 @@ describe('.toBeCloseTo', () => {
   }
 
   for (const [n1, n2, p] of [
-    [3.141_592e-7, 3e-7, 8],
+    [3.141592e-7, 3e-7, 8],
     [56_789, 51_234, -4],
   ]) {
     it(`{pass: false} expect(${n1}).toBeCloseTo(${n2}, ${p})`, () => {
@@ -1709,8 +1737,8 @@ describe('.toBeCloseTo', () => {
   for (const [n1, n2, p] of [
     [0, 0.1, 0],
     [0, 0.0001, 3],
-    [0, 0.000_004, 5],
-    [2.000_000_2, 2, 5],
+    [0, 0.000004, 5],
+    [2.0000002, 2, 5],
   ]) {
     it(`{pass: true} expect(${n1}).toBeCloseTo(${n2}, ${p})`, () => {
       jestExpect(n1).toBeCloseTo(n2, p);
@@ -2370,6 +2398,27 @@ describe('toMatchObject()', () => {
     expect(() =>
       jestExpect(b).toMatchObject(matcher),
     ).toThrowErrorMatchingSnapshot();
+  });
+
+  it('compares regular expressions by source and flags', () => {
+    jestExpect({a: /foo/}).not.toMatchObject({a: /bar/});
+    jestExpect({a: /foo/g}).not.toMatchObject({a: /foo/i});
+    jestExpect({a: 'foo'}).not.toMatchObject({a: /foo/});
+    jestExpect({a: 5}).not.toMatchObject({a: /5/});
+    jestExpect(new Error('foo')).not.toMatchObject({message: /foo/});
+    jestExpect([{a: /foo/}]).not.toMatchObject([{a: /bar/}]);
+    jestExpect(/foo/).not.toMatchObject(/bar/);
+    jestExpect({a: /foo/i, b: 1}).toMatchObject({a: /foo/i});
+    jestExpect(/foo/).toMatchObject(/foo/);
+  });
+
+  it('compares a regular expression from another realm by source and flags', () => {
+    const {createContext, runInContext} = require('vm');
+    const context = createContext({});
+    jestExpect({a: /foo/}).not.toMatchObject({
+      a: runInContext('/bar/', context),
+    });
+    jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
   });
 
   it('toMatchObject ignores symbol key properties', () => {

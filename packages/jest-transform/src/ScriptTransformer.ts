@@ -13,7 +13,6 @@ import babelPluginIstanbul from 'babel-plugin-istanbul';
 import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
-import {addHook} from 'pirates';
 import slash from 'slash';
 import {sync as writeFileAtomic} from 'write-file-atomic';
 import type {Config} from '@jest/types';
@@ -25,6 +24,7 @@ import {
   requireOrImportModule,
   tryRealpath,
 } from 'jest-util';
+import addTransformHook from './addTransformHook';
 import handlePotentialSyntaxError from './enhanceUnexpectedTokenMessage';
 import {
   makeInvalidReturnValueError,
@@ -494,7 +494,11 @@ class ScriptTransformer {
       writeCacheFile(sourceMapPath, sourceMapContent);
     }
 
-    writeCodeCacheFile(cacheFilePath, code);
+    // The code cache is only read back when `config.cache` is on, but an entry
+    // left by an earlier run must not go stale.
+    if (this._config.cache || fs.existsSync(cacheFilePath)) {
+      writeCodeCacheFile(cacheFilePath, code);
+    }
 
     return {
       code,
@@ -814,8 +818,14 @@ class ScriptTransformer {
     };
     let transforming = false;
     const {applyInteropRequireDefault, ...transformOptions} = options;
-    const revertHook = addHook(
-      (code, filename) => {
+    const revertHook = addTransformHook({
+      extensions: this._config.moduleFileExtensions
+        .filter(ext => ext !== 'mjs')
+        .map(ext => `.${ext}`),
+      // Don't transform any dependency required by the transformer itself
+      shouldTransform: filename =>
+        !transforming && this.shouldTransform(filename),
+      transform: (code, filename) => {
         try {
           transforming = true;
           return (
@@ -825,21 +835,7 @@ class ScriptTransformer {
           transforming = false;
         }
       },
-      {
-        // Exclude `mjs` extension when addHook because pirates don't support hijack es module
-        exts: this._config.moduleFileExtensions
-          .filter(ext => ext !== 'mjs')
-          .map(ext => `.${ext}`),
-        ignoreNodeModules: false,
-        matcher: filename => {
-          if (transforming) {
-            // Don't transform any dependency required by the transformer itself
-            return false;
-          }
-          return this.shouldTransform(filename);
-        },
-      },
-    );
+    });
     try {
       const module: ModuleType = await requireOrImportModule(
         moduleName,
@@ -868,7 +864,7 @@ class ScriptTransformer {
 
   shouldTransform(filename: string): boolean {
     const ignoreRegexp = this._cache.ignorePatternsRegExp;
-    const isIgnored = ignoreRegexp ? ignoreRegexp.test(filename) : false;
+    const isIgnored = ignoreRegexp?.test(filename) ?? false;
 
     return this._config.transform.length > 0 && !isIgnored;
   }
@@ -882,7 +878,7 @@ class ScriptTransformer {
     }
     const ignoreRegexp = this._cache.ignorePatternsRegExp;
 
-    return ignoreRegexp ? !ignoreRegexp.test(filename) : true;
+    return !ignoreRegexp?.test(filename);
   }
 
   canTransformSync(filename: string): boolean {
@@ -934,9 +930,8 @@ const stripShebang = (content: string) => {
   // to keep stack trace line numbers correct.
   if (content.startsWith('#!')) {
     return content.replace(/^#!.*/, '');
-  } else {
-    return content;
   }
+  return content;
 };
 
 /**
@@ -1004,6 +999,9 @@ const writeCacheFile = (cachePath: string, fileData: string) => {
 const cacheWriteErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
   process.platform === 'win32' && e.code === 'EPERM';
 
+const cacheReadErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
+  process.platform === 'win32' && (e.code === 'ENOENT' || e.code === 'EPERM');
+
 const readCacheFile = (cachePath: string): string | null => {
   if (!fs.existsSync(cachePath)) {
     return null;
@@ -1017,11 +1015,8 @@ const readCacheFile = (cachePath: string): string | null => {
       throw error;
     }
     // on windows write-file-atomic is not atomic which can
-    // result in this error
-    if (
-      (error as NodeJS.ErrnoException).code === 'ENOENT' &&
-      process.platform === 'win32'
-    ) {
+    // result in ENOENT or EPERM when reading during another worker's rename
+    if (cacheReadErrorSafeToIgnore(error)) {
       return null;
     }
 
@@ -1061,7 +1056,7 @@ function getScriptCacheKey(
 
   return [
     filename,
-    mtime.getTime().toString(),
+    String(mtime.getTime()),
     instrument ? 'instrumented' : '',
     callerSupport(options),
   ]
@@ -1085,10 +1080,12 @@ const calcTransformRegExp = (config: Config.ProjectConfig) => {
     return undefined;
   }
 
-  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> = [];
-  for (const item of config.transform) {
-    transformRegexp.push([new RegExp(item[0]), item[1], item[2]]);
-  }
+  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> =
+    Array.from(config.transform, item => [
+      new RegExp(item[0]),
+      item[1],
+      item[2],
+    ]);
 
   return transformRegexp;
 };
