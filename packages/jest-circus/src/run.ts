@@ -58,6 +58,7 @@ const run = async (): Promise<Circus.RunResult> => {
       const test = getTestExecutionContext()?.test;
       return test ? getTestID(test) : undefined;
     },
+    currentConcurrentTestState: () => getTestExecutionContext()?.matcherState,
     currentTestIdentity: () => {
       return getTestExecutionContext()?.test;
     },
@@ -255,7 +256,7 @@ const _runTestsForDescribeBlockOnce = async (
       const suppressedErrorsBeforeHook = trackSuppressedErrors
         ? jestExpect.getState().suppressedErrors.length
         : undefined;
-      await _callCircusHook({describeBlock, hook});
+      await _callCircusHookForDescribe(describeBlock, hook);
       if (suppressedErrorsBeforeHook !== undefined) {
         for (const error of takeNewSuppressedErrors(
           suppressedErrorsBeforeHook,
@@ -376,7 +377,7 @@ const _runTestsForDescribeBlockOnce = async (
       const suppressedErrorsBeforeHook = trackSuppressedErrors
         ? jestExpect.getState().suppressedErrors.length
         : undefined;
-      await _callCircusHook({describeBlock, hook});
+      await _callCircusHookForDescribe(describeBlock, hook);
       if (suppressedErrorsBeforeHook !== undefined) {
         for (const error of takeNewSuppressedErrors(
           suppressedErrorsBeforeHook,
@@ -457,25 +458,30 @@ const _callCircusHook = async ({
   describeBlock?: Circus.DescribeBlock;
   test?: Circus.TestEntry;
   testContext?: Circus.TestContext;
-}): Promise<void> =>
-  runInTestExecutionContext(
-    {describeBlock, hook, test},
-    async function _callCircusHook() {
-      await dispatch({hook, name: 'hook_start'});
+}): Promise<void> => {
+  await dispatch({hook, name: 'hook_start'});
 
-      try {
-        await callAsyncCircusFn(hook, testContext, {isHook: true});
-        await dispatch({describeBlock, hook, name: 'hook_success', test});
-      } catch (error) {
-        await dispatch({
-          describeBlock,
-          error,
-          hook,
-          name: 'hook_failure',
-          test,
-        });
-      }
-    },
+  try {
+    await callAsyncCircusFn(hook, testContext, {isHook: true});
+    await dispatch({describeBlock, hook, name: 'hook_success', test});
+  } catch (error) {
+    await dispatch({
+      describeBlock,
+      error,
+      hook,
+      name: 'hook_failure',
+      test,
+    });
+  }
+};
+
+// A `beforeEach` or `afterEach` hook needs no context: it runs in its test's.
+const _callCircusHookForDescribe = async (
+  describeBlock: Circus.DescribeBlock,
+  hook: Circus.Hook,
+): Promise<void> =>
+  runInTestExecutionContext({hook}, () =>
+    _callCircusHook({describeBlock, hook}),
   );
 
 const _callCircusTest = async (

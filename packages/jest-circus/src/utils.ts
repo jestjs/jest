@@ -25,6 +25,7 @@ import {
 import {format as prettyFormat} from 'pretty-format';
 import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
+import {getTestExecutionContext} from './testExecutionContext';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
@@ -205,26 +206,25 @@ export const callAsyncCircusFn = (
 
   const {fn, asyncError} = testOrHook;
   const doneCallback = takesDoneCallback(fn);
-  const getTimeout = () => testOrHook.timeout || getState().testTimeout;
+  const context = getTestExecutionContext();
+  const getTimeout = () =>
+    testOrHook.timeout || context?.testTimeout || getState().testTimeout;
 
   return new Promise<void>((resolve, reject) => {
-    let timeout = getTimeout();
+    const startedAt = Date.now();
     const startTimer = () => {
+      const timeout = getTimeout();
       timeoutID = setTimeout(
         () => reject(_makeTimeoutMessage(timeout, isHook, doneCallback)),
-        timeout,
+        Math.max(timeout - (Date.now() - startedAt), 0),
       );
     };
-    const restartTimerIfTimeoutChanged = () => {
-      const newTimeout = getTimeout();
-      if (newTimeout === timeout) {
-        return;
-      }
-
-      clearTimeout(timeoutID);
-      timeout = newTimeout;
-      startTimer();
-    };
+    if (context) {
+      context.onTimeoutChange = () => {
+        clearTimeout(timeoutID);
+        startTimer();
+      };
+    }
     startTimer();
 
     // If this fn accepts `done` callback we return a promise that fulfills as
@@ -284,7 +284,6 @@ export const callAsyncCircusFn = (
       };
 
       returnedValue = fn.call(testContext, done);
-      restartTimerIfTimeoutChanged();
 
       return;
     }
@@ -302,7 +301,6 @@ export const callAsyncCircusFn = (
     }
 
     if (isPromise(returnedValue)) {
-      restartTimerIfTimeoutChanged();
       returnedValue.then(() => resolve(), reject);
       return;
     }
@@ -324,6 +322,9 @@ export const callAsyncCircusFn = (
     resolve();
   }).finally(() => {
     completed = true;
+    if (context) {
+      context.onTimeoutChange = undefined;
+    }
     // If timeout is not cleared/unrefed the node process won't exit until
     // it's resolved.
     timeoutID.unref?.();

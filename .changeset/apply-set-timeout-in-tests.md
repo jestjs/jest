@@ -1,6 +1,6 @@
 ---
-jest-circus: patch
+jest-circus: major
 jest-runtime: patch
 ---
 
-Apply `jest.setTimeout()` when it is called inside a test or hook, both to that test or hook and to the ones that run after it, like `jest-jasmine2` does
+Apply `jest.setTimeout()` when it is called inside a test or hook. In a test, `beforeEach` or `afterEach` it applies to that test only, in `beforeAll` and `afterAll` to the rest of the file

@@ -277,6 +277,8 @@ const banana = require('../banana'); // banana will be explicitly mocked.
 banana(); // will return 'undefined' because the function is auto-mocked.
 ```
 
+`moduleName` is resolved from the calling file. Each installed copy is treated as a separate module, so mocking one copy does not affect other copies of the same package. See [Mocking multiple copies of a module](ManualMocks.md#mocking-multiple-copies-of-a-module).
+
 The second argument can be used to specify an explicit module factory that is being run instead of using Jest's automocking feature:
 
 ```js tab
@@ -1284,7 +1286,12 @@ Example:
 jest.setTimeout(1000); // 1 second
 ```
 
-When called inside a test or hook, it applies to everything in the file that runs afterwards. It also applies to that test or hook itself, but only if it is called synchronously (before the first `await`) and no explicit `timeout` was passed to it.
+You can also call it while the tests run:
+
+- In a test, `beforeEach` or `afterEach`, it applies to the current test and its hooks.
+- In `beforeAll` or `afterAll`, it applies to that hook and to everything in the file that runs afterwards.
+
+The new timeout counts from the start of the running test or hook, also after an `await`. A `timeout` passed to that test or hook takes precedence. This needs the default [jest-circus](https://github.com/jestjs/jest/tree/main/packages/jest-circus) runner.
 
 :::tip
 
