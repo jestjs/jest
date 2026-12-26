@@ -25,6 +25,7 @@ import {
 } from 'jest-message-util';
 import {specialChars} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import hasOnlyWarnings from './hasOnlyWarnings';
 
 type AnnotationOptions = {
   file?: string;
@@ -68,6 +69,7 @@ type FailedTestFile = {
   consoleOutput: string | undefined;
   failureMessage: string;
   name: string;
+  onlyWarnings: boolean;
 };
 
 export default class GitHubActionsReporter extends BaseReporter {
@@ -108,6 +110,7 @@ export default class GitHubActionsReporter extends BaseReporter {
         ),
         failureMessage: testResult.failureMessage,
         name: this.getTestFileName(test.context.config, testResult),
+        onlyWarnings: hasOnlyWarnings(testResult),
       });
     }
     if (this.isLastTestSuite(aggregatedResults)) {
@@ -137,7 +140,7 @@ export default class GitHubActionsReporter extends BaseReporter {
         this.#createAnnotation({
           ...this.#getMessageDetails(failureMessage, context.config),
           title,
-          type: 'error',
+          type: result.status === 'warn' ? 'warning' : 'error',
         });
       }
     }
@@ -407,6 +410,9 @@ export default class GitHubActionsReporter extends BaseReporter {
         case 'failed':
           resultSymbol = chalk.red(ICONS.failed);
           break;
+        case 'warn':
+          resultSymbol = chalk.yellow(ICONS.warn);
+          break;
         case 'todo':
           resultSymbol = chalk.magenta(ICONS.todo);
           break;
@@ -452,8 +458,13 @@ export default class GitHubActionsReporter extends BaseReporter {
     }
 
     this.log('');
-    for (const {consoleOutput, failureMessage, name} of this.failedTestFiles) {
-      this.startGroup(`Errors thrown in ${name}`);
+    for (const {consoleOutput, failureMessage, name, onlyWarnings} of this
+      .failedTestFiles) {
+      this.startGroup(
+        onlyWarnings
+          ? `Warnings reported in ${name}`
+          : `Errors thrown in ${name}`,
+      );
       if (consoleOutput !== undefined) {
         this.log(consoleOutput);
       }

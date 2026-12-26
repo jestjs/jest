@@ -64,6 +64,10 @@ export type AggregatedResultWithoutCoverage = {
   numPassedTestSuites: number;
   numPendingTests: number;
   numTodoTests: number;
+  /**
+   * Only set when there are warnings.
+   */
+  numWarnTests?: number;
   numPendingTestSuites: number;
   numRuntimeErrorTestSuites: number;
   numTotalTests: number;
@@ -109,6 +113,11 @@ export type TestResult = {
   numPassingTests: number;
   numPendingTests: number;
   numTodoTests: number;
+  /**
+   * Number of tests with the `warn` status. Their messages are shown like the
+   * ones of failing tests, but they do not fail the run.
+   */
+  numWarnTests?: number;
   openHandles: Array<Error>;
   perfStats: {
     end: number;
@@ -162,6 +171,10 @@ export type FormattedTestResults = {
   numRuntimeErrorTestSuites: number;
   numTotalTests: number;
   numTotalTestSuites: number;
+  /**
+   * Only set when there are warnings.
+   */
+  numWarnTests?: number;
   snapshot: SnapshotSummary;
   startTime: number;
   success: boolean;

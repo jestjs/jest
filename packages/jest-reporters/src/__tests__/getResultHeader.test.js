@@ -38,6 +38,18 @@ test('should display test time for slow test', () => {
   expect(result).toContain(`${testTime / 1000} s`);
 });
 
+test.each([
+  ['PASS', {numFailingTests: 0}],
+  ['PASS', {numFailingTests: 0, numWarnTests: 0}],
+  ['WARN', {numFailingTests: 0, numWarnTests: 1}],
+  ['FAIL', {numFailingTests: 1, numWarnTests: 1}],
+  ['FAIL', {numFailingTests: 0, numWarnTests: 1, testExecError: new Error()}],
+])('should display %s for a result with %j', (status, counts) => {
+  const result = getResultHeader({...testResultFast, ...counts}, globalConfig);
+
+  expect(result).toContain(status);
+});
+
 test('should not display test time for fast test ', () => {
   const result = getResultHeader(testResultFast, globalConfig);
 

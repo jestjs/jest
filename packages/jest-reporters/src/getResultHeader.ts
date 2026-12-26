@@ -17,6 +17,7 @@ const LONG_TEST_COLOR = chalk.reset.bold.bgRed;
 // middle of error logging
 const FAIL_TEXT = 'FAIL';
 const PASS_TEXT = 'PASS';
+const WARN_TEXT = 'WARN';
 
 const FAIL = chalk.supportsColor
   ? chalk.reset.inverse.bold.red(` ${FAIL_TEXT} `)
@@ -26,14 +27,24 @@ const PASS = chalk.supportsColor
   ? chalk.reset.inverse.bold.green(` ${PASS_TEXT} `)
   : PASS_TEXT;
 
+const WARN = chalk.supportsColor
+  ? chalk.reset.inverse.bold.yellow(` ${WARN_TEXT} `)
+  : WARN_TEXT;
+
+const getStatus = (result: TestResult) => {
+  if (result.numFailingTests > 0 || result.testExecError) {
+    return FAIL;
+  }
+  return result.numWarnTests ? WARN : PASS;
+};
+
 export default function getResultHeader(
   result: TestResult,
   globalConfig: Config.GlobalConfig,
   projectConfig?: Config.ProjectConfig,
 ): string {
   const testPath = result.testFilePath;
-  const status =
-    result.numFailingTests > 0 || result.testExecError ? FAIL : PASS;
+  const status = getStatus(result);
 
   const testDetail = [];
 
