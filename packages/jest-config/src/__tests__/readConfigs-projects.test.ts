@@ -16,7 +16,10 @@ let root: string;
 let globSync: jest.SpiedFunction<typeof glob.sync>;
 
 beforeEach(() => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'jest-projects-')));
+  // The native version also expands short Windows names, as Jest does.
+  root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'jest-projects-')),
+  );
   for (const name of names) {
     fs.mkdirSync(path.join(root, name));
     fs.writeFileSync(
