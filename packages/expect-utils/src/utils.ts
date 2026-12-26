@@ -428,13 +428,15 @@ export const subsetEquality = (
       seenReferences.set(subset, true);
 
       const matchResult = getSubsetKeys(subset).every(key => {
+        if (object == null) {
+          return false;
+        }
         if (isObjectWithKeys(subset[key])) {
           if (seenReferences.has(subset[key])) {
             return equals(object[key], subset[key], filteredCustomTesters);
           }
         }
         const result =
-          object != null &&
           hasPropertyInObject(object, key) &&
           equals(object[key], subset[key], [
             ...filteredCustomTesters,

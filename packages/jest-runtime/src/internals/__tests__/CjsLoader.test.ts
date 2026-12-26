@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {testWithSyncEsm} from '@jest/test-utils';
+import {testWithSyncEsm, testWithoutSyncEsm} from '@jest/test-utils';
 import type {JestEnvironment} from '@jest/environment';
 import {CjsLoader} from '../CjsLoader';
 import type {CoreModuleProvider} from '../cjsRequire';
@@ -206,6 +206,127 @@ describe('CjsLoader.requireModule', () => {
       false,
       './m.mjs',
     );
+  });
+});
+
+describe('CjsLoader.requireModule with an untransformed ES module', () => {
+  // Each test file gets its own loader, so a loader stands for a test file.
+  function makeLoaderFor(modulePath: string, source: string) {
+    const {loader, stubs} = makeLoader();
+    stubs.resolution.resolveCjs.mockReturnValue(modulePath);
+    stubs.resolution.isExplicitlyCommonjs = jest.fn(() => false);
+    stubs.transformCache.transform = jest.fn(() => source);
+    stubs.transformCache.getCachedSource = jest.fn(() => source);
+    return {loader, stubs};
+  }
+
+  function rejectWith(error: Error) {
+    return () => {
+      throw error;
+    };
+  }
+
+  testWithoutSyncEsm('compiles the file once for all test files', () => {
+    const source = 'export default 1;';
+    const first = makeLoaderFor('/esm-once.js', source);
+    first.stubs.executor.exec.mockImplementation(
+      rejectWith(new SyntaxError("Unexpected token 'export'")),
+    );
+    const second = makeLoaderFor('/esm-once.js', source);
+    const registry = new Map();
+    second.stubs.registries.getActiveCjsRegistry.mockReturnValue(registry);
+
+    const requireEsmError = expect.objectContaining({
+      code: 'ERR_REQUIRE_ESM',
+      message: expect.stringContaining('/esm-once.js'),
+    });
+    expect(() => first.loader.requireModule('/from.js', 'm')).toThrow(
+      requireEsmError,
+    );
+    expect(() => second.loader.requireModule('/from.js', 'm')).toThrow(
+      requireEsmError,
+    );
+    expect(first.stubs.executor.exec).toHaveBeenCalledTimes(1);
+    expect(second.stubs.executor.exec).not.toHaveBeenCalled();
+    expect(registry.size).toBe(0);
+  });
+
+  testWithoutSyncEsm('compiles the file again when its code differs', () => {
+    const first = makeLoaderFor('/esm-edited.js', 'export default 1;');
+    first.stubs.executor.exec.mockImplementation(
+      rejectWith(new SyntaxError("Unexpected token 'export'")),
+    );
+    const second = makeLoaderFor('/esm-edited.js', 'module.exports = 1;');
+
+    expect(() => first.loader.requireModule('/from.js', 'm')).toThrow(
+      expect.objectContaining({code: 'ERR_REQUIRE_ESM'}),
+    );
+    expect(() => second.loader.requireModule('/from.js', 'm')).not.toThrow();
+    expect(second.stubs.executor.exec).toHaveBeenCalledTimes(1);
+  });
+
+  testWithoutSyncEsm(
+    'reports the syntax error once the file is marked as CommonJS',
+    () => {
+      const source = 'export default 1;';
+      const error = new SyntaxError("Unexpected token 'export'");
+      const first = makeLoaderFor('/esm-marked.js', source);
+      first.stubs.executor.exec.mockImplementation(rejectWith(error));
+      const second = makeLoaderFor('/esm-marked.js', source);
+      second.stubs.executor.exec.mockImplementation(rejectWith(error));
+      // The `type` in its package.json changed, but not the file.
+      second.stubs.resolution.isExplicitlyCommonjs = jest.fn(() => true);
+
+      expect(() => first.loader.requireModule('/from.js', 'm')).toThrow(
+        expect.objectContaining({code: 'ERR_REQUIRE_ESM'}),
+      );
+      expect(() => second.loader.requireModule('/from.js', 'm')).toThrow(error);
+    },
+  );
+
+  testWithoutSyncEsm('does not change the error of a manual mock', () => {
+    const source = 'export default 1;';
+    const error = new SyntaxError("Unexpected token 'export'");
+    const loadMock = () => {
+      const {loader, stubs} = makeLoaderFor('/esm-mock.js', source);
+      stubs.executor.exec.mockImplementation(rejectWith(error));
+      loader.loadModule(
+        {
+          children: [],
+          exports: {},
+          filename: '/esm-mock.js',
+          id: '/esm-mock.js',
+          isPreloading: false,
+          loaded: false,
+          path: '/',
+        },
+        '/from.js',
+        'm',
+        '/esm-mock.js',
+        undefined,
+        new Map(),
+      );
+    };
+    expect(loadMock).toThrow(error);
+
+    const {loader, stubs} = makeLoaderFor('/esm-mock.js', source);
+    stubs.executor.exec.mockImplementation(rejectWith(error));
+    expect(() => loader.requireModule('/from.js', 'm')).toThrow(
+      expect.objectContaining({code: 'ERR_REQUIRE_ESM'}),
+    );
+
+    expect(loadMock).toThrow(error);
+  });
+
+  testWithoutSyncEsm('does not remember other failures', () => {
+    const source = 'module.exports = 1;';
+    const error = new Error('failed while running');
+    for (let i = 0; i < 2; i++) {
+      const {loader, stubs} = makeLoaderFor('/cjs-throws.js', source);
+      stubs.executor.exec.mockImplementation(rejectWith(error));
+      expect(() => loader.requireModule('/from.js', 'm')).toThrow(error);
+      expect(stubs.executor.exec).toHaveBeenCalledTimes(1);
+    }
   });
 });
 
