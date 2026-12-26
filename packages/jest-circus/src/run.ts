@@ -261,7 +261,7 @@ const _runTestsForDescribeBlockOnce = async (
         for (const error of takeNewSuppressedErrors(
           suppressedErrorsBeforeHook,
         )) {
-          addErrorToEachTestUnderDescribe(describeBlock, error);
+          addErrorToEachTestUnderDescribe(getState(), describeBlock, error);
         }
       }
     }

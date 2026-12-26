@@ -53,7 +53,12 @@ const addPendingHookRejections = (
   state.unhandledRejectionErrorByPromiseByHook.delete(hook);
   for (const error of errors) {
     if (hook.type === 'beforeAll') {
-      addErrorToEachTestUnderDescribe(hook.parent, error, hook.asyncError);
+      addErrorToEachTestUnderDescribe(
+        state,
+        hook.parent,
+        error,
+        hook.asyncError,
+      );
     } else if (hook.type === 'afterAll') {
       state.unhandledErrors.push([error, hook.asyncError]);
     }
@@ -124,7 +129,12 @@ export const unhandledRejectionHandler = (
       if (type === 'beforeAll') {
         invariant(describeBlock, 'always present for `*All` hooks');
         for (const error of errors) {
-          addErrorToEachTestUnderDescribe(describeBlock, error, asyncError);
+          addErrorToEachTestUnderDescribe(
+            state,
+            describeBlock,
+            error,
+            asyncError,
+          );
         }
       } else if (type === 'afterAll') {
         // Attaching `afterAll` errors to each test makes execution flow
