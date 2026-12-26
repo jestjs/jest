@@ -87,7 +87,7 @@ test('triggers ERR_REQUIRE_ESM for a manual mock with ESM syntax', () => {
     '.watchmanconfig': '{}',
     '__mocks__/mocked-module.js': 'export default 1;',
     '__tests__/manualMock.test.js':
-      "require('mocked-module'); test('manual mock', () => {});",
+      "jest.mock('mocked-module'); require('mocked-module'); test('manual mock', () => {});",
     'node_modules/mocked-module/index.js': 'module.exports = 1;',
     'package.json': JSON.stringify({
       jest: {testEnvironment: 'node', transform: {}},
