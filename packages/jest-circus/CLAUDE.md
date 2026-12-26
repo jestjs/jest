@@ -12,7 +12,7 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.t
 
 **`test.failing` inverts at the dispatch layer.** A throwing body → `test_fn_success`; a passing body → `test_fn_failure`. `jest-snapshot`'s `State.match` also reads `testFailing` to accept snapshot mismatches. Don't add another inversion on top.
 
-**`beforeEach`/`afterEach` don't run for `test.concurrent`.** `getEachHooksForTest` returns empty arrays when `test.concurrent === true`. `beforeAll`/`afterAll` of the enclosing describe still run. Concurrent tests are batched with `pLimit(state.maxConcurrency)` (default 5).
+**Concurrent tests share their `beforeEach`/`afterEach` hooks.** Each hook runs in the async context of its test, and one `Hook` object can run several times at once, so don't keep state of an invocation on it. The hook in `jestAdapter.ts` for `clearMocks`, `resetMocks`, `restoreMocks` and `resetModules` skips concurrent tests. Concurrent tests are batched with `pLimit(state.maxConcurrency)` (default 5).
 
 **Retry symbols are read at describe-block start.** `jest.retryTimes(n)` writes `globalThis[RETRY_TIMES]`; `RETRY_IMMEDIATELY` and `WAIT_BEFORE_RETRY` refine timing. Changing them mid-suite only affects not-yet-started describe blocks.
 

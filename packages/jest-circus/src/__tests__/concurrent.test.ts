@@ -118,3 +118,61 @@ test('Execute concurrent as a single sequential unit in each describe', () => {
 
   expect(stdout).toMatchSnapshot();
 });
+
+test('{before,after}Each hooks run around each concurrent test', () => {
+  const {stdout} = runTest(`
+    const {setTimeout} = require('timers/promises');
+
+    beforeEach(async function () {
+      this.calls = ['beforeEach'];
+      await setTimeout(10);
+    });
+    afterEach(function () {
+      this.calls.push('afterEach');
+      console.log('calls: ' + this.calls.join(' > '));
+    });
+
+    describe('describe', () => {
+      beforeEach(function () { this.calls.push('nested beforeEach'); });
+      afterEach(function () { this.calls.push('nested afterEach'); });
+
+      test.concurrent('one', async function () { this.calls.push('one'); });
+      test.concurrent('two', async function () { this.calls.push('two'); });
+    });
+  `);
+
+  expect(stdout.split('\n').filter(line => line.startsWith('calls:'))).toEqual([
+    'calls: beforeEach > nested beforeEach > one > nested afterEach > afterEach',
+    'calls: beforeEach > nested beforeEach > two > nested afterEach > afterEach',
+  ]);
+});
+
+test('concurrent tests can run the same hook with a done callback at once', () => {
+  const {stdout} = runTest(`
+    beforeEach(done => { setTimeout(done, 10); });
+    afterEach(done => { setTimeout(done, 10); });
+    test.concurrent('one', async () => {});
+    test.concurrent('two', async () => {});
+  `);
+
+  expect(stdout.match(/hook_success: (before|after)Each/g)).toHaveLength(4);
+  expect(stdout).not.toContain('hook_failure');
+});
+
+test('a failing beforeEach hook only affects its own concurrent test', () => {
+  const {stdout} = runTest(`
+    let calls = 0;
+    beforeEach(() => {
+      if (++calls === 1) {
+        throw new Error('kentucky');
+      }
+    });
+    test.concurrent('one', async () => { console.log('one ran'); });
+    test.concurrent('two', async () => { console.log('two ran'); });
+  `);
+
+  expect(stdout.match(/hook_failure/g)).toHaveLength(1);
+  expect(stdout).not.toContain('one ran');
+  expect(stdout).toContain('two ran');
+  expect(stdout).toContain('test_fn_success: two');
+});

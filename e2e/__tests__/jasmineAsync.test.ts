@@ -121,9 +121,15 @@ describe('async jasmine', () => {
     if (!isJestJasmineRun()) {
       expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
         '[[beforeAll]]',
+        '[[beforeEach]]',
+        '[[beforeEach]]',
+        '[[beforeEach]]',
         '[[test]]',
         '[[test]]',
         '[[test]]',
+        '[[afterEach]]',
+        '[[afterEach]]',
+        '[[afterEach]]',
         '[[afterAll]]',
       ]);
     }
