@@ -177,7 +177,7 @@ export default class BufferedConsole extends Console {
 
     const endTime = new Date();
     const time = endTime.getTime() - startTime.getTime();
-    this._log('time', format(`${label}: ${formatTime(time)}`, ...data));
+    this._log('time', format('%s', `${label}: ${formatTime(time)}`, ...data));
   }
 
   override warn(firstArg: unknown, ...rest: Array<unknown>): void {
