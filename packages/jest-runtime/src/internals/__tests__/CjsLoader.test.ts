@@ -133,6 +133,7 @@ describe('CjsLoader.requireModule', () => {
       registries: {
         getActiveCjsRegistry: jest.fn(() => cjsRegistry),
         getActiveEsmRegistry: jest.fn(() => new Map()),
+        getOuterCjsModule: jest.fn(() => undefined),
       } as unknown as jest.Mocked<ModuleRegistries>,
       resolution: {
         getCjsMockModule: jest.fn(() => '/manual-mock.js'),
@@ -152,6 +153,36 @@ describe('CjsLoader.requireModule', () => {
       '/from.js',
       'mock-target',
     );
+  });
+
+  test('reuses the manual mock instance loaded outside an isolation block', () => {
+    const outerExports = {outer: true};
+    const {loader, stubs} = makeLoader({
+      executor: {
+        exec: jest.fn(() => 'loaded' as const),
+        getCurrentlyExecutingManualMock: jest.fn(() => null),
+        mainModule: null,
+      } as unknown as jest.Mocked<ModuleExecutor>,
+      registries: {
+        getActiveCjsRegistry: jest.fn(() => new Map()),
+        getActiveEsmRegistry: jest.fn(() => new Map()),
+        getOuterCjsModule: jest.fn(() => ({exports: outerExports})),
+      } as unknown as jest.Mocked<ModuleRegistries>,
+      resolution: {
+        getCjsMockModule: jest.fn(() => '/manual-mock.js'),
+        getGlobalPaths: jest.fn(() => []),
+        getModule: jest.fn(() => null),
+        getModulePaths: jest.fn(() => []),
+        isCoreModule: jest.fn(() => false),
+        resolveCjs: jest.fn(),
+        shouldLoadAsEsm: jest.fn(() => false),
+      } as unknown as jest.Mocked<Resolution>,
+    });
+    expect(loader.requireModule('/from.js', 'mock-target')).toBe(outerExports);
+    expect(stubs.registries.getOuterCjsModule).toHaveBeenCalledWith(
+      '/manual-mock.js',
+    );
+    expect(stubs.executor.exec).not.toHaveBeenCalled();
   });
 
   test('skips manual mock when currently executing it (recursion guard)', () => {

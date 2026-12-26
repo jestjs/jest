@@ -404,6 +404,47 @@ describe('isolateModules', () => {
     expect(exports.getState()).toBe(1);
   });
 
+  it('reuses a node module manual mock loaded outside the block', async () => {
+    const runtime = await createRuntime(__filename, {
+      moduleNameMapper,
+    });
+    const outer = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      'mocked-node-module',
+    );
+    expect(outer.isManualMockModule).toBe(true);
+
+    let inner;
+    runtime.isolateModules(() => {
+      inner = runtime.requireModuleOrMock(
+        runtime.__mockRootPath,
+        'mocked-node-module',
+      );
+    });
+    expect(inner).toBe(outer);
+  });
+
+  it('drops a node module manual mock first loaded inside the block', async () => {
+    const runtime = await createRuntime(__filename, {
+      moduleNameMapper,
+    });
+    let inner;
+    runtime.isolateModules(() => {
+      inner = runtime.requireModuleOrMock(
+        runtime.__mockRootPath,
+        'mocked-node-module',
+      );
+    });
+    expect(inner.isManualMockModule).toBe(true);
+
+    const outer = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      'mocked-node-module',
+    );
+    expect(outer.isManualMockModule).toBe(true);
+    expect(outer).not.toBe(inner);
+  });
+
   describe('can use isolateModules from a beforeEach block', () => {
     let exports;
     beforeEach(() => {
@@ -532,6 +573,26 @@ describe('isolateModulesAsync', () => {
       'ModuleWithState',
     );
     expect(exports.getState()).toBe(1);
+  });
+
+  it('reuses a node module manual mock loaded outside the block', async () => {
+    const runtime = await createRuntime(__filename, {
+      moduleNameMapper,
+    });
+    const outer = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      'mocked-node-module',
+    );
+    expect(outer.isManualMockModule).toBe(true);
+
+    let inner;
+    await runtime.isolateModulesAsync(async () => {
+      inner = runtime.requireModuleOrMock(
+        runtime.__mockRootPath,
+        'mocked-node-module',
+      );
+    });
+    expect(inner).toBe(outer);
   });
 
   describe('can use isolateModulesAsync from a beforeEach block', () => {
