@@ -13,7 +13,11 @@ import writeFileAtomic from '../writeFileAtomic';
 jest.mock('graceful-fs', () => {
   const actual =
     jest.requireActual<typeof import('graceful-fs')>('graceful-fs');
-  return {...actual, rmSync: jest.fn(actual.rmSync)};
+  return {
+    ...actual,
+    rmSync: jest.fn(actual.rmSync),
+    writeFileSync: jest.fn(actual.writeFileSync),
+  };
 });
 
 let directory: string;
@@ -33,6 +37,22 @@ test('creates and replaces a file without leaving a temporary one', () => {
   writeFileAtomic(file, 'second ✓');
 
   expect(fs.readFileSync(file, 'utf8')).toBe('second ✓');
+  expect(fs.readdirSync(directory)).toEqual(['file']);
+});
+
+test('keeps the original file and removes a partially written temporary file', () => {
+  const file = path.join(directory, 'file');
+  const {writeFileSync} = jest.requireActual<typeof fs>('graceful-fs');
+  writeFileSync(file, 'original');
+  jest.mocked(fs.writeFileSync).mockImplementationOnce(temporaryPath => {
+    writeFileSync(temporaryPath, 'part');
+    throw Object.assign(new Error('disk full'), {code: 'ENOSPC'});
+  });
+
+  expect(() => writeFileAtomic(file, 'partial')).toThrow(
+    expect.objectContaining({code: 'ENOSPC'}),
+  );
+  expect(fs.readFileSync(file, 'utf8')).toBe('original');
   expect(fs.readdirSync(directory)).toEqual(['file']);
 });
 
