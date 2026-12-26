@@ -265,6 +265,25 @@ describe('CjsLoader.requireModule with an untransformed ES module', () => {
     expect(second.stubs.executor.exec).toHaveBeenCalledTimes(1);
   });
 
+  testWithoutSyncEsm(
+    'reports the syntax error once the file is marked as CommonJS',
+    () => {
+      const source = 'export default 1;';
+      const error = new SyntaxError("Unexpected token 'export'");
+      const first = makeLoaderFor('/esm-marked.js', source);
+      first.stubs.executor.exec.mockImplementation(rejectWith(error));
+      const second = makeLoaderFor('/esm-marked.js', source);
+      second.stubs.executor.exec.mockImplementation(rejectWith(error));
+      // The `type` in its package.json changed, but not the file.
+      second.stubs.resolution.isExplicitlyCommonjs = jest.fn(() => true);
+
+      expect(() => first.loader.requireModule('/from.js', 'm')).toThrow(
+        expect.objectContaining({code: 'ERR_REQUIRE_ESM'}),
+      );
+      expect(() => second.loader.requireModule('/from.js', 'm')).toThrow(error);
+    },
+  );
+
   testWithoutSyncEsm('does not remember other failures', () => {
     const source = 'module.exports = 1;';
     const error = new Error('failed while running');

@@ -323,12 +323,16 @@ export class CjsLoader {
           'You are trying to `require` a file outside of the scope of the test code.',
         );
       }
-      if (
-        rejectedEsmSources.has(modulePath) &&
-        rejectedEsmSources.get(modulePath) ===
-          this.transformCache.transform(modulePath, options)
-      ) {
-        throw createRequireEsmError(modulePath);
+      const rejectedSource = rejectedEsmSources.get(modulePath);
+      if (rejectedSource !== undefined) {
+        if (
+          rejectedSource ===
+            this.transformCache.transform(modulePath, options) &&
+          !this.resolution.isExplicitlyCommonjs(modulePath)
+        ) {
+          throw createRequireEsmError(modulePath);
+        }
+        rejectedEsmSources.delete(modulePath);
       }
       const fromPath = moduleName ? from : null;
       const result = this.executor.exec(
