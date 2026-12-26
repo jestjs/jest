@@ -165,6 +165,13 @@ expect(value).toMatchSnapshot({id: expect.any(Number)}, 'created user');
 
 ## Module & Runtime Changes
 
+### `.mts` is always ESM, `.cts` is always CommonJS
+
+Jest decides the module format of `.mts` and `.cts` files on the extension alone, as Node does. In Jest 30 both were CommonJS unless listed in `extensionsToTreatAsEsm`.
+
+- A `.mts` file loads as an ECMAScript Module, so a transformer has to emit ESM for it. `.mts` in `extensionsToTreatAsEsm` is still accepted.
+- A `.cts` file loads as CommonJS. `.cts` in `extensionsToTreatAsEsm` is a configuration error.
+
 ### JSON imports need an import attribute
 
 Under native ESM, importing JSON without an import attribute throws `ERR_IMPORT_ATTRIBUTE_MISSING`, as it does in Node. Jest 30 printed a warning.

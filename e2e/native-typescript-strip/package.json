@@ -4,8 +4,7 @@
   "jest": {
     "transform": {},
     "extensionsToTreatAsEsm": [
-      ".ts",
-      ".mts"
+      ".ts"
     ],
     "testEnvironment": "node",
     "testMatch": [

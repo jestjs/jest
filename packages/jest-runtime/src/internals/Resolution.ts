@@ -72,11 +72,11 @@ export class Resolution {
 
   // Package `type` governs only files whose extension leaves the format
   // open - `.mjs` and configured ESM extensions are ESM regardless.
-  // The .cjs extension is explicitly CommonJS on its own; the package `type`
-  // field governs only .js files.
+  // The .cjs and .cts extensions are explicitly CommonJS on their own; the
+  // package `type` field governs only .js files.
   isExplicitlyCommonjs(modulePath: string): boolean {
     const extension = path.extname(modulePath);
-    if (extension === '.cjs') {
+    if (extension === '.cjs' || extension === '.cts') {
       return true;
     }
     return (

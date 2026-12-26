@@ -538,12 +538,14 @@ function validateExtensionsToTreatAsEsm(
     );
   }
 
-  if (extensionsToTreatAsEsm.includes('.cjs')) {
-    throw createConfigError(
-      `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
-        "'.cjs'",
-      )} which is always treated as CommonJS.`,
-    );
+  for (const commonjsExtension of ['.cjs', '.cts']) {
+    if (extensionsToTreatAsEsm.includes(commonjsExtension)) {
+      throw createConfigError(
+        `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
+          `'${commonjsExtension}'`,
+        )} which is always treated as CommonJS.`,
+      );
+    }
   }
 
   if (extensionsToTreatAsEsm.includes('.mjs')) {
