@@ -101,6 +101,43 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithVmEsm(
+    'waits for a dependency whose top-level await an importer started',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const [, dependency] = await Promise.all([
+        runtime.unstable_importModule(FROM, './tla-pending-root.mjs'),
+        runtime
+          .unstable_importModule(FROM, './tla-pending.mjs')
+          .then((m: any) => m.namespace.value),
+      ]);
+      expect(dependency).toBe('ready');
+    },
+  );
+
+  for (const resolver of [
+    undefined,
+    path.join(ROOT_DIR, 'async-only-resolver.cjs'),
+  ]) {
+    testWithSyncEsm(
+      `rethrows the error of a failed cycle for each of its modules with ${resolver ? 'an async-only' : 'the default'} resolver`,
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          resolver,
+          rootDir: ROOT_DIR,
+        });
+        for (const name of [
+          './tla-cycle-fails.mjs',
+          './tla-cycle-member.mjs',
+        ]) {
+          await expect(
+            runtime.unstable_importModule(FROM, name),
+          ).rejects.toThrow('cycle failed');
+        }
+      },
+    );
+  }
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(

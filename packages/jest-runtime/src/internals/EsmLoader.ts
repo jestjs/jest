@@ -357,6 +357,10 @@ export class EsmLoader {
   // surface anything else that becomes unused).
   private readonly linkingMap = new WeakMap<JestModule, Promise<unknown>>();
   private readonly evaluatingMap = new WeakMap<JestModule, Promise<void>>();
+  private readonly staticDependencies = new WeakMap<
+    VMModule,
+    Array<VMModule>
+  >();
 
   constructor(options: EsmLoaderOptions) {
     this.resolution = options.resolution;
@@ -1001,6 +1005,7 @@ export class EsmLoader {
         `linkRequests unavailable on ${entry.cacheKey}`,
       );
       entry.module.linkRequests(depModules);
+      this.staticDependencies.set(entry.module, depModules);
     }
 
     const rootEntry = scratch.get(rootKey);
@@ -2238,6 +2243,10 @@ export class EsmLoader {
             extra.attributes,
             referencingModule.identifier,
           );
+          const dependencies =
+            this.staticDependencies.get(referencingModule) ?? [];
+          dependencies.push(resolved);
+          this.staticDependencies.set(referencingModule, dependencies);
           return resolved;
         }),
       );
@@ -2288,6 +2297,15 @@ export class EsmLoader {
       }
     }
 
+    if (
+      supportsSyncEvaluate &&
+      module.status === 'evaluated' &&
+      !this.evaluatingMap.has(module) &&
+      moduleHasAsyncGraph(module)
+    ) {
+      this.evaluatingMap.set(module, this.evaluationStartedByImporter(module));
+    }
+
     await this.evaluatingMap.get(module);
 
     // A concurrent caller may have driven the evaluation while we awaited the
@@ -2298,6 +2316,25 @@ export class EsmLoader {
     }
 
     return module;
+  }
+
+  // `evaluate()` waits for a top-level await that is still pending. V8 aborts the
+  // process when the import cycle of the module has failed, so find that first.
+  private evaluationStartedByImporter(module: VMModule): Promise<void> {
+    const seen = new Set<VMModule>();
+    const queue = [module];
+    while (queue.length > 0) {
+      const current = queue.pop()!;
+      if (seen.has(current)) {
+        continue;
+      }
+      seen.add(current);
+      if (current.status === 'errored') {
+        return Promise.reject(current.error);
+      }
+      queue.push(...(this.staticDependencies.get(current) ?? []));
+    }
+    return module.evaluate();
   }
 
   private loadCjsAsEsm(
