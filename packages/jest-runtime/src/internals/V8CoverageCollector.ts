@@ -106,7 +106,7 @@ export class V8CoverageCollector {
             res.url,
             this.coverageOptions,
             this.config,
-            // Searching a list of every loaded file for each script is slow.
+            // The files to cover: only this one, and only if the test loaded it.
             sources.has(res.url) ? [res.url] : [],
           ),
         )
