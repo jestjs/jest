@@ -388,7 +388,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob: {[index: string]: Array<string>} = {};
+    const filesByGlob = new Map<string, Array<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -420,18 +420,18 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          // If the threshold group is not a path it might be a glob:
-
-          // Note: glob.sync is slow. By memoizing the files matching each glob
-          // (rather than recalculating it for each covered file) we save a tonne
-          // of execution time.
-          if (filesByGlob[absoluteThresholdGroup] === undefined) {
-            filesByGlob[absoluteThresholdGroup] = glob
-              .sync(absoluteThresholdGroup, {windowsPathsNoEscape: true})
-              .map(filePath => path.resolve(filePath));
+          // Resolving the pattern first would treat brackets in the working
+          // directory as part of the glob.
+          let matches = filesByGlob.get(thresholdGroup);
+          if (!matches) {
+            matches = glob.sync(thresholdGroup, {
+              absolute: true,
+              windowsPathsNoEscape: true,
+            });
+            filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (filesByGlob[absoluteThresholdGroup].includes(file)) {
+          if (matches.includes(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);
