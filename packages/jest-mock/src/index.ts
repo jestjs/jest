@@ -953,10 +953,16 @@ export class ModuleMocker {
         const previousImplementation = mockConfig.mockImpl;
         const previousSpecificImplementations = mockConfig.specificMockImpls;
         const previousFallbackImpl = mockConfig.fallbackImpl;
+        const hadBranches = mockConfig.whenCalledWithRegistrations.length > 0;
         const restore = () => {
-          mockConfig.mockImpl = previousImplementation;
           mockConfig.specificMockImpls = previousSpecificImplementations;
-          mockConfig.fallbackImpl = previousFallbackImpl;
+          if (!hadBranches && mockConfig.mockImpl === dispatcherImpl) {
+            // Keep the dispatcher installed by the first branch in the callback.
+            mockConfig.fallbackImpl = previousImplementation;
+          } else {
+            mockConfig.mockImpl = previousImplementation;
+            mockConfig.fallbackImpl = previousFallbackImpl;
+          }
         };
         mockConfig.mockImpl = fn;
         mockConfig.specificMockImpls = [];

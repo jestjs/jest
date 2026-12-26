@@ -565,6 +565,43 @@ describe('whenCalledWith', () => {
     );
   });
 
+  it('keeps the first branch registered inside withImplementation', () => {
+    const fallback = () => 'fallback';
+    const fn = moduleMocker.fn<(arg: string) => string>(fallback);
+    fn.mockReturnValueOnce('once');
+
+    fn.withImplementation(
+      () => 'temp',
+      () => {
+        fn.whenCalledWith('x').mockReturnValue('X');
+        expect(fn('x')).toBe('X');
+        expect(fn('other')).toBe('temp');
+      },
+    );
+
+    expect(fn.getMockImplementation()).toBe(fallback);
+    expect(fn('x')).toBe('once');
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBe('fallback');
+  });
+
+  it('keeps the first branch when the withImplementation callback rejects', async () => {
+    const fn = moduleMocker.fn<(arg: string) => string>();
+
+    await expect(
+      fn.withImplementation(
+        () => 'temp',
+        async () => {
+          fn.whenCalledWith('x').mockReturnValue('X');
+          throw new Error('boom');
+        },
+      ),
+    ).rejects.toThrow('boom');
+
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBeUndefined();
+  });
+
   it('preserves existing and new branches after withImplementation', () => {
     const fn = moduleMocker.fn<(arg: string) => string>();
     fn.whenCalledWith('x').mockReturnValue('X');
