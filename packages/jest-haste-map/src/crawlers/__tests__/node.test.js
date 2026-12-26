@@ -48,11 +48,8 @@ jest.mock('graceful-fs', () => {
           isSymbolicLink() {
             return slash(path).endsWith('symlink');
           },
-          mtime: {
-            getTime() {
-              return mtime++;
-            },
-          },
+          // Node gives fractions here, and rounds them for `mtime`.
+          mtimeMs: mtime++ - 0.4,
           size,
         }),
       0,

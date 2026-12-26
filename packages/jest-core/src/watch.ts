@@ -69,6 +69,10 @@ let hasExitListener = false;
 // resets the count.
 const MAX_RERUNS_FOR_CHANGES_DURING_RUN = 2;
 
+// Every project has its own haste map, and each one reports a change up to 30 ms
+// after it happened. A run that starts before the last report uses stale files.
+const OTHER_PROJECTS_DELAY = 50;
+
 const INTERNAL_PLUGINS = [
   FailedTestsInteractivePlugin,
   TestPathPatternPlugin,
@@ -232,6 +236,7 @@ export default async function watch(
   // A file changed while a run was in progress, so that run did not see it.
   let hasChangesDuringRun = false;
   let rerunsForChangesDuringRun = 0;
+  let pendingRun: NodeJS.Timeout | undefined;
   let testWatcher: TestWatcher;
   let shouldDisplayWatchUsage = true;
   let isWatchUsageDisplayed = false;
@@ -281,10 +286,18 @@ export default async function watch(
       emitFileChange();
       if (isRunning) {
         hasChangesDuringRun = true;
-      } else {
-        rerunsForChangesDuringRun = 0;
+        return;
       }
-      startRun(globalConfig);
+
+      rerunsForChangesDuringRun = 0;
+      if (hasteMapInstances.length === 1) {
+        startRun(globalConfig);
+      } else {
+        pendingRun ??= setTimeout(
+          () => startRun(globalConfig),
+          OTHER_PROJECTS_DELAY,
+        );
+      }
     });
   }
 
@@ -321,6 +334,8 @@ export default async function watch(
       return;
     }
 
+    clearTimeout(pendingRun);
+    pendingRun = undefined;
     testWatcher = new TestWatcher({isWatchMode: true});
     if (isInteractive) {
       outputStream.write(specialChars.CLEAR);
