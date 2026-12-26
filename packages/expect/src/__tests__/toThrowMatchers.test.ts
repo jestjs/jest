@@ -412,6 +412,17 @@ describe('toThrow', () => {
         );
       });
 
+      test('prints the circular cause in the received error', () => {
+        const error = new Error('outer');
+        error.cause = error;
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('outer')),
+        ).toThrow(/Received message and cause: .*\[Circular cause\]/);
+      });
+
       test('isNot true, incorrect cause', () => {
         expect(() =>
           jestExpect(() => {
