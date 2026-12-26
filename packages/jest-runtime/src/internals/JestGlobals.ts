@@ -17,6 +17,7 @@ import {syntheticFromExports} from './syntheticBuilders';
 import type {EnvironmentGlobals, JestGlobalsWithJest} from './types';
 
 const testTimeoutSymbol = Symbol.for('TEST_TIMEOUT_SYMBOL');
+const testTimeoutSetterSymbol = Symbol.for('TEST_TIMEOUT_SETTER');
 const retryTimesSetterSymbol = Symbol.for('RETRY_TIMES_SETTER');
 const retryTimesSymbol = Symbol.for('RETRY_TIMES');
 const waitBeforeRetrySymbol = Symbol.for('WAIT_BEFORE_RETRY');
@@ -396,6 +397,10 @@ export class JestGlobals {
     };
     const setTimeout: Jest['setTimeout'] = timeout => {
       this.environment.global[testTimeoutSymbol] = timeout;
+      const testTimeoutSetter = this.environment.global[
+        testTimeoutSetterSymbol
+      ] as ((testTimeout: number) => void) | undefined;
+      testTimeoutSetter?.(timeout);
       return jestObject;
     };
 

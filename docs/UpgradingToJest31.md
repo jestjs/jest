@@ -64,6 +64,12 @@ Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a proj
 
 If tests now time out, raise the project's `testTimeout` or remove it.
 
+### `jest.setTimeout` inside tests and hooks
+
+With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
+
+If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.

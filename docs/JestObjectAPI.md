@@ -1286,6 +1286,13 @@ Example:
 jest.setTimeout(1000); // 1 second
 ```
 
+You can also call it while the tests run:
+
+- In a test, `beforeEach` or `afterEach`, it applies to the current test and its hooks.
+- In `beforeAll` or `afterAll`, it applies to that hook and to everything in the file that runs afterwards.
+
+The new timeout counts from the start of the running test or hook, also after an `await`. A `timeout` passed to that test or hook takes precedence. This needs the default [jest-circus](https://github.com/jestjs/jest/tree/main/packages/jest-circus) runner.
+
 :::tip
 
 To set timeout intervals on different tests in the same file, use the [`timeout` option on each individual test](GlobalAPI.md#testname-fn-timeout).
