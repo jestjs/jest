@@ -577,7 +577,12 @@ export class EsmLoader {
       // module throws `ERR_VM_MODULE_STATUS`. So: reuse `'evaluated'`,
       // rethrow `'errored'`, evaluate `'linked'` (already instantiated, just
       // never evaluated), and bail on everything still being linked.
-      if (cached.status === 'evaluated') return cached as ESModule;
+      if (cached.status === 'evaluated') {
+        if (mode === 'sync-required' && moduleHasAsyncGraph(cached)) {
+          throw makeRequireAsyncError(cached.identifier, 'top-level await');
+        }
+        return cached as ESModule;
+      }
       if (cached.status === 'errored') throw cached.error;
       if (cached.status === 'linked') {
         return this.evaluateLinkedModule(cached, mode);
