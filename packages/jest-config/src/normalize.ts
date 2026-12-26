@@ -664,7 +664,7 @@ export default async function normalize(
 
   optionKeys.reduce((newOptions, key: keyof Config.InitialOptions) => {
     // The resolver has been resolved separately; skip it
-    if (key === 'resolver') {
+    if (key === 'resolver' || options[key] === undefined) {
       return newOptions;
     }
 

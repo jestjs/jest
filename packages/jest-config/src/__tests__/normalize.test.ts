@@ -699,6 +699,20 @@ describe('coveragePathIgnorePatterns', () => {
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
   });
+
+  it('falls back to defaults when explicitly undefined', async () => {
+    const {options} = await normalize(
+      {
+        coveragePathIgnorePatterns: undefined,
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.coveragePathIgnorePatterns).toEqual(
+      Defaults.coveragePathIgnorePatterns,
+    );
+  });
 });
 
 describe('watchPathIgnorePatterns', () => {
