@@ -56,3 +56,14 @@ test.each(parallelModes)(
     expect(stderr).toMatch(/cannot load[\s\S]+Cause:\s+missing dependency/);
   },
 );
+
+test.each(parallelModes)(
+  'prints the errors of an `AggregateError` thrown while loading a test file in $name',
+  ({args}) => {
+    const {stderr} = runJest(FIXTURE, ['--reporters=default', ...args]);
+
+    expect(stderr).toMatch(
+      /cannot load any of them[\s\S]+Errors contained in AggregateError:\s+first failure[\s\S]+second failure/,
+    );
+  },
+);

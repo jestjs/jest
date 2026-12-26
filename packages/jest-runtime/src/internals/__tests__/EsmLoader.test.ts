@@ -36,6 +36,9 @@ type Stubs = {
   coreModule: jest.Mocked<CoreModuleProvider>;
   jestGlobals: jest.Mocked<JestGlobals>;
   shouldLoadAsEsm: jest.MockedFunction<(modulePath: string) => boolean>;
+  containsModuleSyntax: jest.MockedFunction<
+    (source: string, filename: string) => boolean
+  >;
   requireModule: jest.MockedFunction<
     (from: string, moduleName: string) => unknown
   >;
@@ -54,6 +57,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     cjsExportsCache: {
       getExportsOf: jest.fn(() => []),
     } as unknown as jest.Mocked<CjsExportsCache>,
+    containsModuleSyntax: jest.fn(() => false),
     coreModule: {
       require: jest.fn(),
     } as unknown as jest.Mocked<CoreModuleProvider>,
@@ -101,6 +105,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
   };
   const loader = new EsmLoader({
     cjsExportsCache: stubs.cjsExportsCache,
+    containsModuleSyntax: stubs.containsModuleSyntax,
     coreModule: stubs.coreModule,
     environment: stubs.environment,
     fileCache: stubs.fileCache,

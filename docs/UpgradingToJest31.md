@@ -118,6 +118,17 @@ When a promise settles the wrong way with an error, the assertion error that `.r
 
 This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
 
+### `.rejects.toThrow` accepts rejections that are not errors
+
+`.rejects.toThrow` checks any value that a promise rejects with, as `toThrow` does for thrown values. In Jest 30 a rejection that wasn't an `Error` counted as if nothing was thrown, so `.rejects.not.toThrow()` passed.
+
+```js
+// Passed in Jest 30, fails in Jest 31
+await expect(Promise.reject('apple')).rejects.not.toThrow();
+```
+
+If a test now fails, check whether the promise should reject with that value.
+
 ### `Blob` and `File` objects are compared by their metadata
 
 Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.
@@ -208,6 +219,26 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
+
+### Mocks of paths that `moduleNameMapper` sends to one file
+
+When a [`moduleNameMapper`](/docs/configuration#modulenamemapper-objectstring-string--arraystring) entry without backreferences maps several relative or absolute paths to one file, a mock of one path applies only to that path. In Jest 30 it applied to everything mapped to the file, and the last mock replaced the others.
+
+```js
+// moduleNameMapper: {'\\.png$': '<rootDir>/fileMock.js'}
+jest.mock('./one.png', () => 'one');
+
+require('./one.png'); // 'one'
+require('./two.png'); // the content of `fileMock.js`, was 'one' in Jest 30
+```
+
+If a mock no longer applies, use the same name in `jest.mock` as the code under test:
+
+- A mock of `./one.png` does not apply to an alias such as `@/one.png`. Jest prints a warning if both names have the same file name and are mapped to the same file.
+- `./config` and `./config.js` have separate mocks, unless they are the mapped file.
+- To remove a mock of `./one.png`, unmock that path. Unmocking `@/one.png` or the mapped file no longer removes it.
+
+To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
 
 ## Package API Changes
 
