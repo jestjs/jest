@@ -637,6 +637,16 @@ describe('moduleMocker', () => {
       expect(parent.func()).toBe('abcd');
     });
 
+    it('keeps a method assigned after mockRestore when restoring all mocks', () => {
+      const object = {func: () => 'original'};
+
+      moduleMocker.spyOn(object, 'func').mockRestore();
+      object.func = () => 'assigned';
+
+      moduleMocker.restoreAllMocks();
+      expect(object.func()).toBe('assigned');
+    });
+
     it('should delete previously inexistent methods when restoring', () => {
       const parent = {func: () => 'abcd'};
       const child = Object.create(parent);
