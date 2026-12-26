@@ -124,6 +124,73 @@ describe('getCoverageMap', () => {
   );
 });
 
+describe('getRawCoverage', () => {
+  const url = path.resolve('module.js');
+  const code = `${'x'.repeat(100)}\n`;
+  const getResult = (...counts) => ({
+    codeTransformResult: {code, originalCode: code, sourceMapPath: null},
+    result: {
+      functions: [
+        {
+          functionName: 'branches',
+          isBlockCoverage: true,
+          ranges: [
+            {count: 1, endOffset: 90, startOffset: 0},
+            ...counts.map((count, index) => ({
+              count,
+              endOffset: index * 20 + 30,
+              startOffset: index * 20 + 10,
+            })),
+          ],
+        },
+      ],
+      scriptId: '1',
+      url,
+    },
+  });
+  const createReporter = () =>
+    new CoverageReporter({collectCoverage: true, coverageProvider: 'v8'}, {});
+  const collect = results => {
+    const reporter = createReporter();
+    for (const result of results) {
+      reporter.onTestResult({}, {v8Coverage: [result]});
+    }
+    return reporter;
+  };
+
+  beforeEach(() => {
+    jest.resetModules();
+    CoverageReporter = require('../CoverageReporter').default;
+  });
+
+  test('gives the coverage of a full run when it is added to another reporter', async () => {
+    // The first two add up to equal counts in neighbouring blocks
+    const results = [getResult(1, 0), getResult(0, 1), getResult(0, 1)];
+    const expected = await collect(results).getCoverageMap(new Set());
+
+    const mergingReporter = createReporter();
+    for (const shard of [results.slice(0, 2), results.slice(2)]) {
+      for (const coverage of collect(shard).getRawCoverage()) {
+        mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(coverage)));
+      }
+    }
+    const merged = await mergingReporter.getCoverageMap(new Set());
+
+    expect(merged.toJSON()).toEqual(expected.toJSON());
+  });
+
+  test('contains equal coverage of a script once', () => {
+    const [coverage, ...others] = collect([
+      getResult(1),
+      getResult(0),
+      getResult(1),
+    ]).getRawCoverage();
+
+    expect(others).toEqual([]);
+    expect(coverage.results.map(({count}) => count)).toEqual([2, 1]);
+  });
+});
+
 describe('onRunComplete', () => {
   let mockAggResults;
 

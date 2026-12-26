@@ -31,13 +31,17 @@ import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import getWatermarks from './getWatermarks';
-import type {ReporterContext} from './types';
+import type {RawCoverage, RawCoverageTransform, ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
 
+// `sourceMap` holds the content for coverage from another machine, which has no
+// file at `sourceMapPath`.
+type V8Transform = RuntimeTransformResult & {sourceMap?: EncodedSourceMap};
+
 type V8Script = {
   coverages: Array<V8CoverageResult[number]['result']>;
-  transform: RuntimeTransformResult | undefined;
+  transform: V8Transform | undefined;
   url: string;
 };
 
@@ -90,13 +94,56 @@ function findSourceMapPath(
 }
 
 function readSourceMap(
-  transform: RuntimeTransformResult | undefined,
+  transform: V8Transform | undefined,
 ): EncodedSourceMap | undefined {
+  if (transform?.sourceMap) {
+    return transform.sourceMap;
+  }
+
   const sourceMapPath = findSourceMapPath(transform);
 
   return sourceMapPath
     ? JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'))
     : undefined;
+}
+
+// Merging joins neighbouring blocks with the same count, and a later merge cannot
+// split them again. So only equal coverages can be put together before all of them
+// are known.
+function countEqualCoverages(coverages: V8Script['coverages']) {
+  const resultsByFunctions = new Map<
+    string,
+    {count: number; result: V8Script['coverages'][number]}
+  >();
+
+  for (const result of coverages) {
+    const key = JSON.stringify(result.functions);
+    const equalResult = resultsByFunctions.get(key);
+    if (equalResult) {
+      equalResult.count++;
+    } else {
+      resultsByFunctions.set(key, {count: 1, result});
+    }
+  }
+
+  return resultsByFunctions.values().toArray();
+}
+
+function getRawTransform({
+  transform,
+  url,
+}: V8Script): RawCoverageTransform | undefined {
+  if (transform) {
+    const {code, originalCode} = transform;
+    return {code, originalCode, sourceMap: readSourceMap(transform)};
+  }
+
+  if (!fs.existsSync(url)) {
+    return undefined;
+  }
+
+  const code = fs.readFileSync(url, 'utf8');
+  return {code, originalCode: code};
 }
 
 async function loadV8Converter(
@@ -136,7 +183,12 @@ export default class CoverageReporter extends BaseReporter {
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
-  private readonly _v8CoverageResults: Array<V8CoverageResult>;
+  private readonly _v8CoverageResults: Array<
+    Array<{
+      codeTransformResult: V8Transform | undefined;
+      result: V8CoverageResult[number]['result'];
+    }>
+  >;
 
   static readonly filename = __filename;
 
@@ -157,6 +209,46 @@ export default class CoverageReporter extends BaseReporter {
 
     if (testResult.coverage) {
       this._coverageMap.merge(testResult.coverage);
+    }
+  }
+
+  /** Coverage of the files that tests loaded, before it is converted. */
+  *getRawCoverage(): Generator<RawCoverage> {
+    for (const filePath of this._coverageMap.files()) {
+      yield {
+        data: this._coverageMap.fileCoverageFor(filePath).data,
+        kind: 'istanbul',
+      };
+    }
+
+    for (const script of this._groupV8Scripts()) {
+      yield {
+        kind: 'v8',
+        results: countEqualCoverages(script.coverages),
+        transform: getRawTransform(script),
+      };
+    }
+  }
+
+  addRawCoverage(coverage: RawCoverage): void {
+    if (coverage.kind === 'istanbul') {
+      this._coverageMap.merge({[coverage.data.path]: coverage.data});
+      return;
+    }
+
+    const {results, transform} = coverage;
+    const codeTransformResult: V8Transform | undefined = transform && {
+      ...transform,
+      sourceMapPath: null,
+    };
+    for (const {count, result} of results) {
+      this._v8CoverageResults.push(
+        Array.from({length: count}, () => ({
+          codeTransformResult,
+          // Merging can change its input
+          result: structuredClone(result),
+        })),
+      );
     }
   }
 
@@ -342,9 +434,10 @@ export default class CoverageReporter extends BaseReporter {
   }
 
   private _checkThreshold(map: istanbulCoverage.CoverageMap) {
-    const {coverageThreshold} = this._globalConfig;
+    const {coverageThreshold, saveShard, shard} = this._globalConfig;
+    const isCoverageSaved = saveShard === 'all' || saveShard === 'coverage';
 
-    if (!coverageThreshold) {
+    if (!coverageThreshold || isCoverageSaved) {
       return;
     }
 
@@ -568,6 +661,12 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     this.log(`${FAIL_COLOR(errors.join('\n'))}`);
+    if (shard) {
+      this.log(
+        `Only the coverage of shard ${shard.shardIndex}/${shard.shardCount} was checked. ` +
+          'To check all shards together, add `--saveShard` to every shard, and run `jest --mergeShards` afterwards.',
+      );
+    }
     this._setError(new Error(errors.join('\n')));
   }
 
@@ -592,8 +691,10 @@ export default class CoverageReporter extends BaseReporter {
 
         // Projects can compile a file to the same code, but not all with a map
         if (
-          script.transform?.sourceMapPath !==
-            codeTransformResult?.sourceMapPath &&
+          !script.transform?.sourceMap &&
+          (codeTransformResult?.sourceMap ||
+            script.transform?.sourceMapPath !==
+              codeTransformResult?.sourceMapPath) &&
           !findSourceMapPath(script.transform)
         ) {
           script.transform = codeTransformResult;
