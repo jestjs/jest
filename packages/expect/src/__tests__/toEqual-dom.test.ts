@@ -227,6 +227,50 @@ describe('toEqual', () => {
     const createFileWithPath = (path: string) =>
       Object.assign(createFile('a', 'a.png', 'image/png'), {path});
 
+    it.each([
+      ['Blob', new Blob(['a'])],
+      ['File', new File(['a'], 'a.txt')],
+    ] as const)(
+      'does not equate a %s with an object that only inherits its prototype',
+      (_, value) => {
+        const mock = Object.create(Object.getPrototypeOf(value));
+
+        expect(mock).not.toEqual(value);
+        expect(value).not.toEqual(mock);
+        expect(mock).not.toStrictEqual(value);
+      },
+    );
+
+    it('does not match a file against a prototype-only mock', () => {
+      const file = new File(['a'], 'a.txt');
+      const mock = Object.create(File.prototype);
+
+      expect(mock).toMatchObject(mock);
+      expect(file).not.toMatchObject(mock);
+      expect(mock).not.toMatchObject(file);
+      expect(mock).not.toMatchObject({name: 'a.txt'});
+    });
+
+    it('reports a matcher failure when comparing a file to a mock', () => {
+      const file = new File([], 'a.txt');
+      const mock = Object.create(File.prototype);
+
+      expect(() => expect(file).toEqual(mock)).toThrow('toEqual');
+      expect(() => expect(mock).toMatchObject(file)).toThrow('toMatchObject');
+    });
+
+    it('still reports errors from user-defined getters', () => {
+      const object = {
+        get name() {
+          throw new TypeError('cannot read name');
+        },
+      };
+
+      expect(() =>
+        expect(new File([], 'a.txt')).not.toMatchObject(object),
+      ).toThrow('cannot read name');
+    });
+
     it('matches blobs with the same size and type', () => {
       expect(new Blob(['a'], {type: 'text/plain'})).toEqual(
         new Blob(['a'], {type: 'text/plain'}),

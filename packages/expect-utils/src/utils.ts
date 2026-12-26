@@ -16,7 +16,7 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {equals, isA} from './jasmineUtils';
+import {blobKeys, equals, isA, readProperty, unreadable} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -384,7 +384,7 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
-const isObjectWithKeys = (a: any) =>
+const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
   !(a instanceof Error) &&
   !Array.isArray(a) &&
@@ -394,15 +394,10 @@ const isObjectWithKeys = (a: any) =>
   !(a instanceof Map);
 
 // `getObjectKeys` misses the state of these types: it is in prototype getters.
-const getterKeysByClassName: Record<string, Array<string> | undefined> = {
-  '[object Blob]': ['size', 'type'],
-  '[object File]': ['name', 'size', 'type'],
-  '[object URL]': ['href'],
-};
-
 const getSubsetKeys = (subset: object): Array<string | symbol> => {
   const className = Object.prototype.toString.call(subset);
-  const getterKeys = getterKeysByClassName[className] ?? [];
+  const getterKeys =
+    className === '[object URL]' ? ['href'] : (blobKeys[className] ?? []);
 
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
 };
@@ -428,24 +423,32 @@ export const subsetEquality = (
       seenReferences.set(subset, true);
 
       const matchResult = getSubsetKeys(subset).every(key => {
-        if (isObjectWithKeys(subset[key])) {
-          if (seenReferences.has(subset[key])) {
-            return equals(object[key], subset[key], filteredCustomTesters);
-          }
+        if (object == null || !hasPropertyInObject(object, key)) {
+          return false;
         }
-        const result =
-          object != null &&
-          hasPropertyInObject(object, key) &&
-          equals(object[key], subset[key], [
-            ...filteredCustomTesters,
-            subsetEqualityWithContext(seenReferences),
-          ]);
+
+        const expected = readProperty(subset, key);
+        const received = readProperty(object, key);
+        if (expected === unreadable || received === unreadable) {
+          return object === subset;
+        }
+
+        const trackReference = isObjectWithKeys(expected);
+        if (trackReference && seenReferences.has(expected)) {
+          return equals(received, expected, filteredCustomTesters);
+        }
+        const result = equals(received, expected, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
         // The main goal of using seenReference is to avoid circular node on tree.
         // It will only happen within a parent and its child, not a node and nodes next to it (same level)
         // We should keep the reference for a parent and its child only
         // Thus we should delete the reference immediately so that it doesn't interfere
         // other nodes within the same level on tree.
-        seenReferences.delete(subset[key]);
+        if (trackReference) {
+          seenReferences.delete(expected);
+        }
         return result;
       });
       seenReferences.delete(subset);

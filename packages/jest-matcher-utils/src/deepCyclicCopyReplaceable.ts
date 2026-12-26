@@ -88,8 +88,14 @@ const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
 
 /** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
-export const isKeptByReference = (value: unknown): boolean =>
-  isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
+export const isKeptByReference = (value: unknown): boolean => {
+  const tag = Object.prototype.toString.call(value);
+  if (tag === '[object Blob]' || tag === '[object File]') {
+    // Copying a prototype-only mock would invoke its throwing getters.
+    return !plugins.BlobAndFile.test(value);
+  }
+  return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
+};
 
 export default function deepCyclicCopyReplaceable<T>(
   value: T,

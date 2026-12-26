@@ -127,15 +127,16 @@ function eq(
     // Matching Blobs and Files still need the key comparison below, which sees
     // added properties but not these prototype getters.
     case '[object Blob]':
-      if (a.size !== b.size || a.type !== b.type) {
-        return false;
+    case '[object File]': {
+      const metadataKeys = blobKeys[className];
+      for (const key of metadataKeys) {
+        const value = readProperty(a, key);
+        if (value === unreadable || value !== readProperty(b, key)) {
+          return false;
+        }
       }
       break;
-    case '[object File]':
-      if (a.size !== b.size || a.type !== b.type || a.name !== b.name) {
-        return false;
-      }
-      break;
+    }
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -239,6 +240,32 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+export const blobKeys: Record<string, Array<string>> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['size', 'type', 'name'],
+};
+
+export const unreadable = Symbol('unreadable');
+
+export function readProperty(object: object, key: string | symbol): unknown {
+  try {
+    return Reflect.get(object, key);
+  } catch (error) {
+    // A mock created with Object.create(File.prototype) inherits the getters
+    // without the internal state needed to read them.
+    if (
+      typeof key === 'string' &&
+      isError(error) &&
+      error.name === 'TypeError' &&
+      !hasKey(object, key) &&
+      blobKeys[Object.prototype.toString.call(object)]?.includes(key)
+    ) {
+      return unreadable;
+    }
+    throw error;
+  }
 }
 
 function isDomNode(obj: any): boolean {
