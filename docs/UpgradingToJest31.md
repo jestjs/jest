@@ -156,6 +156,18 @@ Without Watchman, Jest finds files with the Node `fs` APIs, also when the config
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
 
+### CommonJS dependencies run first in an ESM graph with top-level `await`
+
+On Node 24.9 and later, Jest links a native ESM graph with top-level `await` completely before it runs the ES modules. The CommonJS dependencies run before all the ES modules, as they already do in a graph without top-level `await`. A test file that uses `await import()` at the top level is such a graph.
+
+In Jest 30, an ES module could run before a CommonJS module that a later `import` loads. If the CommonJS module needs that setup, move the setup to [`setupFiles`](/docs/configuration#setupfiles-array), or import the CommonJS module dynamically:
+
+```js
+import './set-env.mjs';
+
+const {default: config} = await import('./config.cjs');
+```
+
 ### A CommonJS module that throws on `import` runs once
 
 When native ESM imports a CommonJS module that throws, Jest keeps the error and later imports of the module throw it again, as in Node. Jest 30 ran the module again on every import.
