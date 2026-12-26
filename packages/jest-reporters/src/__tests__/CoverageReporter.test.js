@@ -18,6 +18,12 @@ jest
   }))
   .mock('../CoverageWorker', () => ({
     worker: jest.fn(),
+  }))
+  .mock('jest-worker', () => ({
+    Worker: jest.fn(() => ({
+      end: jest.fn(),
+      worker: jest.fn(async () => null),
+    })),
   }));
 
 let libCoverage;
@@ -601,6 +607,80 @@ describe('onRunComplete', () => {
       ['**/*.ts'],
       '/path/to/project-b',
     );
+  });
+
+  describe('workers for untested files', () => {
+    const files = ['a.js', 'b.js', 'c.js'].map(name => path.resolve('/', name));
+
+    async function run({maxWorkers, setUp}) {
+      const {Worker} = require('jest-worker');
+      Worker.mockClear();
+      const testReporter = new CoverageReporter(
+        {collectCoverage: true, coverageReporters: [], maxWorkers},
+        {},
+      );
+      testReporter.log = jest.fn();
+      setUp?.(testReporter);
+      await testReporter.onRunComplete(
+        new Set([
+          {
+            config: {collectCoverageFrom: ['*.js'], rootDir: path.resolve('/')},
+            hasteFS: {matchFilesWithGlob: () => files},
+          },
+        ]),
+        mockAggResults,
+      );
+      return Worker;
+    }
+
+    const cover = (testReporter, covered) => {
+      testReporter._coverageMap.data = Object.fromEntries(
+        covered.map(file => [file, {}]),
+      );
+    };
+
+    test('starts none when every file has Babel coverage', async () => {
+      const Worker = await run({
+        maxWorkers: 8,
+        setUp: testReporter => cover(testReporter, files),
+      });
+
+      expect(Worker).not.toHaveBeenCalled();
+    });
+
+    test('starts none when every file has V8 coverage', async () => {
+      const Worker = await run({
+        maxWorkers: 8,
+        setUp: testReporter => {
+          testReporter._v8CoverageResults = [
+            files.map(url => ({result: {functions: [], url}})),
+          ];
+        },
+      });
+
+      expect(Worker).not.toHaveBeenCalled();
+    });
+
+    test('starts no more than there are untested files', async () => {
+      const Worker = await run({
+        maxWorkers: 8,
+        setUp: testReporter => cover(testReporter, [files[0]]),
+      });
+
+      expect(Worker).toHaveBeenCalledTimes(1);
+      expect(Worker.mock.calls[0][1].numWorkers).toBe(2);
+      const {worker} = Worker.mock.results[0].value;
+      expect(worker.mock.calls.map(([data]) => data.path)).toEqual([
+        files[1],
+        files[2],
+      ]);
+    });
+
+    test('starts no more than `maxWorkers`', async () => {
+      const Worker = await run({maxWorkers: 2});
+
+      expect(Worker.mock.calls[0][1].numWorkers).toBe(2);
+    });
   });
 
   test('evaluates candidate configs in order until coverage is produced for a shared path', async () => {
