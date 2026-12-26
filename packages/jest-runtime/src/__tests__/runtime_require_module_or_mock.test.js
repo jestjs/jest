@@ -575,6 +575,8 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
   beforeEach(async () => {
     warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     runtime = await createRuntime(__filename, {moduleNameMapper: mapper});
+    // Watchman can print a warning while the haste map is built.
+    warn.mockClear();
     load = name => runtime.requireModuleOrMock(runtime.__mockRootPath, name);
     jestObject = runtime.requireModule(runtime.__mockRootPath).jest;
   });
@@ -626,13 +628,11 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
   it('unmocks the dependencies of the mapped file with `deepUnmock`', async () => {
     runtime = await createRuntime(__filename, {
       automock: true,
-      moduleNameMapper: {'\\.svg$': '<rootDir>/ReexportRegularModule.js'},
+      moduleNameMapper: {'\\.svg$': '<rootDir>/internal-root.js'},
     });
     load('@jest/globals').jest.deepUnmock('./one.svg');
 
-    expect(
-      load('./one.svg').setModuleStateValue._isMockFunction,
-    ).toBeUndefined();
+    expect(load('./one.svg')()).toBe('internal-module-data');
   });
 
   it('applies a mock of a mapped file whose target has no extension', () => {
