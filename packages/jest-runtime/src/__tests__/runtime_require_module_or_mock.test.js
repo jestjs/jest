@@ -632,6 +632,34 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     );
   });
 
+  it('warns once when a path mock misses an alias with the same file name', () => {
+    const stub = load('@/one.svg');
+    jestObject.doMock('./one.svg', () => 'one');
+    load('./one.svg');
+    load('./nested/one.svg');
+    load('@/two.svg');
+    expect(warn).not.toHaveBeenCalled();
+
+    expect(load('@/one.svg')).toBe(stub);
+    load('@/one.svg');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "The mock of './one.svg' does not apply to '@/one.svg'",
+      ),
+    );
+  });
+
+  it('does not warn when the alias has its own mock or is unmocked', () => {
+    jestObject.doMock('./one.svg', () => 'one');
+    jestObject.doMock('@/one.svg', () => 'alias');
+    expect(load('@/one.svg')).toBe('alias');
+
+    jestObject.dontMock('@/one.svg');
+    load('@/one.svg');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('warns when a second mock replaces the first', () => {
     jestObject.doMock('@/one.svg', () => 'one');
     jestObject.doMock('@/two.svg', () => 'two');

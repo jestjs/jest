@@ -41,6 +41,11 @@ function canonicalizeImportSpecifier(moduleName: string): string {
   return decodeRelativeSpecifier(canonicalizeDataUri(moduleName));
 }
 
+const MODULE_NAME_MAPPER_DOCS =
+  'See https://jestjs.io/docs/configuration#modulenamemapper-objectstring-string--arraystring';
+
+type FixedMapping = NonNullable<ReturnType<Resolution['getFixedMapping']>>;
+
 const isPathSpecifier = (moduleName: string): boolean =>
   moduleName.startsWith('.') || path.isAbsolute(moduleName);
 
@@ -69,7 +74,9 @@ export class MockState {
   // Module ID to the name it was mocked under, for names that share the ID with
   // everything else their `moduleNameMapper` entry matches.
   private readonly sharedMockNames = new Map<string, string>();
-  private readonly warnedSharedMocks = new Set<string>();
+  // Requested-path mock ID to the name it was mocked under.
+  private readonly pathMockNames = new Map<string, string>();
+  private readonly warnedMocks = new Set<string>();
 
   private readonly shouldMockCache = new Map<string, boolean>();
   private readonly shouldUnmockTransitiveDepsCache = new Map<string, boolean>();
@@ -106,7 +113,7 @@ export class MockState {
 
     const moduleID = this.getCjsModuleId(from, moduleName);
     const shouldMock = this.decideSync(from, moduleName, moduleID, 'cjs');
-    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    this.warnIfMockIsAmbiguous(this.explicitCjsMock, moduleID, moduleName);
     return {moduleID, shouldMock};
   }
 
@@ -118,7 +125,7 @@ export class MockState {
     moduleName = canonicalizeDataUri(moduleName);
     const moduleID = this.getEsmModuleId(from, moduleName);
     const shouldMock = this.decideSync(from, moduleName, moduleID, 'esm');
-    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    this.warnIfMockIsAmbiguous(this.explicitEsmMock, moduleID, moduleName);
     return {moduleID, shouldMock};
   }
 
@@ -139,7 +146,7 @@ export class MockState {
         moduleName,
       ));
     const shouldMock = await this.decideEsmAsync(from, moduleName, moduleID);
-    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    this.warnIfMockIsAmbiguous(this.explicitEsmMock, moduleID, moduleName);
     return {moduleID, shouldMock};
   }
 
@@ -360,6 +367,53 @@ export class MockState {
     );
   }
 
+  private warnIfMockIsAmbiguous(
+    explicitMocks: Map<string, boolean>,
+    moduleID: string,
+    moduleName: string,
+  ): void {
+    const isMocked = explicitMocks.get(moduleID);
+    if (isMocked === true) {
+      this.warnIfMockIsShared(moduleID, moduleName);
+    } else if (isMocked === undefined) {
+      this.warnIfPathMockIsMissed(explicitMocks, moduleName);
+    }
+  }
+
+  private warnIfPathMockIsMissed(
+    explicitMocks: Map<string, boolean>,
+    moduleName: string,
+  ): void {
+    if (this.pathMockNames.size === 0 || isPathSpecifier(moduleName)) return;
+    const mapping = this.resolution.getFixedMapping(moduleName);
+    if (!mapping) return;
+
+    for (const [mockID, mockedName] of this.pathMockNames) {
+      if (
+        explicitMocks.get(mockID) === true &&
+        !this.warnedMocks.has(mockID) &&
+        path.basename(mockedName) === path.basename(moduleName) &&
+        this.resolution.getFixedMapping(mockedName) === mapping
+      ) {
+        this.warnedMocks.add(mockID);
+        this.warn(
+          `The mock of '${mockedName}' does not apply to '${moduleName}', although \`moduleNameMapper\` maps both to '${this.formatMappingTarget(mapping)}'.\n\n` +
+            `If both names are the same file, mock it as '${moduleName}'.\n${
+              MODULE_NAME_MAPPER_DOCS
+            }`,
+        );
+        return;
+      }
+    }
+  }
+
+  private formatMappingTarget(mapping: FixedMapping): string {
+    return [mapping.moduleName]
+      .flat()
+      .map(name => slash(name).replace(slash(this.rootDir), '<rootDir>'))
+      .join(', ');
+  }
+
   private trackSharedMock(moduleID: string, moduleName: string): void {
     this.warnIfMockIsShared(moduleID, moduleName);
     if (this.resolution.getFixedMapping(moduleName)) {
@@ -374,7 +428,7 @@ export class MockState {
     if (
       mockedName === undefined ||
       mockedName === moduleName ||
-      this.warnedSharedMocks.has(moduleID)
+      this.warnedMocks.has(moduleID)
     ) {
       return;
     }
@@ -393,16 +447,13 @@ export class MockState {
       return;
     }
 
-    this.warnedSharedMocks.add(moduleID);
-    const target = [mapping.moduleName]
-      .flat()
-      .map(name => slash(name).replace(slash(this.rootDir), '<rootDir>'))
-      .join(', ');
+    this.warnedMocks.add(moduleID);
     this.warn(
-      `The mock of '${mockedName}' also applies to '${moduleName}', because \`moduleNameMapper\` maps both to '${target}' with the pattern '${mapping.regex.source}'.\n\n` +
+      `The mock of '${mockedName}' also applies to '${moduleName}', because \`moduleNameMapper\` maps both to '${this.formatMappingTarget(mapping)}' with the pattern '${mapping.regex.source}'.\n\n` +
         'To mock them separately, pass a factory and `{virtual: true}` for each mock. ' +
-        'If both names are the same module, give each name its own `moduleNameMapper` entry.\n' +
-        'See https://jestjs.io/docs/configuration#modulenamemapper-objectstring-string--arraystring',
+        `If both names are the same module, give each name its own \`moduleNameMapper\` entry.\n${
+          MODULE_NAME_MAPPER_DOCS
+        }`,
     );
   }
 
@@ -481,7 +532,10 @@ export class MockState {
     }
 
     const requestedPathID = this.getRequestedPathMockId(from, moduleName);
-    if (requestedPathID !== null) return requestedPathID;
+    if (requestedPathID !== null) {
+      this.pathMockNames.set(requestedPathID, moduleName);
+      return requestedPathID;
+    }
 
     this.trackSharedMock(sharedID, moduleName);
     return sharedID;
@@ -554,7 +608,11 @@ export class MockState {
       moduleName,
     );
     const requestedPathID = this.getRequestedPathMockId(from, moduleName);
-    if (requestedPathID === null) this.trackSharedMock(sharedID, moduleName);
+    if (requestedPathID === null) {
+      this.trackSharedMock(sharedID, moduleName);
+    } else {
+      this.pathMockNames.set(requestedPathID, moduleName);
+    }
     this.explicitCjsMock.set(requestedPathID ?? sharedID, true);
   }
 
@@ -637,7 +695,8 @@ export class MockState {
     this.virtualCjsMocks.clear();
     this.virtualEsmMocks.clear();
     this.sharedMockNames.clear();
-    this.warnedSharedMocks.clear();
+    this.pathMockNames.clear();
+    this.warnedMocks.clear();
     this.onGenerateMockCallbacks.clear();
   }
 }
