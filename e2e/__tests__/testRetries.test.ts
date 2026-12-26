@@ -384,12 +384,12 @@ describe('Test Retries', () => {
     const logMessage = `console.log
     FIRST TRUTHY TEST
 
-      at Object.log (__tests__/retryImmediately.test.js:14:13)
+      at Object.<anonymous> (__tests__/retryImmediately.test.js:14:13)
 
   console.log
     SECOND TRUTHY TEST
 
-      at Object.log (__tests__/retryImmediately.test.js:21:11)`;
+      at Object.<anonymous> (__tests__/retryImmediately.test.js:21:11)`;
 
     const result = runJest('test-retries', ['retryImmediately.test.js']);
     const stdout = result.stdout.trim();
@@ -561,17 +561,17 @@ describe('Concurrent Test Retries', () => {
     const logMessage = `console.log
     FIRST TRUTHY TEST
 
-      at Object.log (__tests__/retryImmediatelyConcurrent.test.js:32:11)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:32:11)
 
   console.log
     SECOND TRUTHY TEST
 
-      at Object.log (__tests__/retryImmediatelyConcurrent.test.js:14:13)
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:14:13)
 
   console.log
     THIRD TRUTHY TEST
 
-      at Object.log (__tests__/retryImmediatelyConcurrent.test.js:25:13)`;
+      at Object.<anonymous> (__tests__/retryImmediatelyConcurrent.test.js:25:13)`;
 
     const result = runJest('test-retries', [
       'retryImmediatelyConcurrent.test.js',

@@ -7,6 +7,9 @@
     "testEnvironment": "jsdom",
     "testEnvironmentOptions": {
       "html": "<div id=\"root\"></div>"
+    },
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
     }
   }
 }

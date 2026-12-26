@@ -13,11 +13,13 @@ Jest will cache the result of a transformation and attempt to invalidate that re
 
 ## Defaults
 
-Jest ships with one transformer out of the box &ndash; [`babel-jest`](https://github.com/jestjs/jest/tree/main/packages/babel-jest#setup). It will load your project's Babel configuration and transform any file matching the `/\.[jt]sx?$/` RegExp (in other words, any `.js`, `.jsx`, `.ts` or `.tsx` file). In addition, `babel-jest` will inject the Babel plugin necessary for mock hoisting talked about in [ES Module mocking](ManualMocks.md#using-with-es-module-imports).
+Jest configures no transformer by default: it runs your files as they are, and erases the type annotations of `.ts`, `.mts` and `.cts` files the way Node does.
+
+The Jest project maintains one transformer &ndash; [`babel-jest`](https://github.com/jestjs/jest/tree/main/packages/babel-jest#setup). Install it together with `@babel/core` and add it to [`transform`](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), for example as `{"\\.[jt]sx?$": "babel-jest"}`. It will load your project's Babel configuration and transform any file matching the pattern. In addition, `babel-jest` will inject the Babel plugin necessary for mock hoisting talked about in [ES Module mocking](ManualMocks.md#using-with-es-module-imports).
 
 :::note
 
-By default, `babel-jest` includes `babel-preset-jest`. You can disable this behavior by specifying `excludeJestPreset: true` to `babel-jest`. Note that this will also stop hoisting `jest.mock`, which may break your tests.
+`babel-jest` includes `babel-preset-jest`. You can disable this behavior by specifying `excludeJestPreset: true` to `babel-jest`. Note that this will also stop hoisting `jest.mock`, which may break your tests.
 
 ```json
 "transform": {
@@ -29,7 +31,7 @@ By default, `babel-jest` includes `babel-preset-jest`. You can disable this beha
 
 :::tip
 
-Remember to include the default `babel-jest` transformer explicitly, if you wish to use it alongside with additional code preprocessors:
+A file is handled by the first transformer whose pattern matches it, so list `babel-jest` alongside additional code preprocessors:
 
 ```json
 "transform": {
@@ -179,7 +181,7 @@ During the development of a transformer it can be useful to run Jest with `--no-
 
 ### TypeScript with type checking
 
-While `babel-jest` by default will transpile TypeScript files, Babel will not verify the types. If you want that you can use [`ts-jest`](https://github.com/kulshekhar/ts-jest).
+Neither Node's type stripping nor `babel-jest` verifies the types. If you want that you can use [`ts-jest`](https://github.com/kulshekhar/ts-jest).
 
 #### Transforming images to their path
 

@@ -2,6 +2,9 @@
   "jest": {
     "testEnvironment": "node",
     "globalSetup": "<rootDir>/setup.js",
-    "transformIgnorePatterns": []
+    "transformIgnorePatterns": [],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

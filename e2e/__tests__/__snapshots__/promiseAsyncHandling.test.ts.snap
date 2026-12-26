@@ -225,7 +225,7 @@ Object {
       34 | });
       35 |
 
-      at Object.toBe (__tests__/unhandledRejectionTest.test.js:33:16)
+      at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:33:16)
 
   ● combined w/ another failure _after_ promise rejection
 
@@ -272,7 +272,7 @@ Object {
           23 |
 
           at f (__tests__/unhandledRejectionWithCause.test.js:20:11)
-          at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)
+          at Object.<anonymous> (__tests__/unhandledRejectionWithCause.test.js:27:5)
 
         Cause:
          error during g
@@ -286,8 +286,8 @@ Object {
               16 | function f() {
 
               at g (__tests__/unhandledRejectionWithCause.test.js:13:9)
-              at g (__tests__/unhandledRejectionWithCause.test.js:18:5)
-              at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)",
+              at f (__tests__/unhandledRejectionWithCause.test.js:18:5)
+              at Object.<anonymous> (__tests__/unhandledRejectionWithCause.test.js:27:5)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total
@@ -320,7 +320,7 @@ Object {
               16 | function connectToReplica() {
 
               at connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:13:25)
-              at Object.connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:21:16)
+              at Object.<anonymous> (__tests__/unhandledRejectionAggregate.test.js:21:16)
 
          ETIMEDOUT replica
 
@@ -333,7 +333,7 @@ Object {
               20 | afterAll(async () => {
 
               at connectToReplica (__tests__/unhandledRejectionAggregate.test.js:17:25)
-              at Object.connectToReplica (__tests__/unhandledRejectionAggregate.test.js:21:36)",
+              at Object.<anonymous> (__tests__/unhandledRejectionAggregate.test.js:21:36)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total

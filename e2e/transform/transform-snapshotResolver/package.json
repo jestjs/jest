@@ -1,7 +1,10 @@
 {
   "jest": {
     "testEnvironment": "node",
-    "snapshotResolver": "<rootDir>/customSnapshotResolver.ts"
+    "snapshotResolver": "<rootDir>/customSnapshotResolver.ts",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   },
   "dependencies": {
     "@babel/preset-env": "^7.0.0",

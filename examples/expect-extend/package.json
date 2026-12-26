@@ -27,5 +27,10 @@
       ],
       "@babel/preset-typescript"
     ]
+  },
+  "jest": {
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

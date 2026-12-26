@@ -4,7 +4,10 @@
     "transformIgnorePatterns": [
       "/node_modules/",
       "/packages/"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   },
   "devDependencies": {
     "@babel/core": "^7.0.0",
