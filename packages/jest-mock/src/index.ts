@@ -894,7 +894,12 @@ export class ModuleMocker {
 
       f.mockRestore = () => {
         f.mockReset();
-        return restore ? restore() : undefined;
+        if (!restore) {
+          return;
+        }
+
+        restore();
+        this._spyState.delete(restore);
       };
 
       f.mockReturnValueOnce = (value: ReturnType<T>) =>
