@@ -373,20 +373,23 @@ describe('onRunComplete', () => {
     expect(testReporter.getLastError()).toBeUndefined();
   });
 
-  test.each(['path-test', 'path-test/'])(
-    'does not count path-test-files toward the %s directory threshold',
-    async directory => {
-      const testReporter = new CoverageReporter({
-        collectCoverage: true,
-        coverageThreshold: {[fixturePath(directory)]: {statements: 100}},
-      });
-      testReporter.log = jest.fn();
+  test('counts path-test-files toward global coverage instead of path-test', async () => {
+    const testReporter = new CoverageReporter({
+      collectCoverage: true,
+      coverageThreshold: {
+        [fixturePath('path-test')]: {statements: 100},
+        // The siblings cover 40/80 statements, or 50/90 with path-test.
+        global: {statements: 55},
+      },
+    });
+    testReporter.log = jest.fn();
 
-      await testReporter.onRunComplete(new Set(), mockAggResults);
+    await testReporter.onRunComplete(new Set(), mockAggResults);
 
-      expect(testReporter.getLastError()).toBeUndefined();
-    },
-  );
+    expect(testReporter.getLastError()?.message).toBe(
+      'Jest: Coverage for statements (50%) does not meet "global" threshold (55%)',
+    );
+  });
 
   test('reports missing coverage when only a longer filename matches', async () => {
     const threshold = fixturePath('path-test/100pc_coverage_file');

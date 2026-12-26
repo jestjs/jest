@@ -404,7 +404,8 @@ export default class CoverageReporter extends BaseReporter {
           const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
             ? resolvedThresholdGroup
             : resolvedThresholdGroup + path.sep;
-          // Preserve an explicit trailing separator (see #12703).
+          // A trailing separator makes the threshold directory-only, so
+          // "foo/" cannot match a file named "foo" (see #12703).
           const absoluteThresholdGroup =
             thresholdGroup.endsWith(path.sep) ||
             (process.platform === 'win32' && thresholdGroup.endsWith('/'))
