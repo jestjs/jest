@@ -44,6 +44,18 @@ export function isExplicitlyCommonjsPackage(modulePath: string): boolean {
   return isCommonjs;
 }
 
+// A project passes the same array on every call.
+const extensionsCacheKeys = new WeakMap<ReadonlyArray<string>, string>();
+
+function extensionsCacheKey(extensionsToTreatAsEsm: Array<string>): string {
+  let cacheKey = extensionsCacheKeys.get(extensionsToTreatAsEsm);
+  if (cacheKey === undefined) {
+    cacheKey = JSON.stringify(extensionsToTreatAsEsm);
+    extensionsCacheKeys.set(extensionsToTreatAsEsm, cacheKey);
+  }
+  return cacheKey;
+}
+
 export default function cachedShouldLoadAsEsm(
   path: string,
   extensionsToTreatAsEsm: Array<string>,
@@ -56,7 +68,7 @@ export default function cachedShouldLoadAsEsm(
   // projects in a process - key on both so projects with different
   // `extensionsToTreatAsEsm` don't read each other's answers. JSON rather
   // than a delimiter join, so no legal extension value can collide.
-  const cacheKey = `${JSON.stringify(extensionsToTreatAsEsm)}\0${path}`;
+  const cacheKey = `${extensionsCacheKey(extensionsToTreatAsEsm)}\0${path}`;
   let cachedLookup = cachedFileLookups.get(cacheKey);
 
   if (cachedLookup === undefined) {

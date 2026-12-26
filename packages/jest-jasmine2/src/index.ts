@@ -17,7 +17,7 @@ import {
 import type {Config, Global} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import type {SnapshotState} from 'jest-snapshot';
-import {ErrorWithStack} from 'jest-util';
+import {ErrorWithStack, deepCyclicCopy} from 'jest-util';
 import installEach from './each';
 import {installErrorOnPrivate} from './errorOnPrivate';
 import type Spec from './jasmine/Spec';
@@ -164,7 +164,7 @@ export default async function jasmine2(
   const jasmine = jasmineFactory.create({
     process,
     testPath,
-    testTimeout: globalConfig.testTimeout,
+    testTimeout: config.testTimeout || globalConfig.testTimeout,
   });
 
   const env = jasmine.getEnv();
@@ -341,7 +341,10 @@ export default async function jasmine2(
 
   const results = await reporter.getResults();
 
-  return addSnapshotData(results, snapshotState);
+  addSnapshotData(results, snapshotState);
+
+  // The errors in the results would otherwise keep the test file in memory.
+  return deepCyclicCopy(results, {keepPrototype: false});
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {

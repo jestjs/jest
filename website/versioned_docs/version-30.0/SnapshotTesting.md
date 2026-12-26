@@ -86,7 +86,7 @@ If you'd like to limit which snapshot test cases get re-generated, you can pass 
 
 You can try out this functionality by cloning the [snapshot example](https://github.com/jestjs/jest/tree/main/examples/snapshot), modifying the `Link` component, and running Jest.
 
-### Interactive Snapshot Mode
+### Interactive Snapshot Mode {#interactive-snapshot-mode}
 
 Failed snapshots can also be updated interactively in watch mode:
 
@@ -102,7 +102,7 @@ Once you're finished, Jest will give you a summary before returning back to watc
 
 ![](/img/content/interactiveSnapshotDone.png)
 
-### Inline Snapshots
+### Inline Snapshots {#inline-snapshots}
 
 Inline snapshots behave identically to external snapshots (`.snap` files), except the snapshot values are written automatically back into the source code. This means you can get the benefits of automatically generated snapshots without having to switch to an external file to make sure the correct value was written.
 
@@ -143,7 +143,7 @@ That's all there is to it! You can even update the snapshots with `--updateSnaps
 
 By default, Jest handles the writing of snapshots into your source code. However, if you're using [prettier](https://www.npmjs.com/package/prettier) in your project, Jest will detect this and delegate the work to prettier instead (including honoring your configuration).
 
-### Property Matchers
+### Property Matchers {#property-matchers}
 
 Often there are fields in the object you want to snapshot which are generated (like IDs and Dates). If you try to snapshot these objects, they will force the snapshot to fail on every run:
 

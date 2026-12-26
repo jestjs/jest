@@ -2059,6 +2059,8 @@ describe('.toHaveProperty()', () => {
     [{a: {b: 3}}, 'a.b', undefined],
     [1, 'a.b.c', 'test'],
     ['abc', 'a.b.c', {a: 5}],
+    ['abc', [0], 'b'],
+    [{name: 'Ada'}, 'name.length', 6],
     [{a: {b: {c: 5}}}, 'a.b', {c: 4}],
     [new Foo(), 'a', 'a'],
     [new Foo(), 'b', undefined],

@@ -4561,10 +4561,13 @@ __metadata:
     jest-util: "workspace:*"
     jsdom: "npm:^26.1.0"
   peerDependencies:
+    "@napi-rs/canvas": ^1.0.13
     "@types/jsdom": "*"
     canvas: ^3.0.0
     jsdom: "*"
   peerDependenciesMeta:
+    "@napi-rs/canvas":
+      optional: true
     canvas:
       optional: true
   languageName: unknown
@@ -4912,7 +4915,6 @@ __metadata:
     jest-haste-map: "workspace:*"
     jest-regex-util: "workspace:*"
     jest-util: "workspace:*"
-    pirates: "npm:^4.0.7"
     slash: "npm:^3.0.0"
     write-file-atomic: "npm:^8.0.0"
   languageName: unknown
@@ -17710,7 +17712,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pirates@npm:^4.0.6, pirates@npm:^4.0.7":
+"pirates@npm:^4.0.6":
   version: 4.0.7
   resolution: "pirates@npm:4.0.7"
   checksum: 10/2427f371366081ae42feb58214f04805d6b41d6b84d74480ebcc9e0ddbd7105a139f7c653daeaf83ad8a1a77214cf07f64178e76de048128fec501eab3305a96

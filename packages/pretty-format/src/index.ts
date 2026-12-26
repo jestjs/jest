@@ -51,6 +51,11 @@ const toString = Object.prototype.toString;
 const toISOString = Date.prototype.toISOString;
 const errorToString = Error.prototype.toString;
 const regExpToString = RegExp.prototype.toString;
+const bigIntValueOf = BigInt.prototype.valueOf;
+const booleanValueOf = Boolean.prototype.valueOf;
+const numberValueOf = Number.prototype.valueOf;
+const stringValueOf = String.prototype.valueOf;
+const symbolValueOf = Symbol.prototype.valueOf;
 
 /**
  * Explicitly comparing typeof constructor to function avoids undefined as name
@@ -95,12 +100,51 @@ function isToStringedArrayType(toStringed: string): boolean {
   return ARRAY_TYPES.has(toStringed);
 }
 
+function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
+  try {
+    if (toStringed === '[object ArrayBuffer]') {
+      return new Int8Array(val);
+    }
+    if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
+      return new Int8Array(val.buffer, val.byteOffset, val.byteLength);
+    }
+  } catch {
+    // The bytes of a detached or out-of-bounds buffer cannot be read.
+  }
+  return val;
+}
+
 function printNumber(val: number): string {
   return Object.is(val, -0) ? '-0' : String(val);
 }
 
 function printBigInt(val: bigint): string {
   return `${val}n`;
+}
+
+function printString(val: string, escapeString: boolean): string {
+  if (escapeString) {
+    return `"${val.replaceAll(/"|\\/g, '\\$&')}"`;
+  }
+  return `"${val}"`;
+}
+
+/**
+ * A plain object with a matching `Symbol.toStringTag` reaches the wrapper branches
+ * without being a wrapper, and the intrinsic `valueOf` throws on it.
+ */
+function printBoxedPrimitive<T>(
+  val: unknown,
+  valueOf: (this: unknown) => T,
+  print: (primitive: T) => string,
+): string | null {
+  let primitive: T;
+  try {
+    primitive = valueOf.call(val);
+  } catch {
+    return null;
+  }
+  return print(primitive);
 }
 
 function printFunction(val: Function, printFunctionName: boolean): string {
@@ -147,10 +191,7 @@ function printBasicValue(
     return printBigInt(val);
   }
   if (typeOf === 'string') {
-    if (escapeString) {
-      return `"${val.replaceAll(/"|\\/g, '\\$&')}"`;
-    }
-    return `"${val}"`;
+    return printString(val, escapeString);
   }
   if (typeOf === 'function') {
     return printFunction(val, printFunctionName);
@@ -177,7 +218,39 @@ function printBasicValue(
     return printFunction(val, printFunctionName);
   }
   if (toStringed === '[object Symbol]') {
-    return printSymbol(val);
+    return printBoxedPrimitive(
+      val,
+      symbolValueOf,
+      primitive => `[Symbol: ${printSymbol(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object Number]') {
+    return printBoxedPrimitive(
+      val,
+      numberValueOf,
+      primitive => `[Number: ${printNumber(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object BigInt]') {
+    return printBoxedPrimitive(
+      val,
+      bigIntValueOf,
+      primitive => `[BigInt: ${printBigInt(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object Boolean]') {
+    return printBoxedPrimitive(
+      val,
+      booleanValueOf,
+      primitive => `[Boolean: ${primitive}]`,
+    );
+  }
+  if (toStringed === '[object String]') {
+    return printBoxedPrimitive(
+      val,
+      stringValueOf,
+      primitive => `[String: ${printString(primitive, escapeString)}]`,
+    );
   }
   if (toStringed === '[object Date]') {
     return Number.isNaN(+val) ? 'Date { NaN }' : toISOString.call(val);
@@ -244,14 +317,15 @@ function printComplexValue(
         )}]`;
   }
   if (isToStringedArrayType(toStringed)) {
-    return hitMaxDepth
-      ? `[${val.constructor.name}]`
-      : `${
-          min ||
-          (!config.printBasicPrototype && val.constructor.name === 'Array')
-            ? ''
-            : `${val.constructor.name} `
-        }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
+    if (hitMaxDepth) {
+      return `[${val.constructor.name}]`;
+    }
+    const items = getListItems(val, toStringed);
+    return `${
+      min || (!config.printBasicPrototype && val.constructor.name === 'Array')
+        ? ''
+        : `${val.constructor.name} `
+    }[${printListItems(items, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
     return hitMaxDepth

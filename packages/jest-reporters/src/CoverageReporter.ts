@@ -90,7 +90,6 @@ function logCollectionError(filename: string, error: any): void {
 function findSourceMapPath(
   transform: RuntimeTransformResult | undefined,
 ): string | undefined {
-  // Code read from the transform cache has a path even if there is no map
   return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
     ? transform.sourceMapPath
     : undefined;
@@ -257,26 +256,43 @@ export default class CoverageReporter extends BaseReporter {
   private async _addUntestedFiles(
     testContexts: Set<TestContext>,
   ): Promise<void> {
-    const files: Array<{config: Config.ProjectConfig; path: string}> = [];
+    const candidateConfigsByPath = new Map<
+      string,
+      Array<Config.ProjectConfig>
+    >();
 
     for (const context of testContexts) {
       const config = context.config;
-      if (
+      const hasGlobalCollect =
         this._globalConfig.collectCoverageFrom &&
-        this._globalConfig.collectCoverageFrom.length > 0
-      ) {
+        this._globalConfig.collectCoverageFrom.length > 0;
+
+      const globs = hasGlobalCollect
+        ? this._globalConfig.collectCoverageFrom!
+        : config.collectCoverageFrom;
+
+      const rootDir = hasGlobalCollect
+        ? this._globalConfig.rootDir
+        : config.rootDir;
+
+      if (globs && globs.length > 0) {
         for (const filePath of context.hasteFS.matchFilesWithGlob(
-          this._globalConfig.collectCoverageFrom,
-          this._globalConfig.rootDir,
-        ))
-          files.push({
-            config,
-            path: filePath,
-          });
+          globs,
+          rootDir,
+        )) {
+          let configs = candidateConfigsByPath.get(filePath);
+          if (!configs) {
+            configs = [];
+            candidateConfigsByPath.set(filePath, configs);
+          }
+          if (!configs.includes(config)) {
+            configs.push(config);
+          }
+        }
       }
     }
 
-    if (files.length === 0) {
+    if (candidateConfigsByPath.size === 0) {
       return;
     }
 
@@ -301,51 +317,53 @@ export default class CoverageReporter extends BaseReporter {
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
-    const instrumentation = files.map(async fileObj => {
-      const filename = fileObj.path;
-      const config = fileObj.config;
+    const filesWithV8Coverage = new Set([
+      ...this._v8MergedScripts.map(script => script.url),
+      ...this._v8CoverageResults.flat().map(({result}) => result.url),
+    ]);
 
-      const hasCoverageData =
-        this._v8MergedScripts.some(script => script.url === filename) ||
-        this._v8CoverageResults.some(v8Res =>
-          v8Res.some(innerRes => innerRes.result.url === filename),
-        );
+    const instrumentation = [...candidateConfigsByPath].map(
+      async ([filename, configs]) => {
+        if (
+          !filesWithV8Coverage.has(filename) &&
+          (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
+          'worker' in worker
+        ) {
+          for (const config of configs) {
+            try {
+              const result = await worker.worker({
+                config,
+                context: {
+                  changedFiles: this._context.changedFiles && [
+                    ...this._context.changedFiles,
+                  ],
+                  sourcesRelatedToTestsInChangedFiles: this._context
+                    .sourcesRelatedToTestsInChangedFiles && [
+                    ...this._context.sourcesRelatedToTestsInChangedFiles,
+                  ],
+                },
+                globalConfig: this._globalConfig,
+                path: filename,
+              });
 
-      if (
-        !hasCoverageData &&
-        !this._coverageMap.data[filename] &&
-        'worker' in worker
-      ) {
-        try {
-          const result = await worker.worker({
-            config,
-            context: {
-              changedFiles: this._context.changedFiles && [
-                ...this._context.changedFiles,
-              ],
-              sourcesRelatedToTestsInChangedFiles: this._context
-                .sourcesRelatedToTestsInChangedFiles && [
-                ...this._context.sourcesRelatedToTestsInChangedFiles,
-              ],
-            },
-            globalConfig: this._globalConfig,
-            path: filename,
-          });
-
-          if (result) {
-            if (result.kind === 'V8Coverage') {
-              this._addV8CoverageResult([
-                {codeTransformResult: undefined, result: result.result},
-              ]);
-            } else {
-              this._coverageMap.addFileCoverage(result.coverage);
+              if (result) {
+                if (result.kind === 'V8Coverage') {
+                  this._addV8CoverageResult([
+                    {codeTransformResult: undefined, result: result.result},
+                  ]);
+                } else {
+                  this._coverageMap.addFileCoverage(result.coverage);
+                }
+                break;
+              }
+            } catch (error: any) {
+              logCollectionError(filename, error);
+              break;
             }
           }
-        } catch (error: any) {
-          logCollectionError(filename, error);
         }
-      }
-    });
+      },
+    );
 
     try {
       await Promise.all(instrumentation);

@@ -40,7 +40,7 @@ Remember to include the default `babel-jest` transformer explicitly, if you wish
 
 :::
 
-## Writing custom transformers
+## Writing custom transformers {#writing-custom-transformers}
 
 You can write your own transformer. The API of a transformer is as follows:
 

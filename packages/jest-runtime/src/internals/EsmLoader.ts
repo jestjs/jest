@@ -15,12 +15,12 @@ import {
 } from 'node:vm';
 import stripBOM from 'strip-bom';
 import type {JestEnvironment, JestImportMeta} from '@jest/environment';
-import {invariant, isPromise} from 'jest-util';
+import {invariant, isError, isPromise} from 'jest-util';
 import {noop} from '../helpers';
 import type {CjsExportsCache} from './CjsExportsCache';
 import type {FileCache} from './FileCache';
 import type {JestGlobals} from './JestGlobals';
-import type {MockState} from './MockState';
+import type {MockDecision, MockState} from './MockState';
 import {CjsParseError} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import {type Resolution, isWasm} from './Resolution';
@@ -28,6 +28,7 @@ import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
 import {parseDataUri} from './dataUri';
+import {decodeRelativeSpecifier} from './decodeRelativeSpecifier';
 import {hasEsmSyntax} from './esmLexer';
 import {ImportAttributeValidator} from './importAttributes';
 import type {
@@ -43,9 +44,11 @@ import {
 import {
   buildCjsAsEsmSyntheticModule,
   buildCoreSyntheticModule,
+  buildErroredSyntheticModule,
   buildJsonSyntheticModule,
-  buildWasmSyntheticModule,
+  buildWasmModuleSource,
   evaluateSyntheticModule,
+  initializeWasmImportMeta,
   syntheticFromExports,
 } from './syntheticBuilders';
 
@@ -109,7 +112,7 @@ type ResolvedSyncSpecifier = {
 
 // Source-text entries carry their dep cacheKeys (used for `linkRequests`).
 // `'prelinked'` covers everything that arrives already linked - mocks, core,
-// JSON, wasm, @jest/globals, plus modules adopted from the registry, which
+// JSON, @jest/globals, plus modules adopted from the registry, which
 // may be `SourceTextModule`s rather than `SyntheticModule`s - so it never
 // appears in the link-requests pass.
 type ScratchEntry =
@@ -226,10 +229,13 @@ function splitQueryAndFragment(specifier: string): SplitSpecifier {
   const queryIndex = beforeFragment.indexOf('?', scanFrom);
   const splitIndex = queryIndex === -1 ? hashIndex : queryIndex;
   if (splitIndex === -1) {
-    return {pathOrSpecifier: specifier, suffix: ''};
+    return {
+      pathOrSpecifier: decodeRelativeSpecifier(specifier),
+      suffix: '',
+    };
   }
   return {
-    pathOrSpecifier: specifier.slice(0, splitIndex),
+    pathOrSpecifier: decodeRelativeSpecifier(specifier.slice(0, splitIndex)),
     suffix: specifier.slice(splitIndex),
   };
 }
@@ -252,6 +258,34 @@ function makeUnknownBuiltinError(specifier: string): NodeJS.ErrnoException {
     `No such built-in module: ${specifier}`,
   );
   error.code = 'ERR_UNKNOWN_BUILTIN_MODULE';
+  return error;
+}
+
+// Two characters at least: a single letter before the colon is a Windows
+// drive, which jest-resolve accepts as a path.
+const unsupportedUrlSchemeRegex = /^(?!file:)[a-z][\d+.a-z-]+:/i;
+
+// jest-resolve reports every failed resolution as `MODULE_NOT_FOUND`, the
+// code of `require()`. An `import` that fails in Node carries these codes.
+function toImportResolutionError(error: unknown, specifier: string): unknown {
+  if (
+    !isError(error) ||
+    (error as NodeJS.ErrnoException).code !== 'MODULE_NOT_FOUND'
+  ) {
+    return error;
+  }
+  if (specifier.startsWith('node:')) {
+    return makeUnknownBuiltinError(specifier);
+  }
+  const scheme = unsupportedUrlSchemeRegex.exec(specifier);
+  if (scheme) {
+    const unsupported: NodeJS.ErrnoException = new Error(
+      `Only URLs with a scheme in: file and data are supported by the default ESM loader. Received protocol '${scheme[0].toLowerCase()}'`,
+    );
+    unsupported.code = 'ERR_UNSUPPORTED_ESM_URL_SCHEME';
+    return unsupported;
+  }
+  (error as NodeJS.ErrnoException).code = 'ERR_MODULE_NOT_FOUND';
   return error;
 }
 
@@ -698,10 +732,12 @@ export class EsmLoader {
     // nothing. A build whose file turns out to hold unmarked ESM syntax
     // re-enters the worklist, which can in turn discover more CJS deps.
     // Node evaluates these bodies interleaved with the ESM bodies in
-    // post-order; here they run in discovery order before the ESM bodies -
-    // see the divergences list in docs/ECMAScriptModules.md.
+    // post-order; here they run before the ESM bodies, in the order that
+    // traversal reaches them - see the divergences list in
+    // docs/ECMAScriptModules.md.
     const pendingBuilds: PendingBuilds = {cjs: [], mocks: []};
     const confirmedCjsBuilds: Array<PendingCjsBuild> = [];
+    let confirmedCjsBuildsAreSorted = true;
     while (
       worklist.length > 0 ||
       pendingBuilds.cjs.length > 0 ||
@@ -723,6 +759,7 @@ export class EsmLoader {
           });
         } else {
           confirmedCjsBuilds.push(pending);
+          confirmedCjsBuildsAreSorted = false;
         }
         continue;
       }
@@ -750,6 +787,10 @@ export class EsmLoader {
         // safe. A build can still surface a CjsParseError the lexer missed
         // (V8 sees ESM syntax the lexer tolerates); that file re-enters the
         // worklist like any other unmarked-ESM fallback.
+        if (!confirmedCjsBuildsAreSorted) {
+          this.sortByEvaluationOrder(confirmedCjsBuilds, rootKey, scratch);
+          confirmedCjsBuildsAreSorted = true;
+        }
         const pending = confirmedCjsBuilds.shift()!;
         try {
           const committed = this.tryCommitSynthetic(
@@ -765,7 +806,10 @@ export class EsmLoader {
           );
           if (!committed) return LOAD_ASYNC;
         } catch (error) {
-          if (!(error instanceof CjsParseError)) throw error;
+          if (!(error instanceof CjsParseError)) {
+            this.commitCjsFailure(pending, error, context, registry);
+            throw error;
+          }
           if (this.resolution.isExplicitlyCommonjs(pending.modulePath)) {
             throw error.cause;
           }
@@ -982,6 +1026,46 @@ export class EsmLoader {
     return rootModule;
   }
 
+  // Node evaluates a graph depth-first in import order, so the CJS bodies
+  // run in the order that traversal first reaches them.
+  private sortByEvaluationOrder(
+    builds: Array<PendingCjsBuild>,
+    rootKey: string,
+    scratch: Map<string, ScratchEntry>,
+  ): void {
+    const rank = new Map<string, number>();
+    const stack = [rootKey];
+    while (stack.length > 0) {
+      const cacheKey = stack.pop()!;
+      if (rank.has(cacheKey)) continue;
+      rank.set(cacheKey, rank.size);
+      const entry = scratch.get(cacheKey);
+      if (entry?.kind === 'source') {
+        stack.push(...entry.deps.toReversed());
+      }
+    }
+    const unreached = rank.size;
+    builds.sort(
+      (a, b) =>
+        (rank.get(a.cacheKey) ?? unreached) -
+        (rank.get(b.cacheKey) ?? unreached),
+    );
+  }
+
+  // Node runs an imported CJS module once even when its body throws: the
+  // failure stays cached and a later import rethrows the same error.
+  private commitCjsFailure(
+    failed: {cacheKey: string; modulePath: string},
+    error: unknown,
+    context: VMContext,
+    registry: ModuleRegistry | Map<string, JestModule>,
+  ): void {
+    registry.set(
+      failed.cacheKey,
+      buildErroredSyntheticModule(error, failed.modulePath, context),
+    );
+  }
+
   // `hasEsmSyntax` is the discriminator every CjsParseError producer gates
   // on, so probing it directly reproduces the build's ESM-fallback decision
   // without running anything. Files it cannot classify (incomplete syntax
@@ -1103,7 +1187,7 @@ export class EsmLoader {
   // an unresolvable bare specifier throws ERR_MODULE_NOT_FOUND. Here the full
   // jest-resolve pipeline answers (moduleNameMapper, extension resolution,
   // haste), which is the point of the API inside a test - so a missing file
-  // throws jest-resolve's MODULE_NOT_FOUND instead of returning a URL.
+  // throws ERR_MODULE_NOT_FOUND instead of returning a URL.
   private resolveForImportMeta(parentPath: string, specifier: string): string {
     // Node echoes `node:` specifiers verbatim - even with a query or fragment,
     // which only fail later, at load time.
@@ -1111,7 +1195,7 @@ export class EsmLoader {
       return specifier;
     }
     const {pathOrSpecifier, suffix} = splitQueryAndFragment(specifier);
-    const resolved = this.resolution.resolveEsm(parentPath, pathOrSpecifier);
+    const resolved = this.resolveImport(parentPath, pathOrSpecifier);
     if (this.resolution.isCoreModule(resolved)) {
       if (suffix !== '') {
         throw makeUnknownBuiltinError(specifier);
@@ -1119,6 +1203,46 @@ export class EsmLoader {
       return canonicalCoreSpecifier(resolved);
     }
     return fileCacheKey(resolved, suffix);
+  }
+
+  private resolveImport(from: string, specifier: string): string {
+    try {
+      return this.resolution.resolveEsm(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  private async resolveImportAsync(
+    from: string,
+    specifier: string,
+  ): Promise<string> {
+    try {
+      return await this.resolution.resolveEsmAsync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  // Deriving the module ID for a mock decision resolves the specifier, so an
+  // unresolvable import can fail here before it reaches `resolveImport`.
+  private shouldMockImport(from: string, specifier: string): MockDecision {
+    try {
+      return this.mockState.shouldMockEsmSync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
+  }
+
+  private async shouldMockImportAsync(
+    from: string,
+    specifier: string,
+  ): Promise<MockDecision> {
+    try {
+      return await this.mockState.shouldMockEsmAsync(from, specifier);
+    } catch (error) {
+      throw toImportResolutionError(error, specifier);
+    }
   }
 
   private resolveSpecifierForSyncGraph(
@@ -1143,7 +1267,7 @@ export class EsmLoader {
 
     // `data:` URIs pass through the split whole, so the mock decision sees
     // the full specifier - the same form the mock was registered under.
-    const {shouldMock, moduleID} = this.mockState.shouldMockEsmSync(
+    const {shouldMock, moduleID} = this.shouldMockImport(
       referencingIdentifier,
       specifierPath,
     );
@@ -1215,10 +1339,7 @@ export class EsmLoader {
     // require() cannot await one. Bailing to the legacy path on failure
     // would execute already-resolved CJS deps before rediscovering the same
     // error, where Node runs nothing when the graph fails to resolve.
-    const resolved = this.resolution.resolveEsm(
-      referencingIdentifier,
-      specifierPath,
-    );
+    const resolved = this.resolveImport(referencingIdentifier, specifierPath);
 
     const cacheKey = fileCacheKey(resolved, suffix);
     if (
@@ -1539,11 +1660,6 @@ export class EsmLoader {
     );
   }
 
-  // Construct a wasm SyntheticModule for the sync graph. Wasm imports are
-  // resolved (sync) and enqueued like static-import deps. The SyntheticModule's
-  // body closure-captures `scratch`; by evaluate-cascade time, every dep entry
-  // is fully evaluated so `module.namespace` is safe to read.
-  //
   // Uses `new WebAssembly.Module(bytes)` (sync, blocks on large modules).
   private buildSyncWasmEntry({
     bytes,
@@ -1567,40 +1683,18 @@ export class EsmLoader {
     worklist: Array<WorklistEntry>;
   }): ScratchEntry | LoadAsync {
     const wasmModule = new WebAssembly.Module(bytes);
-
-    const moduleSpecToCacheKey = new Map<string, string>();
-    for (const {module: depSpec} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleSpecToCacheKey.has(depSpec)) continue;
-      const resolved = this.resolveSpecifierForSyncGraph(
-        identifier,
-        depSpec,
-        context,
-        scratch,
-        registry,
-        mode,
-        pendingBuilds,
-      );
-      if (resolved === LOAD_ASYNC) return LOAD_ASYNC;
-      moduleSpecToCacheKey.set(depSpec, resolved.cacheKey);
-      if (resolved.enqueue) worklist.push(resolved.enqueue);
-    }
-
-    const synthetic = buildWasmSyntheticModule(
-      wasmModule,
-      identifier,
-      context,
-      depSpec => {
-        const depKey = moduleSpecToCacheKey.get(depSpec)!;
-        const depEntry = scratch.get(depKey)!;
-        return depEntry.module.namespace as Record<string, unknown>;
-      },
-    );
-
-    return {
+    return this.buildSyncSourceEntry({
       cacheKey,
-      kind: 'prelinked',
-      module: synthetic,
-    };
+      code: buildWasmModuleSource(wasmModule),
+      context,
+      identifier,
+      initializeImportMeta: meta => initializeWasmImportMeta(meta, wasmModule),
+      mode,
+      pendingBuilds,
+      registry,
+      scratch,
+      worklist,
+    });
   }
 
   // `import.meta.resolve` inside a data: module. A data: base URL is not
@@ -1824,10 +1918,7 @@ export class EsmLoader {
       'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
     );
     const {pathOrSpecifier, suffix} = splitQueryAndFragment(moduleName ?? '');
-    const modulePath = await this.resolution.resolveEsmAsync(
-      from,
-      pathOrSpecifier,
-    );
+    const modulePath = await this.resolveImportAsync(from, pathOrSpecifier);
     const module = await this.loadEsmModule(modulePath, suffix);
     return this.linkAndEvaluateModule(module);
   }
@@ -2060,7 +2151,7 @@ export class EsmLoader {
     const {pathOrSpecifier: specifierPath, suffix} =
       splitQueryAndFragment(specifier);
 
-    const decision = await this.mockState.shouldMockEsmAsync(
+    const decision = await this.shouldMockImportAsync(
       referencingIdentifier,
       specifierPath,
     );
@@ -2073,7 +2164,7 @@ export class EsmLoader {
       );
     }
 
-    const resolved = await this.resolution.resolveEsmAsync(
+    const resolved = await this.resolveImportAsync(
       referencingIdentifier,
       specifierPath,
     );
@@ -2195,6 +2286,9 @@ export class EsmLoader {
     const cacheKey = fileCacheKey(modulePath, suffix);
     const cached = registry.get(cacheKey);
     if (cached) {
+      if (!(cached instanceof Promise) && cached.status === 'errored') {
+        throw cached.error;
+      }
       return cached as SyntheticModule | Promise<VMModule>;
     }
 
@@ -2202,7 +2296,10 @@ export class EsmLoader {
     try {
       synthetic = this.buildCjsAsEsmSyntheticModule(from, modulePath, context);
     } catch (error) {
-      if (!(error instanceof CjsParseError)) throw error;
+      if (!(error instanceof CjsParseError)) {
+        this.commitCjsFailure({cacheKey, modulePath}, error, context, registry);
+        throw error;
+      }
       if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
       return this.loadEsmModule(modulePath, suffix);
     }
@@ -2298,36 +2395,16 @@ export class EsmLoader {
     source: BufferSource,
     identifier: string,
     context: VMContext,
-  ): Promise<SyntheticModule> {
+  ): Promise<VMModule> {
     // Use async `WebAssembly.compile` (rather than the sync constructor used
     // by the v24.9+ sync core) to avoid blocking the event loop on large wasm
     // modules in the legacy async path.
     const wasmModule = await WebAssembly.compile(source);
-    const moduleLookup: Record<string, VMModule> = {};
-    for (const {module} of WebAssembly.Module.imports(wasmModule)) {
-      if (moduleLookup[module] !== undefined) {
-        continue;
-      }
-
-      const resolvedModule = await this.resolveModule<VMModule>(
-        module,
-        identifier,
-        context,
-      );
-      // Do NOT call linkAndEvaluateModule here: we are executing inside the
-      // linker callback for the parent module, so Node's cascade may already
-      // be linking resolvedModule. Calling linkAndEvaluateModule would
-      // spin-wait via setImmediate, but the cascade can't finish until this
-      // linker returns - deadlock. The SyntheticModule's body runs only
-      // after Node has fully evaluated all deps in topological order.
-      moduleLookup[module] = resolvedModule;
-    }
-    return buildWasmSyntheticModule(
-      wasmModule,
-      identifier,
+    return new SourceTextModule(buildWasmModuleSource(wasmModule), {
       context,
-      depSpec => moduleLookup[depSpec].namespace as Record<string, unknown>,
-    );
+      identifier,
+      initializeImportMeta: meta => initializeWasmImportMeta(meta, wasmModule),
+    });
   }
 
   // Shared async dynamic-import callback installed on every SourceTextModule

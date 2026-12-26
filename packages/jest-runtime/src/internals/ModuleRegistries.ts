@@ -9,7 +9,8 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
-import type {JestModule, ModuleRegistry} from './moduleTypes';
+import type {Module} from '@jest/environment';
+import type {InitialModule, JestModule, ModuleRegistry} from './moduleTypes';
 
 // Only expose ESM entries whose `namespace` is readable without throwing or
 // exposing TDZ values: `unlinked`/`linking` throw `ERR_VM_MODULE_STATUS`,
@@ -55,6 +56,10 @@ export class ModuleRegistries {
   >();
 
   private requireCacheProxy: NodeJS.Require['cache'] | undefined;
+
+  // Weak, so that modules dropped by `jest.resetModules()` or an isolation
+  // block can still be collected while the test file runs.
+  private readonly parentModules = new Set<WeakRef<InitialModule | Module>>();
 
   constructor(requireEsmResult: (module: VMModule) => unknown) {
     this.requireEsmResult = requireEsmResult;
@@ -269,6 +274,30 @@ export class ModuleRegistries {
       },
     );
     return this.requireCacheProxy;
+  }
+
+  addChild(parent: InitialModule | Module, child: Module): void {
+    if (parent.children.length === 0) {
+      this.parentModules.add(new WeakRef(parent));
+    }
+    parent.children.push(child);
+  }
+
+  // A module that outlives its test file would otherwise keep its parent, its
+  // children, and through `module.main` every module the file loaded.
+  releaseChildren(): void {
+    for (const reference of this.parentModules) {
+      const parent = reference.deref();
+      if (!parent) {
+        continue;
+      }
+
+      for (const child of parent.children) {
+        Reflect.set(child, 'parent', null);
+      }
+      Reflect.set(parent, 'children', []);
+    }
+    this.parentModules.clear();
   }
 
   clearForReset(): void {

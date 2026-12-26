@@ -6,6 +6,7 @@
  *
  */
 
+import {runInNewContext} from 'vm';
 import deepCyclicCopy from '../deepCyclicCopy';
 
 it('returns the same value for primitive or function values', () => {
@@ -34,11 +35,59 @@ it('does not execute getters/setters, but copies them', () => {
   expect(fn).not.toHaveBeenCalled();
 });
 
+it.each([true, false])(
+  'copies the stack of an error by value when keepPrototype = %s',
+  keepPrototype => {
+    const error = runInNewContext(
+      "new Error('outer', {cause: new TypeError('inner')})",
+    );
+    const copy = deepCyclicCopy(error, {keepPrototype});
+
+    expect(Object.getOwnPropertyDescriptor(copy, 'stack')).toEqual({
+      configurable: true,
+      enumerable: false,
+      value: error.stack,
+      writable: true,
+    });
+    expect(copy.stack).toContain('Error: outer');
+    expect(Object.getOwnPropertyDescriptor(copy.cause, 'stack')?.value).toBe(
+      error.cause.stack,
+    );
+  },
+);
+
 it('copies symbols', () => {
   const symbol = Symbol('foo');
   const obj = {[symbol]: 42};
 
   expect(deepCyclicCopy(obj)[symbol]).toBe(42);
+});
+
+it('copies an own `__proto__` property without changing the prototype', () => {
+  const obj = JSON.parse('{"__proto__": {"polluted": true}}');
+  const copy = deepCyclicCopy(obj);
+
+  expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+  expect(Object.getOwnPropertyDescriptor(copy, '__proto__')?.value).toEqual({
+    polluted: true,
+  });
+});
+
+it('keeps a property non-enumerable and read-only', () => {
+  const obj = Object.defineProperty({}, 'hidden', {
+    enumerable: false,
+    value: 42,
+    writable: false,
+  });
+
+  expect(
+    Object.getOwnPropertyDescriptor(deepCyclicCopy(obj), 'hidden'),
+  ).toEqual({
+    configurable: true,
+    enumerable: false,
+    value: 42,
+    writable: false,
+  });
 });
 
 it('copies arrays as array objects', () => {

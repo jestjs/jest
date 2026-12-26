@@ -122,13 +122,8 @@ export class ModuleExecutor {
     try {
       module.children = [];
 
-      Object.defineProperty(module, 'parent', {
-        enumerable: true,
-        get() {
-          const key = from || '';
-          return moduleRegistry.get(key) || null;
-        },
-      });
+      const parent = moduleRegistry.get(from || '') as Module | undefined;
+      module.parent = parent ?? null;
       const modulePaths = this.resolution.getModulePaths(module.path);
       const globalPaths = this.resolution.getGlobalPaths(moduleName);
       module.paths = [...modulePaths, ...globalPaths];

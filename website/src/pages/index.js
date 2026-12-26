@@ -10,7 +10,7 @@ import Layout from '@theme/Layout';
 import Head from '@docusaurus/Head';
 import Link from '@docusaurus/Link';
 import backers from '@site/backers.json';
-import Translate from '@docusaurus/Translate';
+import Translate, {translate} from '@docusaurus/Translate';
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 
 import {setupLandingAnimation} from '@site/src/pages/animations/_landingAnimation';
@@ -26,14 +26,21 @@ import styles from './index.module.css';
 
 import GitHubButton from 'react-github-btn';
 
-function TwitterButton() {
+function XFollowButton() {
   return (
     <a
-      href="https://twitter.com/intent/follow?screen_name=jestjs_&region=follow_link"
+      href="https://x.com/intent/follow?screen_name=jestjs_&region=follow_link"
       target="_blank"
-      className={styles['twitter-follow-button']}
+      aria-label="Follow @jestjs_ on X"
+      className={styles['x-follow-button']}
     >
-      <div className={styles['twitter-follow-button--icon']} />
+      <svg
+        className={styles['x-follow-button--icon']}
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        <path d="M18.9 1.2h3.7l-8.1 9.2L24 22.8h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L0 1.2h7.6l5.2 6.9 6.1-6.9Zm-1.3 19.4h2L6.5 3.2H4.3l13.3 17.4Z" />
+      </svg>
       Follow @jestjs_
     </a>
   );
@@ -251,7 +258,7 @@ const HeroInteractive = () => (
   <div className="wrapperV1">
     <div className="jest-hero-interactive">
       <div className={styles.socialLinks}>
-        <TwitterButton />
+        <XFollowButton />
         <GitHubStarButton />
       </div>
       <Hand />
@@ -304,13 +311,10 @@ class Index extends React.Component {
             </p>
             <p>
               <MarkdownBlock>
-                <Translate>
-                  It works with projects using: [Babel](https://babeljs.io/),
-                  [TypeScript](https://www.typescriptlang.org/),
-                  [Node](https://nodejs.org/), [React](https://reactjs.org),
-                  [Angular](https://angular.io), [Vue](https://vuejs.org) and
-                  more!
-                </Translate>
+                {translate({
+                  message:
+                    'It works with projects using: [Babel](https://babeljs.io/), [TypeScript](https://www.typescriptlang.org/), [Node](https://nodejs.org/), [React](https://reactjs.org), [Angular](https://angular.io), [Vue](https://vuejs.org) and more!',
+                })}
               </MarkdownBlock>
             </p>
           </Container>
@@ -320,41 +324,32 @@ class Index extends React.Component {
               className="yellow"
               contents={[
                 {
-                  content: (
-                    <Translate>
-                      Jest aims to work out of the box, config free, on most
-                      JavaScript projects.
-                    </Translate>
-                  ),
-                  title: <Translate>Zero config</Translate>,
+                  content: translate({
+                    message:
+                      'Jest aims to work out of the box, config free, on most JavaScript projects.',
+                  }),
+                  title: translate({message: 'Zero config'}),
                 },
                 {
-                  content: (
-                    <Translate>
-                      Make tests which keep track of large objects with ease.
-                      Snapshots live either alongside your tests, or embedded
-                      inline.
-                    </Translate>
-                  ),
-                  title: <Translate>Snapshots</Translate>,
+                  content: translate({
+                    message:
+                      'Make tests which keep track of large objects with ease. Snapshots live either alongside your tests, or embedded inline.',
+                  }),
+                  title: translate({message: 'Snapshots'}),
                 },
                 {
-                  content: (
-                    <Translate>
-                      Tests are parallelized by running them in their own
-                      processes to maximize performance.
-                    </Translate>
-                  ),
-                  title: <Translate>Isolated</Translate>,
+                  content: translate({
+                    message:
+                      'Tests are parallelized by running them in their own processes to maximize performance.',
+                  }),
+                  title: translate({message: 'Isolated'}),
                 },
                 {
-                  content: (
-                    <Translate>
-                      From `it` to `expect` - Jest has the entire toolkit in one
-                      place. Well documented, well maintained, well good.
-                    </Translate>
-                  ),
-                  title: <Translate>Great api</Translate>,
+                  content: translate({
+                    message:
+                      'From `it` to `expect` - Jest has the entire toolkit in one place. Well documented, well maintained, well good.',
+                  }),
+                  title: translate({message: 'Great api'}),
                 },
               ]}
               layout="fourColumn"
@@ -369,17 +364,13 @@ class Index extends React.Component {
               className="green"
               contents={[
                 {
-                  content: (
-                    <Translate>
-                      By ensuring your tests have unique global state, Jest can
-                      reliably run tests in parallel. To make things quick, Jest
-                      runs previously failed tests first and re-organizes runs
-                      based on how long test files take.
-                    </Translate>
-                  ),
+                  content: translate({
+                    message:
+                      'By ensuring your tests have unique global state, Jest can reliably run tests in parallel. To make things quick, Jest runs previously failed tests first and re-organizes runs based on how long test files take.',
+                  }),
                   image: '/img/content/feature-fast.png',
                   imageAlign: 'left',
-                  title: <Translate>Fast and safe</Translate>,
+                  title: translate({message: 'Fast and safe'}),
                 },
               ]}
             />
@@ -390,17 +381,13 @@ class Index extends React.Component {
               className="yellow"
               contents={[
                 {
-                  content: (
-                    <Translate>
-                      Generate code coverage by adding the flag
-                      [`--coverage`](/docs/cli#--coverageboolean). No additional
-                      setup needed. Jest can collect code coverage information
-                      from entire projects, including untested files.
-                    </Translate>
-                  ),
+                  content: translate({
+                    message:
+                      'Generate code coverage by adding the flag [`--coverage`](/docs/cli#--coverageboolean). No additional setup needed. Jest can collect code coverage information from entire projects, including untested files.',
+                  }),
                   image: '/img/content/feature-coverage.png',
                   imageAlign: 'right',
-                  title: <Translate>Code coverage</Translate>,
+                  title: translate({message: 'Code coverage'}),
                 },
               ]}
             />
@@ -413,18 +400,13 @@ class Index extends React.Component {
               className="red"
               contents={[
                 {
-                  content: (
-                    <Translate>
-                      Jest uses a custom resolver for imports in your tests,
-                      making it simple to mock any object outside of your test’s
-                      scope. You can use mocked imports with the rich [Mock
-                      Functions](/docs/mock-functions) API to spy on function
-                      calls with readable test syntax.
-                    </Translate>
-                  ),
+                  content: translate({
+                    message:
+                      'Jest uses a custom resolver for imports in your tests, making it simple to mock any object outside of your test’s scope. You can use mocked imports with the rich [Mock Functions](/docs/mock-functions) API to spy on function calls with readable test syntax.',
+                  }),
                   image: '/img/content/feature-mocking.png',
                   imageAlign: 'left',
-                  title: <Translate>Easy Mocking</Translate>,
+                  title: translate({message: 'Easy Mocking'}),
                 },
               ]}
             />
@@ -434,15 +416,13 @@ class Index extends React.Component {
               className="green matchers"
               contents={[
                 {
-                  content: (
-                    <Translate>
-                      Tests fail—when they do, Jest provides rich context why.
-                      Here are some examples:
-                    </Translate>
-                  ),
+                  content: translate({
+                    message:
+                      'Tests fail—when they do, Jest provides rich context why. Here are some examples:',
+                  }),
                   image: '/img/content/matchers/toBe.png',
                   imageAlign: 'right',
-                  title: <Translate>Great Exceptions</Translate>,
+                  title: translate({message: 'Great Exceptions'}),
                 },
               ]}
             />
@@ -462,23 +442,21 @@ class Index extends React.Component {
             <div className="blockElement imageAlignSide gridBlock threeByGridBlock bottom-margin philosophy">
               <div className="blockContent">
                 <MarkdownBlock>
-                  <Translate>
-                    Jest is a JavaScript testing framework designed to ensure
-                    correctness of any JavaScript codebase. It allows you to
-                    write tests with an approachable, familiar and feature-rich
-                    API that gives you results quickly.
-                  </Translate>
+                  {translate({
+                    message:
+                      'Jest is a JavaScript testing framework designed to ensure correctness of any JavaScript codebase. It allows you to write tests with an approachable, familiar and feature-rich API that gives you results quickly.',
+                  })}
                 </MarkdownBlock>
               </div>
               <div className="blockContent">
                 <MarkdownBlock>
-                  <Translate>
-                    Jest is well-documented, requires little configuration and
-                    can be extended to match your requirements.
-                  </Translate>
+                  {translate({
+                    message:
+                      'Jest is well-documented, requires little configuration and can be extended to match your requirements.',
+                  })}
                 </MarkdownBlock>
                 <MarkdownBlock>
-                  <Translate>Jest makes testing delightful.</Translate>
+                  {translate({message: 'Jest makes testing delightful.'})}
                 </MarkdownBlock>
                 <div className="show-small">
                   <p style={{fontFamily: 'Monaco, Courier, monospace'}}>
@@ -510,16 +488,10 @@ class Index extends React.Component {
                   <Translate>Docs and talks</Translate>
                 </h2>
                 <MarkdownBlock>
-                  <Translate>
-                    The Jest core team and contributors regularly speak about
-                    [Jest and Delightful JavaScript
-                    Testing](https://www.youtube.com/watch?v=cAKYQpTC7MA). Check
-                    out our talk about [Building High-Quality JavaScript
-                    Tools](https://www.youtube.com/watch?v=PvabBs_utr8) at
-                    jsconf.eu 2017 and our talk about [Jest as a
-                    Platform](https://www.youtube.com/watch?v=NtjyeojAOBs) at
-                    ReactiveConf 2017.
-                  </Translate>
+                  {translate({
+                    message:
+                      'The Jest core team and contributors regularly speak about [Jest and Delightful JavaScript Testing](https://www.youtube.com/watch?v=cAKYQpTC7MA). Check out our talk about [Building High-Quality JavaScript Tools](https://www.youtube.com/watch?v=PvabBs_utr8) at jsconf.eu 2017 and our talk about [Jest as a Platform](https://www.youtube.com/watch?v=NtjyeojAOBs) at ReactiveConf 2017.',
+                  })}
                 </MarkdownBlock>
               </div>
             </div>
@@ -535,10 +507,10 @@ class Index extends React.Component {
                   <Translate>Open Collective</Translate>
                 </h2>
                 <MarkdownBlock>
-                  <Translate>
-                    Jest uses Open Collective to support developers contributing
-                    to Jest.
-                  </Translate>
+                  {translate({
+                    message:
+                      'Jest uses Open Collective to support developers contributing to Jest.',
+                  })}
                 </MarkdownBlock>
                 <Contributors />
               </div>
@@ -547,18 +519,15 @@ class Index extends React.Component {
                   <Translate>Who uses Jest?</Translate>
                 </h2>
                 <MarkdownBlock>
-                  <Translate>
-                    A lot of people! With [100m+
-                    million](https://www.npmjs.com/package/jest) downloads in
-                    the last month, and used on over
-                    [15,000,000](https://github.com/jestjs/jest/network/dependents)
-                    public repos on GitHub.
-                  </Translate>
+                  {translate({
+                    message:
+                      'A lot of people! With [100m+ million](https://www.npmjs.com/package/jest) downloads in the last month, and used on over [15,000,000](https://github.com/jestjs/jest/network/dependents) public repos on GitHub.',
+                  })}
                 </MarkdownBlock>
                 <MarkdownBlock>
-                  <Translate>
-                    Jest is used extensively at these companies:
-                  </Translate>
+                  {translate({
+                    message: 'Jest is used extensively at these companies:',
+                  })}
                 </MarkdownBlock>
                 <div className="gridBlockV1 logos">{showcase}</div>
               </div>
