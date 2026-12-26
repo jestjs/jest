@@ -9,6 +9,7 @@
 import type {TestContext} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
+import {Worker} from 'jest-worker';
 import TestRunner from '../index';
 
 let mockWorkerFarm;
@@ -61,6 +62,34 @@ test('injects the serializable module map into each worker in watch mode', async
     path: './file2.test.js',
   });
 });
+
+test.each([
+  {expected: 2, maxWorkers: 8, testCount: 2},
+  {expected: 2, maxWorkers: 2, testCount: 3},
+])(
+  'starts $expected workers for $testCount tests with $maxWorkers `maxWorkers`',
+  async ({expected, maxWorkers, testCount}) => {
+    const globalConfig = makeGlobalConfig({maxWorkers});
+    const context = {
+      config: makeProjectConfig({rootDir: '/path/'}),
+      moduleMap: {toJSON: jest.fn()},
+    } as unknown as TestContext;
+
+    await new TestRunner(globalConfig, {}).runTests(
+      Array.from({length: testCount}, (_, index) => ({
+        context,
+        path: `./file${index}.test.js`,
+      })),
+      new TestWatcher({isWatchMode: false}),
+      {serial: false},
+    );
+
+    expect(Worker).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({numWorkers: expected}),
+    );
+  },
+);
 
 test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 1, watch: false});
