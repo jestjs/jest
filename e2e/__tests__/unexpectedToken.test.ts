@@ -78,6 +78,22 @@ test.each([
   );
 });
 
+test('reports the syntax error of an await in a function that is not async', () => {
+  writeFiles(DIR, {
+    '.watchmanconfig': '{}',
+    '__tests__/missingAsync.test.js':
+      "require('missing-async'); test('missing async', () => {});",
+    'node_modules/missing-async/index.js':
+      'module.exports = function load() { await Promise.resolve(); };',
+    'package.json': JSON.stringify({jest: {testEnvironment: 'node'}}),
+  });
+
+  const {stderr} = runJest(DIR, ['']);
+
+  expect(stderr).toMatch(/await is only valid in async functions/);
+  expect(stderr).not.toMatch(/Must use import to load ES Module/);
+});
+
 test('reports the syntax error of a required CommonJS-marked file with ESM syntax', () => {
   writeFiles(DIR, {
     '.watchmanconfig': '{}',

@@ -44,6 +44,8 @@ const ESM_SYNTAX_ERROR_MESSAGES = [
   "Unexpected token 'export'",
   "Cannot use 'import.meta' outside a module",
 ];
+const AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE =
+  'await is only valid in async functions and the top level bodies of modules';
 // Errors of code that may be valid as a module: a redeclared CommonJS
 // variable or top-level `await`.
 const THROWS_ONLY_IN_CJS_ERROR_MESSAGES = [
@@ -52,7 +54,7 @@ const THROWS_ONLY_IN_CJS_ERROR_MESSAGES = [
   "Identifier 'require' has already been declared",
   "Identifier '__filename' has already been declared",
   "Identifier '__dirname' has already been declared",
-  'await is only valid in async functions and the top level bodies of modules',
+  AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE,
 ];
 // What top-level `await` can also report. Most errors with these messages
 // are plain syntax errors.
@@ -68,6 +70,22 @@ const NODE_MODULE_PARAMETERS = [
   '__dirname',
   '__filename',
 ];
+
+// V8 reports an `await` in a function that is not async with the message of
+// top-level `await`. Only the top-level one compiles in an async function.
+function hasTopLevelAwait(scriptSource: string, context: VMContext): boolean {
+  try {
+    compileFunction(`(async () => {${scriptSource}\n})`, [], {
+      parsingContext: context,
+    });
+    return true;
+  } catch (error) {
+    return (
+      isError(error) &&
+      ESM_SYNTAX_ERROR_MESSAGES.some(known => error.message.includes(known))
+    );
+  }
+}
 
 function isEsmSyntaxError(
   error: unknown,
@@ -87,7 +105,11 @@ function isEsmSyntaxError(
   const throwsOnlyInCjs = THROWS_ONLY_IN_CJS_ERROR_MESSAGES.some(isInMessage);
   if (!runtimeSupportsVmModules) {
     // Nothing can compile the source as a module to confirm it.
-    return throwsOnlyInCjs;
+    return (
+      throwsOnlyInCjs &&
+      (!isInMessage(AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE) ||
+        hasTopLevelAwait(scriptSource, context))
+    );
   }
   if (
     !throwsOnlyInCjs &&
