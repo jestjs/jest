@@ -42,23 +42,35 @@ export class TransformClaim {
       this.close();
       fs.renameSync(this.claimPath, cachePath);
     } catch (error) {
-      fs.rmSync(this.claimPath, {force: true});
+      this.discard();
       throw error;
     }
   }
 
   release(): void {
-    if (this.descriptor === null) {
-      return;
+    if (this.descriptor !== null) {
+      this.discard();
     }
+  }
 
-    this.close();
-    fs.rmSync(this.claimPath, {force: true});
+  /**
+   * Never throws: the caller has a result to return or an error to report, and
+   * a claim left behind costs the next run one wait.
+   */
+  private discard(): void {
+    try {
+      // Windows can't remove a file that is still open.
+      if (this.descriptor !== null) {
+        this.close();
+      }
+      fs.rmSync(this.claimPath, {force: true});
+    } catch {}
   }
 
   private close(): void {
-    fs.closeSync(this.descriptor!);
+    const descriptor = this.descriptor!;
     this.descriptor = null;
+    fs.closeSync(descriptor);
   }
 }
 

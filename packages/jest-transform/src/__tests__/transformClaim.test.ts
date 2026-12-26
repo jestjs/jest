@@ -10,6 +10,17 @@ import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import {TransformClaim, waitForClaimedFile} from '../transformClaim';
 
+jest.mock('graceful-fs', () => {
+  const actual =
+    jest.requireActual<typeof import('graceful-fs')>('graceful-fs');
+  return {
+    ...actual,
+    closeSync: jest.fn(actual.closeSync),
+    rmSync: jest.fn(actual.rmSync),
+    writeFileSync: jest.fn(actual.writeFileSync),
+  };
+});
+
 let directory: string;
 let cachePath: string;
 
@@ -60,6 +71,41 @@ describe('TransformClaim', () => {
     claim.release();
 
     expect(fs.readdirSync(directory)).toEqual(['file']);
+  });
+
+  test('is closed and removed when writing to it fails', () => {
+    const claim = TransformClaim.tryCreate(cachePath)!;
+    jest.mocked(fs.closeSync).mockClear();
+    jest.mocked(fs.writeFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('disk full'), {code: 'ENOSPC'});
+    });
+
+    expect(() => claim.writeTo(cachePath, 'code')).toThrow('disk full');
+    claim.release();
+
+    expect(fs.closeSync).toHaveBeenCalledTimes(1);
+    expect(fs.readdirSync(directory)).toEqual([]);
+  });
+
+  test('reports the original error when the cleanup fails too', () => {
+    const claim = TransformClaim.tryCreate(cachePath)!;
+    fs.mkdirSync(path.join(cachePath, 'child'), {recursive: true});
+    jest.mocked(fs.rmSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+    });
+
+    expect(() => claim.writeTo(cachePath, 'code')).toThrow(
+      expect.objectContaining({syscall: 'rename'}),
+    );
+  });
+
+  test('does not throw when it cannot be removed', () => {
+    const claim = TransformClaim.tryCreate(cachePath)!;
+    jest.mocked(fs.rmSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+    });
+
+    expect(() => claim.release()).not.toThrow();
   });
 
   test('is not available when the directory is missing', () => {
