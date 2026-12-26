@@ -57,6 +57,7 @@ test('triggers ERR_REQUIRE_ESM for untranspiled node_modules with ESM syntax', (
 
 test.each([
   ['only top-level await', 'await Promise.resolve();'],
+  ['top-level await in a call', 'console.log(await Promise.resolve());'],
   [
     'top-level await and an export',
     "const {a} = await import('a'); export default a;",
@@ -99,6 +100,22 @@ test('triggers ERR_REQUIRE_ESM for a manual mock with ESM syntax', () => {
   expect(stderr).toMatch(
     /Must use import to load ES Module.*__mocks__.mocked-module/,
   );
+});
+
+test('reports the syntax error of a CommonJS variable that is declared twice', () => {
+  writeFiles(DIR, {
+    '.watchmanconfig': '{}',
+    '__tests__/declaredTwice.test.js':
+      "require('declared-twice'); test('declared twice', () => {});",
+    'node_modules/declared-twice/index.js':
+      'const require = 1; const require = 2;',
+    'package.json': JSON.stringify({jest: {testEnvironment: 'node'}}),
+  });
+
+  const {stderr} = runJest(DIR, ['']);
+
+  expect(stderr).toMatch(/Identifier 'require' has already been declared/);
+  expect(stderr).not.toMatch(/Must use import to load ES Module/);
 });
 
 test('reports the syntax error of an await in a function that is not async', () => {
