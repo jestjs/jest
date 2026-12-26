@@ -33,18 +33,23 @@ function isString(value: unknown): value is string {
 function createResources(
   jsdomModule: typeof jsdom,
   userAgent: unknown,
-): jsdom.ResourceLoader | undefined {
+): jsdom.ResourcesOptions | undefined {
   if (typeof userAgent !== 'string') {
     return undefined;
   }
 
-  if (typeof jsdomModule.ResourceLoader === 'function') {
-    // JSDOM 27 and older take a `ResourceLoader` instance
-    return new jsdomModule.ResourceLoader({userAgent});
+  if (
+    'ResourceLoader' in jsdomModule &&
+    typeof jsdomModule.ResourceLoader === 'function'
+  ) {
+    // JSDOM 27 and older take a `ResourceLoader` instance, which `@types/jsdom` does not describe
+    const ResourceLoader = jsdomModule.ResourceLoader as new (
+      options: jsdom.ResourcesOptions,
+    ) => jsdom.ResourcesOptions;
+    return new ResourceLoader({userAgent});
   }
 
-  // JSDOM 28+ takes the options themselves, which `@types/jsdom` does not describe
-  return {userAgent} as unknown as jsdom.ResourceLoader;
+  return {userAgent};
 }
 
 export default abstract class BaseJSDOMEnvironment implements JestEnvironment<number> {
@@ -72,8 +77,8 @@ export default abstract class BaseJSDOMEnvironment implements JestEnvironment<nu
       'forwardTo' in virtualConsole &&
       typeof virtualConsole.forwardTo === 'function'
     ) {
-      // JSDOM 27+ uses `forwardTo`
-      virtualConsole.forwardTo(context.console);
+      // JSDOM 27+ uses `forwardTo`. The `jsdomError` listener below prints its errors
+      virtualConsole.forwardTo(context.console, {jsdomErrors: 'none'});
     } else if (
       'sendTo' in virtualConsole &&
       typeof virtualConsole.sendTo === 'function'
