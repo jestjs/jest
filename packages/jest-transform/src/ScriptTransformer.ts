@@ -33,6 +33,7 @@ import {
 } from './runtimeErrorsAndWarnings';
 import shouldInstrument from './shouldInstrument';
 import {canStripTypes, stripTypes} from './stripTypeScriptTypes';
+import {TransformClaim, waitForClaimedFile} from './transformClaim';
 import type {
   CallerTransformOptions,
   FixedRawSourceMap,
@@ -422,6 +423,7 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
     processed: TransformedSource | null,
     sourceMapPath: string | null,
+    claim: TransformClaim | null = null,
   ): TransformResult {
     let transformed: TransformedSource = {
       code: content,
@@ -506,10 +508,14 @@ class ScriptTransformer {
     // The code cache is only read back when `config.cache` is on, but an entry
     // left by an earlier run must not go stale.
     if (this._config.cache || fs.existsSync(cacheFilePath)) {
-      writeCodeCacheFile(cacheFilePath, {
-        code,
-        hasSourceMap: sourceMapPath != null,
-      });
+      writeCodeCacheFile(
+        cacheFilePath,
+        {
+          code,
+          hasSourceMap: sourceMapPath != null,
+        },
+        claim,
+      );
     }
 
     return {
@@ -525,12 +531,20 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
   ): TransformResult {
     const filename = tryRealpath(filepath);
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
     const cacheFilePath = this._getFileCachePath(filename, content, options);
     const sourceMapPath = `${cacheFilePath}.map`;
     // Ignore cache if `config.cache` is set (--no-cache)
-    const cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    let cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    let claim: TransformClaim | null = null;
+    if (cached == null && this._config.cache) {
+      createDirectory(path.dirname(cacheFilePath));
+      claim = TransformClaim.tryCreate(cacheFilePath);
+      if (claim == null) {
+        cached = waitForClaimedFile(cacheFilePath, () =>
+          readCodeCacheFile(cacheFilePath),
+        );
+      }
+    }
 
     if (cached != null) {
       // This is broken: we return the code, and a path for the source map
@@ -544,6 +558,28 @@ class ScriptTransformer {
       };
     }
 
+    try {
+      return this._transformAndCache(
+        filename,
+        content,
+        options,
+        cacheFilePath,
+        claim,
+      );
+    } finally {
+      claim?.release();
+    }
+  }
+
+  private _transformAndCache(
+    filename: string,
+    content: string,
+    options: ReducedTransformOptions,
+    cacheFilePath: string,
+    claim: TransformClaim | null,
+  ): TransformResult {
+    const {transformer, transformerConfig = {}} =
+      this._getTransformer(filename) ?? {};
     let processed: TransformedSource | null = null;
 
     let shouldCallTransform = false;
@@ -562,7 +598,9 @@ class ScriptTransformer {
       });
     }
 
-    createDirectory(path.dirname(cacheFilePath));
+    if (claim == null) {
+      createDirectory(path.dirname(cacheFilePath));
+    }
     return this._buildTransformResult(
       filename,
       cacheFilePath,
@@ -571,7 +609,8 @@ class ScriptTransformer {
       shouldCallTransform,
       options,
       processed,
-      sourceMapPath,
+      `${cacheFilePath}.map`,
+      claim,
     );
   }
 
@@ -959,12 +998,13 @@ const NO_SOURCE_MAP_MARKER = '-';
 function writeCodeCacheFile(
   cachePath: string,
   {code, hasSourceMap}: CachedCode,
+  claim: TransformClaim | null,
 ) {
   const checksum = createHash('sha1').update(code).digest('hex').slice(0, 32);
   const sourceMapMarker = hasSourceMap
     ? SOURCE_MAP_MARKER
     : NO_SOURCE_MAP_MARKER;
-  writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
+  writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`, claim);
 }
 
 /**
@@ -992,9 +1032,17 @@ function readCodeCacheFile(cachePath: string): CachedCode | null {
  * two processes to write to the same file at the same time. It also reduces
  * the risk of reading a file that's being overwritten at the same time.
  */
-const writeCacheFile = (cachePath: string, fileData: string) => {
+const writeCacheFile = (
+  cachePath: string,
+  fileData: string,
+  claim: TransformClaim | null = null,
+) => {
   try {
-    writeFileAtomic(cachePath, fileData);
+    if (claim) {
+      claim.writeTo(cachePath, fileData);
+    } else {
+      writeFileAtomic(cachePath, fileData);
+    }
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
