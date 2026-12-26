@@ -115,7 +115,13 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
     resolves: {not: {}},
   };
 
-  const err = new JestAssertionError();
+  // `.resolves` and `.rejects` report a promise that settles the wrong way from
+  // here. Primitives are never promises, so skip capturing a stack for them.
+  const err =
+    typeof actual === 'function' ||
+    (actual !== null && typeof actual === 'object')
+      ? new JestAssertionError()
+      : undefined;
 
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
   // eslint-disable-next-line unicorn/prefer-object-iterable-methods
@@ -174,7 +180,7 @@ const makeResolveMatcher =
     matcher: RawMatcherFn,
     isNot: boolean,
     actual: Promise<any> | (() => Promise<any>),
-    outerErr: JestAssertionError,
+    outerErr: JestAssertionError | undefined,
   ): PromiseMatcherFn =>
   (...args) => {
     const options = {
@@ -185,7 +191,7 @@ const makeResolveMatcher =
     const actualWrapper: Promise<any> =
       typeof actual === 'function' ? actual() : actual;
 
-    if (!isPromise(actualWrapper)) {
+    if (!outerErr || !isPromise(actualWrapper)) {
       throw new JestAssertionError(
         matcherUtils.matcherErrorMessage(
           matcherUtils.matcherHint(matcherName, undefined, '', options),
@@ -233,7 +239,7 @@ const makeRejectMatcher =
     matcher: RawMatcherFn,
     isNot: boolean,
     actual: Promise<any> | (() => Promise<any>),
-    outerErr: JestAssertionError,
+    outerErr: JestAssertionError | undefined,
   ): PromiseMatcherFn =>
   (...args) => {
     const options = {
@@ -244,7 +250,7 @@ const makeRejectMatcher =
     const actualWrapper: Promise<any> =
       typeof actual === 'function' ? actual() : actual;
 
-    if (!isPromise(actualWrapper)) {
+    if (!outerErr || !isPromise(actualWrapper)) {
       throw new JestAssertionError(
         matcherUtils.matcherErrorMessage(
           matcherUtils.matcherHint(matcherName, undefined, '', options),
