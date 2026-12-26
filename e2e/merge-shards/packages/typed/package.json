@@ -1,0 +1,9 @@
+{
+  "jest": {
+    "displayName": "typed",
+    "testEnvironment": "node",
+    "transform": {
+      "\\.ts$": "<rootDir>/../../typescriptTransformer.js"
+    }
+  }
+}

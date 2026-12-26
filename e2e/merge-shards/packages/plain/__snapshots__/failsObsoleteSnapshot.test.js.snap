@@ -1,0 +1,5 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`matches 1`] = `"zero"`;
+
+exports[`was deleted 1`] = `"obsolete"`;

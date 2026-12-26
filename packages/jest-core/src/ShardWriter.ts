@@ -1,0 +1,305 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import * as path from 'node:path';
+import * as fs from 'graceful-fs';
+import type {RawCoverage, Reporter, ReporterContext} from '@jest/reporters';
+import {
+  type AssertionResult,
+  type PackedValue,
+  type SerializableError,
+  type Test,
+  type TestCaseResult,
+  type TestContext,
+  type TestResult,
+  packValue,
+} from '@jest/test-result';
+import type {Circus, Config} from '@jest/types';
+import {invariant} from 'jest-util';
+import {ValidationError} from 'jest-validate';
+import getVersion from './version';
+
+export const SHARD_FORMAT_VERSION = 1;
+
+export type ShardPart = 'coverage' | 'results';
+
+/** `project` is an index into `projects` of the header. */
+export type SavedTest = {duration?: number; path: string; project: number};
+
+export type PackedAssertionResult<T extends AssertionResult> = Omit<
+  T,
+  'failureDetails'
+> & {failureDetails?: PackedValue};
+
+export type SavedTestResult = Omit<
+  TestResult,
+  'testExecError' | 'testResults'
+> & {
+  testExecError?: PackedValue;
+  testResults: Array<PackedAssertionResult<AssertionResult>>;
+};
+
+export type CoverageSettings = {
+  changedFiles?: Array<string>;
+  collectCoverageFrom: Array<string>;
+  coverageProvider: Config.GlobalConfig['coverageProvider'];
+  sourcesRelatedToTestsInChangedFiles?: Array<string>;
+};
+
+export type ShardHeader = {
+  coverageSettings?: CoverageSettings;
+  formatVersion: number;
+  jestVersion: string;
+  parts: Array<ShardPart>;
+  projects: Array<{displayName?: string; rootDir: string}>;
+  projectsWithTests: Array<number>;
+  rootDir: string;
+  seed: number;
+  shard: NonNullable<Config.GlobalConfig['shard']>;
+  showSeed: boolean;
+  startTime: number;
+  tests: Array<SavedTest>;
+  type: 'header';
+  updateSnapshot: Config.GlobalConfig['updateSnapshot'];
+};
+
+export type SavedEvent =
+  | {test: SavedTest; type: 'test-file-start'}
+  | {
+      info: Circus.TestCaseStartInfo;
+      test: SavedTest;
+      type: 'test-case-start';
+    }
+  | {
+      result: PackedAssertionResult<TestCaseResult>;
+      test: SavedTest;
+      type: 'test-case-result';
+    }
+  | {result: SavedTestResult; test: SavedTest; type: 'test-file-result'};
+
+export type ShardRecord =
+  | ShardHeader
+  | SavedEvent
+  | {files: Array<string>; project: number; type: 'removed-snapshot-files'}
+  | {coverage: RawCoverage; type: 'coverage'}
+  | {bailed: boolean; duration: number; type: 'end'};
+
+export const getProjectList = (
+  rootDir: string,
+  contexts: Array<TestContext>,
+): ShardHeader['projects'] =>
+  contexts.map(({config}) => ({
+    displayName: config.displayName?.name,
+    rootDir: path.relative(rootDir, config.rootDir),
+  }));
+
+// Custom runners can leave `failureDetails` out.
+const packAssertionResult = <T extends AssertionResult>(
+  result: T,
+): PackedAssertionResult<T> => ({
+  ...result,
+  failureDetails: result.failureDetails && packValue(result.failureDetails),
+});
+
+const packTestExecError = (error?: SerializableError) =>
+  error && packValue(error);
+
+export default class ShardWriter implements Reporter {
+  private readonly _contexts: Array<TestContext>;
+  private readonly _filePath: string;
+  private readonly _globalConfig: Config.GlobalConfig;
+  private readonly _parts: Array<ShardPart>;
+  private readonly _temporaryPath: string;
+  private _file?: number;
+  private _hasSavedCoverage: boolean;
+  private _hasEnded: boolean;
+
+  constructor(globalConfig: Config.GlobalConfig, contexts: Array<TestContext>) {
+    const {collectCoverage, saveShard, shard, shardDirectory} = globalConfig;
+    invariant(shard && shardDirectory);
+
+    if (saveShard === 'coverage' && !collectCoverage) {
+      throw new ValidationError(
+        'Validation Error',
+        '`--saveShard=coverage` was specified, but no coverage is collected. Add `--coverage`.',
+      );
+    }
+
+    this._contexts = contexts;
+    this._globalConfig = globalConfig;
+    this._filePath = path.join(
+      shardDirectory,
+      `shard-${shard.shardIndex}-${shard.shardCount}.jsonl`,
+    );
+    this._temporaryPath = `${this._filePath}.tmp`;
+    this._parts = [];
+    this._hasEnded = false;
+    this._hasSavedCoverage = false;
+    if (saveShard !== 'results' && collectCoverage) {
+      this._parts.push('coverage');
+    }
+    if (saveShard !== 'coverage') {
+      this._parts.push('results');
+    }
+
+    fs.rmSync(this._filePath, {force: true});
+    fs.rmSync(this._temporaryPath, {force: true});
+  }
+
+  /** Must be called before the tests run. */
+  open(
+    tests: Array<Test>,
+    {
+      changedFiles,
+      sourcesRelatedToTestsInChangedFiles,
+    }: Pick<
+      ReporterContext,
+      'changedFiles' | 'sourcesRelatedToTestsInChangedFiles'
+    >,
+  ): void {
+    const {
+      collectCoverageFrom,
+      coverageProvider,
+      rootDir,
+      seed,
+      shard,
+      showSeed,
+      updateSnapshot,
+    } = this._globalConfig;
+
+    fs.mkdirSync(path.dirname(this._filePath), {recursive: true});
+    this._file = fs.openSync(this._temporaryPath, 'w');
+    this._write({
+      coverageSettings: this.saves('coverage')
+        ? {
+            changedFiles: changedFiles && [...changedFiles].sort(),
+            collectCoverageFrom,
+            coverageProvider,
+            sourcesRelatedToTestsInChangedFiles:
+              sourcesRelatedToTestsInChangedFiles &&
+              [...sourcesRelatedToTestsInChangedFiles].sort(),
+          }
+        : undefined,
+      formatVersion: SHARD_FORMAT_VERSION,
+      jestVersion: getVersion(),
+      parts: this._parts,
+      projects: getProjectList(rootDir, this._contexts),
+      projectsWithTests: [
+        ...new Set(tests.map(({context}) => this._contexts.indexOf(context))),
+      ],
+      rootDir,
+      seed,
+      shard: shard!,
+      showSeed: Boolean(showSeed),
+      startTime: Date.now(),
+      tests: this.saves('results')
+        ? tests.map(test => this._describeTest(test))
+        : [],
+      type: 'header',
+      updateSnapshot,
+    });
+  }
+
+  saves(part: ShardPart): boolean {
+    return this._parts.includes(part);
+  }
+
+  onTestFileStart(test: Test): void {
+    this._writeEvent({test: this._describeTest(test), type: 'test-file-start'});
+  }
+
+  onTestCaseStart(test: Test, info: Circus.TestCaseStartInfo): void {
+    this._writeEvent({
+      info,
+      test: this._describeTest(test),
+      type: 'test-case-start',
+    });
+  }
+
+  onTestCaseResult(test: Test, result: TestCaseResult): void {
+    this._writeEvent({
+      result: packAssertionResult(result),
+      test: this._describeTest(test),
+      type: 'test-case-result',
+    });
+  }
+
+  onTestFileResult(test: Test, testResult: TestResult): void {
+    this._writeEvent({
+      result: {
+        ...testResult,
+        // Saved once per source file by `saveCoverage`
+        coverage: undefined,
+        testExecError: packTestExecError(testResult.testExecError),
+        testResults: testResult.testResults.map(packAssertionResult),
+        v8Coverage: undefined,
+      },
+      test: this._describeTest(test),
+      type: 'test-file-result',
+    });
+  }
+
+  saveRemovedSnapshotFiles(context: TestContext, files: Array<string>): void {
+    if (this.saves('results') && files.length > 0) {
+      this._write({
+        files,
+        project: this._contexts.indexOf(context),
+        type: 'removed-snapshot-files',
+      });
+    }
+  }
+
+  saveCoverage(coverages: Iterable<RawCoverage>): void {
+    if (!this.saves('coverage') || this._hasSavedCoverage) {
+      return;
+    }
+
+    this._hasSavedCoverage = true;
+    for (const coverage of coverages) {
+      this._write({coverage, type: 'coverage'});
+    }
+  }
+
+  end(summary: {bailed: boolean; duration: number}): void {
+    this._write({...summary, type: 'end'});
+    this._hasEnded = true;
+  }
+
+  /** Until this is called, a merge reports the shard as missing. */
+  commit(): void {
+    if (this._file === undefined) {
+      return;
+    }
+
+    fs.closeSync(this._file);
+    this._file = undefined;
+    fs.renameSync(this._temporaryPath, this._filePath);
+  }
+
+  private _describeTest({context, duration, path}: Test): SavedTest {
+    return {duration, path, project: this._contexts.indexOf(context)};
+  }
+
+  private _writeEvent(event: SavedEvent): void {
+    if (this.saves('results')) {
+      this._write(event);
+    }
+  }
+
+  private _write(record: ShardRecord): void {
+    // With `--bail`, workers can still report results after the run has ended.
+    if (this._file === undefined || this._hasEnded) {
+      return;
+    }
+
+    // `readline` also ends lines at these two characters.
+    const line = JSON.stringify(record)
+      .replaceAll('\u2028', String.raw`\u2028`)
+      .replaceAll('\u2029', String.raw`\u2029`);
+    fs.writeFileSync(this._file, `${line}\n`);
+  }
+}

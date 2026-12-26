@@ -1,0 +1,6 @@
+{
+  "jest": {
+    "displayName": "plain",
+    "testEnvironment": "node"
+  }
+}
