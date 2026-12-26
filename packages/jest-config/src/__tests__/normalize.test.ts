@@ -2297,6 +2297,28 @@ describe('shards', () => {
 
     expect(options.shard).toEqual({shardCount: 2, shardIndex: 1});
   });
+
+  it.each([
+    [{saveShard: ''}, {saveShard: 'all'}],
+    [{saveShard: 'coverage'}, {saveShard: 'coverage'}],
+    [{mergeShards: true}, {mergeShards: true}],
+  ])('normalizes %j', async (argv, expected) => {
+    const {options} = await normalize({rootDir: '/root/'}, argv as Config.Argv);
+
+    expect(options).toMatchObject({
+      ...expected,
+      shardDirectory: path.resolve('/root/jest-shards'),
+    });
+  });
+
+  it('resolves `shardDirectory` from `rootDir`', async () => {
+    const {options} = await normalize({rootDir: '/root/'}, {
+      mergeShards: true,
+      shardDirectory: '<rootDir>/saved',
+    } as Config.Argv);
+
+    expect(options.shardDirectory).toBe(path.resolve('/root/saved'));
+  });
 });
 
 describe('logs a deprecation warning', () => {

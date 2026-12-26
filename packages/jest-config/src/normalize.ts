@@ -1291,6 +1291,23 @@ export default async function normalize(
     newOptions.shard = parseShardPair(argv.shard);
   }
 
+  if (argv.saveShard !== undefined) {
+    newOptions.saveShard = (argv.saveShard ||
+      'all') as Config.GlobalConfig['saveShard'];
+  }
+
+  newOptions.mergeShards = argv.mergeShards;
+
+  if (newOptions.saveShard || newOptions.mergeShards) {
+    newOptions.shardDirectory = path.resolve(
+      options.rootDir,
+      replaceRootDirInPath(
+        options.rootDir,
+        argv.shardDirectory || 'jest-shards',
+      ),
+    );
+  }
+
   return {
     hasDeprecationWarnings,
     options: newOptions,
