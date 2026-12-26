@@ -123,7 +123,7 @@ function printBigInt(val: bigint): string {
 }
 
 function printString(val: string, escapeString: boolean): string {
-  if (escapeString) {
+  if (escapeString && (val.includes('"') || val.includes('\\'))) {
     return `"${val.replaceAll(/"|\\/g, '\\$&')}"`;
   }
   return `"${val}"`;
