@@ -674,6 +674,33 @@ describe('Runtime sync ESM graph - require(esm)', () => {
   );
 
   testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE when import() has loaded the file with top-level await',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await runtime.unstable_importModule(FROM, './with-tla.mjs');
+      expect(() => runtime.requireModule(FROM, './with-tla.mjs')).toThrow(
+        expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}),
+      );
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE while the top-level await of an imported file is pending',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const imported = runtime.unstable_importModule(
+        FROM,
+        './with-pending-tla.mjs',
+      );
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(() =>
+        runtime.requireModule(FROM, './with-pending-tla.mjs'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+      await imported;
+    },
+  );
+
+  testWithSyncEsm(
     'marks a required module that has a default export with __esModule',
     async () => {
       const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
