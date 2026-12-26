@@ -612,7 +612,7 @@ Make calling deprecated APIs throw helpful error messages. Useful for easing the
 
 Default: `[]`
 
-Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. A `.js` file whose nearest `package.json` has no `type` field also runs as an ECMAScript Module when it only parses as one, the same as in Node. If you have any other files that should run with native ESM, you need to specify their file extension here.
+Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. A file whose nearest `package.json` has no `type` field also runs as an ECMAScript Module when its transformed code only parses as one, the same as a `.js` file in Node. If you have any other files that should run with native ESM, you need to specify their file extension here.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
