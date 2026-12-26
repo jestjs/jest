@@ -131,7 +131,10 @@ export class RequireBuilder {
       if (module) {
         return module;
       }
-    } else if (options.paths) {
+    } else if (
+      options.paths &&
+      (options.paths.length > 0 || !this.resolution.isCoreModule(moduleName))
+    ) {
       const module = this.resolution.resolveCjsStub(
         from,
         moduleName,
