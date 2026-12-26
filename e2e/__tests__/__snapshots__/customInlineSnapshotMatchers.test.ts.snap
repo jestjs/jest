@@ -6,7 +6,7 @@ exports[`can bail with a custom inline snapshot matcher 1`] = `
 
   ● transitions as expected
 
-    expect(received).toMatchInlineSnapshot(snapshot)
+    expect(received).toMatchStateInlineSnapshot(snapshot)
 
     Snapshot name: \`transitions as expected 2\`
 
@@ -35,7 +35,7 @@ exports[`works with custom inline snapshot matchers 1`] = `
 
   ● new async, inline snapshots
 
-    expect(received).toMatchInlineSnapshot()
+    expect(received).toMatchObservationInlineSnapshot()
 
     Snapshot name: \`new async, inline snapshots 1\`
 
@@ -57,7 +57,7 @@ exports[`works with custom inline snapshot matchers 1`] = `
 
   ● new async, inline snapshots
 
-    expect(received).toMatchInlineSnapshot()
+    expect(received).toMatchObservationInlineSnapshot()
 
     Snapshot name: \`new async, inline snapshots 2\`
 
@@ -79,7 +79,7 @@ exports[`works with custom inline snapshot matchers 1`] = `
 
   ● mismatching async, inline snapshots
 
-    expect(received).toMatchInlineSnapshot(snapshot)
+    expect(received).toMatchObservationInlineSnapshot(snapshot)
 
     Snapshot name: \`mismatching async, inline snapshots 1\`
 
@@ -98,7 +98,7 @@ exports[`works with custom inline snapshot matchers 1`] = `
 
   ● mismatching async, inline snapshots
 
-    expect(received).toMatchInlineSnapshot(snapshot)
+    expect(received).toMatchObservationInlineSnapshot(snapshot)
 
     Snapshot name: \`mismatching async, inline snapshots 2\`
 

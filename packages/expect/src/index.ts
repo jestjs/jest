@@ -122,8 +122,22 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   for (const name of Object.keys(allMatchers)) {
     const matcher = allMatchers[name];
     const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
-    expectation[name] = makeThrowingMatcher(matcher, false, '', actual);
-    expectation.not[name] = makeThrowingMatcher(matcher, true, '', actual);
+    expectation[name] = makeThrowingMatcher(
+      matcher,
+      false,
+      '',
+      actual,
+      undefined,
+      name,
+    );
+    expectation.not[name] = makeThrowingMatcher(
+      matcher,
+      true,
+      '',
+      actual,
+      undefined,
+      name,
+    );
 
     expectation.resolves[name] = makeResolveMatcher(
       name,
@@ -205,10 +219,14 @@ const makeResolveMatcher =
 
     return actualWrapper.then(
       result =>
-        makeThrowingMatcher(matcher, isNot, 'resolves', result, innerErr).apply(
-          null,
-          args,
-        ),
+        makeThrowingMatcher(
+          matcher,
+          isNot,
+          'resolves',
+          result,
+          innerErr,
+          matcherName,
+        ).apply(null, args),
       error => {
         outerErr.message =
           `${matcherUtils.matcherHint(
@@ -279,10 +297,14 @@ const makeRejectMatcher =
         throw outerErr;
       },
       error =>
-        makeThrowingMatcher(matcher, isNot, 'rejects', error, innerErr).apply(
-          null,
-          args,
-        ),
+        makeThrowingMatcher(
+          matcher,
+          isNot,
+          'rejects',
+          error,
+          innerErr,
+          matcherName,
+        ).apply(null, args),
     );
   };
 
@@ -292,6 +314,7 @@ const makeThrowingMatcher = (
   promise: string,
   actual: any,
   err?: JestAssertionError,
+  matcherName?: string,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     let throws = true;
@@ -313,6 +336,7 @@ const makeThrowingMatcher = (
       ...matcherUtilsThing,
       error: err,
       isNot,
+      matcherName,
       promise,
     };
 

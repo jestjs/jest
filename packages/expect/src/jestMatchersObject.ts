@@ -90,7 +90,7 @@ export const setMatchers = (
 
       asymmetricMatch(other: unknown) {
         const {pass} = matcher.call(
-          this.getMatcherContext(),
+          {...this.getMatcherContext(), matcherName: key},
           other,
           ...this.sample,
         ) as SyncExpectationResult;

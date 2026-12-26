@@ -5,7 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {type Context, toThrowErrorMatchingSnapshot} from '../';
+import {stripVTControlCharacters} from 'node:util';
+import type {SyncExpectationResult} from 'expect';
+import {
+  type Context,
+  toThrowErrorMatchingInlineSnapshot,
+  toThrowErrorMatchingSnapshot,
+} from '../';
 
 const mockedMatch = jest.fn<
   (args: {received: string; testName: string}) => unknown
@@ -129,4 +135,40 @@ describe('cause chain', () => {
   ])('ignores a cause that is %s', (_name, cause) => {
     expect(snapshotOf(new Error('outer', {cause}))).toBe('outer');
   });
+});
+
+it('uses custom matcherName from context in throw snapshot matchers', () => {
+  const customMatch = jest.fn(() => ({
+    actual: 'actual',
+    count: 1,
+    expected: 'expected',
+    pass: false,
+  }));
+  const customContext = {
+    matcherName: 'toThrowCustomSnapshot',
+    snapshotState: {
+      expand: false,
+      match: customMatch,
+      snapshotFormat: {},
+      snapshotPath: '/path/to/test.snap',
+    },
+  } as unknown as Context;
+
+  const result = toThrowErrorMatchingSnapshot.call(customContext, () => {
+    throw new Error('boom');
+  }) as SyncExpectationResult & {name?: string};
+  expect(result.name).toBe('toThrowCustomSnapshot');
+  expect(stripVTControlCharacters(result.message())).toContain(
+    'expect(received).toThrowCustomSnapshot()',
+  );
+  expect(stripVTControlCharacters(result.message())).not.toContain(
+    'toThrowErrorMatchingSnapshot',
+  );
+
+  expect(() =>
+    toThrowErrorMatchingInlineSnapshot.call(
+      {...customContext, matcherName: 'toThrowCustomInlineSnapshot'} as Context,
+      'not a function',
+    ),
+  ).toThrow('toThrowCustomInlineSnapshot');
 });
