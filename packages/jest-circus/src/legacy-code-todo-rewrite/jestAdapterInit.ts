@@ -32,6 +32,7 @@ import globals from '..';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
+import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
@@ -51,6 +52,16 @@ const makeRetryErrorFormatter =
   ) =>
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
+
+let isSetUp = false;
+
+export const teardown = async (): Promise<void> => {
+  if (!isSetUp) {
+    return;
+  }
+  isSetUp = false;
+  await dispatch({name: 'teardown'});
+};
 
 export const initialize = async ({
   config,
@@ -76,8 +87,9 @@ export const initialize = async ({
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
-  if (globalConfig.testTimeout) {
-    getRunnerState().testTimeout = globalConfig.testTimeout;
+  const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
+  if (testTimeout) {
+    getRunnerState().testTimeout = testTimeout;
   }
   getRunnerState().maxConcurrency = globalConfig.maxConcurrency;
   getRunnerState().expand = globalConfig.expand;
@@ -124,6 +136,7 @@ export const initialize = async ({
     Object.assign(environment.global, runtimeGlobals);
   }
 
+  isSetUp = true;
   await dispatch({
     name: 'setup',
     parentProcess,
@@ -243,7 +256,7 @@ export const collectTestsWithoutRunning = async ({
     skipped: rootDescribeBlock.mode === 'skip',
   });
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
@@ -317,7 +330,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   const emptyTestResult = createEmptyTestResult();
 
@@ -360,6 +373,28 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
       });
       break;
     }
+    case 'test_started': {
+      const context = event.test.concurrent && getTestExecutionContext();
+      if (context) {
+        // The first runnable test consumes any assertions made in beforeAll.
+        const matcherState = {
+          ...jestExpect.getState(),
+          currentTestName: getTestID(event.test),
+          testFailing: event.test.failing,
+        };
+        jestExpect.setState({
+          assertionCalls: 0,
+          expectedAssertionsNumber: null,
+          expectedAssertionsNumberError: undefined,
+          isExpectingAssertions: false,
+          isExpectingAssertionsError: undefined,
+          numPassingAsserts: 0,
+          suppressedErrors: [],
+        });
+        context.matcherState = matcherState;
+      }
+      break;
+    }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
       _addSuppressedErrors(event.test);
@@ -372,11 +407,10 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
 const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
   const {isExpectingAssertions} = jestExpect.getState();
   const failures = jestExpect.extractExpectedAssertionsErrors();
-  if (isExpectingAssertions && test.errors.length > 0) {
-    // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-    return;
+  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
+  if (!isExpectingAssertions || test.errors.length === 0) {
+    test.errors.push(...failures.map(failure => failure.error));
   }
-  test.errors.push(...failures.map(failure => failure.error));
 };
 
 // Get suppressed errors from ``jest-matchers`` that weren't throw during

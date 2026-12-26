@@ -29,7 +29,7 @@ export default function nodeModulesPaths(
   const basedirAbs = path.resolve(basedir);
 
   let prefix = '/';
-  if (/^([A-Za-z]:)/.test(basedirAbs)) {
+  if (/^[a-z]:/i.test(basedirAbs)) {
     prefix = '';
   } else if (/^\\\\/.test(basedirAbs)) {
     prefix = '\\\\';
@@ -76,10 +76,7 @@ export default function nodeModulesPaths(
 function findGlobalPaths(): Array<string> {
   const {root} = path.parse(process.cwd());
   const globalPath = path.join(root, 'node_modules');
-  const resolvePaths =
-    typeof require.resolve.paths === 'function'
-      ? require.resolve.paths('/')
-      : null;
+  const resolvePaths = require.resolve.paths?.('/');
 
   if (resolvePaths) {
     // the global paths start one after the root node_modules

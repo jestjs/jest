@@ -10,6 +10,7 @@ import {totalmem} from 'node:os';
 import mergeStream from 'merge-stream';
 import {stdout as stdoutSupportsColor} from 'supports-color';
 import {
+  CHILD_MESSAGE_END,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
   type ChildMessage,
@@ -32,6 +33,14 @@ import {unpackMessage} from './safeMessageTransferring';
 const SIGNAL_BASE_EXIT_CODE = 128;
 const SIGKILL_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 9;
 const SIGTERM_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 15;
+
+const OUT_OF_MEMORY_MARKERS = [
+  'heap out of memory',
+  'allocation failure;',
+  'Last few GCs',
+];
+const MAX_PARTIAL_MARKER_LENGTH =
+  Math.max(...OUT_OF_MEMORY_MARKERS.map(marker => marker.length)) - 1;
 
 // How long to wait after SIGTERM before sending SIGKILL
 export const SIGKILL_DELAY = 500;
@@ -62,6 +71,7 @@ export default class ChildProcessWorker
   private readonly _options: WorkerOptions;
 
   private _request: ChildMessage | null;
+  private _childHasNoWork = false;
   private _retries!: number;
   private _onProcessEnd!: OnEnd;
   private _onCustomMessage!: OnCustomMessage;
@@ -77,6 +87,7 @@ export default class ChildProcessWorker
   private _childIdleMemoryUsage: number | null;
   private readonly _childIdleMemoryUsageLimit: number | null;
   private _memoryUsageCheck = false;
+  private _isRequestSent = false;
 
   private readonly _childWorkerPath: string;
 
@@ -101,9 +112,11 @@ export default class ChildProcessWorker
 
   initialize(): void {
     if (
-      this.state === WorkerStates.OUT_OF_MEMORY ||
-      this.state === WorkerStates.SHUTTING_DOWN ||
-      this.state === WorkerStates.SHUT_DOWN
+      [
+        WorkerStates.OUT_OF_MEMORY,
+        WorkerStates.SHUTTING_DOWN,
+        WorkerStates.SHUT_DOWN,
+      ].includes(this.state)
     ) {
       return;
     }
@@ -127,6 +140,7 @@ export default class ChildProcessWorker
     }
 
     this._stderrBuffer = [];
+    this._memoryUsageCheck = false;
 
     const options: ForkOptions = {
       cwd: process.cwd(),
@@ -136,7 +150,7 @@ export default class ChildProcessWorker
         ...forceColor,
       },
       // Suppress --debug / --inspect flags while preserving others (like --harmony).
-      execArgv: process.execArgv.filter(v => !/^--(debug|inspect)/.test(v)),
+      execArgv: process.execArgv.filter(v => !/^--(?:debug|inspect)/.test(v)),
       // default to advanced serialization in order to match worker threads
       serialization: 'advanced',
       silent,
@@ -178,7 +192,11 @@ export default class ChildProcessWorker
       this._options.setupArgs,
     ]);
 
-    this._retries++;
+    if (this._isRequestSent) {
+      this._retries++;
+    }
+    this._isRequestSent = false;
+    this.state = WorkerStates.OK;
 
     // If we exceeded the amount of retries, we will emulate an error reply
     // coming from the child. This avoids code duplication related with cleaning
@@ -195,12 +213,8 @@ export default class ChildProcessWorker
         error.stack!,
         {type: 'WorkerError'},
       ]);
-
-      // Clear the request so we don't keep executing it.
-      this._request = null;
     }
 
-    this.state = WorkerStates.OK;
     if (this._resolveWorkerReady) {
       this._resolveWorkerReady();
     }
@@ -213,28 +227,39 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this._workerReadyPromise = undefined;
-      this._resolveWorkerReady = undefined;
-
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this._workerReadyPromise = undefined;
+    this._resolveWorkerReady = undefined;
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _detectOutOfMemoryCrash(): void {
     try {
-      const bufferStr = Buffer.concat(this._stderrBuffer).toString('utf8');
+      const stderr = Buffer.concat(this._stderrBuffer);
+      const foundMarker = OUT_OF_MEMORY_MARKERS.find(marker =>
+        stderr.includes(marker),
+      );
 
-      if (
-        bufferStr.includes('heap out of memory') ||
-        bufferStr.includes('allocation failure;') ||
-        bufferStr.includes('Last few GCs')
-      ) {
+      // The next chunk can complete a marker that starts in this one. A found
+      // marker stays, as the current state can prevent acting on it until later.
+      this._stderrBuffer = [
+        foundMarker === undefined
+          ? stderr.subarray(-MAX_PARTIAL_MARKER_LENGTH)
+          : Buffer.from(foundMarker),
+      ];
+
+      if (foundMarker !== undefined) {
         if (
-          this.state === WorkerStates.OK ||
-          this.state === WorkerStates.STARTING ||
-          this.state === WorkerStates.SHUT_DOWN
+          [
+            WorkerStates.OK,
+            WorkerStates.STARTING,
+            WorkerStates.SHUT_DOWN,
+          ].includes(this.state)
         ) {
           this.state = WorkerStates.OUT_OF_MEMORY;
         }
@@ -250,10 +275,12 @@ export default class ChildProcessWorker
 
     this._detectOutOfMemoryCrash();
 
-    if (this.state === WorkerStates.OUT_OF_MEMORY) {
-      this.killChild();
-      this._shutdown();
+    if (this.state !== WorkerStates.OUT_OF_MEMORY) {
+      return;
     }
+
+    this.killChild();
+    this._shutdown();
   }
 
   private _onMessage(response: ParentMessage) {
@@ -269,7 +296,7 @@ export default class ChildProcessWorker
         break;
 
       case PARENT_MESSAGE_CLIENT_ERROR:
-        error = response[4];
+        error = unpackMessage(response[4]);
 
         if (error != null && typeof error === 'object') {
           const extra = error;
@@ -322,28 +349,32 @@ export default class ChildProcessWorker
   }
 
   private _performRestartIfRequired(): void {
-    if (this._memoryUsageCheck) {
-      this._memoryUsageCheck = false;
+    if (!this._memoryUsageCheck) {
+      return;
+    }
 
-      let limit = this._childIdleMemoryUsageLimit;
+    this._memoryUsageCheck = false;
 
-      // TODO: At some point it would make sense to make use of
-      // stringToBytes found in jest-config, however as this
-      // package does not have any dependencies on an other jest
-      // packages that can wait until some other time.
-      if (limit && limit > 0 && limit <= 1) {
-        limit = Math.floor(totalmem() * limit);
-      } else if (limit) {
-        limit = Math.floor(limit);
-      }
+    let limit = this._childIdleMemoryUsageLimit;
 
-      if (
-        limit &&
-        this._childIdleMemoryUsage &&
-        this._childIdleMemoryUsage > limit
-      ) {
-        this._restart();
-      }
+    // TODO: At some point it would make sense to make use of
+    // stringToBytes found in jest-config, however as this
+    // package does not have any dependencies on an other jest
+    // packages that can wait until some other time.
+    if (limit && limit > 0 && limit <= 1) {
+      limit = Math.floor(totalmem() * limit);
+    } else if (limit) {
+      limit = Math.floor(limit);
+    }
+
+    if (
+      limit &&
+      this._childIdleMemoryUsage &&
+      this._childIdleMemoryUsage > limit
+    ) {
+      this._restart();
+    } else {
+      this._sendRequest();
     }
   }
 
@@ -366,6 +397,13 @@ export default class ChildProcessWorker
 
       this._shutdown();
     } else if (
+      this.state === WorkerStates.RESTARTING &&
+      this._request?.[0] === CHILD_MESSAGE_END
+    ) {
+      // The pool ended this worker while it was restarting, so a new child
+      // would only start up to exit.
+      this._shutdown();
+    } else if (
       (exitCode !== 0 &&
         exitCode !== null &&
         exitCode !== SIGTERM_EXIT_CODE &&
@@ -378,7 +416,9 @@ export default class ChildProcessWorker
       this.initialize();
 
       if (this._request) {
-        this._child.send(this._request);
+        this._sendRequest();
+      } else {
+        this._childHasNoWork = true;
       }
     } else {
       // At this point, it's not clear why the child process exited. There could
@@ -431,6 +471,15 @@ export default class ChildProcessWorker
     onProcessEnd: OnEnd,
     onCustomMessage: OnCustomMessage,
   ): void {
+    if (request[0] === CHILD_MESSAGE_END && this._childHasNoWork) {
+      // The child hasn't run anything since it replaced the last one and may
+      // still be starting. Ending it gracefully would wait for it to start and
+      // load the worker module only to run its teardown.
+      this.forceExit();
+      return;
+    }
+
+    this._childHasNoWork = false;
     this._stderrBuffer = [];
 
     onProcessStart(this);
@@ -443,9 +492,9 @@ export default class ChildProcessWorker
       this._request = null;
 
       if (
+        hasRequest &&
         this._childIdleMemoryUsageLimit !== null &&
-        this._child.connected &&
-        hasRequest
+        this._child.connected
       ) {
         if (this._childIdleMemoryUsageLimit === 0) {
           // Special case: `idleMemoryLimit` of `0` means always restart.
@@ -461,29 +510,52 @@ export default class ChildProcessWorker
     this._onCustomMessage = (...arg) => onCustomMessage(...arg);
 
     this._request = request;
+    this._isRequestSent = false;
     this._retries = 0;
+    this._sendRequest();
+  }
+
+  private _sendRequest(): void {
+    // The reply to a memory check can restart the child, which would stop a
+    // request that already runs there.
+    if (
+      !this._request ||
+      this._isRequestSent ||
+      this._memoryUsageCheck ||
+      this.state === WorkerStates.RESTARTING
+    ) {
+      return;
+    }
+
+    this._isRequestSent = true;
     // eslint-disable-next-line @typescript-eslint/no-empty-function
-    this._child.send(request, () => {});
+    this._child.send(this._request, () => {});
   }
 
   waitForExit(): Promise<void> {
     return this._exitPromise;
   }
 
-  killChild(): NodeJS.Timeout {
+  killChild(): void {
     // We store a reference so that there's no way we can accidentally
     // kill a new worker that has been spawned.
     const childToKill = this._child;
 
+    if (childToKill.exitCode != null || childToKill.signalCode != null) {
+      return;
+    }
+
     childToKill.kill('SIGTERM');
-    return setTimeout(() => childToKill.kill('SIGKILL'), SIGKILL_DELAY);
+    const sigkillTimeout = setTimeout(
+      () => childToKill.kill('SIGKILL'),
+      SIGKILL_DELAY,
+    );
+    childToKill.once('exit', () => clearTimeout(sigkillTimeout));
   }
 
   forceExit(): void {
     this.state = WorkerStates.SHUTTING_DOWN;
-
-    const sigkillTimeout = this.killChild();
-    this._exitPromise.then(() => clearTimeout(sigkillTimeout));
+    this.killChild();
   }
 
   getWorkerId(): number {
@@ -522,7 +594,7 @@ export default class ChildProcessWorker
       });
       this._memoryUsagePromise = promise;
 
-      if (!this._child.connected && rejectCallback) {
+      if (rejectCallback && !this._child.connected) {
         rejectCallback(new Error('Child process is not running.'));
 
         this._memoryUsagePromise = undefined;
@@ -532,12 +604,14 @@ export default class ChildProcessWorker
       }
 
       this._child.send([CHILD_MESSAGE_MEM_USAGE], err => {
-        if (err && rejectCallback) {
-          this._memoryUsagePromise = undefined;
-          this._resolveMemoryUsage = undefined;
-
-          rejectCallback(err);
+        if (!err || !rejectCallback) {
+          return;
         }
+
+        this._memoryUsagePromise = undefined;
+        this._resolveMemoryUsage = undefined;
+
+        rejectCallback(err);
       });
 
       return promise;

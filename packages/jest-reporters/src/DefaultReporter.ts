@@ -90,8 +90,6 @@ export default class DefaultReporter extends BaseReporter {
       this._bufferedOutput.delete(flushBufferedOutput);
     };
 
-    this._bufferedOutput.add(flushBufferedOutput);
-
     const debouncedFlush = () => {
       // If the process blows up no errors would be printed.
       // There should be a smart way to buffer stderr, but for now
@@ -110,6 +108,7 @@ export default class DefaultReporter extends BaseReporter {
 
     stream.write = (chunk: string) => {
       buffer.push(chunk);
+      this._bufferedOutput.add(flushBufferedOutput);
       debouncedFlush();
       return true;
     };
@@ -204,34 +203,36 @@ export default class DefaultReporter extends BaseReporter {
     // log retry errors if any exist
     for (const testResult of result.testResults) {
       const testRetryReasons = testResult.retryReasons;
-      if (testRetryReasons && testRetryReasons.length > 0) {
+      if (!testRetryReasons || testRetryReasons.length === 0) {
+        continue;
+      }
+
+      this.log(
+        `${chalk.reset.inverse.bold.yellow(' LOGGING RETRY ERRORS ')} ${chalk.bold(testResult.fullName)}`,
+      );
+      for (const [index, retryReason] of testRetryReasons.entries()) {
         this.log(
-          `${chalk.reset.inverse.bold.yellow(' LOGGING RETRY ERRORS ')} ${chalk.bold(testResult.fullName)}`,
+          `${chalk.reset.inverse.bold.blueBright(` RETRY ${index + 1} `)}\n`,
         );
-        for (const [index, retryReason] of testRetryReasons.entries()) {
-          this.log(
-            `${chalk.reset.inverse.bold.blueBright(` RETRY ${index + 1} `)}\n`,
-          );
 
-          const retryMessage = testResult.retryMessages?.[index];
-          if (retryMessage != null) {
-            this.log(`${retryMessage.trimEnd()}\n`);
-            continue;
-          }
-
-          // Test frameworks other than jest-circus only provide the
-          // serialized reason.
-          let {message, stack} = separateMessageFromStack(retryReason);
-          stack = this._globalConfig.noStackTrace
-            ? ''
-            : chalk.dim(
-                formatStackTrace(stack, config, this._globalConfig, testPath),
-              );
-
-          message = indentAllLines(message);
-
-          this.log(`${message}\n${stack}\n`);
+        const retryMessage = testResult.retryMessages?.[index];
+        if (retryMessage != null) {
+          this.log(`${retryMessage.trimEnd()}\n`);
+          continue;
         }
+
+        // Test frameworks other than jest-circus only provide the
+        // serialized reason.
+        let {message, stack} = separateMessageFromStack(retryReason);
+        stack = this._globalConfig.noStackTrace
+          ? ''
+          : chalk.dim(
+              formatStackTrace(stack, config, this._globalConfig, testPath),
+            );
+
+        message = indentAllLines(message);
+
+        this.log(`${message}\n${stack}\n`);
       }
     }
 
