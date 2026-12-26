@@ -298,6 +298,9 @@ type MockFunctionConfig = {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
+// A spy on `WeakMap.prototype.set` must not call itself to create its state.
+const setWeakMapEntry = WeakMap.prototype.set;
+
 const FUNCTION_NAME_RESERVED_PATTERN =
   /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const FUNCTION_NAME_RESERVED_REPLACE = new RegExp(
@@ -666,7 +669,7 @@ export class ModuleMocker {
     let config = this._mockConfigRegistry.get(f);
     if (!config) {
       config = this._defaultMockConfig();
-      this._mockConfigRegistry.set(f, config);
+      setWeakMapEntry.call(this._mockConfigRegistry, f, config);
     }
     return config;
   }
@@ -677,7 +680,7 @@ export class ModuleMocker {
     let state = this._mockState.get(f);
     if (!state) {
       state = this._defaultMockState();
-      this._mockState.set(f, state);
+      setWeakMapEntry.call(this._mockState, f, state);
     }
     if (state.calls.length > 0) {
       state.lastCall = state.calls.at(-1);

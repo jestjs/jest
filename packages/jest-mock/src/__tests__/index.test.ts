@@ -1283,6 +1283,28 @@ describe('moduleMocker', () => {
     expect(moduleMocker.isMockFunction(mockFn)).toBe(true);
   });
 
+  test.each(['called for the first time', 'called after mockClear'])(
+    'a spy on WeakMap.prototype.set can be %s',
+    when => {
+      const map = new WeakMap<object, number>();
+      const key = {};
+      const spy = spyOn(WeakMap.prototype, 'set');
+      let calls: Array<unknown>;
+      try {
+        if (when === 'called after mockClear') {
+          spy.mockClear();
+        }
+        map.set(key, 42);
+        calls = spy.mock.calls;
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(calls).toEqual([[key, 42]]);
+      expect(map.get(key)).toBe(42);
+    },
+  );
+
   test('a mock that was never called has empty state', () => {
     const fn = moduleMocker.fn();
 
