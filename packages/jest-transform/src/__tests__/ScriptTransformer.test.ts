@@ -2060,6 +2060,64 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledWith(fileName1, 'utf8');
   });
 
+  it.each(['transform', 'transformAsync'] as const)(
+    'keeps only the latest version of an edited file in memory with `%s`',
+    async method => {
+      const statSync = jest.mocked(fs.statSync);
+      const originalStat = statSync.getMockImplementation()!;
+      const filename = '/fruits/banana.js';
+      const saveFile = (content: string, mtime: number) => {
+        mockFs[filename] = content;
+        statSync.mockImplementation(
+          () => ({isFile: () => true, mtime: new Date(mtime)}) as fs.Stats,
+        );
+      };
+      // Each run of a long-lived process gets a new transformer.
+      const transformInNewRun = async () => {
+        const scriptTransformer = await createScriptTransformer({
+          ...config,
+          cache: false,
+        });
+        return scriptTransformer[method](filename, getCoverageOptions());
+      };
+
+      try {
+        saveFile('module.exports = "first";', 1);
+        const first = await transformInNewRun();
+        expect(first.code).toContain('"first"');
+        expect(await transformInNewRun()).toBe(first);
+
+        saveFile('module.exports = "second";', 2);
+        const second = await transformInNewRun();
+        expect(second.code).toContain('"second"');
+        expect(await transformInNewRun()).toBe(second);
+
+        saveFile('module.exports = "first";', 1);
+        const restored = await transformInNewRun();
+        expect(restored.code).toContain('"first"');
+        expect(restored).not.toBe(first);
+      } finally {
+        statSync.mockImplementation(originalStat);
+      }
+    },
+  );
+
+  it('does not mix up an instrumented file with one named like its cache key', async () => {
+    mockFs['/fruits/banana.js_instrumented'] = 'module.exports = "other";';
+    const scriptTransformer = await createScriptTransformer(config);
+
+    scriptTransformer.transform(
+      '/fruits/banana.js',
+      getCoverageOptions({collectCoverage: true}),
+    );
+    const other = scriptTransformer.transform(
+      '/fruits/banana.js_instrumented',
+      getCoverageOptions(),
+    );
+
+    expect(other.code).toContain('"other"');
+  });
+
   it('does not reuse the in-memory cache between different projects', async () => {
     const scriptTransformer = await createScriptTransformer({
       ...config,
