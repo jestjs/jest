@@ -388,7 +388,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob = new Map<string, Array<string>>();
+    const filesByGlob = new Map<string, Set<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -424,14 +424,16 @@ export default class CoverageReporter extends BaseReporter {
           // directory as part of the glob.
           let matches = filesByGlob.get(thresholdGroup);
           if (!matches) {
-            matches = glob.sync(thresholdGroup, {
-              absolute: true,
-              windowsPathsNoEscape: true,
-            });
+            matches = new Set(
+              glob.sync(thresholdGroup, {
+                absolute: true,
+                windowsPathsNoEscape: true,
+              }),
+            );
             filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (matches.includes(file)) {
+          if (matches.has(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);
