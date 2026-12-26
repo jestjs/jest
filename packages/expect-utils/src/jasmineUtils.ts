@@ -39,7 +39,9 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
 };
 
 function isAsymmetric(obj: any) {
-  return !!obj && isA('Function', obj.asymmetricMatch);
+  // Few values have this property, and `isA` is slow to call for every value.
+  const asymmetricMatch = obj?.asymmetricMatch;
+  return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
 function asymmetricMatch(a: any, b: any) {
@@ -170,10 +172,10 @@ function eq(
   }
 
   // Deep compare objects.
-  const aKeys = keys(a, hasKey);
+  const aKeys = keys(a);
   let key;
 
-  const bKeys = keys(b, hasKey);
+  const bKeys = keys(b);
   // Add keys corresponding to asymmetric matchers if they miss in non strict check mode
   if (!strictCheck) {
     for (let index = 0; index !== bKeys.length; ++index) {
@@ -218,19 +220,14 @@ function eq(
   return true;
 }
 
-function keys(obj: object, hasKey: (obj: object, key: string) => boolean) {
-  const keys = [];
-  for (const key in obj) {
-    if (hasKey(obj, key)) {
-      keys.push(key);
+function keys(obj: object) {
+  const keys: Array<string | symbol> = Object.keys(obj);
+  for (const symbol of Object.getOwnPropertySymbols(obj)) {
+    if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
+      keys.push(symbol);
     }
   }
-  return [
-    ...keys,
-    ...Object.getOwnPropertySymbols(obj).filter(
-      symbol => Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable,
-    ),
-  ];
+  return keys;
 }
 
 function hasKey(obj: any, key: string | symbol) {

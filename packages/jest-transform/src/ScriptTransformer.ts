@@ -14,7 +14,6 @@ import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
 import slash from 'slash';
-import {sync as writeFileAtomic} from 'write-file-atomic';
 import type {Config} from '@jest/types';
 import HasteMap from 'jest-haste-map';
 import {
@@ -48,6 +47,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
 
@@ -994,7 +994,7 @@ function readCodeCacheFile(cachePath: string): CachedCode | null {
  */
 const writeCacheFile = (cachePath: string, fileData: string) => {
   try {
-    writeFileAtomic(cachePath, fileData, {encoding: 'utf8', fsync: false});
+    writeFileAtomic(cachePath, fileData);
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
@@ -1035,7 +1035,7 @@ const readCacheFile = (cachePath: string): string | null => {
     if (!(error instanceof Error)) {
       throw error;
     }
-    // on windows write-file-atomic is not atomic which can
+    // on windows the rename in `writeFileAtomic` is not atomic which can
     // result in ENOENT or EPERM when reading during another worker's rename
     if (cacheReadErrorSafeToIgnore(error)) {
       return null;
