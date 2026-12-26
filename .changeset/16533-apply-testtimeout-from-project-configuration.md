@@ -1,8 +1,8 @@
 ---
-jest-circus: patch
-jest-jasmine2: patch
+jest-circus: none
+jest-jasmine2: none
 _:
   pr: 16533
 ---
 
-Apply `testTimeout` from project configuration
+Use nullish coalescing (`??`) instead of logical OR (`||`) when applying `testTimeout` from project configuration so `0` is preserved
