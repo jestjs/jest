@@ -78,6 +78,29 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('Uint32Array [\n  0,\n  0,\n  0,\n]');
   });
 
+  it('prints bigint typed arrays with items', () => {
+    expect(prettyFormat(BigInt64Array.of(1n, -2n))).toBe(
+      'BigInt64Array [\n  1n,\n  -2n,\n]',
+    );
+    expect(prettyFormat(BigUint64Array.of(3n), {min: true})).toBe('[3n]');
+  });
+
+  // Float16Array is not available in Node 22.
+  const {Float16Array} = globalThis as {
+    Float16Array?: {of(...items: Array<number>): ArrayLike<number>};
+  };
+  (Float16Array ? it : it.skip)('prints a Float16Array with items', () => {
+    expect(prettyFormat(Float16Array?.of(1.5, -0))).toBe(
+      'Float16Array [\n  1.5,\n  -0,\n]',
+    );
+  });
+
+  it('prints a shared array buffer', () => {
+    const val = new SharedArrayBuffer(2);
+    new Uint8Array(val)[1] = 7;
+    expect(prettyFormat(val)).toBe('SharedArrayBuffer [\n  0,\n  7,\n]');
+  });
+
   it('prints an array buffer', () => {
     const val = new ArrayBuffer(3);
     expect(prettyFormat(val)).toBe('ArrayBuffer [\n  0,\n  0,\n  0,\n]');

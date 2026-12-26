@@ -128,6 +128,8 @@ If a test now fails, check that it expects the right file. The content is not co
 
 `pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
 
+`BigInt64Array`, `BigUint64Array`, `Float16Array` and `SharedArrayBuffer` are printed as lists of their items, like the other typed arrays and `ArrayBuffer`. Jest 30 printed them as objects with index keys, such as `BigInt64Array {"0": 1n}`, and with the `min` option without their type name.
+
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
 ## Snapshots and Output Changes
