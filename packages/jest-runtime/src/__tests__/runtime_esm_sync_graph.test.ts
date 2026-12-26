@@ -886,6 +886,24 @@ describe('Runtime sync ESM graph - require(esm)', () => {
       expect(m.namespace.two).toBe('two');
     });
 
+    testWithVmEsm('import warns about a missed alias', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const runtime = await createRuntimeWithSvgMocks();
+        warn.mockClear();
+        await runtime.unstable_importModule(FROM, './import-mapped-svgs.mjs');
+        expect(warn).not.toHaveBeenCalled();
+
+        await runtime.unstable_importModule(FROM, './import-mapped-alias.mjs');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining("'@/one.svg' is not mocked"),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
     testWithVmEsm('import gets the mapped file after an unmock', async () => {
       const runtime = await createRuntime(__filename, {
         moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'with-default.mjs')},

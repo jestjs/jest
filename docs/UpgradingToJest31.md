@@ -223,8 +223,9 @@ require('./two.png'); // the content of `fileMock.js`, was 'one' in Jest 30
 
 If a mock no longer applies, use the same name in `jest.mock` as the code under test:
 
-- A mock of `./one.png` does not apply to an alias such as `@/one.png`. Jest prints a warning for this.
-- `./config` and `./config.js` have separate mocks, unless one of them is the mapped file.
+- A mock of `./one.png` does not apply to an alias such as `@/one.png`. Jest prints a warning if both names have the same file name and are mapped to the same file.
+- `./config` and `./config.js` have separate mocks, unless they are the mapped file.
+- To remove a mock of `./one.png`, unmock that path. Unmocking `@/one.png` or the mapped file no longer removes it.
 
 To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
 

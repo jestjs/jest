@@ -46,6 +46,8 @@ const MODULE_NAME_MAPPER_DOCS =
 
 type FixedMapping = NonNullable<ReturnType<Resolution['getFixedMapping']>>;
 
+const OMITTED_PATH_END = /^(?:[/\\]index)?(?:\.[^./\\]+)?$/;
+
 const isPathSpecifier = (moduleName: string): boolean =>
   moduleName.startsWith('.') || path.isAbsolute(moduleName);
 
@@ -77,6 +79,7 @@ export class MockState {
   // Requested-path mock ID to the name it was mocked under.
   private readonly pathMockNames = new Map<string, string>();
   private readonly warnedMocks = new Set<string>();
+  private readonly warnedAliases = new Set<string>();
   // Module ID of a mapped file to the requested-path IDs unmocked with it.
   private readonly unmockedPaths = new Map<string, Set<string>>();
 
@@ -360,9 +363,14 @@ export class MockState {
     const targets = [mapping.moduleName]
       .flat()
       .map(target => path.normalize(target));
-    if (targets.includes(requestedPath)) return true;
+    const isTarget = targets.some(
+      target =>
+        target.startsWith(requestedPath) &&
+        OMITTED_PATH_END.test(target.slice(requestedPath.length)),
+    );
+    if (isTarget) return true;
 
-    // A target can leave out the extension or the `index` file.
+    // The target can also leave out the extension or the `index` file.
     return (
       targets.some(target => requestedPath.startsWith(target)) &&
       this.resolution.resolveCjsStub(from, moduleName) === requestedPath
@@ -407,27 +415,38 @@ export class MockState {
     explicitMocks: Map<string, boolean>,
     moduleName: string,
   ): void {
-    if (this.pathMockNames.size === 0 || isPathSpecifier(moduleName)) return;
+    if (
+      this.pathMockNames.size === 0 ||
+      isPathSpecifier(moduleName) ||
+      this.warnedAliases.has(moduleName)
+    ) {
+      return;
+    }
     const mapping = this.resolution.getFixedMapping(moduleName);
     if (!mapping) return;
 
-    for (const [mockID, mockedName] of this.pathMockNames) {
-      if (
-        explicitMocks.get(mockID) === true &&
-        !this.warnedMocks.has(mockID) &&
-        path.basename(mockedName) === path.basename(moduleName) &&
-        this.resolution.getFixedMapping(mockedName) === mapping
-      ) {
-        this.warnedMocks.add(mockID);
-        this.warn(
-          `The mock of '${mockedName}' does not apply to '${moduleName}', although \`moduleNameMapper\` maps both to '${this.formatMappingTarget(mapping)}'.\n\n` +
-            `If both names are the same file, mock it as '${moduleName}'.\n${
-              MODULE_NAME_MAPPER_DOCS
-            }`,
+    const target = this.formatMappingTarget(mapping);
+    const missedMocks = [...this.pathMockNames]
+      .filter(([mockID, mockedName]) => {
+        const mockedMapping = this.resolution.getFixedMapping(mockedName);
+        return (
+          explicitMocks.get(mockID) === true &&
+          path.basename(mockedName) === path.basename(moduleName) &&
+          mockedMapping !== null &&
+          this.formatMappingTarget(mockedMapping) === target
         );
-        return;
-      }
-    }
+      })
+      .map(([, mockedName]) => `  - '${mockedName}'`);
+    if (missedMocks.length === 0) return;
+
+    this.warnedAliases.add(moduleName);
+    this.warn(
+      `'${moduleName}' is not mocked. \`moduleNameMapper\` maps it to '${target}', like these mocked paths with the same file name:\n` +
+        `${missedMocks.join('\n')}\n\n` +
+        `If one of them is the same file as '${moduleName}', mock '${moduleName}' instead.\n${
+          MODULE_NAME_MAPPER_DOCS
+        }`,
+    );
   }
 
   private formatMappingTarget(mapping: FixedMapping): string {
@@ -739,6 +758,7 @@ export class MockState {
     this.sharedMockNames.clear();
     this.pathMockNames.clear();
     this.warnedMocks.clear();
+    this.warnedAliases.clear();
     this.unmockedPaths.clear();
     this.onGenerateMockCallbacks.clear();
   }

@@ -561,6 +561,8 @@ describe('isolateModulesAsync', () => {
 describe('mocking names that `moduleNameMapper` sends to one file', () => {
   const mapper = {
     '/RegularModule(\\.js)?$': '<rootDir>/RegularModule',
+    '/assets/': '<rootDir>/global_image_stub.js',
+    '/global_image_stub$': '<rootDir>/global_image_stub.js',
     '\\.gif$': '<rootDir>/RegularModule.js',
     '\\.svg$': '<rootDir>/global_image_stub.js',
     '^@first/module$': '<rootDir>/RegularModule.js',
@@ -642,6 +644,21 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     expect(load('./nested/RegularModule.js')).toBe('mocked');
   });
 
+  it('applies a mock of the mapped file requested without its extension', () => {
+    jestObject.doMock('./global_image_stub', () => 'every image');
+
+    expect(load('./one.svg')).toBe('every image');
+    expect(load('./nested/global_image_stub')).toBe('every image');
+  });
+
+  it('keeps the mock of a path when an alias or the mapped file is unmocked', () => {
+    jestObject.doMock('./one.svg', () => 'one');
+    jestObject.dontMock('@/one.svg');
+    jestObject.dontMock('./global_image_stub.js');
+
+    expect(load('./one.svg')).toBe('one');
+  });
+
   it('applies a mock of the mapped file to paths unmocked before it', () => {
     jestObject.doMock('./two.svg', () => 'two');
     jestObject.dontMock('./one.svg');
@@ -695,9 +712,29 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     load('@/one.svg');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        "The mock of './one.svg' does not apply to '@/one.svg'",
-      ),
+      expect.stringContaining("'@/one.svg' is not mocked"),
+    );
+  });
+
+  it('lists every mocked path that has the file name of the alias', () => {
+    jestObject.doMock('./a/icon.svg', () => 'a');
+    jestObject.doMock('./b/icon.svg', () => 'b');
+    load('@/b/icon.svg');
+    load('@/b/icon.svg');
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("  - './a/icon.svg'\n  - './b/icon.svg'\n"),
+    );
+  });
+
+  it('warns when the missed alias has its own entry for the same file', () => {
+    jestObject.doMock('./one.svg', () => 'one');
+    load('@/assets/one.svg');
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("'@/assets/one.svg' is not mocked"),
     );
   });
 
