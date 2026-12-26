@@ -307,7 +307,8 @@ function restore(node: PackedNode, nodes: PackedValue): unknown {
     case 'bigint':
       return BigInt(node[1]);
     case 'array':
-      return [];
+      // Adding items to an empty array would reserve memory for more of them.
+      return Array.from({length: node[1].length});
     case 'map':
       return new Map();
     case 'set':
@@ -341,8 +342,8 @@ function fillUnpacked(
   values: Array<unknown>,
 ): void {
   if (type === 'array') {
-    for (const item of content) {
-      (value as Array<unknown>).push(values[item]);
+    for (const [position, item] of content.entries()) {
+      (value as Array<unknown>)[position] = values[item];
     }
   } else if (type === 'map') {
     for (const [key, entry] of content) {
