@@ -17,6 +17,7 @@ import {
 } from '../ModuleExecutor';
 import type {Resolution} from '../Resolution';
 import {TestMainModule} from '../TestMainModule';
+import {runtimeSupportsVmModules} from '../nodeCapabilities';
 import type {TransformCache} from '../TransformCache';
 
 describe('CjsParseError', () => {
@@ -238,6 +239,97 @@ describe('ModuleExecutor', () => {
       executor.exec(localModule, undefined, new Map(), null, undefined);
 
       expect(localModule.exports).toBe('executed');
+    });
+  });
+
+  // Without vm modules nothing can load the file as an ES module.
+  const testWithoutVmModules = runtimeSupportsVmModules ? test.skip : test;
+
+  describe('exec of an untransformed ES module without vm modules', () => {
+    const requireEsmError = expect.objectContaining({code: 'ERR_REQUIRE_ESM'});
+
+    // Each test file gets its own executor, so an executor stands for a test
+    // file.
+    function execIn(
+      filename: string,
+      source: string,
+      overrides: Partial<ModuleExecutorOptions> = {},
+    ) {
+      const executor = makeCompilingExecutor({
+        resolution: {
+          getGlobalPaths: () => [],
+          getModulePaths: () => [],
+          isCoreModule: () => false,
+          isExplicitlyCommonjs: () => false,
+        } as unknown as Resolution,
+        transformCache: {transform: () => source} as unknown as TransformCache,
+        ...overrides,
+      });
+      const localModule = {
+        children: [],
+        exports: {},
+        filename,
+        id: filename,
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+      return executor.exec(localModule, undefined, new Map(), null, undefined);
+    }
+
+    testWithoutVmModules('compiles the file once for all test files', () => {
+      const source = 'export default 1;';
+      expect(() => execIn('/esm-once.js', source)).toThrow(requireEsmError);
+      // A compile in something that is not a vm context throws a TypeError.
+      const notAContext = {
+        getVmContext: () => ({}),
+        global: {},
+      } as unknown as JestEnvironment;
+
+      expect(() =>
+        execIn('/esm-once.js', source, {environment: notAContext}),
+      ).toThrow(requireEsmError);
+    });
+
+    testWithoutVmModules(
+      'compiles the file again when its code differs',
+      () => {
+        expect(() => execIn('/esm-edited.js', 'export default 1;')).toThrow(
+          requireEsmError,
+        );
+
+        expect(execIn('/esm-edited.js', 'module.exports = 1;')).toBe('loaded');
+      },
+    );
+
+    testWithoutVmModules(
+      'reports the syntax error once the file is marked as CommonJS',
+      () => {
+        const source = 'export default 1;';
+        expect(() => execIn('/esm-marked.js', source)).toThrow(requireEsmError);
+
+        // The `type` in its package.json changed, but not the file.
+        expect(() =>
+          execIn('/esm-marked.js', source, {
+            resolution: {
+              getGlobalPaths: () => [],
+              getModulePaths: () => [],
+              isCoreModule: () => false,
+              isExplicitlyCommonjs: () => true,
+            } as unknown as Resolution,
+          }),
+        ).toThrow("Unexpected token 'export'");
+      },
+    );
+
+    testWithoutVmModules('does not remember other failures', () => {
+      const source = "throw new Error('failed while running');";
+      expect(() => execIn('/cjs-throws.js', source)).toThrow(
+        'failed while running',
+      );
+      expect(() => execIn('/cjs-throws.js', source)).toThrow(
+        'failed while running',
+      );
     });
   });
 });

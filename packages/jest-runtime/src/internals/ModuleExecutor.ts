@@ -156,6 +156,12 @@ export class CjsParseError extends SyntaxError {
   }
 }
 
+// Shared by the test files a worker runs. Packages such as `debug` try to
+// require an optional dependency in every one of them, and when that is an ES
+// module, V8 formats the stack of the error it throws, which loads the source
+// map of each file on it.
+const rejectedEsmSources = new Map<string, string>();
+
 interface ProbedWrapper {
   scriptSource: string;
   wrapper: ModuleWrapper;
@@ -380,6 +386,16 @@ export class ModuleExecutor {
       }
     }
 
+    if (rejectedEsmSources.has(filename)) {
+      if (
+        rejectedEsmSources.get(filename) === scriptSource &&
+        !this.resolution.isExplicitlyCommonjs(filename)
+      ) {
+        throw createRequireEsmError(filename);
+      }
+      rejectedEsmSources.delete(filename);
+    }
+
     try {
       return this.compileWrapper(scriptSource, filename, vmContext);
     } catch (error: any) {
@@ -393,6 +409,7 @@ export class ModuleExecutor {
       if (this.resolution.isExplicitlyCommonjs(filename)) {
         throw handlePotentialSyntaxError(error);
       }
+      rejectedEsmSources.set(filename, scriptSource);
       throw createRequireEsmError(filename);
     }
   }
