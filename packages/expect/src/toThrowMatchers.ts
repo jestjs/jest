@@ -78,38 +78,32 @@ export const createMatcher = (
 
     let thrown = null;
 
-    if (fromPromise && isError(received)) {
-      thrown = getThrown(received);
-    } else {
-      if (typeof received === 'function') {
-        try {
-          received();
-        } catch (error) {
-          thrown = getThrown(error);
-        }
-      } else {
-        if (!fromPromise) {
-          const placeholder = expected === undefined ? '' : 'expected';
-          throw new Error(
-            this.utils.matcherErrorMessage(
-              this.utils.matcherHint(
-                matcherName,
-                undefined,
-                placeholder,
-                options,
-              ),
-              `${this.utils.RECEIVED_COLOR(
-                'received',
-              )} value must be a function`,
-              this.utils.printWithType(
-                'Received',
-                received,
-                this.utils.printReceived,
-              ),
-            ),
-          );
-        }
+    if (typeof received === 'function') {
+      try {
+        received();
+      } catch (error) {
+        thrown = getThrown(error);
       }
+    } else if (fromPromise) {
+      // Treating a Promise.resolve(err) as "throws" is unusual but matches with
+      // previous versions of Jest.
+      thrown =
+        this.promise === 'rejects' || isError(received)
+          ? getThrown(received)
+          : null;
+    } else {
+      const placeholder = expected === undefined ? '' : 'expected';
+      throw new Error(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, placeholder, options),
+          `${this.utils.RECEIVED_COLOR('received')} value must be a function`,
+          this.utils.printWithType(
+            'Received',
+            received,
+            this.utils.printReceived,
+          ),
+        ),
+      );
     }
 
     if (expected === undefined) {
