@@ -7,7 +7,6 @@
 
 import chalk from 'chalk';
 import {GITHUB_ACTIONS} from 'ci-info';
-import exit from 'exit-x';
 import stableStringify from 'fast-json-stable-stringify';
 import {
   AgentReporter,
@@ -43,6 +42,7 @@ import {
 import {ErrorWithStack, invariant, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
+import exitAndWait from './lib/exitAndWait';
 import runGlobalHook from './runGlobalHook';
 import {shouldRunInBand} from './testSchedulerHelper';
 
@@ -117,9 +117,6 @@ class TestScheduler {
   ): Promise<AggregatedResult> {
     await this._setupReporters(tests);
 
-    const onTestFileStart = this._dispatcher.onTestFileStart.bind(
-      this._dispatcher,
-    );
     const timings: Array<number> = [];
     const testContexts = new Set<TestContext>();
     for (const test of tests) {
@@ -135,6 +132,38 @@ class TestScheduler {
     );
 
     const runInBand = shouldRunInBand(tests, timings, this._globalConfig);
+
+    const {bail} = this._globalConfig;
+    let bailed = false;
+    const pendingReports = new Set<Promise<void>>();
+    const trackReport = async (report: Promise<void>) => {
+      if (!bail) {
+        return report;
+      }
+
+      pendingReports.add(report);
+      try {
+        await report;
+      } catch (error) {
+        if (!bailed) {
+          throw error;
+        }
+        aggregatedResults.runExecError = buildExecError(error);
+        console.error(error);
+      } finally {
+        pendingReports.delete(report);
+      }
+    };
+
+    const onTestFileStart = (test: Test) =>
+      trackReport(this._dispatcher.onTestFileStart(test));
+
+    const reportResult = (test: Test, testResult: TestResult) => {
+      addResult(aggregatedResults, testResult);
+      return trackReport(
+        this._dispatcher.onTestFileResult(test, testResult, aggregatedResults),
+      );
+    };
 
     const onResult = async (test: Test, testResult: TestResult) => {
       if (watcher.isInterrupted()) {
@@ -168,18 +197,12 @@ class TestScheduler {
         });
       }
 
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
-      return this._bailIfNeeded(
-        testContexts,
-        aggregatedResults,
-        watcher,
-        tests,
-      );
+      const report = reportResult(test, testResult);
+      if (bail && aggregatedResults.numFailedTests >= bail) {
+        bailed = true;
+        await watcher.setState({interrupted: true});
+      }
+      return report;
     };
 
     const onFailure = async (test: Test, error: SerializableError) => {
@@ -203,12 +226,7 @@ class TestScheduler {
           type: error.type,
         };
       }
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
+      return reportResult(test, testResult);
     };
 
     const updateSnapshotState = async () => {
@@ -332,6 +350,9 @@ class TestScheduler {
                 testRunnerOptions,
               );
             }
+            if (bailed) {
+              break;
+            }
           }
         } catch (error) {
           if (!watcher.isInterrupted()) {
@@ -345,9 +366,24 @@ class TestScheduler {
       throw error;
     }
 
-    await updateSnapshotState();
-    aggregatedResults.wasInterrupted = watcher.isInterrupted();
-    await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    if (bailed) {
+      // The runner can finish shutting down before async file reporters finish.
+      await Promise.allSettled(pendingReports);
+    }
+
+    const exitAfterReporting = bailed && !watcher.isWatchMode();
+    if (!exitAfterReporting) {
+      await updateSnapshotState();
+      aggregatedResults.wasInterrupted = watcher.isInterrupted();
+    }
+
+    try {
+      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    } finally {
+      if (exitAfterReporting) {
+        await this._bail(tests);
+      }
+    }
 
     const anyTestFailures = !(
       aggregatedResults.numFailedTests === 0 &&
@@ -460,39 +496,17 @@ class TestScheduler {
     }
   }
 
-  private async _bailIfNeeded(
-    testContexts: Set<TestContext>,
-    aggregatedResults: AggregatedResult,
-    watcher: TestWatcher,
-    allTests: Array<Test>,
-  ): Promise<void> {
-    if (
-      !this._globalConfig.bail ||
-      aggregatedResults.numFailedTests < this._globalConfig.bail
-    ) {
-      return;
+  private async _bail(allTests: Array<Test>): Promise<never> {
+    if (allTests.length > 0) {
+      performance.mark('jest/globalTeardown:start');
+      await runGlobalHook({
+        allTests,
+        globalConfig: this._globalConfig,
+        moduleName: 'globalTeardown',
+      });
+      performance.mark('jest/globalTeardown:end');
     }
-
-    if (watcher.isWatchMode()) {
-      await watcher.setState({interrupted: true});
-      return;
-    }
-
-    try {
-      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-    } finally {
-      // Perform global teardown if client configures `bail`
-      if (allTests.length > 0) {
-        performance.mark('jest/globalTeardown:start');
-        await runGlobalHook({
-          allTests,
-          globalConfig: this._globalConfig,
-          moduleName: 'globalTeardown',
-        });
-        performance.mark('jest/globalTeardown:end');
-        exit(this._globalConfig.testFailureExitCode);
-      }
-    }
+    return exitAndWait(this._globalConfig.testFailureExitCode);
   }
 }
 
