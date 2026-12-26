@@ -278,3 +278,30 @@ describe('summaryThreshold option', () => {
     );
   });
 });
+
+test('keeps characters outside the BMP intact in the failure summary', () => {
+  const failure = {
+    failureMessage: 'expected 😀',
+    numFailingTests: 1,
+    perfStats: {runtime: 0, slow: false},
+    testFilePath: '/root/a.test.js',
+  };
+  const aggregatedResults = {
+    numFailedTestSuites: 1,
+    numFailedTests: 1,
+    numPassedTestSuites: 0,
+    numRuntimeErrorTestSuites: 0,
+    numTotalTestSuites: 2,
+    numTotalTests: 2,
+    snapshot: {filesUnmatched: 0, total: 0, uncheckedKeysByFile: []},
+    startTime: 0,
+    testResults: [failure, failure],
+  };
+
+  requireReporter();
+  const testReporter = new SummaryReporter(globalConfig, {summaryThreshold: 1});
+  testReporter.onRunComplete(new Set(), aggregatedResults);
+
+  const output = Buffer.concat(results.map(chunk => Buffer.from(chunk)));
+  expect(output.toString()).toContain('expected 😀');
+});

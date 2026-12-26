@@ -36,6 +36,9 @@ type Stubs = {
   coreModule: jest.Mocked<CoreModuleProvider>;
   jestGlobals: jest.Mocked<JestGlobals>;
   shouldLoadAsEsm: jest.MockedFunction<(modulePath: string) => boolean>;
+  containsModuleSyntax: jest.MockedFunction<
+    (source: string, filename: string) => boolean
+  >;
   requireModule: jest.MockedFunction<
     (from: string, moduleName: string) => unknown
   >;
@@ -54,6 +57,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     cjsExportsCache: {
       getExportsOf: jest.fn(() => []),
     } as unknown as jest.Mocked<CjsExportsCache>,
+    containsModuleSyntax: jest.fn(() => false),
     coreModule: {
       require: jest.fn(),
     } as unknown as jest.Mocked<CoreModuleProvider>,
@@ -101,6 +105,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
   };
   const loader = new EsmLoader({
     cjsExportsCache: stubs.cjsExportsCache,
+    containsModuleSyntax: stubs.containsModuleSyntax,
     coreModule: stubs.coreModule,
     environment: stubs.environment,
     fileCache: stubs.fileCache,
@@ -377,8 +382,8 @@ describe('EsmLoader.tryLoadGraphSync', () => {
     invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
     expect((result.namespace as {same: boolean}).same).toBe(true);
     expect(stubs.coreModule.require).toHaveBeenCalledTimes(1);
-    expect([...esmRegistry.keys()]).toContain('node:fs');
-    expect([...esmRegistry.keys()]).not.toContain('fs');
+    expect(esmRegistry.keys().toArray()).toContain('node:fs');
+    expect(esmRegistry.keys().toArray()).not.toContain('fs');
   });
 
   testWithVmEsm(
@@ -407,7 +412,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
       invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
       expect((result.namespace as {loaded: string}).loaded).toBe('function');
       expect(stubs.coreModule.require).toHaveBeenCalledWith('node:sqlite');
-      expect([...esmRegistry.keys()]).toContain('node:sqlite');
+      expect(esmRegistry.keys().toArray()).toContain('node:sqlite');
     },
   );
 
@@ -503,6 +508,32 @@ describe('EsmLoader bridges', () => {
         '/dep.cjs',
       );
       expect((context as any).__cjsBridgeOk).toBe('yes');
+    },
+  );
+
+  testWithSyncEsm(
+    'transforms a CJS dep once however many modules import it',
+    () => {
+      const {loader, stubs} = makeLoader({
+        shouldLoadAsEsm: jest.fn(modulePath => modulePath.endsWith('.mjs')),
+      });
+      const sources: Record<string, string> = {
+        '/a.mjs': "import '/shared.js';",
+        '/b.mjs': "import '/shared.js';",
+        '/entry.mjs': "import '/a.mjs'; import '/b.mjs'; import '/shared.js';",
+        '/shared.js': 'module.exports = {};',
+      };
+      stubs.transformCache.transform.mockImplementation(
+        filename => sources[filename],
+      );
+
+      loader.tryLoadGraphSync('/entry.mjs', '', 'sync-preferred');
+
+      const transformed = stubs.transformCache.transform.mock.calls.map(
+        ([filename]) => filename,
+      );
+      expect(transformed.filter(name => name === '/shared.js')).toHaveLength(1);
+      expect(stubs.requireModuleOrMock).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -682,6 +713,82 @@ describe('EsmLoader.requireEsmModule', () => {
       expect(result).toBe(unwrapped);
     },
   );
+});
+
+describe('EsmLoader.loadAndEvaluate while another import of the module is pending', () => {
+  async function startPendingImport() {
+    const mutexes = new Map<string, Promise<void>>();
+    const transform = Promise.withResolvers<string>();
+    let isContextDropped = false;
+    const context = createContext({});
+    const {loader, stubs} = makeLoader({
+      environment: {
+        getVmContext: () => (isContextDropped ? null : context),
+      } as unknown as JestEnvironment,
+      resolution: {
+        canResolveSync: jest.fn(() => true),
+        hasDistinctAsyncResolver: jest.fn(() => false),
+        isCoreModule: jest.fn(() => false),
+        resolveEsmAsync: jest.fn(async (_from, name) => name),
+      } as unknown as jest.Mocked<Resolution>,
+      transformCache: {
+        awaitMutex: jest.fn((key: string) => mutexes.get(key)),
+        canTransformSync: jest.fn(() => false),
+        clearMutex: jest.fn((key: string) => {
+          mutexes.delete(key);
+        }),
+        hasMutex: jest.fn((key: string) => mutexes.has(key)),
+        setMutex: jest.fn((key: string, mutex: Promise<void>) => {
+          mutexes.set(key, mutex);
+        }),
+        transformAsync: jest.fn(() => transform.promise),
+      } as unknown as jest.Mocked<TransformCache>,
+    });
+    const pendingImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mutexes.size).toBe(1);
+
+    return {
+      dropContext: () => {
+        isContextDropped = true;
+      },
+      finishTransform: () => transform.resolve('export const x = 1;'),
+      loader,
+      pendingImport,
+      stubs,
+    };
+  }
+
+  testWithVmEsm(
+    'shares the pending module when the environment no longer has a context',
+    async () => {
+      const {dropContext, finishTransform, loader, pendingImport} =
+        await startPendingImport();
+      dropContext();
+
+      const secondImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+      finishTransform();
+
+      const module = await pendingImport;
+      expect(module).toMatchObject({namespace: {x: 1}, status: 'evaluated'});
+      expect(await secondImport).toBe(module);
+    },
+  );
+
+  testWithSyncEsm('throws when the runtime has been torn down', async () => {
+    const {dropContext, finishTransform, loader, pendingImport, stubs} =
+      await startPendingImport();
+    stubs.testState.teardown();
+    dropContext();
+
+    const secondImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+    finishTransform();
+
+    await expect(secondImport).rejects.toThrow(
+      'You are trying to `import` a file after the Jest environment has been torn down.',
+    );
+    await pendingImport;
+  });
 });
 
 describe('EsmLoader.dynamicImportFromCjs (legacy linkAndEvaluate)', () => {

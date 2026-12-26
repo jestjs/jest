@@ -20,6 +20,8 @@ import type {Filter, Stats, TestPathCases} from './types';
 
 export type SearchResult = {
   noSCM?: boolean;
+  /** `--findRelatedTests` paths that are not in this project's haste map. */
+  skippedPaths?: Array<string>;
   stats?: Stats;
   collectCoverageFrom?: Set<string>;
   tests: Array<Test>;
@@ -250,7 +252,16 @@ export default class SearchSource {
       const resolvedPaths = paths.map(p =>
         path.resolve(this._context.config.cwd, p),
       );
-      return this.findRelatedTests(new Set(resolvedPaths), collectCoverage);
+      const skippedPaths = resolvedPaths.filter(
+        p => !this._context.hasteFS.exists(p),
+      );
+      return {
+        ...(await this.findRelatedTests(
+          new Set(resolvedPaths),
+          collectCoverage,
+        )),
+        skippedPaths,
+      };
     }
     return {tests: []};
   }
@@ -288,20 +299,20 @@ export default class SearchSource {
       paths = this.filterPathsWin32(paths);
     }
 
-    if (globalConfig.runTestsByPath && paths && paths.length > 0) {
+    if (paths && globalConfig.runTestsByPath && paths.length > 0) {
       return this.findTestsByPaths(paths);
-    } else if (globalConfig.findRelatedTests && paths && paths.length > 0) {
+    }
+    if (paths && globalConfig.findRelatedTests && paths.length > 0) {
       return this.findRelatedTestsFromPattern(
         paths,
         globalConfig.collectCoverage,
       );
-    } else {
-      return this.findMatchingTests(
-        globalConfig.testPathPatterns.toExecutor({
-          rootDir: projectConfig.rootDir,
-        }),
-      );
     }
+    return this.findMatchingTests(
+      globalConfig.testPathPatterns.toExecutor({
+        rootDir: projectConfig.rootDir,
+      }),
+    );
   }
 
   public filterPathsWin32(paths: Array<string>): Array<string> {
@@ -315,9 +326,8 @@ export default class SearchSource {
           path.resolve(this._context.config.cwd, p),
         );
         const matcher = globsToMatcher([normalizedPath], options);
-        return allFiles.map(normalizePosix).find(matcher);
+        return allFiles.map(normalizePosix).find(matcher) ?? normalizedPath;
       })
-      .filter(p => p !== undefined)
       .map(p => path.resolve(p));
     return paths;
   }
@@ -368,12 +378,14 @@ export default class SearchSource {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
     const relatedSourcesSet = new Set<string>();
     for (const filePath of changedFiles) {
-      if (this.isTestFilePath(filePath)) {
-        const sourcePaths = dependencyResolver.resolve(filePath, {
-          skipNodeResolution: this._context.config.skipNodeResolution,
-        });
-        for (const sourcePath of sourcePaths) relatedSourcesSet.add(sourcePath);
+      if (!this.isTestFilePath(filePath)) {
+        continue;
       }
+
+      const sourcePaths = dependencyResolver.resolve(filePath, {
+        skipNodeResolution: this._context.config.skipNodeResolution,
+      });
+      for (const sourcePath of sourcePaths) relatedSourcesSet.add(sourcePath);
     }
     return [...relatedSourcesSet];
   }

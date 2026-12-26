@@ -195,6 +195,15 @@ describe('CustomConsole', () => {
       expect(stdout()).toMatch('ms foo 5');
       _console.timeEnd('custom');
     });
+
+    test('does not read the label as a format string', () => {
+      _console.time('step %d');
+      _console.timeLog('step %d', 'foo', 5);
+
+      expect(stdout()).toMatch('step %d: ');
+      expect(stdout()).toMatch('ms foo 5');
+      _console.timeEnd('step %d');
+    });
   });
 
   describe('console', () => {

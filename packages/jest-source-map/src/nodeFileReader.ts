@@ -7,12 +7,12 @@
 
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {fromComment} from 'convert-source-map';
-import {existsSync, readFileSync} from 'graceful-fs';
+import {existsSync, readFileSync, statSync} from 'graceful-fs';
 import type {SourceMapFileReader} from './types';
 
 // A scheme needs at least two characters before the colon, so a Windows drive
 // letter is not mistaken for one.
-const ABSOLUTE_URI_REGEXP = /^[a-zA-Z][\w+\-.]+:/;
+const ABSOLUTE_URI_REGEXP = /^[a-z][\w+\-.]+:/i;
 
 function toPath(url: string): string {
   if (!url.startsWith('file:')) {
@@ -26,7 +26,26 @@ function toPath(url: string): string {
   }
 }
 
+// A resource named by a scheme other than `file:` — `data:`,
+// `node:internal/…`, `webpack:///…` — cannot be read off disk.
+function isOnDisk(urlOrPath: string): boolean {
+  return !ABSOLUTE_URI_REGEXP.test(urlOrPath) || urlOrPath.startsWith('file:');
+}
+
 export const nodeFileReader: SourceMapFileReader = {
+  modifiedTime(urlOrPath) {
+    if (!isOnDisk(urlOrPath)) {
+      return null;
+    }
+
+    try {
+      return (
+        statSync(toPath(urlOrPath), {throwIfNoEntry: false})?.mtimeMs ?? null
+      );
+    } catch {
+      return null;
+    }
+  },
   read(urlOrPath) {
     if (urlOrPath.startsWith('data:')) {
       try {
@@ -38,9 +57,7 @@ export const nodeFileReader: SourceMapFileReader = {
       }
     }
 
-    // A resource named by any other scheme — `node:internal/…`,
-    // `webpack:///…` — cannot be read off disk.
-    if (ABSOLUTE_URI_REGEXP.test(urlOrPath) && !urlOrPath.startsWith('file:')) {
+    if (!isOnDisk(urlOrPath)) {
       return null;
     }
 

@@ -73,7 +73,7 @@ console.log(files);
 | dependencyExtractor    | string \| null      | No       | `null`        |
 | enableSymlinks         | boolean             | No       | `false`       |
 | extensions             | Array&lt;string&gt; | Yes      | -             |
-| forceNodeFilesystemAPI | boolean             | No       | `false`       |
+| forceNodeFilesystemAPI | boolean             | No       | `true`        |
 | hasteImplModulePath    | string              | No       | -             |
 | hasteMapModulePath     | string              | No       | -             |
 | id                     | string              | Yes      | -             |

@@ -53,3 +53,16 @@ test('moduleNameMapper with mocking', () => {
   expect(json.numTotalTests).toBe(2);
   expect(json.success).toBe(true);
 });
+
+test('moduleNameMapper with mocks of names mapped to one file', () => {
+  const {exitCode, stderr, stdout} = runJest(
+    'module-name-mapper-mock-shared-file',
+  );
+  const output = stdout + stderr;
+
+  expect(exitCode).toBe(0);
+  expect(output.match(/The mock of/g)).toHaveLength(1);
+  expect(output).toContain(
+    "The mock of '@/image1.png' also applies to '@/image2.png', because `moduleNameMapper` maps both to '<rootDir>/stub.js'",
+  );
+});

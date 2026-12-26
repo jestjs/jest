@@ -22,6 +22,7 @@ export type TestRunData = Array<{
     tests: Array<Test>;
     total?: number;
     stats?: Stats;
+    skippedPaths?: Array<string>;
   };
 }>;
 

@@ -25,6 +25,7 @@ type ResolutionStub = {
       | 'getCjsMockModule'
       | 'getEsmMockModule'
       | 'getEsmMockModuleAsync'
+      | 'getFixedMapping'
       | 'getModulePath'
       | 'isCoreModule'
   ]: jest.MockedFunction<Resolution[K]>;
@@ -47,6 +48,7 @@ function makeResolution(): {
     getEsmModuleIdAsync: jest.fn(
       async (_virtualMocks, from, name) => `esm:${from}:${name ?? ''}`,
     ),
+    getFixedMapping: jest.fn(() => null),
     getModulePath: jest.fn((from, name) => `${from}/${name}`),
     isCoreModule: jest.fn(() => false),
     resolveCjs: jest.fn((_from, name) => `/resolved/cjs/${name}`),
@@ -64,33 +66,53 @@ describe('MockState', () => {
   describe('decision predicates', () => {
     test('explicit mock wins over everything else (CJS)', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       mockState.markExplicitCjsMock('/from', './a');
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(true);
     });
 
     test('explicit unmock wins over automock (CJS)', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       mockState.unmockCjs('/from', './a');
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(false);
     });
 
     test('returns false when automock is off and no explicit mark', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(false);
     });
 
     test('returns true under automock for a normal module', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(true);
     });
 
     test('caches the decision (second call hits cache, no extra resolveCjs)', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       mockState.shouldMockCjs('/from', './a');
       mockState.shouldMockCjs('/from', './a');
       expect(stub.resolveCjs).toHaveBeenCalledTimes(1);
@@ -98,7 +120,11 @@ describe('MockState', () => {
 
     test('shouldMockCjs computes moduleID exactly once and returns it', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       mockState.unmockCjs('/from', './unrelated');
       stub.getCjsModuleId.mockClear();
       const result = mockState.shouldMockCjs('/from', './a');
@@ -111,7 +137,11 @@ describe('MockState', () => {
 
     test('shouldMockEsmSync computes moduleID exactly once and returns it', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       mockState.unmockEsm('/from', './unrelated');
       stub.getEsmModuleId.mockClear();
       const result = mockState.shouldMockEsmSync('/from', './a');
@@ -125,7 +155,11 @@ describe('MockState', () => {
         throw new Error('not found');
       });
       stub.getCjsMockModule.mockReturnValue('/manual/mock/path');
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(true);
     });
 
@@ -134,7 +168,11 @@ describe('MockState', () => {
       stub.resolveCjs.mockImplementation(() => {
         throw new Error('not found');
       });
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       expect(() => mockState.shouldMockCjs('/from', './a')).toThrow(
         'not found',
       );
@@ -148,6 +186,7 @@ describe('MockState', () => {
           automock: true,
           unmockedModulePathPatterns: ['/resolved/cjs/'],
         }),
+        jest.fn(),
       );
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(false);
     });
@@ -155,13 +194,21 @@ describe('MockState', () => {
     test('returns false for core modules even under automock', () => {
       const {resolution, stub} = makeResolution();
       stub.isCoreModule.mockReturnValue(true);
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockCjs('/from', 'fs').shouldMock).toBe(false);
     });
 
     test('shouldMockEsmSync uses ESM resolver and ESM explicit map', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       mockState.shouldMockEsmSync('/from', './a');
       expect(stub.getEsmModuleId).toHaveBeenCalled();
       expect(stub.resolveEsm).toHaveBeenCalled();
@@ -173,7 +220,11 @@ describe('MockState', () => {
         throw new Error('not found');
       });
       stub.getEsmMockModuleAsync.mockResolvedValue('/manual/mock/path');
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       await expect(
         mockState.shouldMockEsmAsync('/from', './a'),
       ).resolves.toEqual({moduleID: 'esm:/from:./a', shouldMock: true});
@@ -181,7 +232,11 @@ describe('MockState', () => {
 
     test('shouldMockEsmAsync computes moduleID exactly once and returns it', async () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       mockState.unmockEsm('/from', './unrelated');
       stub.getEsmModuleIdAsync.mockClear();
       const result = await mockState.shouldMockEsmAsync('/from', './a');
@@ -191,7 +246,11 @@ describe('MockState', () => {
 
     test('skips module ID resolution when no mock can apply (CJS)', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockCjs('/from', './a')).toEqual({
         moduleID: '',
         shouldMock: false,
@@ -201,7 +260,11 @@ describe('MockState', () => {
 
     test('skips module ID resolution when no mock can apply (ESM sync)', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       expect(mockState.shouldMockEsmSync('/from', './a')).toEqual({
         moduleID: '',
         shouldMock: false,
@@ -211,7 +274,11 @@ describe('MockState', () => {
 
     test('skips module ID resolution when no mock can apply (ESM async)', async () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       await expect(
         mockState.shouldMockEsmAsync('/from', './a'),
       ).resolves.toEqual({moduleID: '', shouldMock: false});
@@ -220,7 +287,11 @@ describe('MockState', () => {
 
     test('resumes computing module IDs once a mock is registered', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: false}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: false}),
+        jest.fn(),
+      );
       mockState.markExplicitCjsMock('/from', './a');
       stub.getCjsModuleId.mockClear();
       expect(mockState.shouldMockCjs('/from', './a')).toEqual({
@@ -233,7 +304,7 @@ describe('MockState', () => {
   describe('explicit registration', () => {
     test('setMock registers a CJS factory', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       const factory = jest.fn(() => ({foo: 1}));
       mockState.setMock('/from', './a', factory);
       const moduleID = mockState.getCjsModuleId('/from', './a');
@@ -243,7 +314,7 @@ describe('MockState', () => {
 
     test('setModuleMock registers an ESM factory', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       const factory = jest.fn();
       mockState.setModuleMock('/from', './a', factory);
       const moduleID = stub.getEsmModuleId(new Map(), '/from', './a');
@@ -252,7 +323,7 @@ describe('MockState', () => {
 
     test('setMock hints at virtual: true when the module does not resolve', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       stub.getCjsModuleId.mockImplementation(() => {
         throw new Resolver.ModuleNotFoundError(
           "Cannot find module 'missing-pkg' from '/from'",
@@ -262,13 +333,13 @@ describe('MockState', () => {
       expect(() =>
         mockState.setMock('/from', 'missing-pkg', () => ({})),
       ).toThrow(
-        /Cannot find module 'missing-pkg' from '\/from'[\S\s]*pass `\{virtual: true\}`/,
+        /Cannot find module 'missing-pkg' from '\/from'[\s\S]*pass `\{virtual: true\}`/,
       );
     });
 
     test('setModuleMock hints at virtual: true when the module does not resolve', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       stub.getEsmModuleId.mockImplementation(() => {
         throw new Resolver.ModuleNotFoundError(
           "Cannot find module 'missing-pkg' from '/from'",
@@ -278,13 +349,13 @@ describe('MockState', () => {
       expect(() =>
         mockState.setModuleMock('/from', 'missing-pkg', () => ({})),
       ).toThrow(
-        /Cannot find module 'missing-pkg' from '\/from'[\S\s]*pass `\{virtual: true\}`/,
+        /Cannot find module 'missing-pkg' from '\/from'[\s\S]*pass `\{virtual: true\}`/,
       );
     });
 
     test('setMock with virtual: true registers via getModulePath', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       mockState.setMock('/from', './virtual', () => ({}), {virtual: true});
       expect(stub.getModulePath).toHaveBeenCalledWith('/from', './virtual');
     });
@@ -293,7 +364,11 @@ describe('MockState', () => {
   describe('jest-object closure surface', () => {
     test('disable/enableAutomock toggles the predicate', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       mockState.disableAutomock();
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(false);
       mockState.enableAutomock();
@@ -302,14 +377,18 @@ describe('MockState', () => {
 
     test('deepUnmock prevents transitive automock for descendants', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({automock: true}));
+      const mockState = new MockState(
+        resolution,
+        config({automock: true}),
+        jest.fn(),
+      );
       mockState.deepUnmock('/from', './a');
       expect(mockState.shouldMockCjs('/from', './a').shouldMock).toBe(false);
     });
 
     test('addOnGenerateMock + notifyMockGenerated runs callbacks in order', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       mockState.addOnGenerateMock((_name, mock) => ({
         ...(mock as object),
         step: 1,
@@ -329,7 +408,7 @@ describe('MockState', () => {
   describe('mock metadata cache', () => {
     test('round-trips metadata by modulePath', () => {
       const {resolution} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       expect(mockState.hasMockMetadata('/path')).toBe(false);
       mockState.setMockMetadata('/path', {type: 'object'} as never);
       expect(mockState.hasMockMetadata('/path')).toBe(true);
@@ -340,7 +419,7 @@ describe('MockState', () => {
   describe('clear', () => {
     test('drops factories, explicit marks, virtual marks, callbacks, caches', () => {
       const {resolution, stub} = makeResolution();
-      const mockState = new MockState(resolution, config({}));
+      const mockState = new MockState(resolution, config({}), jest.fn());
       mockState.setMock('/from', './a', () => ({}));
       mockState.setModuleMock('/from', './b', () => ({}));
       mockState.markExplicitCjsMock('/from', './c');
