@@ -95,8 +95,10 @@ test('resolves no inverse dependencies for empty paths set', () => {
 
 test('resolves no inverse dependencies for set of non-existent paths', () => {
   const paths = new Set(['/non/existent/path', '/another/one']);
+  const resolve = jest.spyOn(dependencyResolver, 'resolve');
   const resolved = dependencyResolver.resolveInverse(paths, filter);
   expect(resolved).toHaveLength(0);
+  expect(resolve).not.toHaveBeenCalled();
 });
 
 test('resolves inverse dependencies for existing path', () => {
