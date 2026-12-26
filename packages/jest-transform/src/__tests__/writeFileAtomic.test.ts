@@ -10,6 +10,12 @@ import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import writeFileAtomic from '../writeFileAtomic';
 
+jest.mock('graceful-fs', () => {
+  const actual =
+    jest.requireActual<typeof import('graceful-fs')>('graceful-fs');
+  return {...actual, rmSync: jest.fn(actual.rmSync)};
+});
+
 let directory: string;
 
 beforeEach(() => {
@@ -43,5 +49,18 @@ test('removes the temporary file when the rename fails', () => {
 test('throws the original error when the directory does not exist', () => {
   expect(() =>
     writeFileAtomic(path.join(directory, 'missing', 'file'), 'data'),
-  ).toThrow(expect.objectContaining({code: 'ENOENT'}));
+  ).toThrow(expect.objectContaining({code: 'ENOENT', syscall: 'open'}));
+});
+
+test('throws the original error when the cleanup fails too', () => {
+  const target = path.join(directory, 'target');
+  fs.mkdirSync(path.join(target, 'child'), {recursive: true});
+  jest.mocked(fs.rmSync).mockImplementationOnce(() => {
+    throw Object.assign(new Error('busy'), {code: 'EBUSY'});
+  });
+
+  expect(() => writeFileAtomic(target, 'data')).toThrow(
+    expect.objectContaining({syscall: 'rename'}),
+  );
+  expect(fs.rmSync).toHaveBeenCalledWith(expect.any(String), {force: true});
 });
