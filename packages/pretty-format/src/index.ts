@@ -87,12 +87,16 @@ class PrettyFormatPluginError extends Error {
 const ARRAY_TYPES = new Set([
   '[object Array]',
   '[object ArrayBuffer]',
+  '[object BigInt64Array]',
+  '[object BigUint64Array]',
   '[object DataView]',
+  '[object Float16Array]',
   '[object Float32Array]',
   '[object Float64Array]',
   '[object Int8Array]',
   '[object Int16Array]',
   '[object Int32Array]',
+  '[object SharedArrayBuffer]',
   '[object Uint8Array]',
   '[object Uint8ClampedArray]',
   '[object Uint16Array]',
@@ -105,7 +109,10 @@ function isToStringedArrayType(toStringed: string): boolean {
 
 function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
   try {
-    if (toStringed === '[object ArrayBuffer]') {
+    if (
+      toStringed === '[object ArrayBuffer]' ||
+      toStringed === '[object SharedArrayBuffer]'
+    ) {
       return new Int8Array(val);
     }
     if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
