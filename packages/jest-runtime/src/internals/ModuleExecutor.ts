@@ -123,7 +123,7 @@ export class ModuleExecutor {
       module.children = [];
 
       const parent = moduleRegistry.get(from || '') as Module | undefined;
-      module.parent = parent;
+      module.parent = parent ?? null;
       const modulePaths = this.resolution.getModulePaths(module.path);
       const globalPaths = this.resolution.getGlobalPaths(moduleName);
       module.paths = [...modulePaths, ...globalPaths];
