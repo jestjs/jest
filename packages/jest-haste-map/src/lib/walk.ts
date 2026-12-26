@@ -6,6 +6,7 @@
  */
 
 import * as os from 'node:os';
+import * as path from 'node:path';
 import {fdir as Fdir, type Options as FdirOptions} from 'fdir';
 import * as fs from 'graceful-fs';
 
@@ -23,6 +24,8 @@ export interface WalkOptions extends Pick<FdirOptions, 'includeDirs'> {
   concurrency?: number;
   enableSymlinks?: boolean;
   exclude?: (path: string) => boolean;
+  // Files with another extension are skipped before the stat call.
+  extensions?: ReadonlySet<string>;
   onEntry: (kind: WalkEntryKind, filePath: string, stats: fs.Stats) => void;
   onError?: (err: NodeJS.ErrnoException) => void;
   skipNodeModules?: boolean;
@@ -42,6 +45,7 @@ export function walk(
     concurrency = DEFAULT_CONCURRENCY,
     enableSymlinks = false,
     exclude,
+    extensions,
     onEntry,
     onError,
     root,
@@ -67,7 +71,17 @@ export function walk(
     // Applies to both file and dir entries (dirs also have a trailing sep, hence
     // the shared normalizedExclude that strips it). fdir includes entries where
     // the filter returns true, so we negate: include when NOT excluded.
-    filters: normalizedExclude ? [path => !normalizedExclude(path)] : [],
+    filters: [
+      ...(extensions
+        ? [
+            (filePath: string, isDirectory: boolean) =>
+              isDirectory || extensions.has(path.extname(filePath).slice(1)),
+          ]
+        : []),
+      ...(normalizedExclude
+        ? [(filePath: string) => !normalizedExclude(filePath)]
+        : []),
+    ],
     fs,
     includeBasePath: true,
     // resolveSymlinks: false — `fdir`'s resolveSymlinks calls realpath and emits

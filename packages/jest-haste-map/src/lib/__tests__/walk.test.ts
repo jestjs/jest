@@ -171,6 +171,52 @@ describe('walk', () => {
     expect(files.some(p => p.endsWith('good.ts'))).toBe(true);
   });
 
+  it('does not stat files with other extensions', async () => {
+    fs.mkdirSync(path.join(root, 'sub.png'));
+    for (const file of [
+      'a.ts',
+      'b.png',
+      'c',
+      'd.d.ts',
+      '.ts',
+      'sub.png/e.ts',
+    ]) {
+      touch(path.join(root, file));
+    }
+    // Every path that is read from the file system ends up in this cache.
+    const statCache = new Map<string, fs.Stats>();
+
+    const entries: Array<string> = [];
+    await walkAsync({
+      extensions: new Set(['ts']),
+      includeDirs: true,
+      onEntry: (_, p) => entries.push(path.relative(root, p)),
+      root,
+      statCache,
+    });
+
+    expect(entries.sort()).toEqual(
+      ['', 'a.ts', 'd.d.ts', 'sub.png', path.join('sub.png', 'e.ts')].sort(),
+    );
+    expect(statCache.size).toBe(entries.length);
+  });
+
+  it('applies both `extensions` and `exclude`', async () => {
+    touch(path.join(root, 'a.ts'));
+    touch(path.join(root, 'b.ts'));
+    touch(path.join(root, 'b.png'));
+
+    const entries: Array<string> = [];
+    await walkAsync({
+      exclude: p => path.basename(p).startsWith('b'),
+      extensions: new Set(['ts']),
+      onEntry: (_, p) => entries.push(path.relative(root, p)),
+      root,
+    });
+
+    expect(entries).toEqual(['a.ts']);
+  });
+
   it('returns cached Stats without re-statting when path is pre-populated', async () => {
     const filePath = path.join(root, 'a.ts');
     touch(filePath);

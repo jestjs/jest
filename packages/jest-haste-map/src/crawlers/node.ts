@@ -6,7 +6,6 @@
  */
 
 import {spawn} from 'node:child_process';
-import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
@@ -91,7 +90,7 @@ function find(
   retainAllFiles: boolean,
   callback: Callback,
 ): void {
-  const extSet = new Set(extensions);
+  const extensionSet = new Set(extensions);
   const result: Result = [];
   const statCache = new Map<string, fs.Stats>();
   let remaining = roots.length;
@@ -106,8 +105,9 @@ function find(
       {
         enableSymlinks,
         exclude: ignore,
+        extensions: extensionSet,
         onEntry: (kind, filePath, stats) => {
-          if (kind === 'file' && extSet.has(path.extname(filePath).slice(1))) {
+          if (kind === 'file') {
             result.push([filePath, getMtime(stats), stats.size]);
           }
         },
