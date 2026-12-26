@@ -58,6 +58,12 @@ With `jest-circus`, every `test.concurrent` test has its own assertion count for
 
 An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
+### `beforeEach` and `afterEach` in concurrent tests
+
+With `jest-circus`, `beforeEach` and `afterEach` hooks run for every `test.concurrent` test. Jest 30 skipped them without a warning. This includes hooks in `setupFilesAfterEnv` files.
+
+The hooks of tests that run at the same time overlap. If a concurrent test now fails, check its hooks for state that other tests use, such as a variable that `beforeEach` assigns, a database that `afterEach` clears, a call to `jest.clearAllMocks()`, or a call to `jest.useFakeTimers()`. Use `test` instead of `test.concurrent` for a test that needs such a hook.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.

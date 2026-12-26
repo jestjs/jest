@@ -90,6 +90,23 @@ describe('expect.assertions', () => {
   });
 });
 
+describe('reset options', () => {
+  it('does not reset mocks and modules while concurrent tests run', () => {
+    const {json, exitCode} = runWithJson('circus-concurrent', [
+      'concurrent-reset-options.test.js',
+      '--clearMocks',
+      '--maxConcurrency=5',
+      '--resetMocks',
+      '--resetModules',
+      '--restoreMocks',
+    ]);
+
+    expect(exitCode).toBe(0);
+    expect(json.numTotalTests).toBe(7);
+    expect(json.numPassedTests).toBe(7);
+  });
+});
+
 describe('with only', () => {
   it('runs the correct number of tests', () => {
     const {json, exitCode} = runWithJson('circus-concurrent', [

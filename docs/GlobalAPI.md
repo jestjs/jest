@@ -524,6 +524,10 @@ test.concurrent('subtraction 2 numbers', async () => {
 });
 ```
 
+`beforeEach` and `afterEach` hooks run for every concurrent test. The hooks of tests that run at the same time overlap. If a `beforeEach` hook assigns a variable outside the test, another test can overwrite it while your test runs.
+
+The [`clearMocks`](Configuration.md#clearmocks-boolean), [`resetMocks`](Configuration.md#resetmocks-boolean), [`restoreMocks`](Configuration.md#restoremocks-boolean) and [`resetModules`](Configuration.md#resetmodules-boolean) options are not applied before a concurrent test, because they would also reset the tests that are still running.
+
 :::tip
 
 Use the [`maxConcurrency`](Configuration.md#maxconcurrency-number) configuration option to prevent Jest from executing more than the specified amount of tests at the same time.

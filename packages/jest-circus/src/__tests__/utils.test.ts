@@ -241,7 +241,6 @@ test('a late done callback does not affect a later invocation', async () => {
   firstDone(new Error('first failure'));
   await expect(firstInvocation).rejects.toThrow('first failure');
 
-  circusTest.seenDone = false;
   let secondDone: Circus.DoneFn = () => {};
   circusTest.fn = done => {
     secondDone = done;

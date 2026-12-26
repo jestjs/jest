@@ -62,6 +62,7 @@ const runTestFile = async (
   const {
     collectTestsWithoutRunning,
     initialize,
+    isInConcurrentTest,
     runAndTransformResultsToJestFormat,
   } = frameworkInitializer;
 
@@ -87,6 +88,12 @@ const runTestFile = async (
   }
 
   globals.beforeEach(() => {
+    // These options reset the whole test file, which would break the concurrent
+    // tests that are still running.
+    if (isInConcurrentTest()) {
+      return;
+    }
+
     if (config.resetModules) {
       runtime.resetModules();
     }
