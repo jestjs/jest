@@ -317,6 +317,49 @@ describe('toThrow', () => {
         }).not.toThrow(expected);
       });
 
+      test('matches an error that is its own cause', () => {
+        const error = new Error('outer');
+        error.cause = error;
+        const throwError = () => {
+          throw error;
+        };
+
+        jestExpect(throwError).toThrow(error);
+        jestExpect(throwError).not.toThrow(
+          new Error('outer', {cause: '[Circular cause]'}),
+        );
+        jestExpect(throwError).not.toThrow(
+          new Error('outer', {cause: ['[Circular cause]', 0]}),
+        );
+      });
+
+      test('compares the messages in circular cause chains', () => {
+        const makeError = (message: string) => {
+          const inner = new Error(message);
+          const outer = new Error('outer', {cause: inner});
+          inner.cause = outer;
+          return outer;
+        };
+        const throwError = () => {
+          throw makeError('inner');
+        };
+
+        jestExpect(throwError).toThrow(makeError('inner'));
+        jestExpect(throwError).not.toThrow(makeError('different'));
+      });
+
+      test('distinguishes which error a circular cause points to', () => {
+        const inner = new Error('inner');
+        const outer = new Error('outer', {cause: inner});
+        inner.cause = outer;
+        const other = new Error('inner');
+        other.cause = other;
+
+        jestExpect(() => {
+          throw outer;
+        }).not.toThrow(new Error('outer', {cause: other}));
+      });
+
       test('isNot false, compare Error with object', () => {
         jestExpect(() => {
           throw errorB;
@@ -367,6 +410,17 @@ describe('toThrow', () => {
         ).toThrow(
           /^(?=.*Expected message and cause: ).*Received message and cause: /s,
         );
+      });
+
+      test('prints the circular cause in the received error', () => {
+        const error = new Error('outer');
+        error.cause = error;
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('outer')),
+        ).toThrow(/Received message and cause: .*\[Circular cause\]/);
       });
 
       test('isNot true, incorrect cause', () => {
