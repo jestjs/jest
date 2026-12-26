@@ -79,6 +79,16 @@ describe('Runtime requireModule', () => {
     expect(exports.parent).toBeNull();
   });
 
+  it('keeps `module.parent` after the module registry is reset', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children[0].parent).toBe(parentModule);
+  });
+
   it('resolve module.parent.require correctly', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(
