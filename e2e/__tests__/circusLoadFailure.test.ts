@@ -32,3 +32,24 @@ test('does not crash when a promise rejects before the test file throws', () => 
   expect(stdout).toContain('unhandledRejection: 0');
   expect(stderr).not.toContain('rejected while loading the test file');
 });
+
+test.each([
+  ['an error that is its own cause', 'throwsSelfCause', ['first error']],
+  [
+    'errors that cause each other',
+    'throwsCauseCycle',
+    ['first error', 'second error'],
+  ],
+])('reports %s when a test file throws', (_, testFile, messages) => {
+  const {exitCode, stderr} = runJest(
+    'circus-load-failure',
+    ['--runInBand', `__tests__/${testFile}.test.js`, '--reporters=default'],
+    {timeout: 30_000},
+  );
+
+  expect(exitCode).toBe(1);
+  for (const message of messages) {
+    expect(stderr).toContain(message);
+  }
+  expect(stderr).toContain('[Circular cause]');
+});
