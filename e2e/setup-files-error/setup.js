@@ -5,4 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-throw new Error('setup file failed');
+const error = new Error('setup file failed');
+
+if (process.env.CIRCULAR_CAUSE) {
+  error.cause = error;
+}
+
+if (process.env.ASYNC_ERROR) {
+  module.exports = async () => {
+    throw error;
+  };
+} else {
+  throw error;
+}

@@ -70,15 +70,6 @@ function freezeConsole(
   };
 }
 
-// Stacks have to be formatted while the source maps are still available.
-function readStacks(error: any) {
-  let e = error;
-  while (typeof e === 'object' && e !== null && 'stack' in e) {
-    void e.stack;
-    e = e.cause;
-  }
-}
-
 // Keeping the core of "runTest" as a separate function (as "runTestInternal")
 // is key to be able to detect memory leaks. Since all variables are local to
 // the function, when "runTestInternal" finishes its execution, they can all be
@@ -249,8 +240,7 @@ async function runTestInternal(
         }
       }
     }
-  } catch (error: any) {
-    readStacks(error);
+  } catch (error) {
     try {
       await tearDownEnv();
     } catch {
@@ -316,7 +306,13 @@ async function runTestInternal(
         sendMessageToJest,
       );
     } catch (error: any) {
-      readStacks(error);
+      // Access all stacks before uninstalling sourcemaps
+      let e = error;
+      while (typeof e === 'object' && e !== null && 'stack' in e) {
+        void e.stack;
+        e = e?.cause;
+      }
+
       throw error;
     } finally {
       if (collectV8Coverage) {

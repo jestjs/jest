@@ -12,8 +12,13 @@ test('invokes async function exported from `setupFiles` module', () => {
   expect(result.exitCode).toBe(0);
 });
 
-test('tears the environment down when a setup file throws', () => {
+test.each([
+  ['throws', {}],
+  ['exports a function that rejects', {ASYNC_ERROR: 'true'}],
+  ['throws an error that is its own cause', {CIRCULAR_CAUSE: 'true'}],
+])('tears the environment down when a setup file %s', (_, env) => {
   const {exitCode, stderr} = runJest('setup-files-error', ['--runInBand'], {
+    env,
     timeout: 30_000,
   });
   expect(stderr).toContain('setup file failed');
