@@ -2,4 +2,4 @@
 '@jest/transform': patch
 ---
 
-Keep only the latest version of an edited file in memory, instead of every version the process has transformed
+Replace a file's old transform in memory when the edited file is transformed again the same way, instead of keeping every version

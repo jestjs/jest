@@ -2087,6 +2087,7 @@ describe('ScriptTransformer', () => {
     },
   );
 
+  // Guards the separator in the cache key, which no longer contains the mtime.
   it('does not mix up an instrumented file with one named like its cache key', async () => {
     mockFs['/fruits/banana.js_instrumented'] = 'module.exports = "other";';
     const scriptTransformer = await createScriptTransformer(config);
