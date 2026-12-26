@@ -853,15 +853,13 @@ export class ModuleMocker {
 
       const f = this._createMockFunction(metadata, mockConstructor) as Mock;
       f._isMockFunction = true;
-      // One dispatcher per mock, captured in closure. We compare it against
-      // mockConfig.mockImpl by identity to detect whether the dispatcher is
-      // currently installed or whether some other call (e.g. mockImplementation)
-      // replaced it.
-      const dispatcherImpl = this._makeWhenDispatcherImpl(f);
+      // Only mocks with a whenCalledWith branch need a dispatcher. Keep its
+      // identity across resets so we can distinguish it from a user implementation.
+      let dispatcherImpl: Function | undefined;
       f.getMockImplementation = () => {
         const mockConfig = this._ensureMockConfig(f);
         // The dispatcher is internal — surface the user's underlying impl.
-        if (mockConfig.mockImpl === dispatcherImpl) {
+        if (dispatcherImpl && mockConfig.mockImpl === dispatcherImpl) {
           return mockConfig.fallbackImpl as T;
         }
         return mockConfig.mockImpl as T;
@@ -986,7 +984,7 @@ export class ModuleMocker {
         // next function call will use mock implementation return value;
         // when whenCalledWith routing is active, set the fall-through instead
         const mockConfig = this._ensureMockConfig(f);
-        if (mockConfig.mockImpl === dispatcherImpl) {
+        if (dispatcherImpl && mockConfig.mockImpl === dispatcherImpl) {
           mockConfig.fallbackImpl = fn;
         } else {
           mockConfig.mockImpl = fn;
@@ -995,6 +993,7 @@ export class ModuleMocker {
       };
 
       f.whenCalledWith = (...args: FunctionParameters<T>) => {
+        dispatcherImpl ??= this._makeWhenDispatcherImpl(f);
         const mockConfig = this._ensureMockConfig(f);
 
         // If the user replaced our dispatcher (e.g. via mockImplementation),

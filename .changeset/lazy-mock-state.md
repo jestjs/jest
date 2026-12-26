@@ -2,4 +2,4 @@
 'jest-mock': patch
 ---
 
-Use less memory for mock functions that are never called
+Use less memory for each mock function, especially ones that are never called
