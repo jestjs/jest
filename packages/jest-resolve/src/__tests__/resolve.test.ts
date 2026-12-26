@@ -1143,6 +1143,64 @@ describe('getMockModuleAsync', () => {
   );
 });
 
+describe('getModuleLookups', () => {
+  const makeResolver = (options: Partial<ResolverConfig> = {}) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      ...options,
+    } as ResolverConfig);
+
+  it('returns the same lookups for equal options', () => {
+    const resolver = makeResolver();
+
+    expect(resolver.getModuleLookups({conditions: ['require']})).toBe(
+      resolver.getModuleLookups({conditions: ['require']}),
+    );
+    expect(resolver.getModuleLookups({conditions: ['require']})).not.toBe(
+      resolver.getModuleLookups({conditions: ['import']}),
+    );
+  });
+
+  it('keeps importers and names apart', () => {
+    const {mocks, modules} = makeResolver().getModuleLookups({});
+    modules.set('/a', 'foo', '/foo.js');
+    mocks.set('/a', 'foo', null);
+
+    expect(modules.get('/a', 'foo')).toBe('/foo.js');
+    expect(modules.get('/a', 'bar')).toBeUndefined();
+    expect(modules.get('/b', 'foo')).toBeUndefined();
+    expect(mocks.get('/a', 'foo')).toBeNull();
+  });
+
+  it('does not share lookups between resolvers', () => {
+    expect(makeResolver().getModuleLookups({})).not.toBe(
+      makeResolver().getModuleLookups({}),
+    );
+  });
+
+  it('starts over after the default resolver cache is cleared', () => {
+    const resolver = makeResolver();
+    const lookups = resolver.getModuleLookups({});
+
+    Resolver.clearDefaultResolverCache();
+
+    expect(resolver.getModuleLookups({})).not.toBe(lookups);
+  });
+
+  it('shares nothing that a custom resolver answers', () => {
+    const resolver = makeResolver({
+      resolver: require.resolve('../__mocks__/userResolver'),
+    });
+
+    expect(resolver.getModuleLookups({})).not.toBe(
+      resolver.getModuleLookups({}),
+    );
+    expect(resolver.getModuleLookups({skipCustomResolver: true})).toBe(
+      resolver.getModuleLookups({skipCustomResolver: true}),
+    );
+  });
+});
+
 describe('getModuleID', () => {
   let moduleMap: IModuleMap;
 
