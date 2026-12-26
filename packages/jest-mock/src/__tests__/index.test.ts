@@ -1226,6 +1226,30 @@ describe('moduleMocker', () => {
       expect(mock('other')).toBe('outside callback');
     });
 
+    it('restores the implementation of a spy after a temporary `undefined`', () => {
+      const object = {method: () => 'original'};
+      const spy = spyOn(object, 'method');
+
+      spy.withImplementation(undefined as unknown as () => string, () => {
+        expect(object.method()).toBeUndefined();
+      });
+
+      expect(object.method()).toBe('original');
+    });
+
+    it('restores the implementation when the callback sets it to `undefined`', () => {
+      const mock = moduleMocker.fn(() => 'outer');
+
+      mock.withImplementation(
+        () => 'inner',
+        () => {
+          mock.mockImplementation(undefined as unknown as () => string);
+        },
+      );
+
+      expect(mock()).toBe('outer');
+    });
+
     it('mockImplementationOnce does not bleed into withImplementation', () => {
       const mock = moduleMocker
         .fn(() => 'outside callback')
@@ -1304,6 +1328,20 @@ describe('moduleMocker', () => {
       expect(map.get(key)).toBe(42);
     },
   );
+
+  test('a spy on Function.prototype.call can be called', () => {
+    const map = new WeakMap<object, number>();
+    const key = {};
+    const {set} = WeakMap.prototype;
+    const spy = spyOn(Function.prototype, 'call');
+    try {
+      set.call(map, key, 42);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(map.get(key)).toBe(42);
+  });
 
   test('a mock that was never called has empty state', () => {
     const fn = moduleMocker.fn();

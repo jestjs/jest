@@ -302,8 +302,16 @@ type MockFunctionConfig = MockImplementation & {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
-// A spy on `WeakMap.prototype.set` must not call itself to create its state.
-const setWeakMapEntry = WeakMap.prototype.set;
+// Bound once, so a spy on `WeakMap.prototype.set` or on `call` doesn't call
+// itself to create its state.
+const setWeakMapEntry = Function.prototype.call.bind(WeakMap.prototype.set) as <
+  K extends WeakKey,
+  V,
+>(
+  map: WeakMap<K, V>,
+  key: K,
+  value: V,
+) => void;
 
 const FUNCTION_NAME_RESERVED_PATTERN =
   /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
@@ -673,7 +681,7 @@ export class ModuleMocker {
     let config = this._mockConfigRegistry.get(f);
     if (!config) {
       config = this._defaultMockConfig();
-      setWeakMapEntry.call(this._mockConfigRegistry, f, config);
+      setWeakMapEntry(this._mockConfigRegistry, f, config);
     }
     return config;
   }
@@ -684,7 +692,7 @@ export class ModuleMocker {
     let state = this._mockState.get(f);
     if (!state) {
       state = this._defaultMockState();
-      setWeakMapEntry.call(this._mockState, f, state);
+      setWeakMapEntry(this._mockState, f, state);
     }
     if (state.calls.length > 0) {
       state.lastCall = state.calls.at(-1);
@@ -967,6 +975,7 @@ export class ModuleMocker {
           stack.splice(index, 1);
           target.specificMockImpls = previous.specificMockImpls;
           if (
+            dispatcherImpl &&
             previous.mockImpl !== dispatcherImpl &&
             target.mockImpl === dispatcherImpl
           ) {
