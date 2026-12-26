@@ -1,6 +1,6 @@
 {
   "name": "jest-each",
-  "version": "30.5.2",
+  "version": "31.0.0-next.0",
   "description": "Parameterised tests for Jest",
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
