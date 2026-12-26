@@ -2,4 +2,4 @@
 jest-snapshot: patch
 ---
 
-Stop writing a snapshot file on every run when its only difference is an obsolete snapshot
+Stop writing a snapshot file on every run because it has an obsolete snapshot or a snapshot used by `test.failing`

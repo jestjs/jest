@@ -397,10 +397,6 @@ export default class SnapshotState {
     // In pure matching only runs, return the match result while skipping any updates
     // reports.
     if (testFailing) {
-      if (hasSnapshot && !isInline) {
-        // Retain current snapshot values.
-        this._addSnapshot(key, expected, {error, isInline, testIdentity});
-      }
       return {
         actual: removeExtraLineBreaks(receivedSerialized),
         count,
