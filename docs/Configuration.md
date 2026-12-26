@@ -434,6 +434,8 @@ export default defineConfig({
 });
 ```
 
+With [`--shard`](CLI.md#--shard), the thresholds are checked for the coverage of that shard only. To check all shards together, save them with [`--saveShard`](CLI.md#--saveshardcoverageresults), and merge them with [`--mergeShards`](CLI.md#--mergeshards).
+
 #### coverageThreshold.global.lines [number]
 
 Global threshold for lines.
