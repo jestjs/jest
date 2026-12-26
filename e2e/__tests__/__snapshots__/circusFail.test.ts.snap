@@ -1,0 +1,78 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`reports the reason and the location of the call 1`] = `
+"FAIL __tests__/reasons.test.js
+  ✕ string
+  ✕ error
+  ✕ no reason
+  ✕ twice
+
+  ● string
+
+    Failed: "The truth hurts!"
+
+       7 |
+       8 | test('string', () => {
+    >  9 |   fail('The truth hurts!');
+         |   ^
+      10 | });
+      11 |
+      12 | test('error', () => {
+
+      at Object.fail (__tests__/reasons.test.js:9:3)
+
+  ● error
+
+    boom
+
+      11 |
+      12 | test('error', () => {
+    > 13 |   fail(new Error('boom'));
+         |        ^
+      14 | });
+      15 |
+      16 | test('no reason', () => {
+
+      at Object.<anonymous> (__tests__/reasons.test.js:13:8)
+
+  ● no reason
+
+    Failed: undefined
+
+      15 |
+      16 | test('no reason', () => {
+    > 17 |   fail();
+         |   ^
+      18 | });
+      19 |
+      20 | test('twice', () => {
+
+      at Object.fail (__tests__/reasons.test.js:17:3)
+
+  ● twice
+
+    Failed: "first"
+
+      19 |
+      20 | test('twice', () => {
+    > 21 |   fail('first');
+         |   ^
+      22 |   fail('second');
+      23 | });
+      24 |
+
+      at Object.fail (__tests__/reasons.test.js:21:3)
+
+  ● twice
+
+    Failed: "second"
+
+      20 | test('twice', () => {
+      21 |   fail('first');
+    > 22 |   fail('second');
+         |   ^
+      23 | });
+      24 |
+
+      at Object.fail (__tests__/reasons.test.js:22:3)"
+`;

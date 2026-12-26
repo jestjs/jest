@@ -878,6 +878,10 @@ const config = defineConfig(
     },
   },
   {
+    files: ['e2e/circus-fail/__tests__/*', 'e2e/imported-globals/__tests__/*'],
+    languageOptions: {globals: {fail: 'readonly'}},
+  },
+  {
     files: ['e2e/fake-timers-temporal/__tests__/*'],
     languageOptions: {
       globals: {Temporal: 'readonly'},

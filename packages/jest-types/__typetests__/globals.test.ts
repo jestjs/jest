@@ -12,6 +12,7 @@ import {
   beforeAll,
   beforeEach,
   describe,
+  fail,
   test,
 } from '@jest/globals';
 import type {Global} from '@jest/types';
@@ -410,3 +411,10 @@ expect(describe.skip(class {}, fn)).type.toBe<void>();
 expect(describe.skip(class Named {}, fn)).type.toBe<void>();
 
 expect(describe.skip.each).type.toBe(describe.each);
+
+// fail
+
+expect(fail()).type.toBe<void>();
+expect(fail('message')).type.toBe<void>();
+expect(fail(new Error('message'))).type.toBe<void>();
+expect(fail('message', 123)).type.toRaiseError();

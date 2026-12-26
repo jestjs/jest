@@ -167,6 +167,7 @@ export interface TestFrameworkGlobals {
   beforeEach: HookBase;
   afterEach: HookBase;
   afterAll: HookBase;
+  fail: (reason?: unknown) => void;
 }
 
 export interface GlobalAdditions extends TestFrameworkGlobals {

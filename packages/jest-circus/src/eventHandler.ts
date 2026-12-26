@@ -7,6 +7,7 @@
 
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {markAsFailCallError} from './failCallErrors';
 import {
   injectGlobalErrorHandlers,
   restoreGlobalErrorHandlers,
@@ -24,6 +25,8 @@ import {
   makeDescribe,
   makeTest,
 } from './utils';
+
+let isTornDown = false;
 
 const eventHandler: Circus.EventHandler = (event, state) => {
   switch (event.name) {
@@ -271,6 +274,32 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         state.originalGlobalErrorHandlers,
       );
       disableTestExecutionContext();
+      isTornDown = true;
+      break;
+    }
+    case 'fail': {
+      const {error} = event;
+      if (isTornDown) {
+        // The results are already reported, so throwing is the only way left to
+        // make the call visible.
+        throw new Error(
+          `\`fail\` was called after the test environment was torn down\n\n${error.message}`,
+          {cause: error},
+        );
+      }
+
+      const context = getTestExecutionContext();
+      // A callback registered outside of the test, such as a listener added in
+      // `beforeAll`, does not run in the context of the test that triggers it.
+      const test = context?.test ?? state.currentlyRunningTest;
+      if (test) {
+        markAsFailCallError(error);
+        test.errors.push(error);
+      } else if (context?.hook?.type === 'beforeAll') {
+        addErrorToEachTestUnderDescribe(context.hook.parent, error);
+      } else {
+        state.unhandledErrors.push(error);
+      }
       break;
     }
     case 'error': {
