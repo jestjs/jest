@@ -35,6 +35,8 @@ import {runtimeSupportsVmModules} from './nodeCapabilities';
 
 export type ExecResult = 'loaded' | 'env-disposed';
 
+// TODO: replace with Node's own check when
+// https://github.com/nodejs/node/issues/68606 lands.
 // The message lists of Node's `ShouldRetryAsESM`:
 // https://github.com/nodejs/node/blob/c2dba96529619900a8ad504a752dab64b12b4c6d/src/node_contextify.cc#L1614-L1643
 const ESM_SYNTAX_ERROR_MESSAGES = [
