@@ -395,7 +395,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob = new Map<string, Array<string>>();
+    const filesByGlob = new Map<string, Set<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -407,20 +407,22 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          // Preserve trailing slash, but not required if root dir
-          // See https://github.com/jestjs/jest/issues/12703
           const resolvedThresholdGroup = path.resolve(thresholdGroup);
-          const suffix =
-            (thresholdGroup.endsWith(path.sep) ||
-              (process.platform === 'win32' && thresholdGroup.endsWith('/'))) &&
-            !resolvedThresholdGroup.endsWith(path.sep)
-              ? path.sep
-              : '';
-          const absoluteThresholdGroup = `${resolvedThresholdGroup}${suffix}`;
+          const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
+            ? resolvedThresholdGroup
+            : resolvedThresholdGroup + path.sep;
+          // A trailing separator makes the threshold directory-only, so
+          // "foo/" cannot match a file named "foo" (see #12703).
+          const absoluteThresholdGroup =
+            thresholdGroup.endsWith(path.sep) ||
+            (process.platform === 'win32' && thresholdGroup.endsWith('/'))
+              ? directoryPrefix
+              : resolvedThresholdGroup;
 
-          // The threshold group might be a path:
-
-          if (file.indexOf(absoluteThresholdGroup) === 0) {
+          if (
+            file === absoluteThresholdGroup ||
+            file.startsWith(directoryPrefix)
+          ) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.PATH;
             agg.push([file, thresholdGroup]);
@@ -431,14 +433,16 @@ export default class CoverageReporter extends BaseReporter {
           // directory as part of the glob.
           let matches = filesByGlob.get(thresholdGroup);
           if (!matches) {
-            matches = glob.sync(thresholdGroup, {
-              absolute: true,
-              windowsPathsNoEscape: true,
-            });
+            matches = new Set(
+              glob.sync(thresholdGroup, {
+                absolute: true,
+                windowsPathsNoEscape: true,
+              }),
+            );
             filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (matches.includes(file)) {
+          if (matches.has(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);

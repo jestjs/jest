@@ -21,6 +21,61 @@ import {
   typeEquality,
 } from '../utils';
 
+describe('equals()', () => {
+  test('ignores inherited properties', () => {
+    const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
+
+    expect(equals(inherits, {own: 1})).toBe(true);
+    expect(equals(inherits, {inherited: 1, own: 1})).toBe(false);
+  });
+
+  test('ignores non-enumerable properties', () => {
+    const symbol = Symbol('hidden');
+    const object = Object.defineProperties(
+      {shown: 1},
+      {hidden: {value: 1}, [symbol]: {value: 1}},
+    );
+
+    expect(equals(object, {shown: 1}, [], true)).toBe(true);
+    expect(equals({shown: 1}, object, [], true)).toBe(true);
+  });
+
+  test('compares enumerable symbol properties', () => {
+    const symbol = Symbol('shown');
+
+    expect(equals({[symbol]: 1}, {[symbol]: 1}, [], true)).toBe(true);
+    expect(equals({[symbol]: 1}, {[symbol]: 2}, [], true)).toBe(false);
+    expect(equals({[symbol]: 1}, {}, [], true)).toBe(false);
+  });
+
+  test('compares objects that have no `hasOwnProperty` method', () => {
+    const withoutPrototype = Object.assign(Object.create(null), {a: 1});
+
+    expect(equals(withoutPrototype, {a: 1})).toBe(true);
+    expect(equals({hasOwnProperty: 1}, {hasOwnProperty: 1})).toBe(true);
+    expect(equals({hasOwnProperty: 1}, {hasOwnProperty: 2})).toBe(false);
+  });
+
+  test('compares the keys of proxies', () => {
+    const proxy = (target: object) => new Proxy(target, {});
+
+    expect(equals(proxy({a: {b: 1}}), {a: {b: 1}}, [], true)).toBe(true);
+    expect(equals(proxy({a: {b: 1}}), {a: {b: 2}}, [], true)).toBe(false);
+  });
+
+  test('uses `asymmetricMatch` only when it is a function', () => {
+    const matcher = {asymmetricMatch: (other: unknown) => other === 'match'};
+
+    expect(equals('match', matcher)).toBe(true);
+    expect(equals(matcher, 'match')).toBe(true);
+    expect(equals('other', matcher)).toBe(false);
+    for (const asymmetricMatch of [true, null, undefined, {}]) {
+      expect(equals('match', {asymmetricMatch})).toBe(false);
+      expect(equals({asymmetricMatch}, {asymmetricMatch})).toBe(true);
+    }
+  });
+});
+
 describe('getPath()', () => {
   test('property exists', () => {
     expect(getPath({a: {b: {c: 5}}}, 'a.b.c')).toEqual({
