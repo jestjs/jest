@@ -1044,6 +1044,75 @@ describe('.toEqual()', () => {
     expect(actual).toEqual({x: 3});
   });
 
+  test('compares the bytes of ArrayBuffers and DataViews', () => {
+    jestExpect(Uint8Array.from([1, 2]).buffer).not.toEqual(
+      Uint8Array.from([3, 4]).buffer,
+    );
+    jestExpect(Uint8Array.from([1]).buffer).not.toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect({body: Uint8Array.from([1]).buffer}).not.toEqual({
+      body: Uint8Array.from([2]).buffer,
+    });
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).not.toEqual(
+      new DataView(Uint8Array.from([2]).buffer),
+    );
+    jestExpect(Uint8Array.from([1, 2]).buffer).toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).toEqual(
+      new DataView(Uint8Array.from([1]).buffer),
+    );
+  });
+
+  test('compares a DataView by the bytes it views', () => {
+    const {buffer} = Uint8Array.from([1, 2, 3, 4]);
+    jestExpect(new DataView(buffer, 0, 2)).not.toEqual(
+      new DataView(buffer, 2, 2),
+    );
+    jestExpect(new DataView(buffer, 2, 2)).toEqual(
+      new DataView(Uint8Array.from([3, 4]).buffer),
+    );
+  });
+
+  test('compares properties added to binary data', () => {
+    const buffer = new ArrayBuffer(2);
+    buffer.tag = 'a';
+    const sameBuffer = new ArrayBuffer(2);
+    sameBuffer.tag = 'a';
+
+    jestExpect(buffer).not.toEqual(new ArrayBuffer(2));
+    jestExpect(new ArrayBuffer(2)).not.toEqual(buffer);
+    jestExpect(buffer).toEqual(sameBuffer);
+
+    const view = new DataView(new ArrayBuffer(2));
+    view.tag = 'a';
+
+    jestExpect(view).not.toEqual(new DataView(new ArrayBuffer(2)));
+  });
+
+  test('compares detached buffers without reading their bytes', () => {
+    const detached = new ArrayBuffer(8);
+    detached.transfer();
+    const otherDetached = new ArrayBuffer(4);
+    otherDetached.transfer();
+
+    jestExpect(detached).toEqual(otherDetached);
+    jestExpect(detached).not.toEqual(new ArrayBuffer(8));
+    jestExpect(new ArrayBuffer(8)).not.toEqual(detached);
+    // `toStrictEqual` compares them with `arrayBufferEquality`
+    jestExpect(detached).toStrictEqual(otherDetached);
+    jestExpect(detached).not.toStrictEqual(new ArrayBuffer(0));
+
+    const detachedView = new DataView(new ArrayBuffer(4));
+    detachedView.buffer.transfer();
+    const otherDetachedView = new DataView(new ArrayBuffer(4));
+    otherDetachedView.buffer.transfer();
+
+    jestExpect(detachedView).toEqual(otherDetachedView);
+    jestExpect(detachedView).not.toEqual(new DataView(new ArrayBuffer(4)));
+  });
+
   test('objectContaining sample can be used multiple times', () => {
     // This mimics what happens when there are multiple calls to a function:
     //   expect(mockFn).toHaveBeenCalledWith(expect.objectContaining(...))
@@ -2438,6 +2507,36 @@ describe('toMatchObject()', () => {
       a: runInContext('/bar/', context),
     });
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
+  it('compares the bytes of binary data', () => {
+    jestExpect({body: Uint8Array.from([1, 2, 3])}).not.toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2])}).not.toMatchObject({
+      body: Int8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).not.toMatchObject({
+      body: Uint8Array.from([3, 4]).buffer,
+    });
+    jestExpect({
+      body: new DataView(Uint8Array.from([1]).buffer),
+    }).not.toMatchObject({body: new DataView(Uint8Array.from([2]).buffer)});
+    jestExpect({body: Uint8Array.from([1, 2]), status: 200}).toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).toMatchObject({
+      body: Uint8Array.from([1, 2]).buffer,
+    });
+  });
+
+  it('does not report binary data that matches as a difference', () => {
+    expect(() =>
+      jestExpect({body: Buffer.from([1, 2]), status: 200}).toMatchObject({
+        body: Uint8Array.from([1, 2]),
+        status: 404,
+      }),
+    ).toThrowErrorMatchingSnapshot();
   });
 
   it('toMatchObject ignores symbol key properties', () => {

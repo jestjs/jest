@@ -16,7 +16,7 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {equals, isA} from './jasmineUtils';
+import {equalBytes, equals, isA, isDetached} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -143,7 +143,14 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
+  } else if (isBinaryData(object)) {
+    // Binary data is compared as a whole value, so it has no subset to print.
+    // Data that matches can still have another class - a `Buffer` and a
+    // `Uint8Array` - which prints as a difference, so report the expected
+    // value for data that matches.
+    return equals(object, subset, customTesters) ? subset : object;
   } else if (object instanceof Date) {
+    // A date is compared as a whole value, so it has no subset to print.
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -384,6 +391,11 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
+// The bytes of binary data are in an internal slot, so `getObjectKeys` sees
+// either nothing at all or one key per element.
+const isBinaryData = (a: object) =>
+  isA('ArrayBuffer', a) || isA('SharedArrayBuffer', a) || ArrayBuffer.isView(a);
+
 const isObjectWithKeys = (a: any) =>
   isObject(a) &&
   !(a instanceof Error) &&
@@ -391,7 +403,8 @@ const isObjectWithKeys = (a: any) =>
   !(a instanceof Date) &&
   !isA('RegExp', a) &&
   !(a instanceof Set) &&
-  !(a instanceof Map);
+  !(a instanceof Map) &&
+  !isBinaryData(a);
 
 // `getObjectKeys` misses the state of these types: it is in prototype getters.
 const getterKeysByClassName: Record<string, Array<string> | undefined> = {
@@ -500,34 +513,28 @@ export const arrayBufferEquality = (
   a: unknown,
   b: unknown,
 ): boolean | undefined => {
-  let dataViewA = a;
-  let dataViewB = b;
-
+  // The bytes of a detached buffer are gone and reading them throws, so two
+  // detached buffers hold the same nothing.
   if (isArrayBuffer(a) && isArrayBuffer(b)) {
-    dataViewA = new DataView(a);
-    dataViewB = new DataView(b);
-  } else if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
-    dataViewA = new DataView(a.buffer, a.byteOffset, a.byteLength);
-    dataViewB = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  }
-
-  if (!(dataViewA instanceof DataView && dataViewB instanceof DataView)) {
-    return undefined;
-  }
-
-  // Buffers are not equal when they do not have the same byte length
-  if (dataViewA.byteLength !== dataViewB.byteLength) {
-    return false;
-  }
-
-  // Check if every byte value is equal to each other
-  for (let i = 0; i < dataViewA.byteLength; i++) {
-    if (dataViewA.getUint8(i) !== dataViewB.getUint8(i)) {
-      return false;
+    if (isDetached(a) || isDetached(b)) {
+      return isDetached(a) && isDetached(b);
     }
+
+    return equalBytes(new Uint8Array(a), new Uint8Array(b));
   }
 
-  return true;
+  if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+    if (isDetached(a.buffer) || isDetached(b.buffer)) {
+      return isDetached(a.buffer) && isDetached(b.buffer);
+    }
+
+    return equalBytes(
+      new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
+      new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
+    );
+  }
+
+  return undefined;
 };
 
 function isArrayBuffer(obj: unknown): obj is ArrayBuffer {

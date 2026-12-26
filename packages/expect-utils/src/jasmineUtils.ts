@@ -136,6 +136,38 @@ function eq(
         return false;
       }
       break;
+    // Binary data holds its bytes in an internal slot, which the key
+    // comparison below cannot see. That comparison still runs, so properties
+    // added to the buffer or the view are compared as on any other object.
+    case '[object ArrayBuffer]':
+    case '[object SharedArrayBuffer]': {
+      const aDetached = isDetached(a);
+      if (aDetached !== isDetached(b)) {
+        return false;
+      }
+      // The bytes of a detached buffer are gone and reading them throws, so
+      // two detached buffers hold the same nothing.
+      if (!aDetached && !equalBytes(new Uint8Array(a), new Uint8Array(b))) {
+        return false;
+      }
+      break;
+    }
+    case '[object DataView]': {
+      const aDetached = isDetached(a.buffer);
+      if (aDetached !== isDetached(b.buffer)) {
+        return false;
+      }
+      if (
+        !aDetached &&
+        !equalBytes(
+          new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
+          new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
+        )
+      ) {
+        return false;
+      }
+      break;
+    }
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -239,6 +271,25 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+// Only an `ArrayBuffer` can be detached; a `SharedArrayBuffer` cannot.
+export function isDetached(buffer: ArrayBufferLike): boolean {
+  return 'detached' in buffer && buffer.detached;
+}
+
+export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) {
+    return false;
+  }
+
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function isDomNode(obj: any): boolean {
