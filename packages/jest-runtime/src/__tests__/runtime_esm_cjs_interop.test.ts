@@ -296,11 +296,10 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
     },
   );
 
-  // hasEsmSyntax returns false when es-module-lexer throws (broken ESM like
-  // `export {`). No CjsParseError is thrown, so the raw CJS compile error
-  // surfaces directly — no pointless ESM retry.
+  // An incomplete `export {` is ESM syntax to the CJS compile, so the file
+  // loads as ESM and the module compile reports the error, as in Node.
   testWithVmEsm(
-    'surfaces the CJS compile error when both parsers reject the file',
+    'surfaces the ESM compile error when both parsers reject the file',
     async () => {
       const runtime = await createRuntime(__filename, {
         rootDir: ROOT_DIR,
@@ -308,7 +307,7 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
       });
       await expect(
         runtime.unstable_importModule(FROM, './import-esm-syntax-error.mjs'),
-      ).rejects.toThrow("Unexpected token 'export'");
+      ).rejects.toThrow('Unexpected end of input');
     },
   );
 

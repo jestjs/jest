@@ -10973,7 +10973,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"es-module-lexer@npm:^3.0.0, es-module-lexer@npm:^3.0.3":
+"es-module-lexer@npm:^3.0.3":
   version: 3.0.6
   resolution: "es-module-lexer@npm:3.0.6"
   checksum: 10/af60e2a2b0c6efff3a3dc8c31e984d97ebaa1c6339f93cab9a9fdafea7f4bc70b68f2318095ec04e721c15c939917f4da262a24539643dd010ba4f904b1f3310
@@ -14674,7 +14674,6 @@ __metadata:
     chalk: "npm:^4.1.2"
     cjs-module-lexer: "npm:^2.2.0"
     collect-v8-coverage: "npm:^1.0.4"
-    es-module-lexer: "npm:^3.0.0"
     glob: "npm:^15.0.9"
     graceful-fs: "npm:^4.2.11"
     jest-environment-node: "workspace:*"

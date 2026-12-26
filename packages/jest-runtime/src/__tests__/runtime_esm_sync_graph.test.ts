@@ -2500,6 +2500,144 @@ describe('Runtime sync ESM graph - link-time errors before CJS execution', () =>
       expect(runtime._environment.global.__cjsSideEffectRan).toBeUndefined();
     },
   );
+
+  testWithVmEsm(
+    'import() of an unmarked file that only uses import.meta has the namespace of an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'import() of an unmarked file that uses import.meta and top-level await loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta-tla.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'a static import of an unmarked file whose only ESM syntax is top-level await loads it as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-tla-only.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('ran');
+    },
+  );
+
+  testWithVmEsm(
+    'import() of an unmarked file whose only ESM syntax is top-level await loads it as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-unmarked-esm-tla-only.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+      expect(runtime._environment.global.unmarkedEsmTlaOnly).toBe('ran');
+    },
+  );
+
+  testWithSyncEsm(
+    'require() of an unmarked file whose only ESM syntax is top-level await throws ERR_REQUIRE_ASYNC_MODULE',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(() =>
+        runtime.requireModule(FROM, './unmarked-esm-tla-only.js'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+    },
+  );
+
+  testWithVmEsm(
+    'an unmarked file that redeclares a CommonJS variable loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-redeclares-module.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('not the CommonJS module object');
+    },
+  );
+
+  testWithVmEsm(
+    'an unmarked file that declares a variable named jest loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-declares-jest.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('function');
+    },
+  );
+
+  testWithSyncEsm(
+    'an automock of an unmarked file that only uses import.meta has no CommonJS exports',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        automock: true,
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'unstable_shouldLoadAsEsm is true for an unmarked file with ESM syntax and false for CommonJS',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(
+        runtime.unstable_shouldLoadAsEsm(
+          path.join(ROOT_DIR, 'unmarked-esm-tla-only.js'),
+        ),
+      ).toBe(true);
+      expect(
+        runtime.unstable_shouldLoadAsEsm(path.join(ROOT_DIR, 'keyed.js')),
+      ).toBe(false);
+    },
+  );
 });
 
 describe('Runtime sync ESM graph - source phase imports', () => {
