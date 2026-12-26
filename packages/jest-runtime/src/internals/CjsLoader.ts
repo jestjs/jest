@@ -15,7 +15,6 @@ import type {Resolution} from './Resolution';
 import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
-import {hasEsmSyntax} from './esmLexer';
 import {
   type InitialModule,
   type ModuleRegistry,
@@ -176,7 +175,10 @@ export class CjsLoader {
         !supportsSyncEvaluate &&
         isError(error) &&
         error.name === 'SyntaxError' &&
-        hasEsmSyntax(this.transformCache.getCachedSource(modulePath) ?? '') &&
+        this.executor.containsModuleSyntax(
+          this.transformCache.getCachedSource(modulePath) ?? '',
+          modulePath,
+        ) &&
         !this.resolution.isExplicitlyCommonjs(modulePath)
       ) {
         throw createRequireEsmError(modulePath);

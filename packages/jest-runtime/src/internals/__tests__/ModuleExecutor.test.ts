@@ -5,8 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {createContext} from 'node:vm';
 import type {Jest, JestEnvironment} from '@jest/environment';
-import {makeProjectConfig} from '@jest/test-utils';
+import {makeProjectConfig, testWithVmEsm} from '@jest/test-utils';
 import type {RequireBuilder} from '../cjsRequire';
 import type {JestGlobals} from '../JestGlobals';
 import {
@@ -104,6 +105,69 @@ describe('ModuleExecutor', () => {
       const executor = makeExecutor();
       expect(executor.getCurrentlyExecutingManualMock()).toBeNull();
     });
+  });
+
+  describe('containsModuleSyntax', () => {
+    function makeCompilingExecutor() {
+      const context = createContext({});
+      return makeExecutor({
+        environment: {
+          getVmContext: () => context,
+          global: {},
+        } as unknown as JestEnvironment,
+        resolution: {isCoreModule: () => false} as unknown as Resolution,
+      });
+    }
+
+    test.each([
+      ['an import statement', "import a from 'a';"],
+      ['an export statement', 'export const a = 1;'],
+      ['import.meta inside a call', 'console.log(import.meta.url);'],
+    ])('is true for %s', (_name, source) => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
+      ).toBe(true);
+    });
+
+    test.each([
+      ['CommonJS', "exports.a = require('a');"],
+      ['a syntax error that is not ESM syntax', 'const a = ;'],
+      ['ESM syntax in a string', "exports.a = 'import.meta';"],
+    ])('is false for %s', (_name, source) => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
+      ).toBe(false);
+    });
+
+    testWithVmEsm('is true for top-level await', () => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(
+          'await Promise.resolve();',
+          '/m.js',
+        ),
+      ).toBe(true);
+    });
+
+    testWithVmEsm('is true for a redeclared CommonJS variable', () => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(
+          'const require = 1;',
+          '/m.js',
+        ),
+      ).toBe(true);
+    });
+
+    testWithVmEsm(
+      'is false for top-level await next to another syntax error',
+      () => {
+        expect(
+          makeCompilingExecutor().containsModuleSyntax(
+            'await Promise.resolve(); const a = ;',
+            '/m.js',
+          ),
+        ).toBe(false);
+      },
+    );
   });
 
   describe('exec', () => {

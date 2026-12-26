@@ -6,6 +6,7 @@
  */
 
 import {
+  SourceTextModule,
   type Context as VMContext,
   type Module as VMModule,
   compileFunction,
@@ -25,7 +26,6 @@ import type {Resolution} from './Resolution';
 import type {TestMainModule} from './TestMainModule';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {RequireBuilder} from './cjsRequire';
-import {hasEsmSyntax} from './esmLexer';
 import type {
   ImportAttributes,
   InitialModule,
@@ -35,6 +35,53 @@ import {runtimeSupportsVmModules} from './nodeCapabilities';
 
 export type ExecResult = 'loaded' | 'env-disposed';
 
+// The message lists of Node's `ShouldRetryAsESM`:
+// https://github.com/nodejs/node/blob/c2dba96529619900a8ad504a752dab64b12b4c6d/src/node_contextify.cc#L1614-L1643
+const ESM_SYNTAX_ERROR_MESSAGES = [
+  'Cannot use import statement outside a module',
+  "Unexpected token 'export'",
+  "Cannot use 'import.meta' outside a module",
+];
+// Errors of code that may be valid as a module: a redeclared CommonJS
+// variable, or top-level `await` in one of its forms.
+const MAYBE_ESM_SYNTAX_ERROR_MESSAGES = [
+  "Identifier 'module' has already been declared",
+  "Identifier 'exports' has already been declared",
+  "Identifier 'require' has already been declared",
+  "Identifier '__filename' has already been declared",
+  "Identifier '__dirname' has already been declared",
+  'await is only valid in async functions and the top level bodies of modules',
+  'missing ) after argument list',
+  'SyntaxError: Unexpected',
+];
+
+function isEsmSyntaxError(
+  error: unknown,
+  scriptSource: string,
+  context: VMContext,
+): boolean {
+  if (!isError(error) || error.name !== 'SyntaxError') {
+    return false;
+  }
+  const message = `SyntaxError: ${error.message}`;
+  if (ESM_SYNTAX_ERROR_MESSAGES.some(known => message.includes(known))) {
+    return true;
+  }
+  if (
+    !runtimeSupportsVmModules ||
+    MAYBE_ESM_SYNTAX_ERROR_MESSAGES.every(known => !message.includes(known))
+  ) {
+    return false;
+  }
+  try {
+    // eslint-disable-next-line no-new
+    new SourceTextModule(scriptSource, {context});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Thrown by the CJS-as-ESM fallback paths when a file has ESM syntax but no
 // ESM marker (.mjs / "type":"module"). Callers catch it by instanceof and
 // retry with loadEsmModule / requireEsm. The original error is in `.cause`.
@@ -43,6 +90,11 @@ export class CjsParseError extends SyntaxError {
   constructor(cause: Error) {
     super(cause.message, {cause});
   }
+}
+
+interface ProbedWrapper {
+  scriptSource: string;
+  wrapper: ModuleWrapper;
 }
 
 export interface ModuleExecutorOptions {
@@ -76,6 +128,9 @@ export class ModuleExecutor {
   private readonly jestGlobals: JestGlobals;
   private readonly dynamicImport: ModuleExecutorOptions['dynamicImport'];
   private currentlyExecutingManualMock: string | null = null;
+  // What `containsModuleSyntax` compiled, kept until the file executes, so
+  // a probed file compiles once.
+  private readonly probedWrappers = new Map<string, ProbedWrapper>();
 
   constructor(options: ModuleExecutorOptions) {
     this.resolution = options.resolution;
@@ -188,6 +243,26 @@ export class ModuleExecutor {
     return 'loaded';
   }
 
+  // Whether `scriptSource` only compiles as an ES module, decided as Node
+  // does for a file without an ESM marker.
+  containsModuleSyntax(scriptSource: string, filename: string): boolean {
+    const vmContext = this.environment.getVmContext();
+
+    if (vmContext == null) {
+      return false;
+    }
+
+    try {
+      this.probedWrappers.set(filename, {
+        scriptSource,
+        wrapper: this.compileWrapper(scriptSource, filename, vmContext),
+      });
+      return false;
+    } catch (error) {
+      return isEsmSyntaxError(error, scriptSource, vmContext);
+    }
+  }
+
   private compile(
     scriptSource: string,
     filename: string,
@@ -198,45 +273,59 @@ export class ModuleExecutor {
       return null;
     }
 
+    const probed = this.probedWrappers.get(filename);
+    if (probed) {
+      this.probedWrappers.delete(filename);
+      if (probed.scriptSource === scriptSource) {
+        return probed.wrapper;
+      }
+    }
+
     try {
-      const scriptFilename = this.resolution.isCoreModule(filename)
-        ? `jest-nodejs-core-${filename}`
-        : filename;
-      return compileFunction(scriptSource, this.injectedModuleParameters, {
-        filename: scriptFilename,
-        // The fourth argument (the import phase) is missing from
-        // @types/node@22's callback type - hence the rest parameter.
-        importModuleDynamically: async (
-          specifier,
-          _function,
-          importAttributes,
-          ...rest: Array<unknown>
-        ) => {
-          invariant(
-            runtimeSupportsVmModules,
-            'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
-          );
-          return this.dynamicImport(
-            specifier,
-            scriptFilename,
-            vmContext,
-            importAttributes as ImportAttributes | undefined,
-            rest[0] as string | undefined,
-          );
-        },
-        parsingContext: vmContext,
-      }) as ModuleWrapper;
+      return this.compileWrapper(scriptSource, filename, vmContext);
     } catch (error: any) {
       if (
         runtimeSupportsVmModules &&
-        isError(error) &&
-        error.name === 'SyntaxError' &&
-        hasEsmSyntax(scriptSource)
+        isEsmSyntaxError(error, scriptSource, vmContext)
       ) {
         throw new CjsParseError(error);
       }
       throw handlePotentialSyntaxError(error);
     }
+  }
+
+  private compileWrapper(
+    scriptSource: string,
+    filename: string,
+    vmContext: VMContext,
+  ): ModuleWrapper {
+    const scriptFilename = this.resolution.isCoreModule(filename)
+      ? `jest-nodejs-core-${filename}`
+      : filename;
+    return compileFunction(scriptSource, this.injectedModuleParameters, {
+      filename: scriptFilename,
+      // The fourth argument (the import phase) is missing from
+      // @types/node@22's callback type - hence the rest parameter.
+      importModuleDynamically: async (
+        specifier,
+        _function,
+        importAttributes,
+        ...rest: Array<unknown>
+      ) => {
+        invariant(
+          runtimeSupportsVmModules,
+          'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
+        );
+        return this.dynamicImport(
+          specifier,
+          scriptFilename,
+          vmContext,
+          importAttributes as ImportAttributes | undefined,
+          rest[0] as string | undefined,
+        );
+      },
+      parsingContext: vmContext,
+    }) as ModuleWrapper;
   }
 
   private handleExecutionError(error: Error, module: Module): never {

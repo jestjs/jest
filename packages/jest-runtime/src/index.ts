@@ -46,7 +46,6 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
-import {hasEsmSyntax} from './internals/esmLexer';
 import {
   type ModuleRegistry,
   createInitialModule,
@@ -166,6 +165,8 @@ export default class Runtime {
     );
     this.mockState = new MockState(this._resolution, config);
     this.cjsExportsCache = new CjsExportsCache({
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       fileCache: this.fileCache,
       loadCoreReexport: (from, coreName) => this.requireModule(from, coreName),
       loadNativeAddon: (from, modulePath) =>
@@ -217,6 +218,8 @@ export default class Runtime {
     });
     this.esmLoader = new EsmLoader({
       cjsExportsCache: this.cjsExportsCache,
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       coreModule: this.coreModule,
       environment: this._environment,
       fileCache: this.fileCache,
@@ -566,7 +569,10 @@ export default class Runtime {
       !modulePath.endsWith('.json') &&
       !this._resolution.isExplicitlyCommonjs(modulePath) &&
       this.transformCache.canTransformSync(modulePath) &&
-      hasEsmSyntax(this.transformCache.transform(modulePath, undefined))
+      this.executor.containsModuleSyntax(
+        this.transformCache.transform(modulePath, undefined),
+        modulePath,
+      )
     ) {
       return modulePath;
     }
