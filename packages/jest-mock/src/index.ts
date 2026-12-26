@@ -864,9 +864,6 @@ export class ModuleMocker {
         return mockConfig.mockImpl as T;
       };
 
-      this._mockState.set(f, this._defaultMockState());
-      this._mockConfigRegistry.set(f, this._defaultMockConfig());
-
       Object.defineProperty(f, 'mock', {
         configurable: false,
         enumerable: true,

@@ -1283,6 +1283,23 @@ describe('moduleMocker', () => {
     expect(moduleMocker.isMockFunction(mockFn)).toBe(true);
   });
 
+  test('a mock that was never called has empty state', () => {
+    const fn = moduleMocker.fn();
+
+    const state = fn.mock;
+    expect(state).toEqual({
+      calls: [],
+      contexts: [],
+      instances: [],
+      invocationCallOrder: [],
+      results: [],
+    });
+
+    fn(1);
+    expect(fn.mock).toBe(state);
+    expect(state.calls).toEqual([[1]]);
+  });
+
   test('default mockName is jest.fn()', () => {
     const fn = jest.fn();
     expect(fn.getMockName()).toBe('jest.fn()');
