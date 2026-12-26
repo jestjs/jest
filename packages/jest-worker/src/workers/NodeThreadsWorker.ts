@@ -51,6 +51,7 @@ export default class ExperimentalWorker
   private _childIdleMemoryUsage: number | null;
   private readonly _childIdleMemoryUsageLimit: number | null;
   private _memoryUsageCheck = false;
+  private _isRequestSent = false;
 
   constructor(options: WorkerOptions) {
     super(options);
@@ -87,6 +88,7 @@ export default class ExperimentalWorker
     }
 
     this.state = WorkerStates.STARTING;
+    this._memoryUsageCheck = false;
 
     this._worker = new Worker(this._childWorkerPath, {
       eval: false,
@@ -138,7 +140,10 @@ export default class ExperimentalWorker
       String(this._options.workerId + 1), // 0-indexed workerId, 1-indexed JEST_WORKER_ID
     ]);
 
-    this._retries++;
+    if (this._isRequestSent) {
+      this._retries++;
+    }
+    this._isRequestSent = false;
 
     // If we exceeded the amount of retries, we will emulate an error reply
     // coming from the child. This avoids code duplication related with cleaning
@@ -259,9 +264,7 @@ export default class ExperimentalWorker
     ) {
       this.initialize();
 
-      if (this._request) {
-        this._worker.postMessage(this._request);
-      }
+      this._sendRequest();
     } else {
       // If the worker thread exits while a request is still pending, throw an
       // error. This is unexpected and tests may not have run to completion.
@@ -317,9 +320,25 @@ export default class ExperimentalWorker
     this._onCustomMessage = (...arg) => onCustomMessage(...arg);
 
     this._request = request;
+    this._isRequestSent = false;
     this._retries = 0;
+    this._sendRequest();
+  }
 
-    this._worker.postMessage(request);
+  private _sendRequest(): void {
+    // The reply to a memory check can restart the child, which would stop a
+    // request that already runs there.
+    if (
+      !this._request ||
+      this._isRequestSent ||
+      this._memoryUsageCheck ||
+      this.state === WorkerStates.RESTARTING
+    ) {
+      return;
+    }
+
+    this._isRequestSent = true;
+    this._worker.postMessage(this._request);
   }
 
   getWorkerId(): number {
@@ -358,6 +377,7 @@ export default class ExperimentalWorker
       this._childIdleMemoryUsage &&
       this._childIdleMemoryUsage > limit
     )) {
+      this._sendRequest();
       return;
     }
 

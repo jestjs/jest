@@ -51,14 +51,39 @@ type GlobalProperties = Array<keyof typeof globalThis>;
 // inspected by deleteProperties at teardown.
 const storageGlobals = new Set(['localStorage', 'sessionStorage']);
 
+// Reading the property descriptor of any of these makes Node load undici.
+const undiciGlobals = new Set([
+  'CloseEvent',
+  'ErrorEvent',
+  'EventSource',
+  'FormData',
+  'Headers',
+  'MessageEvent',
+  'Request',
+  'Response',
+  'WebSocket',
+]);
+
+function getGlobalDescriptor(
+  property: keyof typeof globalThis,
+): PropertyDescriptor | undefined {
+  if (undiciGlobals.has(property)) {
+    return {
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(
+        globalThis,
+        property,
+      ),
+    };
+  }
+  return Object.getOwnPropertyDescriptor(globalThis, property);
+}
+
 const nodeGlobals = new Map(
   (Object.getOwnPropertyNames(globalThis) as GlobalProperties)
     .filter(global => !denyList.has(global as string))
     .map(nodeGlobalsKey => {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        nodeGlobalsKey,
-      );
+      const descriptor = getGlobalDescriptor(nodeGlobalsKey);
 
       if (!descriptor) {
         throw new Error(

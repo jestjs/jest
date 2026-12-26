@@ -313,7 +313,7 @@ export default class SnapshotState {
       saved: false,
     };
 
-    if (!isEmpty && (this._dirty || this._uncheckedKeys.size > 0)) {
+    if (!isEmpty && this._dirty) {
       if (hasExternalSnapshots) {
         saveSnapshotFile(this._snapshotData, this._snapshotPath);
       }
@@ -397,10 +397,6 @@ export default class SnapshotState {
     // In pure matching only runs, return the match result while skipping any updates
     // reports.
     if (testFailing) {
-      if (hasSnapshot && !isInline) {
-        // Retain current snapshot values.
-        this._addSnapshot(key, expected, {error, isInline, testIdentity});
-      }
       return {
         actual: removeExtraLineBreaks(receivedSerialized),
         count,

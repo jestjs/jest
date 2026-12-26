@@ -637,6 +637,16 @@ describe('moduleMocker', () => {
       expect(parent.func()).toBe('abcd');
     });
 
+    it('keeps a method assigned after mockRestore when restoring all mocks', () => {
+      const object = {func: () => 'original'};
+
+      moduleMocker.spyOn(object, 'func').mockRestore();
+      object.func = () => 'assigned';
+
+      moduleMocker.restoreAllMocks();
+      expect(object.func()).toBe('assigned');
+    });
+
     it('should delete previously inexistent methods when restoring', () => {
       const parent = {func: () => 'abcd'};
       const child = Object.create(parent);
@@ -2666,6 +2676,41 @@ describe('moduleMocker.clearMocksOnScope', () => {
   it('skips forged values that set _isMockFunction but lack mockClear', () => {
     const forged = {_isMockFunction: true};
     expect(() => moduleMocker.clearMocksOnScope({forged})).not.toThrow();
+  });
+
+  it('does not run the getters of accessor properties', () => {
+    const getter = jest.fn(() => 'loaded');
+    const scope = {};
+    Object.defineProperty(scope, 'lazy', {
+      configurable: true,
+      enumerable: true,
+      get: getter,
+    });
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('clears a mock assigned over a lazy global', () => {
+    const scope = {
+      get URL() {
+        return 'lazy URL';
+      },
+      get fetch(): unknown {
+        return 'lazy fetch';
+      },
+      set fetch(value: unknown) {
+        Object.defineProperty(this, 'fetch', {enumerable: true, value});
+      },
+    };
+    const fetchMock = moduleMocker.fn();
+    scope.fetch = fetchMock;
+    fetchMock('https://jestjs.io');
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
