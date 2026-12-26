@@ -217,6 +217,24 @@ describe('walk', () => {
     expect(entries).toEqual(['a.ts']);
   });
 
+  it('passes files with other extensions to `exclude` too', async () => {
+    touch(path.join(root, 'a.ts'));
+    touch(path.join(root, 'b.png'));
+
+    const seen: Array<string> = [];
+    await walkAsync({
+      exclude: p => {
+        seen.push(path.basename(p));
+        return false;
+      },
+      extensions: new Set(['ts']),
+      onEntry: () => {},
+      root,
+    });
+
+    expect(seen).toEqual(expect.arrayContaining(['a.ts', 'b.png']));
+  });
+
   it('returns cached Stats without re-statting when path is pre-populated', async () => {
     const filePath = path.join(root, 'a.ts');
     touch(filePath);

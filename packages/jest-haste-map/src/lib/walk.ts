@@ -67,19 +67,20 @@ export function walk(
       (skipNodeModules && dirName === 'node_modules') ||
       Boolean(normalizedExclude?.(dirPath)),
     excludeSymlinks: !enableSymlinks,
-    // Also used as an output filter so ignored paths never enter the stat pool.
-    // Applies to both file and dir entries (dirs also have a trailing sep, hence
-    // the shared normalizedExclude that strips it). fdir includes entries where
-    // the filter returns true, so we negate: include when NOT excluded.
+    // Entries that a filter rejects never enter the stat pool.
     filters: [
+      // Applies to both file and dir entries (dirs also have a trailing sep,
+      // hence the shared normalizedExclude that strips it). fdir includes
+      // entries where the filter returns true, so we negate: include when NOT
+      // excluded.
+      ...(normalizedExclude
+        ? [(filePath: string) => !normalizedExclude(filePath)]
+        : []),
       ...(extensions
         ? [
             (filePath: string, isDirectory: boolean) =>
               isDirectory || extensions.has(path.extname(filePath).slice(1)),
           ]
-        : []),
-      ...(normalizedExclude
-        ? [(filePath: string) => !normalizedExclude(filePath)]
         : []),
     ],
     fs,
