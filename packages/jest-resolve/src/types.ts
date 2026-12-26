@@ -17,7 +17,7 @@ export type ResolverConfig = {
   rootDir: string;
 };
 
-type ModuleNameMapperConfig = {
+export type ModuleNameMapperConfig = {
   regex: RegExp;
   moduleName: string | Array<string>;
 };

@@ -1074,6 +1074,12 @@ If you provide module names without boundaries `^$` it may cause hard to spot er
 
 :::
 
+When a pattern without backreferences sends several names to one module, [`jest.mock`](JestObjectAPI.md#jestmockmodulename-factory-options) treats them as follows:
+
+- Each relative path, such as `./one.png`, has its own mock.
+- All other names, such as `@/one.png`, share one mock, because they can be aliases of the same module. Jest prints a warning when a mock of one name also applies to another. To mock the names separately, pass a factory and `{virtual: true}` for each mock.
+- A mock of the module that the names map to applies to all of them, except those with their own mock.
+
 ### `modulePathIgnorePatterns` \[array&lt;string&gt;]
 
 Default: `[]`

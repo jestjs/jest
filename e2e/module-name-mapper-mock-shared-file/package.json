@@ -1,0 +1,8 @@
+{
+  "jest": {
+    "moduleNameMapper": {
+      "\\.png$": "<rootDir>/stub.js"
+    },
+    "testEnvironment": "node"
+  }
+}

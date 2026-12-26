@@ -298,6 +298,10 @@ export class Resolution {
     return this.resolver.getModule(name);
   }
 
+  getFixedMapping(moduleName: string): ReturnType<Resolver['getFixedMapping']> {
+    return this.resolver.getFixedMapping(moduleName);
+  }
+
   getModulePath(from: string, moduleName: string): string {
     return this.resolver.getModulePath(from, moduleName);
   }

@@ -25,7 +25,7 @@ import shouldLoadAsEsm, {
   clearCachedLookups,
   isExplicitlyCommonjsPackage,
 } from './shouldLoadAsEsm';
-import type {ResolverConfig} from './types';
+import type {ModuleNameMapperConfig, ResolverConfig} from './types';
 
 export type FindNodeModuleConfig = {
   basedir: string;
@@ -71,6 +71,10 @@ export default class Resolver {
   private readonly _supportsNativePlatform: boolean;
   private readonly _extensions: Array<string>;
   private readonly _isCoreModuleCache: Map<string, boolean>;
+  private readonly _fixedMappingCache: Map<
+    string,
+    ModuleNameMapperConfig | null
+  >;
   private _canResolveSync: boolean | undefined;
   private _hasDistinctAsyncResolver: boolean | undefined;
 
@@ -95,6 +99,7 @@ export default class Resolver {
     this._moduleNameCache = new Map();
     this._modulePathCache = new Map();
     this._isCoreModuleCache = new Map();
+    this._fixedMappingCache = new Map();
 
     const configuredExtensions = this._options.extensions ?? [];
     const extensions = [...configuredExtensions];
@@ -555,6 +560,24 @@ export default class Resolver {
     }
 
     return moduleNameMapper.some(({regex}) => regex.test(moduleName));
+  }
+
+  /**
+   * The `moduleNameMapper` entry for `moduleName`, if its target has no
+   * backreferences: every name such an entry matches resolves to one module.
+   */
+  getFixedMapping(moduleName: string): ModuleNameMapperConfig | null {
+    let mapping = this._fixedMappingCache.get(moduleName);
+    if (mapping === undefined) {
+      const match = this._options.moduleNameMapper?.find(({regex}) =>
+        regex.test(moduleName),
+      );
+      const hasBackreference =
+        match && [match.moduleName].flat().some(target => /\$\d/.test(target));
+      mapping = match && !hasBackreference ? match : null;
+      this._fixedMappingCache.set(moduleName, mapping);
+    }
+    return mapping;
   }
 
   isCoreModule(moduleName: string): boolean {

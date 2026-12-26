@@ -164,7 +164,13 @@ export default class Runtime {
       this._environment.exportConditions?.() ?? [],
       config.extensionsToTreatAsEsm,
     );
-    this.mockState = new MockState(this._resolution, config);
+    // Bound before user code can spy on or replace `console.warn`.
+    const {console: testConsole} = this._environment.global;
+    this.mockState = new MockState(
+      this._resolution,
+      config,
+      testConsole.warn.bind(testConsole),
+    );
     this.cjsExportsCache = new CjsExportsCache({
       fileCache: this.fileCache,
       loadCoreReexport: (from, coreName) => this.requireModule(from, coreName),

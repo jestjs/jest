@@ -411,7 +411,9 @@ export class EsmLoader {
       const from = requiredFrom ?? modulePath;
       const {shouldMock, moduleID} = this.mockState.shouldMockEsmSync(
         from,
-        modulePath,
+        moduleName && this.mockState.hasRequestedPathEsmMock(from, moduleName)
+          ? moduleName
+          : modulePath,
       );
       if (
         shouldMock &&

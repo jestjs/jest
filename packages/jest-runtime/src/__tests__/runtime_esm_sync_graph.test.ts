@@ -865,6 +865,38 @@ describe('Runtime sync ESM graph - require(esm)', () => {
     },
   );
 
+  describe('mocking relative paths that `moduleNameMapper` sends to one file', () => {
+    async function createRuntimeWithSvgMocks() {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'mock-target.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      runtime.setModuleMock(FROM, './one.svg', () => ({default: 'one'}));
+      runtime.setModuleMock(FROM, './two.svg', () => ({default: 'two'}));
+      return runtime;
+    }
+
+    testWithVmEsm('import gets the mock of each path', async () => {
+      const runtime = await createRuntimeWithSvgMocks();
+      const m = await runtime.unstable_importModule(
+        FROM,
+        './import-mapped-svgs.mjs',
+      );
+      expect(m.namespace.one).toBe('one');
+      expect(m.namespace.two).toBe('two');
+    });
+
+    testWithSyncEsm('require gets the mock of each path', async () => {
+      const runtime = await createRuntimeWithSvgMocks();
+      expect(runtime.requireModuleOrMock(FROM, './one.svg').default).toBe(
+        'one',
+      );
+      expect(runtime.requireModuleOrMock(FROM, './two.svg').default).toBe(
+        'two',
+      );
+    });
+  });
+
   testWithSyncEsm(
     'honors jest.unstable_mockModule for transitive deps',
     async () => {

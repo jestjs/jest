@@ -557,3 +557,94 @@ describe('isolateModulesAsync', () => {
     });
   });
 });
+
+describe('mocking names that `moduleNameMapper` sends to one file', () => {
+  const mapper = {
+    '\\.svg$': '<rootDir>/global_image_stub.js',
+    '^@first/module$': '<rootDir>/RegularModule.js',
+    '^@second/module$': '<rootDir>/RegularModule.js',
+  };
+
+  let warn;
+  let runtime;
+  let load;
+  let jestObject;
+
+  beforeEach(async () => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    runtime = await createRuntime(__filename, {moduleNameMapper: mapper});
+    load = name => runtime.requireModuleOrMock(runtime.__mockRootPath, name);
+    jestObject = runtime.requireModule(runtime.__mockRootPath).jest;
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it('keeps mocks of different relative paths apart', () => {
+    const stub = load('./three.svg');
+    jestObject.doMock('./one.svg', () => 'one');
+    jestObject.doMock('./two.svg', () => 'two');
+
+    expect(load('./one.svg')).toBe('one');
+    expect(load('./two.svg')).toBe('two');
+    expect(load('./three.svg')).toBe(stub);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('applies a mock of the mapped file to every path', () => {
+    jestObject.doMock('./global_image_stub.js', () => 'every image');
+
+    expect(load('./one.svg')).toBe('every image');
+    expect(load('@/two.svg')).toBe('every image');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('restores the mapped file after a relative path is unmocked', () => {
+    const stub = load('./one.svg');
+    jestObject.doMock('./one.svg', () => 'one');
+    jestObject.dontMock('./one.svg');
+
+    expect(load('./one.svg')).toBe(stub);
+  });
+
+  it('shares a mock between aliases with their own entries', () => {
+    jestObject.doMock('@first/module', () => 'mocked');
+
+    expect(load('@second/module')).toBe('mocked');
+    expect(load('./RegularModule.js')).toBe('mocked');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once when a mock also applies to another name of its entry', () => {
+    jestObject.doMock('@/one.svg', () => 'one');
+    load('@/one.svg');
+    load('./one.svg');
+    expect(warn).not.toHaveBeenCalled();
+
+    load('@/two.svg');
+    load('@/three.svg');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "The mock of '@/one.svg' also applies to '@/two.svg'",
+      ),
+    );
+  });
+
+  it('warns when a second mock replaces the first', () => {
+    jestObject.doMock('@/one.svg', () => 'one');
+    jestObject.doMock('@/two.svg', () => 'two');
+
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not warn about virtual mocks', () => {
+    jestObject.doMock('@/one.svg', () => 'one', {virtual: true});
+    jestObject.doMock('@/two.svg', () => 'two', {virtual: true});
+
+    expect(load('@/one.svg')).toBe('one');
+    expect(load('@/two.svg')).toBe('two');
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

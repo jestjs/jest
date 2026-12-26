@@ -40,12 +40,16 @@ function canonicalizeImportSpecifier(moduleName: string): string {
   return decodeRelativeSpecifier(canonicalizeDataUri(moduleName));
 }
 
+const isPathSpecifier = (moduleName: string): boolean =>
+  moduleName.startsWith('.') || path.isAbsolute(moduleName);
+
 const NO_MOCK: MockDecision = Object.freeze({moduleID: '', shouldMock: false});
 
 export class MockState {
   private readonly resolution: Resolution;
   private readonly rootDir: string;
   private readonly unmockList: RegExp | undefined;
+  private readonly warn: (message: string) => void;
 
   private shouldAutoMock: boolean;
 
@@ -61,6 +65,11 @@ export class MockState {
   private readonly virtualCjsMocks = new Map<string, boolean>();
   private readonly virtualEsmMocks = new Map<string, boolean>();
 
+  // Module ID to the name it was mocked under, for names that share the ID with
+  // everything else their `moduleNameMapper` entry matches.
+  private readonly sharedMockNames = new Map<string, string>();
+  private readonly warnedSharedMocks = new Set<string>();
+
   private readonly shouldMockCache = new Map<string, boolean>();
   private readonly shouldUnmockTransitiveDepsCache = new Map<string, boolean>();
   private readonly transitiveShouldMock = new Map<string, boolean>();
@@ -71,8 +80,13 @@ export class MockState {
     (moduleName: string, moduleMock: unknown) => unknown
   >();
 
-  constructor(resolution: Resolution, config: Config.ProjectConfig) {
+  constructor(
+    resolution: Resolution,
+    config: Config.ProjectConfig,
+    warn: (message: string) => void,
+  ) {
     this.resolution = resolution;
+    this.warn = warn;
     this.rootDir = config.rootDir;
     this.shouldAutoMock = config.automock;
 
@@ -89,15 +103,10 @@ export class MockState {
       return NO_MOCK;
     }
 
-    const moduleID = this.resolution.getCjsModuleId(
-      this.virtualCjsMocks,
-      from,
-      moduleName,
-    );
-    return {
-      moduleID,
-      shouldMock: this.decideSync(from, moduleName, moduleID, 'cjs'),
-    };
+    const moduleID = this.getCjsModuleId(from, moduleName);
+    const shouldMock = this.decideSync(from, moduleName, moduleID, 'cjs');
+    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    return {moduleID, shouldMock};
   }
 
   shouldMockEsmSync(from: string, moduleName: string): MockDecision {
@@ -106,15 +115,10 @@ export class MockState {
     }
 
     moduleName = canonicalizeDataUri(moduleName);
-    const moduleID = this.resolution.getEsmModuleId(
-      this.virtualEsmMocks,
-      from,
-      moduleName,
-    );
-    return {
-      moduleID,
-      shouldMock: this.decideSync(from, moduleName, moduleID, 'esm'),
-    };
+    const moduleID = this.getEsmModuleId(from, moduleName);
+    const shouldMock = this.decideSync(from, moduleName, moduleID, 'esm');
+    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    return {moduleID, shouldMock};
   }
 
   async shouldMockEsmAsync(
@@ -126,15 +130,16 @@ export class MockState {
     }
 
     moduleName = canonicalizeDataUri(moduleName);
-    const moduleID = await this.resolution.getEsmModuleIdAsync(
-      this.virtualEsmMocks,
-      from,
-      moduleName,
-    );
-    return {
-      moduleID,
-      shouldMock: await this.decideEsmAsync(from, moduleName, moduleID),
-    };
+    const moduleID =
+      this.findRequestedPathMock(this.explicitEsmMock, from, moduleName) ??
+      (await this.resolution.getEsmModuleIdAsync(
+        this.virtualEsmMocks,
+        from,
+        moduleName,
+      ));
+    const shouldMock = await this.decideEsmAsync(from, moduleName, moduleID);
+    if (shouldMock) this.warnIfMockIsShared(moduleID, moduleName);
+    return {moduleID, shouldMock};
   }
 
   // Deriving a module ID resolves the specifier and runs every
@@ -318,6 +323,88 @@ export class MockState {
     return true;
   }
 
+  // Tells paths mapped to one file apart by the path as requested. Other names
+  // get no such ID, since they may be aliases of one module.
+  private getRequestedPathMockId(
+    from: string,
+    moduleName: string,
+  ): string | null {
+    if (!isPathSpecifier(moduleName)) return null;
+    const mapping = this.resolution.getFixedMapping(moduleName);
+    if (!mapping) return null;
+
+    const requestedPath = path.normalize(
+      this.resolution.getModulePath(from, moduleName),
+    );
+    const isMappedToItself = [mapping.moduleName]
+      .flat()
+      .some(target => path.normalize(target) === requestedPath);
+    return isMappedToItself ? null : `mapped${path.delimiter}${requestedPath}`;
+  }
+
+  private findRequestedPathMock(
+    explicitMocks: Map<string, boolean>,
+    from: string,
+    moduleName: string | undefined,
+  ): string | null {
+    if (!moduleName || explicitMocks.size === 0) return null;
+    const mockID = this.getRequestedPathMockId(from, moduleName);
+    return mockID !== null && explicitMocks.has(mockID) ? mockID : null;
+  }
+
+  hasRequestedPathEsmMock(from: string, moduleName: string): boolean {
+    return (
+      this.findRequestedPathMock(this.explicitEsmMock, from, moduleName) !==
+      null
+    );
+  }
+
+  private trackSharedMock(moduleID: string, moduleName: string): void {
+    this.warnIfMockIsShared(moduleID, moduleName);
+    if (this.resolution.getFixedMapping(moduleName)) {
+      this.sharedMockNames.set(moduleID, moduleName);
+    } else {
+      this.sharedMockNames.delete(moduleID);
+    }
+  }
+
+  private warnIfMockIsShared(moduleID: string, moduleName: string): void {
+    const mockedName = this.sharedMockNames.get(moduleID);
+    if (
+      mockedName === undefined ||
+      mockedName === moduleName ||
+      this.warnedSharedMocks.has(moduleID)
+    ) {
+      return;
+    }
+
+    const mapping = this.resolution.getFixedMapping(moduleName);
+    if (!mapping || mapping !== this.resolution.getFixedMapping(mockedName)) {
+      return;
+    }
+
+    // `@/logo.png` and `../logo.png` are likely one file, reached through an
+    // alias and by path.
+    if (
+      isPathSpecifier(moduleName) &&
+      path.basename(moduleName) === path.basename(mockedName)
+    ) {
+      return;
+    }
+
+    this.warnedSharedMocks.add(moduleID);
+    const target = [mapping.moduleName]
+      .flat()
+      .map(name => name.replace(this.rootDir, '<rootDir>'))
+      .join(', ');
+    this.warn(
+      `The mock of '${mockedName}' also applies to '${moduleName}', because \`moduleNameMapper\` maps both to '${target}' with the pattern '${mapping.regex.source}'.\n\n` +
+        'To mock them separately, pass a factory and `{virtual: true}` for each mock. ' +
+        'If both names are the same module, give each name its own `moduleNameMapper` entry.\n' +
+        'See https://jestjs.io/docs/configuration#modulenamemapper-objectstring-string--arraystring',
+    );
+  }
+
   // ---- explicit registration ----
 
   setMock(
@@ -368,14 +455,20 @@ export class MockState {
     moduleName: string,
     mode: 'cjs' | 'esm',
   ): string {
+    let sharedID: string;
     try {
-      return mode === 'cjs'
-        ? this.resolution.getCjsModuleId(this.virtualCjsMocks, from, moduleName)
-        : this.resolution.getEsmModuleId(
-            this.virtualEsmMocks,
-            from,
-            moduleName,
-          );
+      sharedID =
+        mode === 'cjs'
+          ? this.resolution.getCjsModuleId(
+              this.virtualCjsMocks,
+              from,
+              moduleName,
+            )
+          : this.resolution.getEsmModuleId(
+              this.virtualEsmMocks,
+              from,
+              moduleName,
+            );
     } catch (error) {
       const moduleNotFound = Resolver.tryCastModuleNotFoundError(error);
       if (moduleNotFound) {
@@ -385,6 +478,29 @@ export class MockState {
       }
       throw error;
     }
+
+    const requestedPathID = this.getRequestedPathMockId(from, moduleName);
+    if (requestedPathID !== null) return requestedPathID;
+
+    this.trackSharedMock(sharedID, moduleName);
+    return sharedID;
+  }
+
+  // The mapped file looks up its own dependencies by the shared ID, so that ID
+  // is unmocked together with the requested path.
+  private unmock(
+    explicitMocks: Map<string, boolean>,
+    sharedID: string,
+    from: string,
+    moduleName: string,
+  ): string {
+    explicitMocks.set(sharedID, false);
+    this.sharedMockNames.delete(sharedID);
+
+    const requestedPathID = this.getRequestedPathMockId(from, moduleName);
+    if (requestedPathID === null) return sharedID;
+    explicitMocks.set(requestedPathID, false);
+    return requestedPathID;
   }
 
   disableAutomock(): void {
@@ -401,7 +517,7 @@ export class MockState {
       from,
       moduleName,
     );
-    this.explicitCjsMock.set(moduleID, false);
+    this.unmock(this.explicitCjsMock, moduleID, from, moduleName);
   }
 
   unmockEsm(from: string, moduleName: string): void {
@@ -411,7 +527,7 @@ export class MockState {
       from,
       moduleName,
     );
-    this.explicitEsmMock.set(moduleID, false);
+    this.unmock(this.explicitEsmMock, moduleID, from, moduleName);
   }
 
   deepUnmock(from: string, moduleName: string): void {
@@ -420,17 +536,25 @@ export class MockState {
       from,
       moduleName,
     );
-    this.explicitCjsMock.set(moduleID, false);
+    const unmockedID = this.unmock(
+      this.explicitCjsMock,
+      moduleID,
+      from,
+      moduleName,
+    );
     this.transitiveShouldMock.set(moduleID, false);
+    this.transitiveShouldMock.set(unmockedID, false);
   }
 
   markExplicitCjsMock(from: string, moduleName: string): void {
-    const moduleID = this.resolution.getCjsModuleId(
+    const sharedID = this.resolution.getCjsModuleId(
       this.virtualCjsMocks,
       from,
       moduleName,
     );
-    this.explicitCjsMock.set(moduleID, true);
+    const requestedPathID = this.getRequestedPathMockId(from, moduleName);
+    if (requestedPathID === null) this.trackSharedMock(sharedID, moduleName);
+    this.explicitCjsMock.set(requestedPathID ?? sharedID, true);
   }
 
   addOnGenerateMock<T>(
@@ -442,18 +566,16 @@ export class MockState {
   }
 
   getCjsModuleId(from: string, moduleName?: string): string {
-    return this.resolution.getCjsModuleId(
-      this.virtualCjsMocks,
-      from,
-      moduleName,
+    return (
+      this.findRequestedPathMock(this.explicitCjsMock, from, moduleName) ??
+      this.resolution.getCjsModuleId(this.virtualCjsMocks, from, moduleName)
     );
   }
 
   getEsmModuleId(from: string, moduleName?: string): string {
-    return this.resolution.getEsmModuleId(
-      this.virtualEsmMocks,
-      from,
-      moduleName,
+    return (
+      this.findRequestedPathMock(this.explicitEsmMock, from, moduleName) ??
+      this.resolution.getEsmModuleId(this.virtualEsmMocks, from, moduleName)
     );
   }
 
@@ -513,6 +635,8 @@ export class MockState {
     this.transitiveShouldMock.clear();
     this.virtualCjsMocks.clear();
     this.virtualEsmMocks.clear();
+    this.sharedMockNames.clear();
+    this.warnedSharedMocks.clear();
     this.onGenerateMockCallbacks.clear();
   }
 }
