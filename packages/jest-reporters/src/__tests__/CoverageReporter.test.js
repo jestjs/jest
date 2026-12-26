@@ -373,6 +373,36 @@ describe('onRunComplete', () => {
     expect(testReporter.getLastError()).toBeUndefined();
   });
 
+  test.each(['path-test', 'path-test/'])(
+    'does not count path-test-files toward the %s directory threshold',
+    async directory => {
+      const testReporter = new CoverageReporter({
+        collectCoverage: true,
+        coverageThreshold: {[fixturePath(directory)]: {statements: 100}},
+      });
+      testReporter.log = jest.fn();
+
+      await testReporter.onRunComplete(new Set(), mockAggResults);
+
+      expect(testReporter.getLastError()).toBeUndefined();
+    },
+  );
+
+  test('reports missing coverage when only a longer filename matches', async () => {
+    const threshold = fixturePath('path-test/100pc_coverage_file');
+    const testReporter = new CoverageReporter({
+      collectCoverage: true,
+      coverageThreshold: {[threshold]: {statements: 100}},
+    });
+    testReporter.log = jest.fn();
+
+    await testReporter.onRunComplete(new Set(), mockAggResults);
+
+    expect(testReporter.getLastError()?.message).toBe(
+      `Jest: Coverage data for ${threshold} was not found.`,
+    );
+  });
+
   test('getLastError() returns an error when there is no coverage data for a threshold', async () => {
     const testReporter = new CoverageReporter(
       {
