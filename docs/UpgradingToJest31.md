@@ -209,6 +209,25 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
 
+### Mocks of paths that `moduleNameMapper` sends to one file
+
+When a [`moduleNameMapper`](/docs/configuration#modulenamemapper-objectstring-string--arraystring) entry without backreferences maps several relative or absolute paths to one file, a mock of one path applies only to that path. In Jest 30 it applied to everything mapped to the file, and the last mock replaced the others.
+
+```js
+// moduleNameMapper: {'\\.png$': '<rootDir>/fileMock.js'}
+jest.mock('./one.png', () => 'one');
+
+require('./one.png'); // 'one'
+require('./two.png'); // the content of `fileMock.js`, was 'one' in Jest 30
+```
+
+If a mock no longer applies, use the same name in `jest.mock` as the code under test:
+
+- A mock of `./one.png` does not apply to an alias such as `@/one.png`. Jest prints a warning for this.
+- `./config` and `./config.js` have separate mocks, unless one of them is the mapped file.
+
+To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
+
 ## Package API Changes
 
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
