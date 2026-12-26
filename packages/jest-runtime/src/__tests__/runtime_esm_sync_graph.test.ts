@@ -897,7 +897,9 @@ describe('Runtime sync ESM graph - require(esm)', () => {
         await runtime.unstable_importModule(FROM, './import-mapped-alias.mjs');
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining("'@/one.svg' is not mocked"),
+          expect.stringContaining(
+            "'@/one.svg' does not use the mocks of these paths",
+          ),
         );
       } finally {
         warn.mockRestore();

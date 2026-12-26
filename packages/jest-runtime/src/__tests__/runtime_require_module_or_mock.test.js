@@ -651,6 +651,26 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     expect(load('./nested/global_image_stub')).toBe('every image');
   });
 
+  it.each([
+    ['TestModuleNameMapperResolution.jsx', './TestModuleNameMapperResolution'],
+    ['MyDirectoryModule/index.js', './MyDirectoryModule'],
+    ['MyDirectoryModule/index.js', './MyDirectoryModule/'],
+    ['MyDirectoryModule/index.js', './MyDirectoryModule/index'],
+    ['MyDirectoryModule', './MyDirectoryModule/'],
+    ['MyDirectoryModule', './MyDirectoryModule/index'],
+    ['MyDirectoryModule', './MyDirectoryModule/index.js'],
+  ])(
+    'applies a mock of the mapped file %s requested as %s',
+    async (target, mockedName) => {
+      runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'^\\.': `<rootDir>/${target}`},
+      });
+      load('@jest/globals').jest.doMock(mockedName, () => 'mocked');
+
+      expect(load('./other')).toBe('mocked');
+    },
+  );
+
   it('keeps the mock of a path when an alias or the mapped file is unmocked', () => {
     jestObject.doMock('./one.svg', () => 'one');
     jestObject.dontMock('@/one.svg');
@@ -712,7 +732,9 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     load('@/one.svg');
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("'@/one.svg' is not mocked"),
+      expect.stringContaining(
+        "'@/one.svg' does not use the mocks of these paths",
+      ),
     );
   });
 
@@ -734,7 +756,9 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("'@/assets/one.svg' is not mocked"),
+      expect.stringContaining(
+        "'@/assets/one.svg' does not use the mocks of these paths",
+      ),
     );
   });
 

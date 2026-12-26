@@ -48,6 +48,10 @@ type FixedMapping = NonNullable<ReturnType<Resolution['getFixedMapping']>>;
 
 const OMITTED_PATH_END = /^(?:[/\\]index)?(?:\.[^./\\]+)?$/;
 
+const isPathOfFile = (requestedPath: string, file: string): boolean =>
+  file.startsWith(requestedPath) &&
+  OMITTED_PATH_END.test(file.slice(requestedPath.length));
+
 const isPathSpecifier = (moduleName: string): boolean =>
   moduleName.startsWith('.') || path.isAbsolute(moduleName);
 
@@ -346,7 +350,8 @@ export class MockState {
     const mapping = this.resolution.getFixedMapping(moduleName);
     if (!mapping) return null;
 
-    const requestedPath = path.normalize(
+    // Unlike `path.normalize`, this drops a trailing slash.
+    const requestedPath = path.resolve(
       this.resolution.getModulePath(from, moduleName),
     );
     return this.isMappedFile(from, moduleName, requestedPath, mapping)
@@ -363,18 +368,14 @@ export class MockState {
     const targets = [mapping.moduleName]
       .flat()
       .map(target => path.normalize(target));
-    const isTarget = targets.some(
-      target =>
-        target.startsWith(requestedPath) &&
-        OMITTED_PATH_END.test(target.slice(requestedPath.length)),
-    );
-    if (isTarget) return true;
+    if (targets.some(target => isPathOfFile(requestedPath, target)))
+      return true;
+    if (targets.every(target => !requestedPath.startsWith(target)))
+      return false;
 
     // The target can also leave out the extension or the `index` file.
-    return (
-      targets.some(target => requestedPath.startsWith(target)) &&
-      this.resolution.resolveCjsStub(from, moduleName) === requestedPath
-    );
+    const mappedFile = this.resolution.resolveCjsStub(from, moduleName);
+    return mappedFile !== null && isPathOfFile(requestedPath, mappedFile);
   }
 
   private findRequestedPathMock(
@@ -441,7 +442,7 @@ export class MockState {
 
     this.warnedAliases.add(moduleName);
     this.warn(
-      `'${moduleName}' is not mocked. \`moduleNameMapper\` maps it to '${target}', like these mocked paths with the same file name:\n` +
+      `'${moduleName}' does not use the mocks of these paths, although they have the same file name and \`moduleNameMapper\` maps them all to '${target}':\n` +
         `${missedMocks.join('\n')}\n\n` +
         `If one of them is the same file as '${moduleName}', mock '${moduleName}' instead.\n${
           MODULE_NAME_MAPPER_DOCS
