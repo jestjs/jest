@@ -85,6 +85,18 @@ describe('NodeEnvironment', () => {
     expect(env.fakeTimersModern).toBeDefined();
   });
 
+  it.each(['FormData', 'Headers', 'Request', 'Response', 'WebSocket'] as const)(
+    'exposes the host `%s`',
+    name => {
+      const env = new NodeEnvironment(
+        {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+        context,
+      );
+
+      expect(runInContext(name, env.context!)).toBe(globalThis[name]);
+    },
+  );
+
   test('TextEncoder references the same global Uint8Array constructor', () => {
     expect(new TextEncoder().encode('abc')).toBeInstanceOf(Uint8Array);
   });
