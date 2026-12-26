@@ -565,6 +565,43 @@ describe('whenCalledWith', () => {
     );
   });
 
+  it('keeps the first branch registered inside withImplementation', () => {
+    const fallback = () => 'fallback';
+    const fn = moduleMocker.fn<(arg: string) => string>(fallback);
+    fn.mockReturnValueOnce('once');
+
+    fn.withImplementation(
+      () => 'temp',
+      () => {
+        fn.whenCalledWith('x').mockReturnValue('X');
+        expect(fn('x')).toBe('X');
+        expect(fn('other')).toBe('temp');
+      },
+    );
+
+    expect(fn.getMockImplementation()).toBe(fallback);
+    expect(fn('x')).toBe('once');
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBe('fallback');
+  });
+
+  it('keeps the first branch when the withImplementation callback rejects', async () => {
+    const fn = moduleMocker.fn<(arg: string) => string>();
+
+    await expect(
+      fn.withImplementation(
+        () => 'temp',
+        async () => {
+          fn.whenCalledWith('x').mockReturnValue('X');
+          throw new Error('boom');
+        },
+      ),
+    ).rejects.toThrow('boom');
+
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBeUndefined();
+  });
+
   it('preserves existing and new branches after withImplementation', () => {
     const fn = moduleMocker.fn<(arg: string) => string>();
     fn.whenCalledWith('x').mockReturnValue('X');
@@ -578,6 +615,50 @@ describe('whenCalledWith', () => {
 
     expect(fn('x')).toBe('X');
     expect(fn('y')).toBe('Y');
+  });
+
+  it('keeps a branch registered in a nested withImplementation', () => {
+    const fn = moduleMocker.fn<(arg: string) => string>(() => 'fallback');
+    fn.whenCalledWith('x').mockReturnValue('X');
+
+    fn.withImplementation(
+      () => 'outer',
+      () => {
+        fn.withImplementation(
+          () => 'inner',
+          () => {
+            fn.whenCalledWith('y').mockReturnValue('Y');
+          },
+        );
+
+        expect(fn('y')).toBe('Y');
+        expect(fn('other')).toBe('outer');
+      },
+    );
+
+    expect(fn('x')).toBe('X');
+    expect(fn('y')).toBe('Y');
+    expect(fn('other')).toBe('fallback');
+  });
+
+  it('restores branches when overlapping callbacks finish in start order', async () => {
+    const fn = moduleMocker.fn<(arg: string) => string>(() => 'fallback');
+    fn.whenCalledWith('x').mockReturnValue('X');
+
+    const first = fn.withImplementation(
+      () => 'first',
+      () => Promise.resolve(),
+    );
+    await fn.withImplementation(
+      () => 'second',
+      async () => {
+        await first;
+        expect(fn('x')).toBe('second');
+      },
+    );
+
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBe('fallback');
   });
 
   it('discriminates Maps and Sets by content via iterableEquality', () => {
