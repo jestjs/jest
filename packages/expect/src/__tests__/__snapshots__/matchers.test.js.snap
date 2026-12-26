@@ -4684,6 +4684,36 @@ Expected: not <g>{}</>
 Received:     <r>{"a": "hello", "ref": [Circular]}</>
 `;
 
+exports[`toMatchObject() circular references transitive circular references {pass: false} expect({"a": "hello", "nestedObj": null}).toMatchObject({"a": "hello", "nestedObj": {"parentObj": [Circular]}}) 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 3</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "a": "hello",</>
+<g>-   "nestedObj": Object {</>
+<g>-     "parentObj": [Circular],</>
+<g>-   },</>
+<r>+   "nestedObj": null,</>
+<d>  }</>
+`;
+
+exports[`toMatchObject() circular references transitive circular references {pass: false} expect({"a": "hello", "nestedObj": undefined}).toMatchObject({"a": "hello", "nestedObj": {"parentObj": [Circular]}}) 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 3</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "a": "hello",</>
+<g>-   "nestedObj": Object {</>
+<g>-     "parentObj": [Circular],</>
+<g>-   },</>
+<r>+   "nestedObj": undefined,</>
+<d>  }</>
+`;
+
 exports[`toMatchObject() circular references transitive circular references {pass: false} expect({"a": "world", "nestedObj": {"parentObj": [Circular]}}).toMatchObject({"a": "hello", "nestedObj": {"parentObj": [Circular]}}) 1`] = `
 <d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
 

@@ -4862,6 +4862,7 @@ __metadata:
     collect-v8-coverage: "npm:^1.0.4"
     jest-haste-map: "workspace:*"
     jest-resolve: "workspace:*"
+    jest-util: "workspace:*"
   languageName: unknown
   linkType: soft
 
