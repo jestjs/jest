@@ -10,6 +10,7 @@ import fs from 'graceful-fs';
 import WatchmanWatcher from '../WatchmanWatcher';
 
 const mockClients = [];
+const mockWatchProject = jest.fn();
 jest.mock('fb-watchman', () => {
   const {EventEmitter} = require('node:events');
 
@@ -29,7 +30,9 @@ jest.mock('fb-watchman', () => {
       this.commands.push(args);
       const [name, root] = args;
       if (name === 'watch-project') {
-        callback(null, {relative_path: '', watch: root});
+        callback(null, mockWatchProject(root));
+      } else if (name === 'watch') {
+        callback(null, {watch: root});
       } else if (name === 'clock') {
         callback(null, {clock: 'c:current'});
       } else {
@@ -48,6 +51,7 @@ jest.mock('node:os', () => ({
 }));
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual('graceful-fs'),
+  existsSync: jest.fn(() => false),
   lstat: jest.fn(),
 }));
 
@@ -76,6 +80,10 @@ describe('WatchmanWatcher', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockClients.length = 0;
+    mockWatchProject.mockImplementation(root => ({
+      relative_path: '',
+      watch: root,
+    }));
   });
 
   describe('subscription clock', () => {
@@ -110,6 +118,32 @@ describe('WatchmanWatcher', () => {
 
       expect(subscribedSince(mockClients[1])).toBe('c:current');
     });
+  });
+
+  it('subscribes to a project with its own `.watchmanconfig` directly', () => {
+    const project = path.join(ROOT, 'project');
+    mockWatchProject.mockReturnValue({
+      relative_path: 'project/src',
+      watch: ROOT,
+    });
+    jest
+      .mocked(fs.existsSync)
+      .mockImplementation(
+        file => file === path.join(project, '.watchmanconfig'),
+      );
+
+    // eslint-disable-next-line no-new
+    new WatchmanWatcher(path.join(project, 'src'), {
+      getInitialClock: watchRoot =>
+        watchRoot === project ? 'c:crawl' : undefined,
+      glob: [],
+    });
+
+    const [, watchRoot, , options] = mockClients[0].commands.find(
+      ([name]) => name === 'subscribe',
+    );
+    expect(watchRoot).toBe(project);
+    expect(options).toMatchObject({relative_root: 'src', since: 'c:crawl'});
   });
 
   it('ignores EPERM when an outside process makes a file unreadable on Windows', () => {

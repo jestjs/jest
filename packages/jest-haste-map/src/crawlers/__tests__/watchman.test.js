@@ -34,6 +34,11 @@ jest.mock('fb-watchman', () => {
   return {Client};
 });
 
+jest.mock('graceful-fs', () => ({
+  ...jest.requireActual('graceful-fs'),
+  existsSync: jest.fn(() => false),
+}));
+
 const forcePOSIXPaths = path => path.replaceAll('\\', '/');
 const pearMatcher = path => /pear/.test(path);
 
@@ -124,6 +129,7 @@ describe('watchman watch', () => {
   });
 
   afterEach(() => {
+    require('graceful-fs').existsSync.mockImplementation(() => false);
     watchman.Client.mock.instances[0].command.mockClear();
     watchman.Client.prototype.connect.mockClear();
   });
@@ -581,6 +587,53 @@ describe('watchman watch', () => {
     expect(removedFiles).toEqual(new Map());
 
     expect(client.end).toHaveBeenCalled();
+  });
+
+  test('watches a project with its own `.watchmanconfig` directly', async () => {
+    const fs = require('graceful-fs');
+    jest
+      .mocked(fs.existsSync)
+      .mockImplementation(
+        file => file === path.join(FRUITS, '.watchmanconfig'),
+      );
+    const source = path.join(FRUITS, 'src');
+    mockResponse = {
+      query: {
+        [FRUITS]: {
+          clock: 'c:fake-clock:1',
+          files: [
+            {exists: true, mtime_ms: 30, name: 'src/strawberry.js', size: 40},
+          ],
+          is_fresh_instance: true,
+          version: '4.5.0',
+        },
+        [ROOT_MOCK]: {
+          clock: 'c:fake-clock:1',
+          files: [],
+          is_fresh_instance: true,
+          version: '4.5.0',
+        },
+      },
+      watch: {[FRUITS]: {watch: forcePOSIXPaths(FRUITS)}},
+      'watch-project': {
+        [source]: {
+          relative_path: 'fruits/src',
+          watch: forcePOSIXPaths(ROOT_MOCK),
+        },
+      },
+    };
+
+    const {hasteMap} = await watchmanCrawl({
+      data: {clocks: new Map(), files: new Map()},
+      extensions: ['js'],
+      ignore: pearMatcher,
+      rootDir: FRUITS,
+      roots: [source],
+    });
+
+    expect(hasteMap.files.keys().toArray()).toEqual([
+      path.join('src', 'strawberry.js'),
+    ]);
   });
 
   test('SHA-1 requested and available', async () => {
