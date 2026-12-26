@@ -2060,6 +2060,40 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledWith(fileName1, 'utf8');
   });
 
+  it.each(['transform', 'transformAsync'] as const)(
+    'keeps only the latest version of an edited file in memory with `%s`',
+    async method => {
+      const statSync = jest.mocked(fs.statSync);
+      const originalStat = statSync.getMockImplementation()!;
+      const scriptTransformer = await createScriptTransformer({
+        ...config,
+        cache: false,
+      });
+      const transformVersion = (mtime: number) => {
+        statSync.mockImplementation(
+          () => ({isFile: () => true, mtime: new Date(mtime)}) as fs.Stats,
+        );
+        return scriptTransformer[method](
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+      };
+
+      try {
+        const first = await transformVersion(1);
+        expect(await transformVersion(1)).toBe(first);
+
+        const edited = await transformVersion(2);
+        expect(edited).not.toBe(first);
+        expect(await transformVersion(2)).toBe(edited);
+
+        expect(await transformVersion(1)).not.toBe(first);
+      } finally {
+        statSync.mockImplementation(originalStat);
+      }
+    },
+  );
+
   it('does not reuse the in-memory cache between different projects', async () => {
     const scriptTransformer = await createScriptTransformer({
       ...config,

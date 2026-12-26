@@ -55,7 +55,7 @@ type ProjectCache = {
   configString: string;
   ignorePatternsRegExp?: RegExp;
   transformRegExp?: Array<[RegExp, string, Record<string, unknown>]>;
-  transformedFiles: Map<string, TransformResult>;
+  transformedFiles: Map<string, {mtime: number; result: TransformResult}>;
 };
 
 // This data structure is used to avoid recalculating some data every time that
@@ -745,21 +745,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = await this._transformAndBuildScriptAsync(
+    const result = await this._transformAndBuildScriptAsync(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -773,22 +772,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = this._transformAndBuildScript(
+    const result = this._transformAndBuildScript(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -1073,14 +1070,7 @@ function getScriptCacheKey(
   instrument: boolean,
   options: CallerTransformOptions,
 ): string {
-  const mtime = fs.statSync(filename).mtime;
-
-  return [
-    filename,
-    String(mtime.getTime()),
-    instrument ? 'instrumented' : '',
-    callerSupport(options),
-  ]
+  return [filename, instrument ? 'instrumented' : '', callerSupport(options)]
     .filter(Boolean)
     .join('_');
 }
