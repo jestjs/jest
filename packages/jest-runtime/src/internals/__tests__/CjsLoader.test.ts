@@ -284,6 +284,40 @@ describe('CjsLoader.requireModule with an untransformed ES module', () => {
     },
   );
 
+  testWithoutSyncEsm('does not change the error of a manual mock', () => {
+    const source = 'export default 1;';
+    const error = new SyntaxError("Unexpected token 'export'");
+    const loadMock = () => {
+      const {loader, stubs} = makeLoaderFor('/esm-mock.js', source);
+      stubs.executor.exec.mockImplementation(rejectWith(error));
+      loader.loadModule(
+        {
+          children: [],
+          exports: {},
+          filename: '/esm-mock.js',
+          id: '/esm-mock.js',
+          isPreloading: false,
+          loaded: false,
+          path: '/',
+        },
+        '/from.js',
+        'm',
+        '/esm-mock.js',
+        undefined,
+        new Map(),
+      );
+    };
+    expect(loadMock).toThrow(error);
+
+    const {loader, stubs} = makeLoaderFor('/esm-mock.js', source);
+    stubs.executor.exec.mockImplementation(rejectWith(error));
+    expect(() => loader.requireModule('/from.js', 'm')).toThrow(
+      expect.objectContaining({code: 'ERR_REQUIRE_ESM'}),
+    );
+
+    expect(loadMock).toThrow(error);
+  });
+
   testWithoutSyncEsm('does not remember other failures', () => {
     const source = 'module.exports = 1;';
     const error = new Error('failed while running');

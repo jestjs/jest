@@ -163,6 +163,7 @@ export class CjsLoader {
         modulePath,
         options,
         moduleRegistry,
+        /* rejectKnownEsm */ true,
       );
     } catch (error) {
       moduleRegistry.delete(modulePath);
@@ -299,6 +300,8 @@ export class CjsLoader {
     modulePath: string,
     options: TransformOptions | undefined,
     moduleRegistry: ModuleRegistry,
+    // Off for manual mocks, which report the syntax error of an ES module.
+    rejectKnownEsm = false,
   ): void {
     if (path.extname(modulePath) === '.json') {
       const transformed = this.transformCache.transformJson(
@@ -323,7 +326,9 @@ export class CjsLoader {
           'You are trying to `require` a file outside of the scope of the test code.',
         );
       }
-      const rejectedSource = rejectedEsmSources.get(modulePath);
+      const rejectedSource = rejectKnownEsm
+        ? rejectedEsmSources.get(modulePath)
+        : undefined;
       if (rejectedSource !== undefined) {
         if (
           rejectedSource ===
