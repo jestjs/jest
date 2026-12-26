@@ -317,7 +317,8 @@ async function runTestInternal(
       result.numPassingTests +
       result.numFailingTests +
       result.numPendingTests +
-      result.numTodoTests;
+      result.numTodoTests +
+      (result.numWarnTests ?? 0);
 
     const end = Date.now();
     const testRuntime = end - start;

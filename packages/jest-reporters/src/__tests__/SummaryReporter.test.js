@@ -6,6 +6,7 @@
  */
 'use strict';
 
+import {stripVTControlCharacters as stripAnsi} from 'node:util';
 import {TestPathPatterns} from '@jest/pattern';
 
 let SummaryReporter;
@@ -227,6 +228,38 @@ describe('summaryThreshold option', () => {
     expect(results.join('').replaceAll('\\', '/')).toMatchSnapshot();
   });
 
+  it('Should not print warnings in the summary of failing tests', () => {
+    const options = {
+      summaryThreshold: aggregatedResults.numTotalTestSuites - 1,
+    };
+
+    requireReporter();
+    const testReporter = new SummaryReporter(globalConfig, options);
+    testReporter.onRunComplete(new Set(), {
+      ...aggregatedResults,
+      testResults: [
+        ...aggregatedResults.testResults,
+        {
+          failureMessage: 'WarningMessage',
+          numFailingTests: 0,
+          numWarnTests: 1,
+          testFilePath: 'path3',
+        },
+        {
+          failureMessage: 'FailureAndWarningMessage',
+          numFailingTests: 1,
+          numWarnTests: 1,
+          testFilePath: 'path4',
+        },
+      ],
+    });
+
+    const output = results.join('');
+    expect(output).toContain('FailureMessage1');
+    expect(output).toContain('FailureAndWarningMessage');
+    expect(output).not.toContain('path3');
+  });
+
   it('Should throw error if threshold is not a number', () => {
     const options = {
       summaryThreshold: 'not a number',
@@ -237,6 +270,26 @@ describe('summaryThreshold option', () => {
       'The option summaryThreshold should be a number',
     );
   });
+});
+
+test.each([
+  ['a passing', '\n', {numFailingTests: 0}],
+  ['a warning', '', {numFailingTests: 0, numWarnTests: 1}],
+  ['a failing', '', {numFailingTests: 1}],
+])('lines up the summary after %s test file', (_, newline, counts) => {
+  const aggregatedResults = {
+    numTotalTestSuites: 1,
+    snapshot: {},
+    startTime: 0,
+    testResults: [counts],
+  };
+
+  requireReporter();
+  new SummaryReporter(globalConfig).onRunComplete(new Set(), aggregatedResults);
+
+  expect(stripAnsi(results.join(''))).toMatch(
+    new RegExp(`^${newline}Test Suites:`),
+  );
 });
 
 test('keeps characters outside the BMP intact in the failure summary', () => {

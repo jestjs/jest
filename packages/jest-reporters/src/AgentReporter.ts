@@ -17,8 +17,9 @@ import type {ReporterOnStartOptions} from './types';
 
 /**
  * A reporter optimized for AI coding agents that reduces token usage by only
- * printing failing tests and the final summary. Automatically activated when
- * an AI agent environment is detected (via the AI_AGENT env var or std-env).
+ * printing failing tests, warnings and the final summary. Automatically
+ * activated when an AI agent environment is detected (via the AI_AGENT env var
+ * or std-env).
  */
 export default class AgentReporter extends DefaultReporter {
   static override readonly filename = __filename;
@@ -48,10 +49,12 @@ export default class AgentReporter extends DefaultReporter {
   ): void {
     this.testFinished(test.context.config, testResult, aggregatedResults);
 
-    // Only print output for test files that have failures.
+    // Only print output for test files that have failures or warnings.
     if (
       !testResult.skipped &&
-      (testResult.numFailingTests > 0 || testResult.testExecError)
+      (testResult.numFailingTests > 0 ||
+        testResult.numWarnTests ||
+        testResult.testExecError)
     ) {
       this.printTestFileHeader(
         testResult.testFilePath,

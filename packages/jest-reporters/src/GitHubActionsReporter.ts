@@ -25,6 +25,7 @@ import {
 } from 'jest-message-util';
 import {specialChars} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import hasOnlyWarnings from './hasOnlyWarnings';
 
 type AnnotationOptions = {
   file?: string;
@@ -119,7 +120,7 @@ export default class GitHubActionsReporter extends BaseReporter {
         this.#createAnnotation({
           ...this.#getMessageDetails(failureMessage, context.config),
           title,
-          type: 'error',
+          type: result.status === 'warn' ? 'warning' : 'error',
         });
       }
     }
@@ -374,6 +375,9 @@ export default class GitHubActionsReporter extends BaseReporter {
         case 'failed':
           resultSymbol = chalk.red(ICONS.failed);
           break;
+        case 'warn':
+          resultSymbol = chalk.yellow(ICONS.warn);
+          break;
         case 'todo':
           resultSymbol = chalk.magenta(ICONS.todo);
           break;
@@ -433,7 +437,11 @@ export default class GitHubActionsReporter extends BaseReporter {
         this.log('');
         written = true;
       }
-      this.startGroup(`Errors thrown in ${testDir}`);
+      this.startGroup(
+        hasOnlyWarnings(result)
+          ? `Warnings reported in ${testDir}`
+          : `Errors thrown in ${testDir}`,
+      );
       if (
         consoleLog &&
         !this.options.silent &&

@@ -1749,6 +1749,27 @@ export default class MyRunner extends CallbackTestRunner {
 
 If you need to restrict your test-runner to only run in serial rather than being executed in parallel your class should have the property `isSerial` to be set as `true`.
 
+A runner can report a problem that should not fail the run, such as a lint warning, by giving a test the status `'warn'`. Count these tests in `numWarnTests`, and set `failureMessage` and `failureMessages` like for a failing test:
+
+```js
+const testResult = {
+  // ...the other properties of the test result
+  failureMessage: '  ● no-console\n\n    Unexpected console statement.\n',
+  numFailingTests: 0,
+  numWarnTests: 1,
+  testResults: [
+    {
+      // ...the other properties of the assertion result
+      failureMessages: ['Unexpected console statement.'],
+      status: 'warn',
+      title: 'no-console',
+    },
+  ],
+};
+```
+
+Jest prints the messages of warnings like those of failures, with `WARN` instead of `FAIL` in front of the test file. The run still succeeds if nothing else failed.
+
 ### `sandboxInjectedGlobals` \[array&lt;string&gt;]
 
 :::tip
@@ -2316,14 +2337,16 @@ This option allows the use of a custom results processor. This processor must be
   "numFailedTests": number,
   "numPendingTests": number,
   "numTodoTests": number,
+  "numWarnTests": number (only exists if there are warnings),
   "openHandles": Array<Error>,
   "testResults": [{
     "numFailingTests": number,
     "numPassingTests": number,
     "numPendingTests": number,
+    "numWarnTests": number (only exists if the runner supports warnings),
     "testResults": [{
       "title": string (message in it block),
-      "status": "failed" | "pending" | "passed",
+      "status": "failed" | "warn" | "pending" | "passed",
       "ancestorTitles": [string (message in describe blocks)],
       "failureMessages": [string],
       "numPassingAsserts": number,

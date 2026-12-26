@@ -23,6 +23,14 @@ declare const snapshotSummary: SnapshotSummary;
 declare const summaryOptions: SummaryOptions;
 declare const testResult: TestResult;
 
+// warnings
+
+expect(testResult.numWarnTests).type.toBe<number | undefined>();
+expect(aggregatedResults.numWarnTests).type.toBe<number | undefined>();
+expect<
+  TestResult['testResults'][number]['status']
+>().type.toBeAssignableFrom<'warn'>();
+
 // utils.formatTestPath()
 
 expect(utils.formatTestPath(globalConfig, 'some/path')).type.toBe<string>();

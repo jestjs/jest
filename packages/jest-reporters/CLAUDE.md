@@ -38,7 +38,7 @@ Constructor receives `(globalConfig, reporterOptions, reporterContext)`. `Summar
 
 **`DefaultReporter`**: buffers per-file output and flushes atomically on `onTestFileResult`, preventing interleaving from parallel workers. It wraps `process.stdout`/`stderr`.
 
-**`AgentReporter`**: extends `DefaultReporter` but suppresses all buffering, status rendering, and `onTestStart`. Only prints failing tests and the final summary. Auto-activated when `process.env.AI_AGENT` is set or `std-env` detects a CI/agent context.
+**`AgentReporter`**: extends `DefaultReporter` but suppresses all buffering, status rendering, and `onTestStart`. Only prints failing tests, warnings and the final summary. Auto-activated when `process.env.AI_AGENT` is set or `std-env` detects a CI/agent context.
 
 **`CoverageReporter`**: runs after all test workers finish. For `coverageProvider: 'babel'`, reads `global.__coverage__` from test results. For `'v8'`, reads V8 coverage data. `generateEmptyCoverage()` synthesises all-zero coverage for files never `require()`d.
 
