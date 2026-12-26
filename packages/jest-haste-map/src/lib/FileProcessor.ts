@@ -26,6 +26,9 @@ import {isIgnorableFileError} from './isIgnorableFileError';
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 const PACKAGE_JSON = `${path.sep}package.json`;
 
+// Reading this many files takes less time than starting the workers.
+const MAX_FILES_BEFORE_WORKERS = 200;
+
 type HasteWorker = typeof import('../worker');
 type WorkerOptions = {forceInBand: boolean};
 
@@ -343,6 +346,11 @@ export class FileProcessor {
       recoverDuplicates(hasteMap, relativeFilePath, fileMetadata[H.ID]);
     }
 
+    // Custom modules can be slow or have side effects, so they stay in workers.
+    const canProcessInBand =
+      this._options.dependencyExtractor == null &&
+      this._options.hasteImplModulePath == null;
+
     const promises: Array<Promise<void>> = [];
     try {
       for (const relativeFilePath of filesToProcess.keys()) {
@@ -357,7 +365,10 @@ export class FileProcessor {
           this._options.rootDir,
           relativeFilePath,
         );
-        const promise = this.processFile(hasteMap, map, mocks, filePath);
+        const promise = this.processFile(hasteMap, map, mocks, filePath, {
+          forceInBand:
+            canProcessInBand && promises.length < MAX_FILES_BEFORE_WORKERS,
+        });
         if (promise) {
           promises.push(promise);
         }
