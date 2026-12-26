@@ -136,7 +136,7 @@ export function getPackagesWithTsConfig() {
 }
 
 export const INLINE_REQUIRE_EXCLUDE_LIST =
-  /packages\/expect|(jest-(circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot))|pretty-format\//;
+  /packages[/\\]expect|(jest-(circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot))|pretty-format\//;
 
 export const copyrightSnippet = `
 /**
