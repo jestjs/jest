@@ -9,6 +9,7 @@
 import exit from 'exit-x';
 import type {
   SerializableError,
+  TestEvents,
   TestFileEvent,
   TestResult,
 } from '@jest/test-result';
@@ -20,6 +21,11 @@ import Runtime from 'jest-runtime';
 import {messageParent} from 'jest-worker';
 import runTest from './runTest';
 import type {ErrorWithCode, TestRunnerSerializedContext} from './types';
+import {
+  packFailureDetails,
+  packNestedErrors,
+  packTestResult,
+} from './workerMessages';
 
 export type SerializableResolver = {
   config: Config.ProjectConfig;
@@ -54,6 +60,7 @@ const formatError = (error: string | ErrorWithCode): SerializableError => {
   }
 
   return {
+    ...packNestedErrors(error),
     code: error.code || undefined,
     message: error.message,
     stack: error.stack,
@@ -89,6 +96,11 @@ export async function setup(setupData: {
 }
 
 const sendMessageToJest: TestFileEvent = (eventName, args) => {
+  if (eventName === 'test-case-result') {
+    const [testPath, result] = args as TestEvents['test-case-result'];
+    messageParent([eventName, [testPath, packFailureDetails(result)]]);
+    return;
+  }
   messageParent([eventName, args]);
 };
 
@@ -99,7 +111,7 @@ export async function worker({
   context,
 }: WorkerData): Promise<TestResult> {
   try {
-    return await runTest(
+    const testResult = await runTest(
       path,
       globalConfig,
       config,
@@ -113,6 +125,7 @@ export async function worker({
       },
       sendMessageToJest,
     );
+    return packTestResult(testResult);
   } catch (error: any) {
     throw formatError(error);
   }
