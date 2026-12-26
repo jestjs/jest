@@ -30,8 +30,15 @@ export type PackedValue = Array<PackedNode>;
 
 const ERROR_PROPERTIES = ['stack', 'message', 'name', 'cause', 'errors'];
 
+// Errors of a class without `extends`, thrown in a test file's realm, are neither
+// native errors nor instances of this realm's `Error`.
+const hasHiddenStack = (value: object): boolean =>
+  'message' in value &&
+  Object.hasOwn(value, 'stack') &&
+  !Object.prototype.propertyIsEnumerable.call(value, 'stack');
+
 const isErrorObject = (value: object): value is Error =>
-  types.isNativeError(value) || value instanceof Error;
+  types.isNativeError(value) || value instanceof Error || hasHiddenStack(value);
 
 function readProperty(object: object, key: string): unknown {
   try {
@@ -132,8 +139,9 @@ function packObject(
 }
 
 /**
- * Converts any value to one that JSON represents without loss. Functions and
- * symbols become strings, and class instances become plain objects.
+ * Converts a value to one that survives JSON, including errors, cyclic
+ * references and built-in objects such as `Map` and `Date`. Functions and symbols
+ * become strings, class instances become plain objects, and symbol keys are left out.
  */
 export function packValue(root: unknown): PackedValue {
   const nodes: PackedValue = [];

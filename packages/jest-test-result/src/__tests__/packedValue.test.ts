@@ -60,6 +60,23 @@ test('keeps errors from another realm', () => {
   expect(Object.keys(received)).toEqual(['code']);
 });
 
+test('keeps the stack of an error from another realm that is not native', () => {
+  const error = runInNewContext(`
+    function OldStyleError(message) {
+      this.message = message;
+      Error.captureStackTrace(this, OldStyleError);
+    }
+    OldStyleError.prototype = Object.create(Error.prototype);
+    new OldStyleError('old');
+  `);
+
+  const received = sendAsJson(error);
+
+  expect(received).toBeInstanceOf(Error);
+  expect(received.stack).toBe(error.stack);
+  expect(Object.keys(received)).toEqual(['message']);
+});
+
 test('keeps the errors of an `AggregateError`', () => {
   const received = sendAsJson(new AggregateError([new Error('first')], 'all'));
 

@@ -18,14 +18,19 @@ type NestedErrors = Pick<SerializableError, 'cause' | 'errors'>;
 
 type WorkerError = SerializableError & {packedNestedErrors?: PackedValue};
 
+// Custom test runners can leave `failureDetails` out.
+const hasNoFailureDetails = ({
+  failureDetails,
+}: Partial<AssertionResult>): boolean => !failureDetails?.length;
+
 export function packFailureDetails<T extends AssertionResult>(result: T): T {
-  return result.failureDetails.length === 0
+  return hasNoFailureDetails(result)
     ? result
     : {...result, failureDetails: packValue(result.failureDetails)};
 }
 
 export function unpackFailureDetails<T extends AssertionResult>(result: T): T {
-  return result.failureDetails.length === 0
+  return hasNoFailureDetails(result)
     ? result
     : {
         ...result,

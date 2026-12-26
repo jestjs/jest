@@ -204,6 +204,11 @@ class TestScheduler {
           stack: error.stack,
           type: error.type ?? 'Error',
         };
+      } else if (typeof error === 'string') {
+        testResult.testExecError = {
+          ...separateMessageFromStack(error),
+          type: 'Error',
+        };
       }
       addResult(aggregatedResults, testResult);
       await this._dispatcher.onTestFileResult(

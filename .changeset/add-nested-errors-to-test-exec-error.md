@@ -1,6 +1,6 @@
 ---
-'@jest/core': patch
-'@jest/types': patch
+'@jest/types': minor
+'@jest/core': minor
 ---
 
-Add `cause` and `errors` to `testExecError`, and set its `type` to `'Error'` also when tests run in band
+Add the `cause` and `errors` of an error that a test file throws while loading to `testExecError`

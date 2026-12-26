@@ -479,7 +479,12 @@ test('reports a failed test file with a plain copy of an error from another real
     path: './test/path.js',
   };
   const error = runInNewContext(
-    "Object.assign(new Error('thrown while loading'), {code: 'ERR_LOAD'})",
+    `Object.assign(
+      new AggregateError([new Error('nested')], 'thrown while loading', {
+        cause: new Error('missing dependency'),
+      }),
+      {code: 'ERR_LOAD'},
+    )`,
   );
 
   await scheduler.scheduleTests([test], {
@@ -490,7 +495,11 @@ test('reports a failed test file with a plain copy of an error from another real
   await mockSerialRunner.runTests.mock.calls[0][4](test, error);
 
   const [, testResult] = reporter.onTestFileResult.mock.calls[0];
-  expect(testResult.testExecError).toStrictEqual({
+  const {cause, errors, ...testExecError} = testResult.testExecError;
+  expect(cause).toBeInstanceOf(Error);
+  expect(cause.message).toBe('missing dependency');
+  expect(errors[0].message).toBe('nested');
+  expect(testExecError).toStrictEqual({
     code: 'ERR_LOAD',
     message: 'thrown while loading',
     stack: error.stack,
