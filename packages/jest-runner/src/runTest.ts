@@ -70,6 +70,15 @@ function freezeConsole(
   };
 }
 
+// Stacks have to be formatted while the source maps are still available.
+function readStacks(error: any) {
+  let e = error;
+  while (typeof e === 'object' && e !== null && 'stack' in e) {
+    void e.stack;
+    e = e.cause;
+  }
+}
+
 // Keeping the core of "runTest" as a separate function (as "runTestInternal")
 // is key to be able to detect memory leaks. Since all variables are local to
 // the function, when "runTestInternal" finishes its execution, they can all be
@@ -227,17 +236,27 @@ async function runTestInternal(
   const start = Date.now();
 
   const setupFilesStart = Date.now();
-  for (const path of projectConfig.setupFiles) {
-    const esm = runtime.unstable_shouldLoadAsEsm(path);
+  try {
+    for (const path of projectConfig.setupFiles) {
+      const esm = runtime.unstable_shouldLoadAsEsm(path);
 
-    if (esm) {
-      await runtime.unstable_importModule(path);
-    } else {
-      const setupFile = runtime.requireModule(path);
-      if (typeof setupFile === 'function') {
-        await setupFile();
+      if (esm) {
+        await runtime.unstable_importModule(path);
+      } else {
+        const setupFile = runtime.requireModule(path);
+        if (typeof setupFile === 'function') {
+          await setupFile();
+        }
       }
     }
+  } catch (error: any) {
+    readStacks(error);
+    try {
+      await tearDownEnv();
+    } catch {
+      // The setup file's error is the one to report.
+    }
+    throw error;
   }
   const setupFilesEnd = Date.now();
 
@@ -297,13 +316,7 @@ async function runTestInternal(
         sendMessageToJest,
       );
     } catch (error: any) {
-      // Access all stacks before uninstalling sourcemaps
-      let e = error;
-      while (typeof e === 'object' && e !== null && 'stack' in e) {
-        void e.stack;
-        e = e?.cause;
-      }
-
+      readStacks(error);
       throw error;
     } finally {
       if (collectV8Coverage) {
