@@ -1,8 +1,9 @@
 {
   "jest": {
-    "testEnvironment": "node",
+    "coverageProvider": "babel",
     "coverageReporters": [
       "json"
-    ]
+    ],
+    "testEnvironment": "node"
   }
 }

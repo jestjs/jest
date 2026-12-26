@@ -7,6 +7,7 @@
       "!**/node_modules/**",
       "!**/coverage/**"
     ],
+    "coverageProvider": "babel",
     "testEnvironment": "node",
     "setupFiles": [
       "<rootDir>/setup.js"

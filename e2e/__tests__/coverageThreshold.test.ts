@@ -19,6 +19,7 @@ test('exits with 1 if coverage threshold is not met', () => {
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         global: {
           lines: 90,
@@ -58,6 +59,7 @@ test('exits with 1 if path threshold group is not found in coverage data', () =>
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         'apple.js': {
           lines: 100,
@@ -97,6 +99,7 @@ test('exits with 0 if global threshold group is not found in coverage data', () 
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         'banana.js': {
           lines: 100,
@@ -134,6 +137,7 @@ test('exits with 1 if coverage threshold of the rest of non matched paths is not
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         '**/*.js': {
           branches: 50,
@@ -248,6 +252,7 @@ test('exits with 1 if coverage threshold of matched paths is not met independent
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         global: {
           lines: 70,
@@ -301,6 +306,7 @@ test('file is matched by all path and glob threshold groups', () => {
     jest: {
       collectCoverage: true,
       collectCoverageFrom: ['**/*.js'],
+      coverageProvider: 'babel',
       coverageThreshold: {
         './': {
           lines: 100,
