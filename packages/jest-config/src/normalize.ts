@@ -340,18 +340,21 @@ const normalizeTestMatch = (rootDir: string, patterns: Array<string>) => {
   const directory = escapeDirectory(rootDir.slice(root.length));
 
   return patterns.map(pattern => {
-    if (!pattern.startsWith('<rootDir>')) {
+    const rootTag = /^(!*)<rootDir>/.exec(pattern);
+    if (!rootTag) {
       return replacePathSepForGlob(pattern);
     }
 
+    const [tag, negation] = rootTag;
+    const suffix = pattern.slice(tag.length);
     // A Windows separator before . or .. is not an escaped dot in a glob.
-    const suffix = pattern.slice('<rootDir>'.length);
     const glob = replacePathSepForGlob(
       path.sep === '\\'
         ? suffix.replaceAll(/\\(?=\.{1,2}(?:[\\/]|$))/g, '/')
         : suffix,
     );
-    return prefix + path.posix.resolve('/', directory, `./${glob}`).slice(1);
+    const resolved = path.posix.resolve('/', directory, `./${glob}`);
+    return negation + prefix + resolved.slice(1);
   });
 };
 
@@ -881,10 +884,12 @@ export default async function normalize(
         value =
           key === 'testMatch'
             ? normalizeTestMatch(options.rootDir, patterns)
-            : _replaceRootDirTags(
-                escapeGlobCharacters(options.rootDir),
-                patterns,
-              ).map(replacePathSepForGlob);
+            : patterns.map(directory =>
+                replaceRootDirInPath(
+                  options.rootDir,
+                  replacePathSepForGlob(directory),
+                ).replaceAll(path.sep, '/'),
+              );
         break;
       }
       case 'testRegex': {

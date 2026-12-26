@@ -637,6 +637,16 @@ describe('moduleMocker', () => {
       expect(parent.func()).toBe('abcd');
     });
 
+    it('keeps a method assigned after mockRestore when restoring all mocks', () => {
+      const object = {func: () => 'original'};
+
+      moduleMocker.spyOn(object, 'func').mockRestore();
+      object.func = () => 'assigned';
+
+      moduleMocker.restoreAllMocks();
+      expect(object.func()).toBe('assigned');
+    });
+
     it('should delete previously inexistent methods when restoring', () => {
       const parent = {func: () => 'abcd'};
       const child = Object.create(parent);
@@ -1917,6 +1927,74 @@ describe('moduleMocker', () => {
       expect(obj.property).toBe(true);
     });
 
+    describe.each(['own', 'inherited'])('%s getter and setter spies', kind => {
+      let obj: {value: number};
+      let original: PropertyDescriptor | undefined;
+
+      beforeEach(() => {
+        let value = 1;
+        const target = {
+          get value() {
+            return value;
+          },
+          set value(next: number) {
+            value = next;
+          },
+        };
+        obj = kind === 'own' ? target : Object.create(target);
+        original = Object.getOwnPropertyDescriptor(obj, 'value');
+      });
+
+      it.each(['get', 'set'] as const)(
+        'restores both accessors when spying on %s first',
+        first => {
+          moduleMocker.spyOn(obj, 'value', first);
+          moduleMocker.spyOn(obj, 'value', first === 'get' ? 'set' : 'get');
+
+          moduleMocker.restoreAllMocks();
+
+          expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(
+            original,
+          );
+        },
+      );
+
+      it('keeps the setter spy active when restoring the getter', () => {
+        const getter = moduleMocker.spyOn(obj, 'value', 'get');
+        const setter = moduleMocker.spyOn(obj, 'value', 'set');
+
+        getter.mockRestore();
+        obj.value = 2;
+        expect(setter).toHaveBeenCalledWith(2);
+        expect(obj.value).toBe(2);
+
+        setter.mockRestore();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
+
+      it('does not undo a new spy when restoring the previous spy twice', () => {
+        const getter = moduleMocker.spyOn(obj, 'value', 'get');
+        moduleMocker.spyOn(obj, 'value', 'set');
+        getter.mockRestore();
+        moduleMocker.spyOn(obj, 'value', 'get').mockReturnValue(42);
+
+        getter.mockRestore();
+        expect(obj.value).toBe(42);
+        moduleMocker.restoreAllMocks();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
+
+      it('restores the original property after it was redefined', () => {
+        moduleMocker.spyOn(obj, 'value', 'get');
+        moduleMocker.spyOn(obj, 'value', 'set');
+        Object.defineProperty(obj, 'value', {value: 42});
+
+        moduleMocker.restoreAllMocks();
+
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
+    });
+
     it('does not leave an own descriptor on the instance after restoring an inherited getter', () => {
       const parent = {
         get value() {
@@ -2598,6 +2676,41 @@ describe('moduleMocker.clearMocksOnScope', () => {
   it('skips forged values that set _isMockFunction but lack mockClear', () => {
     const forged = {_isMockFunction: true};
     expect(() => moduleMocker.clearMocksOnScope({forged})).not.toThrow();
+  });
+
+  it('does not run the getters of accessor properties', () => {
+    const getter = jest.fn(() => 'loaded');
+    const scope = {};
+    Object.defineProperty(scope, 'lazy', {
+      configurable: true,
+      enumerable: true,
+      get: getter,
+    });
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('clears a mock assigned over a lazy global', () => {
+    const scope = {
+      get URL() {
+        return 'lazy URL';
+      },
+      get fetch(): unknown {
+        return 'lazy fetch';
+      },
+      set fetch(value: unknown) {
+        Object.defineProperty(this, 'fetch', {enumerable: true, value});
+      },
+    };
+    const fetchMock = moduleMocker.fn();
+    scope.fetch = fetchMock;
+    fetchMock('https://jestjs.io');
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

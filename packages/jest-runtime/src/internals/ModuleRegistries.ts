@@ -283,14 +283,19 @@ export class ModuleRegistries {
     parent.children.push(child);
   }
 
-  // A module that outlives its test file would otherwise keep every module it
-  // loaded, and through `module.main` every module the file loaded.
+  // A module that outlives its test file would otherwise keep its parent, its
+  // children, and through `module.main` every module the file loaded.
   releaseChildren(): void {
     for (const reference of this.parentModules) {
       const parent = reference.deref();
-      if (parent) {
-        Reflect.set(parent, 'children', []);
+      if (!parent) {
+        continue;
       }
+
+      for (const child of parent.children) {
+        Reflect.set(child, 'parent', null);
+      }
+      Reflect.set(parent, 'children', []);
     }
     this.parentModules.clear();
   }

@@ -123,7 +123,7 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
     uses: $/.github/workflows/test.yml
@@ -136,7 +136,7 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
 
   test-leak:
@@ -170,7 +170,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        node-version: [22.x, 24.x, 26.x, 27.x]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,6 +180,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
+          allow-alpha: true
           cache: yarn
       - name: install
         run: yarn --immutable

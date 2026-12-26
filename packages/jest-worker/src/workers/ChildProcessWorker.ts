@@ -34,6 +34,14 @@ const SIGNAL_BASE_EXIT_CODE = 128;
 const SIGKILL_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 9;
 const SIGTERM_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 15;
 
+const OUT_OF_MEMORY_MARKERS = [
+  'heap out of memory',
+  'allocation failure;',
+  'Last few GCs',
+];
+const MAX_PARTIAL_MARKER_LENGTH =
+  Math.max(...OUT_OF_MEMORY_MARKERS.map(marker => marker.length)) - 1;
+
 // How long to wait after SIGTERM before sending SIGKILL
 export const SIGKILL_DELAY = 500;
 
@@ -79,6 +87,7 @@ export default class ChildProcessWorker
   private _childIdleMemoryUsage: number | null;
   private readonly _childIdleMemoryUsageLimit: number | null;
   private _memoryUsageCheck = false;
+  private _isRequestSent = false;
 
   private readonly _childWorkerPath: string;
 
@@ -131,6 +140,7 @@ export default class ChildProcessWorker
     }
 
     this._stderrBuffer = [];
+    this._memoryUsageCheck = false;
 
     const options: ForkOptions = {
       cwd: process.cwd(),
@@ -182,7 +192,11 @@ export default class ChildProcessWorker
       this._options.setupArgs,
     ]);
 
-    this._retries++;
+    if (this._isRequestSent) {
+      this._retries++;
+    }
+    this._isRequestSent = false;
+    this.state = WorkerStates.OK;
 
     // If we exceeded the amount of retries, we will emulate an error reply
     // coming from the child. This avoids code duplication related with cleaning
@@ -199,12 +213,8 @@ export default class ChildProcessWorker
         error.stack!,
         {type: 'WorkerError'},
       ]);
-
-      // Clear the request so we don't keep executing it.
-      this._request = null;
     }
 
-    this.state = WorkerStates.OK;
     if (this._resolveWorkerReady) {
       this._resolveWorkerReady();
     }
@@ -230,13 +240,20 @@ export default class ChildProcessWorker
 
   private _detectOutOfMemoryCrash(): void {
     try {
-      const bufferStr = Buffer.concat(this._stderrBuffer).toString('utf8');
+      const stderr = Buffer.concat(this._stderrBuffer);
+      const foundMarker = OUT_OF_MEMORY_MARKERS.find(marker =>
+        stderr.includes(marker),
+      );
 
-      if (
-        bufferStr.includes('heap out of memory') ||
-        bufferStr.includes('allocation failure;') ||
-        bufferStr.includes('Last few GCs')
-      ) {
+      // The next chunk can complete a marker that starts in this one. A found
+      // marker stays, as the current state can prevent acting on it until later.
+      this._stderrBuffer = [
+        foundMarker === undefined
+          ? stderr.subarray(-MAX_PARTIAL_MARKER_LENGTH)
+          : Buffer.from(foundMarker),
+      ];
+
+      if (foundMarker !== undefined) {
         if (
           [
             WorkerStates.OK,
@@ -279,7 +296,7 @@ export default class ChildProcessWorker
         break;
 
       case PARENT_MESSAGE_CLIENT_ERROR:
-        error = response[4];
+        error = unpackMessage(response[4]);
 
         if (error != null && typeof error === 'object') {
           const extra = error;
@@ -356,6 +373,8 @@ export default class ChildProcessWorker
       this._childIdleMemoryUsage > limit
     ) {
       this._restart();
+    } else {
+      this._sendRequest();
     }
   }
 
@@ -397,7 +416,7 @@ export default class ChildProcessWorker
       this.initialize();
 
       if (this._request) {
-        this._child.send(this._request);
+        this._sendRequest();
       } else {
         this._childHasNoWork = true;
       }
@@ -491,29 +510,52 @@ export default class ChildProcessWorker
     this._onCustomMessage = (...arg) => onCustomMessage(...arg);
 
     this._request = request;
+    this._isRequestSent = false;
     this._retries = 0;
+    this._sendRequest();
+  }
+
+  private _sendRequest(): void {
+    // The reply to a memory check can restart the child, which would stop a
+    // request that already runs there.
+    if (
+      !this._request ||
+      this._isRequestSent ||
+      this._memoryUsageCheck ||
+      this.state === WorkerStates.RESTARTING
+    ) {
+      return;
+    }
+
+    this._isRequestSent = true;
     // eslint-disable-next-line @typescript-eslint/no-empty-function
-    this._child.send(request, () => {});
+    this._child.send(this._request, () => {});
   }
 
   waitForExit(): Promise<void> {
     return this._exitPromise;
   }
 
-  killChild(): NodeJS.Timeout {
+  killChild(): void {
     // We store a reference so that there's no way we can accidentally
     // kill a new worker that has been spawned.
     const childToKill = this._child;
 
+    if (childToKill.exitCode != null || childToKill.signalCode != null) {
+      return;
+    }
+
     childToKill.kill('SIGTERM');
-    return setTimeout(() => childToKill.kill('SIGKILL'), SIGKILL_DELAY);
+    const sigkillTimeout = setTimeout(
+      () => childToKill.kill('SIGKILL'),
+      SIGKILL_DELAY,
+    );
+    childToKill.once('exit', () => clearTimeout(sigkillTimeout));
   }
 
   forceExit(): void {
     this.state = WorkerStates.SHUTTING_DOWN;
-
-    const sigkillTimeout = this.killChild();
-    this._exitPromise.then(() => clearTimeout(sigkillTimeout));
+    this.killChild();
   }
 
   getWorkerId(): number {

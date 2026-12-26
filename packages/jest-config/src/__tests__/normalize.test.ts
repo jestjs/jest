@@ -1113,12 +1113,20 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: ['<rootDir>/**/*.js'],
+        testMatch: [
+          '<rootDir>/**/*.js',
+          '!<rootDir>/generated/**',
+          '!!<rootDir>/generated/keep.js',
+        ],
       },
       {} as Config.Argv,
     );
 
-    expect(options.testMatch).toEqual(['/root/**/*.js']);
+    expect(options.testMatch).toEqual([
+      '/root/**/*.js',
+      '!/root/generated/**',
+      '!!/root/generated/keep.js',
+    ]);
   });
 
   it('normalizes testMatch to array', async () => {
@@ -1153,6 +1161,46 @@ describe('moduleDirectories', () => {
     expect(options.moduleDirectories).toEqual([
       '/root/src',
       '/root/node_modules',
+    ]);
+  });
+
+  it('normalizes module directory separators without escaping <rootDir>', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleDirectories: [
+          'node_modules',
+          'lib\\nested',
+          '<rootDir>/src\\nested',
+        ],
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleDirectories).toEqual([
+      'node_modules',
+      'lib/nested',
+      `${rootDir}/src/nested`,
+    ]);
+  });
+});
+
+describe('moduleNameMapper', () => {
+  it('expands <rootDir> in fallback paths without changing their order', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleNameMapper: {
+          '^assets/(.*)$': ['<rootDir>/photos/$1', '<rootDir>/images/$1'],
+        },
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleNameMapper).toEqual([
+      ['^assets/(.*)$', [`${rootDir}/photos/$1`, `${rootDir}/images/$1`]],
     ]);
   });
 });

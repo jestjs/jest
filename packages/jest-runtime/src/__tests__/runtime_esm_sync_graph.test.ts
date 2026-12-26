@@ -71,6 +71,73 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithVmEsm(
+    'evaluates the siblings of a top-level await module in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './tla-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual([
+        'first',
+        'before await',
+        'last',
+        'after await',
+      ]);
+    },
+  );
+
+  testWithVmEsm(
+    'evaluates nothing when a graph with top-level await fails to link',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './tla-link-error-root.mjs'),
+      ).rejects.toThrow(/does not provide an export named 'missing'/);
+      expect(
+        runtime._environment.global.__tlaLinkErrorSideEffectRan,
+      ).toBeUndefined();
+    },
+  );
+
+  testWithVmEsm(
+    'waits for a dependency whose top-level await an importer started',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const [, dependency] = await Promise.all([
+        runtime.unstable_importModule(FROM, './tla-pending-root.mjs'),
+        runtime
+          .unstable_importModule(FROM, './tla-pending.mjs')
+          .then((m: any) => m.namespace.value),
+      ]);
+      expect(dependency).toBe('ready');
+    },
+  );
+
+  for (const resolver of [
+    undefined,
+    path.join(ROOT_DIR, 'async-only-resolver.cjs'),
+  ]) {
+    testWithSyncEsm(
+      `rethrows the error of a failed cycle for each of its modules with ${resolver ? 'an async-only' : 'the default'} resolver`,
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          resolver,
+          rootDir: ROOT_DIR,
+        });
+        for (const name of [
+          './tla-cycle-fails.mjs',
+          './tla-cycle-member.mjs',
+        ]) {
+          await expect(
+            runtime.unstable_importModule(FROM, name),
+          ).rejects.toThrow('cycle failed');
+        }
+      },
+    );
+  }
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
@@ -603,6 +670,33 @@ describe('Runtime sync ESM graph - require(esm)', () => {
           message: expect.stringMatching(/with-tla\.mjs/),
         }),
       );
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE when import() has loaded the file with top-level await',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await runtime.unstable_importModule(FROM, './with-tla.mjs');
+      expect(() => runtime.requireModule(FROM, './with-tla.mjs')).toThrow(
+        expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}),
+      );
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE while the top-level await of an imported file is pending',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const imported = runtime.unstable_importModule(
+        FROM,
+        './with-pending-tla.mjs',
+      );
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(() =>
+        runtime.requireModule(FROM, './with-pending-tla.mjs'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+      await imported;
     },
   );
 
