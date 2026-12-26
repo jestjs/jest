@@ -2589,6 +2589,37 @@ describe('Runtime sync ESM graph - link-time errors before CJS execution', () =>
       expect(m.namespace.value).toBe('not the CommonJS module object');
     },
   );
+
+  testWithVmEsm(
+    'an unmarked file that declares a variable named jest loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-declares-jest.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('function');
+    },
+  );
+
+  testWithSyncEsm(
+    'an automock of an unmarked file that only uses import.meta has no CommonJS exports',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        automock: true,
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
 });
 
 describe('Runtime sync ESM graph - source phase imports', () => {

@@ -748,6 +748,7 @@ export default class Runtime {
     this.fileCache.clear();
 
     this.transformCache.clear();
+    this.executor.clear();
     this.jestGlobals.clearJestObjectCache();
 
     this.v8Coverage.reset();

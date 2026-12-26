@@ -7,9 +7,12 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment, Module} from '@jest/environment';
-import {isError} from 'jest-util';
 import type {MockState} from './MockState';
-import {CjsParseError, type ModuleExecutor} from './ModuleExecutor';
+import {
+  CjsParseError,
+  type ModuleExecutor,
+  isEsmOnlySyntaxError,
+} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
 import type {TestState} from './TestState';
@@ -173,12 +176,7 @@ export class CjsLoader {
       // Detect untransformed ESM syntax and surface an actionable error.
       if (
         !supportsSyncEvaluate &&
-        isError(error) &&
-        error.name === 'SyntaxError' &&
-        this.executor.containsModuleSyntax(
-          this.transformCache.getCachedSource(modulePath) ?? '',
-          modulePath,
-        ) &&
+        isEsmOnlySyntaxError(error) &&
         !this.resolution.isExplicitlyCommonjs(modulePath)
       ) {
         throw createRequireEsmError(modulePath);

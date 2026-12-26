@@ -107,22 +107,33 @@ describe('ModuleExecutor', () => {
     });
   });
 
-  describe('containsModuleSyntax', () => {
-    function makeCompilingExecutor() {
-      const context = createContext({});
-      return makeExecutor({
-        environment: {
-          getVmContext: () => context,
-          global: {},
-        } as unknown as JestEnvironment,
-        resolution: {isCoreModule: () => false} as unknown as Resolution,
-      });
-    }
+  function makeCompilingExecutor(
+    overrides: Partial<ConstructorParameters<typeof ModuleExecutor>[0]> = {},
+  ) {
+    const context = createContext({});
+    return makeExecutor({
+      environment: {
+        getVmContext: () => context,
+        global: {},
+      } as unknown as JestEnvironment,
+      resolution: {
+        getGlobalPaths: () => [],
+        getModulePaths: () => [],
+        isCoreModule: () => false,
+      } as unknown as Resolution,
+      ...overrides,
+    });
+  }
 
+  describe('containsModuleSyntax', () => {
     test.each([
       ['an import statement', "import a from 'a';"],
       ['an export statement', 'export const a = 1;'],
       ['import.meta inside a call', 'console.log(import.meta.url);'],
+      [
+        'import.meta in a declaration of a variable named jest',
+        'const jest = import.meta.jest;',
+      ],
     ])('is true for %s', (_name, source) => {
       expect(
         makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
@@ -133,6 +144,10 @@ describe('ModuleExecutor', () => {
       ['CommonJS', "exports.a = require('a');"],
       ['a syntax error that is not ESM syntax', 'const a = ;'],
       ['ESM syntax in a string', "exports.a = 'import.meta';"],
+      [
+        'CommonJS that declares a variable named jest',
+        'const jest = 1; exports.a = jest;',
+      ],
     ])('is false for %s', (_name, source) => {
       expect(
         makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
@@ -147,6 +162,18 @@ describe('ModuleExecutor', () => {
         ),
       ).toBe(true);
     });
+
+    testWithVmEsm(
+      'is true for top-level await in a declaration of a variable named jest',
+      () => {
+        expect(
+          makeCompilingExecutor().containsModuleSyntax(
+            "const {jest} = await import('@jest/globals');",
+            '/m.js',
+          ),
+        ).toBe(true);
+      },
+    );
 
     testWithVmEsm('is true for a redeclared CommonJS variable', () => {
       expect(
@@ -189,6 +216,28 @@ describe('ModuleExecutor', () => {
         executor.exec(localModule, undefined, new Map(), null, undefined),
       ).not.toThrow();
       expect(localModule.exports).toEqual({});
+    });
+
+    test('runs the transformed source, not an earlier source probed under the same filename', () => {
+      const executor = makeCompilingExecutor({
+        transformCache: {
+          transform: () => "module.exports = 'executed';",
+        } as unknown as TransformCache,
+      });
+      executor.containsModuleSyntax("module.exports = 'probed';", '/m.js');
+      const localModule = {
+        children: [],
+        exports: {},
+        filename: '/m.js',
+        id: '/m.js',
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+
+      executor.exec(localModule, undefined, new Map(), null, undefined);
+
+      expect(localModule.exports).toBe('executed');
     });
   });
 });

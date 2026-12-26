@@ -57,6 +57,23 @@ const MAYBE_ESM_SYNTAX_ERROR_MESSAGES = [
   'SyntaxError: Unexpected',
 ];
 
+const NODE_MODULE_PARAMETERS = [
+  'module',
+  'exports',
+  'require',
+  '__dirname',
+  '__filename',
+];
+
+// Whether a compile error names syntax that is only valid in an ES module.
+export function isEsmOnlySyntaxError(error: unknown): boolean {
+  return (
+    isError(error) &&
+    error.name === 'SyntaxError' &&
+    ESM_SYNTAX_ERROR_MESSAGES.some(known => error.message.includes(known))
+  );
+}
+
 function isEsmSyntaxError(
   error: unknown,
   scriptSource: string,
@@ -65,10 +82,10 @@ function isEsmSyntaxError(
   if (!isError(error) || error.name !== 'SyntaxError') {
     return false;
   }
-  const message = `SyntaxError: ${error.message}`;
-  if (ESM_SYNTAX_ERROR_MESSAGES.some(known => message.includes(known))) {
+  if (isEsmOnlySyntaxError(error)) {
     return true;
   }
+  const message = `SyntaxError: ${error.message}`;
   if (
     !runtimeSupportsVmModules ||
     MAYBE_ESM_SYNTAX_ERROR_MESSAGES.every(known => !message.includes(known))
@@ -119,6 +136,7 @@ export interface ModuleExecutorOptions {
 
 export class ModuleExecutor {
   readonly injectedModuleParameters: ReadonlyArray<string>;
+  private readonly jestOnlyModuleParameters: ReadonlyArray<string>;
 
   private readonly resolution: Resolution;
   private readonly transformCache: TransformCache;
@@ -144,15 +162,14 @@ export class ModuleExecutor {
     this.testMainModule = options.testMainModule;
     this.jestGlobals = options.jestGlobals;
     this.dynamicImport = options.dynamicImport;
-    this.injectedModuleParameters = [
-      'module',
-      'exports',
-      'require',
-      '__dirname',
-      '__filename',
+    this.jestOnlyModuleParameters = [
       this.config.injectGlobals ? 'jest' : undefined,
       ...this.config.sandboxInjectedGlobals,
     ].filter(isNonNullable);
+    this.injectedModuleParameters = [
+      ...NODE_MODULE_PARAMETERS,
+      ...this.jestOnlyModuleParameters,
+    ];
   }
 
   getCurrentlyExecutingManualMock(): string | null {
@@ -261,8 +278,43 @@ export class ModuleExecutor {
       });
       return false;
     } catch (error) {
+      return this.isEsmSyntaxError(error, scriptSource, vmContext);
+    }
+  }
+
+  clear(): void {
+    this.probedWrappers.clear();
+  }
+
+  private isEsmSyntaxError(
+    error: unknown,
+    scriptSource: string,
+    vmContext: VMContext,
+  ): boolean {
+    if (!this.redeclaresJestOnlyParameter(error)) {
       return isEsmSyntaxError(error, scriptSource, vmContext);
     }
+    // V8 reports the redeclaration first, and Node's wrapper does not have
+    // that parameter, so the error Node's rule judges is the next one.
+    try {
+      compileFunction(scriptSource, NODE_MODULE_PARAMETERS, {
+        parsingContext: vmContext,
+      });
+      return false;
+    } catch (nodeWrapperError) {
+      return isEsmSyntaxError(nodeWrapperError, scriptSource, vmContext);
+    }
+  }
+
+  private redeclaresJestOnlyParameter(error: unknown): boolean {
+    return (
+      isError(error) &&
+      error.name === 'SyntaxError' &&
+      this.jestOnlyModuleParameters.some(
+        name =>
+          error.message === `Identifier '${name}' has already been declared`,
+      )
+    );
   }
 
   private compile(
@@ -288,7 +340,7 @@ export class ModuleExecutor {
     } catch (error: any) {
       if (
         runtimeSupportsVmModules &&
-        isEsmSyntaxError(error, scriptSource, vmContext)
+        this.isEsmSyntaxError(error, scriptSource, vmContext)
       ) {
         throw new CjsParseError(error);
       }
