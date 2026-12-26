@@ -1070,9 +1070,11 @@ function getScriptCacheKey(
   instrument: boolean,
   options: CallerTransformOptions,
 ): string {
-  return [filename, instrument ? 'instrumented' : '', callerSupport(options)]
-    .filter(Boolean)
-    .join('_');
+  return [
+    filename,
+    instrument ? 'instrumented' : '',
+    callerSupport(options),
+  ].join('\0');
 }
 
 const calcIgnorePatternRegExp = (config: Config.ProjectConfig) => {
