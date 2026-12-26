@@ -10,7 +10,7 @@ import type {JestEnvironment} from '@jest/environment';
 import {
   type TestFileEvent,
   type TestResult,
-  copyAsUnpacked,
+  copyTestResult,
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type Runtime from 'jest-runtime';
@@ -142,7 +142,7 @@ const runTestFile = async (
       config,
       testPath,
     });
-    return copyAsUnpacked(results);
+    return copyTestResult(results);
   }
 
   const setupAfterEnvPerfStats = {
@@ -162,7 +162,7 @@ const runTestFile = async (
   // We need to copy the results object to ensure we don't leaks the prototypes
   // from the VM. Jasmine creates the result objects in the parent process, we
   // should consider doing that for circus as well.
-  return copyAsUnpacked(results);
+  return copyTestResult(results);
 };
 
 const _addSnapshotData = (

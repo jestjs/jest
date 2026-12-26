@@ -102,6 +102,84 @@ test('survives a throwing getter', () => {
   expect(sendAsJson(value)).toEqual({a: 1, b: '[Getter threw an error]'});
 });
 
+describe('values that cannot be copied', () => {
+  const createDetachedBuffer = () => {
+    const buffer = new ArrayBuffer(8);
+    structuredClone(buffer, {transfer: [buffer]});
+    return buffer;
+  };
+  const createRevokedProxy = () => {
+    const {proxy, revoke} = Proxy.revocable({}, {});
+    revoke();
+    return proxy;
+  };
+
+  test.each([
+    ['a detached buffer', createDetachedBuffer()],
+    ['a revoked proxy', createRevokedProxy()],
+  ])('replaces %s, and keeps the values around it', (_name, value) => {
+    expect(sendAsJson({after: 2, before: 1, value})).toEqual({
+      after: 2,
+      before: 1,
+      value: '[Could not be copied]',
+    });
+  });
+
+  test('names a function whose name is not a string', () => {
+    const fn = Object.defineProperty(() => {}, 'name', {value: Symbol('a')});
+
+    expect(sendAsJson(fn)).toBe('[Function anonymous]');
+  });
+
+  test('keeps the bytes of a typed array subclass with its own tag', () => {
+    class Tagged extends Uint8Array {
+      get [Symbol.toStringTag]() {
+        return 'Tagged' as 'Uint8Array';
+      }
+    }
+
+    expect(sendAsJson(new Tagged([1, 2]))).toEqual(new Uint8Array([1, 2]));
+  });
+});
+
+describe('size limit', () => {
+  test('stops at a getter that returns a new object every time', () => {
+    const createEndless = (): object => ({
+      get next() {
+        return createEndless();
+      },
+    });
+
+    const received = sendAsJson([createEndless(), 'kept']);
+
+    expect(received[0].next.next).toBeDefined();
+    expect(received[1]).toBe('kept');
+  });
+
+  test.each([
+    ['array', Array.from({length: 200_000}, () => 1)],
+    ['sparse array', Object.assign([], {length: 4e9})],
+    ['set', new Set(Array.from({length: 200_000}, (_, index) => index))],
+  ])('truncates a large %s', (_name, value) => {
+    const items = [...sendAsJson({value}).value];
+
+    expect(items.length).toBeLessThan(101_000);
+    expect(items.at(-1)).toBe('[Truncated]');
+  });
+
+  test('keeps the message and stack of an error with large properties', () => {
+    const error = Object.assign(new Error('boom'), {
+      items: Array.from({length: 200_000}, () => ({})),
+    });
+
+    const received = sendAsJson(error);
+
+    expect(received.message).toBe('boom');
+    expect(received.stack).toBe(error.stack);
+    expect(received.items.at(-1)).toBe('[Truncated]');
+  });
+});
+
 test('does not overflow the stack on deeply nested values', () => {
   let value: object = {};
   for (let depth = 0; depth < 50_000; depth++) {

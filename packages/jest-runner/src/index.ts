@@ -13,8 +13,9 @@ import {
   type TestEvents,
   type TestFileEvent,
   type TestResult,
-  copyAsUnpacked,
+  copyAssertionResult,
 } from '@jest/test-result';
+import {deepCyclicCopy} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import {
   type JestWorkerFarm,
@@ -225,7 +226,21 @@ export default class TestRunner extends EmittingTestRunner {
   }
 
   #sendMessageToJest: TestFileEvent = async (eventName, args) => {
-    await this.#eventEmitter.emit(eventName, copyAsUnpacked(args));
+    if (eventName === 'test-case-result') {
+      const [testPath, result] = args as TestEvents['test-case-result'];
+      await this.#eventEmitter.emit('test-case-result', [
+        testPath,
+        copyAssertionResult(result),
+      ]);
+      return;
+    }
+    await this.#eventEmitter.emit(
+      eventName,
+      // `deepCyclicCopy` used here to avoid mem-leak
+      deepCyclicCopy(args as TestEvents[typeof eventName], {
+        keepPrototype: false,
+      }),
+    );
   };
 }
 

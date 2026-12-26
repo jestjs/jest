@@ -28,6 +28,18 @@ type PackedNode =
 /** Every value refers to the others by index, and the root is the first one. */
 export type PackedValue = Array<PackedNode>;
 
+const MAX_REFERENCES = 100_000;
+const TRUNCATED = '[Truncated]';
+const NOT_COPIED = '[Could not be copied]';
+
+// A subclass can define its own tag, but not change what this one returns.
+const getTypedArrayName = (value: ArrayBufferView): string | undefined =>
+  Reflect.get(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    Symbol.toStringTag,
+    value,
+  );
+
 const ERROR_PROPERTIES = ['stack', 'message', 'name', 'cause', 'errors'];
 
 // Errors of a class without `extends`, thrown in a test file's realm, are neither
@@ -57,6 +69,11 @@ function getErrorKeys(error: Error): Array<string> {
   return [...hiddenKeys, ...Object.keys(error)];
 }
 
+function describeFunction(value: object): string {
+  const name = readProperty(value, 'name');
+  return `[Function ${typeof name === 'string' && name ? name : 'anonymous'}]`;
+}
+
 function packNumber(value: number): PackedNode {
   if (Object.is(value, -0)) {
     return ['number', '-0'];
@@ -75,7 +92,7 @@ function packPrimitive(value: unknown): PackedNode {
     return ['bigint', String(value)];
   }
   if (typeof value === 'function') {
-    return ['value', `[Function ${value.name || 'anonymous'}]`];
+    return ['value', describeFunction(value)];
   }
   if (typeof value === 'symbol') {
     return ['value', String(value)];
@@ -84,6 +101,9 @@ function packPrimitive(value: unknown): PackedNode {
 }
 
 function packBytes(value: ArrayBuffer | ArrayBufferView): PackedNode {
+  if (value.byteLength > MAX_REFERENCES) {
+    return ['value', TRUNCATED];
+  }
   if (!ArrayBuffer.isView(value)) {
     return ['bytes', 'ArrayBuffer', Buffer.from(value).toString('base64')];
   }
@@ -91,88 +111,144 @@ function packBytes(value: ArrayBuffer | ArrayBufferView): PackedNode {
   const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   const type = Buffer.isBuffer(value)
     ? 'Buffer'
-    : Object.prototype.toString.call(value).slice(8, -1);
+    : (getTypedArrayName(value) ?? 'DataView');
 
   return ['bytes', type, bytes.toString('base64')];
 }
 
-function packObject(
-  value: object,
-  reference: (value: unknown) => NodeIndex,
-): PackedNode {
-  if (Array.isArray(value)) {
-    return ['array', Array.from(value, reference)];
-  }
-  if (types.isMap(value)) {
-    return [
-      'map',
-      Array.from(value, ([key, entry]): [NodeIndex, NodeIndex] => [
-        reference(key),
-        reference(entry),
-      ]),
-    ];
-  }
-  if (types.isSet(value)) {
-    return ['set', Array.from(value, reference)];
-  }
-  if (types.isDate(value)) {
-    return ['date', reference(Date.prototype.getTime.call(value))];
-  }
-  if (types.isRegExp(value)) {
-    return ['regexp', value.source, value.flags];
-  }
-  if (ArrayBuffer.isView(value) || types.isArrayBuffer(value)) {
-    return packBytes(value);
+class Packer {
+  private readonly nodes: PackedValue = [];
+  private readonly indexes = new Map<object, NodeIndex>();
+  private readonly pending: Array<[NodeIndex, object]> = [];
+  private referenceCount = 0;
+
+  pack(root: unknown): PackedValue {
+    this.reference(root);
+
+    for (const [index, value] of this.pending) {
+      try {
+        this.nodes[index] = this.packObject(value);
+      } catch {
+        this.nodes[index] = ['value', NOT_COPIED];
+      }
+    }
+
+    return this.nodes;
   }
 
-  const isError = isErrorObject(value);
-  const keys = isError ? getErrorKeys(value) : Object.keys(value);
+  private reference(value: unknown): NodeIndex {
+    this.referenceCount++;
 
-  return [
-    isError ? 'error' : 'object',
-    keys.map((key): PackedProperty => [
+    if (typeof value !== 'object' || value === null) {
+      return this.nodes.push(packPrimitive(value)) - 1;
+    }
+
+    const existingIndex = this.indexes.get(value);
+    if (existingIndex !== undefined) {
+      return existingIndex;
+    }
+
+    // Replaced once the objects ahead of it are packed.
+    const index = this.nodes.push(['undefined', null]) - 1;
+    this.indexes.set(value, index);
+    this.pending.push([index, value]);
+    return index;
+  }
+
+  // Objects are packed breadth first, so the limit cuts off the deepest values.
+  private packItems<Item, Packed>(
+    items: Iterable<Item>,
+    packItem: (item: Item) => Packed,
+    packTruncated: (item: Item) => Packed,
+  ): Array<Packed> {
+    const packed: Array<Packed> = [];
+
+    for (const item of items) {
+      if (this.referenceCount >= MAX_REFERENCES) {
+        packed.push(packTruncated(item));
+        break;
+      }
+      packed.push(packItem(item));
+    }
+
+    return packed;
+  }
+
+  private packValues(values: Iterable<unknown>): Array<NodeIndex> {
+    return this.packItems(
+      values,
+      value => this.reference(value),
+      () => this.reference(TRUNCATED),
+    );
+  }
+
+  private packProperties(
+    value: object,
+    keys: Array<string>,
+  ): Array<PackedProperty> {
+    const packProperty = (key: string, property: unknown): PackedProperty => [
       key,
-      reference(readProperty(value, key)),
+      this.reference(property),
       Object.prototype.propertyIsEnumerable.call(value, key),
-    ]),
-  ];
+    ];
+
+    return this.packItems(
+      keys,
+      key => packProperty(key, readProperty(value, key)),
+      key => packProperty(key, TRUNCATED),
+    );
+  }
+
+  private packObject(value: object): PackedNode {
+    // The iterators of the prototypes, because a test can replace its own.
+    if (Array.isArray(value)) {
+      return ['array', this.packValues(Array.prototype.values.call(value))];
+    }
+    if (types.isMap(value)) {
+      return [
+        'map',
+        this.packItems(
+          Map.prototype.entries.call(value),
+          ([key, entry]): [NodeIndex, NodeIndex] => [
+            this.reference(key),
+            this.reference(entry),
+          ],
+          (): [NodeIndex, NodeIndex] => [
+            this.reference(TRUNCATED),
+            this.reference(TRUNCATED),
+          ],
+        ),
+      ];
+    }
+    if (types.isSet(value)) {
+      return ['set', this.packValues(Set.prototype.values.call(value))];
+    }
+    if (types.isDate(value)) {
+      return ['date', this.reference(Date.prototype.getTime.call(value))];
+    }
+    if (types.isRegExp(value)) {
+      return ['regexp', value.source, value.flags];
+    }
+    if (ArrayBuffer.isView(value) || types.isArrayBuffer(value)) {
+      return packBytes(value);
+    }
+
+    return isErrorObject(value)
+      ? ['error', this.packProperties(value, getErrorKeys(value))]
+      : ['object', this.packProperties(value, Object.keys(value))];
+  }
 }
 
 /**
  * Converts a value to one that survives JSON, including errors, cyclic
  * references and built-in objects such as `Map` and `Date`. Functions and symbols
  * become strings, class instances become plain objects, and symbol keys are left out.
+ *
+ * Never throws: values that cannot be copied, or that exceed the size limit, become
+ * a string that says so.
  */
-export function packValue(root: unknown): PackedValue {
-  const nodes: PackedValue = [];
-  const indexes = new Map<object, NodeIndex>();
-  const pending: Array<[NodeIndex, object]> = [];
-
-  const reference = (value: unknown): NodeIndex => {
-    if (typeof value !== 'object' || value === null) {
-      return nodes.push(packPrimitive(value)) - 1;
-    }
-
-    const existingIndex = indexes.get(value);
-    if (existingIndex !== undefined) {
-      return existingIndex;
-    }
-
-    // Replaced once the objects ahead of it are packed.
-    const index = nodes.push(['undefined', null]) - 1;
-    indexes.set(value, index);
-    pending.push([index, value]);
-    return index;
-  };
-
-  reference(root);
-
-  for (const [index, value] of pending) {
-    nodes[index] = packObject(value, reference);
-  }
-
-  return nodes;
-}
+export const packValue = (value: unknown): PackedValue =>
+  new Packer().pack(value);
 
 function unpackBytes(type: string, base64: string): unknown {
   const bytes = Buffer.from(base64, 'base64');

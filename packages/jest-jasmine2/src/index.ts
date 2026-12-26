@@ -12,7 +12,7 @@ import {
   type AssertionResult,
   type Status,
   type TestResult,
-  copyAsUnpacked,
+  copyTestResult,
   makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
@@ -345,7 +345,7 @@ export default async function jasmine2(
   addSnapshotData(results, snapshotState);
 
   // The errors in the results would otherwise keep the test file in memory.
-  return copyAsUnpacked(results);
+  return copyTestResult(results);
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {
