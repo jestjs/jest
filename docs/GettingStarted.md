@@ -6,8 +6,10 @@ title: Getting Started
 Install Jest using your favorite package manager:
 
 ```bash npm2yarn
-npm install --save-dev jest
+npm install --save-dev jest @babel/core
 ```
+
+Jest transforms your code with [Babel](https://babeljs.io/) by default, which needs `@babel/core`.
 
 Let's get started by writing a test for a hypothetical function that adds two numbers. First, create a `sum.js` file:
 
@@ -107,7 +109,7 @@ module.exports = api => {
 
 :::note
 
-`babel-jest` is automatically installed when installing Jest and will automatically transform files if a babel configuration exists in your project. To avoid this behavior, you can explicitly reset the `transform` configuration option:
+`babel-jest` is automatically installed when installing Jest and will automatically transform files if a babel configuration exists in your project. It needs `@babel/core`, which you install yourself. To avoid this behavior, you can explicitly reset the `transform` configuration option:
 
 ```javascript title="jest.config.js"
 module.exports = {

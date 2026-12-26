@@ -56,16 +56,18 @@
 Install Jest using [`yarn`](https://yarnpkg.com/en/package/jest):
 
 ```bash
-yarn add --dev jest
+yarn add --dev jest @babel/core
 ```
 
 Or [`npm`](https://www.npmjs.com/package/jest):
 
 ```bash
-npm install --save-dev jest
+npm install --save-dev jest @babel/core
 ```
 
 Note: Jest documentation uses `yarn` commands, but `npm` will also work. You can compare `yarn` and `npm` commands in the [yarn docs, here](https://yarnpkg.com/en/docs/migrating-from-npm#toc-cli-commands-comparison).
+
+Jest transforms your code with [Babel](https://babeljs.io/) by default, which needs `@babel/core`.
 
 Let's get started by writing a test for a hypothetical function that adds two numbers. First, create a `sum.js` file:
 

@@ -22,6 +22,19 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 - The minimum TypeScript version is now 5.7. Update TypeScript if you use type definitions of Jest or any of its packages.
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
 
+### `@babel/core` is a peer dependency
+
+The default `babel-jest` transformer uses the version of `@babel/core` that your project installs. In Jest 30, `jest-config` depended on Babel 7 and could use that copy instead.
+
+`babel-jest` throws an error if it cannot find `@babel/core`. Other Jest packages still depend on Babel 7, so it may find their copy when your project has none. Do not rely on that.
+
+If your project does not install `@babel/core`, do one of the following:
+
+- Add `@babel/core` to your `devDependencies`.
+- Set [`transform: {}`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to run your files without Babel. Calls to `jest.mock` are then not hoisted.
+
+Projects that replace the default `transform` with one that does not use `babel-jest` need no change.
+
 ## Configuration Changes
 
 ### `ci` in the config file

@@ -19,11 +19,15 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "@babel/core": "^7.11.0 || ^8.0.0-0",
     "@types/node": "*",
     "esbuild-register": ">=3.4.0",
     "ts-node": ">=9.0.0"
   },
   "peerDependenciesMeta": {
+    "@babel/core": {
+      "optional": true
+    },
     "@types/node": {
       "optional": true
     },
@@ -35,7 +39,6 @@
     }
   },
   "dependencies": {
-    "@babel/core": "^7.27.4",
     "@jest/get-type": "workspace:*",
     "@jest/pattern": "workspace:*",
     "@jest/test-sequencer": "workspace:*",
@@ -60,6 +63,7 @@
     "strip-json-comments": "^3.1.1"
   },
   "devDependencies": {
+    "@babel/core": "^7.27.4",
     "@jest/test-utils": "workspace:*",
     "@types/graceful-fs": "^4.1.9",
     "@types/parse-json": "^4.0.2",
