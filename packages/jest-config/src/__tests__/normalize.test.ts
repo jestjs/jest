@@ -8,7 +8,6 @@
 
 import {createHash} from 'crypto';
 import * as path from 'path';
-import * as semver from 'semver';
 import type {Config} from '@jest/types';
 import {escapeStrForRegex} from 'jest-regex-util';
 import Defaults from '../Defaults';
@@ -91,7 +90,7 @@ it('picks an id based on the rootDir', async () => {
   const rootDir = '/root/path/foo';
   const expected = createHash('sha1')
     .update('/root/path/foo')
-    .update(String(Number.POSITIVE_INFINITY))
+    .update(String(Infinity))
     .digest('hex')
     .slice(0, 32);
   const {options} = await normalize(
@@ -591,9 +590,16 @@ describe('haste', () => {
       {} as Config.Argv,
     );
 
-    expect(options.haste).toEqual({
-      hasteImplModulePath: '/root/haste_impl.js',
-    });
+    expect(options.haste.hasteImplModulePath).toBe('/root/haste_impl.js');
+  });
+
+  it('keeps the defaults of the options that are not set', async () => {
+    const {options} = await normalize(
+      {haste: {retainAllFiles: true}, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.haste).toEqual({...Defaults.haste, retainAllFiles: true});
   });
 });
 
@@ -794,6 +800,22 @@ describe('testPathIgnorePatterns', () => {
       'hasNoToken',
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
+  });
+
+  it('treats each <rootDir> as a literal path and preserves the surrounding regex', async () => {
+    const rootDir = '/root/app (copy)/$&';
+    const {options} = await normalize(
+      {
+        rootDir,
+        testPathIgnorePatterns: ['^<rootDir>/build/|^<rootDir>/dist/'],
+      },
+      {} as Config.Argv,
+    );
+
+    const ignored = new RegExp(options.testPathIgnorePatterns[0]);
+    expect(path.join(rootDir, 'build', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'dist', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'src', 'test.js')).not.toMatch(ignored);
   });
 });
 
@@ -1091,12 +1113,20 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: ['<rootDir>/**/*.js'],
+        testMatch: [
+          '<rootDir>/**/*.js',
+          '!<rootDir>/generated/**',
+          '!!<rootDir>/generated/keep.js',
+        ],
       },
       {} as Config.Argv,
     );
 
-    expect(options.testMatch).toEqual(['/root/**/*.js']);
+    expect(options.testMatch).toEqual([
+      '/root/**/*.js',
+      '!/root/generated/**',
+      '!!/root/generated/keep.js',
+    ]);
   });
 
   it('normalizes testMatch to array', async () => {
@@ -1131,6 +1161,46 @@ describe('moduleDirectories', () => {
     expect(options.moduleDirectories).toEqual([
       '/root/src',
       '/root/node_modules',
+    ]);
+  });
+
+  it('normalizes module directory separators without escaping <rootDir>', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleDirectories: [
+          'node_modules',
+          'lib\\nested',
+          '<rootDir>/src\\nested',
+        ],
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleDirectories).toEqual([
+      'node_modules',
+      'lib/nested',
+      `${rootDir}/src/nested`,
+    ]);
+  });
+});
+
+describe('moduleNameMapper', () => {
+  it('expands <rootDir> in fallback paths without changing their order', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleNameMapper: {
+          '^assets/(.*)$': ['<rootDir>/photos/$1', '<rootDir>/images/$1'],
+        },
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleNameMapper).toEqual([
+      ['^assets/(.*)$', [`${rootDir}/photos/$1`, `${rootDir}/images/$1`]],
     ]);
   });
 });
@@ -1261,9 +1331,8 @@ describe('preset', () => {
       jest.requireActual('./jest-preset.json'),
     );
 
-    const errorMessage = semver.satisfies(process.versions.node, '<19.0.0')
-      ? /Unexpected token } in JSON at position (104|110)[\S\s]* at /
-      : 'SyntaxError: Expected double-quoted property name in JSON at position 104';
+    const errorMessage =
+      'SyntaxError: Expected double-quoted property name in JSON at position 104';
 
     await expect(
       normalize(
@@ -1451,6 +1520,19 @@ describe('preset', () => {
     );
 
     expect(options.setupFilesAfterEnv).toEqual(['/node_modules/b']);
+  });
+
+  test('uses the preset value for an option that is set to undefined', async () => {
+    const {options} = await normalize(
+      {
+        modulePathIgnorePatterns: undefined,
+        preset: 'react-native',
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.modulePathIgnorePatterns).toEqual(['b']);
   });
 });
 
@@ -1992,6 +2074,37 @@ describe('Defaults', () => {
     await normalize({...Defaults, rootDir: '/root'}, {} as Config.Argv);
 
     expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('are kept for options that are set to undefined', async () => {
+    const {options: unsetOptions} = await normalize(
+      {rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+    const {options} = await normalize(
+      {
+        rootDir: '/root/',
+        testMatch: undefined,
+        testPathIgnorePatterns: undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(unsetOptions.testMatch);
+    expect(options.testPathIgnorePatterns).toEqual(
+      unsetOptions.testPathIgnorePatterns,
+    );
+  });
+});
+
+describe('ci', () => {
+  it.each([true, false])('reads %s from the config', async ci => {
+    const {options} = await normalize(
+      {ci, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.ci).toBe(ci);
   });
 });
 

@@ -7,15 +7,17 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment, Module} from '@jest/environment';
-import {isError} from 'jest-util';
 import type {MockState} from './MockState';
-import {CjsParseError, type ModuleExecutor} from './ModuleExecutor';
+import {
+  CjsParseError,
+  type ModuleExecutor,
+  createRequireEsmError,
+} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
 import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
-import {hasEsmSyntax} from './esmLexer';
 import {
   type InitialModule,
   type ModuleRegistry,
@@ -108,7 +110,9 @@ export class CjsLoader {
     }
 
     if (!modulePath) {
-      modulePath = this.resolution.resolveCjs(from, moduleName);
+      modulePath = isInternal
+        ? this.resolution.resolveInternal(from, moduleName)
+        : this.resolution.resolveCjs(from, moduleName);
     }
 
     // On Node 24.9+ we can require() ESM natively. On older Node, fall
@@ -168,17 +172,6 @@ export class CjsLoader {
           moduleName,
         );
       }
-      // Without --experimental-vm-modules, CjsParseError is never thrown.
-      // Detect untransformed ESM syntax and surface an actionable error.
-      if (
-        !supportsSyncEvaluate &&
-        isError(error) &&
-        error.name === 'SyntaxError' &&
-        hasEsmSyntax(this.transformCache.getCachedSource(modulePath) ?? '') &&
-        !this.resolution.isExplicitlyCommonjs(modulePath)
-      ) {
-        throw createRequireEsmError(modulePath);
-      }
       throw error;
     }
 
@@ -218,7 +211,7 @@ export class CjsLoader {
     if (!parent || !('children' in parent) || parent.children.includes(child)) {
       return;
     }
-    parent.children.push(child);
+    this.registries.addChild(parent, child);
   }
 
   private removeChildModule(
@@ -331,21 +324,4 @@ export class CjsLoader {
     }
     localModule.loaded = true;
   }
-}
-
-function createRequireEsmError(modulePath: string): NodeJS.ErrnoException {
-  const error: NodeJS.ErrnoException = new Error(
-    `Must use import to load ES Module: ${modulePath}\n\n` +
-      'The file contains ESM syntax (import/export) that could not be ' +
-      'executed as CommonJS. Either:\n' +
-      '  - Configure a transform (e.g. babel-jest) that compiles this ' +
-      'file to CommonJS (see https://jestjs.io/docs/code-transformation)\n' +
-      '  - If the file is in "node_modules", allow it to be transformed by ' +
-      'adjusting "transformIgnorePatterns" (see ' +
-      'https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)\n' +
-      '  - Use Node v24.9+ where Jest supports require(esm) natively ' +
-      '(see https://jestjs.io/docs/ecmascript-modules#require-of-esm)',
-  );
-  error.code = 'ERR_REQUIRE_ESM';
-  return error;
 }

@@ -296,6 +296,27 @@ test('exits with 1 if coverage threshold of matched paths is not met independent
   expect(stdout).toMatchSnapshot('stdout');
 });
 
+test('matches relative threshold globs in a working directory containing brackets', () => {
+  const dir = path.join(DIR, '[app]');
+  writeFiles(dir, {
+    'banana.test.js': `
+      const banana = require('./src/banana');
+      test('loads banana', () => expect(typeof banana).toBe('function'));
+    `,
+    'package.json': JSON.stringify({
+      jest: {coverageThreshold: {'./src/[ab]*.js': {functions: 100}}},
+    }),
+    'src/banana.js': 'module.exports = () => 3;',
+  });
+
+  const {exitCode, stderr} = runJest(dir, ['--coverage'], {stripAnsi: true});
+
+  expect(exitCode).toBe(1);
+  expect(stderr).toContain(
+    `Coverage for functions (0%) does not meet "${path.join(dir, 'src/banana.js')}" threshold (100%)`,
+  );
+});
+
 test('file is matched by all path and glob threshold groups', () => {
   const pkgJson = {
     jest: {

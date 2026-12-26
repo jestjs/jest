@@ -1,6 +1,6 @@
 # Jest Repository — Coding Agent Instructions
 
-Large monorepo (55 packages, 200+ e2e fixtures) managed with Lerna-lite and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0`.
+Large monorepo (55 packages, 200+ e2e fixtures) managed with Changesets and Yarn 4 (Berry, `node-modules` linker, not PnP). TypeScript everywhere, compiled with Webpack per package. Node engines `^22.22.2 || ^24.15.0 || >=26.0.0`.
 
 ## Setup
 
@@ -16,7 +16,11 @@ Iterative: `yarn watch` (webpack), `yarn watch:ts` (declarations). Clean: `yarn 
 
 ## Testing
 
+**Set `FORCE_COLOR=1` on every test run, not only on snapshot updates.** Many unit snapshots contain ANSI escape sequences, and an agent shell has no TTY, so chalk turns colors off. If the variable is unset or `0`, those snapshots fail although the code is correct. Use `FORCE_COLOR=1` for e2e tests too: `e2e/runJest.ts` turns colors off for the Jest processes that it starts. To get readable output, strip the escape sequences from the output; do not set `FORCE_COLOR=0`.
+
 ```bash
+export FORCE_COLOR=1              # repeat in each new shell or tool call
+
 yarn jest <path>                  # specific file or directory
 yarn jest-runtime-vm-modules      # jest-runtime with --experimental-vm-modules (ESM tests)
 yarn workspace <name> test        # one package
@@ -45,16 +49,16 @@ cd e2e/<test-directory>
 node ../../packages/jest-cli/bin/jest.js --no-cache
 ```
 
-CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 18/20/22/24/25/26. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
+CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26/27. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24/27 and jasmine2 there. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
 
 `codecov/patch` and `codecov/project` report before the four `Node LTS on Ubuntu with coverage (N/4)` shards have uploaded, so their numbers mean nothing until those jobs finish; both are advisory anyway (`require_ci_to_pass: false`, `target: auto`). Coverage is measured only in the process running the suite, so a line reachable only through an e2e fixture always reads as uncovered.
 
 ### Test gotchas worth memorizing
 
-- **Snapshot updates with ANSI colors**: many snapshots contain chalk-rendered ANSI escape sequences. Always update snapshots with `FORCE_COLOR=1 yarn jest <path> -u` so the color output is preserved. Running without `FORCE_COLOR=1` strips the sequences and produces wrong snapshots.
+- **Snapshot updates with ANSI colors**: update with `FORCE_COLOR=1 yarn jest <path> -u`. Without `FORCE_COLOR=1`, `-u` removes the escape sequences from the snapshots and writes wrong ones.
 - **Windows CI on path-shaped assertions**: when comparing against a value built via `path.join`/`path.dirname`/`path.basename`, build the expected value with `path.join` too. Hardcoded POSIX strings (`'/path/to/x'`) fail on Windows.
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
-- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (Node 18+ with `--experimental-vm-modules`), `testWithLinkedSyntheticModule` (Node 22.21+/24.8+, gates on `linkRequests`), and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`.
+- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`.
 
 ## Linting
 
@@ -64,7 +68,9 @@ Lint changed files after every edit:
 yarn eslint --cache --fix <files>
 ```
 
-Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.mjs`), with a local plugin at `.eslintplugin/index.mjs` providing `local/no-restricted-types-eventually`, `local/prefer-rest-params-eventually`, `local/prefer-spread-eventually`. Markdown code blocks are linted too.
+Full lint (`yarn lint` and `yarn lint-ts-files`) before pushing. ESLint 10.x flat config (`eslint.config.mjs`), with a local plugin at `.eslintplugin/index.mjs` providing `local/no-restricted-types-eventually`, `local/prefer-rest-params-eventually`, `local/prefer-spread-eventually`. Markdown code blocks are linted too.
+
+`yarn lint` does not run the rules that need type information. `yarn lint-ts-files` runs them (`scripts/lintTs.mjs`) on the `src/` of every TypeScript package outside its `packagesNotToTest` list, and accepts `--fix`. It works without a build. CI runs it in the "TypeScript Compatibility" job, so a branch can pass `yarn lint` and still fail CI.
 
 ### Hard rules (CI fails)
 
@@ -73,7 +79,7 @@ Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.m
 - **`node:` protocol** for Node built-ins in source files (`import * as path from 'node:path'`). **Exception**: `expect`, `expect-utils`, `jest-matcher-utils`, `jest-message-util`, `jest-pattern`, `jest-regex-util`, `jest-util` are consumed by webpack/browser bundles — they must NOT use `node:`. ESLint enforces this with `no-restricted-syntax` (see CHANGELOG #16167).
 - **`sort-keys`** alphabetical in source. Off in tests.
 - **`import-x/order`** alphabetical within groups (`builtin → external → internal → parent → sibling → index`, `newlines-between: never`). Auto-fix handles it.
-- **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. Warned via `local/no-restricted-types-eventually`.
+- **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. `yarn lint` rejects the wrappers, but only `yarn lint-ts-files` rejects `Function`.
 - **Copyright header** on every `.js`/`.ts`/`.tsx`/`.mjs`/`.cjs`:
   ```javascript
   /**
@@ -87,7 +93,7 @@ Full lint (`yarn lint`) before pushing. ESLint 9.x flat config (`eslint.config.m
 
 ### Prettier
 
-`bracketSpacing: false`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`. Let `yarn lint:prettier` rewrite — never hand-format.
+`bracketSpacing: false`, `singleQuote: true`, `trailingComma: 'all'`, `arrowParens: 'avoid'`. Let `yarn lint:fix` (JS and TS) and `yarn lint:prettier` (all other files) rewrite — never hand-format.
 
 ## Mock typing patterns
 
@@ -197,16 +203,12 @@ Tracing tips:
 ## Validation checklist before pushing
 
 ```bash
-yarn build:js
 yarn eslint --cache --fix <files>     # per edit during development
-yarn lint                              # final check
-yarn jest <affected>                   # or yarn jest --config jest.config.ci.mjs
-yarn typecheck:tests                   # must exit 0
-yarn check-changelog
-yarn check-copyright-headers
-yarn constraints
-yarn dedupe --check
-yarn verify-pnp
+yarn build:js
+FORCE_COLOR=1 yarn jest <affected>     # or add --config jest.config.ci.mjs
+yarn build:ts                          # slow, and only `yarn check` needs the types
+yarn check                             # the "Static Checks" CI job and the changeset check
+yarn lint-ts-files                     # type-aware ESLint, not part of `yarn check`
 ```
 
 ## Yarn constraints
@@ -223,16 +225,24 @@ When adding a new dep, use `yarn workspace <pkg> add <dep>` — constraints will
 - **`execFile` mock typing**: heavily overloaded; the inner function won't satisfy `typeof execFile` directly. Use `((_file, _args, cb) => cb(null, ...)) as unknown as typeof execFile` on the impl cast.
 - **Peer-dep warnings**: existing ones are expected, but new ones are not — resolve before merging.
 
-## Changelog
+## Changesets
 
-User-visible changes need an entry under `## main` in `CHANGELOG.md`. Sections: **Features** / **Fixes** / **Chore & Maintenance**. Format:
+A change to a published package needs a file in `.changeset/` that names every changed package. `CHANGELOG.md` and the package changelogs are generated from these files, so never edit them by hand. Format:
 
+```md
+---
+jest-util: patch
+'@jest/core': none
+---
+
+Description of the change, in one paragraph
 ```
-- `[package-name]` Description ([#PR_NUMBER](https://github.com/jestjs/jest/pull/PR_NUMBER))
-- `[jest-core, jest-cli]` Multi-package entries comma-separate the names ([#16100](...))
-```
 
-Alphabetize by first package name within each section. `yarn check-changelog` validates links. One logical change per commit; don't squash unrelated work.
+- `patch` lands under **Fixes**, `minor` and `major` under **Features**.
+- `none` marks a changed package that needs no release. Changes to only tests, Markdown or `devDependencies` need no changeset.
+- Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
+
+`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
 
 ## When in doubt
 

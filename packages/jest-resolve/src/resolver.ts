@@ -11,6 +11,7 @@ import chalk from 'chalk';
 import slash from 'slash';
 import type {IModuleMap} from 'jest-haste-map';
 import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {ModuleLookups, SpecifierMap} from './ModuleLookups';
 import ModuleNotFoundError from './ModuleNotFoundError';
 import defaultResolver, {
   type AsyncResolver,
@@ -25,7 +26,7 @@ import shouldLoadAsEsm, {
   clearCachedLookups,
   isExplicitlyCommonjsPackage,
 } from './shouldLoadAsEsm';
-import type {ResolverConfig} from './types';
+import type {ModuleNameMapperConfig, ResolverConfig} from './types';
 
 export type FindNodeModuleConfig = {
   basedir: string;
@@ -40,6 +41,8 @@ export type FindNodeModuleConfig = {
 
 export type ResolveModuleConfig = {
   conditions?: ReadonlyArray<string>;
+  /** Resolve with Jest's default resolver, even if `resolver` is configured. */
+  skipCustomResolver?: boolean;
   skipNodeResolution?: boolean;
   paths?: ReadonlyArray<string>;
 };
@@ -56,15 +59,24 @@ const nodePaths = NODE_PATH
       .map(p => path.resolve(resolvedCwd, p))
   : undefined;
 
+// Not on the instance, since a `Resolver` can outlive a watch run and mapped
+// files may move in between.
+let mappedModuleNameCaches = new WeakMap<Resolver, Map<string, string>>();
+let moduleLookups = new WeakMap<Resolver, Map<string, ModuleLookups>>();
+
 export default class Resolver {
   private readonly _options: ResolverConfig;
   private readonly _moduleMap: IModuleMap;
-  private readonly _moduleIDCache: Map<string, string>;
+  private readonly _moduleIDCache: Map<string, SpecifierMap<string>>;
   private readonly _moduleNameCache: Map<string, string>;
   private readonly _modulePathCache: Map<string, Array<string>>;
   private readonly _supportsNativePlatform: boolean;
   private readonly _extensions: Array<string>;
   private readonly _isCoreModuleCache: Map<string, boolean>;
+  private readonly _fixedMappingCache: Map<
+    string,
+    ModuleNameMapperConfig | null
+  >;
   private _canResolveSync: boolean | undefined;
   private _hasDistinctAsyncResolver: boolean | undefined;
 
@@ -89,6 +101,7 @@ export default class Resolver {
     this._moduleNameCache = new Map();
     this._modulePathCache = new Map();
     this._isCoreModuleCache = new Map();
+    this._fixedMappingCache = new Map();
 
     const configuredExtensions = this._options.extensions ?? [];
     const extensions = [...configuredExtensions];
@@ -126,6 +139,8 @@ export default class Resolver {
   static clearDefaultResolverCache(): void {
     clearFsCache();
     clearCachedLookups();
+    mappedModuleNameCaches = new WeakMap();
+    moduleLookups = new WeakMap();
   }
 
   static findNodeModule(
@@ -241,8 +256,7 @@ export default class Resolver {
   ): string | null {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
-
-    let module;
+    const resolver = this._getCustomResolver(options);
 
     // 1. If we have already resolved this module for this directory name,
     // return a value from the cache.
@@ -252,7 +266,7 @@ export default class Resolver {
     }
 
     // 2. Check if the module is a haste module.
-    module = this.getModule(moduleName);
+    let module = this.getModule(moduleName);
     if (module) {
       this._moduleNameCache.set(key, module);
       return module;
@@ -266,7 +280,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 
@@ -276,7 +290,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -316,8 +330,7 @@ export default class Resolver {
   ): Promise<string | null> {
     const {extensions, key, moduleDirectory, paths, skipResolution} =
       this._prepareForResolution(dirname, moduleName, options);
-
-    let module;
+    const resolver = this._getCustomResolver(options);
 
     // 1. If we have already resolved this module for this directory name,
     // return a value from the cache.
@@ -327,7 +340,7 @@ export default class Resolver {
     }
 
     // 2. Check if the module is a haste module.
-    module = this.getModule(moduleName);
+    let module = this.getModule(moduleName);
     if (module) {
       this._moduleNameCache.set(key, module);
       return module;
@@ -341,7 +354,7 @@ export default class Resolver {
     // exist and aren't mocked.
     const resolveNodeModule = async (name: string, throwIfNotFound = false) => {
       // Only skip default resolver
-      if (this.isCoreModule(name) && !this._options.resolver) {
+      if (!resolver && this.isCoreModule(name)) {
         return name;
       }
 
@@ -351,7 +364,7 @@ export default class Resolver {
         extensions,
         moduleDirectory,
         paths,
-        resolver: this._options.resolver,
+        resolver,
         rootDir: this._options.rootDir,
         throwIfNotFound,
       });
@@ -438,6 +451,30 @@ export default class Resolver {
     return result;
   }
 
+  /**
+   * What modules resolve to with these options, shared by every test file that
+   * asks. A custom resolver may answer differently from one test file to the
+   * next, so with one configured each caller gets its own.
+   */
+  getModuleLookups(options: ResolveModuleConfig): ModuleLookups {
+    if (this._getCustomResolver(options)) {
+      return new ModuleLookups();
+    }
+
+    let byOptions = moduleLookups.get(this);
+    if (byOptions === undefined) {
+      byOptions = new Map();
+      moduleLookups.set(this, byOptions);
+    }
+    const key = stringifyOptions(options);
+    let lookups = byOptions.get(key);
+    if (lookups === undefined) {
+      lookups = new ModuleLookups();
+      byOptions.set(key, lookups);
+    }
+    return lookups;
+  }
+
   resolveModule(
     from: string,
     moduleName: string,
@@ -503,6 +540,12 @@ export default class Resolver {
     };
   }
 
+  private _getCustomResolver(
+    options?: Pick<ResolveModuleConfig, 'skipCustomResolver'>,
+  ) {
+    return options?.skipCustomResolver ? null : this._options.resolver;
+  }
+
   /**
    * _getHasteModulePath attempts to return the path to a haste module.
    */
@@ -544,6 +587,24 @@ export default class Resolver {
     }
 
     return moduleNameMapper.some(({regex}) => regex.test(moduleName));
+  }
+
+  /**
+   * The `moduleNameMapper` entry for `moduleName`, if its target has no
+   * backreferences: every name such an entry matches resolves to one module.
+   */
+  getFixedMapping(moduleName: string): ModuleNameMapperConfig | null {
+    let mapping = this._fixedMappingCache.get(moduleName);
+    if (mapping === undefined) {
+      const match = this._options.moduleNameMapper?.find(({regex}) =>
+        regex.test(moduleName),
+      );
+      const hasBackreference =
+        match && [match.moduleName].flat().some(target => /\$\d/.test(target));
+      mapping = match && !hasBackreference ? match : null;
+      this._fixedMappingCache.set(moduleName, mapping);
+    }
+    return mapping;
   }
 
   isCoreModule(moduleName: string): boolean {
@@ -674,13 +735,13 @@ export default class Resolver {
     options: ResolveModuleConfig,
   ): string {
     const stringifiedOptions = stringifyOptions(options);
-    const key = this._getModuleIDCacheKey(
+    const cache = this._getModuleIDCache(
       virtualMocks,
       from,
       moduleName,
       stringifiedOptions,
     );
-    const cachedModuleID = this._moduleIDCache.get(key);
+    const cachedModuleID = cache.get(from, moduleName);
     if (cachedModuleID) {
       return cachedModuleID;
     }
@@ -702,7 +763,7 @@ export default class Resolver {
       (mockPath ? mockPath + sep : '') +
       (stringifiedOptions ? stringifiedOptions + sep : '');
 
-    this._moduleIDCache.set(key, id);
+    cache.set(from, moduleName, id);
     return id;
   }
 
@@ -713,13 +774,13 @@ export default class Resolver {
     options: ResolveModuleConfig,
   ): Promise<string> {
     const stringifiedOptions = stringifyOptions(options);
-    const key = this._getModuleIDCacheKey(
+    const cache = this._getModuleIDCache(
       virtualMocks,
       from,
       moduleName,
       stringifiedOptions,
     );
-    const cachedModuleID = this._moduleIDCache.get(key);
+    const cachedModuleID = cache.get(from, moduleName);
     if (cachedModuleID) {
       return cachedModuleID;
     }
@@ -741,28 +802,29 @@ export default class Resolver {
       (mockPath ? mockPath + sep : '') +
       (stringifiedOptions ? stringifiedOptions + sep : '');
 
-    this._moduleIDCache.set(key, id);
+    cache.set(from, moduleName, id);
     return id;
   }
 
-  private _getModuleIDCacheKey(
+  private _getModuleIDCache(
     virtualMocks: Map<string, boolean>,
     from: string,
     moduleName: string,
     stringifiedOptions: string,
-  ): string {
+  ): SpecifierMap<string> {
     const isVirtualMock =
       virtualMocks.size > 0 &&
       virtualMocks.get(this.getModulePath(from, moduleName)) === true;
 
-    return (
-      from +
-      path.delimiter +
-      moduleName +
-      stringifiedOptions +
-      path.delimiter +
-      String(isVirtualMock)
-    );
+    const key = isVirtualMock
+      ? `virtual${path.delimiter}${stringifiedOptions}`
+      : stringifiedOptions;
+    let cache = this._moduleIDCache.get(key);
+    if (cache === undefined) {
+      cache = new SpecifierMap();
+      this._moduleIDCache.set(key, cache);
+    }
+    return cache;
   }
 
   private _getModuleType(moduleName: string): 'node' | 'user' {
@@ -878,10 +940,19 @@ export default class Resolver {
     );
   }
 
+  private _getMappedModuleNameCache(): Map<string, string> {
+    let cache = mappedModuleNameCaches.get(this);
+    if (!cache) {
+      cache = new Map();
+      mappedModuleNameCaches.set(this, cache);
+    }
+    return cache;
+  }
+
   resolveStubModuleName(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): string | null {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -890,15 +961,21 @@ export default class Resolver {
 
     const dirname = path.dirname(from);
 
-    const {extensions, moduleDirectory, paths} = this._prepareForResolution(
-      dirname,
-      moduleName,
-    );
-    const resolver = this._options.resolver;
+    const {extensions, key, moduleDirectory, paths} =
+      this._prepareForResolution(dirname, moduleName);
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
+        // The sync and async hooks of a custom resolver may disagree.
+        const cacheKey = resolver ? null : key + stringifyOptions(options);
+        const cacheResult =
+          cacheKey && this._getMappedModuleNameCache().get(cacheKey);
+        if (cacheResult) {
+          return cacheResult;
+        }
+
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
         const mapModuleName = this._getMapModuleName(matches);
@@ -934,6 +1011,9 @@ export default class Resolver {
             resolver,
           );
         }
+        if (cacheKey) {
+          this._getMappedModuleNameCache().set(cacheKey, module);
+        }
         return module;
       }
     }
@@ -943,7 +1023,7 @@ export default class Resolver {
   async resolveStubModuleNameAsync(
     from: string,
     moduleName: string,
-    options?: Pick<ResolveModuleConfig, 'conditions'>,
+    options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): Promise<string | null> {
     const moduleNameMapper = this._options.moduleNameMapper;
     if (moduleNameMapper == null || moduleNameMapper.length === 0) {
@@ -952,15 +1032,21 @@ export default class Resolver {
 
     const dirname = path.dirname(from);
 
-    const {extensions, moduleDirectory, paths} = this._prepareForResolution(
-      dirname,
-      moduleName,
-    );
-    const resolver = this._options.resolver;
+    const {extensions, key, moduleDirectory, paths} =
+      this._prepareForResolution(dirname, moduleName);
+    const resolver = this._getCustomResolver(options);
 
     for (const {moduleName: mappedModuleName, regex} of moduleNameMapper) {
       const matches = moduleName.match(regex);
       if (matches) {
+        // The sync and async hooks of a custom resolver may disagree.
+        const cacheKey = resolver ? null : key + stringifyOptions(options);
+        const cacheResult =
+          cacheKey && this._getMappedModuleNameCache().get(cacheKey);
+        if (cacheResult) {
+          return cacheResult;
+        }
+
         // Note: once a moduleNameMapper matches the name, it must result
         // in a module, or else an error is thrown.
         const mapModuleName = this._getMapModuleName(matches);
@@ -996,6 +1082,9 @@ export default class Resolver {
             regex,
             resolver,
           );
+        }
+        if (cacheKey) {
+          this._getMappedModuleNameCache().set(cacheKey, module);
         }
         return module;
       }

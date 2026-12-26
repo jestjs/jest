@@ -122,7 +122,7 @@ function format(error: Error, stack: Array<NodeJS.CallSite>): string {
 }
 
 function frameOf(error: Error, frame: NodeJS.CallSite): string {
-  return format(error, [frame]).split('\n    at ')[1];
+  return format(error, [frame]).split('\n    at ', 2)[1];
 }
 
 const sourceMapSupport = new SourceMapSupport();
@@ -222,6 +222,19 @@ describe('frame shapes', () => {
     );
   });
 
+  test('a method reached under another name of equal length gets an `as` suffix', () => {
+    const frame = mappedFrame({
+      columnNumber: 21,
+      functionName: 'foo',
+      methodName: 'bar',
+      typeName: 'Object',
+    });
+
+    expect(frameOf(new Error('x'), frame)).toBe(
+      `Object.foo [as bar] (${originalPath}:12:5)`,
+    );
+  });
+
   test('a method called by its own name gets no `as` suffix', () => {
     const frame = mappedFrame({
       columnNumber: 21,
@@ -232,6 +245,19 @@ describe('frame shapes', () => {
 
     expect(frameOf(new Error('x'), frame)).toBe(
       `Console.log (${originalPath}:12:5)`,
+    );
+  });
+
+  test('a function name ending in a repeated method name gets no `as` suffix', () => {
+    const frame = mappedFrame({
+      columnNumber: 21,
+      functionName: 'foo.bar.bar',
+      methodName: 'bar',
+      typeName: 'Object',
+    });
+
+    expect(frameOf(new Error('x'), frame)).toBe(
+      `Object.foo.bar.bar (${originalPath}:12:5)`,
     );
   });
 
@@ -383,8 +409,33 @@ describe('getCallsite', () => {
   test('returns the caller’s frame', () => {
     const site = sourceMapSupport.getCallsite(0, new Map());
 
-    expect(site.getFileName()).toBe(__filename);
-    expect(site.getColumnNumber()).toEqual(expect.any(Number));
-    expect(site.getLineNumber()).toEqual(expect.any(Number));
+    expect(site.scriptName).toBe(__filename);
+    expect(site.columnNumber).toEqual(expect.any(Number));
+    expect(site.lineNumber).toEqual(expect.any(Number));
+  });
+
+  test('reports the mapped position with a one-based column', () => {
+    // Both calls come from this one spot, so they share a generated position.
+    const callsiteHere = (sourceMaps: Map<string, string>) =>
+      sourceMapSupport.getCallsite(0, sourceMaps);
+    const generated = callsiteHere(new Map());
+    const line = generated.lineNumber;
+    const column = generated.columnNumber;
+
+    const mappings: Array<Array<Array<number>>> = Array.from(
+      {length: line},
+      () => [],
+    );
+    mappings[line - 1] = [[column - 1, 0, 6, 2]];
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(JSON.stringify({...decodedMap, mappings}));
+
+    const site = callsiteHere(
+      new Map([[__filename, path.resolve(path.sep, 'cache', 'callsite.map')]]),
+    );
+
+    expect(site.lineNumber).toBe(7);
+    expect(site.columnNumber).toBe(3);
   });
 });

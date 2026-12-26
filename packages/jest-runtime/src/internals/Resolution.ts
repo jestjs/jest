@@ -7,7 +7,10 @@
 
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import Resolver, {type ResolveModuleConfig} from 'jest-resolve';
+import Resolver, {
+  type ModuleLookups,
+  type ResolveModuleConfig,
+} from 'jest-resolve';
 import {supportsSyncEvaluate} from './nodeCapabilities';
 
 export const isWasm = (modulePath: string): boolean =>
@@ -21,10 +24,12 @@ export class Resolution {
   // its cache-key serialization on options-object identity.
   private readonly cjsResolveOptions: ResolveModuleConfig;
   private readonly esmResolveOptions: ResolveModuleConfig;
+  private readonly internalResolveOptions: ResolveModuleConfig;
   private readonly extensionsToTreatAsEsm: ReadonlyArray<string>;
-  private readonly cjsCache = new Map<string, string>();
-  private readonly esmCache = new Map<string, string>();
   private readonly manualMockCache = new Map<string, string | null>();
+  private cjsLookups: ModuleLookups;
+  private esmLookups: ModuleLookups;
+  private internalLookups: ModuleLookups;
 
   constructor(
     resolver: Resolver,
@@ -49,7 +54,16 @@ export class Resolution {
     ];
     this.cjsResolveOptions = Object.freeze({conditions: this.cjsConditions});
     this.esmResolveOptions = Object.freeze({conditions: this.esmConditions});
+    this.internalResolveOptions = Object.freeze({
+      conditions: this.cjsConditions,
+      skipCustomResolver: true,
+    });
     this.extensionsToTreatAsEsm = extensionsToTreatAsEsm;
+    this.cjsLookups = resolver.getModuleLookups(this.cjsResolveOptions);
+    this.esmLookups = resolver.getModuleLookups(this.esmResolveOptions);
+    this.internalLookups = resolver.getModuleLookups(
+      this.internalResolveOptions,
+    );
   }
 
   shouldLoadAsEsm(modulePath: string): boolean {
@@ -78,12 +92,34 @@ export class Resolution {
 
   resolveCjs(from: string, to: string | undefined): string {
     if (!to) return from;
-    return this.resolveCached(from, to, this.cjsCache, this.cjsResolveOptions);
+    return this.resolveCached(
+      from,
+      to,
+      this.cjsLookups,
+      this.cjsResolveOptions,
+    );
+  }
+
+  // For what Jest's own modules load: the user's `resolver` is written for
+  // their code, and may not handle Jest's dependencies.
+  resolveInternal(from: string, to: string | undefined): string {
+    if (!to) return from;
+    return this.resolveCached(
+      from,
+      to,
+      this.internalLookups,
+      this.internalResolveOptions,
+    );
   }
 
   resolveEsm(from: string, to: string | undefined): string {
     if (!to) return from;
-    return this.resolveCached(from, to, this.esmCache, this.esmResolveOptions);
+    return this.resolveCached(
+      from,
+      to,
+      this.esmLookups,
+      this.esmResolveOptions,
+    );
   }
 
   resolveEsmAsync(from: string, to: string | undefined): Promise<string> {
@@ -131,17 +167,19 @@ export class Resolution {
   }
 
   getCjsMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.cjsLookups,
       this.cjsResolveOptions,
     );
   }
 
   getEsmMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.esmLookups,
       this.esmResolveOptions,
     );
   }
@@ -244,11 +282,15 @@ export class Resolution {
     return fs.existsSync(sibling) ? sibling : null;
   }
 
-  resolveCjsStub(from: string, moduleName: string): string | null {
+  resolveCjsStub(
+    from: string,
+    moduleName: string,
+    isInternal = false,
+  ): string | null {
     return this.resolver.resolveStubModuleName(
       from,
       moduleName,
-      this.cjsResolveOptions,
+      isInternal ? this.internalResolveOptions : this.cjsResolveOptions,
     );
   }
 
@@ -272,6 +314,10 @@ export class Resolution {
     return this.resolver.getModule(name);
   }
 
+  getFixedMapping(moduleName: string): ReturnType<Resolver['getFixedMapping']> {
+    return this.resolver.getFixedMapping(moduleName);
+  }
+
   getModulePath(from: string, moduleName: string): string {
     return this.resolver.getModulePath(from, moduleName);
   }
@@ -288,30 +334,54 @@ export class Resolution {
     dir: string,
     name: string,
     paths?: Array<string>,
+    isInternal = false,
   ): string | null {
     return this.resolver.resolveModuleFromDirIfExists(dir, name, {
-      conditions: this.cjsConditions,
+      ...(isInternal ? this.internalResolveOptions : this.cjsResolveOptions),
       paths,
     });
   }
 
   clear(): void {
-    this.cjsCache.clear();
-    this.esmCache.clear();
+    // Asked for again instead of emptied, since other test files may share them.
+    this.cjsLookups = this.resolver.getModuleLookups(this.cjsResolveOptions);
+    this.esmLookups = this.resolver.getModuleLookups(this.esmResolveOptions);
+    this.internalLookups = this.resolver.getModuleLookups(
+      this.internalResolveOptions,
+    );
     this.manualMockCache.clear();
+  }
+
+  // The resolver tries every `moduleNameMapper` pattern on each call, and
+  // `require()` asks before it looks in the module registry.
+  private getMockModuleCached(
+    from: string,
+    moduleName: string,
+    {mocks}: ModuleLookups,
+    resolveOptions: ResolveModuleConfig,
+  ): string | null {
+    let mockModule = mocks.get(from, moduleName);
+    if (mockModule === undefined) {
+      mockModule = this.resolver.getMockModule(
+        from,
+        moduleName,
+        resolveOptions,
+      );
+      mocks.set(from, moduleName, mockModule);
+    }
+    return mockModule;
   }
 
   private resolveCached(
     from: string,
     to: string,
-    cache: Map<string, string>,
+    {modules}: ModuleLookups,
     resolveOptions: ResolveModuleConfig,
   ): string {
-    const key = `${from}\0${to}`;
-    const cached = cache.get(key);
+    const cached = modules.get(from, to);
     if (cached !== undefined) return cached;
     const resolved = this.resolver.resolveModule(from, to, resolveOptions);
-    cache.set(key, resolved);
+    modules.set(from, to, resolved);
     return resolved;
   }
 }

@@ -24,12 +24,14 @@ import {
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
+  isKeptByReference,
 } from './deepCyclicCopyReplaceable';
 
 export {SERIALIZABLE_PROPERTIES};
 
 const {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
@@ -44,6 +46,7 @@ const PLUGINS = [
   DOMCollection,
   Immutable,
   AsymmetricMatcher,
+  BlobAndFile,
 ];
 
 type MatcherHintColor = (arg: string) => string; // subset of Chalk type
@@ -118,20 +121,25 @@ export const stringify = (
 
   if (result.length >= MAX_LENGTH && maxDepth > 1) {
     return stringify(object, Math.floor(maxDepth / 2), maxWidth);
-  } else if (result.length >= MAX_LENGTH && maxWidth > 1) {
-    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
-  } else {
-    return result;
   }
+  if (result.length >= MAX_LENGTH && maxWidth > 1) {
+    return stringify(object, maxDepth, Math.floor(maxWidth / 2));
+  }
+  return result;
 };
 
+// The lookbehind keeps matching linear in long runs of inner whitespace.
+const TRAILING_WHITESPACE_REGEXP = /(?<!\s)\s+$/gm;
+
 export const highlightTrailingWhitespace = (text: string): string =>
-  text.replaceAll(/\s+$/gm, chalk.inverse('$&'));
+  text.replaceAll(TRAILING_WHITESPACE_REGEXP, chalk.inverse('$&'));
 
 // Instead of inverse highlight which now implies a change,
 // replace common spaces with middle dot at the end of any line.
 const replaceTrailingSpaces = (text: string): string =>
-  text.replaceAll(/\s+$/gm, spaces => SPACE_SYMBOL.repeat(spaces.length));
+  text.replaceAll(TRAILING_WHITESPACE_REGEXP, spaces =>
+    SPACE_SYMBOL.repeat(spaces.length),
+  );
 
 export const printReceived = (object: unknown): string =>
   RECEIVED_COLOR(replaceTrailingSpaces(stringify(object)));
@@ -145,9 +153,9 @@ export function printWithType<T>(
 ): string {
   const type = getType(value);
   const hasType =
-    type !== 'null' && type !== 'undefined'
-      ? `${name} has type:  ${type}\n`
-      : '';
+    type === 'null' || type === 'undefined'
+      ? ''
+      : `${name} has type:  ${type}\n`;
   const hasValue = `${name} has value: ${print(value)}`;
   return hasType + hasValue;
 }
@@ -157,19 +165,21 @@ export const ensureNoExpected = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (expected !== undefined) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, '', options),
-        // Because expected is omitted in hint above,
-        // expected is black instead of green in message below.
-        'this matcher must not have an expected argument',
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (expected === undefined) {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, '', options),
+      // Because expected is omitted in hint above,
+      // expected is black instead of green in message below.
+      'this matcher must not have an expected argument',
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -180,17 +190,19 @@ export const ensureActualIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof actual !== 'number' && typeof actual !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${RECEIVED_COLOR('received')} value must be a number or bigint`,
-        printWithType('Received', actual, printReceived),
-      ),
-    );
+  if (typeof actual === 'number' || typeof actual === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${RECEIVED_COLOR('received')} value must be a number or bigint`,
+      printWithType('Received', actual, printReceived),
+    ),
+  );
 };
 
 /**
@@ -201,17 +213,19 @@ export const ensureExpectedIsNumber = (
   matcherName: string,
   options?: MatcherHintOptions,
 ): void => {
-  if (typeof expected !== 'number' && typeof expected !== 'bigint') {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+  if (typeof expected === 'number' || typeof expected === 'bigint') {
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a number or bigint`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 /**
@@ -233,20 +247,22 @@ export const ensureExpectedIsNonNegativeInteger = (
   options?: MatcherHintOptions,
 ): void => {
   if (
-    typeof expected !== 'number' ||
-    !Number.isSafeInteger(expected) ||
-    expected < 0
+    typeof expected === 'number' &&
+    Number.isSafeInteger(expected) &&
+    expected >= 0
   ) {
-    // Prepend maybe not only for backward compatibility.
-    const matcherString = (options ? '' : '[.not]') + matcherName;
-    throw new Error(
-      matcherErrorMessage(
-        matcherHint(matcherString, undefined, undefined, options),
-        `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
-        printWithType('Expected', expected, printExpected),
-      ),
-    );
+    return;
   }
+
+  // Prepend maybe not only for backward compatibility.
+  const matcherString = (options ? '' : '[.not]') + matcherName;
+  throw new Error(
+    matcherErrorMessage(
+      matcherHint(matcherString, undefined, undefined, options),
+      `${EXPECTED_COLOR('expected')} value must be a non-negative integer`,
+      printWithType('Expected', expected, printExpected),
+    ),
+  );
 };
 
 // Given array of diffs, return concatenated string:
@@ -293,11 +309,7 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
     );
   }
 
-  if (
-    expectedType === 'date' ||
-    expectedType === 'function' ||
-    expectedType === 'regexp'
-  ) {
+  if (['date', 'function', 'regexp'].includes(expectedType)) {
     return false;
   }
 
@@ -327,11 +339,11 @@ export const printDiffOrStringify = (
   if (
     typeof expected === 'string' &&
     typeof received === 'string' &&
+    expected !== received &&
     expected.length > 0 &&
     received.length > 0 &&
     expected.length <= MAX_DIFF_STRING_LENGTH &&
-    received.length <= MAX_DIFF_STRING_LENGTH &&
-    expected !== received
+    received.length <= MAX_DIFF_STRING_LENGTH
   ) {
     if (expected.includes('\n') || received.includes('\n')) {
       return diffStringsUnified(expected, received, {
@@ -415,12 +427,42 @@ export function replaceMatchedToAsymmetricMatcher(
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
+  const expectedCopies = new Map<unknown, unknown>();
+  const receivedCopies = new Map<unknown, unknown>();
+  const expectedCopy = deepCyclicCopyReplaceable(
+    replacedExpected,
+    expectedCopies,
+  );
+  const receivedCopy = deepCyclicCopyReplaceable(
+    replacedReceived,
+    receivedCopies,
+  );
+  const originals = new Map(
+    [...expectedCopies, ...receivedCopies].map(([original, copy]) => [
+      copy,
+      original,
+    ]),
+  );
+
   return _replaceMatchedToAsymmetricMatcher(
-    deepCyclicCopyReplaceable(replacedExpected),
-    deepCyclicCopyReplaceable(replacedReceived),
+    expectedCopy,
+    receivedCopy,
     expectedCycles,
     receivedCycles,
+    originals,
   );
+}
+
+// Copies have no private fields, so a matcher that reads one would throw.
+function matchOriginals(
+  matcher: AsymmetricMatcher,
+  value: unknown,
+  originals: Map<unknown, unknown>,
+): boolean {
+  const originalMatcher = (originals.get(matcher) ??
+    matcher) as AsymmetricMatcher;
+
+  return originalMatcher.asymmetricMatch(originals.get(value) ?? value);
 }
 
 function _replaceMatchedToAsymmetricMatcher(
@@ -428,8 +470,17 @@ function _replaceMatchedToAsymmetricMatcher(
   replacedReceived: unknown,
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
+  originals: Map<unknown, unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
+    return {replacedExpected, replacedReceived};
+  }
+
+  // These are the user's own objects, so nothing may be written to them.
+  if (
+    isKeptByReference(replacedExpected) ||
+    isKeptByReference(replacedReceived)
+  ) {
     return {replacedExpected, replacedReceived};
   }
 
@@ -446,15 +497,14 @@ function _replaceMatchedToAsymmetricMatcher(
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
 
-  // eslint-disable-next-line unicorn/no-array-for-each
   expectedReplaceable.forEach((expectedValue: unknown, key: unknown) => {
     const receivedValue = receivedReplaceable.get(key);
     if (isAsymmetricMatcher(expectedValue)) {
-      if (expectedValue.asymmetricMatch(receivedValue)) {
+      if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
       }
     } else if (isAsymmetricMatcher(receivedValue)) {
-      if (receivedValue.asymmetricMatch(expectedValue)) {
+      if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
       }
     } else if (Replaceable.isReplaceable(expectedValue, receivedValue)) {
@@ -463,6 +513,7 @@ function _replaceMatchedToAsymmetricMatcher(
         receivedValue,
         expectedCycles,
         receivedCycles,
+        originals,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);

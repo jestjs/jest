@@ -41,7 +41,7 @@ Preserve their public signatures. **Any internal callback that "loads a module" 
 
 Three gates decide what the sync paths may do. `internals/nodeCapabilities.ts` exports the first two; the third is a `Resolution` method:
 
-- `runtimeSupportsVmModules` — `typeof SyntheticModule === 'function'` (Node 18+ with `--experimental-vm-modules`)
+- `runtimeSupportsVmModules` — `typeof SyntheticModule === 'function'` (needs `--experimental-vm-modules`)
 - `supportsSyncEvaluate` — Node 24.9+ (gates on `hasAsyncGraph`); required for the sync ESM graph walker
 - `Resolution.canResolveSync()` — `false` when the user's configured resolver only exports an async hook
 
@@ -53,7 +53,7 @@ Sync code paths must validate `vm.Module#status` before reuse:
 
 - A `SourceTextModule` may live in a registry while still `'unlinked'` — the legacy async path stashes it before `link()` runs. Hand a cache entry straight back to a caller only at `'evaluated'`; reading `.namespace` in any earlier state is either a throw or a TDZ binding.
 - Rethrow `module.error` when `status === 'errored'`.
-- `'linked'` is adoptable — not returnable as-is, but not a bail either: an earlier walk linked the module and then failed before evaluating it (a sibling threw). It is instantiated, so evaluate it — `evaluateLinkedModule` at the root, or hand it to the root's evaluate cascade as an already-linked scratch entry.
+- `'linked'` is adoptable — not returnable as-is, but not a bail either: a walk linked the module and did not evaluate it. That is the state of a dependency the legacy linker loaded (`loadGraphSync` with the target `'linked'`), of every module in a graph with top-level await until `linkAndEvaluateModule` evaluates the root, and of a module whose sibling threw first. It is instantiated, so evaluate it — `evaluateLinkedModule` at the root, or hand it to the root's evaluate cascade as an already-linked scratch entry.
 - For `'unlinked' | 'linking' | 'evaluating'`, bail (sync-preferred) or surface a typed error (sync-required).
 - `tryLoadGraphSync` must only return `LOAD_ASYNC` when something genuinely has to finish asynchronously — `requireEsmModule` turns that sentinel into the `ERR_REQUIRE_ESM` "concurrent import()" message, so returning it for any other reason reports a concurrent import that does not exist. Missing factory, missing `moduleRequests` API, errored cache, resolver errors → throw a typed error or `invariant`. A resolver with a distinct `async` hook (`Resolution.hasDistinctAsyncResolver()`) never enters a sync-preferred walk at all - even its successful sync resolutions may disagree with the async hook imports must honor.
 
@@ -65,5 +65,5 @@ Sync code paths must validate `vm.Module#status` before reuse:
 
 ## Tests
 
-- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests (Node 18+ with `--experimental-vm-modules`); `testWithLinkedSyntheticModule` for sync-graph tests that need `linkRequests` (Node 22.21+/24.8+); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root copilot-instructions.md).
+- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests and sync-graph tests that need `linkRequests` (needs `--experimental-vm-modules`); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root copilot-instructions.md).
 - `internals/__tests__/` test files mirror production files 1:1; extend with new `describe` blocks rather than splitting. Their APIs are NOT a stability contract — change them in lockstep with the implementation.

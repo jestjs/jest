@@ -110,7 +110,7 @@ async function runTestInternal(
     });
   }
 
-  const cacheFS = new Map([[path, testSource]]);
+  const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
   const TestEnvironment: typeof JestEnvironment =
@@ -122,9 +122,7 @@ async function runTestInternal(
         : projectConfig.testRunner,
     );
   const Runtime: typeof RuntimeClass = interopRequireDefault(
-    projectConfig.runtime
-      ? require(projectConfig.runtime)
-      : require('jest-runtime'),
+    require(projectConfig.runtime || 'jest-runtime'),
   ).default;
 
   const consoleOut = globalConfig.useStderr ? process.stderr : process.stdout;
@@ -174,14 +172,14 @@ async function runTestInternal(
       testPath: path,
     },
   );
-  const loadTestEnvironmentEnd = Date.now();
-
   if (typeof environment.getVmContext !== 'function') {
     console.error(
       `Test environment found at "${testEnvironment}" does not export a "getVmContext" method, which is mandatory from Jest 27. This method is a replacement for "runScript".`,
     );
     process.exit(1);
   }
+
+  const loadTestEnvironmentEnd = Date.now();
 
   const leakDetector = projectConfig.detectLeaks
     ? new LeakDetector(environment)
@@ -207,35 +205,48 @@ async function runTestInternal(
     path,
     globalConfig,
   );
+  // The runtime's constructor empties `cacheFS`.
+  cacheFS.set(path, testSource);
 
   let isTornDown = false;
 
   const tearDownEnv = async () => {
-    if (!isTornDown) {
-      runtime.teardown();
+    if (isTornDown) {
+      return;
+    }
 
-      try {
-        await environment.teardown();
-      } finally {
-        isTornDown = true;
-      }
+    runtime.teardown();
+
+    try {
+      await environment.teardown();
+    } finally {
+      isTornDown = true;
     }
   };
 
   const start = Date.now();
 
   const setupFilesStart = Date.now();
-  for (const path of projectConfig.setupFiles) {
-    const esm = runtime.unstable_shouldLoadAsEsm(path);
+  try {
+    for (const path of projectConfig.setupFiles) {
+      const esm = runtime.unstable_shouldLoadAsEsm(path);
 
-    if (esm) {
-      await runtime.unstable_importModule(path);
-    } else {
-      const setupFile = runtime.requireModule(path);
-      if (typeof setupFile === 'function') {
-        await setupFile();
+      if (esm) {
+        await runtime.unstable_importModule(path);
+      } else {
+        const setupFile = runtime.requireModule(path);
+        if (typeof setupFile === 'function') {
+          await setupFile();
+        }
       }
     }
+  } catch (error) {
+    try {
+      await tearDownEnv();
+    } catch {
+      // The setup file's error is the one to report.
+    }
+    throw error;
   }
   const setupFilesEnd = Date.now();
 
@@ -296,10 +307,16 @@ async function runTestInternal(
       );
     } catch (error: any) {
       // Access all stacks before uninstalling sourcemaps
+      const visitedErrors = new Set<unknown>();
       let e = error;
-      while (typeof e === 'object' && e !== null && 'stack' in e) {
-        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-        e.stack;
+      while (
+        typeof e === 'object' &&
+        e !== null &&
+        'stack' in e &&
+        !visitedErrors.has(e)
+      ) {
+        visitedErrors.add(e);
+        void e.stack;
         e = e?.cause;
       }
 

@@ -5,11 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import type {
   BabelFileResult,
   TransformOptions as BabelTransformOptions,
 } from '@babel/core';
-import {makeProjectConfig, onNodeVersions} from '@jest/test-utils';
+import {makeProjectConfig} from '@jest/test-utils';
 import type {SyncTransformer, TransformOptions} from '@jest/transform';
 import babelJest, {createTransformer} from '../index';
 
@@ -65,10 +66,8 @@ describe('babel 7', () => {
 });
 
 describe('babel 8', () => {
-  onNodeVersions('>=20', () => {
-    defineTests({
-      getBabel: () => originalNodeRequire('@babel-8/core'),
-    });
+  defineTests({
+    getBabel: () => originalNodeRequire('@babel-8/core'),
   });
 });
 
@@ -268,12 +267,41 @@ function defineTests({
         [
           require.resolve('babel-plugin-istanbul'),
           {
-            cwd: '/test_root_dir/',
+            cwd: path.parse(process.cwd()).root,
             exclude: [],
+            excludeNodeModules: false,
             extension: ['.mjs'],
           },
         ],
       ]);
+    });
+
+    test.each([
+      ['outside `cwd`', path.join(__dirname, '..', 'dummy_path.js')],
+      [
+        'outside `rootDir`',
+        path.join(__dirname, '..', '..', 'sibling', 'dummy_path.js'),
+      ],
+      [
+        'below a `node_modules` folder',
+        path.join(__dirname, 'node_modules', 'dummy', 'dummy_path.js'),
+      ],
+    ])('instruments a file %s', (_placement, filename) => {
+      const config = makeProjectConfig({cwd: __dirname, rootDir: __dirname});
+
+      const result = defaultBabelJestTransformer.process(
+        sourceString,
+        filename,
+        {
+          cacheFS: new Map<string, string>(),
+          config,
+          configString: JSON.stringify(config),
+          instrument: true,
+          transformerConfig: {},
+        } as TransformOptions<BabelTransformOptions>,
+      );
+
+      expect(result.code).toContain('cov_');
     });
   });
 }

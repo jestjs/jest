@@ -23,10 +23,15 @@ export type {Frame} from './types';
 // stack utils tries to create pretty stack by making paths relative.
 const stackUtils = new StackUtils({cwd: 'something which does not exist'});
 
-let nodeInternals: Array<RegExp> = [];
+let nodeInternals: RegExp | null = null;
 
 try {
-  nodeInternals = StackUtils.nodeInternals();
+  // One alternation, as testing a line against each pattern in turn is slower.
+  nodeInternals = new RegExp(
+    StackUtils.nodeInternals()
+      .map(({source}) => source)
+      .join('|'),
+  );
 } catch {
   // `StackUtils.nodeInternals()` fails in browsers. We don't need to remove
   // node internals in the browser though, so no issue.
@@ -54,21 +59,22 @@ const PATH_JEST_PACKAGES =
     : null;
 
 // filter for noisy stack trace lines
-const JASMINE_IGNORE =
-  /^\s+at(?:(?:.jasmine-)|\s+jasmine\.buildExpectationResult)/;
+const JASMINE_IGNORE = /^\s+at(?:.jasmine-|\s+jasmine\.buildExpectationResult)/;
+// `(?!jest)` stops at the first `jest` in a path segment, which keeps matching linear.
 const JEST_INTERNALS_IGNORE =
-  /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|[^/\\]*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
+  /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|(?:(?!jest)[^/\\])*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
 const ANONYMOUS_FN_IGNORE = /^\s+at <anonymous>/;
 const ANONYMOUS_PROMISE_IGNORE = /^\s+at (?:new )?Promise \(<anonymous>\)/;
 const ANONYMOUS_GENERATOR_IGNORE = /^\s+at Generator\.next \(<anonymous>\)/;
 const NATIVE_NEXT_IGNORE = /^\s+at next \(native\)/;
 const TITLE_INDENT = '  ';
-const MESSAGE_INDENT = '    ';
-const STACK_INDENT = '      ';
+const MESSAGE_INDENT = ' '.repeat(4);
+const STACK_INDENT = ' '.repeat(6);
 const ANCESTRY_SEPARATOR = ' \u203A ';
 const TITLE_BULLET = chalk.bold('\u25CF ');
 const STACK_TRACE_COLOR = chalk.dim;
-const STACK_PATH_REGEXP = /\s*at.*\(?(:\d*:\d*|native)\)?/;
+// `(?!at)` stops at the first `at` in a line, which keeps matching linear.
+const STACK_PATH_REGEXP = /^(?:(?!at).)*at.*(?::\d*:|native)/m;
 const EXEC_ERROR_MESSAGE = 'Test suite failed to run';
 const NOT_EMPTY_LINE_REGEXP = /^(?!$)/gm;
 
@@ -123,7 +129,8 @@ function checkForCommonEnvironmentErrors(error: string) {
     error.includes('ReferenceError: navigator is not defined')
   ) {
     return warnAboutWrongTestEnvironment(error, 'jsdom');
-  } else if (error.includes('.unref is not a function')) {
+  }
+  if (error.includes('.unref is not a function')) {
     return warnAboutWrongTestEnvironment(error, 'node');
   }
 
@@ -158,8 +165,7 @@ const formatExecErrorWithSeen = (
   let cause = '';
   const subErrors = [];
 
-  if (typeof error === 'string' || !error) {
-    error ||= 'EMPTY ERROR';
+  if (typeof error === 'string') {
     message = '';
     stack = error;
   } else {
@@ -287,27 +293,14 @@ const removeInternalStackEntries = (
   let pathCounter = 0;
 
   return lines.filter(line => {
-    if (!line) {
-      return false;
-    }
-
-    if (ANONYMOUS_FN_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (ANONYMOUS_PROMISE_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (ANONYMOUS_GENERATOR_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (NATIVE_NEXT_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (nodeInternals.some(internal => internal.test(line))) {
+    if (
+      !line ||
+      ANONYMOUS_FN_IGNORE.test(line) ||
+      ANONYMOUS_PROMISE_IGNORE.test(line) ||
+      ANONYMOUS_GENERATOR_IGNORE.test(line) ||
+      NATIVE_NEXT_IGNORE.test(line) ||
+      nodeInternals?.test(line)
+    ) {
       return false;
     }
 
@@ -323,15 +316,7 @@ const removeInternalStackEntries = (
       return true; // always keep the first line even if it's from Jest
     }
 
-    if (options.noStackTrace) {
-      return false;
-    }
-
-    if (isJestInternalFrame(line)) {
-      return false;
-    }
-
-    return true;
+    return !(options.noStackTrace || isJestInternalFrame(line));
   });
 };
 
@@ -341,7 +326,7 @@ export const formatPath = (
   relativeTestPath: string | null = null,
 ): string => {
   // Extract the file path from the trace line.
-  const match = line.match(/(^\s*at .*?\(?)([^()]+)(:\d+:\d+\)?.*$)/);
+  const match = /(^\s*at (?:.*?[()])??)([^()]+)(:\d+:\d.*)/s.exec(line);
   if (!match) {
     return line;
   }
@@ -349,10 +334,10 @@ export const formatPath = (
   let filePath = slash(path.relative(config.rootDir, match[2]));
   // highlight paths from the current test file
   if (
+    filePath === relativeTestPath ||
     (config.testMatch &&
       config.testMatch.length > 0 &&
-      picomatch(config.testMatch)(filePath)) ||
-    filePath === relativeTestPath
+      picomatch(config.testMatch)(filePath))
   ) {
     filePath = chalk.reset.cyan(filePath);
   }
@@ -378,6 +363,10 @@ export function getTopFrame(lines: Array<string>): Frame | null {
     if (parsedFrame && parsedFrame.file) {
       if (parsedFrame.file.startsWith('file://')) {
         parsedFrame.file = slash(fileURLToPath(parsedFrame.file));
+      }
+      // A wasm file is binary, so it has no source line to show.
+      if (parsedFrame.file.endsWith('.wasm')) {
+        continue;
       }
       return parsedFrame as Frame;
     }
@@ -407,11 +396,10 @@ export function formatStackTrace(
       const {column, file: filename, line} = topFrame;
 
       if (line && filename && path.isAbsolute(filename)) {
-        let fileContent;
         try {
           // TODO: check & read HasteFS instead of reading the filesystem:
           // see: https://github.com/jestjs/jest/pull/5405#discussion_r164281696
-          fileContent = fs.readFileSync(filename, 'utf8');
+          const fileContent = fs.readFileSync(filename, 'utf8');
           renderedCallsite = getRenderedCallsite(fileContent, line, column);
         } catch {
           // the file does not exist or is inaccessible, we ignore
@@ -725,9 +713,11 @@ export const separateMessageFromStack = (
   // (maybe it's a code frame instead), just the first non-empty line.
   // If the error is a plain "Error:" instead of a SyntaxError or TypeError we
   // remove the prefix from the message because it is generally not useful.
-  const messageMatch = content.match(
-    /^(?:Error: )?([\S\s]*?(?=\n\s*at\s.*:\d*:\d*)|\s*.*)([\S\s]*)$/,
-  );
+  // The lookbehind skips newlines after a blank line, which keeps matching linear.
+  const messageMatch =
+    /^(?:Error: )?([\s\S]*?(?=\n(?<!\n[^\S\n]*\n)\s*at\s.*:\d*:)|\s*.*)([\s\S]*)/.exec(
+      content,
+    );
   if (!messageMatch) {
     // For typescript
     throw new Error('If you hit this error, the regex above is buggy.');

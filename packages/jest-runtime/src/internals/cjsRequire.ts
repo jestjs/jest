@@ -64,15 +64,18 @@ export class RequireBuilder {
     from: InitialModule,
     options: TransformOptions | undefined,
   ): NodeJS.Require {
+    const isInternal = options?.isInternalModule ?? false;
     const resolveImpl = (
       moduleName: string,
       resolveOptions?: ResolveOptions,
     ) => {
-      const resolved = this.resolve(from.filename, moduleName, resolveOptions);
-      if (
-        resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION] &&
-        options?.isInternalModule
-      ) {
+      const resolved = this.resolve(
+        from.filename,
+        moduleName,
+        isInternal,
+        resolveOptions,
+      );
+      if (isInternal && resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION]) {
         return createOutsideJestVmPath(resolved);
       }
       return resolved;
@@ -81,7 +84,7 @@ export class RequireBuilder {
       this.resolvePaths(from.filename, moduleName);
 
     const moduleRequire = (
-      options?.isInternalModule
+      isInternal
         ? (moduleName: string) =>
             this.requireInternal(from.filename, moduleName)
         : (moduleName: string) =>
@@ -109,6 +112,7 @@ export class RequireBuilder {
   private resolve(
     from: string,
     moduleName: string | undefined,
+    isInternal: boolean,
     options: ResolveOptions = {},
   ): string {
     if (moduleName == null) {
@@ -122,12 +126,20 @@ export class RequireBuilder {
         moduleName,
         moduleName,
         [],
+        isInternal,
       );
       if (module) {
         return module;
       }
-    } else if (options.paths) {
-      const module = this.resolution.resolveCjsStub(from, moduleName);
+    } else if (
+      options.paths &&
+      (options.paths.length > 0 || !this.resolution.isCoreModule(moduleName))
+    ) {
+      const module = this.resolution.resolveCjsStub(
+        from,
+        moduleName,
+        isInternal,
+      );
 
       if (module) {
         return module;
@@ -141,6 +153,7 @@ export class RequireBuilder {
           absolutePath,
           moduleName,
           [absolutePath],
+          isInternal,
         );
 
         if (module) {
@@ -156,7 +169,9 @@ export class RequireBuilder {
     }
 
     try {
-      return this.resolution.resolveCjs(from, moduleName);
+      return isInternal
+        ? this.resolution.resolveInternal(from, moduleName)
+        : this.resolution.resolveCjs(from, moduleName);
     } catch (error) {
       const module = this.resolution.getCjsMockModule(from, moduleName);
       if (module) {
@@ -170,7 +185,6 @@ export class RequireBuilder {
     from: string,
     moduleName: string | undefined,
   ): Array<string> | null {
-    const fromDir = path.resolve(from, '..');
     if (moduleName == null) {
       throw new Error(
         'The first argument to require.resolve.paths must be a string. Received null or undefined.',
@@ -182,6 +196,7 @@ export class RequireBuilder {
       );
     }
 
+    const fromDir = path.resolve(from, '..');
     if (moduleName[0] === '.') {
       return [fromDir];
     }
