@@ -77,6 +77,8 @@ export class MockState {
   // Requested-path mock ID to the name it was mocked under.
   private readonly pathMockNames = new Map<string, string>();
   private readonly warnedMocks = new Set<string>();
+  // Module ID of a mapped file to the requested-path IDs unmocked with it.
+  private readonly unmockedPaths = new Map<string, Set<string>>();
 
   private readonly shouldMockCache = new Map<string, boolean>();
   private readonly shouldUnmockTransitiveDepsCache = new Map<string, boolean>();
@@ -344,10 +346,27 @@ export class MockState {
     const requestedPath = path.normalize(
       this.resolution.getModulePath(from, moduleName),
     );
-    const isMappedToItself = [mapping.moduleName]
+    return this.isMappedFile(from, moduleName, requestedPath, mapping)
+      ? null
+      : `mapped${path.delimiter}${requestedPath}`;
+  }
+
+  private isMappedFile(
+    from: string,
+    moduleName: string,
+    requestedPath: string,
+    mapping: FixedMapping,
+  ): boolean {
+    const targets = [mapping.moduleName]
       .flat()
-      .some(target => path.normalize(target) === requestedPath);
-    return isMappedToItself ? null : `mapped${path.delimiter}${requestedPath}`;
+      .map(target => path.normalize(target));
+    if (targets.includes(requestedPath)) return true;
+
+    // A target can leave out the extension or the `index` file.
+    return (
+      targets.some(target => requestedPath.startsWith(target)) &&
+      this.resolution.resolveCjsStub(from, moduleName) === requestedPath
+    );
   }
 
   private findRequestedPathMock(
@@ -358,6 +377,10 @@ export class MockState {
     if (!moduleName || explicitMocks.size === 0) return null;
     const mockID = this.getRequestedPathMockId(from, moduleName);
     return mockID !== null && explicitMocks.has(mockID) ? mockID : null;
+  }
+
+  findRequestedPathCjsMock(from: string, moduleName: string): string | null {
+    return this.findRequestedPathMock(this.explicitCjsMock, from, moduleName);
   }
 
   hasRequestedPathEsmMock(from: string, moduleName: string): boolean {
@@ -414,7 +437,20 @@ export class MockState {
       .join(', ');
   }
 
-  private trackSharedMock(moduleID: string, moduleName: string): void {
+  private trackSharedMock(
+    explicitMocks: Map<string, boolean>,
+    moduleID: string,
+    moduleName: string,
+  ): void {
+    // The latest call wins, so this mock applies to paths unmocked before it.
+    const unmockedPaths = this.unmockedPaths.get(moduleID) ?? [];
+    for (const requestedPathID of unmockedPaths) {
+      if (explicitMocks.get(requestedPathID) === false) {
+        explicitMocks.delete(requestedPathID);
+      }
+    }
+    this.unmockedPaths.delete(moduleID);
+
     this.warnIfMockIsShared(moduleID, moduleName);
     if (this.resolution.getFixedMapping(moduleName)) {
       this.sharedMockNames.set(moduleID, moduleName);
@@ -537,7 +573,11 @@ export class MockState {
       return requestedPathID;
     }
 
-    this.trackSharedMock(sharedID, moduleName);
+    this.trackSharedMock(
+      mode === 'cjs' ? this.explicitCjsMock : this.explicitEsmMock,
+      sharedID,
+      moduleName,
+    );
     return sharedID;
   }
 
@@ -555,6 +595,8 @@ export class MockState {
     const requestedPathID = this.getRequestedPathMockId(from, moduleName);
     if (requestedPathID === null) return sharedID;
     explicitMocks.set(requestedPathID, false);
+    const unmockedPaths = this.unmockedPaths.get(sharedID) ?? new Set();
+    this.unmockedPaths.set(sharedID, unmockedPaths.add(requestedPathID));
     return requestedPathID;
   }
 
@@ -609,7 +651,7 @@ export class MockState {
     );
     const requestedPathID = this.getRequestedPathMockId(from, moduleName);
     if (requestedPathID === null) {
-      this.trackSharedMock(sharedID, moduleName);
+      this.trackSharedMock(this.explicitCjsMock, sharedID, moduleName);
     } else {
       this.pathMockNames.set(requestedPathID, moduleName);
     }
@@ -697,6 +739,7 @@ export class MockState {
     this.sharedMockNames.clear();
     this.pathMockNames.clear();
     this.warnedMocks.clear();
+    this.unmockedPaths.clear();
     this.onGenerateMockCallbacks.clear();
   }
 }

@@ -560,6 +560,8 @@ describe('isolateModulesAsync', () => {
 
 describe('mocking names that `moduleNameMapper` sends to one file', () => {
   const mapper = {
+    '/RegularModule(\\.js)?$': '<rootDir>/RegularModule',
+    '\\.gif$': '<rootDir>/RegularModule.js',
     '\\.svg$': '<rootDir>/global_image_stub.js',
     '^@first/module$': '<rootDir>/RegularModule.js',
     '^@second/module$': '<rootDir>/RegularModule.js',
@@ -598,6 +600,55 @@ describe('mocking names that `moduleNameMapper` sends to one file', () => {
     expect(load('./one.svg')).toBe('every image');
     expect(load('@/two.svg')).toBe('every image');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps automocks of different relative paths apart', () => {
+    jestObject.doMock('./one.gif');
+    jestObject.doMock('./two.gif');
+
+    const one = load('./one.gif');
+    const two = load('./two.gif');
+    expect(one.setModuleStateValue._isMockFunction).toBe(true);
+    expect(one.setModuleStateValue).not.toBe(two.setModuleStateValue);
+    expect(load('./three.gif').isRealModule).toBe(true);
+    expect(
+      load('./three.gif').setModuleStateValue._isMockFunction,
+    ).toBeUndefined();
+  });
+
+  it('keeps a path with an extension apart from the same path without it', () => {
+    jestObject.doMock('./nested/RegularModule.js', () => 'mocked');
+
+    expect(load('./nested/RegularModule.js')).toBe('mocked');
+    expect(load('./nested/RegularModule').isRealModule).toBe(true);
+  });
+
+  it('unmocks the dependencies of the mapped file with `deepUnmock`', async () => {
+    runtime = await createRuntime(__filename, {
+      automock: true,
+      moduleNameMapper: {'\\.svg$': '<rootDir>/ReexportRegularModule.js'},
+    });
+    load('@jest/globals').jest.deepUnmock('./one.svg');
+
+    expect(
+      load('./one.svg').setModuleStateValue._isMockFunction,
+    ).toBeUndefined();
+  });
+
+  it('applies a mock of a mapped file whose target has no extension', () => {
+    jestObject.doMock('./RegularModule.js', () => 'mocked');
+
+    expect(load('./RegularModule')).toBe('mocked');
+    expect(load('./nested/RegularModule.js')).toBe('mocked');
+  });
+
+  it('applies a mock of the mapped file to paths unmocked before it', () => {
+    jestObject.doMock('./two.svg', () => 'two');
+    jestObject.dontMock('./one.svg');
+    jestObject.doMock('./global_image_stub.js', () => 'every image');
+
+    expect(load('./one.svg')).toBe('every image');
+    expect(load('./two.svg')).toBe('two');
   });
 
   it('restores the mapped file after a relative path is unmocked', () => {

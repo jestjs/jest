@@ -886,6 +886,45 @@ describe('Runtime sync ESM graph - require(esm)', () => {
       expect(m.namespace.two).toBe('two');
     });
 
+    testWithVmEsm('import gets the mapped file after an unmock', async () => {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'with-default.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      const {jest: jestObject} = runtime.requireModuleOrMock(
+        FROM,
+        '@jest/globals',
+      );
+      jestObject.unstable_mockModule('./one.svg', () => ({default: 'one'}));
+      jestObject.unstable_mockModule('./two.svg', () => ({default: 'two'}));
+      jestObject.unstable_unmockModule('./one.svg');
+
+      const m = await runtime.unstable_importModule(
+        FROM,
+        './import-mapped-svgs.mjs',
+      );
+      expect(m.namespace.one).toBe('D');
+      expect(m.namespace.two).toBe('two');
+    });
+
+    testWithSyncEsm('require gets an automock of each path', async () => {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'automock-dep.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      const {jest: jestObject} = runtime.requireModuleOrMock(
+        FROM,
+        '@jest/globals',
+      );
+      jestObject.doMock('./one.svg');
+      jestObject.doMock('./two.svg');
+
+      const one = runtime.requireModuleOrMock(FROM, './one.svg');
+      const two = runtime.requireModuleOrMock(FROM, './two.svg');
+      expect(one.greet._isMockFunction).toBe(true);
+      expect(one.greet).not.toBe(two.greet);
+    });
+
     testWithSyncEsm('require gets the mock of each path', async () => {
       const runtime = await createRuntimeWithSvgMocks();
       expect(runtime.requireModuleOrMock(FROM, './one.svg').default).toBe(

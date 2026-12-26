@@ -1,6 +1,10 @@
 {
   "jest": {
     "moduleNameMapper": {
+      "\\.gif$": [
+        "<rootDir>/missing.js",
+        "<rootDir>/stub.js"
+      ],
       "\\.png$": "<rootDir>/stub.js"
     },
     "testEnvironment": "node"

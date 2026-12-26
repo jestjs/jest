@@ -481,24 +481,36 @@ export class EsmLoader {
   // the mock without re-consulting the ESM decision maps, which know nothing
   // about CJS registrations.
   requireEsmMock<T>(from: string, moduleName: string, modulePath: string): T {
+    return this.requireResultFromModule(
+      this.requireMockedEsmModule(
+        from,
+        moduleName,
+        this.mockState.findRequestedPathCjsMock(from, moduleName) ??
+          this.getRequiredEsmMockId(from, moduleName, modulePath),
+        modulePath,
+      ),
+    ) as T;
+  }
+
+  private getRequiredEsmMockId(
+    from: string,
+    moduleName: string,
+    modulePath: string,
+  ): string {
     // Prefer the ID an `import` of the same name produces - it also carries
     // any root manual-mock path, so require() and import share one mock
     // instance. The path-derived ID stays for conditional packages whose
     // condition sets diverge: those genuinely reference different files.
-    let moduleID: string;
     try {
-      moduleID = this.mockState.getEsmModuleId(
+      return this.mockState.getEsmModuleId(
         from,
         this.resolution.resolveEsm(from, moduleName) === modulePath
           ? moduleName
           : modulePath,
       );
     } catch {
-      moduleID = this.mockState.getEsmModuleId(from, modulePath);
+      return this.mockState.getEsmModuleId(from, modulePath);
     }
-    return this.requireResultFromModule(
-      this.requireMockedEsmModule(from, moduleName, moduleID, modulePath),
-    ) as T;
   }
 
   private requireMockedEsmModule(
