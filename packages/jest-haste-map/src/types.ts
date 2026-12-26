@@ -95,6 +95,7 @@ export type CrawlerOptions = {
   extensions: Array<string>;
   forceNodeFilesystemAPI: boolean;
   ignore: IgnoreMatcher;
+  retainAllFiles: boolean;
   rootDir: string;
   roots: Array<string>;
   watchmanSockname: string | undefined;

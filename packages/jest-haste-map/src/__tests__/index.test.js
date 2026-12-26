@@ -48,20 +48,22 @@ jest.mock('../crawlers/watchman', () => ({
 
     for (const file in list) {
       if (
-        new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) &&
-        !ignore(file)
+        !new RegExp(roots.join('|').replaceAll('\\', '\\\\')).test(file) ||
+        ignore(file)
       ) {
-        const relativeFilePath = path.relative(rootDir, file);
-        if (list[file]) {
-          const hash = computeSha1 ? mockHashContents(list[file]) : null;
+        continue;
+      }
 
-          data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
-        } else {
-          const fileData = data.files.get(relativeFilePath);
-          if (fileData) {
-            removedFiles.set(relativeFilePath, fileData);
-            data.files.delete(relativeFilePath);
-          }
+      const relativeFilePath = path.relative(rootDir, file);
+      if (list[file]) {
+        const hash = computeSha1 ? mockHashContents(list[file]) : null;
+
+        data.files.set(relativeFilePath, ['', 32, 42, 0, [], hash]);
+      } else {
+        const fileData = data.files.get(relativeFilePath);
+        if (fileData) {
+          removedFiles.set(relativeFilePath, fileData);
+          data.files.delete(relativeFilePath);
         }
       }
     }
@@ -103,6 +105,11 @@ jest.mock('graceful-fs', () => ({
 
     return false;
   }),
+  lstatSync: jest.fn(path =>
+    mockFs[path]
+      ? {isDirectory: () => false, mtime: {getTime: () => 45}, size: 55}
+      : undefined,
+  ),
   readFileSync: jest.fn((path, options) => {
     // A file change can be triggered by writing into the
     // mockChangedFiles object.
@@ -126,7 +133,8 @@ jest.mock('graceful-fs', () => ({
 
 const cacheFilePath = '/cache-file';
 const object = data => Object.assign(Object.create(null), data);
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 // Jest toEqual does not match Map instances from different contexts
 // This normalizes them for the uses cases in this test
@@ -577,6 +585,32 @@ describe('HasteMap', () => {
     ).resolves.not.toThrow();
   });
 
+  it('crawls with the Node fs APIs unless `forceNodeFilesystemAPI` is false', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+
+    const withDefault = await HasteMap.create({
+      ...defaultConfig,
+      useWatchman: false,
+    });
+    await withDefault.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: true}),
+    );
+
+    const withFind = await HasteMap.create({
+      ...defaultConfig,
+      forceNodeFilesystemAPI: false,
+      useWatchman: false,
+    });
+    await withFind.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: false}),
+    );
+  });
+
   describe('builds a haste map on a fresh cache with SHA-1s', () => {
     it.each([false, true])('uses watchman: %s', async useWatchman => {
       const node = require('../crawlers/node').nodeCrawl;
@@ -780,6 +814,146 @@ describe('HasteMap', () => {
         console.error.mock.calls[0][0].replaceAll('\\', '/'),
       ).toMatchSnapshot();
     }
+  });
+
+  // `haste_impl.js` names every `index.js` file `index`, a module collision of
+  // its own, so the mock tests below run without a haste impl.
+  it('does not warn on duplicate mocks that each sit next to a module', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'index.js')] = `
+      // module2
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock
+    `;
+
+    const {__hasteMapForTest: data} = await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).not.toHaveBeenCalled();
+    expect(data.mockDuplicates.get('index')).toEqual(
+      new Set([
+        path.join('fruits', 'module1', '__mocks__', 'index.js'),
+        path.join('fruits', 'module2', '__mocks__', 'index.js'),
+      ]),
+    );
+  });
+
+  it('does not throw on duplicate mocks that each sit next to a module if "throwOnModuleCollision" is set to true', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'index.js')] = `
+      // module2
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock
+    `;
+
+    const hasteMap = await HasteMap.create({
+      ...defaultConfig,
+      hasteImplModulePath: undefined,
+      mocksPattern: '__mocks__',
+      throwOnModuleCollision: true,
+    });
+
+    await expect(hasteMap.build()).resolves.toBeDefined();
+  });
+
+  it('warns on duplicate mocks when only one sits next to a module', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'index.js')] = `
+      // module1
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module1', '__mocks__', 'index.js')
+    ] = `
+      // module1 mock
+    `;
+    mockFs[
+      path.join('/', 'project', 'fruits', 'module2', '__mocks__', 'index.js')
+    ] = `
+      // module2 mock, with nothing next to it to mock
+    `;
+
+    await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('duplicate manual mock found: index'),
+    );
+  });
+
+  it('warns on duplicate mocks nested inside a __mocks__ directory', async () => {
+    mockFs[path.join('/', 'project', 'fruits', 'module1', 'subdir', 'x.js')] = `
+      // module1 subdir
+    `;
+    mockFs[
+      path.join(
+        '/',
+        'project',
+        'fruits',
+        'module1',
+        '__mocks__',
+        'subdir',
+        'x.js',
+      )
+    ] = `
+      // module1 subdir mock
+    `;
+    mockFs[path.join('/', 'project', 'fruits', 'module2', 'subdir', 'x.js')] = `
+      // module2 subdir
+    `;
+    mockFs[
+      path.join(
+        '/',
+        'project',
+        'fruits',
+        'module2',
+        '__mocks__',
+        'subdir',
+        'x.js',
+      )
+    ] = `
+      // module2 subdir mock
+    `;
+
+    await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('duplicate manual mock found: subdir/x'),
+    );
   });
 
   it('warns on duplicate module ids', async () => {
@@ -1284,7 +1458,7 @@ describe('HasteMap', () => {
     const jestWorker = require('jest-worker').Worker;
     const path = require('path');
     const dependencyExtractor = path.join(__dirname, 'dependencyExtractor.js');
-    const {__hasteMapForTest: data} = await (
+    await (
       await HasteMap.create({
         ...defaultConfig,
         dependencyExtractor,
@@ -1469,7 +1643,7 @@ describe('HasteMap', () => {
     }
 
     function hm_it(title, fn, options) {
-      options = options || {};
+      options ||= {};
       (options.only ? it.only : it)(title, async () => {
         if (options.mockFs) {
           mockFs = options.mockFs;
@@ -1484,6 +1658,102 @@ describe('HasteMap', () => {
         }
       });
     }
+
+    hm_it('gives the watchers the clock of the crawl', async () => {
+      const [, watcherOptions] = mockWatcherConstructor.mock.calls.at(-1);
+
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'fruits')),
+      ).toBe('c:fake-clock:1');
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'unknown')),
+      ).toBeUndefined();
+    });
+
+    describe('while the map is built without watchman', () => {
+      const fruits = path.join('/', 'project', 'fruits');
+      const bananaPath = path.join(fruits, 'Banana.js');
+
+      function mockNodeCrawl(crawl) {
+        require('../crawlers/node').nodeCrawl.mockImplementation(
+          async ({data}) => {
+            data.files = createMap({
+              [path.join('fruits', 'Banana.js')]: ['', 32, 42, 0, '', null],
+            });
+            crawl();
+            return {hasteMap: data, removedFiles: new Map()};
+          },
+        );
+      }
+
+      it('reports a file that is deleted after the crawl has seen it', async () => {
+        mockNodeCrawl(() => {
+          delete mockFs[bananaPath];
+          mockEmitters[fruits].emit('all', 'delete', 'Banana.js', fruits);
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+        const change = waitForItToChange(hm);
+
+        try {
+          await hm.build();
+          const {eventsQueue, hasteFS} = await change;
+
+          expect(eventsQueue).toEqual([
+            {filePath: bananaPath, stat: undefined, type: 'delete'},
+          ]);
+          expect(hasteFS.exists(bananaPath)).toBe(false);
+        } finally {
+          await hm.end();
+        }
+      });
+
+      it('starts when a changed path cannot be read', async () => {
+        mockNodeCrawl(() => {
+          mockEmitters[fruits].emit('all', 'change', 'Banana.js', fruits);
+        });
+        const error = Object.assign(new Error('permission denied'), {
+          code: 'EACCES',
+        });
+        fs.lstatSync.mockImplementationOnce(() => {
+          throw error;
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        try {
+          const {hasteFS} = await hm.build();
+
+          expect(hasteFS.exists(bananaPath)).toBe(true);
+          expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining('permission denied'),
+          );
+        } finally {
+          await hm.end();
+        }
+      });
+
+      it('closes the watchers when the crawl fails', async () => {
+        mockNodeCrawl(() => {
+          throw new Error('node error');
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        await expect(hm.build()).rejects.toThrow('node error');
+
+        expect(mockEmitters[fruits].close).toHaveBeenCalled();
+      });
+    });
 
     hm_it('provides a new set of hasteHS and moduleMap', async hm => {
       const initialResult = await hm.build();

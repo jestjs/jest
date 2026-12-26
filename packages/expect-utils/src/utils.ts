@@ -118,19 +118,41 @@ export const getObjectSubset = (
   object: any,
   subset: any,
   customTesters: Array<Tester> = [],
-  seenReferences: WeakMap<object, boolean> = new WeakMap(),
+  seenReferences: WeakMap<object, Map<object, any>> = new WeakMap(),
 ): any => {
   /* eslint-enable @typescript-eslint/explicit-module-boundary-types */
   if (Array.isArray(object)) {
     if (Array.isArray(subset) && subset.length === object.length) {
+      const seenSubsets = seenReferences.get(object) ?? new Map<object, any>();
+      if (seenSubsets.has(subset)) {
+        return seenSubsets.get(subset);
+      }
+
       // The map method returns correct subclass of subset.
-      return subset.map((sub: any, i: number) =>
-        getObjectSubset(object[i], sub, customTesters),
-      );
+      const trimmed = subset.map(() => undefined);
+      seenReferences.set(object, seenSubsets.set(subset, trimmed));
+      for (const [index, item] of subset.entries()) {
+        if (index in subset) {
+          trimmed[index] = getObjectSubset(
+            object[index],
+            item,
+            customTesters,
+            seenReferences,
+          );
+        }
+      }
+      return trimmed;
     }
   } else if (object instanceof Date) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
+    // The same object can be compared with several subsets, which pick different
+    // properties, so only the pair identifies a circular reference.
+    const seenSubsets = seenReferences.get(object) ?? new Map<object, any>();
+    if (seenSubsets.has(subset)) {
+      return seenSubsets.get(subset);
+    }
+
     if (
       equals(object, subset, [
         ...customTesters,
@@ -143,26 +165,25 @@ export const getObjectSubset = (
     }
 
     const trimmed: any = {};
-    seenReferences.set(object, trimmed);
+    seenReferences.set(object, seenSubsets.set(subset, trimmed));
 
     for (const key of getObjectKeys(object)) {
       if (!hasPropertyInObject(subset, key)) {
         continue;
       }
 
-      trimmed[key] = seenReferences.has(object[key])
-        ? seenReferences.get(object[key])
-        : getObjectSubset(
-            object[key],
-            subset[key],
-            customTesters,
-            seenReferences,
-          );
+      trimmed[key] = getObjectSubset(
+        object[key],
+        subset[key],
+        customTesters,
+        seenReferences,
+      );
     }
 
     if (getObjectKeys(trimmed).length > 0) {
       return trimmed;
     }
+    seenSubsets.set(subset, object);
   }
   return object;
 };
@@ -238,63 +259,62 @@ export const iterableEquality = (
   if (a.size !== undefined) {
     if (a.size !== b.size) {
       return false;
-    } else if (isA<Set<unknown>>('Set', a) || isImmutableUnorderedSet(a)) {
+    }
+    if (isA<Set<unknown>>('Set', a) || isImmutableUnorderedSet(a)) {
       let allFound = true;
       for (const aValue of a) {
-        if (!b.has(aValue)) {
-          let has = false;
-          for (const bValue of b) {
-            const isEqual = equals(aValue, bValue, filteredCustomTesters);
-            if (isEqual === true) {
-              has = true;
-            }
-          }
+        if (b.has(aValue)) {
+          continue;
+        }
 
-          if (has === false) {
-            allFound = false;
-            break;
+        let has = false;
+        for (const bValue of b) {
+          const isEqual = equals(aValue, bValue, filteredCustomTesters);
+          if (isEqual === true) {
+            has = true;
           }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.
       aStack.pop();
       bStack.pop();
       return allFound;
-    } else if (
-      isA<Map<unknown, unknown>>('Map', a) ||
-      isImmutableUnorderedKeyed(a)
-    ) {
+    }
+    if (isA<Map<unknown, unknown>>('Map', a) || isImmutableUnorderedKeyed(a)) {
       let allFound = true;
       for (const aEntry of a) {
         if (
-          !b.has(aEntry[0]) ||
-          !equals(aEntry[1], b.get(aEntry[0]), filteredCustomTesters)
+          b.has(aEntry[0]) &&
+          equals(aEntry[1], b.get(aEntry[0]), filteredCustomTesters)
         ) {
-          let has = false;
-          for (const bEntry of b) {
-            const matchedKey = equals(
-              aEntry[0],
-              bEntry[0],
-              filteredCustomTesters,
-            );
+          continue;
+        }
 
-            let matchedValue = false;
-            if (matchedKey === true) {
-              matchedValue = equals(
-                aEntry[1],
-                bEntry[1],
-                filteredCustomTesters,
-              );
-            }
-            if (matchedValue === true) {
-              has = true;
-            }
-          }
+        let has = false;
+        for (const bEntry of b) {
+          const matchedKey = equals(
+            aEntry[0],
+            bEntry[0],
+            filteredCustomTesters,
+          );
 
-          if (has === false) {
-            allFound = false;
-            break;
+          let matchedValue = false;
+          if (matchedKey === true) {
+            matchedValue = equals(aEntry[1], bEntry[1], filteredCustomTesters);
           }
+          if (matchedValue === true) {
+            has = true;
+          }
+        }
+
+        if (has === false) {
+          allFound = false;
+          break;
         }
       }
       // Remove the first value from the stack of traversed values.
@@ -369,8 +389,23 @@ const isObjectWithKeys = (a: any) =>
   !(a instanceof Error) &&
   !Array.isArray(a) &&
   !(a instanceof Date) &&
+  !isA('RegExp', a) &&
   !(a instanceof Set) &&
   !(a instanceof Map);
+
+// `getObjectKeys` misses the state of these types: it is in prototype getters.
+const getterKeysByClassName: Record<string, Array<string> | undefined> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['name', 'size', 'type'],
+  '[object URL]': ['href'],
+};
+
+const getSubsetKeys = (subset: object): Array<string | symbol> => {
+  const className = Object.prototype.toString.call(subset);
+  const getterKeys = getterKeysByClassName[className] ?? [];
+
+  return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
+};
 
 export const subsetEquality = (
   object: unknown,
@@ -392,14 +427,16 @@ export const subsetEquality = (
       if (seenReferences.has(subset)) return undefined;
       seenReferences.set(subset, true);
 
-      const matchResult = getObjectKeys(subset).every(key => {
+      const matchResult = getSubsetKeys(subset).every(key => {
+        if (object == null) {
+          return false;
+        }
         if (isObjectWithKeys(subset[key])) {
           if (seenReferences.has(subset[key])) {
             return equals(object[key], subset[key], filteredCustomTesters);
           }
         }
         const result =
-          object != null &&
           hasPropertyInObject(object, key) &&
           equals(object[key], subset[key], [
             ...filteredCustomTesters,
@@ -541,7 +578,7 @@ export const pathAsArray = (propertyPath: string): Array<any> => {
   }
 
   // will match everything that's not a dot or a bracket, and "" for consecutive dots.
-  const pattern = new RegExp('[^.[\\]]+|(?=(?:\\.)(?:\\.|$))', 'g');
+  const pattern = /[^.[\]]+|(?=\.(?:\.|$))/g;
 
   // Because the regex won't match a dot in the beginning of the path, if present.
   if (propertyPath[0] === '.') {
@@ -569,7 +606,9 @@ export const isError = (value: unknown): value is Error => {
 };
 
 export function emptyObject(obj: unknown): boolean {
-  return obj && typeof obj === 'object' ? Object.keys(obj).length === 0 : false;
+  return (
+    typeof obj === 'object' && obj !== null && Object.keys(obj).length === 0
+  );
 }
 
 const MULTILINE_REGEXP = /[\n\r]/;

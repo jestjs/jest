@@ -22,8 +22,7 @@ beforeAll(() => {
 test('waits and logs errors before retrying', () => {
   if (attempt === 1) {
     failureTime = Date.now();
-  }
-  if (attempt === 2) {
+  } else if (attempt === 2) {
     expect(Date.now() - failureTime).toBeGreaterThanOrEqual(100);
   }
   expect(attempt).toBe(2);

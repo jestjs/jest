@@ -51,14 +51,39 @@ type GlobalProperties = Array<keyof typeof globalThis>;
 // inspected by deleteProperties at teardown.
 const storageGlobals = new Set(['localStorage', 'sessionStorage']);
 
+// Reading the property descriptor of any of these makes Node load undici.
+const undiciGlobals = new Set([
+  'CloseEvent',
+  'ErrorEvent',
+  'EventSource',
+  'FormData',
+  'Headers',
+  'MessageEvent',
+  'Request',
+  'Response',
+  'WebSocket',
+]);
+
+function getGlobalDescriptor(
+  property: keyof typeof globalThis,
+): PropertyDescriptor | undefined {
+  if (undiciGlobals.has(property)) {
+    return {
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(
+        globalThis,
+        property,
+      ),
+    };
+  }
+  return Object.getOwnPropertyDescriptor(globalThis, property);
+}
+
 const nodeGlobals = new Map(
   (Object.getOwnPropertyNames(globalThis) as GlobalProperties)
     .filter(global => !denyList.has(global as string))
     .map(nodeGlobalsKey => {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        nodeGlobalsKey,
-      );
+      const descriptor = getGlobalDescriptor(nodeGlobalsKey);
 
       if (!descriptor) {
         throw new Error(
@@ -190,6 +215,9 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
+    // Protecting nested values would reach the sandbox's `Object.prototype`, and
+    // every object created by a test would inherit that protection.
+    protectProperties(global, [], 0);
     global.global = global;
     global.Buffer = Buffer;
     global.ArrayBuffer = ArrayBuffer;
@@ -312,7 +340,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    */
   clear(): void {
     for (const {value} of [
-      ...[...this.propertyToValue.entries()].map(([property, value]) => ({
+      ...this.propertyToValue.entries().map(([property, value]) => ({
         property,
         value,
       })),
@@ -367,16 +395,18 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
 
   private register(property: string | symbol, value: unknown) {
     const currentValue = this.propertyToValue.get(property);
-    if (value !== currentValue) {
-      if (!this.isEnvSetup && canDeleteProperties(value)) {
-        protectProperties(value);
-      }
-      if (currentValue) {
-        this.leftovers.push({property, value: currentValue});
-      }
-
-      this.propertyToValue.set(property, value);
+    if (value === currentValue) {
+      return;
     }
+
+    if (!this.isEnvSetup && canDeleteProperties(value)) {
+      protectProperties(value);
+    }
+    if (currentValue) {
+      this.leftovers.push({property, value: currentValue});
+    }
+
+    this.propertyToValue.set(property, value);
   }
 }
 

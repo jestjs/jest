@@ -5,7 +5,7 @@ title: Testing Asynchronous Code
 
 It's common in JavaScript for code to run asynchronously. When you have code that runs asynchronously, Jest needs to know when the code it is testing has completed, before it can move on to another test. Jest has several ways to handle this.
 
-## Promises
+## Promises {#promises}
 
 Return a promise from your test, and Jest will wait for that promise to resolve. If the promise is rejected, the test will fail.
 
@@ -68,7 +68,7 @@ test('the fetch fails with an error', () => {
 });
 ```
 
-## Callbacks
+## Callbacks {#callbacks}
 
 If you don't use promises, you can use callbacks. For example, let's say that `fetchData`, instead of returning a promise, expects a callback, i.e. fetches some data and calls `callback(null, data)` when it is complete. You want to test that this returned data is the string `'peanut butter'`.
 
