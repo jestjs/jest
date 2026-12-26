@@ -44,6 +44,12 @@ export interface CjsLoaderOptions {
   logFormattedReferenceError: (msg: string) => void;
 }
 
+// Shared by the test files a worker runs. Packages such as `debug` try to
+// require an optional dependency in every one of them, and when that is an ES
+// module, V8 formats the stack of the error it throws, which loads the source
+// map of each file on it.
+const rejectedEsmSources = new Map<string, string>();
+
 export class CjsLoader {
   private readonly resolution: Resolution;
   private readonly registries: ModuleRegistries;
@@ -172,13 +178,15 @@ export class CjsLoader {
       }
       // Without --experimental-vm-modules, CjsParseError is never thrown.
       // Detect untransformed ESM syntax and surface an actionable error.
+      const source = this.transformCache.getCachedSource(modulePath) ?? '';
       if (
         !supportsSyncEvaluate &&
         isError(error) &&
         error.name === 'SyntaxError' &&
-        hasEsmSyntax(this.transformCache.getCachedSource(modulePath) ?? '') &&
+        hasEsmSyntax(source) &&
         !this.resolution.isExplicitlyCommonjs(modulePath)
       ) {
+        rejectedEsmSources.set(modulePath, source);
         throw createRequireEsmError(modulePath);
       }
       throw error;
@@ -314,6 +322,13 @@ export class CjsLoader {
         this.testState.throwIfBetweenTests(
           'You are trying to `require` a file outside of the scope of the test code.',
         );
+      }
+      if (
+        rejectedEsmSources.has(modulePath) &&
+        rejectedEsmSources.get(modulePath) ===
+          this.transformCache.transform(modulePath, options)
+      ) {
+        throw createRequireEsmError(modulePath);
       }
       const fromPath = moduleName ? from : null;
       const result = this.executor.exec(
