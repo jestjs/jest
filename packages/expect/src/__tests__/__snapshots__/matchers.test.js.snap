@@ -1451,6 +1451,16 @@ Expected constructor: not <g>Map</>
 
 `;
 
+exports[`.toBeInstanceOf() throws if constructor is a function without a prototype 1`] = `
+<d>expect(</><r>received</><d>).</>toBeInstanceOf<d>(</><g>expected</><d>)</>
+
+<b>Matcher error</>: <g>expected</> value must be a class or a constructor function
+
+Expected has type:  function
+Expected has value: <g>[Function arrow]</>
+Cause: Function has non-object prototype 'undefined' in instanceof check
+`;
+
 exports[`.toBeInstanceOf() throws if constructor is not a function 1`] = `
 <d>expect(</><r>received</><d>).</>toBeInstanceOf<d>(</><g>expected</><d>)</>
 

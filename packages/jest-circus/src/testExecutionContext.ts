@@ -6,17 +6,17 @@
  */
 
 import {AsyncLocalStorage} from 'node:async_hooks';
+import type {MatcherState} from '@jest/expect';
 import type {Circus} from '@jest/types';
 
 type TestExecutionContext = {
-  describeBlock?: Circus.DescribeBlock;
   hook?: Circus.Hook;
+  matcherState?: MatcherState;
   test?: Circus.TestEntry;
 };
 
-// Sockets and timers opened by a test keep the store they were created in, and
-// can outlive the test file. An object would keep the whole test file in memory
-// through its prototype, so the store is only a key into `contexts`.
+// A socket or timer keeps the store it was created in and can outlive the test
+// file. Any object would keep the file's realm alive, so the store is a number.
 const testExecutionContext = new AsyncLocalStorage<number>();
 const contexts = new Map<number, TestExecutionContext>();
 let nextContextId = 0;
@@ -32,7 +32,7 @@ export const runInTestExecutionContext = <T>(
   callback: () => T,
 ): T => {
   const id = nextContextId++;
-  contexts.set(id, {...getTestExecutionContext(), ...context});
+  contexts.set(id, context);
   return testExecutionContext.run(id, callback);
 };
 
@@ -41,7 +41,6 @@ export const runInTestExecutionContext = <T>(
 // `disable()` is called, so a worker would get slower with every file.
 export const disableTestExecutionContext = (): void => {
   testExecutionContext.disable();
-  contexts.clear();
 };
 
 export const startDescribeRetryAttempt = (): void => {

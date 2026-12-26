@@ -227,6 +227,15 @@ describe('toThrow', () => {
         }).not.toThrow(Err);
       }).toThrowErrorMatchingSnapshot();
     });
+
+    test('threw, but class is a function without a prototype', () => {
+      const arrow = () => {};
+      expect(() => {
+        jestExpect(() => {
+          throw new Err('apple');
+        }).toThrow(arrow);
+      }).toThrowErrorMatchingSnapshot();
+    });
   });
 
   describe('error-message', () => {
