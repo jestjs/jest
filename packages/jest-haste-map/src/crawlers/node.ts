@@ -22,6 +22,12 @@ type Result = Array<[/* id */ string, /* mtime */ number, /* size */ number]>;
 
 type Callback = (result: Result) => void;
 
+// Equal to `stats.mtime.getTime()`, which `ChangeQueue` compares against, but
+// without creating the `Date`: Node rounds `mtimeMs` to get `mtime`.
+function getMtime(stats: fs.Stats): number {
+  return Math.round(stats.mtimeMs);
+}
+
 // `ignore` rejects every path inside these, and inside `node_modules` unless
 // all files are retained, so find(1) can skip them without changing the result.
 const VCS_DIRECTORIES = ['.git', '.hg', '.sl'];
@@ -102,7 +108,7 @@ function find(
         exclude: ignore,
         onEntry: (kind, filePath, stats) => {
           if (kind === 'file' && extSet.has(path.extname(filePath).slice(1))) {
-            result.push([filePath, stats.mtime.getTime(), stats.size]);
+            result.push([filePath, getMtime(stats), stats.size]);
           }
         },
         root,
@@ -178,7 +184,7 @@ function findNative(
         fs.stat(path, (err, stat) => {
           // Filter out symlinks that describe directories
           if (!err && stat && !stat.isDirectory()) {
-            result.push([path, stat.mtime.getTime(), stat.size]);
+            result.push([path, getMtime(stat), stat.size]);
           }
           if (--count === 0) {
             callback(result);
