@@ -1284,6 +1284,8 @@ Example:
 jest.setTimeout(1000); // 1 second
 ```
 
+When called inside a test or hook, it applies to everything in the file that runs afterwards. It also applies to that test or hook itself, but only if it is called synchronously (before the first `await`) and no explicit `timeout` was passed to it.
+
 :::tip
 
 To set timeout intervals on different tests in the same file, use the [`timeout` option on each individual test](GlobalAPI.md#testname-fn-timeout).

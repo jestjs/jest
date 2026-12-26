@@ -198,19 +198,34 @@ function checkIsError(error: unknown): error is Error {
 export const callAsyncCircusFn = (
   testOrHook: Circus.TestEntry | Circus.Hook,
   testContext: Circus.TestContext,
-  {isHook, timeout}: {isHook: boolean; timeout: number},
+  {isHook}: {isHook: boolean},
 ): Promise<unknown> => {
   let timeoutID: NodeJS.Timeout;
   let completed = false;
 
   const {fn, asyncError} = testOrHook;
   const doneCallback = takesDoneCallback(fn);
+  const getTimeout = () => testOrHook.timeout || getState().testTimeout;
 
   return new Promise<void>((resolve, reject) => {
-    timeoutID = setTimeout(
-      () => reject(_makeTimeoutMessage(timeout, isHook, doneCallback)),
-      timeout,
-    );
+    let timeout = getTimeout();
+    const startTimer = () => {
+      timeoutID = setTimeout(
+        () => reject(_makeTimeoutMessage(timeout, isHook, doneCallback)),
+        timeout,
+      );
+    };
+    const restartTimerIfTimeoutChanged = () => {
+      const newTimeout = getTimeout();
+      if (newTimeout === timeout) {
+        return;
+      }
+
+      clearTimeout(timeoutID);
+      timeout = newTimeout;
+      startTimer();
+    };
+    startTimer();
 
     // If this fn accepts `done` callback we return a promise that fulfills as
     // soon as `done` called.
@@ -269,6 +284,7 @@ export const callAsyncCircusFn = (
       };
 
       returnedValue = fn.call(testContext, done);
+      restartTimerIfTimeoutChanged();
 
       return;
     }
@@ -286,6 +302,7 @@ export const callAsyncCircusFn = (
     }
 
     if (isPromise(returnedValue)) {
+      restartTimerIfTimeoutChanged();
       returnedValue.then(() => resolve(), reject);
       return;
     }
