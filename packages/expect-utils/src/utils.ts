@@ -172,9 +172,13 @@ export const getObjectSubset = (
         continue;
       }
 
+      const expected = readProperty(subset, key);
+      if (expected === unreadable) {
+        continue;
+      }
       trimmed[key] = getObjectSubset(
         object[key],
-        subset[key],
+        expected,
         customTesters,
         seenReferences,
       );
@@ -423,11 +427,11 @@ export const subsetEquality = (
       seenReferences.set(subset, true);
 
       const matchResult = getSubsetKeys(subset).every(key => {
+        const expected = readProperty(subset, key);
         if (object == null || !hasPropertyInObject(object, key)) {
           return false;
         }
 
-        const expected = readProperty(subset, key);
         const received = readProperty(object, key);
         if (expected === unreadable || received === unreadable) {
           return object === subset;

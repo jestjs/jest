@@ -17,7 +17,11 @@ const isBlob = (val: unknown) => toString.call(val) === '[object Blob]';
 // for example `Object.create(File.prototype)`.
 const hasReadableState = (val: any) => {
   try {
-    return typeof val.size === 'number' && typeof val.type === 'string';
+    return (
+      typeof val.size === 'number' &&
+      typeof val.type === 'string' &&
+      (!isFile(val) || typeof val.name === 'string')
+    );
   } catch {
     return false;
   }

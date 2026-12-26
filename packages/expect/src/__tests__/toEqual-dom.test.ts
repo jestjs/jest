@@ -259,6 +259,36 @@ describe('toEqual', () => {
       expect(() => expect(mock).toMatchObject(file)).toThrow('toMatchObject');
     });
 
+    it('reports a mismatch when only the file name is unreadable', () => {
+      const mock = Object.create(File.prototype, {
+        size: {value: 0},
+        type: {value: ''},
+      });
+
+      expect(() => expect(new File([], 'a.txt')).toEqual(mock)).toThrow(
+        'toEqual',
+      );
+    });
+
+    it('can show a diff against a plain object with file metadata', () => {
+      const mock = Object.create(File.prototype);
+      expect(() => expect({name: 'a.txt'}).toMatchObject(mock)).toThrow(
+        'toMatchObject',
+      );
+    });
+
+    it('propagates a TypeError from an overridden getter', () => {
+      class CustomFile extends File {
+        override get size(): number {
+          throw new TypeError('cannot read size');
+        }
+      }
+
+      expect(() =>
+        expect(new CustomFile([], 'a.txt')).not.toEqual(new File([], 'a.txt')),
+      ).toThrow('cannot read size');
+    });
+
     it('still reports errors from user-defined getters', () => {
       const object = {
         get name() {
@@ -266,6 +296,9 @@ describe('toEqual', () => {
         },
       };
 
+      expect(() => expect({}).not.toMatchObject(object)).toThrow(
+        'cannot read name',
+      );
       expect(() =>
         expect(new File([], 'a.txt')).not.toMatchObject(object),
       ).toThrow('cannot read name');
