@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import slash from 'slash';
 import type {Config} from '@jest/types';
 import type {MockMetadata, ModuleMocker} from 'jest-mock';
 import Resolver from 'jest-resolve';
@@ -395,7 +396,7 @@ export class MockState {
     this.warnedSharedMocks.add(moduleID);
     const target = [mapping.moduleName]
       .flat()
-      .map(name => name.replace(this.rootDir, '<rootDir>'))
+      .map(name => slash(name).replace(slash(this.rootDir), '<rootDir>'))
       .join(', ');
     this.warn(
       `The mock of '${mockedName}' also applies to '${moduleName}', because \`moduleNameMapper\` maps both to '${target}' with the pattern '${mapping.regex.source}'.\n\n` +
