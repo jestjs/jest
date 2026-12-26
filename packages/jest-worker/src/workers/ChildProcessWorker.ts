@@ -34,6 +34,14 @@ const SIGNAL_BASE_EXIT_CODE = 128;
 const SIGKILL_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 9;
 const SIGTERM_EXIT_CODE = SIGNAL_BASE_EXIT_CODE + 15;
 
+const OUT_OF_MEMORY_MARKERS = [
+  'heap out of memory',
+  'allocation failure;',
+  'Last few GCs',
+];
+const MAX_PARTIAL_MARKER_LENGTH =
+  Math.max(...OUT_OF_MEMORY_MARKERS.map(marker => marker.length)) - 1;
+
 // How long to wait after SIGTERM before sending SIGKILL
 export const SIGKILL_DELAY = 500;
 
@@ -232,13 +240,20 @@ export default class ChildProcessWorker
 
   private _detectOutOfMemoryCrash(): void {
     try {
-      const bufferStr = Buffer.concat(this._stderrBuffer).toString('utf8');
+      const stderr = Buffer.concat(this._stderrBuffer);
+      const foundMarker = OUT_OF_MEMORY_MARKERS.find(marker =>
+        stderr.includes(marker),
+      );
 
-      if (
-        bufferStr.includes('heap out of memory') ||
-        bufferStr.includes('allocation failure;') ||
-        bufferStr.includes('Last few GCs')
-      ) {
+      // The next chunk can complete a marker that starts in this one. A found
+      // marker stays, as the current state can prevent acting on it until later.
+      this._stderrBuffer = [
+        foundMarker === undefined
+          ? stderr.subarray(-MAX_PARTIAL_MARKER_LENGTH)
+          : Buffer.from(foundMarker),
+      ];
+
+      if (foundMarker !== undefined) {
         if (
           [
             WorkerStates.OK,

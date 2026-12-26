@@ -514,6 +514,19 @@ it('when out of memory occurs the worker is killed and exits', async () => {
   await worker.waitForExit();
 });
 
+it('detects an out of memory marker that arrives one byte at a time', () => {
+  const worker = new Worker({workerPath: '/tmp/foo'} as WorkerOptions);
+
+  const output = `${'a'.repeat(100)}heap out of memory`;
+  for (const character of output) {
+    expect(worker.state).toBe(WorkerStates.OK);
+    forkInterface.stderr!.emit('data', Buffer.from(character));
+  }
+
+  expect(worker.state).not.toBe(WorkerStates.OK);
+  expect(forkInterface.kill).toHaveBeenCalled();
+});
+
 it('sends SIGTERM when forceExit() is called', async () => {
   const worker = new Worker({
     forkOptions: {},
