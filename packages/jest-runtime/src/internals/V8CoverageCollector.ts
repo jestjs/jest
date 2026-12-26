@@ -75,7 +75,6 @@ export class V8CoverageCollector {
       throw new Error('You need to call `stopCollectingV8Coverage` first.');
     }
     const sources = this.sources;
-    const loadedFilenames = sources.keys().toArray();
     const {collectCoverageFrom, globalRootDir} = this.coverageOptions;
     const rootDir = globalRootDir ?? this.config.rootDir;
     // Exclusion-only globs implicitly match every script V8 reports, including
@@ -107,7 +106,8 @@ export class V8CoverageCollector {
             res.url,
             this.coverageOptions,
             this.config,
-            loadedFilenames,
+            // Searching a list of every loaded file for each script is slow.
+            sources.has(res.url) ? [res.url] : [],
           ),
         )
         .map(result => ({
