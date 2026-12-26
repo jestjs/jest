@@ -65,6 +65,7 @@ export default function WatchmanWatcher(dir, opts) {
   this._console = opts.console || globalThis.console;
   this._closed = false;
   this._getInitialClock = opts.getInitialClock;
+  this._clock = undefined;
   this.init();
 }
 
@@ -133,13 +134,12 @@ WatchmanWatcher.prototype.init = function () {
     };
 
     // The subscription then also reports what changed between the crawl and
-    // now. A reconnect has no such clock, and starts from the current one.
-    const initialClock = self._getInitialClock?.(resp.watch);
-    self._getInitialClock = undefined;
-    if (initialClock === undefined) {
+    // now, or while the connection was down.
+    const since = self._clock ?? self._getInitialClock?.(resp.watch);
+    if (since === undefined) {
       self.client.command(['clock', getWatchRoot()], onClock);
     } else {
-      subscribe(initialClock);
+      subscribe(since);
     }
   }
 
@@ -150,7 +150,11 @@ WatchmanWatcher.prototype.init = function () {
 
     handleWarning(self, resp);
 
-    self.client.command(['clock', getWatchRoot()], onClock);
+    if (self._clock === undefined) {
+      self.client.command(['clock', getWatchRoot()], onClock);
+    } else {
+      subscribe(self._clock);
+    }
   }
 
   function onClock(error, resp) {
@@ -164,6 +168,7 @@ WatchmanWatcher.prototype.init = function () {
   }
 
   function subscribe(since) {
+    self._clock = since;
     const options = {
       fields: ['name', 'exists', 'new'],
       since,
@@ -239,6 +244,9 @@ WatchmanWatcher.prototype.init = function () {
 
 WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
   assert.equal(resp.subscription, SUB_NAME, 'Invalid subscription event.');
+  if (resp.clock !== undefined) {
+    this._clock = resp.clock;
+  }
   if (resp.is_fresh_instance) {
     this.emit('fresh_instance');
   }

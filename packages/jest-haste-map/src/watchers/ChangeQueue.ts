@@ -46,6 +46,12 @@ export type Callbacks = {
   rootDir: string;
 };
 
+// Watchman truncates an mtime to the millisecond, and `Stats.mtime` rounds it.
+function hasSameMtime(metadata: FileMetaData, stat: Stats): boolean {
+  const mtime = metadata[H.MTIME];
+  return mtime === stat.mtime.getTime() || mtime === Math.trunc(stat.mtimeMs);
+}
+
 export class ChangeQueue {
   private readonly _callbacks: Callbacks;
   private readonly _extensions: Set<string>;
@@ -111,7 +117,7 @@ export class ChangeQueue {
       type === 'change' &&
       fileMetadata &&
       stat &&
-      fileMetadata[H.MTIME] === stat.mtime.getTime()
+      hasSameMtime(fileMetadata, stat)
     ) {
       return;
     }
@@ -138,8 +144,10 @@ export class ChangeQueue {
     const metadata = this._hasteMap.files.get(relativeFilePath);
     if (
       type === 'add' &&
-      metadata?.[H.MTIME] === stat?.mtime.getTime() &&
-      metadata?.[H.SIZE] === stat?.size
+      metadata &&
+      stat &&
+      hasSameMtime(metadata, stat) &&
+      metadata[H.SIZE] === stat.size
     ) {
       return null;
     }

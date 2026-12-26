@@ -102,13 +102,27 @@ describe('WatchmanWatcher', () => {
       expect(subscribedSince(mockClients[0])).toBe('c:current');
     });
 
-    it('subscribes from the current clock after a reconnect', () => {
+    it('subscribes from the clock of the last event after a reconnect', () => {
+      // eslint-disable-next-line no-new
+      new WatchmanWatcher(ROOT, options);
+      mockClients[0].emit('subscription', {
+        clock: 'c:last-event',
+        files: [],
+        subscription: 'jest-haste-map',
+      });
+
+      mockClients[0].emit('end');
+
+      expect(subscribedSince(mockClients[1])).toBe('c:last-event');
+    });
+
+    it('subscribes from the clock of the crawl after a reconnect without events', () => {
       // eslint-disable-next-line no-new
       new WatchmanWatcher(ROOT, options);
 
       mockClients[0].emit('end');
 
-      expect(subscribedSince(mockClients[1])).toBe('c:current');
+      expect(subscribedSince(mockClients[1])).toBe('c:crawl');
     });
   });
 

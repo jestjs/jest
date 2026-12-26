@@ -86,6 +86,29 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  it('drops an add event for a file that watchman tracked with a truncated mtime', async () => {
+    const hasteMap = createEmptyMap();
+    const banana = path.join('src', 'Banana.js');
+    hasteMap.files.set(banana, ['Banana', 1000, 42, 1, '', null]);
+    const callbacks = makeCallbacks();
+    const stat = {
+      isDirectory: () => false,
+      mtime: {getTime: () => 1001} as Date,
+      mtimeMs: 1000.7,
+      size: 42,
+    } as unknown as Stats;
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('add', banana, ROOT, stat);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    expect(callbacks.emit).not.toHaveBeenCalled();
+    queue.stop();
+  });
+
   it('deduplicates events with the same type/path/mtime key', async () => {
     const hasteMap = createEmptyMap();
     const callbacks = makeCallbacks();
