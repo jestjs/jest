@@ -2,4 +2,4 @@
 jest-mock: patch
 ---
 
-Keep the first `whenCalledWith` branch active after `withImplementation` restores the original fallback
+Preserve `whenCalledWith` branches and restore the correct fallback when `withImplementation` callbacks finish, including nested and overlapping calls

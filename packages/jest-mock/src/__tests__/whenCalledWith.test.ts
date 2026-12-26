@@ -617,6 +617,50 @@ describe('whenCalledWith', () => {
     expect(fn('y')).toBe('Y');
   });
 
+  it('keeps a branch registered in a nested withImplementation', () => {
+    const fn = moduleMocker.fn<(arg: string) => string>(() => 'fallback');
+    fn.whenCalledWith('x').mockReturnValue('X');
+
+    fn.withImplementation(
+      () => 'outer',
+      () => {
+        fn.withImplementation(
+          () => 'inner',
+          () => {
+            fn.whenCalledWith('y').mockReturnValue('Y');
+          },
+        );
+
+        expect(fn('y')).toBe('Y');
+        expect(fn('other')).toBe('outer');
+      },
+    );
+
+    expect(fn('x')).toBe('X');
+    expect(fn('y')).toBe('Y');
+    expect(fn('other')).toBe('fallback');
+  });
+
+  it('restores branches when overlapping callbacks finish in start order', async () => {
+    const fn = moduleMocker.fn<(arg: string) => string>(() => 'fallback');
+    fn.whenCalledWith('x').mockReturnValue('X');
+
+    const first = fn.withImplementation(
+      () => 'first',
+      () => Promise.resolve(),
+    );
+    await fn.withImplementation(
+      () => 'second',
+      async () => {
+        await first;
+        expect(fn('x')).toBe('second');
+      },
+    );
+
+    expect(fn('x')).toBe('X');
+    expect(fn('other')).toBe('fallback');
+  });
+
   it('discriminates Maps and Sets by content via iterableEquality', () => {
     const fn = moduleMocker.fn();
     fn.whenCalledWith(new Map([['a', 1]])).mockReturnValue('A');

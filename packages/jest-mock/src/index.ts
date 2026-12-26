@@ -290,11 +290,15 @@ type WhenCalledWithRegistration = {
   subMock: Mock;
 };
 
-type MockFunctionConfig = {
+type MockImplementation = {
   fallbackImpl: Function | undefined;
   mockImpl: Function | undefined;
-  mockName: string;
   specificMockImpls: Array<Function>;
+};
+
+type MockFunctionConfig = MockImplementation & {
+  implementationStack?: Array<MockImplementation>;
+  mockName: string;
   whenCalledWithRegistrations: Array<WhenCalledWithRegistration>;
 };
 
@@ -948,24 +952,34 @@ export class ModuleMocker {
         fn: T,
         callback: (() => void) | (() => Promise<unknown>),
       ): void | Promise<void> {
-        // Remember previous mock implementation, then set new one
         const mockConfig = this._ensureMockConfig(f);
-        const previousImplementation = mockConfig.mockImpl;
-        const previousSpecificImplementations = mockConfig.specificMockImpls;
-        const previousFallbackImpl = mockConfig.fallbackImpl;
-        const hadBranches = mockConfig.whenCalledWithRegistrations.length > 0;
-        const restore = () => {
-          mockConfig.specificMockImpls = previousSpecificImplementations;
-          if (!hadBranches && mockConfig.mockImpl === dispatcherImpl) {
-            // Keep the dispatcher installed by the first branch in the callback.
-            mockConfig.fallbackImpl = previousImplementation;
-          } else {
-            mockConfig.mockImpl = previousImplementation;
-            mockConfig.fallbackImpl = previousFallbackImpl;
-          }
+        const stack = (mockConfig.implementationStack ??= []);
+        const previous = {
+          fallbackImpl: mockConfig.fallbackImpl,
+          mockImpl: mockConfig.mockImpl,
+          specificMockImpls: mockConfig.specificMockImpls,
         };
+        stack.push(previous);
         mockConfig.mockImpl = fn;
         mockConfig.specificMockImpls = [];
+
+        const restore = () => {
+          const index = stack.lastIndexOf(previous);
+          // If a later override is active, update what it will restore.
+          const target = stack[index + 1] ?? mockConfig;
+          stack.splice(index, 1);
+          target.specificMockImpls = previous.specificMockImpls;
+          if (
+            previous.mockImpl !== dispatcherImpl &&
+            target.mockImpl === dispatcherImpl
+          ) {
+            // A new branch stays active with the enclosing implementation as fallback.
+            target.fallbackImpl = previous.mockImpl;
+          } else {
+            target.mockImpl = previous.mockImpl;
+            target.fallbackImpl = previous.fallbackImpl;
+          }
+        };
 
         try {
           const returnedValue = callback();
