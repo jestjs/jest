@@ -86,7 +86,7 @@ export const initialize = async ({
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
-  const testTimeout = config.testTimeout || globalConfig.testTimeout;
+  const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
   if (testTimeout) {
     getRunnerState().testTimeout = testTimeout;
   }
