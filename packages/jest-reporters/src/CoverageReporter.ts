@@ -254,6 +254,10 @@ export default class CoverageReporter extends BaseReporter {
       }
     }
 
+    if (candidateConfigsByPath.size === 0) {
+      return;
+    }
+
     const filesWithV8Coverage = new Set(
       this._v8CoverageResults.flat().map(({result}) => result.url),
     );

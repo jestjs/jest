@@ -5,7 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+let mockIsInteractive = false;
+
 jest
+  .mock('jest-util', () => ({
+    ...jest.requireActual('jest-util'),
+    get isInteractive() {
+      return mockIsInteractive;
+    },
+  }))
   .mock('istanbul-lib-source-maps')
   .mock('istanbul-lib-report', () => ({
     ...jest.requireActual('istanbul-lib-report'),
@@ -645,7 +653,7 @@ describe('onRunComplete', () => {
   describe('workers for untested files', () => {
     const files = ['a.js', 'b.js', 'c.js'].map(name => path.resolve('/', name));
 
-    async function run({maxWorkers, setUp}) {
+    async function run({candidates = files, maxWorkers, setUp}) {
       const {Worker} = require('jest-worker');
       Worker.mockClear();
       const testReporter = new CoverageReporter(
@@ -658,7 +666,7 @@ describe('onRunComplete', () => {
         new Set([
           {
             config: {collectCoverageFrom: ['*.js'], rootDir: path.resolve('/')},
-            hasteFS: {matchFilesWithGlob: () => files},
+            hasteFS: {matchFilesWithGlob: () => candidates},
           },
         ]),
         mockAggResults,
@@ -709,6 +717,45 @@ describe('onRunComplete', () => {
       ]);
     });
 
+    test.each([
+      ['shows a message', 'some files are untested', 1, 1],
+      ['shows no message', 'every file has coverage', files.length, 0],
+    ])('%s when %s', async (_, __, coveredCount, messageCount) => {
+      const write = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
+      mockIsInteractive = true;
+      let messages;
+      try {
+        await run({
+          maxWorkers: 8,
+          setUp: testReporter =>
+            cover(testReporter, files.slice(0, coveredCount)),
+        });
+        messages = write.mock.calls.filter(([text]) =>
+          text.includes('Running coverage on untested files...'),
+        );
+      } finally {
+        mockIsInteractive = false;
+        write.mockRestore();
+      }
+
+      expect(messages).toHaveLength(messageCount);
+    });
+
+    test('does not go through V8 results when there are no candidates', async () => {
+      const flat = jest.fn(() => []);
+      await run({
+        candidates: [],
+        maxWorkers: 8,
+        setUp: testReporter => {
+          testReporter._v8CoverageResults = {flat};
+          testReporter._getCoverageResult = () => ({map: {}});
+        },
+      });
+
+      expect(flat).not.toHaveBeenCalled();
+    });
+
+    // Guards against using only the number of untested files.
     test('starts no more than `maxWorkers`', async () => {
       const Worker = await run({maxWorkers: 2});
 
