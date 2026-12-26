@@ -1075,6 +1075,44 @@ describe('.toEqual()', () => {
     );
   });
 
+  test('compares properties added to binary data', () => {
+    const buffer = new ArrayBuffer(2);
+    buffer.tag = 'a';
+    const sameBuffer = new ArrayBuffer(2);
+    sameBuffer.tag = 'a';
+
+    jestExpect(buffer).not.toEqual(new ArrayBuffer(2));
+    jestExpect(new ArrayBuffer(2)).not.toEqual(buffer);
+    jestExpect(buffer).toEqual(sameBuffer);
+
+    const view = new DataView(new ArrayBuffer(2));
+    view.tag = 'a';
+
+    jestExpect(view).not.toEqual(new DataView(new ArrayBuffer(2)));
+  });
+
+  test('compares detached buffers without reading their bytes', () => {
+    const detached = new ArrayBuffer(8);
+    detached.transfer();
+    const otherDetached = new ArrayBuffer(4);
+    otherDetached.transfer();
+
+    jestExpect(detached).toEqual(otherDetached);
+    jestExpect(detached).not.toEqual(new ArrayBuffer(8));
+    jestExpect(new ArrayBuffer(8)).not.toEqual(detached);
+    // `toStrictEqual` compares them with `arrayBufferEquality`
+    jestExpect(detached).toStrictEqual(otherDetached);
+    jestExpect(detached).not.toStrictEqual(new ArrayBuffer(0));
+
+    const detachedView = new DataView(new ArrayBuffer(4));
+    detachedView.buffer.transfer();
+    const otherDetachedView = new DataView(new ArrayBuffer(4));
+    otherDetachedView.buffer.transfer();
+
+    jestExpect(detachedView).toEqual(otherDetachedView);
+    jestExpect(detachedView).not.toEqual(new DataView(new ArrayBuffer(4)));
+  });
+
   test('objectContaining sample can be used multiple times', () => {
     // This mimics what happens when there are multiple calls to a function:
     //   expect(mockFn).toHaveBeenCalledWith(expect.objectContaining(...))
@@ -2471,6 +2509,15 @@ describe('toMatchObject()', () => {
     jestExpect({body: Uint8Array.from([1, 2]).buffer}).toMatchObject({
       body: Uint8Array.from([1, 2]).buffer,
     });
+  });
+
+  it('does not report binary data that matches as a difference', () => {
+    expect(() =>
+      jestExpect({body: Buffer.from([1, 2]), status: 200}).toMatchObject({
+        body: Uint8Array.from([1, 2]),
+        status: 404,
+      }),
+    ).toThrowErrorMatchingSnapshot();
   });
 
   it('toMatchObject ignores symbol key properties', () => {

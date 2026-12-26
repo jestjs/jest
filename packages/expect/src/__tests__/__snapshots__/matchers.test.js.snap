@@ -4723,6 +4723,22 @@ exports[`toMatchObject() does not match properties up in the prototype chain 1`]
 <d>  }</>
 `;
 
+exports[`toMatchObject() does not report binary data that matches as a difference 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "body": Uint8Array [</>
+<d>      1,</>
+<d>      2,</>
+<d>    ],</>
+<g>-   "status": 404,</>
+<r>+   "status": 200,</>
+<d>  }</>
+`;
+
 exports[`toMatchObject() throws expect("44").toMatchObject({}) 1`] = `
 <d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
 

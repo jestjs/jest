@@ -160,7 +160,7 @@ describe('getObjectSubset', () => {
     });
   });
 
-  describe('returns binary data as it is, since it is compared by its bytes', () => {
+  describe('binary data, which is compared by its bytes', () => {
     test('Uint8Array', () => {
       const object = new Uint8Array(3);
 
@@ -182,6 +182,14 @@ describe('getObjectSubset', () => {
       expect(
         getObjectSubset(object, new DataView(Uint8Array.from([3, 4]).buffer)),
       ).toBe(object);
+    });
+
+    test('data that matches is reported as the expected value', () => {
+      // A `Buffer` and a `Uint8Array` of the same bytes match, and printing
+      // the received class would report them as a difference.
+      const subset = Uint8Array.from([1, 2]);
+
+      expect(getObjectSubset(Buffer.from([1, 2]), subset)).toBe(subset);
     });
   });
 

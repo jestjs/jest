@@ -16,7 +16,7 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {equalBytes, equals, isA} from './jasmineUtils';
+import {equalBytes, equals, isA, isDetached} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -143,9 +143,14 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (object instanceof Date || isBinaryData(object)) {
-    // A date and binary data are compared as whole values, so neither has a
-    // subset to print.
+  } else if (isBinaryData(object)) {
+    // Binary data is compared as a whole value, so it has no subset to print.
+    // Data that matches can still have another class - a `Buffer` and a
+    // `Uint8Array` - which prints as a difference, so report the expected
+    // value for data that matches.
+    return equals(object, subset, customTesters) ? subset : object;
+  } else if (object instanceof Date) {
+    // A date is compared as a whole value, so it has no subset to print.
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -508,11 +513,21 @@ export const arrayBufferEquality = (
   a: unknown,
   b: unknown,
 ): boolean | undefined => {
+  // The bytes of a detached buffer are gone and reading them throws, so two
+  // detached buffers hold the same nothing.
   if (isArrayBuffer(a) && isArrayBuffer(b)) {
+    if (isDetached(a) || isDetached(b)) {
+      return isDetached(a) && isDetached(b);
+    }
+
     return equalBytes(new Uint8Array(a), new Uint8Array(b));
   }
 
   if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+    if (isDetached(a.buffer) || isDetached(b.buffer)) {
+      return isDetached(a.buffer) && isDetached(b.buffer);
+    }
+
     return equalBytes(
       new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
       new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
