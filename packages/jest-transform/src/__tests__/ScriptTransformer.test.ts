@@ -274,13 +274,15 @@ let config: Config.ProjectConfig;
 let fs: typeof import('fs');
 let mockFs: Record<string, string>;
 let object: <T>(input: T) => T;
-let writeFileAtomic: typeof import('write-file-atomic');
+let writeFileAtomic: typeof import('../writeFileAtomic');
 
-jest.mock('write-file-atomic', () => ({
-  sync: jest.fn<typeof import('write-file-atomic').sync>((filePath, data) => {
-    mockInvariant(typeof data === 'string');
-    mockFs[filePath] = data;
-  }),
+jest.mock('../writeFileAtomic', () => ({
+  __esModule: true,
+  default: jest.fn<typeof import('../writeFileAtomic').default>(
+    (filePath, data) => {
+      mockFs[filePath] = data;
+    },
+  ),
 }));
 
 describe('ScriptTransformer', () => {
@@ -309,7 +311,7 @@ describe('ScriptTransformer', () => {
     fs = require('graceful-fs') as typeof import('fs');
 
     writeFileAtomic =
-      require('write-file-atomic') as typeof import('write-file-atomic');
+      require('../writeFileAtomic') as typeof import('../writeFileAtomic');
 
     config = makeProjectConfig({
       cache: true,
@@ -800,14 +802,10 @@ describe('ScriptTransformer', () => {
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
     const mapStr = JSON.stringify(map);
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       mapStr,
-      {
-        encoding: 'utf8',
-        fsync: false,
-      },
     );
   });
 
@@ -839,14 +837,10 @@ describe('ScriptTransformer', () => {
     );
     expect(result.code).toBe('content');
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(map),
-      {
-        encoding: 'utf8',
-        fsync: false,
-      },
     );
   });
 
@@ -877,14 +871,10 @@ describe('ScriptTransformer', () => {
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
     const mapStr = JSON.stringify(map);
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       mapStr,
-      {
-        encoding: 'utf8',
-        fsync: false,
-      },
     );
   });
 
@@ -916,14 +906,10 @@ describe('ScriptTransformer', () => {
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
     const mapStr = JSON.stringify(map);
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       mapStr,
-      {
-        encoding: 'utf8',
-        fsync: false,
-      },
     );
   });
 
@@ -958,11 +944,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions(),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       sourceMap,
-      {encoding: 'utf8', fsync: false},
     );
   });
 
@@ -997,11 +982,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions(),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       sourceMap,
-      {encoding: 'utf8', fsync: false},
     );
   });
 
@@ -1035,11 +1019,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions(),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       sourceMap,
-      {encoding: 'utf8', fsync: false},
     );
   });
 
@@ -1080,7 +1063,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeNull();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
 
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(jest.mocked(console.warn).mock.calls[0][0]).toMatchSnapshot();
@@ -1124,7 +1107,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeNull();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
 
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(jest.mocked(console.warn).mock.calls[0][0]).toMatchSnapshot();
@@ -1167,7 +1150,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeNull();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
 
     expect(console.warn).toHaveBeenCalledTimes(1);
     expect(jest.mocked(console.warn).mock.calls[0][0]).toMatchSnapshot();
@@ -1201,14 +1184,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions(),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(map),
-      {
-        encoding: 'utf8',
-        fsync: false,
-      },
     );
   });
 
@@ -1233,7 +1212,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeFalsy();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
   });
 
   it('in async mode, does not write source map if not given by the transformer', async () => {
@@ -1257,7 +1236,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeFalsy();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
   });
 
   it('does not write source map if not given by the async preprocessor', async () => {
@@ -1282,7 +1261,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toBeFalsy();
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
   });
 
   it('should write a source map for the instrumented file when transformed', async () => {
@@ -1324,11 +1303,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1374,11 +1352,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1425,11 +1402,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1466,11 +1442,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1507,11 +1482,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1549,11 +1523,10 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
     expect(result.sourceMapPath).toEqual(expect.any(String));
-    expect(writeFileAtomic.sync).toHaveBeenCalledTimes(2);
-    expect(writeFileAtomic.sync).toHaveBeenCalledWith(
+    expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    expect(writeFileAtomic.default).toHaveBeenCalledWith(
       result.sourceMapPath,
       JSON.stringify(instrumentedCodeMap),
-      expect.anything(),
     );
 
     // Inline source map allows debugging of original source when running instrumented code
@@ -1674,8 +1647,10 @@ describe('ScriptTransformer', () => {
     scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1690,7 +1665,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(2);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
 
     // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
@@ -1703,7 +1678,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
+    expect(writeFileAtomic.default).toHaveBeenCalled();
   });
 
   it.each(['ENOENT', 'EPERM'])(
@@ -1745,7 +1720,7 @@ describe('ScriptTransformer', () => {
 
         expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
         expect(result.code).toBe(transformedCode);
-        expect(writeFileAtomic.sync).toHaveBeenCalledTimes(1);
+        expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
         expect(fs.unlinkSync).not.toHaveBeenCalled();
       } finally {
         Object.defineProperty(process, 'platform', {value: originalPlatform});
@@ -1765,8 +1740,10 @@ describe('ScriptTransformer', () => {
     );
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1784,7 +1761,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(2);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
 
     // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
@@ -1800,7 +1777,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
+    expect(writeFileAtomic.default).toHaveBeenCalled();
   });
 
   it('reads values from the cache when using async preprocessor', async () => {
@@ -1815,8 +1792,10 @@ describe('ScriptTransformer', () => {
     );
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1834,7 +1813,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(2);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
 
     // Don't read from the cache when `config.cache` is false.
     jest.resetModules();
@@ -1850,7 +1829,7 @@ describe('ScriptTransformer', () => {
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync).toHaveBeenCalledWith('/fruits/banana.js', 'utf8');
     expect(fs.readFileSync).not.toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
+    expect(writeFileAtomic.default).toHaveBeenCalled();
   });
 
   it('reads values from the cache when the file contains colons', async () => {
@@ -1865,8 +1844,10 @@ describe('ScriptTransformer', () => {
     );
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1887,7 +1868,7 @@ describe('ScriptTransformer', () => {
       'utf8',
     );
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
   });
 
   it('in async mode, reads values from the cache when the file contains colons', async () => {
@@ -1902,8 +1883,10 @@ describe('ScriptTransformer', () => {
     );
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1924,7 +1907,7 @@ describe('ScriptTransformer', () => {
       'utf8',
     );
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
   });
 
   it('with async preprocessor, reads values from the cache when the file contains colons', async () => {
@@ -1939,8 +1922,10 @@ describe('ScriptTransformer', () => {
     );
 
     const cachePath = getCachePath(mockFs, config);
-    expect(writeFileAtomic.sync).toHaveBeenCalled();
-    expect(jest.mocked(writeFileAtomic.sync).mock.calls[0][0]).toBe(cachePath);
+    expect(writeFileAtomic.default).toHaveBeenCalled();
+    expect(jest.mocked(writeFileAtomic.default).mock.calls[0][0]).toBe(
+      cachePath,
+    );
 
     // Cache the state in `mockFsCopy`
     const mockFsCopy = mockFs;
@@ -1961,7 +1946,7 @@ describe('ScriptTransformer', () => {
       'utf8',
     );
     expect(fs.readFileSync).toHaveBeenCalledWith(cachePath, 'utf8');
-    expect(writeFileAtomic.sync).not.toHaveBeenCalled();
+    expect(writeFileAtomic.default).not.toHaveBeenCalled();
   });
 
   it('should reuse the value from in-memory cache which is set by custom transformer', async () => {
@@ -2356,7 +2341,7 @@ describe('ScriptTransformer', () => {
       scriptTransformer.transform('/fruits/banana.js', esmOptions);
 
       const written = jest
-        .mocked(writeFileAtomic.sync)
+        .mocked(writeFileAtomic.default)
         .mock.calls.map(([filePath]) => filePath);
 
       expect(new Set(written).size).toBe(2);
@@ -2486,7 +2471,7 @@ describe('ScriptTransformer', () => {
       }
 
       const written = jest
-        .mocked(writeFileAtomic.sync)
+        .mocked(writeFileAtomic.default)
         .mock.calls.map(([filePath]) => filePath);
 
       expect(new Set(written).size).toBe(2);
@@ -2501,7 +2486,7 @@ describe('ScriptTransformer', () => {
         transform: [],
       });
       stripping.transformSource('/fruits/durian.ts', content, options);
-      const [[strippedPath]] = jest.mocked(writeFileAtomic.sync).mock.calls;
+      const [[strippedPath]] = jest.mocked(writeFileAtomic.default).mock.calls;
 
       // Stand in for a Node version too old to strip types, which may well be
       // reading the same cache directory.
@@ -2521,8 +2506,9 @@ describe('ScriptTransformer', () => {
 
         const written = jest
           .mocked(
-            (require('write-file-atomic') as typeof import('write-file-atomic'))
-              .sync,
+            (
+              require('../writeFileAtomic') as typeof import('../writeFileAtomic')
+            ).default,
           )
           .mock.calls.map(([filePath]) => filePath);
 
