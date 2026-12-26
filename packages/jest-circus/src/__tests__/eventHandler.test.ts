@@ -6,7 +6,8 @@
  */
 
 import type Runtime from 'jest-runtime';
-import eventHandler from '../eventHandler';
+// Under Jasmine, importing eventHandler first registers it as undefined
+// because utils imports state, which imports eventHandler.
 import {
   addEventHandler,
   beforeAll as circusBeforeAll,
@@ -14,6 +15,7 @@ import {
   test as circusTest,
   removeEventHandler,
 } from '../index';
+import eventHandler from '../eventHandler';
 import {dispatch, getState, resetState} from '../state';
 import {
   finishDescribeRetryAttempt,
