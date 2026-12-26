@@ -52,6 +52,12 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
 
+### `expect.assertions` in concurrent tests
+
+With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.
+
+An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -155,6 +161,18 @@ The resolver still handles everything your tests and source files load, includin
 Without Watchman, Jest finds files with the Node `fs` APIs, also when the config sets [`haste`](/docs/configuration#haste-object). In Jest 30, a config with `haste` but without `forceNodeFilesystemAPI` used the system `find` on Linux and macOS.
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
+
+### CommonJS dependencies run first in an ESM graph with top-level `await`
+
+On Node 24.9 and later, Jest links a native ESM graph with top-level `await` completely before it runs the ES modules. The CommonJS dependencies run before all the ES modules, as they already do in a graph without top-level `await`. A test file that uses `await import()` at the top level is such a graph.
+
+In Jest 30, an ES module could run before a CommonJS module that a later `import` loads. If the CommonJS module needs that setup, move the setup to [`setupFiles`](/docs/configuration#setupfiles-array), or import the CommonJS module dynamically:
+
+```js
+import './set-env.mjs';
+
+const {default: config} = await import('./config.cjs');
+```
 
 ### A CommonJS module that throws on `import` runs once
 

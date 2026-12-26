@@ -335,7 +335,28 @@ const toThrowExpectedClass = (
   thrown: Thrown | null,
   expected: Function,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && thrown.value instanceof expected;
+  let pass = false;
+  if (thrown !== null) {
+    try {
+      pass = thrown.value instanceof expected;
+    } catch (error) {
+      // An arrow function or a method has no prototype to check against.
+      if (
+        typeof expected.prototype === 'object' &&
+        expected.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new Error(
+        utils.matcherErrorMessage(
+          utils.matcherHint(matcherName, undefined, undefined, options),
+          `${utils.EXPECTED_COLOR('expected')} value must be a class or a constructor function`,
+          utils.printWithType('Expected', expected, utils.printExpected),
+        ),
+        {cause: error},
+      );
+    }
+  }
 
   const message = pass
     ? () =>
