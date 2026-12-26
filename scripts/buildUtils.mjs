@@ -135,8 +135,20 @@ export function getPackagesWithTsConfig() {
   );
 }
 
-export const INLINE_REQUIRE_EXCLUDE_LIST =
-  /packages\/expect|(jest-(circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot))|pretty-format\//;
+const packagesWithoutLazyImports = new Set([
+  '@jest/expect-utils',
+  '@jest/get-type',
+  '@jest/snapshot-utils',
+  'expect',
+  'jest-circus',
+  'jest-diff',
+  'jest-jasmine2',
+  'jest-matcher-utils',
+  'jest-message-util',
+  'jest-regex-util',
+  'jest-snapshot',
+  'pretty-format',
+]);
 
 export const copyrightSnippet = `
 /**
@@ -160,7 +172,7 @@ export function createBuildConfigs() {
     const options = Object.assign({}, babelConfig);
     options.plugins = [...options.plugins];
 
-    if (INLINE_REQUIRE_EXCLUDE_LIST.test(input)) {
+    if (packagesWithoutLazyImports.has(pkg.name)) {
       // The excluded modules are injected into the user's sandbox
       // We need to guard some globals there.
       options.plugins.push(
