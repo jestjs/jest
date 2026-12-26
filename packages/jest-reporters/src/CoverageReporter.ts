@@ -254,6 +254,18 @@ export default class CoverageReporter extends BaseReporter {
       }
     }
 
+    const filesWithV8Coverage = new Set(
+      this._v8CoverageResults.flat().map(({result}) => result.url),
+    );
+    for (const filename of candidateConfigsByPath.keys()) {
+      if (
+        filesWithV8Coverage.has(filename) ||
+        this._coverageMap.data?.[filename]
+      ) {
+        candidateConfigsByPath.delete(filename);
+      }
+    }
+
     if (candidateConfigsByPath.size === 0) {
       return;
     }
@@ -275,21 +287,16 @@ export default class CoverageReporter extends BaseReporter {
         exposedMethods: ['worker'],
         forkOptions: {serialization: 'json'},
         maxRetries: 2,
-        numWorkers: this._globalConfig.maxWorkers,
+        numWorkers: Math.min(
+          this._globalConfig.maxWorkers,
+          candidateConfigsByPath.size,
+        ),
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
-    const filesWithV8Coverage = new Set(
-      this._v8CoverageResults.flat().map(({result}) => result.url),
-    );
-
     const instrumentation = [...candidateConfigsByPath].map(
       async ([filename, configs]) => {
-        if (
-          !filesWithV8Coverage.has(filename) &&
-          (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
-          'worker' in worker
-        ) {
+        if ('worker' in worker) {
           for (const config of configs) {
             try {
               const result = await worker.worker({
