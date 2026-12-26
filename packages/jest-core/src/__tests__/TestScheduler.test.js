@@ -6,7 +6,9 @@
  *
  */
 
+import {setImmediate} from 'node:timers/promises';
 import {runInNewContext} from 'node:vm';
+import exit from 'exit-x';
 import {
   AgentReporter,
   CoverageReporter,
@@ -18,6 +20,7 @@ import {
 } from '@jest/reporters';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import * as transform from '@jest/transform';
+import {TestWatcher} from 'jest-watcher';
 import {createTestScheduler} from '../TestScheduler';
 import * as testSchedulerHelper from '../testSchedulerHelper';
 import * as runGlobalHook from '../runGlobalHook';
@@ -64,6 +67,7 @@ beforeEach(() => {
   mockParallelRunner.runTests.mockClear();
   spyShouldRunInBand.mockClear();
   spyRunGlobalHook.mockClear();
+  exit.mockClear();
 });
 
 const AGENT_ENV_VARS = [
@@ -335,6 +339,29 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 
     expect(aggregatedResult).toEqual(result);
   });
+  test('reports a file reporter error during bail', async () => {
+    scheduler = await createTestScheduler(makeGlobalConfig({bail: 1}), {});
+    const error = new Error('file reporter failed');
+    scheduler.addReporter({
+      ...mockReporter,
+      onTestFileResult: jest.fn().mockRejectedValue(error),
+    });
+    mockSerialRunner.runTests.mockImplementationOnce(
+      (_tests, _watcher, _onStart, onResult) =>
+        onResult(t, {numFailingTests: 1, snapshot: {}, testResults: [{}]}),
+    );
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const watcher = new TestWatcher({isWatchMode: true});
+      const result = await scheduler.scheduleTests([t], watcher);
+      expect(mockReporter.onRunComplete).toHaveBeenCalledTimes(1);
+      expect(result.runExecError.message).toBe(error.message);
+      expect(log).toHaveBeenCalledWith(error);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   test.each`
     runtimeError                                  | message
     ${errorMsg}                                   | ${errorMsg}
@@ -499,7 +526,7 @@ test('reports a failed test file with a plain copy of an error from another real
   expect(testResult.failureMessage).toContain('thrown while loading');
 });
 
-test('should bail after `n` failures', async () => {
+test('bail interrupts watch mode without exiting', async () => {
   const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {
     context: {
@@ -516,51 +543,79 @@ test('should bail after `n` failures', async () => {
     path: './test/path.js',
   };
 
-  const tests = [test];
-  const setState = jest.fn();
-  await scheduler.scheduleTests(tests, {
-    isInterrupted: jest.fn(),
-    isWatchMode: () => true,
-    setState,
-  });
-  await mockSerialRunner.runTests.mock.calls[0][3](test, {
-    numFailingTests: 2,
-    snapshot: {},
-    testResults: [{}],
-  });
-  expect(setState).toHaveBeenCalledWith({interrupted: true});
+  const watcher = new TestWatcher({isWatchMode: true});
+  mockSerialRunner.runTests.mockImplementationOnce(
+    (_tests, _watcher, _onStart, onResult) =>
+      onResult(test, {
+        numFailingTests: 2,
+        snapshot: {},
+        testResults: [{}],
+      }),
+  );
+
+  const result = await scheduler.scheduleTests([test], watcher);
+
+  expect(result.wasInterrupted).toBe(true);
+  expect(spyRunGlobalHook).not.toHaveBeenCalled();
+  expect(exit).not.toHaveBeenCalled();
 });
 
-test('should bail after `n` failures and perform global teardown', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 3}), {});
+test('waits for the runner and file reporters before completing a bailed run', async () => {
+  const scheduler = await createTestScheduler(
+    makeGlobalConfig({bail: 3, testFailureExitCode: 77}),
+    {},
+  );
   const test = {
     context: {
       config: makeProjectConfig({
-        moduleFileExtensions: ['.js'],
-        rootDir: './',
-        runner: 'jest-runner-serial',
+        runner: 'jest-runner-parallel',
         transform: [],
       }),
-      hasteFS: {
-        matchFiles: jest.fn(() => []),
-      },
     },
     path: './test/path.js',
   };
+  const lateTest = {...test, path: './test/late.js'};
+  const watcher = new TestWatcher({isWatchMode: false});
+  const events = [];
+  scheduler.addReporter({
+    onRunComplete() {
+      events.push('complete');
+    },
+    async onTestFileResult() {
+      await setImmediate();
+      events.push('result');
+    },
+  });
+  mockParallelRunner.runTests.mockImplementationOnce(
+    async (_tests, watcher, _onStart, onResult) => {
+      await Promise.race([
+        watcher.once('change'),
+        onResult(test, {
+          numFailingTests: 3,
+          snapshot: {},
+          testResults: [{}],
+        }),
+      ]);
+      // Another worker can finish while the runner is shutting down.
+      await onResult(lateTest, {
+        numFailingTests: 0,
+        snapshot: {},
+        testResults: [{}],
+      });
+      events.push('stopped');
+    },
+  );
 
-  const tests = [test];
-  const setState = jest.fn();
-  await scheduler.scheduleTests(tests, {
-    isInterrupted: jest.fn(),
-    isWatchMode: () => false,
-    setState,
-  });
-  await mockSerialRunner.runTests.mock.calls[0][3](test, {
-    numFailingTests: 3,
-    snapshot: {},
-    testResults: [{}],
-  });
+  const exited = Promise.withResolvers();
+  exit.mockImplementationOnce(exited.resolve);
+  const run = scheduler.scheduleTests([test, lateTest], watcher);
+
+  await expect(Promise.race([run, exited.promise])).resolves.toBe(77);
+  expect(events).toEqual(['stopped', 'result', 'complete']);
+  expect(watcher.isInterrupted()).toBe(true);
+  expect(spyRunGlobalHook).toHaveBeenCalledTimes(1);
   expect(spyRunGlobalHook.mock.calls[0][0].moduleName).toBe('globalTeardown');
+  expect(exit).toHaveBeenCalledTimes(1);
 });
 
 test('should not bail if less than `n` failures', async () => {

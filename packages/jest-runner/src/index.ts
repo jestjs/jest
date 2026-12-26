@@ -128,14 +128,16 @@ export default class TestRunner extends EmittingTestRunner {
 
     // Send test suites to workers continuously instead of all at once to track
     // the start time of individual tests.
-    const runTestInWorker = (test: Test) =>
-      mutex(async () => {
+    const runTestInWorker = (test: Test) => {
+      const run = async () => {
         if (watcher.isInterrupted()) {
-          // eslint-disable-next-line unicorn/error-message
-          throw new Error();
+          throw new CancelRun();
         }
 
         await this.#eventEmitter.emit('test-file-start', [test]);
+        if (watcher.isInterrupted()) {
+          throw new CancelRun();
+        }
 
         const promise = worker.worker({
           config: test.context.config,
@@ -161,29 +163,41 @@ export default class TestRunner extends EmittingTestRunner {
         }
 
         return promise;
-      });
+      };
+
+      const report = (result: Promise<TestResult>) =>
+        result.then(
+          value => this.#eventEmitter.emit('test-file-success', [test, value]),
+          error => this.#eventEmitter.emit('test-file-failure', [test, error]),
+        );
+
+      // With bail, let the scheduler interrupt the run before reusing this slot.
+      return this._globalConfig.bail
+        ? mutex(() => report(run()))
+        : report(mutex(run));
+    };
 
     const onInterrupt = new Promise((_resolve, reject) => {
       watcher.on('change', state => {
-        if (state.interrupted) {
-          reject(new CancelRun());
+        if (!state.interrupted) {
+          return;
         }
+        mutex.clearQueue();
+        reject(new CancelRun());
       });
     });
 
-    const runAllTests = Promise.all(
-      tests.map(test =>
-        runTestInWorker(test).then(
-          result =>
-            this.#eventEmitter.emit('test-file-success', [test, result]),
-          error => this.#eventEmitter.emit('test-file-failure', [test, error]),
-        ),
-      ),
-    );
+    const runAllTests = Promise.all(tests.map(runTestInWorker));
 
     const cleanup = async () => {
       const {forceExited} = await worker.end();
-      if (forceExited) {
+      // A test can outlive the shutdown timeout on bail. In watch mode an
+      // interruption can also come from the user, so keep the usual warning.
+      const bailed =
+        this._globalConfig.bail &&
+        watcher.isInterrupted() &&
+        !watcher.isWatchMode();
+      if (forceExited && !bailed) {
         console.error(
           chalk.yellow(
             'A worker process has failed to exit gracefully and has been force exited. ' +

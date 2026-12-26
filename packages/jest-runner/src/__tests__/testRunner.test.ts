@@ -6,26 +6,27 @@
  *
  */
 
-import type {TestContext} from '@jest/test-result';
+import {type TestContext, createEmptyTestResult} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
 import TestRunner from '../index';
 
-let mockWorkerFarm;
+const mockWorkerFarm = {
+  end: jest.fn(() => Promise.resolve({forceExited: false})),
+  getStderr: jest.fn(),
+  getStdout: jest.fn(),
+  worker: jest
+    .fn<typeof import('../testWorker').worker>()
+    .mockResolvedValue(createEmptyTestResult()),
+};
 
 jest.mock('jest-worker', () => ({
-  Worker: jest.fn(
-    worker =>
-      (mockWorkerFarm = {
-        end: jest.fn().mockResolvedValue({forceExited: false}),
-        getStderr: jest.fn(),
-        getStdout: jest.fn(),
-        worker: jest.fn((data, callback) => require(worker)(data, callback)),
-      }),
-  ),
+  Worker: jest.fn(() => mockWorkerFarm),
 }));
 
-jest.mock('../testWorker', () => {});
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
 test('injects the serializable module map into each worker in watch mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 2, watch: true});
@@ -60,6 +61,43 @@ test('injects the serializable module map into each worker in watch mode', async
     globalConfig,
     path: './file2.test.js',
   });
+});
+
+test('does not start a queued test when the scheduler bails', async () => {
+  const globalConfig = makeGlobalConfig({bail: 1, maxWorkers: 2});
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+  const watcher = new TestWatcher({isWatchMode: false});
+  const runner = new TestRunner(globalConfig, {});
+  mockWorkerFarm.worker.mockResolvedValueOnce({
+    ...createEmptyTestResult(),
+    numFailingTests: 1,
+  });
+  const started: Array<string> = [];
+  runner.on('test-file-start', async ([test]) => {
+    started.push(test.path);
+    if (test.path === 'second') {
+      // The scheduler can bail while a start reporter is still running.
+      await watcher.once('change');
+    }
+  });
+  runner.on('test-file-success', async ([, result]) => {
+    if (result.numFailingTests > 0) {
+      await watcher.setState({interrupted: true});
+    }
+  });
+
+  await runner.runTests(
+    ['first', 'second', 'queued'].map(path => ({context, path})),
+    watcher,
+    {serial: false},
+  );
+
+  expect(started).toEqual(['first', 'second']);
+  expect(mockWorkerFarm.worker).toHaveBeenCalledTimes(1);
+  expect(mockWorkerFarm.end).toHaveBeenCalledTimes(1);
 });
 
 test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () => {
