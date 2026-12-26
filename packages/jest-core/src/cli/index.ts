@@ -33,6 +33,14 @@ import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
 
+// With stdout or stderr redirected to a file, `exit` returns before it ends the
+// process, so the caller must not run on.
+const exitAndWait = (code: number): Promise<never> => {
+  exit(code);
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  return new Promise(() => {});
+};
+
 type OnCompleteCallback = (results: AggregatedResult) => void | undefined;
 
 export async function runCLI(
@@ -43,7 +51,6 @@ export async function runCLI(
   globalConfig: Config.GlobalConfig;
 }> {
   performance.mark('jest/runCLI:start');
-  let results: AggregatedResult | undefined;
 
   // If we output a JSON object, we can't write anything to stdout, since
   // it'll break the JSON structure and it won't be valid.
@@ -61,7 +68,7 @@ export async function runCLI(
 
   if (argv.showConfig) {
     logDebugMessages(globalConfig, configs, process.stdout);
-    exit(0);
+    return exitAndWait(0);
   }
 
   if (argv.clearCache) {
@@ -74,7 +81,7 @@ export async function runCLI(
       process.stdout.write(`Cleared ${cacheDirectory}\n`);
     }
 
-    exit(0);
+    return exitAndWait(0);
   }
 
   const configsOfProjectsToRun = getConfigsOfProjectsToRun(configs, {
@@ -97,6 +104,7 @@ export async function runCLI(
     );
   }
 
+  let results: AggregatedResult | undefined;
   await _run10000(
     globalConfig,
     configsOfProjectsToRun,
