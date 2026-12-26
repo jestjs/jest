@@ -5,10 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {Circus} from '@jest/types';
+import {setImmediate} from 'node:timers/promises';
+import type {Circus, Global} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
 import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
+import {RETRY_TIMES} from './types';
 import {addErrorToEachTestUnderDescribe} from './utils';
 
 // Global values can be overwritten by mocks or tests. We'll capture
@@ -103,6 +105,8 @@ export const unhandledRejectionHandler = (
   runtime: Runtime,
   waitForUnhandledRejections: boolean,
 ): Circus.EventHandler => {
+  let hasFailedTest = false;
+
   return async (event, state) => {
     if (event.name === 'hook_start') {
       runtime.enterTestCode();
@@ -168,9 +172,27 @@ export const unhandledRejectionHandler = (
         const testError: Circus.Exception = [error, event.test.asyncError];
         test.errors.push(testError);
       }
+    } else if (event.name === 'test_done' && event.test.errors.length > 0) {
+      hasFailedTest = true;
+      if (
+        !waitForUnhandledRejections &&
+        (globalThis as Global.Global)[RETRY_TIMES]
+      ) {
+        // A retry reuses this test entry. Keep the rejection on the failed attempt.
+        await setImmediate();
+        addPendingTestRejections(state, event.test);
+      }
     } else if (event.name === 'run_describe_finish') {
       if (waitForUnhandledRejections) {
         await untilNextEventLoopTurn();
+      } else if (
+        (hasFailedTest || state.unhandledErrors.length > 0) &&
+        (event.describeBlock === state.rootDescribeBlock ||
+          state.describeRetryOptions.has(event.describeBlock))
+      ) {
+        // A failure can prevent a rejection handler from being attached. Give
+        // Node a turn after cleanup, before teardown removes our listeners.
+        await setImmediate();
       }
 
       addPendingHookRejectionsUnderDescribe(state, event.describeBlock);

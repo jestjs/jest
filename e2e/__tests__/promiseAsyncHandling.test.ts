@@ -23,6 +23,38 @@ test('fails because of unhandled promise rejection in test', () => {
   expect(sortedSummary).toMatchSnapshot();
 });
 
+test.each(['test body', 'afterAll'])(
+  'reports the assertion and the unhandled rejection from a failing %s',
+  location => {
+    const {stderr, exitCode} = runJest(dir, [
+      'unhandledRejectionWithAssertion.test.js',
+      '--waitForUnhandledRejections=false',
+      `--testNamePattern=^${location}`,
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('Expected: 2');
+    expect(stderr).toContain('Received: 3');
+    expect(stderr.match(/Unhandled promise rejection/g)).toHaveLength(1);
+    expect(stderr).toMatch(/Cause:\s+Task failed/);
+  },
+);
+
+test.each([false, true])(
+  'keeps the rejection on the failed attempt with entireDescribe=%s',
+  entireDescribe => {
+    const {exitCode, stderr} = runJest(
+      dir,
+      ['unhandledRejectionRetry.test.js', '--waitForUnhandledRejections=false'],
+      {env: {RETRY_DESCRIBE: String(entireDescribe)}},
+    );
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain('Unhandled promise rejection');
+    expect(stderr).toContain('Expected: 2');
+  },
+);
+
 test('fails because of unhandled promise rejection in beforeAll hook', () => {
   const {stderr, exitCode} = runJest(dir, [
     'unhandledRejectionBeforeAll.test.js',
