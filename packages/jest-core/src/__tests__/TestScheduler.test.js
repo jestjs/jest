@@ -55,6 +55,11 @@ jest.mock('jest-runner-parallel', () => jest.fn(() => mockParallelRunner), {
   virtual: true,
 });
 
+const mockDefaultRunner = {
+  runTests: jest.fn(),
+};
+jest.mock('jest-runner', () => jest.fn(() => mockDefaultRunner));
+
 const spyShouldRunInBand = jest.spyOn(testSchedulerHelper, 'shouldRunInBand');
 
 const spyRunGlobalHook = jest.spyOn(runGlobalHook, 'default');
@@ -725,6 +730,37 @@ test('should set runInBand to not run in serial', async () => {
   expect(spyShouldRunInBand).toHaveBeenCalled();
   expect(mockParallelRunner.runTests).toHaveBeenCalled();
   expect(mockParallelRunner.runTests.mock.calls[0][5].serial).toBeFalsy();
+});
+
+test.each([
+  ['does not load transformers for the default runner', 'jest-runner', 0],
+  ['loads transformers for a custom runner', 'jest-runner-serial', 1],
+])('%s', async (_, runner, times) => {
+  const spyCreateScriptTransformer = jest.spyOn(
+    transform,
+    'createScriptTransformer',
+  );
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        runner:
+          runner === 'jest-runner' ? require.resolve('jest-runner') : runner,
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+
+  await scheduler.scheduleTests([test], {isInterrupted: jest.fn()});
+
+  expect(require(runner)).toHaveBeenCalled();
+  expect(spyCreateScriptTransformer).toHaveBeenCalledTimes(times);
+  spyCreateScriptTransformer.mockRestore();
 });
 
 test('passes runnerOptions as third argument to runner constructor', async () => {
