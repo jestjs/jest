@@ -2256,6 +2256,8 @@ describe('toMatchObject()', () => {
 
       testToMatchSnapshots([
         [{}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: null}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: undefined}, transitiveCircularObjA1],
         [transitiveCircularObjB, transitiveCircularObjA1],
         [primitiveInsteadOfRef, transitiveCircularObjA1],
       ]);

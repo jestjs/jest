@@ -41,9 +41,8 @@ interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
 }
 
-// Retry errors are rendered here rather than by the reporter, because the
-// reporter only sees what survives worker serialization — which drops the
-// `errors` of an `AggregateError`.
+// Retry errors are rendered here rather than by the reporter, because
+// `retryReasons` only holds strings, without the `errors` of an `AggregateError`.
 const makeRetryErrorFormatter =
   (
     config: Config.ProjectConfig,

@@ -12,12 +12,13 @@ import {
   type AssertionResult,
   type Status,
   type TestResult,
+  copyTestResult,
   makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import type {SnapshotState} from 'jest-snapshot';
-import {ErrorWithStack, deepCyclicCopy} from 'jest-util';
+import {ErrorWithStack} from 'jest-util';
 import installEach from './each';
 import {installErrorOnPrivate} from './errorOnPrivate';
 import type Spec from './jasmine/Spec';
@@ -344,7 +345,7 @@ export default async function jasmine2(
   addSnapshotData(results, snapshotState);
 
   // The errors in the results would otherwise keep the test file in memory.
-  return deepCyclicCopy(results, {keepPrototype: false});
+  return copyTestResult(results);
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {

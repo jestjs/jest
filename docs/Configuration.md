@@ -612,7 +612,7 @@ Make calling deprecated APIs throw helpful error messages. Useful for easing the
 
 Default: `[]`
 
-Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. If you have any other files that should run with native ESM, you need to specify their file extension here.
+Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. A file whose nearest `package.json` has no `type` field also runs as an ECMAScript Module when its transformed code only parses as one, the same as a `.js` file in Node. If you have any other files that should run with native ESM, you need to specify their file extension here.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
@@ -1073,6 +1073,12 @@ The order in which the mappings are defined matters. Patterns are checked one by
 If you provide module names without boundaries `^$` it may cause hard to spot errors. E.g. `relay` will replace all modules which contain `relay` as a substring in its name: `relay`, `react-relay` and `graphql-relay` will all be pointed to your stub.
 
 :::
+
+When a pattern without backreferences sends several names to one module, [`jest.mock`](JestObjectAPI.md#jestmockmodulename-factory-options) treats them as follows:
+
+- Each relative or absolute path, such as `./one.png`, has its own mock. Jest prints a warning when the code loads another name with the same file name, such as `@/one.png`, and that name has no mock of its own. If both are the same file, mock the name that the code under test loads.
+- All other names, such as `@/one.png`, share one mock, because they can be aliases of the same module. Jest prints a warning when a mock of one name also applies to another. To mock the names separately, pass a factory and `{virtual: true}` for each mock.
+- A mock of the module that the names map to applies to all of them, except those with their own mock.
 
 ### `modulePathIgnorePatterns` \[array&lt;string&gt;]
 

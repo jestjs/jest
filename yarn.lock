@@ -4862,6 +4862,7 @@ __metadata:
     collect-v8-coverage: "npm:^1.0.4"
     jest-haste-map: "workspace:*"
     jest-resolve: "workspace:*"
+    jest-util: "workspace:*"
   languageName: unknown
   linkType: soft
 
@@ -4905,7 +4906,6 @@ __metadata:
     "@types/babel__core": "npm:^7.20.5"
     "@types/convert-source-map": "npm:^2.0.3"
     "@types/graceful-fs": "npm:^4.1.9"
-    "@types/write-file-atomic": "npm:^4.0.3"
     babel-plugin-istanbul: "npm:^8.0.0"
     chalk: "npm:^4.1.2"
     convert-source-map: "npm:^2.0.0"
@@ -4916,7 +4916,6 @@ __metadata:
     jest-regex-util: "workspace:*"
     jest-util: "workspace:*"
     slash: "npm:^3.0.0"
-    write-file-atomic: "npm:^8.0.0"
   languageName: unknown
   linkType: soft
 
@@ -7725,15 +7724,6 @@ __metadata:
   version: 3.0.5
   resolution: "@types/which@npm:3.0.5"
   checksum: 10/beabee2ae92a43f6a02fc5244e30318215e3f33622629285f0208b9aca12b841d83cb231ffc293b3f74688b8042aecb51b20927f7193a24f8ff1b85ebe4b6704
-  languageName: node
-  linkType: hard
-
-"@types/write-file-atomic@npm:^4.0.3":
-  version: 4.0.3
-  resolution: "@types/write-file-atomic@npm:4.0.3"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10/d8b8a3e5c21dca099196724066de44f5ea5612e1295b594d02ac9c5e3a91d9f3fa220ea860c1afd09e957914129009b3b84a86b49d42878f738b21cb179179a4
   languageName: node
   linkType: hard
 
@@ -10972,7 +10962,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"es-module-lexer@npm:^3.0.0, es-module-lexer@npm:^3.0.3":
+"es-module-lexer@npm:^3.0.3":
   version: 3.0.6
   resolution: "es-module-lexer@npm:3.0.6"
   checksum: 10/af60e2a2b0c6efff3a3dc8c31e984d97ebaa1c6339f93cab9a9fdafea7f4bc70b68f2318095ec04e721c15c939917f4da262a24539643dd010ba4f904b1f3310
@@ -14673,7 +14663,6 @@ __metadata:
     chalk: "npm:^4.1.2"
     cjs-module-lexer: "npm:^2.2.0"
     collect-v8-coverage: "npm:^1.0.4"
-    es-module-lexer: "npm:^3.0.0"
     glob: "npm:^15.0.9"
     graceful-fs: "npm:^4.2.11"
     jest-environment-node: "workspace:*"
@@ -22887,15 +22876,6 @@ __metadata:
     signal-exit: "npm:^3.0.2"
     typedarray-to-buffer: "npm:^3.1.5"
   checksum: 10/0955ab94308b74d32bc252afe69d8b42ba4b8a28b8d79f399f3f405969f82623f981e35d13129a52aa2973450f342107c06d86047572637584e85a1c0c246bf3
-  languageName: node
-  linkType: hard
-
-"write-file-atomic@npm:^8.0.0":
-  version: 8.0.0
-  resolution: "write-file-atomic@npm:8.0.0"
-  dependencies:
-    signal-exit: "npm:^4.0.1"
-  checksum: 10/01852965e234bf08238cee3483eac9e43c19221e1cb3225743186d5f344750f3c478cde25c4acaeea6a0e2cecd2dade12508ad0b3ac629523cbd65988f7dced4
   languageName: node
   linkType: hard
 
