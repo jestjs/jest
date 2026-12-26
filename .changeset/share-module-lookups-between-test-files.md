@@ -1,5 +1,5 @@
 ---
-jest-resolve: patch
+jest-resolve: minor
 jest-runtime: patch
 ---
 
