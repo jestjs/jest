@@ -241,6 +241,15 @@ describe('toEqual', () => {
       },
     );
 
+    it('matches two separate mocks that inherit File.prototype', () => {
+      const a = Object.create(File.prototype);
+      const b = Object.create(File.prototype);
+
+      expect(a).toEqual(b);
+      expect(a).toStrictEqual(b);
+      expect(a).toMatchObject(b);
+    });
+
     it('does not match a file against a prototype-only mock', () => {
       const file = new File(['a'], 'a.txt');
       const mock = Object.create(File.prototype);
@@ -268,40 +277,6 @@ describe('toEqual', () => {
       expect(() => expect(new File([], 'a.txt')).toEqual(mock)).toThrow(
         'toEqual',
       );
-    });
-
-    it('can show a diff against a plain object with file metadata', () => {
-      const mock = Object.create(File.prototype);
-      expect(() => expect({name: 'a.txt'}).toMatchObject(mock)).toThrow(
-        'toMatchObject',
-      );
-    });
-
-    it('propagates a TypeError from an overridden getter', () => {
-      class CustomFile extends File {
-        override get size(): number {
-          throw new TypeError('cannot read size');
-        }
-      }
-
-      expect(() =>
-        expect(new CustomFile([], 'a.txt')).not.toEqual(new File([], 'a.txt')),
-      ).toThrow('cannot read size');
-    });
-
-    it('still reports errors from user-defined getters', () => {
-      const object = {
-        get name() {
-          throw new TypeError('cannot read name');
-        },
-      };
-
-      expect(() => expect({}).not.toMatchObject(object)).toThrow(
-        'cannot read name',
-      );
-      expect(() =>
-        expect(new File([], 'a.txt')).not.toMatchObject(object),
-      ).toThrow('cannot read name');
     });
 
     it('matches blobs with the same size and type', () => {

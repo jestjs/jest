@@ -130,8 +130,7 @@ function eq(
     case '[object File]': {
       const metadataKeys = blobKeys[className];
       for (const key of metadataKeys) {
-        const value = readProperty(a, key);
-        if (value === unreadable || value !== readProperty(b, key)) {
+        if (readProperty(a, key) !== readProperty(b, key)) {
           return false;
         }
       }
@@ -249,23 +248,6 @@ export const blobKeys: Record<string, Array<string>> = {
 
 export const unreadable = Symbol('unreadable');
 
-function isBlobGetter(object: object, key: string | symbol): boolean {
-  if (typeof key !== 'string' || hasKey(object, key)) {
-    return false;
-  }
-
-  let owner = Object.getPrototypeOf(object);
-  while (owner && !hasKey(owner, key)) {
-    owner = Object.getPrototypeOf(owner);
-  }
-  // A subclass may override a getter and throw its own TypeError.
-  return (
-    owner != null &&
-    hasKey(owner, Symbol.toStringTag) &&
-    (blobKeys[Object.prototype.toString.call(owner)]?.includes(key) ?? false)
-  );
-}
-
 export function readProperty(object: object, key: string | symbol): unknown {
   try {
     return Reflect.get(object, key);
@@ -273,9 +255,11 @@ export function readProperty(object: object, key: string | symbol): unknown {
     // A mock created with Object.create(File.prototype) inherits the getters
     // without the internal state needed to read them.
     if (
+      typeof key === 'string' &&
       isError(error) &&
       error.name === 'TypeError' &&
-      isBlobGetter(object, key)
+      !hasKey(object, key) &&
+      blobKeys[Object.prototype.toString.call(object)]?.includes(key)
     ) {
       return unreadable;
     }

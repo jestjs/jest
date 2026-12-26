@@ -91,8 +91,8 @@ const isMap = (value: any): value is Map<unknown, unknown> =>
 export const isKeptByReference = (value: unknown): boolean => {
   const tag = Object.prototype.toString.call(value);
   if (tag === '[object Blob]' || tag === '[object File]') {
-    // Copying a prototype-only mock would invoke its throwing getters.
-    return !plugins.BlobAndFile.test(value);
+    // Even a mock with readable name, size and type can throw on lastModified.
+    return true;
   }
   return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
 };

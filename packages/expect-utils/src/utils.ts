@@ -397,7 +397,7 @@ const isObjectWithKeys = (a: any): a is object =>
   !(a instanceof Set) &&
   !(a instanceof Map);
 
-// `getObjectKeys` misses the state of these types: it is in prototype getters.
+// URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
 const getSubsetKeys = (subset: object): Array<string | symbol> => {
   const className = Object.prototype.toString.call(subset);
   const getterKeys =
@@ -434,7 +434,7 @@ export const subsetEquality = (
 
         const received = readProperty(object, key);
         if (expected === unreadable || received === unreadable) {
-          return object === subset;
+          return received === expected;
         }
 
         const trackReference = isObjectWithKeys(expected);
