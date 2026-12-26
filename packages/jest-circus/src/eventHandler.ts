@@ -178,7 +178,12 @@ const eventHandler: Circus.EventHandler = (event, state) => {
 
       if (type === 'beforeAll') {
         invariant(describeBlock, 'always present for `*All` hooks');
-        addErrorToEachTestUnderDescribe(describeBlock, error, asyncError);
+        addErrorToEachTestUnderDescribe(
+          state,
+          describeBlock,
+          error,
+          asyncError,
+        );
       } else if (type === 'afterAll') {
         // Attaching `afterAll` errors to each test makes execution flow
         // too complicated, so we'll consider them to be global.

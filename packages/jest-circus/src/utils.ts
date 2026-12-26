@@ -92,20 +92,25 @@ export const makeTest = (
   unhandledRejectionErrorByPromise: new Map(),
 });
 
-// Traverse the tree of describe blocks and return true if at least one describe
-// block has an enabled test.
-const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean => {
-  const {hasFocusedTests, testNamePattern} = getState();
-  return describeBlock.children.some(child =>
+const isTestEnabled = (
+  test: Circus.TestEntry,
+  {hasFocusedTests, testNamePattern}: Circus.State,
+): boolean =>
+  test.mode !== 'skip' &&
+  test.mode !== 'todo' &&
+  test.parent.mode !== 'skip' &&
+  (!hasFocusedTests || test.mode === 'only') &&
+  (!testNamePattern || testNamePattern.test(getTestID(test)));
+
+const hasEnabledTest = (
+  describeBlock: Circus.DescribeBlock,
+  state: Circus.State,
+): boolean =>
+  describeBlock.children.some(child =>
     child.type === 'describeBlock'
-      ? hasEnabledTest(child)
-      : !(
-          child.mode === 'skip' ||
-          (hasFocusedTests && child.mode !== 'only') ||
-          (testNamePattern && !testNamePattern.test(getTestID(child)))
-        ),
+      ? hasEnabledTest(child, state)
+      : isTestEnabled(child, state),
   );
-};
 
 type DescribeHooks = {
   beforeAll: Array<Circus.Hook>;
@@ -120,7 +125,7 @@ export const getAllHooksForDescribe = (
     beforeAll: [],
   };
 
-  if (hasEnabledTest(describe)) {
+  if (hasEnabledTest(describe, getState())) {
     for (const hook of describe.hooks) {
       switch (hook.type) {
         case 'beforeAll':
@@ -470,6 +475,7 @@ const _getError = (
 };
 
 export const addErrorToEachTestUnderDescribe = (
+  state: Circus.State,
   describeBlock: Circus.DescribeBlock,
   error: Circus.Exception,
   asyncError?: Circus.Exception,
@@ -477,10 +483,12 @@ export const addErrorToEachTestUnderDescribe = (
   for (const child of describeBlock.children) {
     switch (child.type) {
       case 'describeBlock':
-        addErrorToEachTestUnderDescribe(child, error, asyncError);
+        addErrorToEachTestUnderDescribe(state, child, error, asyncError);
         break;
       case 'test':
-        child.errors.push(asyncError ? [error, asyncError] : error);
+        if (isTestEnabled(child, state)) {
+          child.errors.push(asyncError ? [error, asyncError] : error);
+        }
         break;
     }
   }

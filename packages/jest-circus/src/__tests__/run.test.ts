@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {afterEach, beforeEach, expect, test} from '@jest/globals';
+import {afterEach, beforeEach, expect, jest, test} from '@jest/globals';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {
@@ -34,6 +34,86 @@ afterEach(() => {
   } else {
     (globalThis as Global.Global)[RETRY_TIMES] = originalRetryTimes;
   }
+});
+
+test('only attaches beforeAll errors to runnable tests', async () => {
+  const error = new Error('setup failed');
+  circusBeforeAll(() => {
+    throw error;
+  });
+  circusTest('first', () => {});
+  circusTest.skip('skipped', () => {});
+  circusDescribe('nested', () => {
+    circusTest.todo('later');
+    circusTest('second', () => {});
+  });
+
+  const {testResults} = await run();
+
+  expect(testResults).toMatchObject([
+    {errorsDetailed: [error], status: 'done'},
+    {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [], status: 'todo'},
+    {errorsDetailed: [error], status: 'done'},
+  ]);
+});
+
+test('respects focus, skipped blocks and name filters when reporting beforeAll errors', async () => {
+  getState().testNamePattern = /selected/;
+  const error = new Error('setup failed');
+  circusBeforeAll(() => {
+    throw error;
+  });
+  circusTest.only('selected', () => {});
+  circusTest.only('filtered out', () => {});
+  circusTest('selected but unfocused', () => {});
+  circusDescribe.skip('skipped block', () => {
+    circusTest.only('selected', () => {});
+  });
+
+  const {testResults} = await run();
+
+  expect(testResults).toMatchObject([
+    {errorsDetailed: [error], status: 'done'},
+    {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [], status: 'skip'},
+  ]);
+});
+
+test('keeps suppressed beforeAll errors off skipped tests during describe retries', async () => {
+  const {describeRetryOptions, rootDescribeBlock} = getState();
+  describeRetryOptions.set(rootDescribeBlock, {
+    logErrorsBeforeRetry: true,
+    numRetries: 1,
+  });
+  const error = new Error('setup failed');
+  circusBeforeAll(() => {
+    jestExpect.getState().suppressedErrors.push(error);
+  });
+  circusTest('active', () => {});
+  circusTest.skip('skipped', () => {});
+
+  const {testResults} = await run();
+
+  expect(testResults).toMatchObject([
+    {errorsDetailed: [error], retryReasonsDetailed: [error]},
+    {errorsDetailed: [], retryReasonsDetailed: [], status: 'skip'},
+  ]);
+});
+
+test('skips beforeAll and afterAll when there are only todo tests', async () => {
+  const hook = jest.fn<() => void>();
+  circusBeforeAll(hook);
+  circusAfterAll(hook);
+  circusDescribe('nested', () => {
+    circusTest.todo('later');
+  });
+
+  const {testResults} = await run();
+
+  expect(hook).not.toHaveBeenCalled();
+  expect(testResults).toMatchObject([{status: 'todo'}]);
 });
 
 test('expect state exposes the same test entry across retries', async () => {

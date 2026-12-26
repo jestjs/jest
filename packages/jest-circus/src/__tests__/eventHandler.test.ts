@@ -5,16 +5,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// addEventHandler and removeEventHandler are provided in the ./index
-import {addEventHandler, removeEventHandler} from '../index';
-// dispatch comes from the ./state
+import type Runtime from 'jest-runtime';
 import eventHandler from '../eventHandler';
+import {
+  addEventHandler,
+  beforeAll as circusBeforeAll,
+  describe as circusDescribe,
+  test as circusTest,
+  removeEventHandler,
+} from '../index';
 import {dispatch, getState, resetState} from '../state';
 import {
   finishDescribeRetryAttempt,
   runInTestExecutionContext,
   startDescribeRetryAttempt,
 } from '../testExecutionContext';
+import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {makeTest} from '../utils';
 
 test('addEventHandler and removeEventHandler control handlers', async () => {
@@ -54,6 +60,38 @@ test('clears the currently running test when a test is skipped or todo', async (
   await eventHandler({name: 'test_todo', test: circusTest}, state);
   expect(circusTest.status).toBe('todo');
   expect(state.currentlyRunningTest).toBeNull();
+});
+
+test('uses the event state for both thrown errors and late beforeAll rejections', async () => {
+  resetState();
+  circusBeforeAll(() => {});
+  circusTest('selected', () => {});
+  circusDescribe('nested', () => {
+    circusTest('filtered', () => {});
+  });
+  const state = {...getState(), testNamePattern: /selected/};
+  const describeBlock = state.rootDescribeBlock;
+  const hook = describeBlock.hooks[0];
+  const error = new Error('setup failed');
+  const reason = new Error('late rejection');
+
+  await eventHandler({describeBlock, error, hook, name: 'hook_failure'}, state);
+  state.unhandledRejectionErrorByPromiseByHook.set(
+    hook,
+    new Map([[Promise.resolve(), reason]]),
+  );
+  const handler = unhandledRejectionHandler({} as Runtime, false);
+  await handler({describeBlock, name: 'run_describe_finish'}, state);
+
+  expect(describeBlock.children).toMatchObject([
+    {
+      errors: [
+        [error, hook.asyncError],
+        [{cause: reason}, hook.asyncError],
+      ],
+    },
+    {tests: [{errors: []}]},
+  ]);
 });
 
 test('uses the async owner for process errors and handled rejections', async () => {
