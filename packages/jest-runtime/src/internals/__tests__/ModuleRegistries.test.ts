@@ -58,6 +58,20 @@ describe('ModuleRegistries', () => {
       expect(registries.getActiveCjsRegistry().get('/a.js')).toBe(main);
     });
 
+    test('getOuterCjsModule reads the main map only during isolation', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const main = fakeCjs('/__mocks__/a.js');
+      registries.getActiveCjsRegistry().set('/__mocks__/a.js', main);
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBeUndefined();
+
+      registries.enterIsolated('isolateModules');
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBe(main);
+      expect(registries.getOuterCjsModule('/__mocks__/b.js')).toBeUndefined();
+
+      registries.exitIsolated();
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBeUndefined();
+    });
+
     test('internal CJS bypasses isolation', () => {
       const registries = new ModuleRegistries(module => module.namespace);
       const cjsModule = fakeCjs('/a.js');

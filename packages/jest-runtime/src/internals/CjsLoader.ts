@@ -86,6 +86,7 @@ export class CjsLoader {
 
     const isInternal = options?.isInternalModule ?? false;
     let modulePath: string | undefined;
+    let isManualMock = false;
 
     // Some old tests rely on this mocking behavior. Ideally we'll change this
     // to be more explicit.
@@ -104,6 +105,7 @@ export class CjsLoader {
         )
       ) {
         modulePath = manualMock;
+        isManualMock = true;
       }
     }
 
@@ -132,7 +134,11 @@ export class CjsLoader {
       ? this.registries.getInternalCjsRegistry()
       : this.registries.getActiveCjsRegistry();
 
-    const module = moduleRegistry.get(modulePath);
+    const module =
+      moduleRegistry.get(modulePath) ??
+      (isManualMock
+        ? this.registries.getOuterCjsModule(modulePath)
+        : undefined);
     if (module) {
       if (!isInternal) {
         this.recordChildModule(from, module as Module, moduleRegistry);

@@ -115,6 +115,16 @@ export class ModuleRegistries {
     return this.isolation?.cjs ?? this.moduleRegistry;
   }
 
+  // A manual mock picked up without `jest.mock()` (one for a node module)
+  // loads through the CJS registry rather than the mock registry. Give it the
+  // same cascade as `getMock`, so an isolation block reuses the instance
+  // loaded outside it instead of evaluating the mock file again.
+  getOuterCjsModule(
+    modulePath: string,
+  ): InitialModule | Module | JestModule | undefined {
+    return this.isolation ? this.moduleRegistry.get(modulePath) : undefined;
+  }
+
   getInternalCjsRegistry(): ModuleRegistry {
     return this.internalModuleRegistry;
   }
