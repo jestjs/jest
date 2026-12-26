@@ -83,6 +83,18 @@ type TestRunnerConstructor = new (
 
 export type TestSchedulerContext = ReporterContext & TestRunnerContext;
 
+async function loadTestRunner(
+  config: Config.ProjectConfig,
+): Promise<TestRunnerConstructor> {
+  // The default runner doesn't need the project's transformers, which can be
+  // slow to load.
+  if (config.runner === require.resolve('jest-runner')) {
+    return requireOrImportModule(config.runner);
+  }
+  const transformer = await createScriptTransformer(config);
+  return transformer.requireAndTranspileModule(config.runner);
+}
+
 export async function createTestScheduler(
   globalConfig: Config.GlobalConfig,
   context: TestSchedulerContext,
@@ -267,9 +279,7 @@ class TestScheduler {
             return;
           }
 
-          const transformer = await createScriptTransformer(config);
-          const Runner: TestRunnerConstructor =
-            await transformer.requireAndTranspileModule(config.runner);
+          const Runner = await loadTestRunner(config);
           const runner = new Runner(
             this._globalConfig,
             {

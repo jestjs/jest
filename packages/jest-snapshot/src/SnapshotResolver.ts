@@ -30,29 +30,23 @@ type LocalRequire = (module: string) => unknown;
 
 export const buildSnapshotResolver = async (
   config: Config.ProjectConfig,
-  localRequire: Promise<LocalRequire> | LocalRequire = createTranspilingRequire(
-    config,
-  ),
+  localRequire?: Promise<LocalRequire> | LocalRequire,
 ): Promise<SnapshotResolver> => {
   const key = config.rootDir;
 
   const resolver =
     cache.get(key) ??
-    (await createSnapshotResolver(await localRequire, config.snapshotResolver));
+    (typeof config.snapshotResolver === 'string'
+      ? await createCustomSnapshotResolver(
+          config.snapshotResolver,
+          await (localRequire ?? createTranspilingRequire(config)),
+        )
+      : createDefaultSnapshotResolver());
 
   cache.set(key, resolver);
 
   return resolver;
 };
-
-async function createSnapshotResolver(
-  localRequire: LocalRequire,
-  snapshotResolverPath?: string | null,
-): Promise<SnapshotResolver> {
-  return typeof snapshotResolverPath === 'string'
-    ? createCustomSnapshotResolver(snapshotResolverPath, localRequire)
-    : createDefaultSnapshotResolver();
-}
 
 function createDefaultSnapshotResolver(): SnapshotResolver {
   return {

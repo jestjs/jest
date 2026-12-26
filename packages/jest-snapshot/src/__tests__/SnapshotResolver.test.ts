@@ -7,10 +7,16 @@
 
 import * as path from 'path';
 import {makeProjectConfig} from '@jest/test-utils';
+import * as transform from '@jest/transform';
 import {
   type SnapshotResolver,
   buildSnapshotResolver,
 } from '../SnapshotResolver';
+
+jest.mock('@jest/transform', () => ({
+  __esModule: true,
+  ...jest.requireActual<typeof import('@jest/transform')>('@jest/transform'),
+}));
 
 describe('defaults', () => {
   let snapshotResolver: SnapshotResolver;
@@ -39,6 +45,57 @@ describe('defaults', () => {
     expect(
       snapshotResolver.resolveTestPath('/abc/cde/__snapshots__/a.test.js.snap'),
     ).toBe(path.resolve('/abc/cde/a.test.js'));
+  });
+});
+
+describe('loading transformers', () => {
+  const createTranspilingRequire = jest.spyOn(
+    transform,
+    'createTranspilingRequire',
+  );
+
+  beforeEach(() => {
+    createTranspilingRequire.mockClear();
+  });
+
+  it('does not load them for the default resolver', async () => {
+    await buildSnapshotResolver(
+      makeProjectConfig({rootDir: 'default-without-transformers'}),
+    );
+
+    expect(createTranspilingRequire).not.toHaveBeenCalled();
+  });
+
+  it('loads them for a custom resolver', async () => {
+    const config = makeProjectConfig({
+      rootDir: 'custom-with-transformers',
+      snapshotResolver: path.join(
+        __dirname,
+        'fixtures',
+        'customSnapshotResolver.js',
+      ),
+    });
+
+    await buildSnapshotResolver(config);
+
+    expect(createTranspilingRequire).toHaveBeenCalledTimes(1);
+    expect(createTranspilingRequire).toHaveBeenCalledWith(config);
+  });
+
+  it('does not load them for a custom resolver that is cached', async () => {
+    const config = makeProjectConfig({
+      rootDir: 'custom-cached',
+      snapshotResolver: path.join(
+        __dirname,
+        'fixtures',
+        'customSnapshotResolver.js',
+      ),
+    });
+    const resolver = await buildSnapshotResolver(config);
+    createTranspilingRequire.mockClear();
+
+    await expect(buildSnapshotResolver(config)).resolves.toBe(resolver);
+    expect(createTranspilingRequire).not.toHaveBeenCalled();
   });
 });
 
