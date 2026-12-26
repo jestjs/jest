@@ -64,7 +64,9 @@ test('injects the serializable module map into each worker in watch mode', async
 });
 
 test.each([
+  {expected: 1, maxWorkers: 8, testCount: 1},
   {expected: 2, maxWorkers: 8, testCount: 2},
+  // Guards against using only the number of tests.
   {expected: 2, maxWorkers: 2, testCount: 3},
 ])(
   'starts $expected workers for $testCount tests with $maxWorkers `maxWorkers`',
