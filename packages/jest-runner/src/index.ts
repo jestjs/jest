@@ -8,13 +8,13 @@
 import chalk from 'chalk';
 import Emittery from 'emittery';
 import pLimit from 'p-limit';
-import type {
-  Test,
-  TestEvents,
-  TestFileEvent,
-  TestResult,
+import {
+  type Test,
+  type TestEvents,
+  type TestFileEvent,
+  type TestResult,
+  copyAsUnpacked,
 } from '@jest/test-result';
-import {deepCyclicCopy} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import {
   type JestWorkerFarm,
@@ -28,6 +28,11 @@ import {
   type TestRunnerOptions,
   type UnsubscribeFn,
 } from './types';
+import {
+  unpackFailureDetails,
+  unpackNestedErrors,
+  unpackTestResult,
+} from './workerMessages';
 
 export type {Test, TestEvents} from '@jest/test-result';
 export type {Config} from '@jest/types';
@@ -155,9 +160,16 @@ export default class TestRunner extends EmittingTestRunner {
 
         if (promise.UNSTABLE_onCustomMessage) {
           // TODO: Get appropriate type for `onCustomMessage`
-          promise.UNSTABLE_onCustomMessage(([event, payload]: any) =>
-            this.#eventEmitter.emit(event, payload),
-          );
+          promise.UNSTABLE_onCustomMessage(([event, payload]: any) => {
+            if (event === 'test-case-result') {
+              const [testPath, result] = payload;
+              return this.#eventEmitter.emit(event, [
+                testPath,
+                unpackFailureDetails(result),
+              ]);
+            }
+            return this.#eventEmitter.emit(event, payload);
+          });
         }
 
         return promise;
@@ -175,8 +187,15 @@ export default class TestRunner extends EmittingTestRunner {
       tests.map(test =>
         runTestInWorker(test).then(
           result =>
-            this.#eventEmitter.emit('test-file-success', [test, result]),
-          error => this.#eventEmitter.emit('test-file-failure', [test, error]),
+            this.#eventEmitter.emit('test-file-success', [
+              test,
+              unpackTestResult(result),
+            ]),
+          error =>
+            this.#eventEmitter.emit('test-file-failure', [
+              test,
+              unpackNestedErrors(error),
+            ]),
         ),
       ),
     );
@@ -206,11 +225,7 @@ export default class TestRunner extends EmittingTestRunner {
   }
 
   #sendMessageToJest: TestFileEvent = async (eventName, args) => {
-    await this.#eventEmitter.emit(
-      eventName,
-      // `deepCyclicCopy` used here to avoid mem-leak
-      deepCyclicCopy(args, {keepPrototype: false}),
-    );
+    await this.#eventEmitter.emit(eventName, copyAsUnpacked(args));
   };
 }
 

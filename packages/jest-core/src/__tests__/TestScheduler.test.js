@@ -494,7 +494,7 @@ test('reports a failed test file with a plain copy of an error from another real
     code: 'ERR_LOAD',
     message: 'thrown while loading',
     stack: error.stack,
-    type: undefined,
+    type: 'Error',
   });
   expect(testResult.failureMessage).toContain('thrown while loading');
 });

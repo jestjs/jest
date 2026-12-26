@@ -13,6 +13,12 @@ export {
   makeCollectedTestResult,
   makeEmptyAggregatedTestResult,
 } from './helpers';
+export {
+  type PackedValue,
+  copyAsUnpacked,
+  packValue,
+  unpackValue,
+} from './packedValue';
 export type {
   AggregatedResult,
   AssertionLocation,

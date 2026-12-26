@@ -30,6 +30,7 @@ import {
   type TestResult,
   addResult,
   buildFailureTestResult,
+  copyAsUnpacked,
   makeEmptyAggregatedTestResult,
 } from '@jest/test-result';
 import {createScriptTransformer} from '@jest/transform';
@@ -197,10 +198,11 @@ class TestScheduler {
       // in the results would keep that context alive for the rest of the run.
       if (typeof error === 'object' && error !== null) {
         testResult.testExecError = {
+          ...copyAsUnpacked(getNestedErrors(error)),
           code: error.code,
           message: error.message,
           stack: error.stack,
-          type: error.type,
+          type: error.type ?? 'Error',
         };
       }
       addResult(aggregatedResults, testResult);
@@ -514,6 +516,14 @@ const getEstimatedTime = (timings: Array<number>, workers: number) => {
     ? max
     : Math.max(timings.reduce((sum, time) => sum + time) / workers, max);
 };
+
+const getNestedErrors = ({
+  cause,
+  errors,
+}: SerializableError): Pick<SerializableError, 'cause' | 'errors'> => ({
+  ...(cause !== undefined && {cause}),
+  ...(errors !== undefined && {errors}),
+});
 
 const strToError = (errString: string): SerializableError => {
   const {message, stack} = separateMessageFromStack(errString);
