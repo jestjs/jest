@@ -582,10 +582,21 @@ function createMessageAndCause(error: Error) {
   return error.message;
 }
 
-function buildSerializeError(error: {[key: string]: any}) {
+function buildSerializeError(
+  error: {[key: string]: any},
+  causes = new Map<object, number>(),
+) {
   if (!isObject(error)) {
     return error;
   }
+
+  const index = causes.get(error);
+  if (index !== undefined) {
+    // Even array causes are copied into plain objects below, so a tuple
+    // distinguishes a back reference from a literal cause.
+    return ['[Circular cause]', index];
+  }
+  causes.set(error, causes.size);
 
   const result: {[key: string]: any} = {};
   for (const name of Object.getOwnPropertyNames(error).sort()) {
@@ -593,7 +604,7 @@ function buildSerializeError(error: {[key: string]: any}) {
       continue;
     }
     if (name === 'cause') {
-      result[name] = buildSerializeError(error['cause']);
+      result[name] = buildSerializeError(error['cause'], causes);
       continue;
     }
     result[name] = error[name];
