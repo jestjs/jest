@@ -508,6 +508,42 @@ test('reports a failed test file with a plain copy of an error from another real
   expect(testResult.failureMessage).toContain('thrown while loading');
 });
 
+test('reports a failed test file with an object for a thrown string', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const reporter = {onTestFileResult: jest.fn()};
+  scheduler.addReporter(reporter);
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+  await scheduler.scheduleTests([test], {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState: jest.fn(),
+  });
+  await mockSerialRunner.runTests.mock.calls[0][4](
+    test,
+    'thrown while loading',
+  );
+
+  const [, testResult] = reporter.onTestFileResult.mock.calls[0];
+  expect(testResult.testExecError).toStrictEqual({
+    message: 'thrown while loading',
+    stack: '',
+    type: 'Error',
+  });
+});
+
 test('should bail after `n` failures', async () => {
   const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {

@@ -125,6 +125,28 @@ describe('values that cannot be copied', () => {
     });
   });
 
+  test('keeps the pattern of a regular expression that reports another one', () => {
+    const regexp = Object.defineProperty(/a/g, 'source', {value: '('});
+
+    expect(sendAsJson(regexp)).toEqual(/a/g);
+  });
+
+  test('replaces a regular expression with invalid flags', () => {
+    class WithInvalidFlags extends RegExp {
+      override get unicode() {
+        return true;
+      }
+      override get unicodeSets() {
+        return true;
+      }
+    }
+
+    expect(sendAsJson([new WithInvalidFlags('a'), 1])).toEqual([
+      '[Could not be copied]',
+      1,
+    ]);
+  });
+
   test('names a function whose name is not a string', () => {
     const fn = Object.defineProperty(() => {}, 'name', {value: Symbol('a')});
 
@@ -165,6 +187,24 @@ describe('size limit', () => {
 
     expect(items.length).toBeLessThan(101_000);
     expect(items.at(-1)).toBe('[Truncated]');
+  });
+
+  test('replaces binary data over 100,000 bytes', () => {
+    expect(sendAsJson(new Uint8Array(100_000))).toHaveLength(100_000);
+    expect(sendAsJson(new Uint8Array(100_001))).toBe('[Truncated]');
+  });
+
+  test('keeps an error next to a large value', () => {
+    const error = new Error('outer', {cause: new Error('inner')});
+
+    const received = sendAsJson({
+      actual: Array.from({length: 200_000}, () => 1),
+      error,
+    });
+
+    expect(received.error.stack).toBe(error.stack);
+    expect(received.error.cause.message).toBe('inner');
+    expect(received.actual.at(-1)).toBe('[Truncated]');
   });
 
   test('keeps the message and stack of an error with large properties', () => {

@@ -29,6 +29,7 @@ type PackedNode =
 export type PackedValue = Array<PackedNode>;
 
 const MAX_REFERENCES = 100_000;
+const MAX_BYTES = 100_000;
 const TRUNCATED = '[Truncated]';
 const NOT_COPIED = '[Could not be copied]';
 
@@ -51,6 +52,14 @@ const hasHiddenStack = (value: object): boolean =>
 
 const isErrorObject = (value: object): value is Error =>
   types.isNativeError(value) || value instanceof Error || hasHiddenStack(value);
+
+function isErrorOrUnreadable(value: object): boolean {
+  try {
+    return isErrorObject(value);
+  } catch {
+    return true;
+  }
+}
 
 function readProperty(object: object, key: string): unknown {
   try {
@@ -101,7 +110,7 @@ function packPrimitive(value: unknown): PackedNode {
 }
 
 function packBytes(value: ArrayBuffer | ArrayBufferView): PackedNode {
-  if (value.byteLength > MAX_REFERENCES) {
+  if (value.byteLength > MAX_BYTES) {
     return ['value', TRUNCATED];
   }
   if (!ArrayBuffer.isView(value)) {
@@ -119,21 +128,36 @@ function packBytes(value: ArrayBuffer | ArrayBufferView): PackedNode {
 class Packer {
   private readonly nodes: PackedValue = [];
   private readonly indexes = new Map<object, NodeIndex>();
-  private readonly pending: Array<[NodeIndex, object]> = [];
+  private readonly pendingErrors: Array<[NodeIndex, object]> = [];
+  private readonly pendingObjects: Array<[NodeIndex, object]> = [];
   private referenceCount = 0;
 
   pack(root: unknown): PackedValue {
     this.reference(root);
+    this.packPendingErrors();
 
-    for (const [index, value] of this.pending) {
-      try {
-        this.nodes[index] = this.packObject(value);
-      } catch {
-        this.nodes[index] = ['value', NOT_COPIED];
-      }
+    for (const [index, value] of this.pendingObjects) {
+      this.packPending(index, value);
+      this.packPendingErrors();
     }
 
     return this.nodes;
+  }
+
+  // Errors go first, so large values next to them cannot use up the limit.
+  private packPendingErrors(): void {
+    for (const [index, value] of this.pendingErrors) {
+      this.packPending(index, value);
+    }
+    this.pendingErrors.length = 0;
+  }
+
+  private packPending(index: NodeIndex, value: object): void {
+    try {
+      this.nodes[index] = this.packObject(value);
+    } catch {
+      this.nodes[index] = ['value', NOT_COPIED];
+    }
   }
 
   private reference(value: unknown): NodeIndex {
@@ -151,11 +175,14 @@ class Packer {
     // Replaced once the objects ahead of it are packed.
     const index = this.nodes.push(['undefined', null]) - 1;
     this.indexes.set(value, index);
-    this.pending.push([index, value]);
+    const pending = isErrorOrUnreadable(value)
+      ? this.pendingErrors
+      : this.pendingObjects;
+    pending.push([index, value]);
     return index;
   }
 
-  // Objects are packed breadth first, so the limit cuts off the deepest values.
+  // The first item over the limit is replaced, and the ones after it are left out.
   private packItems<Item, Packed>(
     items: Iterable<Item>,
     packItem: (item: Item) => Packed,
@@ -227,7 +254,11 @@ class Packer {
       return ['date', this.reference(Date.prototype.getTime.call(value))];
     }
     if (types.isRegExp(value)) {
-      return ['regexp', value.source, value.flags];
+      return [
+        'regexp',
+        Reflect.get(RegExp.prototype, 'source', value),
+        Reflect.get(RegExp.prototype, 'flags', value),
+      ];
     }
     if (ArrayBuffer.isView(value) || types.isArrayBuffer(value)) {
       return packBytes(value);
@@ -244,8 +275,8 @@ class Packer {
  * references and built-in objects such as `Map` and `Date`. Functions and symbols
  * become strings, class instances become plain objects, and symbol keys are left out.
  *
- * Never throws: values that cannot be copied, or that exceed the size limit, become
- * a string that says so.
+ * Never throws. Values that cannot be copied, and binary data over 100,000 bytes,
+ * become a string that says so. Of more than 100,000 values, the rest is left out.
  */
 export const packValue = (value: unknown): PackedValue =>
   new Packer().pack(value);
@@ -265,7 +296,7 @@ function unpackBytes(type: string, base64: string): unknown {
   return new View(buffer);
 }
 
-function createUnpacked(node: PackedNode, nodes: PackedValue): unknown {
+function restore(node: PackedNode, nodes: PackedValue): unknown {
   switch (node[0]) {
     case 'value':
       return node[1];
@@ -293,6 +324,14 @@ function createUnpacked(node: PackedNode, nodes: PackedValue): unknown {
       return Object.create(Error.prototype);
     case 'object':
       return {};
+  }
+}
+
+function createUnpacked(node: PackedNode, nodes: PackedValue): unknown {
+  try {
+    return restore(node, nodes);
+  } catch {
+    return NOT_COPIED;
   }
 }
 
