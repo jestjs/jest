@@ -56,7 +56,11 @@ test('triggers ERR_REQUIRE_ESM for untranspiled node_modules with ESM syntax', (
 });
 
 test.each([
-  ['top-level await', "const {a} = await import('a'); export default a;"],
+  ['only top-level await', 'await Promise.resolve();'],
+  [
+    'top-level await and an export',
+    "const {a} = await import('a'); export default a;",
+  ],
   ['import.meta in a variable named jest', 'const jest = import.meta.jest;'],
   [
     'a redeclared CommonJS variable',
