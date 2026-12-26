@@ -118,6 +118,17 @@ When a promise settles the wrong way with an error, the assertion error that `.r
 
 This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
 
+### `.rejects.toThrow` accepts rejections that are not errors
+
+`.rejects.toThrow` checks any value that a promise rejects with, as `toThrow` does for thrown values. In Jest 30 a rejection that wasn't an `Error` counted as if nothing was thrown, so `.rejects.not.toThrow()` passed.
+
+```js
+// Passed in Jest 30, fails in Jest 31
+await expect(Promise.reject('apple')).rejects.not.toThrow();
+```
+
+If a test now fails, check whether the promise should reject with that value.
+
 ### `Blob` and `File` objects are compared by their metadata
 
 Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.
