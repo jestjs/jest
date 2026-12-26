@@ -82,6 +82,25 @@ test.each([
   );
 });
 
+test('triggers ERR_REQUIRE_ESM for a manual mock with ESM syntax', () => {
+  writeFiles(DIR, {
+    '.watchmanconfig': '{}',
+    '__mocks__/mocked-module.js': 'export default 1;',
+    '__tests__/manualMock.test.js':
+      "require('mocked-module'); test('manual mock', () => {});",
+    'node_modules/mocked-module/index.js': 'module.exports = 1;',
+    'package.json': JSON.stringify({
+      jest: {testEnvironment: 'node', transform: {}},
+    }),
+  });
+
+  const {stderr} = runJest(DIR, ['']);
+
+  expect(stderr).toMatch(
+    /Must use import to load ES Module.*__mocks__.mocked-module/,
+  );
+});
+
 test('reports the syntax error of an await in a function that is not async', () => {
   writeFiles(DIR, {
     '.watchmanconfig': '{}',
