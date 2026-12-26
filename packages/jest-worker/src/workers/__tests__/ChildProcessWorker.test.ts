@@ -555,6 +555,37 @@ it('does not send SIGKILL if SIGTERM exited the process', async () => {
   expect(jest.mocked(forkInterface.kill).mock.calls).toEqual([['SIGTERM']]);
 });
 
+it('leaves no SIGKILL timer behind when a memory restart exits the process', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    idleMemoryLimit: 1000,
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+  const oldChild = forkInterface;
+
+  worker.checkMemoryUsage();
+  oldChild.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+  expect(jest.getTimerCount()).toBe(1);
+
+  oldChild.emit('exit', null, 'SIGTERM');
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+it('leaves no SIGKILL timer behind when the process has already exited', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+
+  Object.assign(forkInterface, {exitCode: 0});
+  forkInterface.emit('exit', 0, null);
+  worker.forceExit();
+
+  expect(jest.getTimerCount()).toBe(0);
+});
+
 it('should check for memory limits and not restart if under percentage limit', async () => {
   const memoryConfig = {
     limit: 0.2,

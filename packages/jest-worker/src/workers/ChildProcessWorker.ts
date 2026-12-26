@@ -521,20 +521,26 @@ export default class ChildProcessWorker
     return this._exitPromise;
   }
 
-  killChild(): NodeJS.Timeout {
+  killChild(): void {
     // We store a reference so that there's no way we can accidentally
     // kill a new worker that has been spawned.
     const childToKill = this._child;
 
+    if (childToKill.exitCode != null || childToKill.signalCode != null) {
+      return;
+    }
+
     childToKill.kill('SIGTERM');
-    return setTimeout(() => childToKill.kill('SIGKILL'), SIGKILL_DELAY);
+    const sigkillTimeout = setTimeout(
+      () => childToKill.kill('SIGKILL'),
+      SIGKILL_DELAY,
+    );
+    childToKill.once('exit', () => clearTimeout(sigkillTimeout));
   }
 
   forceExit(): void {
     this.state = WorkerStates.SHUTTING_DOWN;
-
-    const sigkillTimeout = this.killChild();
-    this._exitPromise.then(() => clearTimeout(sigkillTimeout));
+    this.killChild();
   }
 
   getWorkerId(): number {
