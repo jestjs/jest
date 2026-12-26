@@ -7,15 +7,17 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment, Module} from '@jest/environment';
-import {isError} from 'jest-util';
 import type {MockState} from './MockState';
-import {CjsParseError, type ModuleExecutor} from './ModuleExecutor';
+import {
+  CjsParseError,
+  type ModuleExecutor,
+  createRequireEsmError,
+} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
 import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
-import {hasEsmSyntax} from './esmLexer';
 import {
   type InitialModule,
   type ModuleRegistry,
@@ -43,12 +45,6 @@ export interface CjsLoaderOptions {
   testState: TestState;
   logFormattedReferenceError: (msg: string) => void;
 }
-
-// Shared by the test files a worker runs. Packages such as `debug` try to
-// require an optional dependency in every one of them, and when that is an ES
-// module, V8 formats the stack of the error it throws, which loads the source
-// map of each file on it.
-const rejectedEsmSources = new Map<string, string>();
 
 export class CjsLoader {
   private readonly resolution: Resolution;
@@ -163,7 +159,6 @@ export class CjsLoader {
         modulePath,
         options,
         moduleRegistry,
-        /* rejectKnownEsm */ true,
       );
     } catch (error) {
       moduleRegistry.delete(modulePath);
@@ -176,19 +171,6 @@ export class CjsLoader {
           isRequireActual,
           moduleName,
         );
-      }
-      // Without --experimental-vm-modules, CjsParseError is never thrown.
-      // Detect untransformed ESM syntax and surface an actionable error.
-      const source = this.transformCache.getCachedSource(modulePath) ?? '';
-      if (
-        !supportsSyncEvaluate &&
-        isError(error) &&
-        error.name === 'SyntaxError' &&
-        hasEsmSyntax(source) &&
-        !this.resolution.isExplicitlyCommonjs(modulePath)
-      ) {
-        rejectedEsmSources.set(modulePath, source);
-        throw createRequireEsmError(modulePath);
       }
       throw error;
     }
@@ -300,8 +282,6 @@ export class CjsLoader {
     modulePath: string,
     options: TransformOptions | undefined,
     moduleRegistry: ModuleRegistry,
-    // Off for manual mocks, which report the syntax error of an ES module.
-    rejectKnownEsm = false,
   ): void {
     if (path.extname(modulePath) === '.json') {
       const transformed = this.transformCache.transformJson(
@@ -326,19 +306,6 @@ export class CjsLoader {
           'You are trying to `require` a file outside of the scope of the test code.',
         );
       }
-      const rejectedSource = rejectKnownEsm
-        ? rejectedEsmSources.get(modulePath)
-        : undefined;
-      if (rejectedSource !== undefined) {
-        if (
-          rejectedSource ===
-            this.transformCache.transform(modulePath, options) &&
-          !this.resolution.isExplicitlyCommonjs(modulePath)
-        ) {
-          throw createRequireEsmError(modulePath);
-        }
-        rejectedEsmSources.delete(modulePath);
-      }
       const fromPath = moduleName ? from : null;
       const result = this.executor.exec(
         localModule,
@@ -357,22 +324,4 @@ export class CjsLoader {
     }
     localModule.loaded = true;
   }
-}
-
-function createRequireEsmError(modulePath: string): NodeJS.ErrnoException {
-  const error: NodeJS.ErrnoException = new Error(
-    `Must use import to load ES Module: ${modulePath}\n\n` +
-      'The file contains ESM syntax (import/export) that could not be ' +
-      'executed as CommonJS. Either:\n' +
-      '  - Configure a transform (e.g. babel-jest) that compiles this ' +
-      'file to CommonJS (see https://jestjs.io/docs/code-transformation)\n' +
-      '  - If the file is in "node_modules", allow it to be transformed by ' +
-      'adjusting "transformIgnorePatterns" (see ' +
-      'https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)\n' +
-      '  - On Node v24.9+, run Node with --experimental-vm-modules, which ' +
-      'Jest needs to load ES modules from the test runtime ' +
-      '(see https://jestjs.io/docs/ecmascript-modules#require-of-esm)',
-  );
-  error.code = 'ERR_REQUIRE_ESM';
-  return error;
 }
