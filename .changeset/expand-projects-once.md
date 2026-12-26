@@ -2,4 +2,4 @@
 'jest-config': patch
 ---
 
-Expand the globs in `projects` once instead of once per project
+Don't expand the globs in `projects` again for every project

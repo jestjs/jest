@@ -47,16 +47,18 @@ test('expands each project from the command line once', async () => {
   expect(globSync).toHaveBeenCalledTimes(projects.length);
 });
 
-test('expands project globs in the global config', async () => {
+test('expands each project once when `--config` is passed too', async () => {
   const configPath = path.join(root, 'jest.config.json');
-  fs.writeFileSync(configPath, JSON.stringify({projects: ['<rootDir>/[abc]']}));
+  fs.writeFileSync(configPath, JSON.stringify({bail: 3}));
+  const projects = names.map(name => path.join(root, name));
 
   const {configs, globalConfig} = await readConfigs(
-    {$0: '', _: [], config: configPath},
-    [root],
+    {$0: '', _: [], config: configPath, projects},
+    projects,
   );
 
-  expect(globalConfig.projects).toHaveLength(names.length);
-  expect(configs.map(config => config.displayName?.name).sort()).toEqual(names);
-  expect(globSync).toHaveBeenCalledTimes(1);
+  expect(globalConfig.bail).toBe(3);
+  expect(globalConfig.projects).toEqual(projects);
+  expect(configs.map(config => config.rootDir)).toEqual(projects);
+  expect(globSync).toHaveBeenCalledTimes(projects.length);
 });
