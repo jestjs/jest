@@ -10,6 +10,7 @@ import * as watchman from 'fb-watchman';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
 import normalizePathSep from '../lib/normalizePathSep';
+import {connectClientToSockname} from '../lib/watchmanSockname';
 import type {
   CrawlerOptions,
   FileData,
@@ -89,56 +90,72 @@ async function capabilityCheck(
   });
 }
 
+// Watch roots can nest, so a file belongs to the deepest root that contains it.
+function findWatchRoot(
+  watchRoots: Array<string>,
+  filePath: string,
+): string | undefined {
+  let deepest: string | undefined;
+  for (const watchRoot of watchRoots) {
+    const isInside = filePath.startsWith(
+      normalizePathSep(watchRoot) + path.sep,
+    );
+    if (
+      isInside &&
+      (deepest === undefined || watchRoot.length > deepest.length)
+    ) {
+      deepest = watchRoot;
+    }
+  }
+  return deepest;
+}
+
 export async function watchmanCrawl(options: CrawlerOptions): Promise<{
   changedFiles?: FileData;
   removedFiles: FileData;
   hasteMap: InternalHasteMap;
 }> {
   const fields = ['name', 'exists', 'mtime_ms', 'size'];
-  const {data, extensions, ignore, rootDir, roots} = options;
+  const {console, data, extensions, ignore, rootDir, roots} = options;
   const defaultWatchExpression: Array<any> = ['allof', ['type', 'f']];
   const clocks = data.clocks;
   const client = new watchman.Client();
 
-  // https://facebook.github.io/watchman/docs/capabilities.html
-  // Check adds about ~28ms
-  const capabilities = await capabilityCheck(client, {
-    // If a required capability is missing then an error will be thrown,
-    // we don't need this assertion, so using optional instead.
-    optional: ['suffix-set'],
+  // fb-watchman reports connection and daemon-startup failures as a client
+  // `error` event rather than through a command callback. Without a listener
+  // already attached, the first such failure is an unhandled `error` that
+  // takes the process down instead of letting the caller retry with the node
+  // crawler, so subscribe before issuing any command.
+  // The callbacks of commands that are still queued when the client fails are
+  // never called either, so every request also rejects on the client error.
+  // Otherwise the crawl never settles, and Jest can exit with code 0 without
+  // running any tests.
+  let clientError: Error | undefined;
+  const {promise: clientFailed, reject: rejectOnClientError} =
+    Promise.withResolvers<never>();
+  // A failure with no request waiting is rethrown after the crawl instead, so
+  // don't let it become an unhandled rejection.
+  clientFailed.catch(() => undefined);
+  client.on('error', error => {
+    clientError = watchmanError(error);
+    rejectOnClientError(clientError);
   });
+  const unlessClientFails = <T>(request: Promise<T>): Promise<T> =>
+    Promise.race([request, clientFailed]);
 
-  if (capabilities?.capabilities['suffix-set']) {
-    // If available, use the optimized `suffix-set` operation:
-    // https://facebook.github.io/watchman/docs/expr/suffix.html#suffix-set
-    defaultWatchExpression.push(['suffix', extensions]);
-  } else {
-    // Otherwise use the older and less optimal suffix tuple array
-    defaultWatchExpression.push([
-      'anyof',
-      ...extensions.map(extension => ['suffix', extension]),
-    ]);
+  if (options.watchmanSockname !== undefined) {
+    connectClientToSockname(client, options.watchmanSockname);
   }
-
-  let clientError;
-  client.on('error', error => (clientError = watchmanError(error)));
 
   const cmd = <T>(...args: Array<any>): Promise<T> =>
-    new Promise((resolve, reject) =>
-      // @ts-expect-error: client is typed strictly, but incomplete
-      client.command(args, (error, result) =>
-        error ? reject(watchmanError(error)) : resolve(result),
+    unlessClientFails(
+      new Promise((resolve, reject) =>
+        // @ts-expect-error: client is typed strictly, but incomplete
+        client.command(args, (error, result) =>
+          error ? reject(watchmanError(error)) : resolve(result),
+        ),
       ),
     );
-
-  if (options.computeSha1) {
-    const {capabilities} =
-      await cmd<WatchmanListCapabilitiesResponse>('list-capabilities');
-
-    if (capabilities.includes('field-content.sha1hex')) {
-      fields.push('content.sha1hex');
-    }
-  }
 
   async function getWatchmanRoots(
     roots: Array<string>,
@@ -175,7 +192,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
   async function queryWatchmanForDirs(rootProjectDirMappings: WatchmanRoots) {
     const results = new Map<string, WatchmanQueryResponse>();
-    let isFresh = false;
+    const freshRoots = new Set<string>();
     await Promise.all(
       [...rootProjectDirMappings].map(async ([root, directoryFilters]) => {
         const expression = [...defaultWatchExpression];
@@ -210,9 +227,9 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
         const query =
           since === undefined
-            ? // Use the `since` generator if we have a clock available
+            ? // Without a clock, enumerate everything matching the globs
               {expression, fields, glob, glob_includedotfiles: true}
-            : // Otherwise use the `glob` filter
+            : // With a clock available, ask only for the delta since then
               {expression, fields, since};
 
         const response = await cmd<WatchmanQueryResponse>('query', root, query);
@@ -227,8 +244,8 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
         const isSourceControlQuery =
           typeof since !== 'string' &&
           since?.scm?.['mergebase-with'] !== undefined;
-        if (!isSourceControlQuery) {
-          isFresh = isFresh || response.is_fresh_instance;
+        if (!isSourceControlQuery && response.is_fresh_instance) {
+          freshRoots.add(root);
         }
 
         results.set(root, response);
@@ -236,28 +253,50 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     );
 
     return {
-      isFresh,
+      freshRoots,
       results,
     };
   }
 
-  let files = data.files;
-  let removedFiles = new Map();
   const changedFiles = new Map();
   let results: Map<string, WatchmanQueryResponse>;
-  let isFresh = false;
+  let freshRoots: Set<string>;
   try {
+    // https://facebook.github.io/watchman/docs/capabilities.html
+    // Check adds about ~28ms
+    const capabilities = await unlessClientFails(
+      capabilityCheck(client, {
+        // If a required capability is missing then an error will be thrown,
+        // we don't need this assertion, so using optional instead.
+        optional: ['suffix-set'],
+      }),
+    );
+
+    if (capabilities?.capabilities['suffix-set']) {
+      // If available, use the optimized `suffix-set` operation:
+      // https://facebook.github.io/watchman/docs/expr/suffix.html#suffix-set
+      defaultWatchExpression.push(['suffix', extensions]);
+    } else {
+      // Otherwise use the older and less optimal suffix tuple array
+      defaultWatchExpression.push([
+        'anyof',
+        ...extensions.map(extension => ['suffix', extension]),
+      ]);
+    }
+
+    if (options.computeSha1) {
+      const {capabilities: listedCapabilities} =
+        await cmd<WatchmanListCapabilitiesResponse>('list-capabilities');
+
+      if (listedCapabilities.includes('field-content.sha1hex')) {
+        fields.push('content.sha1hex');
+      }
+    }
+
     const watchmanRoots = await getWatchmanRoots(roots);
     const watchmanFileResults = await queryWatchmanForDirs(watchmanRoots);
 
-    // Reset the file map if watchman was restarted and sends us a list of
-    // files.
-    if (watchmanFileResults.isFresh) {
-      files = new Map();
-      removedFiles = new Map(data.files);
-      isFresh = true;
-    }
-
+    freshRoots = watchmanFileResults.freshRoots;
     results = watchmanFileResults.results;
   } finally {
     client.end();
@@ -267,7 +306,26 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     throw clientError;
   }
 
+  // A fresh root lists all of its files, so its tracked files are dropped and
+  // added back from that list. Other roots send deltas and keep their files.
+  const files = freshRoots.size > 0 ? new Map(data.files) : data.files;
+  const removedFiles = new Map<string, FileMetaData>();
+  if (freshRoots.size > 0) {
+    const watchRoots = results.keys().toArray();
+    for (const [relativeFilePath, fileData] of data.files) {
+      const filePath = fastPath.resolve(rootDir, relativeFilePath);
+      const watchRoot = findWatchRoot(watchRoots, filePath);
+      if (watchRoot === undefined || !freshRoots.has(watchRoot)) {
+        continue;
+      }
+
+      files.delete(relativeFilePath);
+      removedFiles.set(relativeFilePath, fileData);
+    }
+  }
+
   for (const [watchRoot, response] of results) {
+    const isFresh = freshRoots.has(watchRoot);
     const fsRoot = normalizePathSep(watchRoot);
     const relativeFsRoot = fastPath.relative(rootDir, fsRoot);
     clocks.set(
@@ -342,7 +400,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
   data.files = files;
   return {
-    changedFiles: isFresh ? undefined : changedFiles,
+    changedFiles: freshRoots.size > 0 ? undefined : changedFiles,
     hasteMap: data,
     removedFiles,
   };

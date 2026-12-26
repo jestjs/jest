@@ -5,5 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export {default as getCallsite} from './getCallsite';
-export type {SourceMapRegistry} from './types';
+export {
+  type SourceMapSupportInstallOptions,
+  SourceMapSupport,
+} from './SourceMapSupport';
+export type {CallSite, SourceMapRegistry} from './types';

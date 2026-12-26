@@ -32,66 +32,72 @@ export function syntheticFromExports(
   );
 }
 
+// `parseJson` is the importing realm's `JSON.parse` - a host-realm parse
+// would hand the test objects whose prototype fails `instanceof Object`
+// inside the VM context.
 export function buildJsonSyntheticModule(
   jsonText: string,
   identifier: string,
   context: VMContext,
+  parseJson: (text: string) => unknown,
 ): SyntheticModule {
-  // JSON.parse runs in the body so a parse error surfaces during evaluate(),
+  // The parse runs in the body so a parse error surfaces during evaluate(),
   // matching Node's native JSON-module semantics.
   return new SyntheticModule(
     ['default'],
     function () {
-      const obj = JSON.parse(jsonText);
-      this.setExport('default', obj);
+      this.setExport('default', parseJson(jsonText));
     },
     {context, identifier},
   );
 }
 
-// The body reads each import's namespace via `getDepNamespace`, which both the
-// sync graph (closure over `scratch`) and the legacy path (closure over a
-// pre-built `moduleLookup`) supply.
-export function buildWasmSyntheticModule(
-  wasmModule: WebAssembly.Module,
-  identifier: string,
-  context: VMContext,
-  getDepNamespace: (importModule: string) => Record<string, unknown>,
-): SyntheticModule {
-  const exports = WebAssembly.Module.exports(wasmModule);
-  const imports = WebAssembly.Module.imports(wasmModule);
+type WasmImportMeta = ImportMeta & {
+  instantiate: (imports: WebAssembly.Imports) => WebAssembly.Exports;
+};
 
-  return new SyntheticModule(
-    exports.map(({name}) => name),
-    function () {
-      const importsObject: WebAssembly.Imports = {};
-      for (const {module: depSpec, name} of imports) {
-        if (!importsObject[depSpec]) {
-          importsObject[depSpec] = {};
-        }
-        const namespace = getDepNamespace(depSpec);
-        importsObject[depSpec][name] = namespace[
-          name
-        ] as WebAssembly.ImportValue;
-      }
-      const wasmInstance = new WebAssembly.Instance(wasmModule, importsObject);
-      for (const {name} of exports) {
-        this.setExport(name, wasmInstance.exports[name]);
-      }
-    },
-    {context, identifier},
+// A SyntheticModule has no dependencies, so a wasm module loads as source
+// text: its imports then link and evaluate as edges of the module graph.
+export function buildWasmModuleSource(wasmModule: WebAssembly.Module): string {
+  const specifiers = [
+    ...new Set(
+      WebAssembly.Module.imports(wasmModule).map(({module}) => module),
+    ),
+  ];
+  const exportNames = WebAssembly.Module.exports(wasmModule).map(
+    ({name}) => name,
   );
+
+  return [
+    ...specifiers.map(
+      (specifier, index) =>
+        `import * as import${index} from ${JSON.stringify(specifier)};`,
+    ),
+    `const wasmExports = import.meta.instantiate({${specifiers
+      .map((specifier, index) => `${JSON.stringify(specifier)}: import${index}`)
+      .join(', ')}});`,
+    ...exportNames.map(
+      (name, index) =>
+        `const export${index} = wasmExports[${JSON.stringify(name)}];\n` +
+        `export {export${index} as ${JSON.stringify(name)}};`,
+    ),
+  ].join('\n');
+}
+
+export function initializeWasmImportMeta(
+  meta: ImportMeta,
+  wasmModule: WebAssembly.Module,
+): void {
+  (meta as WasmImportMeta).instantiate = imports =>
+    new WebAssembly.Instance(wasmModule, imports).exports;
 }
 
 export function buildCoreSyntheticModule(
   moduleName: string,
   context: VMContext,
-  requireCoreModule: (moduleName: string, supportPrefix: boolean) => unknown,
+  requireCoreModule: (moduleName: string) => unknown,
 ): SyntheticModule {
-  const required = requireCoreModule(moduleName, true) as Record<
-    string,
-    unknown
-  >;
+  const required = requireCoreModule(moduleName) as Record<string, unknown>;
   // should identifier be `node://${moduleName}`?
   return syntheticFromExports(moduleName, context, {
     ...required,
@@ -126,15 +132,20 @@ export function buildCjsAsEsmSyntheticModule(
   ]);
 
   const cjsExports = [...allCandidates].filter(exportName => {
-    // `default` is handled separately below as the whole module.exports.
-    if (exportName === 'default' || cjsRecord == null) {
+    // `default` and `module.exports` are handled separately below as the
+    // whole module.exports.
+    if (
+      exportName === 'default' ||
+      exportName === 'module.exports' ||
+      cjsRecord == null
+    ) {
       return false;
     }
     return Object.hasOwn(cjsRecord, exportName);
   });
 
   return new SyntheticModule(
-    [...cjsExports, 'default'],
+    [...cjsExports, 'default', 'module.exports'],
     function () {
       if (cjsRecord != null) {
         for (const exportName of cjsExports) {
@@ -144,25 +155,41 @@ export function buildCjsAsEsmSyntheticModule(
       // module.exports is the ESM default, matching Node's CJS-from-ESM behavior.
       // __esModule is not honored — see Node docs on named exports from CJS.
       this.setExport('default', cjs);
+      this.setExport('module.exports', cjs);
     },
     {context, identifier: modulePath},
   );
 }
 
-// On Node v22.21+ / v24.8+ a SyntheticModule starts in `'linked'` and the
-// body runs synchronously even though `evaluate()` returns a Promise -
-// return it sync so callers can store the actual module rather than a
-// Promise that can poison the registry if microtask draining stalls. On
-// older Node it starts `'unlinked'` and link/evaluate are genuinely async;
-// fall back to the async path there (the async-only legacy ESM code paths
-// handle the Promise return fine, and sync `require(esm)` doesn't exist on
-// those versions anyway).
+// A registry entry for a module whose load threw: every later import adopts
+// it and rethrows `failure`, the same object, without running the module again.
+export function buildErroredSyntheticModule(
+  failure: unknown,
+  identifier: string,
+  context: VMContext,
+): SyntheticModule {
+  const module = new SyntheticModule(
+    [],
+    () => {
+      throw failure;
+    },
+    {context, identifier},
+  );
+  module.evaluate().catch(noop);
+  invariant(
+    module.status === 'errored',
+    `Synthetic module ${identifier} did not evaluate synchronously (status="${module.status}"). This is a bug in Jest, please report it!`,
+  );
+  return module;
+}
+
+// A SyntheticModule starts in `'linked'` and the body runs synchronously even
+// though `evaluate()` returns a Promise - return it sync so callers can store
+// the actual module rather than a Promise that can poison the registry if
+// microtask draining stalls.
 export function evaluateSyntheticModule(
   module: SyntheticModule,
-): SyntheticModule | Promise<SyntheticModule> {
-  if (module.status === 'unlinked') {
-    return evaluateSyntheticModuleAsync(module);
-  }
+): SyntheticModule {
   module.evaluate().catch(noop);
   if (module.status === 'errored') {
     throw module.error;
@@ -171,17 +198,5 @@ export function evaluateSyntheticModule(
     module.status === 'evaluated',
     `Synthetic module ${module.identifier} did not evaluate synchronously (status="${module.status}"). This is a bug in Jest, please report it!`,
   );
-  return module;
-}
-
-async function evaluateSyntheticModuleAsync(
-  module: SyntheticModule,
-): Promise<SyntheticModule> {
-  await module.link(() => {
-    throw new Error('This should never happen');
-  });
-
-  await module.evaluate();
-
   return module;
 }

@@ -27,7 +27,7 @@ export class TransformCache {
   ) => TransformationOptions;
   private readonly transforms = new Map<string, TransformResult>();
   private readonly mutex = new Map<string, Promise<void>>();
-  private readonly sourceMaps: SourceMapRegistry = new Map();
+  private readonly sourceMaps = new Map<string, string>();
 
   constructor(
     scriptTransformer: ScriptTransformer,
@@ -41,14 +41,16 @@ export class TransformCache {
     this.getFullTransformationOptions = getFullTransformationOptions;
   }
 
+  // The transformer caches results for the life of the worker, and reads the
+  // source into the shared `cacheFS` on a miss.
   transform(filename: string, options?: TransformOptions): string {
-    const source = this.fileCache.readFile(filename);
-    if (options?.isInternalModule) return source;
+    if (options?.isInternalModule) {
+      return this.fileCache.readInternalFile(filename);
+    }
 
     const transformedFile = this.scriptTransformer.transform(
       filename,
       this.getFullTransformationOptions(options),
-      source,
     );
     this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {
@@ -61,17 +63,15 @@ export class TransformCache {
     filename: string,
     options?: TransformOptions,
   ): Promise<string> {
-    const source = this.fileCache.readFile(filename);
-    if (options?.isInternalModule) return source;
+    if (options?.isInternalModule) {
+      return this.fileCache.readInternalFile(filename);
+    }
 
     const transformedFile = await this.scriptTransformer.transformAsync(
       filename,
       this.getFullTransformationOptions(options),
-      source,
     );
-    if (this.transforms.get(filename)?.code !== transformedFile.code) {
-      this.transforms.set(filename, transformedFile);
-    }
+    this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {
       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
     }
@@ -122,15 +122,11 @@ export class TransformCache {
     this.mutex.delete(key);
   }
 
-  // `resetModules` calls this; source maps are preserved so post-reset stack
-  // traces still resolve. `teardown` calls `clear()` instead.
-  clearForReset(): void {
+  // Source maps outlive both `resetModules` and `teardown`: a stack formatted
+  // afterwards — a stray timer, a floating promise — has nowhere else to
+  // resolve from, and the registry holds only path strings.
+  clear(): void {
     this.transforms.clear();
     this.mutex.clear();
-  }
-
-  clear(): void {
-    this.clearForReset();
-    this.sourceMaps.clear();
   }
 }

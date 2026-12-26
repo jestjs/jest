@@ -71,7 +71,7 @@ Based on your project, Jest will ask you a few questions and will create a basic
 npm init jest@latest
 ```
 
-### Using Babel
+### Using Babel {#using-babel}
 
 To use [Babel](https://babeljs.io/), install required dependencies:
 
@@ -139,7 +139,7 @@ One alternative is [Vitest](https://vitest.dev/) which has an API that is compat
 
 Jest can be used in projects that use [parcel-bundler](https://parceljs.org/) to manage assets, styles, and compilation similar to webpack. Parcel requires zero configuration. Refer to the official [docs](https://parceljs.org/docs/) to get started.
 
-### Using TypeScript
+### Using TypeScript {#using-typescript}
 
 #### Via `babel`
 
@@ -162,6 +162,27 @@ module.exports = {
 ```
 
 However, there are some [caveats](https://babeljs.io/docs/en/babel-plugin-transform-typescript#caveats) to using TypeScript with Babel. Because TypeScript support in Babel is purely transpilation, Jest will not type-check your tests as they are run. If you want that, you can use [ts-jest](https://github.com/kulshekhar/ts-jest) instead, or just run the TypeScript compiler [tsc](https://www.typescriptlang.org/docs/handbook/compiler-options.html) separately (or as part of your build process).
+
+#### Via Node's type stripping
+
+Node erases type annotations itself, and Jest uses that whenever no transformer claims a `.ts`, `.mts` or `.cts` file. Set an empty `transform` to take the default `babel-jest` entry out of the way:
+
+```json title="package.json"
+{
+  "jest": {
+    "transform": {}
+  }
+}
+```
+
+Node replaces types with whitespace, so positions line up with your source and no source map is involved.
+
+Jest reads the module format the same way it does for JavaScript, so an ESM `.ts` or `.mts` file needs its extension in [`extensionsToTreatAsEsm`](Configuration.md#extensionstotreatasesm-arraystring). Node infers ESM from `.mts` and CommonJS from `.cts` on the extension alone; Jest does not do that yet.
+
+What Node cannot do is compile TypeScript features that emit code. `enum`, `namespace` and parameter properties throw, and so does JSX, which means `.tsx` still needs Babel or `ts-jest`. Two more things to keep in mind:
+
+- `jest.mock()` calls are no longer hoisted above the imports of the module they mock, because `babel-plugin-jest-hoist` is not running. Move them above your `require` calls yourself, or use `jest.unstable_mockModule` with dynamic `import()`.
+- A type imported as a value (`import {SomeType} from 'pkg'`) survives the erasure and fails at link time. Write `import type` for anything that only exists in the type system.
 
 #### Via `ts-jest`
 

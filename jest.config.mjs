@@ -24,6 +24,7 @@ export default {
     '!e2e/**',
   ],
   modulePathIgnorePatterns: [
+    '<rootDir>/\\.claude/',
     'examples/.*',
     'packages/.*/build',
     'packages/.*/tsconfig.*',
@@ -42,6 +43,7 @@ export default {
     globalsCleanup: process.env.GLOBALS_CLEANUP ?? 'on',
   },
   testPathIgnorePatterns: [
+    '<rootDir>/\\.claude/',
     '/__arbitraries__/',
     '/__benchmarks__/',
     '/__fixtures__/',
@@ -69,15 +71,13 @@ export default {
     '/packages/jest-snapshot/src/__tests__/fixtures/',
     '/e2e/__tests__/iterator-to-null-test.ts',
     '/e2e/__tests__/tsIntegration.test.ts', // this test needs types to be build, it runs in a separate CI job through `jest.config.ts.mjs`
-    Number.parseInt(process.versions.node, 10) >= 20
-      ? '/.*\\.nodejs18\\..*'
-      : '/.*\\.nodejs20plus\\..*',
   ],
   testTimeout: 70_000,
   transform: {
     '\\.[jt]sx?$': require.resolve('babel-jest'),
   },
   watchPathIgnorePatterns: [
+    '<rootDir>/\\.claude/',
     'coverage',
     '<rootDir>/packages/jest-worker/src/workers/__tests__/__temp__',
   ],

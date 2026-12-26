@@ -13,12 +13,17 @@ export default class ErrorWithStack extends Error {
   ) {
     // Ensure we have a large stack length so we get full details.
     const originalStackLimit = Error.stackTraceLimit;
-    if (stackLimit) {
-      Error.stackTraceLimit = Math.max(stackLimit, originalStackLimit || 10);
-    }
+    const stackLimitForCapture = stackLimit
+      ? Math.max(stackLimit, originalStackLimit || 10)
+      : originalStackLimit;
 
+    const canCaptureStackTrace = typeof Error.captureStackTrace === 'function';
+
+    // `captureStackTrace` replaces the stack that `super()` captures.
+    Error.stackTraceLimit = canCaptureStackTrace ? 0 : stackLimitForCapture;
     super(message);
-    if (Error.captureStackTrace) {
+    if (canCaptureStackTrace) {
+      Error.stackTraceLimit = stackLimitForCapture;
       Error.captureStackTrace(this, callsite);
     }
 

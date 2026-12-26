@@ -1,0 +1,52 @@
+# `jest-haste-map` — agent notes
+
+## What lives here
+
+`jest-haste-map` crawls the file system, maintains an in-memory module map, and drives watch mode. `src/index.ts` is the orchestration entry point.
+
+Key files to know:
+
+- `lib/FileProcessor.ts` — `processFile` (worker dispatch, haste-id extraction, duplicate tracking) and `buildHasteMap` (initial build loop).
+- `lib/CacheManager.ts` — v8 serialize/deserialize for the on-disk cache. **Sync I/O is intentional** — at haste-map's scale, async overhead adds no value and switching to `fs.promises` is not a free win.
+- `lib/walk.ts` — shared `fdir`-backed directory walker used by the node crawler (`crawlers/node.ts` `find`). Exports `walk(opts, done): void` (callback-based) and `WalkOptions`, `WalkEntryKind`. `WalkOptions.statCache` is an optional `Map<string, Stats>` shared across per-root walks to skip redundant `lstat` calls. **Do not persist `statCache` beyond startup** — stale entries would be returned for files changed during the run. The sole call site (`find()`) creates a fresh cache and discards it after.
+- `watchers/ChangeQueue.ts` — 30 ms periodic flush (a `setInterval` that emits whatever has queued; it does not reset on activity the way a debounce would), copy-on-write for the live map, file-processing dispatch. Two separate guards drop repeats: a `Set<string>` of `type:path:mtime` keys discards duplicate events within a frame, and a direct comparison against the tracked `mtime` discards `change` events for files that were only accessed.
+- `ModuleMap.ts` — `toJSON`/`fromJSON` are not just a cache concern: `jest-runner` serialises the module map into every test worker and rebuilds it there, so this pair is on the hot path of any parallel run and a serialization bug surfaces as a worker-side failure.
+- `crawlers/watchman.ts` — fb-watchman with clock-based incremental updates. `crawlers/node.ts` — `findNative` (`find(1)` shell-out) + `find` (`fdir` via `lib/walk`); `forceNodeFilesystemAPI` gates shell-out vs `fdir`.
+- Overlapping `roots` (e.g. `<rootDir>` together with `<rootDir>/src`) reach the crawlers as given. Watchman collapses them — `watch-project` maps both to one watch root — but `find()` walks each root separately, so the shared subtree is traversed twice. The resulting map is still correct (entries are keyed by path relative to `rootDir`). `WalkOptions.statCache` is shared across the per-root walks, which spares some of the repeated `lstat` calls, but only best-effort: the walks run concurrently, so two of them can both miss a path before either has cached it. The traversal itself is always duplicated.
+- `watchers/types.ts` — `IWatcher`, `WatcherOptions`, `WatcherCtor`. New backends must implement `IWatcher` and accept `(root: string, opts: WatcherOptions)`.
+- `watchers/WatchmanWatcher.js` — watchman backend. `watchers/ParcelWatcher.ts` — `@parcel/watcher`-backed watcher used for all non-watchman paths; picks the native backend per platform (`fs-events`/`inotify`/`windows`; elsewhere the option is omitted so parcel resolves its own default). `opts.ignored` is handed to parcel's native matcher as a `RegExp`, which matches it against the path relative to the watched root — the same input `isFileIncluded` sees, but with **no leading separator**, so separator-anchored patterns never match the root's own entries (that is why the VCS globs are always appended, in both bare and `/**` forms). Only unflagged regexes qualify (parcel throws on any non-empty `.flags`), and sources C++ `std::regex` can't parse (lookbehind, named groups) reject at subscribe time — `ParcelWatcher` retries once without the regex. The in-process `_doIgnore`/`anymatch` check is the backstop in all fallback cases. Parcel's snapshot API (`writeSnapshot`/`getEventsSince`) is deliberately unused: nothing skips the fdir crawl. Parcel reports a created, moved or deleted directory as one event for the directory itself, with none for the files in it. A directory that replaces another one, or that is only touched, is also reported as one `create` or `update` of that path. For any such event, `ParcelWatcher` emits `add` for the directory, then walks it with `lib/walk` and emits `add` per file. `ChangeQueue` answers the directory's `add` by removing the tracked files under that path that no longer exist, and drops an `add` for a tracked file whose mtime and size are unchanged. For a deleted path outside the globs, it emits `delete` for that path, and `ChangeQueue` removes every tracked file under it. `WatchmanWatcher` gets per-file events from watchman and needs neither.
+
+## Data model
+
+`FileMetaData` is a positional 6-tuple; use the `H` constants from `src/constants.ts`:
+
+| Index | Constant         | Value                          |
+| ----- | ---------------- | ------------------------------ |
+| 0     | `H.ID`           | haste module name              |
+| 1     | `H.MTIME`        | mtime (ms)                     |
+| 2     | `H.SIZE`         | file size                      |
+| 3     | `H.VISITED`      | 0 = unprocessed, 1 = processed |
+| 4     | `H.DEPENDENCIES` | NUL-delimited dep list string  |
+| 5     | `H.SHA1`         | sha1 or null                   |
+
+`InternalHasteMap.map` is `haste-id → {platform → [path, type]}`. `duplicates` tracks haste-id collisions. `clocks` persists watchman's incremental state.
+
+## Hard rules
+
+**Platform collision check is `=== 0`, not `=== 1`.** `FileProcessor` checks `Object.keys(moduleMap).length === 0` before deleting the whole module entry. The old `=== 1` incorrectly dropped surviving sibling entries. Don't revert it.
+
+**`ChangeQueue` `stat` is required for add/change events.** The queue reads `stat.isDirectory()`, `stat.mtime.getTime()`, and `stat.size`. New watcher backends must supply `stat` (via `lstat` if the backend doesn't provide it). Delete events omit `stat` — that is correct.
+
+**`WatchmanWatcher` ≠ parcel-watcher.** They both may use watchman internally but are independent codepaths. The watchman crawler stores a clock per watch root in `InternalHasteMap.clocks`. `WatchmanWatcher` subscribes from that clock (`getInitialClock`), so the subscription also reports what changed between the crawl and the subscribe; after a reconnect it subscribes from a new `clock`. When the crawl falls back to the node crawler, the clocks are cleared. `ParcelWatcher` keeps no persistent state, so it starts before the crawl: `HasteMap` keeps the paths of its events until the build is done, then compares each path with the map and passes the difference to `ChangeQueue`.
+
+**`useWatchman`, `enableSymlinks`, `forceNodeFilesystemAPI` are flat fields on `InternalOptions`**, copied directly from the `Options` input in the constructor. Availability is decided by `lib/watchmanSockname.ts`'s `getWatchmanAvailability(cacheDirectory)` (memoized per process): it validates a cached socket path with a throwaway connect, else runs `watchman --no-pretty get-sockname` and caches the result next to the haste-map cache. Spawn failure (`ENOENT`) means "not installed" → silent node fallback; any other failure means "installed but broken" → the crawl still runs so the existing warn-and-retry path surfaces the error. The crawler skips fb-watchman's own `get-sockname` spawn via `connectClientToSockname`, which sets `WATCHMAN_SOCK` only for the synchronous `client.connect()` window. `_watch` still goes through `shouldUseWatchman(useWatchman, cacheDirectory)`.
+
+**`enableSymlinks` guard** fires when `enableSymlinks && useWatchman`.
+
+**`enableSymlinks`: never set fdir's `resolveSymlinks: true`.** It calls `realpath`, returning the resolved path — haste-map would then track the file under the wrong path. Symlinks must be included at their original link path; `walk()` uses `fs.stat` (follows the link) separately to get target metadata.
+
+**Config wiring from jest-config to jest-haste-map:** `HasteMap.Options` fields come from two places in `ProjectConfig`: `haste.enableSymlinks` → `enableSymlinks`, `haste.forceNodeFilesystemAPI` → `forceNodeFilesystemAPI`. The `useWatchman` field comes from the caller (e.g. `jest-runtime` passes `options?.watchman`; `jest-core` passes `globalConfig.watchman`). If you add a new `haste.*` config key that needs to reach `HasteMap`, add it to `HasteConfig` in `jest-types/src/Config.ts`, `HasteConfig` schema in `jest-schemas/src/raw-types.ts`, `Defaults.ts` (if it has a default), `ValidConfig.ts` (both `initialOptions.haste` and `initialProjectOptions.haste`), and the `HasteMap.create(...)` call in `jest-runtime/src/index.ts`.
+
+## Tests
+
+`src/__tests__/index.test.js` is the large integration suite — mocks `ParcelWatcher`/`WatchmanWatcher`, drives events via `mockEmitters[root].emit('all', ...)`. Per-module tests live in `src/lib/__tests__/`, `src/watchers/__tests__/`, `src/crawlers/__tests__/`.

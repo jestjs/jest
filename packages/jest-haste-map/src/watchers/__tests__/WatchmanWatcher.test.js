@@ -1,0 +1,128 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import * as path from 'node:path';
+import fs from 'graceful-fs';
+import WatchmanWatcher from '../WatchmanWatcher';
+
+const mockClients = [];
+jest.mock('fb-watchman', () => {
+  const {EventEmitter} = require('node:events');
+
+  class Client extends EventEmitter {
+    commands = [];
+
+    constructor() {
+      super();
+      mockClients.push(this);
+    }
+
+    capabilityCheck(_capabilities, callback) {
+      callback(null, {capabilities: {relative_root: true, wildmatch: true}});
+    }
+
+    command(args, callback) {
+      this.commands.push(args);
+      const [name, root] = args;
+      if (name === 'watch-project') {
+        callback(null, {relative_path: '', watch: root});
+      } else if (name === 'clock') {
+        callback(null, {clock: 'c:current'});
+      } else {
+        callback(null, {});
+      }
+    }
+
+    end() {}
+  }
+
+  return {Client};
+});
+jest.mock('node:os', () => ({
+  ...jest.requireActual('node:os'),
+  platform: jest.fn(() => 'win32'),
+}));
+jest.mock('graceful-fs', () => ({
+  ...jest.requireActual('graceful-fs'),
+  lstat: jest.fn(),
+}));
+
+const ROOT = path.resolve('/root');
+const mockLstat = jest.mocked(fs.lstat);
+
+function makeWatcher() {
+  const watcher = Object.create(WatchmanWatcher.prototype);
+  Object.assign(watcher, {
+    capabilities: {relative_root: false, wildmatch: false},
+    doIgnore: () => false,
+    dot: true,
+    globs: [],
+    hasIgnore: false,
+    root: ROOT,
+  });
+  return watcher;
+}
+
+function subscribedSince(client) {
+  const options = client.commands.find(([name]) => name === 'subscribe')[3];
+  return options.since;
+}
+
+describe('WatchmanWatcher', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockClients.length = 0;
+  });
+
+  describe('subscription clock', () => {
+    const options = {
+      console: {warn: jest.fn()},
+      dot: true,
+      getInitialClock: watchRoot =>
+        watchRoot === ROOT ? 'c:crawl' : undefined,
+      glob: [],
+      ignored: undefined,
+    };
+
+    it('subscribes from the clock of the crawl', () => {
+      // eslint-disable-next-line no-new
+      new WatchmanWatcher(ROOT, options);
+
+      expect(subscribedSince(mockClients[0])).toBe('c:crawl');
+    });
+
+    it('subscribes from the current clock when the crawl has none for the root', () => {
+      // eslint-disable-next-line no-new
+      new WatchmanWatcher(path.resolve('/other'), options);
+
+      expect(subscribedSince(mockClients[0])).toBe('c:current');
+    });
+
+    it('subscribes from the current clock after a reconnect', () => {
+      // eslint-disable-next-line no-new
+      new WatchmanWatcher(ROOT, options);
+
+      mockClients[0].emit('end');
+
+      expect(subscribedSince(mockClients[1])).toBe('c:current');
+    });
+  });
+
+  it('ignores EPERM when an outside process makes a file unreadable on Windows', () => {
+    mockLstat.mockImplementation((_path, callback) => {
+      callback(Object.assign(new Error('EPERM'), {code: 'EPERM'}), null);
+    });
+
+    const watcher = makeWatcher();
+    const onError = jest.fn();
+    watcher.on('error', onError);
+
+    watcher.handleFileChange({exists: true, name: 'file.js', new: true});
+
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

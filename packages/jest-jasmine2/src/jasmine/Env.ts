@@ -50,6 +50,12 @@ import type {
 import type {default as Spec, SpecResult} from './Spec';
 import type Suite from './Suite';
 
+function isAssertionError(
+  error: Error | AssertionErrorWithStack,
+): error is AssertionErrorWithStack {
+  return error instanceof AssertionError || error?.name === AssertionError.name;
+}
+
 export default function jasmineEnv(j$: Jasmine) {
   return class Env {
     specFilter: (spec: Spec) => boolean;
@@ -57,6 +63,7 @@ export default function jasmineEnv(j$: Jasmine) {
     throwOnExpectationFailure: (value: unknown) => void;
     catchingExceptions: () => boolean;
     topSuite: () => Suite;
+    focusedRunnableIds: () => Array<string>;
     fail: (error: Error | AssertionErrorWithStack) => void;
     pending: (message: string) => void;
     afterAll: (afterAllFunction: QueueableFn['fn'], timeout?: number) => void;
@@ -183,12 +190,12 @@ export default function jasmineEnv(j$: Jasmine) {
 
       const beforeAndAfterFns = function (suite: Suite) {
         return function () {
-          let afters: Array<QueueableFn> = [];
-          let befores: Array<QueueableFn> = [];
+          const afters: Array<QueueableFn> = [];
+          const befores: Array<QueueableFn> = [];
 
           while (suite) {
-            befores = befores.concat(suite.beforeFns);
-            afters = afters.concat(suite.afterFns);
+            befores.push(...suite.beforeFns);
+            afters.push(...suite.afterFns);
 
             suite = suite.parentSuite!;
           }
@@ -395,6 +402,8 @@ export default function jasmineEnv(j$: Jasmine) {
         description: Circus.TestNameLike,
         specDefinitions,
       ) {
+        // Validates `description`, which has to happen before the checks of `specDefinitions`
+        // eslint-disable-next-line unicorn/no-declarations-before-early-exit
         const suite = suiteFactory(description);
         if (specDefinitions === undefined) {
           throw new Error(
@@ -428,6 +437,13 @@ export default function jasmineEnv(j$: Jasmine) {
       };
 
       const focusedRunnables: Array<string> = [];
+
+      // Ids of the runnables (`fit`/`fdescribe`) that focus execution. When
+      // non-empty, an actual run only executes these subtrees and reports the
+      // rest as pending. `--collectTests` reads this to mirror that selection.
+      this.focusedRunnableIds = function () {
+        return [...focusedRunnables];
+      };
 
       this.fdescribe = function (description, specDefinitions) {
         const suite = suiteFactory(description);
@@ -590,7 +606,7 @@ export default function jasmineEnv(j$: Jasmine) {
 
       this.todo = function () {
         const description = arguments[0];
-        if (arguments.length !== 1 || typeof description !== 'string') {
+        if (typeof description !== 'string' || arguments.length !== 1) {
           throw new ErrorWithStack(
             'Todo must be called with only a description.',
             this.todo,
@@ -641,6 +657,7 @@ export default function jasmineEnv(j$: Jasmine) {
       this.beforeAll = function (beforeAllFunction, timeout) {
         currentDeclarationSuite.beforeAll({
           fn: beforeAllFunction,
+          initError: new ErrorWithStack(undefined, this.beforeAll),
           timeout() {
             return timeout || j$._DEFAULT_TIMEOUT_INTERVAL;
           },
@@ -677,12 +694,8 @@ export default function jasmineEnv(j$: Jasmine) {
         let checkIsError;
         let message;
 
-        if (
-          error instanceof AssertionError ||
-          (error && error.name === AssertionError.name)
-        ) {
+        if (isAssertionError(error)) {
           checkIsError = false;
-          // @ts-expect-error TODO Possible error: j$.Spec does not have expand property
           message = assertionErrorMessage(error, {expand: j$.Spec.expand});
         } else {
           const check = isError(error);

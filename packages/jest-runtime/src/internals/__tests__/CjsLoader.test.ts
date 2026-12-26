@@ -24,7 +24,14 @@ type Stubs = {
   environment: JestEnvironment;
   coreModule: jest.Mocked<CoreModuleProvider>;
   executor: jest.Mocked<ModuleExecutor>;
-  requireEsm: jest.MockedFunction<<T>(modulePath: string) => T>;
+  requireEsm: jest.MockedFunction<
+    <T>(
+      modulePath: string,
+      requiredFrom: string,
+      isRequireActual: boolean,
+      moduleName: string | undefined,
+    ) => T
+  >;
   testState: TestState;
   logFormattedReferenceError: jest.MockedFunction<(msg: string) => void>;
 };
@@ -52,6 +59,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     registries: {
       getActiveCjsRegistry: jest.fn(() => new Map()),
       getActiveEsmRegistry: jest.fn(() => new Map()),
+      getEsmRequireCacheEntry: jest.fn(() => undefined),
     } as unknown as jest.Mocked<ModuleRegistries>,
     requireEsm: jest.fn() as any,
     resolution: {
@@ -95,10 +103,7 @@ describe('CjsLoader.requireModule', () => {
       } as unknown as jest.Mocked<Resolution>,
     });
     expect(loader.requireModule('/from.js', 'fs')).toBe('fs-shim');
-    expect(stubs.coreModule.require).toHaveBeenCalledWith(
-      'fs',
-      expect.any(Boolean),
-    );
+    expect(stubs.coreModule.require).toHaveBeenCalledWith('fs');
   });
 
   test('returns cached CJS module without re-executing', () => {
@@ -182,6 +187,7 @@ describe('CjsLoader.requireModule', () => {
       registries: {
         getActiveCjsRegistry: jest.fn(() => new Map()),
         getActiveEsmRegistry: jest.fn(() => new Map()),
+        getEsmRequireCacheEntry: jest.fn(() => undefined),
       } as unknown as jest.Mocked<ModuleRegistries>,
       resolution: {
         getCjsMockModule: jest.fn(() => null),
@@ -194,7 +200,12 @@ describe('CjsLoader.requireModule', () => {
 
     stubs.requireEsm.mockReturnValue('esm-result' as any);
     expect(loader.requireModule('/from.js', './m.mjs')).toBe('esm-result');
-    expect(stubs.requireEsm).toHaveBeenCalledWith('/m.mjs');
+    expect(stubs.requireEsm).toHaveBeenCalledWith(
+      '/m.mjs',
+      '/from.js',
+      false,
+      './m.mjs',
+    );
   });
 });
 

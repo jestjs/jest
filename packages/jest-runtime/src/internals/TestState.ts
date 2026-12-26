@@ -9,6 +9,7 @@ type State = 'loading' | 'inTest' | 'betweenTests' | 'tornDown';
 
 export class TestState {
   private state: State = 'loading';
+  private activeTestCount = 0;
   private readonly logFormattedReferenceError: (message: string) => void;
 
   constructor(logFormattedReferenceError: (message: string) => void) {
@@ -17,10 +18,6 @@ export class TestState {
 
   isTornDown(): boolean {
     return this.state === 'tornDown';
-  }
-
-  isBetweenTests(): boolean {
-    return this.state === 'betweenTests';
   }
 
   /**
@@ -54,14 +51,23 @@ export class TestState {
   }
 
   enterTestCode(): void {
+    if (this.state === 'tornDown') return;
+    this.activeTestCount++;
     this.state = 'inTest';
   }
 
   leaveTestCode(): void {
-    this.state = 'betweenTests';
+    if (this.state === 'tornDown') return;
+    if (this.activeTestCount > 0) {
+      this.activeTestCount--;
+    }
+    if (this.activeTestCount === 0) {
+      this.state = 'betweenTests';
+    }
   }
 
   teardown(): void {
+    this.activeTestCount = 0;
     this.state = 'tornDown';
   }
 }

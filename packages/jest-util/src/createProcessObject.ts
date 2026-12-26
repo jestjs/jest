@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type * as Process from 'node:process';
+import type * as Process from 'process';
 import deepCyclicCopy from './deepCyclicCopy';
 
 const BLACKLIST = new Set(['env', 'mainModule', '_events']);
@@ -21,21 +21,21 @@ function createProcessEnv(): NodeJS.ProcessEnv {
   const real = Object.create(proto);
   const lookup: typeof process.env = {};
 
-  function deletePropertyWin32(_target: unknown, key: unknown) {
+  function deletePropertyWin32(_target: unknown, key: string | symbol) {
+    if (typeof key === 'symbol') {
+      return delete real[key];
+    }
+
     for (const name in real) {
-      if (Object.prototype.hasOwnProperty.call(real, name)) {
-        if (typeof key === 'string') {
-          if (name.toLowerCase() === key.toLowerCase()) {
-            delete real[name];
-            delete lookup[name.toLowerCase()];
-          }
-        } else {
-          if (key === name) {
-            delete real[name];
-            delete lookup[name];
-          }
-        }
+      if (!(
+        Object.prototype.hasOwnProperty.call(real, name) &&
+        name.toLowerCase() === key.toLowerCase()
+      )) {
+        continue;
       }
+
+      delete real[name];
+      delete lookup[name.toLowerCase()];
     }
 
     return true;
@@ -55,9 +55,8 @@ function createProcessEnv(): NodeJS.ProcessEnv {
   function getPropertyWin32(_target: unknown, key: any) {
     if (typeof key === 'string') {
       return lookup[key in proto ? key : key.toLowerCase()];
-    } else {
-      return real[key];
     }
+    return real[key];
   }
 
   const proxy = new Proxy(real, {
@@ -81,23 +80,13 @@ function createProcessEnv(): NodeJS.ProcessEnv {
 }
 
 export default function createProcessObject(): typeof Process {
-  const process = require('node:process');
+  const process = require('process');
   const newProcess = deepCyclicCopy(process, {
     blacklist: BLACKLIST,
     keepPrototype: true,
   });
 
-  try {
-    // This fails on Node 12, but it's already set to 'process'
-    newProcess[Symbol.toStringTag] = 'process';
-  } catch (error: any) {
-    // Make sure it's actually set instead of potentially ignoring errors
-    if (newProcess[Symbol.toStringTag] !== 'process') {
-      error.message = `Unable to set toStringTag on process. Please open up an issue at https://github.com/jestjs/jest\n\n${error.message}`;
-
-      throw error;
-    }
-  }
+  newProcess[Symbol.toStringTag] = 'process';
 
   // Sequentially execute all constructors over the object.
   let proto = process;
@@ -111,9 +100,18 @@ export default function createProcessObject(): typeof Process {
   newProcess.env = createProcessEnv();
   newProcess.send = () => true;
 
-  Object.defineProperty(newProcess, 'domain', {
-    get() {
-      return process.domain;
+  Object.defineProperties(newProcess, {
+    domain: {
+      get() {
+        return process.domain;
+      },
+    },
+    // Node 20+ defines `exitCode` as an accessor that writes the host's exit code.
+    exitCode: {
+      configurable: true,
+      enumerable: true,
+      value: undefined,
+      writable: true,
     },
   });
 

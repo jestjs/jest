@@ -40,7 +40,9 @@ function makeFixture(
   const readFile: jest.MockedFunction<FileCache['readFile']> = jest.fn(
     () => source,
   );
-  const fileCache = {readFile} as unknown as FileCache;
+  const readInternalFile: jest.MockedFunction<FileCache['readInternalFile']> =
+    jest.fn(() => source);
+  const fileCache = {readFile, readInternalFile} as unknown as FileCache;
 
   const transform: jest.MockedFunction<ScriptTransformer['transform']> =
     jest.fn(() => result);
@@ -64,6 +66,7 @@ function makeFixture(
     fileCache,
     getOptions,
     readFile,
+    readInternalFile,
     scriptTransformer,
     transform,
     transformAsync,
@@ -83,8 +86,9 @@ describe('TransformCache', () => {
     });
 
     test('skips transform for internal modules and returns raw source', () => {
-      const {cache, transform} = makeFixture('orig');
+      const {cache, readInternalFile, transform} = makeFixture('orig');
       expect(cache.transform('/a.js', internalOptions)).toBe('orig');
+      expect(readInternalFile).toHaveBeenCalledWith('/a.js');
       expect(transform).not.toHaveBeenCalled();
       expect(cache.getCachedSource('/a.js')).toBeUndefined();
     });
@@ -105,7 +109,6 @@ describe('TransformCache', () => {
       expect(transform).toHaveBeenCalledWith(
         '/a.js',
         expect.objectContaining({collectCoverage: false}),
-        'console.log("orig")',
       );
     });
   });
@@ -130,6 +133,14 @@ describe('TransformCache', () => {
       ).resolves.toBe('orig');
       expect(transformAsync).not.toHaveBeenCalled();
     });
+
+    test('leaves reading the source to the transformer', async () => {
+      const {cache, readFile, transformAsync} = makeFixture();
+      await cache.transformAsync('/a.js', userOptions);
+      expect(readFile).not.toHaveBeenCalled();
+      expect(transformAsync).toHaveBeenCalledTimes(1);
+      expect(transformAsync.mock.calls[0][2]).toBeUndefined();
+    });
   });
 
   describe('mutex', () => {
@@ -137,10 +148,8 @@ describe('TransformCache', () => {
       const {cache} = makeFixture();
       expect(cache.hasMutex('/key')).toBe(false);
 
-      let resolveMutex!: () => void;
-      const mutexPromise = new Promise<void>(resolve => {
-        resolveMutex = resolve;
-      });
+      const {promise: mutexPromise, resolve: resolveMutex} =
+        Promise.withResolvers<void>();
       cache.setMutex('/key', mutexPromise);
 
       expect(cache.hasMutex('/key')).toBe(true);
@@ -151,7 +160,9 @@ describe('TransformCache', () => {
   });
 
   describe('clear semantics', () => {
-    test('clearForReset drops transforms + mutex but preserves source maps', () => {
+    // A stack formatted after a reset or a teardown has nowhere but the
+    // registry left to resolve from.
+    test('drops transforms and mutex but preserves source maps', () => {
       const {cache} = makeFixture(
         'orig',
         transformResult('transformed', '/maps/a.js.map'),
@@ -159,22 +170,10 @@ describe('TransformCache', () => {
       cache.transform('/a.js', userOptions);
       cache.setMutex('/key', Promise.resolve());
 
-      cache.clearForReset();
+      cache.clear();
       expect(cache.getCachedSource('/a.js')).toBeUndefined();
       expect(cache.hasMutex('/key')).toBe(false);
       expect(cache.getSourceMaps().get('/a.js')).toBe('/maps/a.js.map');
-    });
-
-    test('clear drops everything including source maps', () => {
-      const {cache} = makeFixture(
-        'orig',
-        transformResult('transformed', '/maps/a.js.map'),
-      );
-      cache.transform('/a.js', userOptions);
-
-      cache.clear();
-      expect(cache.getCachedSource('/a.js')).toBeUndefined();
-      expect(cache.getSourceMaps().get('/a.js')).toBeUndefined();
     });
   });
 

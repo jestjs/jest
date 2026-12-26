@@ -420,7 +420,7 @@ test('this house has my desired features', () => {
   expect(houseForSale).not.toHaveProperty(['kitchen', 'open']);
 
   // Referencing keys with dot in the key itself
-  expect(houseForSale).toHaveProperty(['ceiling.height'], 'tall');
+  expect(houseForSale).toHaveProperty(['ceiling.height'], 2);
 });
 ```
 
@@ -1167,11 +1167,11 @@ export class Volume {
   equals(other) {
     if (this.unit === other.unit) {
       return this.amount === other.amount;
-    } else if (this.unit === 'L' && other.unit === 'mL') {
-      return this.amount * 1000 === other.unit;
-    } else {
-      return this.amount === other.unit * 1000;
     }
+    if (this.unit === 'L' && other.unit === 'mL') {
+      return this.amount * 1000 === other.unit;
+    }
+    return this.amount === other.unit * 1000;
   }
 }
 ```
@@ -1186,11 +1186,11 @@ function areVolumesEqual(a, b) {
 
   if (isAVolume && isBVolume) {
     return a.equals(b);
-  } else if (isAVolume === isBVolume) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAVolume === isBVolume) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areVolumesEqual]);
@@ -1224,11 +1224,11 @@ export class Volume {
   equals(other: Volume): boolean {
     if (this.unit === other.unit) {
       return this.amount === other.amount;
-    } else if (this.unit === 'L' && other.unit === 'mL') {
-      return this.amount * 1000 === other.amount;
-    } else {
-      return this.amount === other.amount * 1000;
     }
+    if (this.unit === 'L' && other.unit === 'mL') {
+      return this.amount * 1000 === other.amount;
+    }
+    return this.amount === other.amount * 1000;
   }
 }
 ```
@@ -1243,11 +1243,11 @@ function areVolumesEqual(a: unknown, b: unknown): boolean | undefined {
 
   if (isAVolume && isBVolume) {
     return a.equals(b);
-  } else if (isAVolume === isBVolume) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAVolume === isBVolume) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areVolumesEqual]);
@@ -1283,7 +1283,7 @@ Custom matchers are good to use when you want to provide a custom assertion that
 
 Custom equality testers are good for globally extending Jest matchers to apply custom equality logic for all equality comparisons. Test authors can't turn on custom testers for certain assertions and turn them off for others (a custom matcher should be used instead if that behavior is desired). For example, defining how to check if two `Volume` objects are equal for all matchers would be a good custom equality tester.
 
-#### Recursive custom equality testers
+#### Recursive custom equality testers {#recursive-custom-equality-testers}
 
 If your custom equality testers are testing objects with properties you'd like to do deep equality with, you should use the `this.equals` helper available to equality testers. This `equals` method is the same deep equals method Jest uses internally for all of its deep equality comparisons. It's the method that invokes your custom equality tester. It accepts an array of custom equality testers as a third argument. Custom equality testers are also given an array of custom testers as their third argument. Pass this argument into the third argument of `equals` so that any further equality checks deeper into your object can also take advantage of custom equality testers.
 
@@ -1297,11 +1297,11 @@ function areAuthorEqual(a, b) {
   if (isAAuthor && isBAuthor) {
     // Authors are equal if they have the same name
     return a.name === b.name;
-  } else if (isAAuthor === isBAuthor) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAAuthor === isBAuthor) {
+    return undefined;
+  }
+  return false;
 }
 
 function areBooksEqual(a, b, customTesters) {
@@ -1315,11 +1315,11 @@ function areBooksEqual(a, b, customTesters) {
     return (
       a.name === b.name && this.equals(a.authors, b.authors, customTesters)
     );
-  } else if (isABook === isBBook) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isABook === isBBook) {
+    return undefined;
+  }
+  return false;
 }
 
 expect.addEqualityTesters([areAuthorsEqual, areBooksEqual]);
@@ -1378,17 +1378,16 @@ function toBeWithinRange(actual, floor, ceiling) {
         )}`,
       pass: true,
     };
-  } else {
-    return {
-      message: () =>
-        `expected ${this.utils.printReceived(
-          actual,
-        )} to be within range ${this.utils.printExpected(
-          `${floor} - ${ceiling}`,
-        )}`,
-      pass: false,
-    };
   }
+  return {
+    message: () =>
+      `expected ${this.utils.printReceived(
+        actual,
+      )} to be within range ${this.utils.printExpected(
+        `${floor} - ${ceiling}`,
+      )}`,
+    pass: false,
+  };
 }
 
 expect.extend({
@@ -1454,17 +1453,16 @@ const toBeWithinRange: MatcherFunction<[floor: unknown, ceiling: unknown]> =
           )}`,
         pass: true,
       };
-    } else {
-      return {
-        message: () =>
-          `expected ${this.utils.printReceived(
-            actual,
-          )} to be within range ${this.utils.printExpected(
-            `${floor} - ${ceiling}`,
-          )}`,
-        pass: false,
-      };
     }
+    return {
+      message: () =>
+        `expected ${this.utils.printReceived(
+          actual,
+        )} to be within range ${this.utils.printExpected(
+          `${floor} - ${ceiling}`,
+        )}`,
+      pass: false,
+    };
   };
 
 expect.extend({
@@ -1534,13 +1532,11 @@ expect.extend({
           `expected ${received} not to be divisible by ${externalValue}`,
         pass: true,
       };
-    } else {
-      return {
-        message: () =>
-          `expected ${received} to be divisible by ${externalValue}`,
-        pass: false,
-      };
     }
+    return {
+      message: () => `expected ${received} to be divisible by ${externalValue}`,
+      pass: false,
+    };
   },
 });
 

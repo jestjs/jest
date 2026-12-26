@@ -16,7 +16,12 @@ import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
 import type {TestMainModule} from './TestMainModule';
 import type {TransformOptions} from './TransformCache';
-import type {InitialModule} from './moduleTypes';
+import {type InitialModule, createInitialModule} from './moduleTypes';
+
+// Node hands every string with a `file:` scheme to the URL parser, which
+// matches the scheme case-insensitively and normalizes missing slashes and a
+// `localhost` authority away.
+const fileUrlSchemeRegex = /^file:/i;
 
 export const JEST_RESOLVE_OUTSIDE_VM_OPTION = Symbol.for(
   'jest-resolve-outside-vm-option',
@@ -59,15 +64,18 @@ export class RequireBuilder {
     from: InitialModule,
     options: TransformOptions | undefined,
   ): NodeJS.Require {
+    const isInternal = options?.isInternalModule ?? false;
     const resolveImpl = (
       moduleName: string,
       resolveOptions?: ResolveOptions,
     ) => {
-      const resolved = this.resolve(from.filename, moduleName, resolveOptions);
-      if (
-        resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION] &&
-        options?.isInternalModule
-      ) {
+      const resolved = this.resolve(
+        from.filename,
+        moduleName,
+        isInternal,
+        resolveOptions,
+      );
+      if (isInternal && resolveOptions?.[JEST_RESOLVE_OUTSIDE_VM_OPTION]) {
         return createOutsideJestVmPath(resolved);
       }
       return resolved;
@@ -76,7 +84,7 @@ export class RequireBuilder {
       this.resolvePaths(from.filename, moduleName);
 
     const moduleRequire = (
-      options?.isInternalModule
+      isInternal
         ? (moduleName: string) =>
             this.requireInternal(from.filename, moduleName)
         : (moduleName: string) =>
@@ -84,34 +92,27 @@ export class RequireBuilder {
     ) as NodeJS.Require;
     moduleRequire.extensions = Object.create(null);
     moduleRequire.resolve = resolveImpl;
-    moduleRequire.cache = this.registries.createRequireCacheProxy();
+    moduleRequire.cache = this.registries.getRequireCacheProxy();
 
+    // A getter, not a snapshot: the test file's own require object is built
+    // before the executor assigns the main module, so a captured value would
+    // leave the entry point's require.main null.
     Object.defineProperty(moduleRequire, 'main', {
       enumerable: true,
-      value: this.testMainModule.current,
+      get: () => this.testMainModule.current,
     });
 
     return moduleRequire;
   }
 
   forFilename(filename: string): NodeJS.Require {
-    return this.for(
-      {
-        children: [],
-        exports: {},
-        filename,
-        id: filename,
-        isPreloading: false,
-        loaded: false,
-        path: path.dirname(filename),
-      },
-      undefined,
-    );
+    return this.for(createInitialModule(filename), undefined);
   }
 
   private resolve(
     from: string,
     moduleName: string | undefined,
+    isInternal: boolean,
     options: ResolveOptions = {},
   ): string {
     if (moduleName == null) {
@@ -125,12 +126,20 @@ export class RequireBuilder {
         moduleName,
         moduleName,
         [],
+        isInternal,
       );
       if (module) {
         return module;
       }
-    } else if (options.paths) {
-      const module = this.resolution.resolveCjsStub(from, moduleName);
+    } else if (
+      options.paths &&
+      (options.paths.length > 0 || !this.resolution.isCoreModule(moduleName))
+    ) {
+      const module = this.resolution.resolveCjsStub(
+        from,
+        moduleName,
+        isInternal,
+      );
 
       if (module) {
         return module;
@@ -144,6 +153,7 @@ export class RequireBuilder {
           absolutePath,
           moduleName,
           [absolutePath],
+          isInternal,
         );
 
         if (module) {
@@ -159,7 +169,9 @@ export class RequireBuilder {
     }
 
     try {
-      return this.resolution.resolveCjs(from, moduleName);
+      return isInternal
+        ? this.resolution.resolveInternal(from, moduleName)
+        : this.resolution.resolveCjs(from, moduleName);
     } catch (error) {
       const module = this.resolution.getCjsMockModule(from, moduleName);
       if (module) {
@@ -173,7 +185,6 @@ export class RequireBuilder {
     from: string,
     moduleName: string | undefined,
   ): Array<string> | null {
-    const fromDir = path.resolve(from, '..');
     if (moduleName == null) {
       throw new Error(
         'The first argument to require.resolve.paths must be a string. Received null or undefined.',
@@ -185,6 +196,7 @@ export class RequireBuilder {
       );
     }
 
+    const fromDir = path.resolve(from, '..');
     if (moduleName[0] === '.') {
       return [fromDir];
     }
@@ -215,9 +227,9 @@ export class CoreModuleProvider {
     this.requireBuilder = options.requireBuilder;
   }
 
-  require(moduleName: string, supportPrefix: boolean): unknown {
+  require(moduleName: string): unknown {
     const moduleWithoutNodePrefix =
-      supportPrefix && this.resolution.normalizeCoreModuleSpecifier(moduleName);
+      this.resolution.normalizeCoreModuleSpecifier(moduleName);
 
     if (moduleWithoutNodePrefix === 'process') {
       return this.environment.global.process;
@@ -240,7 +252,7 @@ export class CoreModuleProvider {
     const createRequire = (modulePath: string | URL) => {
       const filename =
         typeof modulePath === 'string'
-          ? modulePath.startsWith('file:///')
+          ? fileUrlSchemeRegex.test(modulePath)
             ? fileURLToPath(new URL(modulePath))
             : modulePath
           : fileURLToPath(modulePath);
@@ -273,6 +285,20 @@ export class CoreModuleProvider {
       (Module as any).syncBuiltinESMExports =
         // eslint-disable-next-line @typescript-eslint/no-empty-function
         function syncBuiltinESMExports() {};
+    }
+
+    // Customization hooks attach to the loader running Jest itself, never to
+    // the sandboxed require/import test code uses - and they stay registered
+    // for every later test file in the worker. Fail loudly instead.
+    for (const hookRegistrar of ['register', 'registerHooks']) {
+      if (hookRegistrar in nativeModule) {
+        // @ts-expect-error: no index signature
+        Module[hookRegistrar] = function throwHooksUnsupported() {
+          throw new Error(
+            `module.${hookRegistrar}() is not supported in Jest: the hooks would attach to the module loader running Jest itself, not to the sandboxed require/import used by test code, and would stay registered for every later test file in this worker. Use Jest's own customization points (transform, resolver, moduleNameMapper) instead.`,
+          );
+        };
+      }
     }
 
     this.mockedModuleClass = Module;

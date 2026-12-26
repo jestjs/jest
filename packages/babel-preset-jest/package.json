@@ -1,9 +1,9 @@
 {
   "name": "babel-preset-jest",
-  "version": "30.4.0",
+  "version": "30.5.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/babel-preset-jest"
   },
   "license": "MIT",
@@ -17,10 +17,10 @@
     "babel-preset-current-node-syntax": "^1.2.0"
   },
   "peerDependencies": {
-    "@babel/core": "^7.11.0 || ^8.0.0-beta.1"
+    "@babel/core": "^7.11.0 || ^8.0.0-beta.1 || ^8.0.0"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"

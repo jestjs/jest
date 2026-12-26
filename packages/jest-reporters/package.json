@@ -1,7 +1,7 @@
 {
   "name": "@jest/reporters",
   "description": "Jest's reporters",
-  "version": "30.4.1",
+  "version": "30.5.2",
   "main": "./build/index.js",
   "types": "./build/index.d.ts",
   "exports": {
@@ -14,17 +14,17 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@bcoe/v8-coverage": "^0.2.3",
+    "@bcoe/v8-coverage": "^1.0.2",
     "@jest/console": "workspace:*",
     "@jest/test-result": "workspace:*",
     "@jest/transform": "workspace:*",
     "@jest/types": "workspace:*",
-    "@jridgewell/trace-mapping": "^0.3.25",
+    "@jridgewell/trace-mapping": "^0.3.31",
     "@types/node": "*",
     "chalk": "^4.1.2",
-    "collect-v8-coverage": "^1.0.2",
+    "collect-v8-coverage": "^1.0.4",
     "exit-x": "^0.2.2",
-    "glob": "^10.5.0",
+    "glob": "^15.0.9",
     "graceful-fs": "^4.2.11",
     "istanbul-lib-coverage": "^3.0.0",
     "istanbul-lib-instrument": "^6.0.0",
@@ -47,13 +47,11 @@
     "@types/istanbul-lib-report": "^3.0.3",
     "@types/istanbul-lib-source-maps": "^4.0.4",
     "@types/istanbul-reports": "^3.0.4",
-    "@types/node-notifier": "^8.0.5",
     "jest-resolve": "workspace:*",
-    "mock-fs": "^5.5.0",
-    "node-notifier": "^10.0.1"
+    "node-notifier": "^12.1.0"
   },
   "peerDependencies": {
-    "node-notifier": "^8.0.1 || ^9.0.0 || ^10.0.0"
+    "node-notifier": "^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0"
   },
   "peerDependenciesMeta": {
     "node-notifier": {
@@ -61,11 +59,11 @@
     }
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/jest-reporters"
   },
   "bugs": {

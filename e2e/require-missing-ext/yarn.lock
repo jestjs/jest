@@ -2,7 +2,7 @@
 # Manual changes might be lost - proceed with caution!
 
 __metadata:
-  version: 9
+  version: 10
   cacheKey: 10
 
 "async-limiter@npm:~1.0.0":
@@ -85,10 +85,10 @@ __metadata:
   linkType: hard
 
 "ws@npm:^6.0.0":
-  version: 6.2.3
-  resolution: "ws@npm:6.2.3"
+  version: 6.2.9
+  resolution: "ws@npm:6.2.9"
   dependencies:
     async-limiter: "npm:~1.0.0"
-  checksum: 10/19f8d1608317f4c98f63da6eebaa85260a6fe1ba459cbfedd83ebe436368177fb1e2944761e2392c6b7321cbb7a375c8a81f9e1be35d555b6b4647eb61eadd46
+  checksum: 10/dc65a7ad867eca1834d84e9fb36c06b3ed8a980aac1dc5bb78617468e415e2a8ab616a91d1c8fc52d88640c24eddda2c2b3f4aef5724c6cec6ea2aa32d1507fb
   languageName: node
   linkType: hard

@@ -13,9 +13,7 @@ import babelPluginIstanbul from 'babel-plugin-istanbul';
 import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
-import {addHook} from 'pirates';
 import slash from 'slash';
-import {sync as writeFileAtomic} from 'write-file-atomic';
 import type {Config} from '@jest/types';
 import HasteMap from 'jest-haste-map';
 import {
@@ -25,6 +23,7 @@ import {
   requireOrImportModule,
   tryRealpath,
 } from 'jest-util';
+import addTransformHook from './addTransformHook';
 import handlePotentialSyntaxError from './enhanceUnexpectedTokenMessage';
 import {
   makeInvalidReturnValueError,
@@ -33,7 +32,9 @@ import {
   makeInvalidTransformerError,
 } from './runtimeErrorsAndWarnings';
 import shouldInstrument from './shouldInstrument';
+import {canStripTypes, stripTypes} from './stripTypeScriptTypes';
 import type {
+  CallerTransformOptions,
   FixedRawSourceMap,
   Options,
   ReducedTransformOptions,
@@ -46,6 +47,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
 
@@ -63,6 +65,11 @@ const projectCaches = new Map<string, ProjectCache>();
 
 // To reset the cache for specific changesets (rather than package version).
 const CACHE_VERSION = '1';
+
+type CachedCode = {
+  code: string;
+  hasSourceMap: boolean;
+};
 
 async function waitForPromiseWithCleanup(
   promise: Promise<unknown>,
@@ -116,23 +123,42 @@ class ScriptTransformer {
     filename: string,
     transformOptions: TransformOptions,
     transformerCacheKey: string | undefined,
+    willStripTypes: boolean,
   ): string {
     if (transformerCacheKey != null) {
       return createHash('sha1')
         .update(transformerCacheKey)
+        .update('\0', 'utf8')
+        .update(transformOptions.instrument ? 'instrument' : '')
+        .update('\0', 'utf8')
+        .update(callerSupport(transformOptions))
+        .update('\0', 'utf8')
         .update(CACHE_VERSION)
         .digest('hex')
         .slice(0, 32);
     }
 
-    return createHash('sha1')
-      .update(fileData)
-      .update(transformOptions.configString)
-      .update(transformOptions.instrument ? 'instrument' : '')
-      .update(filename)
-      .update(CACHE_VERSION)
-      .digest('hex')
-      .slice(0, 32);
+    return (
+      createHash('sha1')
+        .update(fileData)
+        .update('\0', 'utf8')
+        .update(transformOptions.configString)
+        .update('\0', 'utf8')
+        .update(transformOptions.instrument ? 'instrument' : '')
+        .update('\0', 'utf8')
+        .update(callerSupport(transformOptions))
+        .update('\0', 'utf8')
+        .update(filename)
+        .update('\0', 'utf8')
+        // Node makes no stability promise about stripped output across
+        // versions, and which syntax it rejects moves too. Same reasoning as
+        // babel-jest's own cache key.
+        .update(willStripTypes ? process.version : '')
+        .update('\0', 'utf8')
+        .update(CACHE_VERSION)
+        .digest('hex')
+        .slice(0, 32)
+    );
   }
 
   private _buildTransformCacheKey(pattern: string, filepath: string) {
@@ -170,6 +196,7 @@ class ScriptTransformer {
       filename,
       transformOptions,
       transformerCacheKey,
+      transformer == null && this._shouldStripTypes(filename),
     );
   }
 
@@ -209,6 +236,7 @@ class ScriptTransformer {
       filename,
       transformOptions,
       transformerCacheKey,
+      transformer == null && this._shouldStripTypes(filename),
     );
   }
 
@@ -364,9 +392,11 @@ class ScriptTransformer {
           babelPluginIstanbul,
           {
             compact: false,
-            // files outside `cwd` will not be instrumented
-            cwd: this._config.rootDir,
+            // `shouldInstrument` has already selected this file. The plugin
+            // skips files outside `cwd` and files below a `node_modules` folder.
+            cwd: path.parse(path.resolve(filename)).root,
             exclude: [],
+            excludeNodeModules: false,
             extension: false,
             inputSourceMap: inputMap,
             useInlineSourceMaps: false,
@@ -406,6 +436,10 @@ class ScriptTransformer {
         invariant(transformPath);
         throw new Error(makeInvalidReturnValueError(transformPath));
       }
+    } else if (this._shouldStripTypes(filename)) {
+      // Strip-only replaces types with whitespace, so positions are preserved
+      // and no source map is needed.
+      transformed = {code: stripTypes(content, filename), map: null};
     }
 
     if (transformed.map == null || transformed.map === '') {
@@ -469,7 +503,14 @@ class ScriptTransformer {
       writeCacheFile(sourceMapPath, sourceMapContent);
     }
 
-    writeCodeCacheFile(cacheFilePath, code);
+    // The code cache is only read back when `config.cache` is on, but an entry
+    // left by an earlier run must not go stale.
+    if (this._config.cache || fs.existsSync(cacheFilePath)) {
+      writeCodeCacheFile(cacheFilePath, {
+        code,
+        hasSourceMap: sourceMapPath != null,
+      });
+    }
 
     return {
       code,
@@ -489,17 +530,17 @@ class ScriptTransformer {
     const cacheFilePath = this._getFileCachePath(filename, content, options);
     const sourceMapPath = `${cacheFilePath}.map`;
     // Ignore cache if `config.cache` is set (--no-cache)
-    const code = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    const cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
 
-    if (code != null) {
+    if (cached != null) {
       // This is broken: we return the code, and a path for the source map
       // directly from the cache. But, nothing ensures the source map actually
       // matches that source code. They could have gotten out-of-sync in case
       // two separate processes write concurrently to the same cache files.
       return {
-        code,
+        code: cached.code,
         originalCode: content,
-        sourceMapPath,
+        sourceMapPath: cached.hasSourceMap ? sourceMapPath : null,
       };
     }
 
@@ -549,17 +590,17 @@ class ScriptTransformer {
     );
     const sourceMapPath = `${cacheFilePath}.map`;
     // Ignore cache if `config.cache` is set (--no-cache)
-    const code = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
+    const cached = this._config.cache ? readCodeCacheFile(cacheFilePath) : null;
 
-    if (code != null) {
+    if (cached != null) {
       // This is broken: we return the code, and a path for the source map
       // directly from the cache. But, nothing ensures the source map actually
       // matches that source code. They could have gotten out-of-sync in case
       // two separate processes write concurrently to the same cache files.
       return {
-        code,
+        code: cached.code,
         originalCode: content,
-        sourceMapPath,
+        sourceMapPath: cached.hasSourceMap ? sourceMapPath : null,
       };
     }
 
@@ -618,7 +659,9 @@ class ScriptTransformer {
 
     const willTransform =
       isInternalModule !== true &&
-      (transformOptions.instrument || this.shouldTransform(filename));
+      (transformOptions.instrument ||
+        this.shouldTransform(filename) ||
+        this._shouldStripTypes(filename));
 
     try {
       if (willTransform) {
@@ -664,7 +707,9 @@ class ScriptTransformer {
 
     const willTransform =
       isInternalModule !== true &&
-      (transformOptions.instrument || this.shouldTransform(filename));
+      (transformOptions.instrument ||
+        this.shouldTransform(filename) ||
+        this._shouldStripTypes(filename));
 
     try {
       if (willTransform) {
@@ -699,7 +744,7 @@ class ScriptTransformer {
     const instrument =
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
-    const scriptCacheKey = getScriptCacheKey(filename, instrument);
+    const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
     let result = this._cache.transformedFiles.get(scriptCacheKey);
     if (result) {
       return result;
@@ -727,7 +772,7 @@ class ScriptTransformer {
     const instrument =
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
-    const scriptCacheKey = getScriptCacheKey(filename, instrument);
+    const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
 
     let result = this._cache.transformedFiles.get(scriptCacheKey);
     if (result) {
@@ -785,8 +830,14 @@ class ScriptTransformer {
     };
     let transforming = false;
     const {applyInteropRequireDefault, ...transformOptions} = options;
-    const revertHook = addHook(
-      (code, filename) => {
+    const revertHook = addTransformHook({
+      extensions: this._config.moduleFileExtensions
+        .filter(ext => ext !== 'mjs')
+        .map(ext => `.${ext}`),
+      // Don't transform any dependency required by the transformer itself
+      shouldTransform: filename =>
+        !transforming && this.shouldTransform(filename),
+      transform: (code, filename) => {
         try {
           transforming = true;
           return (
@@ -796,21 +847,7 @@ class ScriptTransformer {
           transforming = false;
         }
       },
-      {
-        // Exclude `mjs` extension when addHook because pirates don't support hijack es module
-        exts: this._config.moduleFileExtensions
-          .filter(ext => ext !== 'mjs')
-          .map(ext => `.${ext}`),
-        ignoreNodeModules: false,
-        matcher: filename => {
-          if (transforming) {
-            // Don't transform any dependency required by the transformer itself
-            return false;
-          }
-          return this.shouldTransform(filename);
-        },
-      },
-    );
+    });
     try {
       const module: ModuleType = await requireOrImportModule(
         moduleName,
@@ -839,9 +876,21 @@ class ScriptTransformer {
 
   shouldTransform(filename: string): boolean {
     const ignoreRegexp = this._cache.ignorePatternsRegExp;
-    const isIgnored = ignoreRegexp ? ignoreRegexp.test(filename) : false;
+    const isIgnored = ignoreRegexp?.test(filename) ?? false;
 
     return this._config.transform.length > 0 && !isIgnored;
+  }
+
+  // Mirrors what Node does for files no other transform claimed: erase the
+  // types so `vm` gets JavaScript. `transformIgnorePatterns` still applies,
+  // which reproduces Node's refusal to strip anything under `node_modules`.
+  private _shouldStripTypes(filename: string): boolean {
+    if (!canStripTypes(filename)) {
+      return false;
+    }
+    const ignoreRegexp = this._cache.ignorePatternsRegExp;
+
+    return !ignoreRegexp?.test(filename);
   }
 
   canTransformSync(filename: string): boolean {
@@ -893,10 +942,12 @@ const stripShebang = (content: string) => {
   // to keep stack trace line numbers correct.
   if (content.startsWith('#!')) {
     return content.replace(/^#!.*/, '');
-  } else {
-    return content;
   }
+  return content;
 };
+
+const SOURCE_MAP_MARKER = 'm';
+const NO_SOURCE_MAP_MARKER = '-';
 
 /**
  * This is like `writeCacheFile` but with an additional sanity checksum. We
@@ -905,9 +956,15 @@ const stripShebang = (content: string) => {
  * it right away. This is not a great system, because source map cache file
  * could get corrupted, out-of-sync, etc.
  */
-function writeCodeCacheFile(cachePath: string, code: string) {
+function writeCodeCacheFile(
+  cachePath: string,
+  {code, hasSourceMap}: CachedCode,
+) {
   const checksum = createHash('sha1').update(code).digest('hex').slice(0, 32);
-  writeCacheFile(cachePath, `${checksum}\n${code}`);
+  const sourceMapMarker = hasSourceMap
+    ? SOURCE_MAP_MARKER
+    : NO_SOURCE_MAP_MARKER;
+  writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
 }
 
 /**
@@ -916,15 +973,15 @@ function writeCodeCacheFile(cachePath: string, code: string) {
  * could happen if an older version of `jest-runtime` writes non-atomically to
  * the same cache, for example.
  */
-function readCodeCacheFile(cachePath: string): string | null {
+function readCodeCacheFile(cachePath: string): CachedCode | null {
   const content = readCacheFile(cachePath);
   if (content == null) {
     return null;
   }
-  const code = content.slice(33);
+  const code = content.slice(34);
   const checksum = createHash('sha1').update(code).digest('hex').slice(0, 32);
   if (checksum === content.slice(0, 32)) {
-    return code;
+    return {code, hasSourceMap: content[32] === SOURCE_MAP_MARKER};
   }
   return null;
 }
@@ -937,7 +994,7 @@ function readCodeCacheFile(cachePath: string): string | null {
  */
 const writeCacheFile = (cachePath: string, fileData: string) => {
   try {
-    writeFileAtomic(cachePath, fileData, {encoding: 'utf8', fsync: false});
+    writeFileAtomic(cachePath, fileData);
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
@@ -963,6 +1020,9 @@ const writeCacheFile = (cachePath: string, fileData: string) => {
 const cacheWriteErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
   process.platform === 'win32' && e.code === 'EPERM';
 
+const cacheReadErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
+  process.platform === 'win32' && (e.code === 'ENOENT' || e.code === 'EPERM');
+
 const readCacheFile = (cachePath: string): string | null => {
   if (!fs.existsSync(cachePath)) {
     return null;
@@ -975,12 +1035,9 @@ const readCacheFile = (cachePath: string): string | null => {
     if (!(error instanceof Error)) {
       throw error;
     }
-    // on windows write-file-atomic is not atomic which can
-    // result in this error
-    if (
-      (error as NodeJS.ErrnoException).code === 'ENOENT' &&
-      process.platform === 'win32'
-    ) {
+    // on windows the rename in `writeFileAtomic` is not atomic which can
+    // result in ENOENT or EPERM when reading during another worker's rename
+    if (cacheReadErrorSafeToIgnore(error)) {
       return null;
     }
 
@@ -997,10 +1054,36 @@ const readCacheFile = (cachePath: string): string | null => {
   return fileData;
 };
 
-const getScriptCacheKey = (filename: string, instrument: boolean) => {
+// A transformer can emit ESM or CJS for the same file depending on these, so
+// the two shapes must not share a cache entry. The `Record` makes a forgotten
+// flag a type error.
+function callerSupport(options: CallerTransformOptions): string {
+  const flags: Record<keyof CallerTransformOptions, boolean> = {
+    supportsDynamicImport: options.supportsDynamicImport,
+    supportsExportNamespaceFrom: options.supportsExportNamespaceFrom,
+    supportsStaticESM: options.supportsStaticESM,
+    supportsTopLevelAwait: options.supportsTopLevelAwait,
+  };
+
+  return JSON.stringify(flags);
+}
+
+function getScriptCacheKey(
+  filename: string,
+  instrument: boolean,
+  options: CallerTransformOptions,
+): string {
   const mtime = fs.statSync(filename).mtime;
-  return `${filename}_${mtime.getTime()}${instrument ? '_instrumented' : ''}`;
-};
+
+  return [
+    filename,
+    String(mtime.getTime()),
+    instrument ? 'instrumented' : '',
+    callerSupport(options),
+  ]
+    .filter(Boolean)
+    .join('_');
+}
 
 const calcIgnorePatternRegExp = (config: Config.ProjectConfig) => {
   if (
@@ -1018,10 +1101,12 @@ const calcTransformRegExp = (config: Config.ProjectConfig) => {
     return undefined;
   }
 
-  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> = [];
-  for (const item of config.transform) {
-    transformRegexp.push([new RegExp(item[0]), item[1], item[2]]);
-  }
+  const transformRegexp: Array<[RegExp, string, Record<string, unknown>]> =
+    Array.from(config.transform, item => [
+      new RegExp(item[0]),
+      item[1],
+      item[2],
+    ]);
 
   return transformRegexp;
 };

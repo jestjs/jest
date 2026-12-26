@@ -266,7 +266,7 @@ Default: `undefined`
 
 The directory where Jest should output its coverage files.
 
-### `coveragePathIgnorePatterns` \[array&lt;string&gt;]
+### `coveragePathIgnorePatterns` \[array&lt;string&gt;] {#coveragepathignorepatterns-arraystring}
 
 Default: `["/node_modules/"]`
 
@@ -511,7 +511,7 @@ Default: `false`
 
 Make calling deprecated APIs throw helpful error messages. Useful for easing the upgrade process.
 
-### `extensionsToTreatAsEsm` \[array&lt;string&gt;]
+### `extensionsToTreatAsEsm` \[array&lt;string&gt;] {#extensionstotreatasesm-arraystring}
 
 Default: `[]`
 
@@ -773,7 +773,7 @@ If you specify a global reference value (like an object or array) here, and some
 
 Default: `undefined`
 
-This option allows the use of a custom global setup module, which must export a function (it can be sync or async). The function will be triggered once before all test suites and it will receive two arguments: Jest's [`globalConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L358-L422) and [`projectConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L424-L481).
+This option allows the use of a custom global setup module, which must export a function (it can be sync or async). The function will be triggered once before all test files and it will receive two arguments: Jest's [`globalConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L358-L422) and [`projectConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L424-L481).
 
 :::info
 
@@ -808,7 +808,7 @@ module.exports = async function (globalConfig, projectConfig) {
 
 Default: `undefined`
 
-This option allows the use of a custom global teardown module which must export a function (it can be sync or async). The function will be triggered once after all test suites and it will receive two arguments: Jest's [`globalConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L358-L422) and [`projectConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L424-L481).
+This option allows the use of a custom global teardown module which must export a function (it can be sync or async). The function will be triggered once after all test files and it will receive two arguments: Jest's [`globalConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L358-L422) and [`projectConfig`](https://github.com/jestjs/jest/blob/v29.2.1/packages/jest-types/src/Config.ts#L424-L481).
 
 :::info
 
@@ -935,7 +935,7 @@ It is discouraged to use `'.'` as one of the `moduleDirectories`, because this p
 
 :::
 
-### `moduleFileExtensions` \[array&lt;string&gt;]
+### `moduleFileExtensions` \[array&lt;string&gt;] {#modulefileextensions-arraystring}
 
 Default: `["js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "node"]`
 
@@ -943,7 +943,7 @@ An array of file extensions your modules use. If you require modules without spe
 
 We recommend placing the extensions most commonly used in your project on the left, so if you are using TypeScript, you may want to consider moving "ts" and/or "tsx" to the beginning of the array.
 
-### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;]
+### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;] {#modulenamemapper-objectstring-string--arraystring}
 
 Default: `null`
 
@@ -1187,7 +1187,7 @@ We hope to support Prettier v3 seamlessly out of the box in a future version of 
 
 </details>
 
-### `projects` \[array&lt;string | ProjectConfig&gt;]
+### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
 Default: `undefined`
 
@@ -1551,7 +1551,7 @@ Automatically restore mock state and implementation before every test. Equivalen
 
 ### `rootDir` \[string]
 
-Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](http://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
+Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
 
 The root directory that Jest should scan for tests and modules within. If you put your Jest config inside your `package.json` and want the root directory to be the root of your repo, the value for this config param will default to the directory of the `package.json`.
 
@@ -1563,7 +1563,7 @@ Using `'<rootDir>'` as a string token in any other path-based configuration sett
 
 :::
 
-### `roots` \[array&lt;string&gt;]
+### `roots` \[array&lt;string&gt;] {#roots-arraystring}
 
 Default: `["<rootDir>"]`
 
@@ -1589,7 +1589,7 @@ The runtime module must export a class that extends Jest's default `Runtime` cla
 
 :::warning
 
-Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-string), or [module mocks](ManualMocks.md).
+Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-node--jsdom--string), or [module mocks](ManualMocks.md).
 
 :::
 
@@ -1702,7 +1702,7 @@ This option has no effect if you use [native ESM](ECMAScriptModules.md).
 
 Default: `[]`
 
-A list of paths to modules that run some code to configure or set up the testing environment. Each setupFile will be run once per test file. Since every test runs in its own environment, these scripts will be executed in the testing environment before executing [`setupFilesAfterEnv`](#setupfilesafterenv-array) and before the test code itself.
+A list of paths to modules that run some code to configure or set up the testing environment. Each setup file will be run once per test file. Since every test file runs in its own environment, these scripts will be executed in the testing environment before executing [`setupFilesAfterEnv`](#setupfilesafterenv-array) and before the test code itself.
 
 :::tip
 
@@ -1714,7 +1714,7 @@ If your setup script is a CJS module, it may export an async function. Jest will
 
 Default: `[]`
 
-A list of paths to modules that run some code to configure or set up the testing framework before each test file in the suite is executed. Since [`setupFiles`](#setupfiles-array) executes before the test framework is installed in the environment, this script file presents you the opportunity of running some code immediately after the test framework has been installed in the environment but before the test code itself.
+A list of paths to modules that run some code to configure or set up the testing framework before each test file is executed. Since [`setupFiles`](#setupfiles-array) executes before the test framework is installed in the environment, this script file presents you the opportunity of running some code immediately after the test framework has been installed in the environment but before the test code itself.
 
 In other words, `setupFilesAfterEnv` modules are meant for code which is repeating in each test file. Having the test framework installed makes Jest [globals](GlobalAPI.md), [`jest` object](JestObjectAPI.md) and [`expect`](ExpectAPI.md) accessible in the modules. For example, you can add extra matchers from [`jest-extended`](https://github.com/jest-community/jest-extended) library or call [setup and teardown](SetupAndTeardown.md) hooks:
 
@@ -1827,7 +1827,7 @@ module.exports = {
 };
 ```
 
-### `snapshotSerializers` \[array&lt;string&gt;]
+### `snapshotSerializers` \[array&lt;string&gt;] {#snapshotserializers-arraystring}
 
 Default: `[]`
 
@@ -2017,7 +2017,7 @@ export default class CustomEnvironment implements JestEnvironment {
 }
 ```
 
-Jest also exposes `builtinEnvironments` through `jest-environment-node` and `jest-environment-jsdom` packages, in case you just want to extend it. You can read more about extending environments in [our guide](./TestEnvironment.md).
+Jest also exposes `builtinEnvironments` through `jest-environment-node` and `jest-environment-jsdom` packages, in case you just want to extend it. You can read more about extending environments in [our guide](TestEnvironment.md).
 
 ### `testEnvironmentOptions` \[Object]
 
@@ -2029,7 +2029,6 @@ Test environment options that will be passed to the `testEnvironment`. The relev
 
 When using the `node` environment, you can configure various options that are passed to `runInContext`. These options include:
 
-- **`globalsCleanupMode`** (**'on'** | **'soft'** | **'off'**): Controls cleanup of global variables between tests. Default: `'soft'`.
 - All the options listed in the [vm.runInContext](https://nodejs.org/api/vm.html#scriptrunincontextcontextifiedobject-options) documentation
 
 #### JSDOM Environment Options
@@ -2142,7 +2141,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;]
+### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.[jt]s?(x)", "**/?(*.)+(spec|test).[jt]s?(x)" ]`)
 
@@ -2166,7 +2165,7 @@ An array of regexp pattern strings that are matched against all test paths befor
 
 These pattern strings match against the full path. Use the `<rootDir>` string token to include the path to your project's root directory to prevent it from accidentally ignoring all of your files in different environments that may have different root directories. Example: `["<rootDir>/build/", "<rootDir>/node_modules/"]`.
 
-### `testRegex` \[string | array&lt;string&gt;]
+### `testRegex` \[string | array&lt;string&gt;] {#testregex-string--arraystring}
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[jt]sx?$`
 
@@ -2294,7 +2293,7 @@ class CustomSequencer extends Sequencer {
     const shardEnd = shardSize * shardIndex;
 
     return [...tests]
-      .sort((a, b) => (a.path > b.path ? 1 : -1))
+      .sort((a, b) => a.path.localeCompare(b.path, 'en'))
       .slice(shardStart, shardEnd);
   }
 
@@ -2306,7 +2305,9 @@ class CustomSequencer extends Sequencer {
     // Test structure information
     // https://github.com/jestjs/jest/blob/6b8b1404a1d9254e7d5d90a8934087a9c9899dab/packages/jest-runner/src/types.ts#L17-L21
     const copyTests = [...tests];
-    return copyTests.sort((testA, testB) => (testA.path > testB.path ? 1 : -1));
+    return copyTests.sort((testA, testB) =>
+      testA.path.localeCompare(testB.path),
+    );
   }
 }
 
@@ -2383,7 +2384,7 @@ export default config;
 
 :::
 
-### `transformIgnorePatterns` \[array&lt;string&gt;]
+### `transformIgnorePatterns` \[array&lt;string&gt;] {#transformignorepatterns-arraystring}
 
 Default: `["/node_modules/", "\\.pnp\\.[^\\\/]+$"]`
 
@@ -2623,7 +2624,7 @@ Default: `false`
 
 Whether to use [worker threads](https://nodejs.org/dist/latest/docs/api/worker_threads.html) for parallelization. [Child processes](https://nodejs.org/dist/latest/docs/api/child_process.html) are used by default.
 
-Using worker threads may help to improve [performance](https://github.com/nodejs/node/discussions/44264).
+Using worker threads may help to improve [performance](https://web.archive.org/web/20220819080006/https://github.com/nodejs/node/discussions/44264).
 
 :::caution
 

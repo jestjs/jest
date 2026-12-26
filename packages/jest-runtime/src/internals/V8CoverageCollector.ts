@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
 import type {V8CoverageResult} from '@jest/test-result';
@@ -14,6 +15,8 @@ import {
   shouldInstrument,
 } from '@jest/transform';
 import type {Config} from '@jest/types';
+import {globsToMatcher} from 'jest-util';
+import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
 export class V8CoverageCollector {
@@ -45,10 +48,7 @@ export class V8CoverageCollector {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
     this.result = await this.instrumenter.stopInstrumenting();
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
   }
 
   // Snapshot transforms about to be cleared (e.g. by `resetModules`) so the
@@ -61,10 +61,13 @@ export class V8CoverageCollector {
     ) {
       return;
     }
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
+  }
+
+  private addTransforms(sources: Map<string, TransformResult>): void {
+    for (const [filename, transform] of this.transformCache.getEntries()) {
+      sources.set(filename, transform);
+    }
   }
 
   getResult(): V8CoverageResult {
@@ -72,31 +75,51 @@ export class V8CoverageCollector {
       throw new Error('You need to call `stopCollectingV8Coverage` first.');
     }
     const sources = this.sources;
-    return this.result
-      .filter(res => res.url.startsWith('file://'))
-      .map(res => ({...res, url: fileURLToPath(res.url)}))
-      .filter(
-        res =>
-          // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
-          res.url.startsWith(
-            this.coverageOptions.globalRootDir ?? this.config.rootDir,
-          ) &&
+    const loadedFilenames = sources.keys().toArray();
+    const {collectCoverageFrom, globalRootDir} = this.coverageOptions;
+    const rootDir = globalRootDir ?? this.config.rootDir;
+    // Exclusion-only globs implicitly match every script V8 reports, including
+    // Jest itself. Seed the matcher with the root directory, which cannot match
+    // an external file, so these scripts need an explicit inclusion.
+    const matchesExternal =
+      collectCoverageFrom.length > 0
+        ? globsToMatcher(['.', ...collectCoverageFrom])
+        : undefined;
+    const rootPrefixes = [
+      rootDir,
+      ...(matchesExternal ? this.config.roots : []),
+    ].map(root => path.join(root, path.sep));
+    return (
+      this.result
+        .filter(res => res.url.startsWith('file://'))
+        .map(res => ({...res, url: fileURLToPath(res.url)}))
+        // A wasm file runs as generated glue code that has no source to map to.
+        .filter(res => !isWasm(res.url))
+        .filter(
+          ({url}) =>
+            rootPrefixes.some(prefix => url.startsWith(prefix)) ||
+            (matchesExternal &&
+              (sources.has(url) ||
+                matchesExternal(path.relative(rootDir, url)))),
+        )
+        .filter(res =>
           shouldInstrument(
             res.url,
             this.coverageOptions,
             this.config,
-            /* loadedFilenames */ [...sources.keys()],
+            loadedFilenames,
           ),
-      )
-      .map(result => ({
-        codeTransformResult: sources.get(result.url),
-        result,
-      }));
+        )
+        .map(result => ({
+          codeTransformResult: sources.get(result.url),
+          result,
+        }))
+    );
   }
 
   reset(): void {
     this.sources?.clear();
-    this.result = [];
+    this.result = undefined;
     this.instrumenter = undefined;
   }
 }

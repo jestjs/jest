@@ -6,7 +6,7 @@
  *
  */
 
-import {runInNewContext} from 'node:vm';
+import {runInNewContext} from 'vm';
 import jestExpect from '../';
 import {
   any,
@@ -428,8 +428,8 @@ describe('closeTo', () => {
     [1.23, 1.226],
     [1.23, 1.225],
     [1.23, 1.234],
-    [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
-    [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+    [Infinity, Infinity],
+    [-Infinity, -Infinity],
   ]) {
     test(`${expected} closeTo ${received} return true`, () => {
       jestExpect(closeTo(expected).asymmetricMatch(received)).toBe(true);
@@ -442,10 +442,10 @@ describe('closeTo', () => {
   for (const [expected, received] of [
     [0, 0.01],
     [1, 1.23],
-    [1.23, 1.224_999_9],
-    [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],
-    [Number.POSITIVE_INFINITY, 1.23],
-    [Number.NEGATIVE_INFINITY, -1.23],
+    [1.23, 1.2249999],
+    [Infinity, -Infinity],
+    [Infinity, 1.23],
+    [-Infinity, -1.23],
   ]) {
     test(`${expected} closeTo ${received} return false`, () => {
       jestExpect(closeTo(expected).asymmetricMatch(received)).toBe(false);
@@ -458,8 +458,8 @@ describe('closeTo', () => {
   for (const [expected, received, precision] of [
     [0, 0.1, 0],
     [0, 0.0001, 3],
-    [0, 0.000_004, 5],
-    [2.000_000_2, 2, 5],
+    [0, 0.000004, 5],
+    [2.0000002, 2, 5],
   ]) {
     test(`${expected} closeTo ${received} with precision ${precision} return true`, () => {
       jestExpect(closeTo(expected, precision).asymmetricMatch(received)).toBe(
@@ -474,7 +474,7 @@ describe('closeTo', () => {
   }
 
   for (const [expected, received, precision] of [
-    [3.141_592e-7, 3e-7, 8],
+    [3.141592e-7, 3e-7, 8],
     [56_789, 51_234, -4],
   ]) {
     test(`${expected} closeTo ${received} with precision ${precision} return false`, () => {
@@ -584,3 +584,41 @@ test('NotArrayOf does not match', () => {
     jestExpect(test).toEqual(false);
   }
 });
+
+test.each([
+  ['Set', new Set([1]), new Set([1]), new Set([2])],
+  ['Map', new Map([['a', 1]]), new Map([['a', 1]]), new Map([['a', 2]])],
+  [
+    'URLSearchParams',
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=2'),
+  ],
+])(
+  'ArrayContaining, ArrayOf and ObjectContaining compare the contents of a %s',
+  (_name, received, equal, different) => {
+    jestExpect(arrayContaining([equal]).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayContaining([different]).asymmetricMatch([received])).toBe(
+      false,
+    );
+    jestExpect(
+      arrayNotContaining([different]).asymmetricMatch([received]),
+    ).toBe(true);
+
+    jestExpect(arrayOf(equal).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayOf(different).asymmetricMatch([received])).toBe(false);
+    jestExpect(notArrayOf(different).asymmetricMatch([received])).toBe(true);
+
+    jestExpect(
+      objectContaining({a: {b: equal}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(true);
+    jestExpect(
+      objectContaining({a: {b: different}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(false);
+    jestExpect(
+      objectNotContaining({a: {b: different}}).asymmetricMatch({
+        a: {b: received},
+      }),
+    ).toBe(true);
+  },
+);

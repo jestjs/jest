@@ -14,9 +14,14 @@ import {
   type TestFileEvent,
   type TestResult,
   createEmptyTestResult,
+  makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Circus, Config, Global} from '@jest/types';
-import {formatExecError, formatResultsErrors} from 'jest-message-util';
+import {
+  formatErrorStack,
+  formatExecError,
+  formatResultsErrors,
+} from 'jest-message-util';
 import type Runtime from 'jest-runtime';
 import {
   SnapshotState,
@@ -25,19 +30,37 @@ import {
 } from 'jest-snapshot';
 import globals from '..';
 import run from '../run';
-import {
-  ROOT_DESCRIBE_BLOCK_NAME,
-  addEventHandler,
-  dispatch,
-  getState as getRunnerState,
-} from '../state';
+import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
+import {getTestExecutionContext} from '../testExecutionContext';
+import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
-import {getTestID} from '../utils';
+import {getTestID, parseSingleTestResult} from '../utils';
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
 }
+
+// Retry errors are rendered here rather than by the reporter, because
+// `retryReasons` only holds strings, without the `errors` of an `AggregateError`.
+const makeRetryErrorFormatter =
+  (
+    config: Config.ProjectConfig,
+    globalConfig: Config.GlobalConfig,
+    testPath: string,
+  ) =>
+  (error: Error): string =>
+    formatErrorStack(error, config, globalConfig, testPath);
+
+let isSetUp = false;
+
+export const teardown = async (): Promise<void> => {
+  if (!isSetUp) {
+    return;
+  }
+  isSetUp = false;
+  await dispatch({name: 'teardown'});
+};
 
 export const initialize = async ({
   config,
@@ -63,10 +86,12 @@ export const initialize = async ({
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
-  if (globalConfig.testTimeout) {
-    getRunnerState().testTimeout = globalConfig.testTimeout;
+  const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
+  if (testTimeout) {
+    getRunnerState().testTimeout = testTimeout;
   }
   getRunnerState().maxConcurrency = globalConfig.maxConcurrency;
+  getRunnerState().expand = globalConfig.expand;
 
   getRunnerState().randomize = globalConfig.randomize;
   getRunnerState().seed = globalConfig.seed;
@@ -94,11 +119,23 @@ export const initialize = async ({
     expect: jestExpect,
   };
   setGlobalsForRuntime(runtimeGlobals);
+  environment.global[RETRY_TIMES_SETTER] = (
+    retryOptions: Circus.DescribeRetryOptions,
+  ) => {
+    const state = getRunnerState();
+    if (state.hasStarted) {
+      throw new Error(
+        'Cannot set retry options after tests have started running. Retry options must be set synchronously.',
+      );
+    }
+    state.describeRetryOptions.set(state.currentDescribeBlock, retryOptions);
+  };
 
   if (config.injectGlobals) {
     Object.assign(environment.global, runtimeGlobals);
   }
 
+  isSetUp = true;
   await dispatch({
     name: 'setup',
     parentProcess,
@@ -129,7 +166,13 @@ export const initialize = async ({
 
   addEventHandler(handleSnapshotStateAfterRetry(snapshotState));
   if (sendMessageToJest) {
-    addEventHandler(testCaseReportHandler(testPath, sendMessageToJest));
+    addEventHandler(
+      testCaseReportHandler(
+        testPath,
+        sendMessageToJest,
+        makeRetryErrorFormatter(config, globalConfig, testPath),
+      ),
+    );
   }
 
   addEventHandler(
@@ -147,54 +190,80 @@ export const collectTestsWithoutRunning = async ({
   config: Config.ProjectConfig;
   testPath: string;
 }): Promise<TestResult> => {
-  const {rootDescribeBlock, testNamePattern} = getRunnerState();
+  const {hasFocusedTests, rootDescribeBlock, testNamePattern} =
+    getRunnerState();
 
   const assertionResults: Array<AssertionResult> = [];
 
-  const walk = (
-    block: Circus.DescribeBlock,
-    ancestors: Array<string>,
-  ): void => {
+  // Mirror the status resolution performed by an actual run (see `_runTest` in
+  // `run.ts` and `parseSingleTestResult` in `utils.ts`) so collected counts
+  // match what executing the suite would report — without running test bodies.
+  const walk = (block: Circus.DescribeBlock, parent: WalkContext): void => {
     for (const child of block.children) {
       if (child.type === 'describeBlock') {
-        walk(child, [...ancestors, child.name]);
+        walk(child, {
+          ancestors: [...parent.ancestors, child.name],
+          skipped: parent.skipped || child.mode === 'skip',
+        });
         continue;
       }
 
-      if (testNamePattern && !testNamePattern.test(getTestID(child))) {
-        continue;
+      // Same conditions `_runTest` uses to dispatch `test_skip`: an actual run
+      // still reports these as pending, so collection counts them too.
+      const deselected =
+        testNamePattern != null && !testNamePattern.test(getTestID(child));
+      const skipped =
+        parent.skipped ||
+        child.mode === 'skip' ||
+        (hasFocusedTests && child.mode === undefined) ||
+        deselected;
+
+      let status: Status;
+      let wouldRun: true | undefined;
+      if (skipped) {
+        status = 'pending';
+      } else if (child.mode === 'todo') {
+        status = 'todo';
+      } else {
+        // Test bodies are never executed in collection mode, so a selected test
+        // is reported in the passed bucket and flagged as `wouldRun`.
+        status = 'passed';
+        wouldRun = true;
       }
 
       const title = child.name;
       assertionResults.push({
-        ancestorTitles: [...ancestors],
+        ancestorTitles: [...parent.ancestors],
         duration: null,
-        failing: false,
+        failing: child.failing,
         failureDetails: [],
         failureMessages: [],
-        fullName: [...ancestors, title].join(' '),
+        fullName: [...parent.ancestors, title].join(' '),
         invocations: 0,
         location: null,
         numPassingAsserts: 0,
         retryReasons: [],
         startAt: null,
-        status: 'pending' as Status,
+        status,
         title,
+        wouldRun,
       });
     }
   };
-  walk(rootDescribeBlock, []);
+  walk(rootDescribeBlock, {
+    ancestors: [],
+    skipped: rootDescribeBlock.mode === 'skip',
+  });
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
-  return {
-    ...createEmptyTestResult(),
+  return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
-    numPendingTests: assertionResults.length,
     testFilePath: testPath,
-    testResults: assertionResults,
-  };
+  });
 };
+
+type WalkContext = {ancestors: Array<string>; skipped: boolean};
 
 export const runAndTransformResultsToJestFormat = async ({
   config,
@@ -208,6 +277,11 @@ export const runAndTransformResultsToJestFormat = async ({
   setupAfterEnvPerfStats: Config.SetupAfterEnvPerfStats;
 }): Promise<TestResult> => {
   const runResult: Circus.RunResult = await run();
+  const formatRetryError = makeRetryErrorFormatter(
+    config,
+    globalConfig,
+    testPath,
+  );
 
   let numFailingTests = 0;
   let numPassingTests = 0;
@@ -216,43 +290,24 @@ export const runAndTransformResultsToJestFormat = async ({
 
   const assertionResults: Array<AssertionResult> = runResult.testResults.map(
     testResult => {
-      let status: Status;
-      if (testResult.status === 'skip') {
-        status = 'pending';
+      // `TestCaseResult` names the same instant `startedAt`, so the field has
+      // to be renamed rather than spread through.
+      const {startedAt, ...assertionResult} = parseSingleTestResult(
+        testResult,
+        formatRetryError,
+      );
+
+      if (assertionResult.status === 'pending') {
         numPendingTests += 1;
-      } else if (testResult.status === 'todo') {
-        status = 'todo';
+      } else if (assertionResult.status === 'todo') {
         numTodoTests += 1;
-      } else if (testResult.errors.length > 0) {
-        status = 'failed';
+      } else if (assertionResult.status === 'failed') {
         numFailingTests += 1;
       } else {
-        status = 'passed';
         numPassingTests += 1;
       }
 
-      const ancestorTitles = testResult.testPath.filter(
-        name => name !== ROOT_DESCRIBE_BLOCK_NAME,
-      );
-      const title = ancestorTitles.pop();
-
-      return {
-        ancestorTitles,
-        duration: testResult.duration,
-        failing: testResult.failing,
-        failureDetails: testResult.errorsDetailed,
-        failureMessages: testResult.errors,
-        fullName: title
-          ? [...ancestorTitles, title].join(' ')
-          : ancestorTitles.join(' '),
-        invocations: testResult.invocations,
-        location: testResult.location,
-        numPassingAsserts: testResult.numPassingAsserts,
-        retryReasons: testResult.retryReasons,
-        startAt: testResult.startedAt,
-        status,
-        title: testResult.testPath.at(-1)!,
-      };
+      return {...assertionResult, startAt: startedAt};
     },
   );
 
@@ -269,12 +324,12 @@ export const runAndTransformResultsToJestFormat = async ({
       message: '',
       stack: runResult.unhandledErrors.join('\n'),
     };
-    failureMessage = `${failureMessage || ''}\n\n${runResult.unhandledErrors
-      .map(err => formatExecError(err, config, globalConfig))
+    failureMessage = `${failureMessage || ''}\n\n${runResult.unhandledErrorsDetailed
+      .map(error => formatExecError(error, config, globalConfig))
       .join('\n')}`;
   }
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   const emptyTestResult = createEmptyTestResult();
 
@@ -302,7 +357,7 @@ const handleSnapshotStateAfterRetry =
     switch (event.name) {
       case 'test_retry': {
         // Clear any snapshot data that occurred in previous test run
-        snapshotState.clear();
+        snapshotState.clear(event.test);
       }
     }
   };
@@ -317,6 +372,28 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
       });
       break;
     }
+    case 'test_started': {
+      const context = event.test.concurrent && getTestExecutionContext();
+      if (context) {
+        // The first runnable test consumes any assertions made in beforeAll.
+        const matcherState = {
+          ...jestExpect.getState(),
+          currentTestName: getTestID(event.test),
+          testFailing: event.test.failing,
+        };
+        jestExpect.setState({
+          assertionCalls: 0,
+          expectedAssertionsNumber: null,
+          expectedAssertionsNumberError: undefined,
+          isExpectingAssertions: false,
+          isExpectingAssertionsError: undefined,
+          numPassingAsserts: 0,
+          suppressedErrors: [],
+        });
+        context.matcherState = matcherState;
+      }
+      break;
+    }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
       _addSuppressedErrors(event.test);
@@ -329,11 +406,10 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
 const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
   const {isExpectingAssertions} = jestExpect.getState();
   const failures = jestExpect.extractExpectedAssertionsErrors();
-  if (isExpectingAssertions && test.errors.length > 0) {
-    // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-    return;
+  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
+  if (!isExpectingAssertions || test.errors.length === 0) {
+    test.errors.push(...failures.map(failure => failure.error));
   }
-  test.errors.push(...failures.map(failure => failure.error));
 };
 
 // Get suppressed errors from ``jest-matchers`` that weren't throw during

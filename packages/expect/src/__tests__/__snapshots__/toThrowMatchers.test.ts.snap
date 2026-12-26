@@ -114,6 +114,16 @@ Received value: <r>undefined</>
 
 `;
 
+exports[`toThrow error class threw, but class is a function without a prototype 1`] = `
+<d>expect(</><r>received</><d>).</>toThrow<d>(</><g>expected</><d>)</>
+
+<b>Matcher error</>: <g>expected</> value must be a class or a constructor function
+
+Expected has type:  function
+Expected has value: <g>[Function arrow]</>
+Cause: Function has non-object prototype 'undefined' in instanceof check
+`;
+
 exports[`toThrow error class threw, but class should not match (error subclass) 1`] = `
 <d>expect(</><r>received</><d>).</>not<d>.</>toThrow<d>(</><g>expected</><d>)</>
 

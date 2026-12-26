@@ -14,8 +14,9 @@ import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
-import {replacePathSepForRegex} from 'jest-regex-util';
+import {escapePathForRegex, replacePathSepForRegex} from 'jest-regex-util';
 import Resolver, {
+  preloadResolver,
   resolveRunner,
   resolveSequencer,
   resolveTestEnvironment,
@@ -144,6 +145,12 @@ function verifyDirectoryExists(path: string, key: string) {
   }
 }
 
+function omitUndefinedValues<T extends object>(config: T): T {
+  return Object.fromEntries(
+    Object.entries(config).filter(([, value]) => value !== undefined),
+  ) as T;
+}
+
 const mergeOptionWithPreset = <T extends 'moduleNameMapper' | 'transform'>(
   options: Config.InitialOptions,
   preset: Config.InitialOptions,
@@ -255,12 +262,11 @@ const setupPreset = async (
   mergeOptionWithPreset(options, preset, 'transform');
   mergeGlobalsWithPreset(options, preset);
 
-  return {...preset, ...options};
+  return {...omitUndefinedValues(preset), ...options};
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
   const transform = options.transform;
-  let babelJest;
   if (transform) {
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
@@ -272,29 +278,22 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
     });
 
     for (const pattern of [customJSPattern, customTSPattern]) {
-      if (pattern) {
-        const customTransformer = transform[pattern];
-        if (Array.isArray(customTransformer)) {
-          if (customTransformer[0] === 'babel-jest') {
-            babelJest = require.resolve('babel-jest');
-            customTransformer[0] = babelJest;
-          } else if (customTransformer[0].includes('babel-jest')) {
-            babelJest = customTransformer[0];
-          }
-        } else {
-          if (customTransformer === 'babel-jest') {
-            babelJest = require.resolve('babel-jest');
-            transform[pattern] = babelJest;
-          } else if (customTransformer.includes('babel-jest')) {
-            babelJest = customTransformer;
-          }
+      if (!pattern) {
+        continue;
+      }
+
+      const customTransformer = transform[pattern];
+      if (Array.isArray(customTransformer)) {
+        if (customTransformer[0] === 'babel-jest') {
+          customTransformer[0] = require.resolve('babel-jest');
         }
+      } else if (customTransformer === 'babel-jest') {
+        transform[pattern] = require.resolve('babel-jest');
       }
     }
   } else {
-    babelJest = require.resolve('babel-jest');
     options.transform = {
-      [DEFAULT_JS_PATTERN]: babelJest,
+      [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
     };
   }
 };
@@ -331,6 +330,34 @@ const normalizeCollectCoverageFrom = (
   return value;
 };
 
+const normalizeTestMatch = (rootDir: string, patterns: Array<string>) => {
+  // Windows path resolution treats glob escapes as separators. Keep the drive
+  // or UNC share intact and resolve only the part below it with POSIX rules.
+  const {root} = path.parse(rootDir);
+  const escapeDirectory = (dir: string) =>
+    escapeGlobCharacters(dir.replaceAll(path.sep, '/'));
+  const prefix = escapeDirectory(root);
+  const directory = escapeDirectory(rootDir.slice(root.length));
+
+  return patterns.map(pattern => {
+    const rootTag = /^(!*)<rootDir>/.exec(pattern);
+    if (!rootTag) {
+      return replacePathSepForGlob(pattern);
+    }
+
+    const [tag, negation] = rootTag;
+    const suffix = pattern.slice(tag.length);
+    // A Windows separator before . or .. is not an escaped dot in a glob.
+    const glob = replacePathSepForGlob(
+      path.sep === '\\'
+        ? suffix.replaceAll(/\\(?=\.{1,2}(?:[\\/]|$))/g, '/')
+        : suffix,
+    );
+    const resolved = path.posix.resolve('/', directory, `./${glob}`);
+    return negation + prefix + resolved.slice(1);
+  });
+};
+
 const normalizeUnmockedModulePathPatterns = (
   options: Config.InitialOptionsWithRootDir,
   key: keyof Pick<
@@ -343,14 +370,12 @@ const normalizeUnmockedModulePathPatterns = (
     | 'unmockedModulePathPatterns'
   >,
 ) =>
-  // _replaceRootDirTags is specifically well-suited for substituting
-  // <rootDir> in paths (it deals with properly interpreting relative path
-  // separators, etc).
-  //
-  // For patterns, direct global substitution is far more ideal, so we
-  // special case substitutions for patterns here.
+  // Normalize separators before inserting the already escaped path. A callback
+  // keeps replacement tokens like $& in directory names literal.
   options[key]!.map(pattern =>
-    replacePathSepForRegex(pattern.replaceAll('<rootDir>', options.rootDir)),
+    replacePathSepForRegex(pattern).replaceAll('<rootDir>', () =>
+      escapePathForRegex(options.rootDir),
+    ),
   );
 
 const normalizeMissingOptions = (
@@ -405,8 +430,7 @@ const normalizeReporters = ({
   reporters,
   rootDir,
 }: Config.InitialOptionsWithRootDir):
-  | Array<Config.ReporterConfig>
-  | undefined => {
+  Array<Config.ReporterConfig> | undefined => {
   if (!reporters || !Array.isArray(reporters)) {
     return undefined;
   }
@@ -535,20 +559,25 @@ export default async function normalize(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
   configPath?: string | null,
-  projectIndex = Number.POSITIVE_INFINITY,
+  projectIndex = Infinity,
   isProjectOptions?: boolean,
 ): Promise<{
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
+  // TODO: This runs before `setupPreset`, so options a preset contributes are
+  // never validated - a preset used from a project config can carry global-only
+  // options without a warning. Validating after the merge needs a way to not
+  // warn twice about the options the user spelled out here.
   const {hasDeprecationWarnings} = validate(initialOptions, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
     exampleConfig: isProjectOptions ? VALID_PROJECT_CONFIG : VALID_CONFIG,
     recursiveDenylist: [
       // 'coverageThreshold' allows to use 'global' and glob strings on the same
-      // level, there's currently no way we can deal with such config
-      'coverageThreshold',
+      // level, there's currently no way we can deal with such config. Denying
+      // it in a project config would swallow the global-only warning instead.
+      ...(isProjectOptions ? [] : ['coverageThreshold']),
       'globals',
       'moduleNameMapper',
       'testEnvironmentOptions',
@@ -558,7 +587,7 @@ export default async function normalize(
   });
 
   let options = normalizeMissingOptions(
-    normalizeRootDir(setFromArgv(initialOptions, argv)),
+    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
     configPath,
     projectIndex,
   );
@@ -620,6 +649,9 @@ export default async function normalize(
       key: 'resolver',
       rootDir: options.rootDir,
     });
+    // Resolution itself is synchronous, so the resolver has to be in memory
+    // before it starts. This is the only place it can be awaited.
+    await preloadResolver(newOptions.resolver);
   }
 
   validateExtensionsToTreatAsEsm(options.extensionsToTreatAsEsm);
@@ -764,17 +796,16 @@ export default async function normalize(
         const moduleNameMapper = oldOptions[key];
         value =
           moduleNameMapper &&
-          Object.keys(moduleNameMapper).map(regex => {
-            const item = moduleNameMapper && moduleNameMapper[regex];
-            return item && [regex, _replaceRootDirTags(options.rootDir, item)];
-          });
+          Object.entries(moduleNameMapper).map(
+            ([regex, item]) =>
+              item && [regex, _replaceRootDirTags(options.rootDir, item)],
+          );
         break;
       case 'transform':
         const transform = oldOptions[key];
         value =
           transform &&
-          Object.keys(transform).map(regex => {
-            const transformElement = transform[regex];
+          Object.entries(transform).map(([regex, transformElement]) => {
             return [
               regex,
               resolve(newOptions.resolver, {
@@ -800,7 +831,7 @@ export default async function normalize(
         value = normalizeUnmockedModulePathPatterns(oldOptions, key);
         break;
       case 'haste':
-        value = {...oldOptions[key]};
+        value = {...DEFAULT_CONFIG.haste, ...oldOptions[key]};
         if (value.hasteImplModulePath != null) {
           const resolvedHasteImpl = resolve(newOptions.resolver, {
             filePath: replaceRootDirInPath(
@@ -845,20 +876,20 @@ export default async function normalize(
       case 'moduleDirectories':
       case 'testMatch': {
         const option = oldOptions[key];
-        const rawValue =
-          Array.isArray(option) || option == null ? option : [option];
-        const replacedRootDirTags = _replaceRootDirTags(
-          escapeGlobCharacters(options.rootDir),
-          rawValue,
-        );
-
-        if (replacedRootDirTags) {
-          value = Array.isArray(replacedRootDirTags)
-            ? replacedRootDirTags.map(replacePathSepForGlob)
-            : replacePathSepForGlob(replacedRootDirTags);
-        } else {
-          value = replacedRootDirTags;
+        if (option == null) {
+          value = option;
+          break;
         }
+        const patterns = Array.isArray(option) ? option : [option];
+        value =
+          key === 'testMatch'
+            ? normalizeTestMatch(options.rootDir, patterns)
+            : patterns.map(directory =>
+                replaceRootDirInPath(
+                  options.rootDir,
+                  replacePathSepForGlob(directory),
+                ).replaceAll(path.sep, '/'),
+              );
         break;
       }
       case 'testRegex': {
@@ -968,6 +999,7 @@ export default async function normalize(
       case 'cache':
       case 'changedSince':
       case 'changedFilesWithAncestor':
+      case 'ci':
       case 'clearMocks':
       case 'collectCoverage':
       case 'coverageProvider':
@@ -1039,16 +1071,15 @@ export default async function normalize(
                 rootDir: options.rootDir,
               }),
             };
-          } else {
-            return {
-              config: watchPlugin[1] || {},
-              path: resolveWatchPlugin(newOptions.resolver, {
-                filePath: watchPlugin[0],
-                requireResolveFunction: requireResolve,
-                rootDir: options.rootDir,
-              }),
-            };
           }
+          return {
+            config: watchPlugin[1] || {},
+            path: resolveWatchPlugin(newOptions.resolver, {
+              filePath: watchPlugin[0],
+              requireResolveFunction: requireResolve,
+              rootDir: options.rootDir,
+            }),
+          };
         });
         break;
     }
@@ -1118,7 +1149,7 @@ export default async function normalize(
     newOptions.onlyChanged = newOptions.watch;
   }
 
-  newOptions.randomize = newOptions.randomize || argv.randomize;
+  newOptions.randomize ||= argv.randomize;
 
   newOptions.showSeed =
     newOptions.randomize || newOptions.showSeed || argv.showSeed;

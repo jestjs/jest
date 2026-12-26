@@ -89,13 +89,16 @@ export type WorkerMetadata = {
 
 export type CrawlerOptions = {
   computeSha1: boolean;
+  console: Console;
   enableSymlinks: boolean;
   data: InternalHasteMap;
   extensions: Array<string>;
   forceNodeFilesystemAPI: boolean;
   ignore: IgnoreMatcher;
+  retainAllFiles: boolean;
   rootDir: string;
   roots: Array<string>;
+  watchmanSockname: string | undefined;
 };
 
 export type HasteImpl = {
@@ -122,12 +125,17 @@ export type HasteRegExp = RegExp | ((str: string) => boolean);
 export type DuplicatesSet = Map<string, /* type */ number>;
 export type DuplicatesIndex = Map<string, Map<string, DuplicatesSet>>;
 
+export type MockDuplicates = Map<string, Set<string>>;
+
 export type InternalHasteMap = {
   clocks: WatchmanClocks;
   duplicates: DuplicatesIndex;
   files: FileData;
   map: ModuleMapData;
   mocks: MockData;
+  // Every file claiming a given mock name, so that removing the one `mocks`
+  // points at can fall back to a survivor instead of dropping the name.
+  mockDuplicates: MockDuplicates;
 };
 export type HasteMap = {
   hasteFS: HasteFS;
@@ -178,8 +186,8 @@ export type ChangeEvent = {
 export type DependencyExtractor = {
   extract: (
     code: string,
-    filePath: string,
-    defaultExtract: DependencyExtractor['extract'],
+    filePath?: string,
+    defaultExtract?: DependencyExtractor['extract'],
   ) => Iterable<string>;
   getCacheKey?: () => string;
 };

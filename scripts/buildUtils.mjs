@@ -81,19 +81,15 @@ function getPackages() {
         './package.json': './package.json',
         ...Object.fromEntries(
           Object.values(pkg.bin || {}).map(curr => [
-            curr.replace(/\.js$/, ''),
-            curr,
+            `./${curr.replace(/\.js$/, '')}`,
+            `./${curr}`,
           ]),
         ),
-        ...(pkg.name === 'jest-circus'
-          ? {'./runner': './build/runner.js'}
-          : {}),
-        ...(pkg.name === 'expect'
-          ? {
-              './build/matchers': './build/matchers.js',
-              './build/toThrowMatchers': './build/toThrowMatchers.js',
-            }
-          : {}),
+        ...(pkg.name === 'jest-circus' && {'./runner': './build/runner.js'}),
+        ...(pkg.name === 'expect' && {
+          './build/matchers': './build/matchers.js',
+          './build/toThrowMatchers': './build/toThrowMatchers.js',
+        }),
       },
       `Package "${pkg.name}" does not export correct files`,
     );
@@ -195,7 +191,7 @@ export function createBuildConfigs() {
               './src/workers/threadChild.ts',
             ),
           }
-        : pkg.name === 'jest-haste-map'
+        : pkg.name === 'jest-haste-map' || pkg.name === 'jest-snapshot'
           ? {worker: path.resolve(packageDir, './src/worker.ts')}
           : pkg.name === '@jest/reporters'
             ? {
@@ -228,9 +224,7 @@ export function createBuildConfigs() {
                         './src/setup_jest_globals.ts',
                       ),
                     }
-                  : pkg.name === 'jest-snapshot'
-                    ? {worker: path.resolve(packageDir, './src/worker.ts')}
-                    : {};
+                  : {};
 
     const extraEntryPoints =
       // skip expect for now
@@ -264,7 +258,18 @@ export function createBuildConfigs() {
           ...separateChunks,
           ...extraEntryPoints,
         },
-        externals: nodeExternals(),
+        externals: [
+          nodeExternals(),
+          // Publishing bumps `package.json` after the build, so an inlined
+          // version would be one release behind. The bundle is emitted to
+          // `<packageDir>/build`, hence the relative path.
+          ({context, request}, callback) =>
+            request != null &&
+            path.resolve(context, request) ===
+              path.join(packageDir, 'package.json')
+              ? callback(null, 'commonjs ../package.json')
+              : callback(),
+        ],
         mode: 'production',
         module: {
           rules: [
@@ -344,6 +349,9 @@ class IgnoreDynamicRequire {
             .for('require.resolve')
             .tap('IgnoreDynamicRequire', () => true);
           parser.hooks.call
+            .for('require.resolve.paths')
+            .tap('IgnoreDynamicRequire', () => true);
+          parser.hooks.typeof
             .for('require.resolve.paths')
             .tap('IgnoreDynamicRequire', () => true);
         });

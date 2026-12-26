@@ -9,17 +9,23 @@
 import exit from 'exit-x';
 import type {
   SerializableError,
+  TestEvents,
   TestFileEvent,
   TestResult,
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
 import HasteMap, {type SerializableModuleMap} from 'jest-haste-map';
 import {separateMessageFromStack} from 'jest-message-util';
-import type Resolver from 'jest-resolve';
+import {type default as Resolver, preloadResolver} from 'jest-resolve';
 import Runtime from 'jest-runtime';
 import {messageParent} from 'jest-worker';
 import runTest from './runTest';
 import type {ErrorWithCode, TestRunnerSerializedContext} from './types';
+import {
+  packFailureDetails,
+  packNestedErrors,
+  packTestResult,
+} from './workerMessages';
 
 export type SerializableResolver = {
   config: Config.ProjectConfig;
@@ -54,6 +60,7 @@ const formatError = (error: string | ErrorWithCode): SerializableError => {
   }
 
   return {
+    ...packNestedErrors(error),
     code: error.code || undefined,
     message: error.message,
     stack: error.stack,
@@ -70,9 +77,9 @@ const getResolver = (config: Config.ProjectConfig) => {
   return resolver;
 };
 
-export function setup(setupData: {
+export async function setup(setupData: {
   serializableResolvers: Array<SerializableResolver>;
-}): void {
+}): Promise<void> {
   // Module maps that will be needed for the test runs are passed.
   for (const {
     config,
@@ -81,11 +88,19 @@ export function setup(setupData: {
     const moduleMap = HasteMap.getStatic(config).getModuleMapFromJSON(
       serializableModuleMap,
     );
+    // `normalize` ran in the main process, so this worker has the resolver's
+    // path but has never loaded it. Do that now, while we can still await.
+    await preloadResolver(config.resolver);
     resolvers.set(config.id, Runtime.createResolver(config, moduleMap));
   }
 }
 
 const sendMessageToJest: TestFileEvent = (eventName, args) => {
+  if (eventName === 'test-case-result') {
+    const [testPath, result] = args as TestEvents['test-case-result'];
+    messageParent([eventName, [testPath, packFailureDetails(result)]]);
+    return;
+  }
   messageParent([eventName, args]);
 };
 
@@ -96,7 +111,7 @@ export async function worker({
   context,
 }: WorkerData): Promise<TestResult> {
   try {
-    return await runTest(
+    const testResult = await runTest(
       path,
       globalConfig,
       config,
@@ -110,6 +125,7 @@ export async function worker({
       },
       sendMessageToJest,
     );
+    return packTestResult(testResult);
   } catch (error: any) {
     throw formatError(error);
   }

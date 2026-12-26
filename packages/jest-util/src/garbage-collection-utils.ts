@@ -30,26 +30,35 @@ export type DeletionMode = 'soft' | 'off' | 'on';
  * Initializes the garbage collection utils with the given deletion mode.
  *
  * @param globalObject the global object on which to store the deletion mode.
- * @param deletionMode the deletion mode to use.
+ * @param deletionMode the deletion mode to use, or `undefined` when none was configured.
+ *
+ * @returns the mode that is in effect, which is the already initialized one if there is one.
  */
 export function initializeGarbageCollectionUtils(
   globalObject: typeof globalThis,
-  deletionMode: DeletionMode,
-): void {
-  const currentMode = Reflect.get(globalObject, DELETION_MODE_SYMBOL);
-  if (currentMode && currentMode !== deletionMode) {
-    console.warn(
-      chalk.yellow(
-        [
-          '[jest-util] garbage collection deletion mode already initialized, ignoring new mode',
-          `  Current: '${currentMode}'`,
-          `  Given: '${deletionMode}'`,
-        ].join('\n'),
-      ),
-    );
-    return;
+  deletionMode?: DeletionMode,
+): DeletionMode {
+  const currentMode: DeletionMode | undefined = Reflect.get(
+    globalObject,
+    DELETION_MODE_SYMBOL,
+  );
+  if (currentMode) {
+    if (deletionMode !== undefined && currentMode !== deletionMode) {
+      console.warn(
+        chalk.yellow(
+          [
+            '[jest-util] garbage collection deletion mode already initialized, ignoring new mode',
+            `  Current: '${currentMode}'`,
+            `  Given: '${deletionMode}'`,
+          ].join('\n'),
+        ),
+      );
+    }
+    return currentMode;
   }
-  Reflect.set(globalObject, DELETION_MODE_SYMBOL, deletionMode);
+  const modeToUse = deletionMode ?? 'soft';
+  Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
+  return modeToUse;
 }
 
 /**
@@ -59,15 +68,19 @@ export function initializeGarbageCollectionUtils(
  * @param value the given value.
  */
 export function deleteProperties(value: unknown): void {
-  if (getDeletionMode() !== 'off' && canDeleteProperties(value)) {
-    const protectedKeys = getProtectedKeys(
-      value,
-      Reflect.get(value, PROTECT_SYMBOL),
-    );
-    for (const key of Reflect.ownKeys(value)) {
-      if (!protectedKeys.includes(key) && key !== PROTECT_SYMBOL) {
-        deleteProperty(value, key);
-      }
+  if (getDeletionMode() === 'off' || !canDeleteProperties(value)) {
+    return;
+  }
+
+  const protectedProperties = Reflect.get(value, PROTECT_SYMBOL);
+  const isFullyProtected = protectedProperties?.length === 0;
+  if (isFullyProtected) {
+    return;
+  }
+  const protectedKeys = getProtectedKeys(value, protectedProperties);
+  for (const key of Reflect.ownKeys(value)) {
+    if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
+      deleteProperty(value, key);
     }
   }
 }
@@ -92,38 +105,34 @@ export function protectProperties<T>(
     return false;
   }
 
-  // Reflect.get may cause deprecation warnings, so we disable them temporarily
-  const originalEmitWarning = process.emitWarning;
-
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    process.emitWarning = () => {};
-    if (
-      depth >= 0 &&
-      canDeleteProperties(value) &&
-      !Reflect.has(value, PROTECT_SYMBOL)
-    ) {
-      const result = Reflect.defineProperty(value, PROTECT_SYMBOL, {
-        configurable: true,
-        enumerable: false,
-        value: properties,
-        writable: true,
-      });
-      for (const key of getProtectedKeys(value, properties)) {
-        try {
-          const nested = Reflect.get(value, key);
-          protectProperties(nested, [], depth - 1);
-        } catch {
-          // Reflect.get might fail in certain edge-cases
-          // Instead of failing the entire process, we will skip the property.
+  if (
+    depth >= 0 &&
+    canDeleteProperties(value) &&
+    !Reflect.has(value, PROTECT_SYMBOL)
+  ) {
+    const result = Reflect.defineProperty(value, PROTECT_SYMBOL, {
+      configurable: true,
+      enumerable: false,
+      value: properties,
+      writable: true,
+    });
+    for (const key of getProtectedKeys(value, properties)) {
+      try {
+        // Reading an accessor resolves it, which both triggers deprecation
+        // warnings and defeats lazy globals. Its value is protected once
+        // whoever owns it resolves it.
+        const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+        if (descriptor && 'value' in descriptor) {
+          protectProperties(descriptor.value, [], depth - 1);
         }
+      } catch {
+        // Inspecting exotic objects might fail, e.g. a proxy with a throwing trap.
+        // Instead of failing the entire process, we will skip the property.
       }
-      return result;
     }
-    return false;
-  } finally {
-    process.emitWarning = originalEmitWarning;
+    return result;
   }
+  return false;
 }
 
 /**
@@ -161,20 +170,26 @@ function deleteProperty(obj: object, key: string | symbol): boolean {
     return Reflect.deleteProperty(obj, key);
   }
 
-  const originalGetter = descriptor.get ?? (() => descriptor.value);
-  const originalSetter =
-    descriptor.set ?? (value => Reflect.set(obj, key, value));
-
   return Reflect.defineProperty(obj, key, {
     configurable: true,
     enumerable: descriptor.enumerable,
     get() {
       emitAccessWarning(obj, key);
-      return originalGetter();
+      return descriptor.get ? descriptor.get.call(this) : descriptor.value;
     },
     set(value) {
       emitAccessWarning(obj, key);
-      return originalSetter(value);
+      if (descriptor.set) {
+        descriptor.set.call(this, value);
+      } else if (descriptor.writable) {
+        // `this` is a derived object when the write is inherited.
+        Reflect.defineProperty(this, key, {
+          configurable: true,
+          enumerable: this === obj ? descriptor.enumerable : true,
+          value,
+          writable: true,
+        });
+      }
     },
   });
 }
@@ -200,7 +215,9 @@ function emitAccessWarning(obj: object, key: string | symbol): void {
         'Jest deletes objects that were set on the global scope between test files to reduce memory leaks.',
         'Currently it only "soft" deletes them and emits this warning if those objects were accessed after their deletion.',
         'In future versions of Jest, this behavior will change to "on", which will likely fail tests.',
-        'You can change the behavior in your test configuration now to reduce memory usage.',
+        'Set `testEnvironmentOptions.globalsCleanup` to "on" to delete them now and reduce memory usage,',
+        'or to "off" to disable the cleanup and this warning.',
+        'See https://jestjs.io/docs/configuration#testenvironmentoptions-object',
       ]
         .map(s => `  ${s}`)
         .join('\n'),

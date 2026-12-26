@@ -28,7 +28,7 @@ Remember to include the default `babel-jest` transformer explicitly, if you wish
 
 :::
 
-## Writing custom transformers
+## Writing custom transformers {#writing-custom-transformers}
 
 You can write your own transformer. The API of a transformer is as follows:
 
@@ -119,8 +119,7 @@ interface AsyncTransformer<TransformerConfig = unknown> {
 }
 
 type Transformer<TransformerConfig = unknown> =
-  | SyncTransformer<TransformerConfig>
-  | AsyncTransformer<TransformerConfig>;
+  SyncTransformer<TransformerConfig> | AsyncTransformer<TransformerConfig>;
 
 type TransformerCreator<
   X extends Transformer<TransformerConfig>,

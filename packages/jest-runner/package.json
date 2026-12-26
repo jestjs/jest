@@ -1,9 +1,9 @@
 {
   "name": "jest-runner",
-  "version": "30.4.2",
+  "version": "30.5.2",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/jest-runner"
   },
   "license": "MIT",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@jest/console": "workspace:*",
     "@jest/environment": "workspace:*",
+    "@jest/source-map": "workspace:*",
     "@jest/test-result": "workspace:*",
     "@jest/transform": "workspace:*",
     "@jest/types": "workspace:*",
@@ -39,17 +40,15 @@
     "jest-util": "workspace:*",
     "jest-watcher": "workspace:*",
     "jest-worker": "workspace:*",
-    "p-limit": "^3.1.0",
-    "source-map-support": "0.5.13"
+    "p-limit": "^3.1.0"
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
     "@types/graceful-fs": "^4.1.9",
-    "@types/source-map-support": "^0.5.10",
     "jest-jasmine2": "workspace:*"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"

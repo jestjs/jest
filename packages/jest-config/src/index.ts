@@ -86,8 +86,11 @@ export async function readConfig(
   // read individual configs for every project.
   skipArgvConfigOption?: boolean,
   parentConfigDirname?: string | null,
-  projectIndex = Number.POSITIVE_INFINITY,
+  projectIndex = Infinity,
   skipMultipleConfigError = false,
+  // Whether this config is read only as a project. `readConfigs` decides it,
+  // as it is the only place that knows which config supplies the global config.
+  isProjectOptions = false,
 ): Promise<ReadConfig> {
   const {config: initialOptions, configPath} = await readInitialOptions(
     argv.config,
@@ -99,16 +102,12 @@ export async function readConfig(
     },
   );
 
-  const packageRoot =
-    typeof packageRootOrConfig === 'string'
-      ? path.resolve(packageRootOrConfig)
-      : undefined;
   const {options, hasDeprecationWarnings} = await normalize(
     initialOptions,
     argv,
     configPath,
     projectIndex,
-    skipArgvConfigOption && !(packageRoot === parentConfigDirname),
+    isProjectOptions,
   );
 
   const {globalConfig, projectConfig} = groupOptions(options);
@@ -204,7 +203,6 @@ const groupOptions = (
     coverageDirectory: options.coverageDirectory,
     coveragePathIgnorePatterns: options.coveragePathIgnorePatterns,
     coverageProvider: options.coverageProvider,
-    coverageReporters: options.coverageReporters,
     cwd: options.cwd,
     dependencyExtractor: options.dependencyExtractor,
     detectLeaks: options.detectLeaks,
@@ -228,7 +226,6 @@ const groupOptions = (
     modulePaths: options.modulePaths,
     openHandlesTimeout: options.openHandlesTimeout,
     prettierPath: options.prettierPath,
-    reporters: options.reporters,
     resetMocks: options.resetMocks,
     resetModules: options.resetModules,
     resolver: options.resolver,
@@ -346,11 +343,10 @@ export async function readInitialOptions(
         ? replaceRootDirInPath(parentConfigDirname, rawOptions.rootDir)
         : parentConfigDirname;
       return {config: rawOptions, configPath: null};
-    } else {
-      throw new Error(
-        'Jest: Cannot use configuration as an object without a file path.',
-      );
     }
+    throw new Error(
+      'Jest: Cannot use configuration as an object without a file path.',
+    );
   }
   if (isJSONString(config)) {
     try {
@@ -358,7 +354,7 @@ export async function readInitialOptions(
       // and use as is.
       const initialOptions = JSON.parse(config);
       // NOTE: we might need to resolve this dir to an absolute path in the future
-      initialOptions.rootDir = initialOptions.rootDir || packageRootOrConfig;
+      initialOptions.rootDir ||= packageRootOrConfig;
       return {config: initialOptions, configPath: null};
     } catch {
       throw new Error(
@@ -402,7 +398,7 @@ export async function readConfigs(
   configs: Array<Config.ProjectConfig>;
   hasDeprecationWarnings: boolean;
 }> {
-  let globalConfig;
+  let globalConfig: Config.GlobalConfig | undefined;
   let hasDeprecationWarnings;
   let configs: Array<Config.ProjectConfig> = [];
   let projects = projectPaths;
@@ -422,6 +418,13 @@ export async function readConfigs(
       // and its config has `projects` settings, use that value instead.
       projects = globalConfig.projects;
     }
+  } else if (projectPaths.length > 1 && argv.config) {
+    // Every per-project read below sets `skipArgvConfigOption`, so this is the
+    // only place `--config` is read for the global scope.
+    const parsedConfig = await readConfig(argv, process.cwd());
+    configPath = parsedConfig.configPath;
+    hasDeprecationWarnings = parsedConfig.hasDeprecationWarnings;
+    globalConfig = parsedConfig.globalConfig;
   }
 
   if (projects.length > 0) {
@@ -433,16 +436,12 @@ export async function readConfigs(
       projects
         .filter(root => {
           // Ignore globbed files that cannot be `require`d.
-          if (
+          return !(
             typeof root === 'string' &&
             fs.existsSync(root) &&
             !fs.lstatSync(root).isDirectory() &&
-            !constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext))
-          ) {
-            return false;
-          }
-
-          return true;
+            constants.JEST_CONFIG_EXT_ORDER.every(ext => !root.endsWith(ext))
+          );
         })
         .map((root, projectIndex) => {
           const projectIsTheOnlyProject =
@@ -450,15 +449,34 @@ export async function readConfigs(
           const skipArgvConfigOption = !(
             projectIsTheOnlyProject && projectIsCwd
           );
+          const parentConfigDirname = configPath
+            ? path.dirname(configPath)
+            : cwd;
+          // The config that supplies the global config must not be validated
+          // as a project config - its global options are in the right place.
+          //
+          // When `skipArgvConfigOption` is already `false`, this project's
+          // `readConfig` call below reads `argv.config` itself, so it
+          // necessarily supplies the global config - checking
+          // `resolveConfigPath(root, cwd, ...)` here is both redundant and
+          // unsafe, since `root` (typically `cwd`) may have no discoverable
+          // config of its own to traverse to.
+          const suppliesGlobalConfig =
+            !skipArgvConfigOption ||
+            (globalConfig == null && projectIndex === 0) ||
+            (configPath != null &&
+              typeof root === 'string' &&
+              resolveConfigPath(root, cwd, projectIsCwd) === configPath);
 
           return readConfig(
             argv,
             root,
             skipArgvConfigOption,
-            configPath ? path.dirname(configPath) : cwd,
+            parentConfigDirname,
             projectIndex,
             // we wanna skip the warning if this is the "main" project
             projectIsCwd,
+            skipArgvConfigOption && !suppliesGlobalConfig,
           );
         }),
     );
@@ -467,10 +485,15 @@ export async function readConfigs(
     configs = parsedConfigs.map(({projectConfig}) => projectConfig);
     if (!hasDeprecationWarnings) {
       hasDeprecationWarnings = parsedConfigs.some(
-        ({hasDeprecationWarnings}) => !!hasDeprecationWarnings,
+        ({hasDeprecationWarnings}) => hasDeprecationWarnings,
       );
     }
     // If no config was passed initially, use the one from the first project
+    // TODO: In the next major, read the global config from `process.cwd()` when
+    // several projects are passed without `--config`, the way the `argv.config`
+    // branch above does, and drop this fallback. Today the first project
+    // doubles as the root config, so its global options apply to the whole run
+    // while the same options in the other projects are ignored.
     if (!globalConfig) {
       globalConfig = parsedConfigs[0].globalConfig;
     }

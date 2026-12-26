@@ -5,16 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {pathToFileURL} from 'node:url';
 import {SourceTextModule, SyntheticModule, createContext} from 'node:vm';
-import {
-  testWithLinkedSyntheticModule,
-  testWithSyncEsm,
-  testWithVmEsm,
-} from '@jest/test-utils';
+import {testWithSyncEsm, testWithVmEsm} from '@jest/test-utils';
 import type {JestEnvironment} from '@jest/environment';
 import {invariant} from 'jest-util';
 import type {CjsExportsCache} from '../CjsExportsCache';
-import {EsmLoader, LOAD_ASYNC, validateImportAttributes} from '../EsmLoader';
+import {EsmLoader, LOAD_ASYNC} from '../EsmLoader';
 import {CjsParseError} from '../ModuleExecutor';
 import type {FileCache} from '../FileCache';
 import type {JestGlobals} from '../JestGlobals';
@@ -24,6 +21,9 @@ import type {Resolution} from '../Resolution';
 import {TestState} from '../TestState';
 import type {TransformCache} from '../TransformCache';
 import type {CoreModuleProvider} from '../cjsRequire';
+
+const M_KEY = pathToFileURL('/m.mjs').href;
+const DEP_CJS_KEY = pathToFileURL('/dep.cjs').href;
 
 type Stubs = {
   resolution: jest.Mocked<Resolution>;
@@ -36,6 +36,12 @@ type Stubs = {
   coreModule: jest.Mocked<CoreModuleProvider>;
   jestGlobals: jest.Mocked<JestGlobals>;
   shouldLoadAsEsm: jest.MockedFunction<(modulePath: string) => boolean>;
+  containsModuleSyntax: jest.MockedFunction<
+    (source: string, filename: string) => boolean
+  >;
+  requireModule: jest.MockedFunction<
+    (from: string, moduleName: string) => unknown
+  >;
   requireModuleOrMock: jest.MockedFunction<
     (from: string, moduleName: string) => unknown
   >;
@@ -51,6 +57,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     cjsExportsCache: {
       getExportsOf: jest.fn(() => []),
     } as unknown as jest.Mocked<CjsExportsCache>,
+    containsModuleSyntax: jest.fn(() => false),
     coreModule: {
       require: jest.fn(),
     } as unknown as jest.Mocked<CoreModuleProvider>,
@@ -78,9 +85,13 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
       getModuleMock: jest.fn(),
       setModuleMock: jest.fn(),
     } as unknown as jest.Mocked<ModuleRegistries>,
-    requireModuleOrMock: jest.fn() as any,
+    requireModule: jest.fn<(from: string, moduleName: string) => unknown>(),
+    requireModuleOrMock:
+      jest.fn<(from: string, moduleName: string) => unknown>(),
     resolution: {
+      canResolveSync: jest.fn(() => true),
       isCoreModule: jest.fn(() => false),
+      isExplicitlyCommonjs: jest.fn(() => false),
       resolveEsm: jest.fn((_from, name) => name),
     } as unknown as jest.Mocked<Resolution>,
     shouldLoadAsEsm: jest.fn(() => true),
@@ -94,15 +105,18 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
   };
   const loader = new EsmLoader({
     cjsExportsCache: stubs.cjsExportsCache,
+    containsModuleSyntax: stubs.containsModuleSyntax,
     coreModule: stubs.coreModule,
     environment: stubs.environment,
     fileCache: stubs.fileCache,
     jestGlobals: stubs.jestGlobals,
     mockState: stubs.mockState,
     registries: stubs.registries,
+    requireModule: stubs.requireModule,
     requireModuleOrMock: stubs.requireModuleOrMock,
     resolution: stubs.resolution,
     shouldLoadAsEsm: stubs.shouldLoadAsEsm,
+    testPath: '/test.js',
     testState: stubs.testState,
     transformCache: stubs.transformCache,
   });
@@ -110,6 +124,20 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
 }
 
 describe('EsmLoader.tryLoadGraphSync', () => {
+  test('throws ERR_UNKNOWN_BUILTIN_MODULE for a core root with a suffix', () => {
+    const {loader} = makeLoader({
+      resolution: {
+        isCoreModule: jest.fn((name: string) => name === 'fs'),
+      } as unknown as jest.Mocked<Resolution>,
+    });
+    expect(() => loader.tryLoadGraphSync('fs', '?q', 'sync-preferred')).toThrow(
+      expect.objectContaining({
+        code: 'ERR_UNKNOWN_BUILTIN_MODULE',
+        message: 'No such built-in module: node:fs?q',
+      }),
+    );
+  });
+
   test('throws when testState reports torn down', () => {
     const {loader, stubs} = makeLoader();
     stubs.testState.teardown();
@@ -134,7 +162,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
         throw new Error('no deps');
       });
       await cached.evaluate();
-      esmRegistry.set('/m.mjs', cached);
+      esmRegistry.set(M_KEY, cached);
       const result = loader.tryLoadGraphSync('/m.mjs', '', 'sync-preferred');
       expect(result).toBe(cached);
     },
@@ -154,7 +182,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
         identifier: '/m.mjs',
       });
       expect(stashed.status).toBe('unlinked');
-      esmRegistry.set('/m.mjs', stashed);
+      esmRegistry.set(M_KEY, stashed);
       const result = loader.tryLoadGraphSync('/m.mjs', '', 'sync-preferred');
       expect(result).toBe(LOAD_ASYNC);
     },
@@ -177,14 +205,14 @@ describe('EsmLoader.tryLoadGraphSync', () => {
       // Drive to `'errored'` by forcing evaluate to fail.
       await errored.evaluate().catch(() => {});
       expect(errored.status).toBe('errored');
-      esmRegistry.set('/m.mjs', errored);
+      esmRegistry.set(M_KEY, errored);
       expect(() =>
         loader.tryLoadGraphSync('/m.mjs', '', 'sync-preferred'),
       ).toThrow('boom from module body');
     },
   );
 
-  testWithLinkedSyntheticModule(
+  testWithVmEsm(
     'rethrows when tryCommitSynthetic finds an errored entry (CJS-as-ESM)',
     async () => {
       // `resolveSpecifierForSyncGraph`'s CJS-as-ESM branch goes through
@@ -207,7 +235,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
       });
       await errored.evaluate().catch(() => {});
       expect(errored.status).toBe('errored');
-      esmRegistry.set('/dep.cjs', errored);
+      esmRegistry.set(DEP_CJS_KEY, errored);
 
       stubs.transformCache.transform.mockReturnValue(
         "import {x} from './dep.cjs'; globalThis.__x = x;",
@@ -250,7 +278,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
     },
   );
 
-  testWithLinkedSyntheticModule(
+  testWithVmEsm(
     'rethrows when an existing module mock is errored (importMockSync)',
     async () => {
       const {context, esmRegistry, loader, stubs} = makeLoader({
@@ -291,7 +319,7 @@ describe('EsmLoader.tryLoadGraphSync', () => {
 
   test("returns 'load-async' when registry has a mid-flight Promise (legacy async load)", () => {
     const {esmRegistry, loader} = makeLoader();
-    esmRegistry.set('/m.mjs', Promise.resolve());
+    esmRegistry.set(M_KEY, Promise.resolve());
     const result = loader.tryLoadGraphSync('/m.mjs', '', 'sync-preferred');
     expect(result).toBe(LOAD_ASYNC);
   });
@@ -306,10 +334,10 @@ describe('EsmLoader.tryLoadGraphSync', () => {
     });
     const result = loader.tryLoadGraphSync('/m.mjs', '', 'sync-preferred');
     expect(result).toBe(LOAD_ASYNC);
-    expect(stubs.transformCache.hasMutex).toHaveBeenCalledWith('/m.mjs');
+    expect(stubs.transformCache.hasMutex).toHaveBeenCalledWith(M_KEY);
   });
 
-  testWithLinkedSyntheticModule(
+  testWithVmEsm(
     'routes core-module specifiers through coreModule.require',
     () => {
       const {loader, stubs} = makeLoader({
@@ -320,13 +348,101 @@ describe('EsmLoader.tryLoadGraphSync', () => {
       });
       stubs.coreModule.require.mockReturnValue({foo: 'bar'});
       const result = loader.tryLoadGraphSync('fs', '', 'sync-preferred');
-      expect(stubs.coreModule.require).toHaveBeenCalledWith('fs', true);
+      expect(stubs.coreModule.require).toHaveBeenCalledWith('node:fs');
       expect(result).not.toBe(LOAD_ASYNC);
       invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
       expect(result.namespace).toMatchObject({
         default: {foo: 'bar'},
         foo: 'bar',
       });
+    },
+  );
+
+  testWithVmEsm('gives `fs` and `node:fs` the same namespace object', () => {
+    const {esmRegistry, loader, stubs} = makeLoader({
+      resolution: {
+        isCoreModule: jest.fn(
+          (name: string) => name === 'fs' || name === 'node:fs',
+        ),
+        resolveEsm: jest.fn(),
+      } as unknown as jest.Mocked<Resolution>,
+    });
+    stubs.coreModule.require.mockReturnValue({readFileSync: () => 'x'});
+    stubs.transformCache.transform.mockReturnValue(
+      [
+        "import * as bare from 'fs';",
+        "import * as prefixed from 'node:fs';",
+        'export const same = bare === prefixed;',
+      ].join('\n'),
+    );
+
+    const result = loader.tryLoadGraphSync('/entry.mjs', '', 'sync-preferred');
+
+    expect(result).not.toBe(LOAD_ASYNC);
+    invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
+    expect((result.namespace as {same: boolean}).same).toBe(true);
+    expect(stubs.coreModule.require).toHaveBeenCalledTimes(1);
+    expect(esmRegistry.keys().toArray()).toContain('node:fs');
+    expect(esmRegistry.keys().toArray()).not.toContain('fs');
+  });
+
+  testWithVmEsm(
+    'keeps the prefix for builtins that only exist as `node:`',
+    () => {
+      // `node:sqlite` has no bare counterpart, so stripping the prefix would
+      // send the loader looking for a `sqlite` file on disk.
+      const {esmRegistry, loader, stubs} = makeLoader({
+        resolution: {
+          isCoreModule: jest.fn((name: string) => name === 'node:sqlite'),
+          resolveEsm: jest.fn(),
+        } as unknown as jest.Mocked<Resolution>,
+      });
+      stubs.coreModule.require.mockReturnValue({DatabaseSync: () => {}});
+      stubs.transformCache.transform.mockReturnValue(
+        "import * as sqlite from 'node:sqlite';\nexport const loaded = typeof sqlite.DatabaseSync;",
+      );
+
+      const result = loader.tryLoadGraphSync(
+        '/entry.mjs',
+        '',
+        'sync-preferred',
+      );
+
+      expect(result).not.toBe(LOAD_ASYNC);
+      invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
+      expect((result.namespace as {loaded: string}).loaded).toBe('function');
+      expect(stubs.coreModule.require).toHaveBeenCalledWith('node:sqlite');
+      expect(esmRegistry.keys().toArray()).toContain('node:sqlite');
+    },
+  );
+
+  testWithVmEsm(
+    'import.meta.resolve answers with `node:` for a specifier that maps to a builtin',
+    () => {
+      // Pins the order: the builtin check has to run on the *resolved* name.
+      // `my-dns` is not itself a core module, so checking the incoming
+      // specifier would fall through and hand back a bogus `file://` URL.
+      const {loader, stubs} = makeLoader({
+        resolution: {
+          isCoreModule: jest.fn((name: string) => name === 'dns'),
+          resolveEsm: jest.fn((_from: string, name: string) =>
+            name === 'my-dns' ? 'dns' : name,
+          ),
+        } as unknown as jest.Mocked<Resolution>,
+      });
+      stubs.transformCache.transform.mockReturnValue(
+        "export const mapped = import.meta.resolve('my-dns');",
+      );
+
+      const result = loader.tryLoadGraphSync(
+        '/entry.mjs',
+        '',
+        'sync-preferred',
+      );
+
+      expect(result).not.toBe(LOAD_ASYNC);
+      invariant(result !== LOAD_ASYNC, 'Asserted above by the expect');
+      expect((result.namespace as {mapped: string}).mapped).toBe('node:dns');
     },
   );
 
@@ -373,8 +489,11 @@ describe('EsmLoader bridges', () => {
       });
       stubs.requireModuleOrMock.mockReturnValue({fromCjs: 'yes'});
       stubs.cjsExportsCache.getExportsOf.mockReturnValue(new Set(['fromCjs']));
-      stubs.transformCache.transform.mockReturnValue(
-        "import {fromCjs} from './dep.cjs'; globalThis.__cjsBridgeOk = fromCjs;",
+      // The unmarked-ESM probe transforms the dep too - answer per file.
+      stubs.transformCache.transform.mockImplementation(filename =>
+        filename === '/dep.cjs'
+          ? 'module.exports = {fromCjs: undefined};'
+          : "import {fromCjs} from './dep.cjs'; globalThis.__cjsBridgeOk = fromCjs;",
       );
       stubs.resolution.resolveEsm.mockReturnValue('/dep.cjs');
 
@@ -389,6 +508,32 @@ describe('EsmLoader bridges', () => {
         '/dep.cjs',
       );
       expect((context as any).__cjsBridgeOk).toBe('yes');
+    },
+  );
+
+  testWithSyncEsm(
+    'transforms a CJS dep once however many modules import it',
+    () => {
+      const {loader, stubs} = makeLoader({
+        shouldLoadAsEsm: jest.fn(modulePath => modulePath.endsWith('.mjs')),
+      });
+      const sources: Record<string, string> = {
+        '/a.mjs': "import '/shared.js';",
+        '/b.mjs': "import '/shared.js';",
+        '/entry.mjs': "import '/a.mjs'; import '/b.mjs'; import '/shared.js';",
+        '/shared.js': 'module.exports = {};',
+      };
+      stubs.transformCache.transform.mockImplementation(
+        filename => sources[filename],
+      );
+
+      loader.tryLoadGraphSync('/entry.mjs', '', 'sync-preferred');
+
+      const transformed = stubs.transformCache.transform.mock.calls.map(
+        ([filename]) => filename,
+      );
+      expect(transformed.filter(name => name === '/shared.js')).toHaveLength(1);
+      expect(stubs.requireModuleOrMock).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -421,7 +566,7 @@ describe('EsmLoader bridges', () => {
 });
 
 describe('EsmLoader mock dispatch', () => {
-  testWithLinkedSyntheticModule(
+  testWithVmEsm(
     'sync-required mode rejects async mock factory with ERR_REQUIRE_ASYNC_MODULE',
     () => {
       const {loader, stubs} = makeLoader({
@@ -444,7 +589,7 @@ describe('EsmLoader mock dispatch', () => {
     },
   );
 
-  testWithLinkedSyntheticModule(
+  testWithVmEsm(
     "sync-preferred mode bails on async mock factory ('load-async')",
     () => {
       const {loader, stubs} = makeLoader({
@@ -518,21 +663,131 @@ describe('EsmLoader.requireEsmModule', () => {
         throw new Error('no deps');
       });
       await synth.evaluate();
-      esmRegistry.set('/m.mjs', synth);
+      esmRegistry.set(M_KEY, synth);
       const ns = loader.requireEsmModule<{answer: number}>('/m.mjs');
       expect(ns.answer).toBe(42);
     },
   );
 
+  test('throws ERR_REQUIRE_ASYNC_MODULE when the resolver is async-only', () => {
+    const {loader, stubs} = makeLoader();
+    stubs.resolution.canResolveSync.mockReturnValue(false);
+    expect(() => loader.requireEsmModule('/m.mjs')).toThrow(
+      expect.objectContaining({
+        code: 'ERR_REQUIRE_ASYNC_MODULE',
+        message: expect.stringContaining('resolver is async-only'),
+      }),
+    );
+  });
+
   test('throws ERR_REQUIRE_ESM when the registry has a mid-flight Promise', () => {
     const {esmRegistry, loader} = makeLoader();
-    esmRegistry.set('/m.mjs', Promise.resolve());
+    esmRegistry.set(M_KEY, Promise.resolve());
     expect(() => loader.requireEsmModule('/m.mjs')).toThrow(
       expect.objectContaining({
         code: 'ERR_REQUIRE_ESM',
         message: expect.stringContaining('concurrent'),
       }),
     );
+  });
+
+  testWithVmEsm(
+    'unwraps a "module.exports" named export instead of returning the raw namespace',
+    async () => {
+      const {context, esmRegistry, loader} = makeLoader();
+      const unwrapped = {fromModuleExports: true};
+      const synth = new SyntheticModule(
+        ['module.exports', 'named'],
+        function () {
+          this.setExport('module.exports', unwrapped);
+          this.setExport('named', 'should-be-invisible');
+        },
+        {context, identifier: '/m.mjs'},
+      );
+      await synth.link(() => {
+        throw new Error('no deps');
+      });
+      await synth.evaluate();
+      esmRegistry.set(M_KEY, synth);
+      const result = loader.requireEsmModule<any>('/m.mjs');
+      expect(result).toBe(unwrapped);
+    },
+  );
+});
+
+describe('EsmLoader.loadAndEvaluate while another import of the module is pending', () => {
+  async function startPendingImport() {
+    const mutexes = new Map<string, Promise<void>>();
+    const transform = Promise.withResolvers<string>();
+    let isContextDropped = false;
+    const context = createContext({});
+    const {loader, stubs} = makeLoader({
+      environment: {
+        getVmContext: () => (isContextDropped ? null : context),
+      } as unknown as JestEnvironment,
+      resolution: {
+        canResolveSync: jest.fn(() => true),
+        hasDistinctAsyncResolver: jest.fn(() => false),
+        isCoreModule: jest.fn(() => false),
+        resolveEsmAsync: jest.fn(async (_from, name) => name),
+      } as unknown as jest.Mocked<Resolution>,
+      transformCache: {
+        awaitMutex: jest.fn((key: string) => mutexes.get(key)),
+        canTransformSync: jest.fn(() => false),
+        clearMutex: jest.fn((key: string) => {
+          mutexes.delete(key);
+        }),
+        hasMutex: jest.fn((key: string) => mutexes.has(key)),
+        setMutex: jest.fn((key: string, mutex: Promise<void>) => {
+          mutexes.set(key, mutex);
+        }),
+        transformAsync: jest.fn(() => transform.promise),
+      } as unknown as jest.Mocked<TransformCache>,
+    });
+    const pendingImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(mutexes.size).toBe(1);
+
+    return {
+      dropContext: () => {
+        isContextDropped = true;
+      },
+      finishTransform: () => transform.resolve('export const x = 1;'),
+      loader,
+      pendingImport,
+      stubs,
+    };
+  }
+
+  testWithVmEsm(
+    'shares the pending module when the environment no longer has a context',
+    async () => {
+      const {dropContext, finishTransform, loader, pendingImport} =
+        await startPendingImport();
+      dropContext();
+
+      const secondImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+      finishTransform();
+
+      const module = await pendingImport;
+      expect(module).toMatchObject({namespace: {x: 1}, status: 'evaluated'});
+      expect(await secondImport).toBe(module);
+    },
+  );
+
+  testWithSyncEsm('throws when the runtime has been torn down', async () => {
+    const {dropContext, finishTransform, loader, pendingImport, stubs} =
+      await startPendingImport();
+    stubs.testState.teardown();
+    dropContext();
+
+    const secondImport = loader.loadAndEvaluate('/test.js', '/m.mjs');
+    finishTransform();
+
+    await expect(secondImport).rejects.toThrow(
+      'You are trying to `import` a file after the Jest environment has been torn down.',
+    );
+    await pendingImport;
   });
 });
 
@@ -571,192 +826,40 @@ describe('EsmLoader.dynamicImportFromCjs (legacy linkAndEvaluate)', () => {
   );
 });
 
-describe('validateImportAttributes', () => {
-  // Each test uses a unique modulePath/referencingIdentifier pair so the
-  // deprecation-warn dedup cache (module-scoped in EsmLoader) doesn't suppress
-  // across tests.
-  let counter = 0;
-  const uniquePaths = () => {
-    counter += 1;
-    return {
-      js: `/test-${counter}.js`,
-      json: `/test-${counter}.json`,
-      referencer: `/referencer-${counter}.mjs`,
-    };
-  };
-
-  describe('JSON modules', () => {
-    test('accepts type: json', () => {
-      const {json, referencer} = uniquePaths();
-      expect(() =>
-        validateImportAttributes(json, {type: 'json'}, referencer),
-      ).not.toThrow();
-    });
-
-    test('throws ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE when type is wrong', () => {
-      const {json, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(json, {type: 'css'}, referencer);
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error).not.toBeNull();
-      expect(error).toBeInstanceOf(TypeError);
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE');
-      expect(error?.message).toMatch(/not of type "css"/);
-    });
-
-    test('warns once per (referencer, module) when no attribute is present', () => {
-      const {json, referencer} = uniquePaths();
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validateImportAttributes(json, {}, referencer);
-        validateImportAttributes(json, {}, referencer);
-        validateImportAttributes(json, {}, referencer);
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy).toHaveBeenCalledWith(
-          expect.stringContaining(
-            'importing JSON without an import attribute is deprecated',
-          ),
-        );
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
-
-    test('warns again for a different referencer importing the same module', () => {
-      const {json, referencer} = uniquePaths();
-      const otherReferencer = `${referencer}-other`;
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validateImportAttributes(json, {}, referencer);
-        validateImportAttributes(json, {}, otherReferencer);
-        expect(warnSpy).toHaveBeenCalledTimes(2);
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
-
-    test('treats data:application/json URIs as JSON modules', () => {
-      const {referencer} = uniquePaths();
-      const dataUri = 'data:application/json,{"x":1}';
-      // type: 'json' is accepted
-      expect(() =>
-        validateImportAttributes(dataUri, {type: 'json'}, referencer),
-      ).not.toThrow();
-      // Wrong type is rejected
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(dataUri, {type: 'css'}, referencer);
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE');
-    });
-
-    test('truncates data: URI payload in the deprecation warning', () => {
-      const {referencer} = uniquePaths();
-      const huge = 'a'.repeat(10_000);
-      const dataUri = `data:application/json,${encodeURIComponent(huge)}`;
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validateImportAttributes(dataUri, {}, referencer);
-        expect(warnSpy).toHaveBeenCalledTimes(1);
-        const message = warnSpy.mock.calls[0][0];
-        expect(message).toContain('data:application/json,…');
-        expect(message).not.toContain(huge);
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
-
-    test('warning mentions both static and dynamic syntax', () => {
-      const {json, referencer} = uniquePaths();
-      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      try {
-        validateImportAttributes(json, {}, referencer);
-        const message = warnSpy.mock.calls[0][0];
-        expect(message).toContain("with { type: 'json' }");
-        expect(message).toContain("{ with: { type: 'json' } }");
-      } finally {
-        warnSpy.mockRestore();
-      }
-    });
-  });
-
-  describe('non-JSON modules', () => {
-    test('accepts no attributes', () => {
-      const {js, referencer} = uniquePaths();
-      expect(() => validateImportAttributes(js, {}, referencer)).not.toThrow();
-    });
-
-    test('throws ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE when type is set', () => {
-      const {js, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(js, {type: 'javascript'}, referencer);
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE');
-      expect(error?.message).toMatch(/not of type "javascript"/);
-    });
-
-    test('throws when type: json is asserted on non-JSON', () => {
-      const {js, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(js, {type: 'json'}, referencer);
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_TYPE_INCOMPATIBLE');
-    });
-  });
-
-  describe('unknown attribute keys', () => {
-    test('throws ERR_IMPORT_ATTRIBUTE_UNSUPPORTED on a JSON module', () => {
-      const {json, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(
-          json,
-          {cache: 'no-store', type: 'json'},
-          referencer,
-        );
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_UNSUPPORTED');
-      expect(error?.message).toMatch(/Import attribute "cache"/);
-    });
-
-    test('throws ERR_IMPORT_ATTRIBUTE_UNSUPPORTED on a non-JSON module', () => {
-      const {js, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(js, {foo: 'bar'}, referencer);
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_UNSUPPORTED');
-    });
-
-    test('rejects unknown key before reporting type-mismatch', () => {
-      // Unknown-key check is first per Node's `validateAttributes` order.
-      const {json, referencer} = uniquePaths();
-      let error: NodeJS.ErrnoException | null = null;
-      try {
-        validateImportAttributes(
-          json,
-          {nonsense: 'x', type: 'css'},
-          referencer,
-        );
-      } catch (error_) {
-        error = error_ as NodeJS.ErrnoException;
-      }
-      expect(error?.code).toBe('ERR_IMPORT_ATTRIBUTE_UNSUPPORTED');
+describe('requireResultFromModule', () => {
+  test('hands out the raw namespace when sync evaluation is unavailable', () => {
+    const {stubs} = makeLoader();
+    jest.isolateModules(() => {
+      jest.doMock('../nodeCapabilities', () => ({
+        ...jest.requireActual<typeof import('../nodeCapabilities')>(
+          '../nodeCapabilities',
+        ),
+        supportsSyncEvaluate: false,
+      }));
+      const {EsmLoader: GatedEsmLoader} = require('../EsmLoader');
+      const loader = new GatedEsmLoader({
+        cjsExportsCache: stubs.cjsExportsCache,
+        coreModule: stubs.coreModule,
+        environment: stubs.environment,
+        fileCache: stubs.fileCache,
+        jestGlobals: stubs.jestGlobals,
+        mockState: stubs.mockState,
+        registries: stubs.registries,
+        requireModule: stubs.requireModule,
+        requireModuleOrMock: stubs.requireModuleOrMock,
+        resolution: stubs.resolution,
+        shouldLoadAsEsm: stubs.shouldLoadAsEsm,
+        testPath: '/test.js',
+        testState: stubs.testState,
+        transformCache: stubs.transformCache,
+      });
+      const namespace = {default: 'D', x: 1};
+      const module = {
+        identifier: '/m.mjs',
+        namespace,
+        status: 'evaluated',
+      };
+      expect(loader.requireResultFromModule(module)).toBe(namespace);
     });
   });
 });

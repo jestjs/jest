@@ -24,37 +24,58 @@ const createState = (): Circus.State => {
   return {
     currentDescribeBlock: ROOT_DESCRIBE_BLOCK,
     currentlyRunningTest: null,
+    describeRetryOptions: new WeakMap(),
     expand: undefined,
     hasFocusedTests: false,
     hasStarted: false,
     includeTestLocationInResult: false,
     maxConcurrency: 5,
     parentProcess: null,
+    processErrorGeneration: 0,
     rootDescribeBlock: ROOT_DESCRIBE_BLOCK,
     seed: 0,
     testNamePattern: null,
     testTimeout: 5000,
     unhandledErrors: [],
     unhandledRejectionErrorByPromise: new Map(),
+    unhandledRejectionErrorByPromiseByHook: new WeakMap(),
+    unhandledRejectionErrorByPromiseTarget: new WeakMap(),
   };
 };
 
-export const getState = (): Circus.State =>
-  (globalThis as Global.Global)[STATE_SYM] as Circus.State;
+const initializeState = (state: Circus.State): Circus.State => {
+  state.describeRetryOptions ??= new WeakMap();
+  state.processErrorGeneration ??= 0;
+  state.unhandledRejectionErrorByPromiseByHook ??= new WeakMap();
+  state.unhandledRejectionErrorByPromiseTarget ??= new WeakMap();
+  return state;
+};
+
+// A read of a global inside the vm context is slow, and this is read for every
+// event. The global is there for the environment's globals cleanup.
+let currentState: Circus.State;
+
+export const getState = (): Circus.State => currentState;
 export const setState = (state: Circus.State): Circus.State => {
-  setGlobal(globalThis, STATE_SYM, state);
-  protectProperties(state, [
+  const initializedState = initializeState(state);
+  currentState = initializedState;
+  setGlobal(globalThis, STATE_SYM, initializedState);
+  protectProperties(initializedState, [
+    'describeRetryOptions',
     'hasFocusedTests',
     'hasStarted',
     'includeTestLocationInResult',
     'maxConcurrency',
+    'processErrorGeneration',
     'seed',
     'testNamePattern',
     'testTimeout',
     'unhandledErrors',
     'unhandledRejectionErrorByPromise',
+    'unhandledRejectionErrorByPromiseByHook',
+    'unhandledRejectionErrorByPromiseTarget',
   ]);
-  return state;
+  return initializedState;
 };
 export const resetState = (): void => {
   setState(createState());

@@ -97,7 +97,7 @@ import Link from '../Link';
 
 it('changes the class when hovered', () => {
   const component = renderer.create(
-    <Link page="http://www.facebook.com">Facebook</Link>,
+    <Link page="https://www.facebook.com">Facebook</Link>,
   );
   let tree = component.toJSON();
   expect(tree).toMatchSnapshot();
@@ -126,7 +126,7 @@ When you run `yarn test` or `jest`, this will produce an output file like this:
 exports[`changes the class when hovered 1`] = `
 <a
   className="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
   onMouseEnter={[Function]}
   onMouseLeave={[Function]}
 >
@@ -137,7 +137,7 @@ exports[`changes the class when hovered 1`] = `
 exports[`changes the class when hovered 2`] = `
 <a
   className="hovered"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
   onMouseEnter={[Function]}
   onMouseLeave={[Function]}
 >
@@ -148,7 +148,7 @@ exports[`changes the class when hovered 2`] = `
 exports[`changes the class when hovered 3`] = `
 <a
   className="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
   onMouseEnter={[Function]}
   onMouseLeave={[Function]}
 >
@@ -161,7 +161,7 @@ The next time you run the tests, the rendered output will be compared to the pre
 
 The code for this example is available at [examples/snapshot](https://github.com/jestjs/jest/tree/main/examples/snapshot).
 
-#### Snapshot Testing with Mocks, Enzyme and React 16+
+#### Snapshot Testing with Mocks, Enzyme and React 16+ {#snapshot-testing-with-mocks-enzyme-and-react-16}
 
 There's a caveat around snapshot testing when using Enzyme and React 16+. If you mock out a module using the following style:
 

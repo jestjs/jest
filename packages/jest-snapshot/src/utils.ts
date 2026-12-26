@@ -112,22 +112,23 @@ export const deepMerge = (target: any, source: any): any => {
   if (isObject(target) && isObject(source)) {
     const mergedOutput = {...target};
 
-    for (const key of Object.keys(source)) {
-      if (isObject(source[key]) && !source[key].$$typeof) {
+    for (const [key, sourceValue] of Object.entries<any>(source)) {
+      if (isObject(sourceValue) && !sourceValue.$$typeof) {
         if (key in target) {
-          mergedOutput[key] = deepMerge(target[key], source[key]);
+          mergedOutput[key] = deepMerge(target[key], sourceValue);
         } else {
-          Object.assign(mergedOutput, {[key]: source[key]});
+          Object.assign(mergedOutput, {[key]: sourceValue});
         }
-      } else if (Array.isArray(source[key])) {
-        mergedOutput[key] = deepMergeArray(target[key], source[key]);
+      } else if (Array.isArray(sourceValue)) {
+        mergedOutput[key] = deepMergeArray(target[key], sourceValue);
       } else {
-        Object.assign(mergedOutput, {[key]: source[key]});
+        Object.assign(mergedOutput, {[key]: sourceValue});
       }
     }
 
     return mergedOutput;
-  } else if (Array.isArray(target) && Array.isArray(source)) {
+  }
+  if (Array.isArray(target) && Array.isArray(source)) {
     return deepMergeArray(target, source);
   }
 
@@ -153,43 +154,64 @@ const indent = (
       if (index === 0) {
         // First line is either a 1-line snapshot or a blank line.
         return line;
-      } else if (index === lines.length - 1) {
+      }
+      if (index === lines.length - 1) {
         // The last line should be placed on the same level as the expect call.
         return indentation.repeat(numIndents) + line;
-      } else {
-        // Do not indent empty lines.
-        if (line === '') {
-          return line;
-        }
-
-        // Not last line, indent one level deeper than expect call.
-        return indentation.repeat(numIndents + 1) + line;
       }
+      // Do not indent empty lines.
+      if (line === '') {
+        return line;
+      }
+
+      // Not last line, indent one level deeper than expect call.
+      return indentation.repeat(numIndents + 1) + line;
     })
     .join('\n');
 };
 
-const generate = (
-  require(
-    require.resolve('@babel/generator', {
+// Loading babel costs well over a hundred modules, and only writing inline
+// snapshots needs it, so defer it until the first snapshot is processed.
+function loadBabel() {
+  const generate = (
+    require(
+      require.resolve('@babel/generator', {
+        [Symbol.for('jest-resolve-outside-vm-option')]: true,
+      }),
+    ) as typeof import('@babel/generator')
+  ).default;
+
+  const {parseSync, types} = require(
+    require.resolve('@babel/core', {
       [Symbol.for('jest-resolve-outside-vm-option')]: true,
     }),
-  ) as typeof import('@babel/generator')
-).default;
+  ) as typeof import('@babel/core');
 
-const {parseSync, types} = require(
-  require.resolve('@babel/core', {
-    [Symbol.for('jest-resolve-outside-vm-option')]: true,
-  }),
-) as typeof import('@babel/core');
+  const {
+    isAwaitExpression,
+    templateElement,
+    templateLiteral,
+    traverseFast,
+    traverse,
+  } = types;
 
-const {
-  isAwaitExpression,
-  templateElement,
-  templateLiteral,
-  traverseFast,
-  traverse,
-} = types;
+  return {
+    generate,
+    isAwaitExpression,
+    parseSync,
+    templateElement,
+    templateLiteral,
+    traverse,
+    traverseFast,
+  };
+}
+
+let babel: ReturnType<typeof loadBabel> | undefined;
+
+function getBabel() {
+  babel ??= loadBabel();
+  return babel;
+}
 
 export const processInlineSnapshotsWithBabel = (
   snapshots: Array<InlineSnapshot>,
@@ -200,12 +222,13 @@ export const processInlineSnapshotsWithBabel = (
   sourceFile: string;
   sourceFileWithSnapshots: string;
 } => {
+  const {generate, parseSync} = getBabel();
   const sourceFile = fs.readFileSync(sourceFilePath, 'utf8');
 
   // TypeScript projects may not have a babel config; make sure they can be parsed anyway.
   const presets = [require.resolve('babel-preset-current-node-syntax')];
   const plugins: Array<PluginItem> = [];
-  if (/\.([cm]?ts|tsx)$/.test(sourceFilePath)) {
+  if (/\.(?:[cm]?ts|tsx)$/.test(sourceFilePath)) {
     plugins.push([
       require.resolve('@babel/plugin-syntax-typescript'),
       {isTSX: sourceFilePath.endsWith('x')},
@@ -218,7 +241,7 @@ export const processInlineSnapshotsWithBabel = (
   // by one to formatting parser.
   const snapshotMatcherNames: Array<string> = [];
 
-  let ast: ParseResult | null = null;
+  let ast: ParseResult | null;
 
   try {
     ast = parseSync(sourceFile, {
@@ -291,6 +314,8 @@ export const processPrettierAst = (
   snapshotMatcherNames: Array<string>,
   keepNode?: boolean,
 ): void => {
+  const {isAwaitExpression, templateElement, templateLiteral, traverse} =
+    getBabel();
   traverse(ast, (node: Node, ancestors: TraversalAncestors) => {
     if (node.type !== 'CallExpression') return;
 
@@ -308,10 +333,12 @@ export const processPrettierAst = (
     let snapshotIndex: number | undefined;
     let snapshot: string | undefined;
     for (const [i, node] of args.entries()) {
-      if (node.type === 'TemplateLiteral') {
-        snapshotIndex = i;
-        snapshot = node.quasis[0].value.raw;
+      if (node.type !== 'TemplateLiteral') {
+        continue;
       }
+
+      snapshotIndex = i;
+      snapshot = node.quasis[0].value.raw;
     }
     if (snapshot === undefined) {
       return;
@@ -327,10 +354,11 @@ export const processPrettierAst = (
     snapshot = indent(
       snapshot,
       Math.ceil(
-        useSpaces
-          ? startColumn / (options?.tabWidth ?? 1)
-          : // Each tab is 2 characters.
-            startColumn / 2,
+        startColumn /
+          (useSpaces
+            ? (options?.tabWidth ?? 1)
+            : // Each tab is 2 characters.
+              2),
       ),
       useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
     );
@@ -377,6 +405,7 @@ const traverseAst = (
   ast: File | Program,
   snapshotMatcherNames: Array<string>,
 ) => {
+  const {templateElement, templateLiteral, traverseFast} = getBabel();
   const groupedSnapshots = groupSnapshotsByFrame(snapshots);
   const remainingSnapshots = new Set(snapshots.map(({snapshot}) => snapshot));
 

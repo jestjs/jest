@@ -158,22 +158,26 @@ export default class BufferedConsole extends Console {
   override timeEnd(label = 'default'): void {
     const startTime = this._timers[label];
 
-    if (startTime != null) {
-      const endTime = new Date();
-      const time = endTime.getTime() - startTime.getTime();
-      this._log('time', format(`${label}: ${formatTime(time)}`));
-      delete this._timers[label];
+    if (startTime == null) {
+      return;
     }
+
+    const endTime = new Date();
+    const time = endTime.getTime() - startTime.getTime();
+    this._log('time', format(`${label}: ${formatTime(time)}`));
+    delete this._timers[label];
   }
 
   override timeLog(label = 'default', ...data: Array<unknown>): void {
     const startTime = this._timers[label];
 
-    if (startTime != null) {
-      const endTime = new Date();
-      const time = endTime.getTime() - startTime.getTime();
-      this._log('time', format(`${label}: ${formatTime(time)}`, ...data));
+    if (startTime == null) {
+      return;
     }
+
+    const endTime = new Date();
+    const time = endTime.getTime() - startTime.getTime();
+    this._log('time', format('%s', `${label}: ${formatTime(time)}`, ...data));
   }
 
   override warn(firstArg: unknown, ...rest: Array<unknown>): void {

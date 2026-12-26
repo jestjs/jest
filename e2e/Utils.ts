@@ -7,7 +7,7 @@
 
 import * as path from 'node:path';
 import * as util from 'node:util';
-import dedentBase from 'dedent';
+import dedent from 'dedent';
 import {
   type ExecaSyncError,
   type SyncOptions as ExecaSyncOptions,
@@ -19,7 +19,7 @@ import slash from 'slash';
 import which from 'which';
 import type {Config} from '@jest/types';
 
-const dedent = dedentBase.withOptions({escapeSpecialCharacters: true});
+const dedentWithoutTrim = dedent.withOptions({trimWhitespace: false});
 
 export const run = (
   cmd: string,
@@ -33,7 +33,7 @@ export const run = (
     preferLocal: false,
     reject: false,
   };
-  const result = spawnSync(cmd.split(/\s/)[0], args, spawnOptions);
+  const result = spawnSync(cmd.split(/\s/, 1)[0], args, spawnOptions);
 
   if (result.exitCode !== 0) {
     const errorResult = result as ExecaSyncError;
@@ -129,9 +129,11 @@ export const cleanup = (directory: string) => {
 export const writeFiles = (
   directory: string,
   files: {[filename: string]: string},
+  {skipTrim = false}: {skipTrim?: boolean} = {},
 ) => {
+  const format = skipTrim ? dedentWithoutTrim : dedent;
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(files)) {
+  for (const [fileOrPath, contents] of Object.entries(files)) {
     const dirname = path.dirname(fileOrPath);
 
     if (dirname !== '/') {
@@ -139,7 +141,7 @@ export const writeFiles = (
     }
     fs.writeFileSync(
       path.resolve(directory, ...fileOrPath.split('/')),
-      dedent(files[fileOrPath]),
+      format(contents),
     );
   }
 };
@@ -149,8 +151,7 @@ export const writeSymlinks = (
   symlinks: {[existingFile: string]: string},
 ) => {
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(symlinks)) {
-    const symLinkPath = symlinks[fileOrPath];
+  for (const [fileOrPath, symLinkPath] of Object.entries(symlinks)) {
     const dirname = path.dirname(symLinkPath);
 
     if (dirname !== '/') {
@@ -185,9 +186,9 @@ export const copyDir = (src: string, dest: string) => {
     if (!fs.existsSync(dest)) {
       fs.mkdirSync(dest);
     }
-    fs.readdirSync(src).map(filePath =>
-      copyDir(path.join(src, filePath), path.join(dest, filePath)),
-    );
+    for (const filePath of fs.readdirSync(src)) {
+      copyDir(path.join(src, filePath), path.join(dest, filePath));
+    }
   } else {
     fs.writeFileSync(dest, fs.readFileSync(src));
   }
@@ -204,11 +205,11 @@ const replaceTime = (str: string) =>
 export const replaceNodeInfo = (str: string) =>
   str
     .replaceAll(/[^\n]*node:internal\/[^\n]*\n?/g, '')
-    .replaceAll(/Node\.js v\d+\.\d+\.\d+/g, 'Node.js <<REPLACED>>');
+    .replaceAll(/Node\.js v\d+\.\d+\.\d+(?:-[\w.]+)?/g, 'Node.js <<REPLACED>>');
 
 export const replaceJestBuildLineNumbers = (str: string) =>
   str.replaceAll(
-    /([^:\s]*[\w-]+[/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
+    /([^:\s]*[\w-][/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
     '$1<<REPLACED>>',
   );
 
@@ -273,7 +274,7 @@ export const extractSummary = (stdout: string) => {
   const rest = stdout
     .replace(match[0], '')
     // remove all timestamps
-    .replaceAll(/\s*\(\d*\.?\d+ m?s\b\)$/gm, '');
+    .replaceAll(/\s*\(\d*\.?\d+ m?s\)$/gm, '');
 
   return {
     rest: rest.trim(),

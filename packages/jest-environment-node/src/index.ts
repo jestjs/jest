@@ -51,14 +51,39 @@ type GlobalProperties = Array<keyof typeof globalThis>;
 // inspected by deleteProperties at teardown.
 const storageGlobals = new Set(['localStorage', 'sessionStorage']);
 
+// Reading the property descriptor of any of these makes Node load undici.
+const undiciGlobals = new Set([
+  'CloseEvent',
+  'ErrorEvent',
+  'EventSource',
+  'FormData',
+  'Headers',
+  'MessageEvent',
+  'Request',
+  'Response',
+  'WebSocket',
+]);
+
+function getGlobalDescriptor(
+  property: keyof typeof globalThis,
+): PropertyDescriptor | undefined {
+  if (undiciGlobals.has(property)) {
+    return {
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(
+        globalThis,
+        property,
+      ),
+    };
+  }
+  return Object.getOwnPropertyDescriptor(globalThis, property);
+}
+
 const nodeGlobals = new Map(
   (Object.getOwnPropertyNames(globalThis) as GlobalProperties)
     .filter(global => !denyList.has(global as string))
     .map(nodeGlobalsKey => {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        nodeGlobalsKey,
-      );
+      const descriptor = getGlobalDescriptor(nodeGlobalsKey);
 
       if (!descriptor) {
         throw new Error(
@@ -100,8 +125,10 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
   constructor(config: JestEnvironmentConfig, _context: EnvironmentContext) {
     const {projectConfig} = config;
 
-    const globalsCleanupMode = readGlobalsCleanupConfig(projectConfig);
-    initializeGarbageCollectionUtils(globalThis, globalsCleanupMode);
+    const globalsCleanupMode = initializeGarbageCollectionUtils(
+      globalThis,
+      readGlobalsCleanupConfig(projectConfig),
+    );
 
     this._globalProxy = new GlobalProxy();
     this.context = createContext(this._globalProxy.proxy());
@@ -115,8 +142,12 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       Object.getOwnPropertyNames(global) as GlobalProperties,
     );
     for (const [nodeGlobalsKey, descriptor] of nodeGlobals) {
-      if (!storageGlobals.has(nodeGlobalsKey as string)) {
-        protectProperties(globalThis[nodeGlobalsKey]);
+      // Reading an accessor global resolves it - on Node 26 the builtin modules
+      // are lazy globals, so this would load every one of them (and emit their
+      // deprecation warnings) for each environment. Those are protected when the
+      // sandbox resolves them instead.
+      if ('value' in descriptor) {
+        protectProperties(descriptor.value);
       }
       if (!contextGlobals.has(nodeGlobalsKey)) {
         if (storageGlobals.has(nodeGlobalsKey as string)) {
@@ -139,6 +170,8 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
             enumerable: descriptor.enumerable,
             get() {
               const value = globalThis[nodeGlobalsKey];
+
+              protectProperties(value);
 
               // override lazy getter
               Object.defineProperty(global, nodeGlobalsKey, {
@@ -178,6 +211,9 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
+    // Protecting nested values would reach the sandbox's `Object.prototype`, and
+    // every object created by a test would inherit that protection.
+    protectProperties(global, [], 0);
     global.global = global;
     global.Buffer = Buffer;
     global.ArrayBuffer = ArrayBuffer;
@@ -300,7 +336,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    */
   clear(): void {
     for (const {value} of [
-      ...[...this.propertyToValue.entries()].map(([property, value]) => ({
+      ...this.propertyToValue.entries().map(([property, value]) => ({
         property,
         value,
       })),
@@ -355,22 +391,24 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
 
   private register(property: string | symbol, value: unknown) {
     const currentValue = this.propertyToValue.get(property);
-    if (value !== currentValue) {
-      if (!this.isEnvSetup && canDeleteProperties(value)) {
-        protectProperties(value);
-      }
-      if (currentValue) {
-        this.leftovers.push({property, value: currentValue});
-      }
-
-      this.propertyToValue.set(property, value);
+    if (value === currentValue) {
+      return;
     }
+
+    if (!this.isEnvSetup && canDeleteProperties(value)) {
+      protectProperties(value);
+    }
+    if (currentValue) {
+      this.leftovers.push({property, value: currentValue});
+    }
+
+    this.propertyToValue.set(property, value);
   }
 }
 
 function readGlobalsCleanupConfig(
   projectConfig: Config.ProjectConfig,
-): DeletionMode {
+): DeletionMode | undefined {
   const rawConfig = projectConfig.testEnvironmentOptions.globalsCleanup;
   const config = rawConfig?.toString()?.toLowerCase();
   switch (config) {
@@ -386,7 +424,7 @@ function readGlobalsCleanupConfig(
           'Available options are: [on, soft, off]',
         );
       }
-      return 'soft';
+      return undefined;
     }
   }
 }

@@ -1,0 +1,54 @@
+# Runs the macOS and Windows jobs that nodejs.yml skips on PRs; the Node versions in the two files must add up to the full matrix
+name: Full CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+concurrency:
+  # Adding an unrelated label must not cancel a run in progress
+  group: ${{ github.workflow }}-${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && github.run_id || github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # to fetch code (actions/checkout)
+
+jobs:
+  prepare-yarn-cache-macos:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
+    uses: $/.github/workflows/prepare-cache.yml
+    with:
+      os: macos-latest
+  prepare-yarn-cache-windows:
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
+    uses: $/.github/workflows/prepare-cache.yml
+    with:
+      os: windows-latest
+
+  test-macos:
+    uses: $/.github/workflows/test.yml
+    needs: prepare-yarn-cache-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    name: macOS with shard ${{ matrix.shard }}
+    with:
+      os: macos-latest
+      shard: ${{ matrix.shard }}
+      node-versions: '["22.x", "24.x", "27.x"]'
+
+  test-windows:
+    uses: $/.github/workflows/test.yml
+    needs: prepare-yarn-cache-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    name: Windows with shard ${{ matrix.shard }}
+    with:
+      os: windows-latest
+      shard: ${{ matrix.shard }}
+      node-versions: '["22.x", "24.x", "27.x"]'

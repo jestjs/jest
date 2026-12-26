@@ -32,6 +32,7 @@ describe('syntheticBuilders', () => {
         '{"a": 1, "b": "two"}',
         '/file.json',
         context(),
+        text => JSON.parse(text),
       );
       const ns = await evaluate(m);
       expect(ns.default).toEqual({a: 1, b: 'two'});
@@ -44,13 +45,13 @@ describe('syntheticBuilders', () => {
       async () => {
         const required = {readFile: () => 'r', writeFile: () => 'w'};
         const requireCoreModule: jest.MockedFunction<
-          (name: string, supportPrefix: boolean) => unknown
+          (name: string) => unknown
         > = jest.fn(() => required);
 
         const m = buildCoreSyntheticModule('fs', context(), requireCoreModule);
         const ns = await evaluate(m);
 
-        expect(requireCoreModule).toHaveBeenCalledWith('fs', true);
+        expect(requireCoreModule).toHaveBeenCalledWith('fs');
         expect(ns.default).toBe(required);
         expect(ns.readFile).toBe(required.readFile);
         expect(ns.writeFile).toBe(required.writeFile);
@@ -183,8 +184,6 @@ describe('syntheticBuilders', () => {
     );
   });
 
-  // `buildWasmSyntheticModule` is exercised by the `nativeEsm` e2e suite,
-  // which loads `e2e/native-esm/add.wasm`. A unit test would have to
-  // hand-roll wasm bytecode and pull `WebAssembly` types into the test
-  // typecheck config; the e2e coverage is sufficient.
+  // `buildWasmModuleSource` is exercised by the `nativeEsm` e2e suite and by
+  // the wasm fixtures of `runtime_esm_sync_graph.test.ts`.
 });

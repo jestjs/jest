@@ -28,7 +28,13 @@ If you are upgrading your react-native application and previously used the `jest
 
 :::
 
-## Snapshot Test
+:::note
+
+Recent versions of React Native moved the preset into its own package, `@react-native/jest-preset`. If your `jest.config.js` still points to `preset: 'react-native'` and Jest fails to resolve it, install `@react-native/jest-preset` and change the preset to `@react-native/jest-preset` instead.
+
+:::
+
+## Snapshot Test {#snapshot-test}
 
 Let's create a [snapshot test](SnapshotTesting.md) for a small intro component with a few views and text components and some styles:
 
@@ -71,16 +77,20 @@ const styles = StyleSheet.create({
 export default Intro;
 ```
 
-Now let's use React's test renderer and Jest's snapshot feature to interact with the component and capture the rendered output and create a snapshot file:
+Now let's use [`@testing-library/react-native`](https://callstack.github.io/react-native-testing-library/) and Jest's snapshot feature to render the component and capture the rendered output as a snapshot file. `@testing-library/react-native` replaces the now-[deprecated](https://react.dev/warnings/react-test-renderer) `react-test-renderer`, and needs `test-renderer` installed alongside it as a peer dependency:
+
+```bash
+yarn add --dev @testing-library/react-native test-renderer
+```
 
 ```tsx title="__tests__/Intro-test.js"
+import {render, screen} from '@testing-library/react-native';
 import React from 'react';
-import renderer from 'react-test-renderer';
 import Intro from '../Intro';
 
-test('renders correctly', () => {
-  const tree = renderer.create(<Intro />).toJSON();
-  expect(tree).toMatchSnapshot();
+test('renders correctly', async () => {
+  await render(<Intro />);
+  expect(screen.toJSON()).toMatchSnapshot();
 });
 ```
 
@@ -131,9 +141,9 @@ The preset sets up the environment and is very opinionated and based on what we 
 
 ### Environment
 
-`react-native` ships with a Jest preset, so the `preset` field of your `jest.config.js` should point to `react-native`. The preset is a node environment that mimics the environment of a React Native app. Because it doesn't load any DOM or browser APIs, it greatly improves Jest's startup time.
+`react-native` ships with a Jest preset, so the `preset` field of your `jest.config.js` should point to `react-native` (or, on recent React Native versions, to the separate `@react-native/jest-preset` package). The preset is a node environment that mimics the environment of a React Native app. Because it doesn't load any DOM or browser APIs, it greatly improves Jest's startup time.
 
-### transformIgnorePatterns customization
+### transformIgnorePatterns customization {#transformignorepatterns-customization}
 
 The [`transformIgnorePatterns`](configuration#transformignorepatterns-arraystring) option can be used to specify which files shall be transformed by Babel. Many `react-native` npm modules unfortunately don't pre-compile their source code before publishing.
 
@@ -183,7 +193,7 @@ For example, if your code depends on a third party native video component called
 jest.mock('react-native-video', () => 'Video');
 ```
 
-This will render the component as `<Video {...props} />` with all of its props in the snapshot output. See also [caveats around Enzyme and React 16](tutorial-react#snapshot-testing-with-mocks-enzyme-and-react-16).
+This will render the component as `<Video {...props} />` with all of its props in the snapshot output. See also [caveats around Enzyme and React 16](/docs/30.0/tutorial-react#snapshot-testing-with-mocks-enzyme-and-react-16).
 
 Sometimes you need to provide a more complex manual mock. For example if you'd like to forward the prop types or static fields of a native component to a mock, you can return a different React component from a mock through this helper from jest-react-native:
 

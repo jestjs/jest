@@ -12,17 +12,13 @@ import {stripVTControlCharacters as stripAnsi} from 'node:util';
 import dedent from 'dedent';
 import execa from 'execa';
 import * as fs from 'graceful-fs';
-import * as semver from 'semver';
 import {TestPathPatterns} from '@jest/pattern';
 import type {FormattedTestResults} from '@jest/test-result';
 import {normalizeIcons} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import {ErrorWithStack} from 'jest-util';
 
-export const useNativeTypeScript = semver.satisfies(
-  process.versions.node,
-  '^22.18.0 || >=23.6.0',
-);
+export const useNativeTypeScript = Boolean(process.features.typescript);
 
 const JEST_PATH = path.resolve(__dirname, '../packages/jest-cli/bin/jest.js');
 
@@ -172,12 +168,15 @@ export const json = function (
       json: JSON.parse(result.stdout),
     };
   } catch (error: any) {
-    throw new Error(dedent`
-      Can't parse JSON.
-      ERROR: ${error.name} ${error.message}
-      STDOUT: ${result.stdout}
-      STDERR: ${result.stderr}
-    `);
+    throw new Error(
+      dedent`
+        Can't parse JSON.
+        ERROR: ${error.name} ${error.message}
+        STDOUT: ${result.stdout}
+        STDERR: ${result.stderr}
+      `,
+      {cause: error},
+    );
   }
 };
 
@@ -203,12 +202,14 @@ export const runContinuous = function (
     for (const fn of pending) {
       const reject = pendingRejection.get(fn);
 
-      if (reject) {
-        console.log('stdout', normalizeStreamString(stdout, options));
-        console.log('stderr', normalizeStreamString(stderr, options));
-
-        reject();
+      if (!reject) {
+        continue;
       }
+
+      console.log('stdout', normalizeStreamString(stdout, options));
+      console.log('stderr', normalizeStreamString(stderr, options));
+
+      reject();
     }
   });
 
@@ -262,11 +263,13 @@ export const runContinuous = function (
     async waitUntil(fn: ConditionFunction) {
       await new Promise<void>((resolve, reject) => {
         const check: CheckerFunction = state => {
-          if (fn(state)) {
-            pending.delete(check);
-            pendingRejection.delete(check);
-            resolve();
+          if (!fn(state)) {
+            return;
           }
+
+          pending.delete(check);
+          pendingRejection.delete(check);
+          resolve();
         };
         const error = new ErrorWithStack(
           'Process exited',

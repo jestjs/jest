@@ -8,6 +8,7 @@
 
 import * as fs from 'graceful-fs';
 import {type IModuleMap, ModuleMap} from 'jest-haste-map';
+import {tmpdir} from 'os';
 import * as path from 'path';
 import {pathToFileURL} from 'url';
 
@@ -15,7 +16,7 @@ import userResolver from '../__mocks__/userResolver';
 import userResolverAsync from '../__mocks__/userResolverAsync';
 import defaultResolver, {defaultAsyncResolver} from '../defaultResolver';
 import nodeModulesPaths from '../nodeModulesPaths';
-import Resolver from '../resolver';
+import Resolver, {preloadResolver} from '../resolver';
 import type {ResolverConfig} from '../types';
 
 jest.mock('../__mocks__/userResolver').mock('../__mocks__/userResolverAsync');
@@ -81,9 +82,39 @@ describe('isCoreModule', () => {
     const isCore = resolver.isCoreModule('node:not-a-core-module');
     expect(isCore).toBe(false);
   });
+
+  it('scans the moduleNameMapper once per specifier', () => {
+    const regex = /^constants$/;
+    const regexTest = jest.spyOn(regex, 'test');
+    const moduleMap = ModuleMap.create('/');
+    const resolver = new Resolver(moduleMap, {
+      moduleNameMapper: [{moduleName: '$1', regex}],
+    } as ResolverConfig);
+
+    expect(resolver.isCoreModule('constants')).toBe(false);
+    expect(resolver.isCoreModule('constants')).toBe(false);
+
+    expect(regexTest).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('findNodeModule', () => {
+  it('is possible to override the default resolver with an ES module', async () => {
+    const resolver = require.resolve('../__mocks__/userResolverEsm');
+
+    // As `normalize` and the test worker's `setup` do, before resolving.
+    await preloadResolver(resolver);
+
+    const newPath = Resolver.findNodeModule('test', {
+      basedir: '/',
+      extensions: ['js'],
+      moduleDirectory: ['node_modules'],
+      resolver,
+    });
+
+    expect(newPath).toBe('module');
+  });
+
   it('should resolve builtin modules as-is', () => {
     expect(
       Resolver.findNodeModule('url', {
@@ -391,13 +422,95 @@ describe('findNodeModule', () => {
           conditions: [],
         });
       }).toThrow(
-        `Package import specifier "#something-else" is not defined in package ${path.join(importsRoot, 'foo-import/package.json')}`,
+        `Package import specifier "#something-else" is not defined in package ${path.join(
+          importsRoot,
+          'foo-import/package.json',
+        )}`,
       );
     });
   });
 });
 
+describe('swallowed misses', () => {
+  // Counting constructions rather than timing: building the Error is what
+  // costs, since it captures a stack the caller throws away.
+  async function countErrorsConstructed(
+    run: () => unknown | Promise<unknown>,
+  ): Promise<number> {
+    const OriginalError = globalThis.Error;
+    let constructed = 0;
+    class CountingError extends OriginalError {
+      constructor(...args: ConstructorParameters<ErrorConstructor>) {
+        super(...args);
+        constructed++;
+      }
+    }
+    globalThis.Error = CountingError as unknown as ErrorConstructor;
+    try {
+      await run();
+    } finally {
+      globalThis.Error = OriginalError;
+    }
+    return constructed;
+  }
+
+  const missOptions = {
+    basedir: __dirname,
+    conditions: ['require', 'node', 'default'],
+    extensions: ['.js'],
+    moduleDirectory: ['node_modules'],
+  };
+
+  it('findNodeModule reports a miss without building an Error', async () => {
+    expect(
+      Resolver.findNodeModule('not-a-real-package', missOptions),
+    ).toBeNull();
+
+    const constructed = await countErrorsConstructed(() =>
+      Resolver.findNodeModule('not-a-real-package', missOptions),
+    );
+
+    expect(constructed).toBe(0);
+  });
+
+  it('findNodeModuleAsync reports a miss without building an Error', async () => {
+    await expect(
+      Resolver.findNodeModuleAsync('not-a-real-package', missOptions),
+    ).resolves.toBeNull();
+
+    const constructed = await countErrorsConstructed(() =>
+      Resolver.findNodeModuleAsync('not-a-real-package', missOptions),
+    );
+
+    expect(constructed).toBe(0);
+  });
+
+  it('still throws for an unresolved internal import', async () => {
+    expect(() => Resolver.findNodeModule('#nope', missOptions)).toThrow(
+      /#nope/,
+    );
+    await expect(
+      Resolver.findNodeModuleAsync('#nope', missOptions),
+    ).rejects.toThrow(/#nope/);
+  });
+});
+
 describe('findNodeModuleAsync', () => {
+  it('is possible to override the default resolver with an ES module', async () => {
+    const resolver = require.resolve('../__mocks__/userResolverEsmAsync');
+
+    await preloadResolver(resolver);
+
+    const newPath = await Resolver.findNodeModuleAsync('test', {
+      basedir: '/',
+      extensions: ['js'],
+      moduleDirectory: ['node_modules'],
+      resolver,
+    });
+
+    expect(newPath).toBe('module');
+  });
+
   it('is possible to override the default resolver', async () => {
     const cwd = process.cwd();
     const resolvedCwd = fs.realpathSync(cwd) || cwd;
@@ -458,6 +571,39 @@ describe('resolveModule', () => {
       './__mocks__/mockJsDependency',
     );
     expect(resolved).toBe(require.resolve('../__mocks__/mockJsDependency.js'));
+  });
+
+  it('uses the default resolver only for lookups with `skipCustomResolver`', () => {
+    mockUserResolver.mockImplementation(() => 'module');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      resolver: require.resolve('../__mocks__/userResolver'),
+    } as ResolverConfig);
+    const src = require.resolve('../');
+    const name = './__mocks__/mockJsDependency';
+
+    expect(resolver.resolveModule(src, name)).toBe('module');
+    expect(resolver.resolveModule(src, name, {skipCustomResolver: true})).toBe(
+      require.resolve('../__mocks__/mockJsDependency.js'),
+    );
+    expect(resolver.resolveModule(src, name)).toBe('module');
+  });
+
+  it('uses the default resolver for mapped names with `skipCustomResolver`', () => {
+    mockUserResolver.mockImplementation(() => 'module');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^(\.{1,2}\/.*)\.js$/}],
+      resolver: require.resolve('../__mocks__/userResolver'),
+    } as ResolverConfig);
+
+    expect(
+      resolver.resolveModule(
+        require.resolve('../'),
+        './__mocks__/mockJsDependency.js',
+        {skipCustomResolver: true},
+      ),
+    ).toBe(require.resolve('../__mocks__/mockJsDependency.js'));
   });
 
   it('is possible to resolve node modules with custom extensions', () => {
@@ -566,6 +712,128 @@ describe('resolveModule', () => {
   });
 });
 
+describe('mapped module cache', () => {
+  const src = require.resolve('../');
+  const makeResolver = (resolver?: string) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^mapped\/(.*)$/}],
+      resolver,
+    } as ResolverConfig);
+  let findNodeModule: jest.SpiedFunction<typeof Resolver.findNodeModule>;
+  let findNodeModuleAsync: jest.SpiedFunction<
+    typeof Resolver.findNodeModuleAsync
+  >;
+
+  beforeEach(() => {
+    findNodeModule = jest
+      .spyOn(Resolver, 'findNodeModule')
+      .mockImplementation(name => `/${name}.js`);
+    findNodeModuleAsync = jest
+      .spyOn(Resolver, 'findNodeModuleAsync')
+      .mockImplementation(async name => `/${name}.js`);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('resolves a mapped name once per directory', () => {
+    const resolver = makeResolver();
+
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+    expect(findNodeModule).toHaveBeenCalledTimes(1);
+
+    resolver.resolveStubModuleName(src, 'mapped/b');
+    resolver.resolveStubModuleName('/elsewhere/index.js', 'mapped/a');
+    expect(findNodeModule).toHaveBeenCalledTimes(3);
+  });
+
+  it('resolves a mapped name once per directory asynchronously', async () => {
+    const resolver = makeResolver();
+    const resolve = () => resolver.resolveStubModuleNameAsync(src, 'mapped/a');
+
+    await expect(resolve()).resolves.toBe('/a.js');
+    await expect(resolve()).resolves.toBe('/a.js');
+    expect(findNodeModuleAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the results for different conditions apart', () => {
+    findNodeModule.mockImplementation(
+      (name, options) => `/${options.conditions!.join(',')}/${name}.js`,
+    );
+    const resolver = makeResolver();
+    const resolve = (condition: string) =>
+      resolver.resolveStubModuleName(src, 'mapped/a', {
+        conditions: [condition],
+      });
+
+    expect(resolve('require')).toBe('/require/a.js');
+    expect(resolve('import')).toBe('/import/a.js');
+    expect(resolve('require')).toBe('/require/a.js');
+  });
+
+  it('does not cache a mapped name that cannot be resolved', async () => {
+    findNodeModule.mockReturnValueOnce(null);
+    findNodeModuleAsync.mockResolvedValueOnce(null);
+    const resolver = makeResolver();
+
+    expect(() => resolver.resolveStubModuleName(src, 'mapped/a')).toThrow(
+      'Could not locate module',
+    );
+    await expect(
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+    ).rejects.toThrow('Could not locate module');
+    expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe('/a.js');
+  });
+
+  it('resolves mapped names again after the default resolver cache is cleared', async () => {
+    const resolver = makeResolver();
+    const resolveSync = () => resolver.resolveStubModuleName(src, 'mapped/a');
+    const resolveAsync = () =>
+      resolver.resolveStubModuleNameAsync(src, 'mapped/a');
+    expect(resolveSync()).toBe('/a.js');
+
+    Resolver.clearDefaultResolverCache();
+    findNodeModuleAsync.mockResolvedValue('/moved.js');
+    await expect(resolveAsync()).resolves.toBe('/moved.js');
+
+    Resolver.clearDefaultResolverCache();
+    findNodeModule.mockReturnValue('/moved-again.js');
+    expect(resolveSync()).toBe('/moved-again.js');
+  });
+
+  it.each(['sync', 'async'])(
+    'keeps the hooks of a custom resolver apart when %s runs first',
+    async first => {
+      jest.restoreAllMocks();
+      const hooks = require('../__mocks__/userResolverDual');
+      jest.spyOn(hooks, 'sync').mockReturnValue('/sync.js');
+      jest.spyOn(hooks, 'async').mockResolvedValue('/async.js');
+      const resolver = makeResolver(
+        require.resolve('../__mocks__/userResolverDual'),
+      );
+      const expectSync = () =>
+        expect(resolver.resolveStubModuleName(src, 'mapped/a')).toBe(
+          '/sync.js',
+        );
+      const expectAsync = () =>
+        expect(
+          resolver.resolveStubModuleNameAsync(src, 'mapped/a'),
+        ).resolves.toBe('/async.js');
+
+      if (first === 'sync') {
+        expectSync();
+        await expectAsync();
+      } else {
+        await expectAsync();
+        expectSync();
+      }
+    },
+  );
+});
+
 describe('resolveModuleAsync', () => {
   let moduleMap: IModuleMap;
   beforeEach(() => {
@@ -663,6 +931,117 @@ describe('resolveModuleAsync', () => {
   });
 });
 
+describe('core module specifiers', () => {
+  let resolver: Resolver;
+  const src = require.resolve('../');
+
+  beforeEach(() => {
+    resolver = new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      hasCoreModules: true,
+    } as ResolverConfig);
+  });
+
+  it.each(['fs', 'node:fs'])(
+    'resolves %s to the incoming specifier, sync and async alike',
+    async specifier => {
+      expect(resolver.resolveModule(src, specifier)).toBe(specifier);
+      await expect(resolver.resolveModuleAsync(src, specifier)).resolves.toBe(
+        specifier,
+      );
+    },
+  );
+
+  // `node:test` has no bare counterpart, so stripping the prefix leaves a bare
+  // specifier that resolves to nothing - or to a userland package by that name.
+  it('keeps the prefix on a builtin that only exists prefixed', async () => {
+    expect(resolver.resolveModule(src, 'node:test')).toBe('node:test');
+    await expect(resolver.resolveModuleAsync(src, 'node:test')).resolves.toBe(
+      'node:test',
+    );
+  });
+
+  it.each(['fs', 'node:fs'])(
+    'reports no stub module for %s without a moduleNameMapper entry',
+    async specifier => {
+      expect(resolver.resolveStubModuleName(src, specifier)).toBeNull();
+      await expect(
+        resolver.resolveStubModuleNameAsync(src, specifier),
+      ).resolves.toBeNull();
+    },
+  );
+
+  describe('moduleNameMapper', () => {
+    const mappedModule = require.resolve('../__mocks__/mockJsDependency.js');
+
+    function createMappingResolver(regex: RegExp) {
+      return new Resolver(ModuleMap.create('/'), {
+        extensions: ['.js'],
+        hasCoreModules: true,
+        moduleNameMapper: [{moduleName: './__mocks__/mockJsDependency', regex}],
+      } as ResolverConfig);
+    }
+
+    async function expectMapped(
+      mappingResolver: Resolver,
+      specifier: string,
+    ): Promise<void> {
+      expect(mappingResolver.isCoreModule(specifier)).toBe(false);
+      expect(mappingResolver.resolveModule(src, specifier)).toBe(mappedModule);
+      await expect(
+        mappingResolver.resolveModuleAsync(src, specifier),
+      ).resolves.toBe(mappedModule);
+    }
+
+    async function expectCore(
+      mappingResolver: Resolver,
+      specifier: string,
+    ): Promise<void> {
+      expect(mappingResolver.isCoreModule(specifier)).toBe(true);
+      expect(mappingResolver.resolveModule(src, specifier)).toBe(specifier);
+      await expect(
+        mappingResolver.resolveModuleAsync(src, specifier),
+      ).resolves.toBe(specifier);
+    }
+
+    it('maps only the bare specifier when the pattern targets it', async () => {
+      const mappingResolver = createMappingResolver(/^fs$/);
+
+      await expectMapped(mappingResolver, 'fs');
+      await expectCore(mappingResolver, 'node:fs');
+    });
+
+    it('maps only the prefixed specifier when the pattern targets it', async () => {
+      const mappingResolver = createMappingResolver(/^node:fs$/);
+
+      await expectMapped(mappingResolver, 'node:fs');
+      await expectCore(mappingResolver, 'fs');
+    });
+
+    it('maps both spellings when the pattern makes the prefix optional', async () => {
+      const mappingResolver = createMappingResolver(/^(node:)?fs$/);
+
+      await expectMapped(mappingResolver, 'fs');
+      await expectMapped(mappingResolver, 'node:fs');
+    });
+
+    it('does not map `node:test` from a pattern targeting bare `test`', async () => {
+      await expectCore(createMappingResolver(/^test$/), 'node:test');
+    });
+
+    it('does not map a double prefixed specifier from a pattern targeting `node:fs`', async () => {
+      const mappingResolver = createMappingResolver(/^node:fs$/);
+
+      expect(
+        mappingResolver.resolveStubModuleName(src, 'node:node:fs'),
+      ).toBeNull();
+      await expect(
+        mappingResolver.resolveStubModuleNameAsync(src, 'node:node:fs'),
+      ).resolves.toBeNull();
+    });
+  });
+});
+
 describe('getMockModule', () => {
   it('is possible to use custom resolver to resolve deps inside mock modules with moduleNameMapper', () => {
     mockUserResolver.mockImplementation(() => 'module');
@@ -688,6 +1067,25 @@ describe('getMockModule', () => {
       path.dirname(src),
     );
   });
+
+  it.each(['fs', 'node:fs'])(
+    'finds the manual mock stored under the unprefixed name for %s',
+    specifier => {
+      const mockPath = path.join('/root', '__mocks__', 'fs.js');
+      const moduleMap = ModuleMap.create('/');
+      jest
+        .spyOn(moduleMap, 'getMockModule')
+        .mockImplementation(name => (name === 'fs' ? mockPath : undefined));
+      const resolver = new Resolver(moduleMap, {
+        extensions: ['.js'],
+        hasCoreModules: true,
+      } as ResolverConfig);
+
+      expect(resolver.getMockModule(require.resolve('../'), specifier)).toBe(
+        mockPath,
+      );
+    },
+  );
 });
 
 describe('getMockModuleAsync', () => {
@@ -723,6 +1121,216 @@ describe('getMockModuleAsync', () => {
       'conditions',
       ['browser'],
     );
+  });
+
+  it.each(['fs', 'node:fs'])(
+    'finds the manual mock stored under the unprefixed name for %s',
+    async specifier => {
+      const mockPath = path.join('/root', '__mocks__', 'fs.js');
+      const moduleMap = ModuleMap.create('/');
+      jest
+        .spyOn(moduleMap, 'getMockModule')
+        .mockImplementation(name => (name === 'fs' ? mockPath : undefined));
+      const resolver = new Resolver(moduleMap, {
+        extensions: ['.js'],
+        hasCoreModules: true,
+      } as ResolverConfig);
+
+      await expect(
+        resolver.getMockModuleAsync(require.resolve('../'), specifier, {}),
+      ).resolves.toBe(mockPath);
+    },
+  );
+});
+
+describe('getModuleLookups', () => {
+  const makeResolver = (options: Partial<ResolverConfig> = {}) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      ...options,
+    } as ResolverConfig);
+
+  it('returns the same lookups for equal options', () => {
+    const resolver = makeResolver();
+
+    expect(resolver.getModuleLookups({conditions: ['require']})).toBe(
+      resolver.getModuleLookups({conditions: ['require']}),
+    );
+    expect(resolver.getModuleLookups({conditions: ['require']})).not.toBe(
+      resolver.getModuleLookups({conditions: ['import']}),
+    );
+  });
+
+  it('keeps importers and names apart', () => {
+    const {mocks, modules} = makeResolver().getModuleLookups({});
+    modules.set('/a', 'foo', '/foo.js');
+    mocks.set('/a', 'foo', null);
+
+    expect(modules.get('/a', 'foo')).toBe('/foo.js');
+    expect(modules.get('/a', 'bar')).toBeUndefined();
+    expect(modules.get('/b', 'foo')).toBeUndefined();
+    expect(mocks.get('/a', 'foo')).toBeNull();
+  });
+
+  it('does not share lookups between resolvers', () => {
+    expect(makeResolver().getModuleLookups({})).not.toBe(
+      makeResolver().getModuleLookups({}),
+    );
+  });
+
+  it('starts over after the default resolver cache is cleared', () => {
+    const resolver = makeResolver();
+    const lookups = resolver.getModuleLookups({});
+
+    Resolver.clearDefaultResolverCache();
+
+    expect(resolver.getModuleLookups({})).not.toBe(lookups);
+  });
+
+  it('shares nothing that a custom resolver answers', () => {
+    const resolver = makeResolver({
+      resolver: require.resolve('../__mocks__/userResolver'),
+    });
+
+    expect(resolver.getModuleLookups({})).not.toBe(
+      resolver.getModuleLookups({}),
+    );
+    expect(resolver.getModuleLookups({skipCustomResolver: true})).toBe(
+      resolver.getModuleLookups({skipCustomResolver: true}),
+    );
+  });
+});
+
+describe('getModuleID', () => {
+  let moduleMap: IModuleMap;
+
+  beforeEach(() => {
+    moduleMap = ModuleMap.create('/');
+  });
+
+  test('does not share cached IDs between virtual and normal mocks', () => {
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig);
+    const from = require.resolve('../');
+    const moduleName = './__mocks__/mockJsDependency';
+    const virtualMockPath = resolver.getModulePath(from, moduleName);
+
+    const virtualID = resolver.getModuleID(
+      new Map([[virtualMockPath, true]]),
+      from,
+      moduleName,
+      {},
+    );
+    const normalID = resolver.getModuleID(new Map(), from, moduleName, {});
+
+    expect(normalID).not.toBe(virtualID);
+  });
+
+  test('does not share async cached IDs between virtual and normal mocks', async () => {
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig);
+    const from = require.resolve('../');
+    const moduleName = './__mocks__/mockJsDependency';
+    const virtualMockPath = resolver.getModulePath(from, moduleName);
+
+    const virtualID = await resolver.getModuleIDAsync(
+      new Map([[virtualMockPath, true]]),
+      from,
+      moduleName,
+      {},
+    );
+    const normalID = await resolver.getModuleIDAsync(
+      new Map(),
+      from,
+      moduleName,
+      {},
+    );
+
+    expect(normalID).not.toBe(virtualID);
+  });
+
+  test('sync and async produce the same ID for a data: URI', async () => {
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig);
+    const from = require.resolve('../');
+    const moduleName = 'data:text/javascript,export default 42';
+
+    const syncID = resolver.getModuleID(new Map(), from, moduleName, {});
+    const asyncID = await resolver.getModuleIDAsync(
+      new Map(),
+      from,
+      moduleName,
+      {},
+    );
+
+    expect(asyncID).toBe(syncID);
+  });
+
+  test('async caches data: URI IDs', async () => {
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig);
+    const from = require.resolve('../');
+    const moduleName = 'data:text/javascript,export default 42';
+    const getAbsolutePath = jest.spyOn(
+      resolver as unknown as {_getAbsolutePathAsync: () => Promise<string>},
+      '_getAbsolutePathAsync',
+    );
+
+    const firstID = await resolver.getModuleIDAsync(
+      new Map(),
+      from,
+      moduleName,
+      {},
+    );
+    const secondID = await resolver.getModuleIDAsync(
+      new Map(),
+      from,
+      moduleName,
+      {},
+    );
+
+    expect(secondID).toBe(firstID);
+    expect(getAbsolutePath).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('default resolver factory reuse', () => {
+  const {ResolverFactory} = require('unrs-resolver') as {
+    ResolverFactory: typeof import('unrs-resolver').ResolverFactory;
+  };
+
+  test('reuses one factory per options shape instead of cloning per call', () => {
+    const cloneWithOptions = jest.spyOn(
+      ResolverFactory.prototype,
+      'cloneWithOptions',
+    );
+
+    const findOptions = {
+      basedir: __dirname,
+      conditions: ['require', 'node', 'default'],
+      extensions: ['.js'],
+      moduleDirectory: ['node_modules'],
+    };
+    Resolver.findNodeModule('jest-util', findOptions);
+    Resolver.findNodeModule('jest-util', findOptions);
+    Resolver.findNodeModule('jest-haste-map', findOptions);
+
+    expect(cloneWithOptions).not.toHaveBeenCalled();
+
+    Resolver.findNodeModule('jest-util', {
+      ...findOptions,
+      conditions: ['import', 'default'],
+    });
+    Resolver.findNodeModule('jest-util', {
+      ...findOptions,
+      conditions: ['import', 'default'],
+    });
+
+    expect(cloneWithOptions).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -824,6 +1432,7 @@ describe('Resolver.getGlobalPaths()', () => {
     jest.doMock('path', () => _path.posix);
     const resolver = new Resolver(moduleMap, {} as ResolverConfig);
     const globalPaths = resolver.getGlobalPaths('jest');
+    expect(globalPaths.length).toBeGreaterThan(0);
     for (const globalPath of globalPaths)
       expect(require.resolve.paths('jest')).toContain(globalPath);
   });
@@ -901,11 +1510,149 @@ describe('canResolveSync', () => {
     expect(resolver.canResolveSync()).toBe(true);
   });
 
+  it('reports a distinct async hook only when one is exported', () => {
+    const moduleMap = ModuleMap.create('/');
+    const dual = new Resolver(moduleMap, {
+      resolver: require.resolve('../__mocks__/userResolverDual'),
+    } as ResolverConfig);
+    expect(dual.hasDistinctAsyncResolver()).toBe(true);
+    const plain = new Resolver(moduleMap, {
+      resolver: require.resolve('../__mocks__/userResolver'),
+    } as ResolverConfig);
+    expect(plain.hasDistinctAsyncResolver()).toBe(false);
+    const syncOnly = new Resolver(moduleMap, {
+      resolver: require.resolve('../__mocks__/userResolverSync'),
+    } as ResolverConfig);
+    expect(syncOnly.hasDistinctAsyncResolver()).toBe(false);
+    const none = new Resolver(moduleMap, {} as ResolverConfig);
+    expect(none.hasDistinctAsyncResolver()).toBe(false);
+    const asyncOnly = new Resolver(moduleMap, {
+      resolver: require.resolve('../__mocks__/userResolverAsync'),
+    } as ResolverConfig);
+    expect(asyncOnly.hasDistinctAsyncResolver()).toBe(false);
+  });
+
   it('returns false when the user resolver only exports `async`', () => {
     const moduleMap = ModuleMap.create('/');
     const resolver = new Resolver(moduleMap, {
       resolver: require.resolve('../__mocks__/userResolverAsync'),
     } as ResolverConfig);
     expect(resolver.canResolveSync()).toBe(false);
+  });
+
+  it('returns true when the user resolver is an ES module exporting a function as `default`', async () => {
+    const resolverPath = require.resolve('../__mocks__/userResolverEsm');
+
+    await preloadResolver(resolverPath);
+
+    const moduleMap = ModuleMap.create('/');
+    const resolver = new Resolver(moduleMap, {
+      resolver: resolverPath,
+    } as ResolverConfig);
+    expect(resolver.canResolveSync()).toBe(true);
+  });
+});
+
+describe('preserveSymlinks', () => {
+  const ORIGINAL_NODE_PRESERVE_SYMLINKS = process.env.NODE_PRESERVE_SYMLINKS;
+  const ORIGINAL_NODE_OPTIONS = process.env.NODE_OPTIONS;
+  const ORIGINAL_EXEC_ARGV = process.execArgv;
+
+  let appDir: string;
+  let realModuleEntry: string;
+  let symlinkedModuleEntry: string;
+  let tempDir: string;
+
+  beforeAll(() => {
+    // `app/node_modules/dep` is a symlink to the real `packages/dep` module.
+    // `realpathSync` avoids macOS `/var` -> `/private/var` discrepancies.
+    tempDir = fs.realpathSync(
+      fs.mkdtempSync(path.join(tmpdir(), 'jest-resolve-preserve-symlinks-')),
+    );
+    const realModuleDir = path.join(tempDir, 'packages', 'dep');
+    appDir = path.join(tempDir, 'app');
+
+    fs.mkdirSync(realModuleDir, {recursive: true});
+    fs.mkdirSync(path.join(appDir, 'node_modules'), {recursive: true});
+    fs.writeFileSync(
+      path.join(realModuleDir, 'package.json'),
+      JSON.stringify({main: 'index.js', name: 'dep', version: '1.0.0'}),
+    );
+    fs.writeFileSync(
+      path.join(realModuleDir, 'index.js'),
+      'module.exports = 1;\n',
+    );
+
+    const symlinkedModuleDir = path.join(appDir, 'node_modules', 'dep');
+    // `junction` works on Windows without elevated privileges.
+    fs.symlinkSync(realModuleDir, symlinkedModuleDir, 'junction');
+
+    realModuleEntry = path.join(realModuleDir, 'index.js');
+    symlinkedModuleEntry = path.join(symlinkedModuleDir, 'index.js');
+  });
+
+  afterAll(() => {
+    fs.rmSync(tempDir, {force: true, recursive: true});
+  });
+
+  beforeEach(() => {
+    delete process.env.NODE_PRESERVE_SYMLINKS;
+    delete process.env.NODE_OPTIONS;
+    process.execArgv = [];
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_NODE_PRESERVE_SYMLINKS === undefined) {
+      delete process.env.NODE_PRESERVE_SYMLINKS;
+    } else {
+      process.env.NODE_PRESERVE_SYMLINKS = ORIGINAL_NODE_PRESERVE_SYMLINKS;
+    }
+    if (ORIGINAL_NODE_OPTIONS === undefined) {
+      delete process.env.NODE_OPTIONS;
+    } else {
+      process.env.NODE_OPTIONS = ORIGINAL_NODE_OPTIONS;
+    }
+    process.execArgv = ORIGINAL_EXEC_ARGV;
+  });
+
+  const findDep = () => Resolver.findNodeModule('dep', {basedir: appDir});
+
+  it('realpaths symlinked modules by default', () => {
+    expect(findDep()).toBe(realModuleEntry);
+  });
+
+  it('preserves symlinks when NODE_PRESERVE_SYMLINKS=1', () => {
+    process.env.NODE_PRESERVE_SYMLINKS = '1';
+    expect(findDep()).toBe(symlinkedModuleEntry);
+  });
+
+  it('caches the detection until the resolver cache is cleared', () => {
+    expect(findDep()).toBe(realModuleEntry);
+
+    process.env.NODE_PRESERVE_SYMLINKS = '1';
+    expect(findDep()).toBe(realModuleEntry);
+
+    Resolver.clearDefaultResolverCache();
+    expect(findDep()).toBe(symlinkedModuleEntry);
+  });
+
+  it('preserves symlinks when started with --preserve-symlinks', () => {
+    process.execArgv = ['--preserve-symlinks'];
+    expect(findDep()).toBe(symlinkedModuleEntry);
+  });
+
+  it('preserves symlinks when --preserve-symlinks is set via NODE_OPTIONS', () => {
+    process.env.NODE_OPTIONS = '--preserve-symlinks';
+    expect(findDep()).toBe(symlinkedModuleEntry);
+  });
+
+  it('ignores NODE_PRESERVE_SYMLINKS values other than "1"', () => {
+    process.env.NODE_PRESERVE_SYMLINKS = '2';
+    expect(findDep()).toBe(realModuleEntry);
+  });
+
+  it('does not treat --preserve-symlinks-main as --preserve-symlinks', () => {
+    process.execArgv = ['--preserve-symlinks-main'];
+    expect(findDep()).toBe(realModuleEntry);
   });
 });

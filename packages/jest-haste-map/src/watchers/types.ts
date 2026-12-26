@@ -1,0 +1,26 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type {EventEmitter} from 'node:events';
+import type {HasteRegExp} from '../types';
+
+export type WatcherOptions = {
+  console: Console;
+  dot: boolean;
+  getInitialClock?: (watchRoot: string) => string | undefined;
+  glob: ReadonlyArray<string>;
+  ignored: HasteRegExp | undefined;
+  useWatchman: boolean;
+};
+
+export type WatcherEventType = 'add' | 'change' | 'delete';
+
+export interface IWatcher extends EventEmitter {
+  close(): Promise<void>;
+}
+
+export type WatcherCtor = new (root: string, opts: WatcherOptions) => IWatcher;

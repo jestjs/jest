@@ -277,6 +277,8 @@ const banana = require('../banana'); // banana will be explicitly mocked.
 banana(); // will return 'undefined' because the function is auto-mocked.
 ```
 
+`moduleName` is resolved from the calling file. Each installed copy is treated as a separate module, so mocking one copy does not affect other copies of the same package. See [Mocking multiple copies of a module](ManualMocks.md#mocking-multiple-copies-of-a-module).
+
 The second argument can be used to specify an explicit module factory that is being run instead of using Jest's automocking feature:
 
 ```js tab
@@ -895,7 +897,7 @@ Returns the `jest` object for chaining.
 
 Restores all mocks and replaced properties back to their original value. Equivalent to calling [`.mockRestore()`](MockFunctionAPI.md#mockfnmockrestore) on every mocked function and [`.restore()`](MockFunctionAPI.md#replacedpropertyrestore) on every replaced property. Beware that `jest.restoreAllMocks()` only works for mocks created with [`jest.spyOn()`](#jestspyonobject-methodname) and properties replaced with [`jest.replaceProperty()`](#jestreplacepropertyobject-propertykey-value); other mocks will require you to manually restore them.
 
-## Fake Timers
+## Fake Timers {#fake-timers}
 
 ### `jest.useFakeTimers(fakeTimersConfig?)`
 
@@ -1143,9 +1145,7 @@ Configuration options:
 
 ```ts
 type TimerTickMode =
-  | {mode: 'manual'}
-  | {mode: 'nextAsync'}
-  | {mode: 'interval'; delta?: number};
+  {mode: 'manual'} | {mode: 'nextAsync'} | {mode: 'interval'; delta?: number};
 ```
 
 - `manual`: Timers do not advance without explicit, manual calls to the tick APIs (`jest.advanceTimersByTime(ms)`, `jest.runAllTimers()`, etc).
@@ -1225,6 +1225,42 @@ test('will fail', () => {
   expect(true).toBe(false);
 });
 ```
+
+`entireDescribe` retries all tests and hooks in the `describe` block where `jest.retryTimes()` is called. When called at the top level, it retries the root `describe` block for the test file. While a describe retry is active, per-test retries are not applied within its subtree.
+
+```js
+describe('workflow', () => {
+  jest.retryTimes(3, {entireDescribe: true});
+
+  beforeAll(() => {
+    // Runs again before each retry.
+  });
+
+  test('first step', () => {
+    // Passing tests run again with the rest of the block.
+  });
+
+  test('second step', () => {
+    // A failure retries the entire block.
+  });
+
+  afterAll(() => {
+    // Runs after every attempt.
+  });
+});
+```
+
+Each attempt runs the block's `beforeAll` hooks, child tests and nested describes, and `afterAll` hooks. When a retryable test or hook failure is recorded, passing tests run again with the rest of the block. If `entireDescribe` is omitted or `false`, `jest.retryTimes()` keeps its existing per-test behavior.
+
+Nested describe retry settings compose from the innermost block outwards. Each time an ancestor starts a new attempt, its descendant retry budgets start again. The maximum number of times a test can run from nested describe retries is therefore the product of `(numRetries + 1)` for each configured block. A block configured with zero describe retries still defines a retry boundary and disables per-test retries in its subtree.
+
+`afterAll` hooks still run after every attempt, but failures from `afterAll` and process-level errors do not trigger a describe retry. If either occurs during an attempt, no further attempts run, even if another failure would otherwise be retried, and all errors remain reported.
+
+Unhandled rejections owned by a test, `beforeAll`, `beforeEach`, or `afterEach` participate in describe retries. Ownerless rejections remain reported, while `afterAll` failures remain non-retryable.
+
+When test randomization is enabled, each describe block keeps the order selected for its first attempt across all of its retries.
+
+`retryImmediately` only applies to ordinary per-test retries. A describe retry always finishes the complete current attempt before starting the next one.
 
 Returns the `jest` object for chaining.
 

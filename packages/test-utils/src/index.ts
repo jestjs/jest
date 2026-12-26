@@ -8,13 +8,17 @@
 export {alignedAnsiStyleSerializer} from './alignedAnsiStyleSerializer';
 
 export {
+  hasSyncEsm,
   isJestJasmineRun,
+  isWatchmanAvailable,
   onNodeVersions,
   skipSuiteOnJasmine,
   skipSuiteOnJestCircus,
-  testWithLinkedSyntheticModule,
+  skipSuiteOnWindows,
+  skipSuiteWithoutWatchman,
   testWithSyncEsm,
   testWithVmEsm,
+  testWithoutSyncEsm,
 } from './ConditionalTest';
 
 export {makeGlobalConfig, makeProjectConfig} from './config';

@@ -1,9 +1,9 @@
 {
   "name": "@jest/source-map",
-  "version": "30.0.1",
+  "version": "30.5.2",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jestjs/jest.git",
+    "url": "git+https://github.com/jestjs/jest.git",
     "directory": "packages/jest-source-map"
   },
   "license": "MIT",
@@ -19,15 +19,16 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@jridgewell/trace-mapping": "^0.3.25",
-    "callsites": "^3.1.0",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "convert-source-map": "^2.0.0",
     "graceful-fs": "^4.2.11"
   },
   "devDependencies": {
+    "@types/convert-source-map": "^2.0.3",
     "@types/graceful-fs": "^4.1.9"
   },
   "engines": {
-    "node": "^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "publishConfig": {
     "access": "public"

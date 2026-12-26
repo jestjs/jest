@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {isAbsolute} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {isAbsolute} from 'path';
+import {pathToFileURL} from 'url';
 import interopRequireDefault from './interopRequireDefault';
 
 async function importModule(
@@ -36,6 +36,7 @@ async function importModule(
     if (error.message === 'Not supported') {
       throw new Error(
         `Jest: Your version of Node does not support dynamic import - please enable it or use a .cjs file extension for file ${filePath}`,
+        {cause: error},
       );
     }
     throw error;
@@ -67,8 +68,7 @@ export default async function requireOrImportModule<T>(
       error.code === 'ERR_REQUIRE_ASYNC_MODULE'
     ) {
       return importModule(filePath, applyInteropRequireDefault);
-    } else {
-      throw error;
     }
+    throw error;
   }
 }

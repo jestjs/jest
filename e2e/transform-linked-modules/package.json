@@ -7,8 +7,10 @@
       "<rootDir>/ignored/",
       "jest-circus",
       "jest-each",
+      "jest-source-map",
       "jest-environment-node",
       "jest-jasmine2",
+      "jest-message-util",
       "jest-runner"
     ],
     "transform": {

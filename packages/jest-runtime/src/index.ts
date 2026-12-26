@@ -7,9 +7,9 @@
 
 import nativeModule from 'node:module';
 import * as path from 'node:path';
-import {SourceTextModule} from 'node:vm';
 import slash from 'slash';
 import type {JestEnvironment} from '@jest/environment';
+import {EXTENSION as SnapshotExtension} from '@jest/snapshot-utils';
 import type {SourceMapRegistry} from '@jest/source-map';
 import type {TestContext, V8CoverageResult} from '@jest/test-result';
 import {
@@ -24,8 +24,7 @@ import {formatStackTrace, separateMessageFromStack} from 'jest-message-util';
 import type {ModuleMocker} from 'jest-mock';
 import {escapePathForRegex} from 'jest-regex-util';
 import Resolver from 'jest-resolve';
-import {EXTENSION as SnapshotExtension} from 'jest-snapshot';
-import {createDirectory, deepCyclicCopy, invariant} from 'jest-util';
+import {createDirectory, invariant} from 'jest-util';
 import {
   decodePossibleOutsideJestVmPath,
   findSiblingsWithFileExtension,
@@ -47,8 +46,14 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
-import type {InitialModule, ModuleRegistry} from './internals/moduleTypes';
-import {runtimeSupportsVmModules} from './internals/nodeCapabilities';
+import {
+  type ModuleRegistry,
+  createInitialModule,
+} from './internals/moduleTypes';
+import {
+  runtimeSupportsVmModules,
+  supportsSyncEvaluate,
+} from './internals/nodeCapabilities';
 import type {EnvironmentGlobals} from './internals/types';
 
 // Modules safe to require from the outside (not stateful, not prone to
@@ -62,8 +67,6 @@ const INTERNAL_MODULE_REQUIRE_OUTSIDE_OPTIMIZED_MODULES = new Set(['chalk']);
 // framework see the same class instances.
 const FRAMEWORK_SINGLETON_MODULES = new Set(['@jest/expect', 'expect']);
 
-const esmIsAvailable = typeof SourceTextModule === 'function';
-
 type HasteMapOptions = {
   console?: Console;
   maxWorkers: number;
@@ -75,7 +78,7 @@ type HasteMapOptions = {
 
 const defaultTransformOptions: TransformOptions = {
   isInternalModule: false,
-  supportsDynamicImport: esmIsAvailable,
+  supportsDynamicImport: runtimeSupportsVmModules,
   supportsExportNamespaceFrom: false,
   supportsStaticESM: false,
   supportsTopLevelAwait: false,
@@ -133,7 +136,9 @@ export default class Runtime {
     this._config = config;
     this._coverageOptions = coverageOptions;
     this._environment = environment;
-    this.registries = new ModuleRegistries();
+    this.registries = new ModuleRegistries(module =>
+      this.esmLoader.requireResultFromModule(module),
+    );
     invariant(
       this._environment.moduleMocker,
       '`moduleMocker` must be set on an environment when created',
@@ -158,8 +163,16 @@ export default class Runtime {
       this._environment.exportConditions?.() ?? [],
       config.extensionsToTreatAsEsm,
     );
-    this.mockState = new MockState(this._resolution, config);
+    // Bound before user code can spy on or replace `console.warn`.
+    const {console: testConsole} = this._environment.global;
+    this.mockState = new MockState(
+      this._resolution,
+      config,
+      testConsole.warn.bind(testConsole),
+    );
     this.cjsExportsCache = new CjsExportsCache({
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       fileCache: this.fileCache,
       loadCoreReexport: (from, coreName) => this.requireModule(from, coreName),
       loadNativeAddon: (from, modulePath) =>
@@ -211,27 +224,39 @@ export default class Runtime {
     });
     this.esmLoader = new EsmLoader({
       cjsExportsCache: this.cjsExportsCache,
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       coreModule: this.coreModule,
       environment: this._environment,
       fileCache: this.fileCache,
       jestGlobals: this.jestGlobals,
       mockState: this.mockState,
       registries: this.registries,
+      requireModule: (from, moduleName) => this.requireModule(from, moduleName),
       requireModuleOrMock: (from, moduleName) =>
         this.requireModuleOrMock(from, moduleName),
       resolution: this._resolution,
-      shouldLoadAsEsm: modulePath => this.unstable_shouldLoadAsEsm(modulePath),
+      shouldLoadAsEsm: modulePath =>
+        this._resolution.shouldLoadAsEsm(modulePath),
+      testPath: this._testPath,
       testState: this.testState,
       transformCache: this.transformCache,
     });
     this.executor = new ModuleExecutor({
       config,
-      dynamicImport: (specifier, identifier, context, importAttributes) =>
+      dynamicImport: (
+        specifier,
+        identifier,
+        context,
+        importAttributes,
+        phase,
+      ) =>
         this.esmLoader.dynamicImportFromCjs(
           specifier,
           identifier,
           context,
           importAttributes,
+          phase,
         ),
       environment: this._environment,
       jestGlobals: this.jestGlobals,
@@ -248,22 +273,36 @@ export default class Runtime {
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       registries: this.registries,
-      requireEsm: <T>(modulePath: string) =>
-        this.esmLoader.requireEsmModule<T>(modulePath),
+      requireEsm: <T>(
+        modulePath: string,
+        requiredFrom: string,
+        isRequireActual: boolean,
+        moduleName: string | undefined,
+      ) =>
+        this.esmLoader.requireEsmModule<T>(
+          modulePath,
+          requiredFrom,
+          isRequireActual,
+          moduleName,
+        ),
       resolution: this._resolution,
       testState: this.testState,
       transformCache: this.transformCache,
     });
 
+    this.installGetBuiltinModule();
+
     if (config.automock) {
       for (const filePath of config.setupFiles) {
-        if (filePath.includes(NODE_MODULES)) {
-          // shouldn't really matter, but in theory this will make sure the caching is correct
-          const moduleID = this.unstable_shouldLoadAsEsm(filePath)
-            ? this._resolution.getEsmModuleId(new Map(), filePath)
-            : this._resolution.getCjsModuleId(new Map(), filePath);
-          this.mockState.markTransitive(moduleID, false);
+        if (!filePath.includes(NODE_MODULES)) {
+          continue;
         }
+
+        // shouldn't really matter, but in theory this will make sure the caching is correct
+        const moduleID = this._resolution.shouldLoadAsEsm(filePath)
+          ? this._resolution.getEsmModuleId(new Map(), filePath)
+          : this._resolution.getCjsModuleId(new Map(), filePath);
+        this.mockState.markTransitive(moduleID, false);
       }
     }
 
@@ -359,7 +398,10 @@ export default class Runtime {
 
   // unstable as it should be replaced by https://github.com/nodejs/modules/issues/393, and we don't want people to use it
   unstable_shouldLoadAsEsm(modulePath: string): boolean {
-    return this._resolution.shouldLoadAsEsm(modulePath);
+    return (
+      this._resolution.shouldLoadAsEsm(modulePath) ||
+      (runtimeSupportsVmModules && this.isUnmarkedEsm(modulePath))
+    );
   }
 
   async unstable_importModule(
@@ -385,13 +427,12 @@ export default class Runtime {
 
   requireInternalModule<T = unknown>(from: string, to?: string): T {
     if (to) {
-      const require = nativeModule.createRequire(from);
       if (INTERNAL_MODULE_REQUIRE_OUTSIDE_OPTIMIZED_MODULES.has(to)) {
-        return require(to);
+        return nativeModule.createRequire(from)(to);
       }
       const outsideJestVmPath = decodePossibleOutsideJestVmPath(to);
       if (outsideJestVmPath) {
-        return require(outsideJestVmPath);
+        return nativeModule.createRequire(from)(outsideJestVmPath);
       }
     }
 
@@ -406,9 +447,17 @@ export default class Runtime {
 
   requireActual<T = unknown>(from: string, moduleName: string): T {
     if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-      return this.requireInternalModule<T>(from, moduleName);
+      return this._requireFrameworkSingleton<T>(from, moduleName);
     }
     return this.requireModule<T>(from, moduleName, undefined, true);
+  }
+
+  // User code asks for these, so the user's `resolver` decides the path. Only
+  // what the module itself loads skips that resolver.
+  private _requireFrameworkSingleton<T>(from: string, moduleName: string): T {
+    return this.requireInternalModule<T>(
+      this._resolution.resolveCjs(from, moduleName),
+    );
   }
 
   requireMock<T = unknown>(from: string, moduleName: string): T {
@@ -437,18 +486,24 @@ export default class Runtime {
       return module as T;
     }
 
+    // ESM targets serve through the ESM loader, which loads a manual mock in
+    // its own format and generates automocks from the real namespace. The
+    // CJS branches below would execute an ESM mock file as CommonJS, and the
+    // CJS generateMock would recurse into the ESM mock consult and automock
+    // the freshly generated mock a second time.
+    const esmMockTarget = this._esmMockTarget(from, moduleName);
+    if (esmMockTarget !== null) {
+      mockRegistry.set(
+        moduleID,
+        this.esmLoader.requireEsmMock(from, moduleName, esmMockTarget),
+      );
+      return mockRegistry.get(moduleID) as T;
+    }
+
     const manualMockPath = this._resolution.findManualMock(from, moduleName);
 
     if (manualMockPath) {
-      const localModule: InitialModule = {
-        children: [],
-        exports: {},
-        filename: manualMockPath,
-        id: manualMockPath,
-        isPreloading: false,
-        loaded: false,
-        path: path.dirname(manualMockPath),
-      };
+      const localModule = createInitialModule(manualMockPath);
 
       this.cjsLoader.loadModule(
         localModule,
@@ -466,6 +521,77 @@ export default class Runtime {
     }
 
     return mockRegistry.get(moduleID) as T;
+  }
+
+  // The sandbox `process` is a copy, so its `getBuiltinModule` is the host
+  // function by reference: it handed back the host `process` (Node guarantees
+  // `process.getBuiltinModule('process') === process`) and the host
+  // `node:module`, whose `createRequire` loads files outside Jest's registry,
+  // mocks and transforms. Route it through the same provider a `require()` of
+  // a core module uses.
+  private installGetBuiltinModule(): void {
+    const sandboxProcess = this._environment.global?.process as
+      NodeJS.Process | undefined;
+    if (sandboxProcess === undefined) {
+      return;
+    }
+    // Dispatch through the public seam so subclasses that override
+    // `requireModule` see builtin loads from `getBuiltinModule` too.
+    sandboxProcess.getBuiltinModule = ((id: string) =>
+      nativeModule.isBuiltin(id)
+        ? this.requireModule(this._testPath, id)
+        : undefined) as NodeJS.Process['getBuiltinModule'];
+  }
+
+  // The CJS-resolved path travels with the mock request: a conditional
+  // package can resolve `require` and `import` to different ESM files, and a
+  // mock served to require() must describe the file require() would load.
+  private _esmMockTarget(from: string, moduleName: string): string | null {
+    if (
+      !supportsSyncEvaluate ||
+      // With an async-only resolver the sync resolution below silently falls
+      // back to the default resolver; declining the shortcut lets the fallback
+      // load reach requireEsmModule's ERR_REQUIRE_ASYNC_MODULE guard.
+      !this._resolution.canResolveSync() ||
+      this._resolution.isCoreModule(moduleName)
+    ) {
+      return null;
+    }
+    let modulePath: string;
+    try {
+      modulePath =
+        this._resolution.resolveCjsStub(from, moduleName) ||
+        this._resolution.resolveCjs(from, moduleName);
+    } catch {
+      // A name that only resolves to a manual mock has no ESM target.
+      return null;
+    }
+    if (this._resolution.shouldLoadAsEsm(modulePath)) {
+      return modulePath;
+    }
+    // Unmarked ESM - a .js file in a CommonJS scope whose transformed source
+    // carries ESM syntax - loads through requireEsmModule's parse-error
+    // fallback, so the same discriminator classifies it here. Left to the
+    // CJS generateMock, its real-module load would generate the ESM mock and
+    // the outer path would automock that mock a second time.
+    if (this.isUnmarkedEsm(modulePath)) {
+      return modulePath;
+    }
+    return null;
+  }
+
+  private isUnmarkedEsm(modulePath: string): boolean {
+    return (
+      path.extname(modulePath) !== '.node' &&
+      !modulePath.endsWith('.json') &&
+      !this._resolution.isCoreModule(modulePath) &&
+      !this._resolution.isExplicitlyCommonjs(modulePath) &&
+      this.transformCache.canTransformSync(modulePath) &&
+      this.executor.containsModuleSyntax(
+        this.transformCache.transform(modulePath, undefined),
+        modulePath,
+      )
+    );
   }
 
   private _getFullTransformationOptions(
@@ -499,7 +625,7 @@ export default class Runtime {
         return this._requireMockWithId<T>(from, moduleName, moduleID);
       }
       if (FRAMEWORK_SINGLETON_MODULES.has(moduleName)) {
-        return this.requireInternalModule<T>(from, moduleName);
+        return this._requireFrameworkSingleton<T>(from, moduleName);
       }
       return this.requireModule<T>(from, moduleName);
     } catch (error) {
@@ -551,16 +677,18 @@ export default class Runtime {
 
     this.v8Coverage.snapshotTransforms();
 
-    this.transformCache.clearForReset();
+    this.transformCache.clear();
 
-    if (this._environment) {
-      if (this._environment.global) {
-        this._moduleMocker.clearMocksOnScope(this._environment.global);
-      }
+    if (!this._environment) {
+      return;
+    }
 
-      if (this._environment.fakeTimers) {
-        this._environment.fakeTimers.clearAllTimers();
-      }
+    if (this._environment.global) {
+      this._moduleMocker.clearMocksOnScope?.(this._environment.global);
+    }
+
+    if (this._environment.fakeTimers) {
+      this._environment.fakeTimers.clearAllTimers();
     }
   }
 
@@ -573,7 +701,9 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    return deepCyclicCopy(this._environment.global.__coverage__);
+    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
+    // plain data.
+    return structuredClone(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
@@ -624,6 +754,7 @@ export default class Runtime {
 
   teardown(): void {
     this.restoreAllMocks();
+    this.registries.releaseChildren();
     this.resetModules();
 
     this.registries.clear();
@@ -632,6 +763,7 @@ export default class Runtime {
     this.fileCache.clear();
 
     this.transformCache.clear();
+    this.executor.clear();
     this.jestGlobals.clearJestObjectCache();
 
     this.v8Coverage.reset();
@@ -669,10 +801,12 @@ export default class Runtime {
     const formattedMessage = `\n${message}${
       stackTrace ? `\n${stackTrace}` : ''
     }`;
-    if (!this.loggedReferenceErrors.has(formattedMessage)) {
-      console.error(formattedMessage);
-      this.loggedReferenceErrors.add(formattedMessage);
+    if (this.loggedReferenceErrors.has(formattedMessage)) {
+      return;
     }
+
+    console.error(formattedMessage);
+    this.loggedReferenceErrors.add(formattedMessage);
   }
 
   setGlobalsForRuntime(globals: EnvironmentGlobals): void {

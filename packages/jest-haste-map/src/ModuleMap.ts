@@ -19,8 +19,43 @@ import type {
 const EMPTY_OBJ: Record<string, ModuleMetaData> = {};
 const EMPTY_MAP = new Map();
 
+class DuplicateHasteCandidatesError extends Error {
+  hasteName: string;
+  platform: string | null;
+  supportsNativePlatform: boolean;
+  duplicatesSet: DuplicatesSet;
+
+  constructor(
+    name: string,
+    platform: string,
+    supportsNativePlatform: boolean,
+    duplicatesSet: DuplicatesSet,
+  ) {
+    const platformMessage = getPlatformMessage(platform);
+    super(
+      `The name \`${name}\` was looked up in the Haste module map. It ` +
+        'cannot be resolved, because there exists several different ' +
+        'files, or packages, that provide a module for ' +
+        `that particular name and platform. ${platformMessage} You must ` +
+        `delete or exclude files until there remains only one of these:\n\n${[
+          ...duplicatesSet,
+        ]
+          .map(
+            ([dupFilePath, dupFileType]) =>
+              `  * \`${dupFilePath}\` (${getTypeMessage(dupFileType)})\n`,
+          )
+          .sort()
+          .join('')}`,
+    );
+    this.hasteName = name;
+    this.platform = platform;
+    this.supportsNativePlatform = supportsNativePlatform;
+    this.duplicatesSet = duplicatesSet;
+  }
+}
+
 export default class ModuleMap implements IModuleMap {
-  static DuplicateHasteCandidatesError: typeof DuplicateHasteCandidatesError;
+  static DuplicateHasteCandidatesError = DuplicateHasteCandidatesError;
   private readonly _raw: RawModuleMap;
   private json: SerializableModuleMap | undefined;
 
@@ -39,7 +74,7 @@ export default class ModuleMap implements IModuleMap {
   private static mapFromArrayRecursive(
     arr: ReadonlyArray<[string, unknown]>,
   ): Map<string, unknown> {
-    if (arr[0] && Array.isArray(arr[1])) {
+    if (arr[0] && Array.isArray(arr[0][1])) {
       arr = arr.map(el => [
         el[0],
         this.mapFromArrayRecursive(el[1] as Array<[string, unknown]>),
@@ -206,41 +241,6 @@ export default class ModuleMap implements IModuleMap {
   }
 }
 
-class DuplicateHasteCandidatesError extends Error {
-  hasteName: string;
-  platform: string | null;
-  supportsNativePlatform: boolean;
-  duplicatesSet: DuplicatesSet;
-
-  constructor(
-    name: string,
-    platform: string,
-    supportsNativePlatform: boolean,
-    duplicatesSet: DuplicatesSet,
-  ) {
-    const platformMessage = getPlatformMessage(platform);
-    super(
-      `The name \`${name}\` was looked up in the Haste module map. It ` +
-        'cannot be resolved, because there exists several different ' +
-        'files, or packages, that provide a module for ' +
-        `that particular name and platform. ${platformMessage} You must ` +
-        `delete or exclude files until there remains only one of these:\n\n${[
-          ...duplicatesSet,
-        ]
-          .map(
-            ([dupFilePath, dupFileType]) =>
-              `  * \`${dupFilePath}\` (${getTypeMessage(dupFileType)})\n`,
-          )
-          .sort()
-          .join('')}`,
-    );
-    this.hasteName = name;
-    this.platform = platform;
-    this.supportsNativePlatform = supportsNativePlatform;
-    this.duplicatesSet = duplicatesSet;
-  }
-}
-
 function getPlatformMessage(platform: string) {
   if (platform === H.GENERIC_PLATFORM) {
     return 'The platform is generic (no extension).';
@@ -257,5 +257,3 @@ function getTypeMessage(type: number) {
   }
   return 'unknown';
 }
-
-ModuleMap.DuplicateHasteCandidatesError = DuplicateHasteCandidatesError;

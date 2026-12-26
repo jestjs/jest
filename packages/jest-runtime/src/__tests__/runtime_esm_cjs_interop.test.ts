@@ -6,7 +6,12 @@
  */
 
 import * as path from 'path';
-import {testWithSyncEsm, testWithVmEsm} from '@jest/test-utils';
+import {replacePathSepForRegex} from 'jest-regex-util';
+import {
+  testWithSyncEsm,
+  testWithVmEsm,
+  testWithoutSyncEsm,
+} from '@jest/test-utils';
 
 const ROOT_DIR = path.join(__dirname, 'test_esm_interop_root');
 const FROM = path.join(ROOT_DIR, 'test.js');
@@ -121,6 +126,33 @@ describe('Runtime loadCjsAsEsm', () => {
   );
 });
 
+describe('Runtime loadCjsAsEsm module.exports unwrapping', () => {
+  beforeEach(() => {
+    createRuntime = require('createRuntime');
+  });
+
+  testWithSyncEsm(
+    'require()s a ESM module exporting "module.exports"',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const first = runtime.requireModule(
+        FROM,
+        './module-exports-export-name.mjs',
+      );
+      expect(first).toEqual({fromModuleExports: true});
+      expect(first.named).toBeUndefined();
+
+      // Second require is served from the ESM registry, which must apply the
+      // same unwrapping as the cold path above.
+      const second = runtime.requireModule(
+        FROM,
+        './module-exports-export-name.mjs',
+      );
+      expect(second).toBe(first);
+    },
+  );
+});
+
 describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
   beforeEach(() => {
     createRuntime = require('createRuntime');
@@ -172,6 +204,23 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
   );
 
   testWithSyncEsm(
+    "records an ESM-fallback module on the requiring module's children",
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+      });
+      const {noMarkerExports, module: parentModule} = runtime.requireModule(
+        FROM,
+        './requires-esm-no-marker.cjs',
+      );
+      expect(noMarkerExports.esmNoMarkerValue).toBe(456);
+      expect(parentModule.children).toHaveLength(1);
+      expect(parentModule.children[0].exports).toBe(noMarkerExports);
+    },
+  );
+
+  testWithSyncEsm(
     'deduplicates an ESM-fallback module imported via a diamond graph (same module, two importers)',
     async () => {
       const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
@@ -184,19 +233,81 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
     },
   );
 
-  // hasEsmSyntax returns false when es-module-lexer throws (broken ESM like
-  // `export {`). No CjsParseError is thrown, so the raw CJS compile error
-  // surfaces directly — no pointless ESM retry.
-  testWithVmEsm(
-    'surfaces the CJS compile error when both parsers reject the file',
+  testWithSyncEsm(
+    'require()s an ESM-marked node_modules package natively without a transform',
     async () => {
       const runtime = await createRuntime(__filename, {
         rootDir: ROOT_DIR,
-        transformIgnorePatterns: ['/node_modules/'],
+        transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+      });
+      const ns = runtime.requireModule(FROM, 'esm-marked');
+      expect(ns.esmMarkedValue).toBe(789);
+    },
+  );
+
+  testWithoutSyncEsm(
+    'require()s an ESM-marked node_modules package when a transform covers it',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transformIgnorePatterns: [
+          replacePathSepForRegex('/node_modules/(?!esm-marked/)'),
+        ],
+      });
+      const ns = runtime.requireModule(FROM, 'esm-marked');
+      expect(ns.esmMarkedValue).toBe(789);
+    },
+  );
+
+  testWithoutSyncEsm(
+    'throws ERR_REQUIRE_ESM for an untransformed ESM-marked package',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+      });
+      expect(() => runtime.requireModule(FROM, 'esm-marked')).toThrow(
+        expect.objectContaining({
+          code: 'ERR_REQUIRE_ESM',
+          message: expect.stringContaining(
+            `Must use import to load ES Module: ${path.join(ROOT_DIR, 'node_modules', 'esm-marked', 'index.js')}`,
+          ),
+        }),
+      );
+      // The error must point at the missing flag, not just the Node version:
+      // on Node v24.9+ without --experimental-vm-modules, require(esm) still
+      // fails inside the test runtime.
+      expect(() => runtime.requireModule(FROM, 'esm-marked')).toThrow(
+        '--experimental-vm-modules',
+      );
+    },
+  );
+
+  testWithoutSyncEsm(
+    'throws a normal SyntaxError for a genuine syntax error in an ESM-marked package',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+      });
+      expect(() =>
+        runtime.requireModule(FROM, 'esm-marked-syntax-error'),
+      ).toThrow("Unexpected token ';'");
+    },
+  );
+
+  // An incomplete `export {` is ESM syntax to the CJS compile, so the file
+  // loads as ESM and the module compile reports the error, as in Node.
+  testWithVmEsm(
+    'surfaces the ESM compile error when both parsers reject the file',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
       });
       await expect(
         runtime.unstable_importModule(FROM, './import-esm-syntax-error.mjs'),
-      ).rejects.toThrow("Unexpected token 'export'");
+      ).rejects.toThrow('Unexpected end of input');
     },
   );
 
@@ -210,6 +321,127 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
       expect(() =>
         runtime.requireModule(FROM, './throws-syntaxerror.cjs'),
       ).toThrow('user-thrown SyntaxError from CJS body');
+    },
+  );
+});
+
+// A package that declares "type": "commonjs" opted out of ESM for its .js
+// files. Node throws the CJS parse error instead of retrying as ESM.
+describe('Runtime explicit "type": "commonjs" package', () => {
+  const untransformedNodeModules = {
+    rootDir: ROOT_DIR,
+    transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+  };
+
+  beforeEach(() => {
+    createRuntime = require('createRuntime');
+  });
+
+  it('require() throws the CJS SyntaxError instead of retrying as ESM', async () => {
+    const runtime = await createRuntime(__filename, untransformedNodeModules);
+    const requireCommonjsMarked = () =>
+      runtime.requireModule(FROM, 'commonjs-marked');
+    expect(requireCommonjsMarked).toThrow(
+      expect.objectContaining({
+        message: expect.stringContaining("Unexpected token 'export'"),
+        name: 'SyntaxError',
+      }),
+    );
+    // A plain SyntaxError, not a coded error like ERR_REQUIRE_ESM.
+    expect(requireCommonjsMarked).not.toThrow(
+      expect.objectContaining({code: expect.anything()}),
+    );
+  });
+
+  testWithVmEsm(
+    'a static import fails with the CJS SyntaxError instead of loading as ESM',
+    async () => {
+      const runtime = await createRuntime(__filename, untransformedNodeModules);
+      await expect(
+        runtime.unstable_importModule(FROM, './import-commonjs-marked.mjs'),
+      ).rejects.toThrow("Unexpected token 'export'");
+    },
+  );
+
+  testWithVmEsm(
+    'a dynamic import() rejects with the CJS SyntaxError instead of loading as ESM',
+    async () => {
+      const runtime = await createRuntime(__filename, untransformedNodeModules);
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-commonjs-marked-dynamic.mjs',
+      )) as any;
+      const importResult = await m.namespace.importResult;
+      expect(importResult).not.toBe('loaded-as-esm');
+      expect(importResult.name).toBe('SyntaxError');
+      expect(importResult.message).toContain("Unexpected token 'export'");
+    },
+  );
+
+  // Package "type" governs only .js files - an .mjs file is ESM regardless.
+  testWithSyncEsm(
+    'require()s an .mjs file inside the package as ESM',
+    async () => {
+      const runtime = await createRuntime(__filename, untransformedNodeModules);
+      const ns = runtime.requireModule(FROM, 'commonjs-marked/entry.mjs');
+      expect(ns.esmEntry).toBe('esm-entry');
+    },
+  );
+
+  testWithoutSyncEsm(
+    'throws ERR_REQUIRE_ESM for an untransformed .mjs file inside the package',
+    async () => {
+      const runtime = await createRuntime(__filename, untransformedNodeModules);
+      expect(() =>
+        runtime.requireModule(FROM, 'commonjs-marked/entry.mjs'),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'ERR_REQUIRE_ESM',
+        }),
+      );
+    },
+  );
+});
+
+// The .cjs extension marks a file CommonJS regardless of package type, so
+// ESM syntax in it surfaces the parse error instead of retrying as ESM.
+describe('Runtime .cjs file with ESM syntax', () => {
+  const untransformedNodeModules = {
+    rootDir: ROOT_DIR,
+    transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+  };
+
+  beforeEach(() => {
+    createRuntime = require('createRuntime');
+  });
+
+  testWithSyncEsm('require() throws the CJS SyntaxError', async () => {
+    const runtime = await createRuntime(__filename, untransformedNodeModules);
+    expect(() =>
+      runtime.requireModule(FROM, 'cjs-ext-pkg/esm-syntax.cjs'),
+    ).toThrow(
+      expect.objectContaining({
+        message: expect.stringContaining("Unexpected token 'export'"),
+        name: 'SyntaxError',
+      }),
+    );
+  });
+
+  testWithVmEsm('a static import fails with the CJS SyntaxError', async () => {
+    const runtime = await createRuntime(__filename, untransformedNodeModules);
+    await expect(
+      runtime.unstable_importModule(FROM, './import-cjs-ext.mjs'),
+    ).rejects.toThrow("Unexpected token 'export'");
+  });
+
+  // Package "type" governs only .js files, so other extensions keep the
+  // syntax-based ESM fallback even inside a "type": "commonjs" package.
+  testWithSyncEsm(
+    'retries a .jsx file with ESM syntax as ESM despite the package type',
+    async () => {
+      const runtime = await createRuntime(__filename, untransformedNodeModules);
+      const ns = runtime.requireModule(FROM, 'commonjs-marked/esm-syntax.jsx');
+      expect(ns.jsxValue).toBe('jsx-esm');
     },
   );
 });

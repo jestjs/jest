@@ -17,6 +17,8 @@ export type {
   ResolveModuleConfig,
   ResolverObject as JestResolver,
 } from './resolver';
+export type {ModuleLookups} from './ModuleLookups';
+export {preloadResolver} from './resolver';
 export type {PackageJSON} from './types';
 export * from './utils';
 

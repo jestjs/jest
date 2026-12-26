@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {runInContext} from 'vm';
 import type {EnvironmentContext} from '@jest/environment';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import NodeEnvironment from '../';
@@ -84,7 +85,149 @@ describe('NodeEnvironment', () => {
     expect(env.fakeTimersModern).toBeDefined();
   });
 
+  it.each(['FormData', 'Headers', 'Request', 'Response', 'WebSocket'] as const)(
+    'exposes the host `%s`',
+    name => {
+      const env = new NodeEnvironment(
+        {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+        context,
+      );
+
+      expect(runInContext(name, env.context!)).toBe(globalThis[name]);
+    },
+  );
+
   test('TextEncoder references the same global Uint8Array constructor', () => {
     expect(new TextEncoder().encode('abc')).toBeInstanceOf(Uint8Array);
+  });
+});
+
+describe('globals cleanup', () => {
+  const makeEnvironment = (globalsCleanup: string) =>
+    new NodeEnvironment(
+      {
+        globalConfig: makeGlobalConfig(),
+        projectConfig: makeProjectConfig({
+          testEnvironmentOptions: {globalsCleanup},
+        }),
+      },
+      context,
+    );
+
+  it.each(['on', 'soft', 'off'])(
+    'leaves host globals intact after teardown in %s mode',
+    async globalsCleanup => {
+      const env = makeEnvironment(globalsCleanup);
+
+      await env.teardown();
+
+      expect(typeof process.nextTick).toBe('function');
+      expect(typeof console.log).toBe('function');
+      expect(typeof Object.prototype.hasOwnProperty).toBe('function');
+      expect(typeof Reflect.get).toBe('function');
+    },
+  );
+});
+
+describe('globals cleanup in on mode', () => {
+  const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
+  let previousMode: unknown;
+  let env: NodeEnvironment;
+
+  beforeEach(() => {
+    previousMode = Reflect.get(globalThis, deletionModeSymbol);
+    Reflect.set(globalThis, deletionModeSymbol, 'on');
+    env = new NodeEnvironment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+  });
+
+  afterEach(() => {
+    Reflect.set(globalThis, deletionModeSymbol, previousMode);
+  });
+
+  it.each([
+    ['a plain object', '({foo: 1})'],
+    ['an array', '[1]'],
+    ['a class instance', 'new (class { foo = 1; })()'],
+    ['a function', 'Object.assign(() => {}, {foo: 1})'],
+  ])('deletes the properties of %s created in the sandbox', async (_, code) => {
+    const value = runInContext(
+      `globalThis.probe = ${code}`,
+      env.getVmContext()!,
+    );
+    expect(Object.keys(value)).toHaveLength(1);
+
+    await env.teardown();
+
+    expect(Object.keys(value)).toHaveLength(0);
+  });
+
+  it('keeps the properties of an object created outside the sandbox', async () => {
+    const value = {foo: 1};
+    Reflect.set(env.global, 'probe', value);
+
+    await env.teardown();
+
+    expect(value).toEqual({foo: 1});
+  });
+});
+
+describe('lazy globals', () => {
+  const property = 'lazyGlobalProbe';
+  let resolutions: number;
+
+  // Node 26 exposes the builtin modules as lazy globals, which must not be
+  // resolved just because an environment was constructed.
+  const loadEnvironmentWithLazyGlobal = () => {
+    resolutions = 0;
+    Object.defineProperty(globalThis, property, {
+      configurable: true,
+      enumerable: false,
+      get() {
+        resolutions++;
+        return {module: property};
+      },
+    });
+
+    let Environment: typeof NodeEnvironment;
+    jest.isolateModules(() => {
+      Environment = require('../').default;
+    });
+    return Environment!;
+  };
+
+  afterEach(() => {
+    // @ts-expect-error: probe property
+    delete globalThis[property];
+  });
+
+  it('does not resolve a lazy global when constructing an environment', () => {
+    const Environment = loadEnvironmentWithLazyGlobal();
+
+    const env = new Environment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+
+    expect(env.global).toBeDefined();
+    expect(resolutions).toBe(0);
+    expect(
+      Object.getOwnPropertyDescriptor(globalThis, property),
+    ).toHaveProperty('get');
+  });
+
+  it('resolves a lazy global once it is read in the sandbox', () => {
+    const Environment = loadEnvironmentWithLazyGlobal();
+
+    const env = new Environment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+
+    // @ts-expect-error: probe property
+    expect(env.global[property]).toEqual({module: property});
+    expect(resolutions).toBe(1);
   });
 });

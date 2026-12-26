@@ -10,6 +10,7 @@ import {PassThrough, type Stream} from 'stream';
 import getStream from 'get-stream';
 import {
   CHILD_MESSAGE_CALL,
+  CHILD_MESSAGE_END,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
   type ChildMessage,
@@ -25,6 +26,11 @@ import {
 jest.useFakeTimers();
 
 jest.mock('child_process');
+
+// `supports-color` looks at `process.argv` (e.g. `--color`) and the terminal,
+// so control it here to keep the forked env independent of how Jest is run.
+const mockSupportsColor: {stdout: false | {level: number}} = {stdout: false};
+jest.mock('supports-color', () => mockSupportsColor);
 
 let Worker: typeof import('../ChildProcessWorker').default;
 let childProcess: typeof import('child_process');
@@ -65,6 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  mockSupportsColor.stdout = false;
   jest.resetModules();
   process.execArgv = originalExecArgv;
   process.env.FORCE_COLOR = originalForceColor;
@@ -94,6 +101,22 @@ it('passes fork options down to child_process.fork, adding the defaults', () => 
     execPath: 'hello', // Added option.
     serialization: 'advanced', // Default option.
     silent: true, // Default option.
+  });
+});
+
+it('sets FORCE_COLOR in the child env when stdout supports color', () => {
+  mockSupportsColor.stdout = {level: 1};
+
+  // eslint-disable-next-line no-new
+  new Worker({
+    forkOptions: {},
+    maxRetries: 3,
+    workerId: 0,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+
+  expect(jest.mocked(childProcess.fork).mock.calls[0][2]).toMatchObject({
+    env: {FORCE_COLOR: '1'},
   });
 });
 
@@ -491,6 +514,19 @@ it('when out of memory occurs the worker is killed and exits', async () => {
   await worker.waitForExit();
 });
 
+it('detects an out of memory marker that arrives one byte at a time', () => {
+  const worker = new Worker({workerPath: '/tmp/foo'} as WorkerOptions);
+
+  const output = `${'a'.repeat(100)}heap out of memory`;
+  for (const character of output) {
+    expect(worker.state).toBe(WorkerStates.OK);
+    forkInterface.stderr!.emit('data', Buffer.from(character));
+  }
+
+  expect(worker.state).not.toBe(WorkerStates.OK);
+  expect(forkInterface.kill).toHaveBeenCalled();
+});
+
 it('sends SIGTERM when forceExit() is called', async () => {
   const worker = new Worker({
     forkOptions: {},
@@ -530,6 +566,37 @@ it('does not send SIGKILL if SIGTERM exited the process', async () => {
 
   jest.runAllTimers();
   expect(jest.mocked(forkInterface.kill).mock.calls).toEqual([['SIGTERM']]);
+});
+
+it('leaves no SIGKILL timer behind when a memory restart exits the process', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    idleMemoryLimit: 1000,
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+  const oldChild = forkInterface;
+
+  worker.checkMemoryUsage();
+  oldChild.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+  expect(jest.getTimerCount()).toBe(1);
+
+  oldChild.emit('exit', null, 'SIGTERM');
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+it('leaves no SIGKILL timer behind when the process has already exited', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+
+  Object.assign(forkInterface, {exitCode: 0});
+  forkInterface.emit('exit', 0, null);
+  worker.forceExit();
+
+  expect(jest.getTimerCount()).toBe(0);
 });
 
 it('should check for memory limits and not restart if under percentage limit', async () => {
@@ -714,4 +781,171 @@ it('should restart immediately when limit is 0 without checking memory', () => {
   );
   expect(worker.state).toBe(WorkerStates.RESTARTING);
   expect(forkInterface.kill).toHaveBeenCalledTimes(1);
+});
+
+describe('ending the worker during an idle memory restart', () => {
+  const noop = () => {};
+  let worker: InstanceType<typeof Worker>;
+
+  beforeEach(() => {
+    worker = new Worker({
+      forkOptions: {},
+      idleMemoryLimit: 1000,
+      maxRetries: 3,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+    // The last call finishes, so the worker asks the child for its memory.
+    worker.send([CHILD_MESSAGE_CALL, false, 'foo', []], noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+  });
+
+  it('does not start a new child when the end message comes before the memory reply', async () => {
+    const child = forkInterface;
+
+    worker.send([CHILD_MESSAGE_END, false], noop, noop, noop);
+    child.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    child.emit('exit', null, 'SIGTERM');
+
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+    expect(childProcess.fork).toHaveBeenCalledTimes(1);
+    await worker.waitForExit();
+  });
+
+  it('does not start a new child when the end message comes before the old child exits', async () => {
+    const child = forkInterface;
+
+    child.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    worker.send([CHILD_MESSAGE_END, false], noop, noop, noop);
+    child.emit('exit', null, 'SIGTERM');
+
+    expect(child.kill).toHaveBeenCalledWith('SIGTERM');
+    expect(childProcess.fork).toHaveBeenCalledTimes(1);
+    await worker.waitForExit();
+  });
+
+  it('kills the new child without waiting for it when the end message comes after the old child exits', async () => {
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    forkInterface.emit('exit', null, 'SIGTERM');
+    const newChild = forkInterface;
+
+    worker.send([CHILD_MESSAGE_END, false], noop, noop, noop);
+    newChild.emit('exit', null, 'SIGTERM');
+
+    expect(newChild.kill).toHaveBeenCalledWith('SIGTERM');
+    expect(newChild.send).not.toHaveBeenCalledWith(
+      [CHILD_MESSAGE_END, false],
+      expect.any(Function),
+    );
+    await worker.waitForExit();
+  });
+
+  it('sends the next call to the new child', () => {
+    const request: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'bar', []];
+
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    forkInterface.emit('exit', null, 'SIGTERM');
+    worker.send(request, noop, noop, noop);
+
+    expect(childProcess.fork).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(forkInterface.send).mock.calls[1][0]).toEqual(request);
+  });
+});
+
+describe('sending the next call during an idle memory check', () => {
+  const noop = () => {};
+  const firstCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'foo', []];
+  const nextCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'bar', []];
+
+  const createWorker = (idleMemoryLimit: number, maxRetries = 3) =>
+    new Worker({
+      forkOptions: {},
+      idleMemoryLimit,
+      maxRetries,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+  const callsSentTo = (child: typeof forkInterface) =>
+    jest
+      .mocked(child.send)
+      .mock.calls.map(([message]) => message as ChildMessage)
+      .filter(([type]) => type === CHILD_MESSAGE_CALL);
+
+  it('waits for the memory reply', () => {
+    const worker = createWorker(1000);
+    worker.send(firstCall, noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    expect(callsSentTo(forkInterface)).toEqual([firstCall]);
+
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+    expect(callsSentTo(forkInterface)).toEqual([firstCall, nextCall]);
+    expect(childProcess.fork).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {idleMemoryLimit: 1000, name: 'above the limit'},
+    {idleMemoryLimit: 0, name: 'with a limit of 0'},
+  ])('sends the call only to the new child $name', ({idleMemoryLimit}) => {
+    const worker = createWorker(idleMemoryLimit);
+    const oldChild = forkInterface;
+    worker.send(firstCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    oldChild.emit('exit', null, 'SIGTERM');
+
+    expect(forkInterface).not.toBe(oldChild);
+    expect(callsSentTo(oldChild)).toEqual([firstCall]);
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('does not count the restart as a retry of the call', () => {
+    const worker = createWorker(1000, 0);
+    const onEnd = jest.fn();
+    worker.send(firstCall, noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, onEnd, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    forkInterface.emit('exit', null, 'SIGTERM');
+
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('sends the call to the new child when the old child crashes before it replies', () => {
+    const worker = createWorker(1000);
+    const oldChild = forkInterface;
+    worker.send(firstCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldChild.emit('exit', 1, null);
+
+    expect(callsSentTo(oldChild)).toEqual([firstCall]);
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('sends the call once when the previous call ran out of retries', () => {
+    const worker = createWorker(1000);
+    worker.send(
+      firstCall,
+      noop,
+      error => {
+        expect(error).toBeInstanceOf(Error);
+        worker.send(nextCall, noop, noop, noop);
+      },
+      noop,
+    );
+
+    for (let crash = 0; crash < 4; crash++) {
+      forkInterface.emit('exit', 1, null);
+    }
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
 });
