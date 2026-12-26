@@ -6,7 +6,14 @@
  */
 
 type Status =
-  'passed' | 'failed' | 'skipped' | 'pending' | 'todo' | 'disabled' | 'focused';
+  | 'passed'
+  | 'failed'
+  | 'warn'
+  | 'skipped'
+  | 'pending'
+  | 'todo'
+  | 'disabled'
+  | 'focused';
 
 type Callsite = {
   column: number;

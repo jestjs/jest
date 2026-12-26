@@ -20,6 +20,7 @@ function getValuesCurrentTestCases(
   let numPendingTests = 0;
   let numTodoTests = 0;
   let numTotalTests = 0;
+  let numWarnTests = 0;
   for (const testCase of currentTestCases) {
     switch (testCase.testCaseResult.status) {
       case 'failed': {
@@ -38,6 +39,10 @@ function getValuesCurrentTestCases(
         numTodoTests++;
         break;
       }
+      case 'warn': {
+        numWarnTests++;
+        break;
+      }
     }
     numTotalTests++;
   }
@@ -48,6 +53,7 @@ function getValuesCurrentTestCases(
     numPendingTests,
     numTodoTests,
     numTotalTests,
+    numWarnTests,
   };
 }
 
@@ -112,6 +118,7 @@ export default function getSummary(
   const testsPending = aggregatedResults.numPendingTests;
   const testsTodo = aggregatedResults.numTodoTests;
   const testsTotal = aggregatedResults.numTotalTests;
+  const testsWarn = aggregatedResults.numWarnTests ?? 0;
   const width = (options && options.width) || 0;
 
   const optionalLines: Array<string> = [];
@@ -143,11 +150,15 @@ export default function getSummary(
     testsPassed + valuesForCurrentTestCases.numPassingTests;
   const updatedTestsTotal =
     testsTotal + valuesForCurrentTestCases.numTotalTests;
+  const updatedTestsWarn = testsWarn + valuesForCurrentTestCases.numWarnTests;
 
   const tests = `${
     chalk.bold('Tests:       ') +
     (updatedTestsFailed > 0
       ? `${chalk.bold.red(`${updatedTestsFailed} failed`)}, `
+      : '') +
+    (updatedTestsWarn > 0
+      ? `${chalk.bold.yellow(`${updatedTestsWarn} warn`)}, `
       : '') +
     (updatedTestsPending > 0
       ? `${chalk.bold.yellow(`${updatedTestsPending} skipped`)}, `

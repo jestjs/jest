@@ -13,6 +13,7 @@ export const ICONS = {
   pending: '\u25CB',
   success: isWindows ? '\u221A' : '\u2713',
   todo: '\u270E',
+  warn: '\u26A0',
 };
 
 export const CLEAR = isWindows

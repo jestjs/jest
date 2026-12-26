@@ -196,6 +196,39 @@ Array [
 ]
 `;
 
+exports[`logs Reporter interface onTestResult last with only warnings 1`] = `
+Array [
+  Array [
+    "::group::<bold><green><inverse>PASS</inverse></color></intensity> test1.js (20 ms)
+",
+  ],
+  Array [
+    "  <yellow>⚠</color> test1 (10 ms)
+",
+  ],
+  Array [
+    "::endgroup::
+",
+  ],
+  Array [
+    "
+",
+  ],
+  Array [
+    "::group::Warnings reported in test1.js
+",
+  ],
+  Array [
+    "Warning message
+",
+  ],
+  Array [
+    "::endgroup::
+",
+  ],
+]
+`;
+
 exports[`logs Reporter interface onTestResult not last 1`] = `
 Array [
   Array [
@@ -314,6 +347,27 @@ Array [
   ],
   Array [
     "    <magenta>✎</color> test (10 ms)
+",
+  ],
+  Array [
+    "::endgroup::
+",
+  ],
+]
+`;
+
+exports[`logs Result tree output warn single test inside describe 1`] = `
+Array [
+  Array [
+    "::group::<bold><green><inverse>PASS</inverse></color></intensity> / (20 ms)
+",
+  ],
+  Array [
+    "  Test describe
+",
+  ],
+  Array [
+    "    <yellow>⚠</color> test (10 ms)
 ",
   ],
   Array [

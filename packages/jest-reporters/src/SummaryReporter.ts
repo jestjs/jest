@@ -16,6 +16,7 @@ import BaseReporter from './BaseReporter';
 import getResultHeader from './getResultHeader';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
+import hasOnlyWarnings from './hasOnlyWarnings';
 import type {ReporterOnStartOptions} from './types';
 
 const NPM_EVENTS = new Set([
@@ -97,12 +98,13 @@ export default class SummaryReporter extends BaseReporter {
     }
 
     const lastResult = testResults.at(-1);
-    // Print a newline if the last test did not fail to line up newlines
+    // Print a newline if the last test did not fail or warn to line up newlines
     // similar to when an error would have been thrown in the test.
     if (
       lastResult &&
       !this._globalConfig.verbose &&
       !lastResult.numFailingTests &&
+      !lastResult.numWarnTests &&
       !lastResult.testExecError
     ) {
       this.log('');
@@ -190,7 +192,7 @@ export default class SummaryReporter extends BaseReporter {
     this.log(chalk.bold('Summary of all failing tests'));
     for (const testResult of aggregatedResults.testResults) {
       const {failureMessage} = testResult;
-      if (failureMessage) {
+      if (failureMessage && !hasOnlyWarnings(testResult)) {
         process.stderr.write(
           `${getResultHeader(testResult, globalConfig)}\n${failureMessage}\n`,
         );

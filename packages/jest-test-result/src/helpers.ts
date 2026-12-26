@@ -109,6 +109,14 @@ export const addResult = (
   aggregatedResults.numPendingTests += testResult.numPendingTests;
   aggregatedResults.numTodoTests += testResult.numTodoTests;
 
+  // Left out when there are no warnings, so that those results stay the same
+  // for reporters and in the JSON output.
+  if (testResult.numWarnTests) {
+    aggregatedResults.numTotalTests += testResult.numWarnTests;
+    aggregatedResults.numWarnTests =
+      (aggregatedResults.numWarnTests ?? 0) + testResult.numWarnTests;
+  }
+
   if (testResult.testExecError) {
     aggregatedResults.numRuntimeErrorTestSuites++;
   }

@@ -1,0 +1,29 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`fails the run when there are also failures 1`] = `
+"FAIL __tests__/error.test.js
+  ✕ Unexpected debugger statement
+  ⚠ Unexpected alert
+
+  error: Unexpected debugger statement
+  warning: Unexpected alert
+
+Test Suites: 1 failed, 1 total
+Tests:       1 failed, 1 warn, 2 total
+Snapshots:   0 total
+Time:        <<REPLACED>>
+Ran all test suites matching error.test.js."
+`;
+
+exports[`prints warnings like failures, but does not fail the run 1`] = `
+"WARN __tests__/warning.test.js
+  ⚠ Unexpected console statement
+
+  warning: Unexpected console statement
+
+Test Suites: 1 passed, 1 total
+Tests:       1 warn, 1 total
+Snapshots:   0 total
+Time:        <<REPLACED>>
+Ran all test suites matching warning.test.js."
+`;
