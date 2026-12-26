@@ -74,6 +74,14 @@ export abstract class AsymmetricMatcher<
   toAsymmetricMatcher?(): string;
 }
 
+// The build keeps `Object` and `Array` pointing at the originals. A setup file
+// or a custom environment can replace the global ones that tests pass to `any`.
+const isObjectConstructor = (sample: unknown): boolean =>
+  sample === Object || sample === globalThis.Object;
+
+const isArrayConstructor = (sample: unknown): boolean =>
+  sample === Array || sample === globalThis.Array;
+
 class Any extends AsymmetricMatcher<any> {
   constructor(sample: unknown) {
     if (sample === undefined) {
@@ -116,11 +124,11 @@ class Any extends AsymmetricMatcher<any> {
       return typeof other === 'symbol' || other instanceof Symbol;
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return typeof other === 'object';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return Array.isArray(other);
     }
 
@@ -144,7 +152,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'function';
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return 'object';
     }
 
@@ -152,7 +160,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'boolean';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return 'array';
     }
 

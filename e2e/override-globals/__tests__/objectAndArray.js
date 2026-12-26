@@ -33,3 +33,11 @@ it('compares values', () => {
 it('formats a failure', () => {
   expect(() => expect({a: [1]}).toEqual({a: [2]})).toThrow('deep equality');
 });
+
+it('matches values with `expect.any` and a replaced constructor', () => {
+  globalThis.Array = class Array extends NativeArray {};
+  globalThis.Object = class Object extends NativeObject {};
+
+  expect([1]).toEqual(expect.any(globalThis.Array));
+  expect({a: 1}).toEqual(expect.any(globalThis.Object));
+});

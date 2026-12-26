@@ -26,6 +26,6 @@ test('has a duration even if time is faked', () => {
 test('matchers work when a test replaces `Object`, `Array` and `ArrayBuffer`', () => {
   const {exitCode, stderr} = runJest('override-globals', ['objectAndArray']);
 
-  expect(stderr).toContain('2 passed');
+  expect(stderr).toContain('3 passed');
   expect(exitCode).toBe(0);
 });
