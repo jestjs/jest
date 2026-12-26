@@ -12,6 +12,7 @@ import {
   CjsParseError,
   type ModuleExecutor,
   createRequireEsmError,
+  resolveNestedCjsParseError,
 } from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
@@ -160,7 +161,8 @@ export class CjsLoader {
         options,
         moduleRegistry,
       );
-    } catch (error) {
+    } catch (error_) {
+      const error = resolveNestedCjsParseError(error_, modulePath);
       moduleRegistry.delete(modulePath);
       this.removeChildModule(from, localModule as Module, moduleRegistry);
       if (error instanceof CjsParseError) {

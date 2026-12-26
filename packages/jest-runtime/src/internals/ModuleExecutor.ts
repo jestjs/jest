@@ -151,9 +151,24 @@ export function createRequireEsmError(
 // retry with loadEsmModule / requireEsm. The original error is in `.cause`.
 export class CjsParseError extends SyntaxError {
   override name = 'CjsParseError';
-  constructor(cause: Error) {
+  constructor(
+    cause: Error,
+    readonly modulePath: string,
+  ) {
     super(cause.message, {cause});
   }
+}
+
+// The error a loader of `modulePath` handles. A CjsParseError of another
+// file comes from a `require()` under the load, which nothing above it can
+// retry, so it becomes that file's ERR_REQUIRE_ESM.
+export function resolveNestedCjsParseError(
+  error: unknown,
+  modulePath: string,
+): unknown {
+  return error instanceof CjsParseError && error.modulePath !== modulePath
+    ? createRequireEsmError(error.modulePath)
+    : error;
 }
 
 // Shared by the test files a worker runs. Packages such as `debug` try to
@@ -403,7 +418,7 @@ export class ModuleExecutor {
         throw handlePotentialSyntaxError(error);
       }
       if (runtimeSupportsVmModules) {
-        throw new CjsParseError(error);
+        throw new CjsParseError(error, filename);
       }
       // Nothing can load the file as an ES module without vm modules.
       if (this.resolution.isExplicitlyCommonjs(filename)) {
