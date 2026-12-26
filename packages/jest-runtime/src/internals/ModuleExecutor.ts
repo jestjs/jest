@@ -122,8 +122,6 @@ export class ModuleExecutor {
     try {
       module.children = [];
 
-      // `module` holds only plain values: V8 can retain an accessor, and all
-      // that it closes over, after teardown.
       module.parent = (moduleRegistry.get(from || '') as Module) || null;
       const modulePaths = this.resolution.getModulePaths(module.path);
       const globalPaths = this.resolution.getGlobalPaths(moduleName);
