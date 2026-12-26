@@ -6,6 +6,7 @@
  *
  */
 
+import {runInNewContext} from 'node:vm';
 import {
   AgentReporter,
   CoverageReporter,
@@ -90,7 +91,7 @@ describe('reporters', () => {
 
   // Helper: createTestScheduler + scheduleTests([]) so reporters are set up.
   const setupScheduler = async config => {
-    const scheduler = await createTestScheduler(config, {}, {});
+    const scheduler = await createTestScheduler(config, {});
     await scheduler.scheduleTests([], mockWatcher);
     return scheduler;
   };
@@ -277,7 +278,7 @@ describe('reporters', () => {
 });
 
 test('.addReporter() .removeReporter()', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const reporter = new SummaryReporter();
   scheduler.addReporter(reporter);
   expect(scheduler._dispatcher._reporters).toContain(reporter);
@@ -313,7 +314,7 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
       path: './test/path.js',
     };
 
-    scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+    scheduler = await createTestScheduler(makeGlobalConfig(), {});
     scheduler.addReporter(mockReporter);
   });
 
@@ -414,7 +415,7 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 });
 
 test('schedule tests run in parallel per default', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -437,7 +438,7 @@ test('schedule tests run in parallel per default', async () => {
 });
 
 test('schedule tests run in serial if the runner flags them', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -459,12 +460,92 @@ test('schedule tests run in serial if the runner flags them', async () => {
   expect(mockSerialRunner.runTests.mock.calls[0][5].serial).toBeTruthy();
 });
 
-test('should bail after `n` failures', async () => {
-  const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 2}),
-    {},
-    {},
+test('reports a failed test file with a plain copy of an error from another realm', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const reporter = {onTestFileResult: jest.fn()};
+  scheduler.addReporter(reporter);
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+  const error = runInNewContext(
+    `Object.assign(
+      new AggregateError([new Error('nested')], 'thrown while loading', {
+        cause: new Error('missing dependency'),
+      }),
+      {code: 'ERR_LOAD'},
+    )`,
   );
+
+  await scheduler.scheduleTests([test], {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState: jest.fn(),
+  });
+  await mockSerialRunner.runTests.mock.calls[0][4](test, error);
+
+  const [, testResult] = reporter.onTestFileResult.mock.calls[0];
+  const {cause, errors, ...testExecError} = testResult.testExecError;
+  expect(cause).toBeInstanceOf(Error);
+  expect(cause.message).toBe('missing dependency');
+  expect(errors[0].message).toBe('nested');
+  expect(testExecError).toStrictEqual({
+    code: 'ERR_LOAD',
+    message: 'thrown while loading',
+    stack: error.stack,
+    type: 'Error',
+  });
+  expect(testResult.failureMessage).toContain('thrown while loading');
+});
+
+test('reports a failed test file with an object for a thrown string', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const reporter = {onTestFileResult: jest.fn()};
+  scheduler.addReporter(reporter);
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+  await scheduler.scheduleTests([test], {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState: jest.fn(),
+  });
+  await mockSerialRunner.runTests.mock.calls[0][4](
+    test,
+    'thrown while loading',
+  );
+
+  const [, testResult] = reporter.onTestFileResult.mock.calls[0];
+  expect(testResult.testExecError).toStrictEqual({
+    message: 'thrown while loading',
+    stack: '',
+    type: 'Error',
+  });
+});
+
+test('should bail after `n` failures', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -496,11 +577,7 @@ test('should bail after `n` failures', async () => {
 });
 
 test('should bail after `n` failures and perform global teardown', async () => {
-  const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 3}),
-    {},
-    {},
-  );
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 3}), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -532,9 +609,40 @@ test('should bail after `n` failures and perform global teardown', async () => {
 });
 
 test('should not bail if less than `n` failures', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+
+  const tests = [test];
+  const setState = jest.fn();
+  await scheduler.scheduleTests(tests, {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState,
+  });
+  await mockSerialRunner.runTests.mock.calls[0][3](test, {
+    numFailingTests: 1,
+    snapshot: {},
+    testResults: [{}],
+  });
+  expect(setState).not.toHaveBeenCalled();
+});
+
+test('should not bail if `bail` is `undefined`', async () => {
   const scheduler = await createTestScheduler(
-    makeGlobalConfig({bail: 2}),
-    {},
+    makeGlobalConfig({bail: undefined}),
     {},
   );
   const test = {
@@ -568,7 +676,7 @@ test('should not bail if less than `n` failures', async () => {
 });
 
 test('should set runInBand to run in serial', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -594,7 +702,7 @@ test('should set runInBand to run in serial', async () => {
 });
 
 test('should set runInBand to not run in serial', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -620,7 +728,7 @@ test('should set runInBand to not run in serial', async () => {
 });
 
 test('passes runnerOptions as third argument to runner constructor', async () => {
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const test = {
     context: {
       config: makeProjectConfig({
@@ -650,7 +758,7 @@ test('creates separate runner instances for same runner with different options',
   const RunnerConstructor = require('jest-runner-serial');
   RunnerConstructor.mockClear();
 
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const context1 = {
     config: makeProjectConfig({
       moduleFileExtensions: ['.js'],
@@ -691,7 +799,7 @@ test('deduplicates runners with nested options in different key order', async ()
   const RunnerConstructor = require('jest-runner-serial');
   RunnerConstructor.mockClear();
 
-  const scheduler = await createTestScheduler(makeGlobalConfig(), {}, {});
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
   const sharedContext = {
     config: makeProjectConfig({
       moduleFileExtensions: ['.js'],

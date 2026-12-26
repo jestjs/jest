@@ -14,6 +14,7 @@ import {
   type ChildMessageCall,
   PARENT_MESSAGE_CLIENT_ERROR,
   PARENT_MESSAGE_CUSTOM,
+  PARENT_MESSAGE_MEM_USAGE,
   PARENT_MESSAGE_OK,
   type WorkerOptions,
 } from '../../types';
@@ -453,4 +454,89 @@ it('terminates the thread when forceExit() is called', () => {
   worker.forceExit();
   // @ts-expect-error: Testing internal method
   expect(worker._worker.terminate).toHaveBeenCalled();
+});
+
+describe('sending the next call during an idle memory check', () => {
+  const noop = () => {};
+  const firstCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'foo', []];
+  const nextCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'bar', []];
+
+  const createWorker = (maxRetries = 3) =>
+    new Worker({
+      forkOptions: {},
+      idleMemoryLimit: 1000,
+      maxRetries,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+  const currentThread = () =>
+    jest.mocked(workerThreads).mock.results.at(-1)!.value as MockedWorker;
+
+  const callsSentTo = (thread: MockedWorker) =>
+    thread.postMessage.mock.calls
+      .map(([message]) => message as ChildMessageCall)
+      .filter(([type]) => type === CHILD_MESSAGE_CALL);
+
+  it('waits for the memory reply', () => {
+    const worker = createWorker();
+    const thread = currentThread();
+    worker.send(firstCall, noop, noop, noop);
+    thread.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    expect(callsSentTo(thread)).toEqual([firstCall]);
+
+    thread.emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+    expect(callsSentTo(thread)).toEqual([firstCall, nextCall]);
+    expect(workerThreads).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the call only to the new thread above the limit', () => {
+    const worker = createWorker();
+    const oldThread = currentThread();
+    worker.send(firstCall, noop, noop, noop);
+    oldThread.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldThread.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    oldThread.emit('exit', 1);
+
+    expect(currentThread()).not.toBe(oldThread);
+    expect(callsSentTo(oldThread)).toEqual([firstCall]);
+    expect(callsSentTo(currentThread())).toEqual([nextCall]);
+  });
+
+  it('does not count the restart as a retry of the call', () => {
+    const worker = createWorker(0);
+    const onEnd = jest.fn();
+    worker.send(firstCall, noop, noop, noop);
+    currentThread().emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, onEnd, noop);
+    currentThread().emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    currentThread().emit('exit', 1);
+
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(callsSentTo(currentThread())).toEqual([nextCall]);
+  });
+
+  it('sends the call once when the previous call ran out of retries', () => {
+    const worker = createWorker();
+    worker.send(
+      firstCall,
+      noop,
+      error => {
+        expect(error).toBeInstanceOf(Error);
+        worker.send(nextCall, noop, noop, noop);
+      },
+      noop,
+    );
+
+    for (let crash = 0; crash < 4; crash++) {
+      currentThread().emit('exit', 1);
+    }
+    currentThread().emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+
+    expect(callsSentTo(currentThread())).toEqual([nextCall]);
+  });
 });

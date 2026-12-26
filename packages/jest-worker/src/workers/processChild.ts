@@ -108,7 +108,11 @@ function reportSuccess(result: unknown) {
     ) {
       // Apply specific serialization only in error cases
       // to avoid affecting performance in regular cases.
-      process.send([PARENT_MESSAGE_OK, packMessage(result)]);
+      try {
+        process.send([PARENT_MESSAGE_OK, packMessage(result)]);
+      } catch (secondTryError) {
+        reportClientError(secondTryError as Error);
+      }
     } else {
       throw error;
     }
@@ -145,13 +149,35 @@ function reportError(error: Error, type: PARENT_MESSAGE_ERROR) {
     error = new Error('"null" or "undefined" thrown');
   }
 
-  process.send([
+  const payload = [
     type,
     error.constructor && error.constructor.name,
     error.message,
     error.stack,
     typeof error === 'object' ? {...error} : error,
-  ]);
+  ];
+
+  try {
+    process.send(payload);
+  } catch (sendError) {
+    if (
+      isError(sendError) &&
+      // if .send is a function, it's a serialization issue
+      !sendError.message.includes('.send is not a function')
+    ) {
+      // Apply specific serialization only in error cases
+      // to avoid affecting performance in regular cases.
+      process.send([
+        payload[0],
+        payload[1],
+        payload[2],
+        payload[3],
+        packMessage(payload[4]),
+      ]);
+    } else {
+      throw sendError;
+    }
+  }
 }
 
 function end(): void {

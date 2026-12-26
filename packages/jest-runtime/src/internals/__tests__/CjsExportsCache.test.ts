@@ -51,6 +51,7 @@ describe('CjsExportsCache', () => {
       '/m.js': 'module.exports.foo = 1; module.exports.bar = 2;',
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -73,6 +74,7 @@ describe('CjsExportsCache', () => {
     const {resolution} = makeResolution();
     const {fileCache, readFile} = makeFileCache();
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -93,6 +95,7 @@ describe('CjsExportsCache', () => {
       '/resolved/./b': 'module.exports.b = 1;',
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -116,6 +119,7 @@ describe('CjsExportsCache', () => {
       '/b.js': "module.exports = require('./a.js');\nmodule.exports.fromB = 1;",
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -138,6 +142,7 @@ describe('CjsExportsCache', () => {
       '/a.js': "module.exports.own = 1; module.exports = require('./gone');",
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -164,6 +169,7 @@ describe('CjsExportsCache', () => {
       .fn()
       .mockReturnValue({readFileSync: () => {}, writeFileSync: () => {}});
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport,
       loadNativeAddon: jest.fn(),
@@ -183,6 +189,7 @@ describe('CjsExportsCache', () => {
     const {fileCache, readFile} = makeFileCache();
     const loadNativeAddon = jest.fn().mockReturnValue({nativeFn: () => {}});
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon,
@@ -207,6 +214,7 @@ describe('CjsExportsCache', () => {
       '/esm.mjs': 'export default function thunk() {}',
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => true,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -223,6 +231,7 @@ describe('CjsExportsCache', () => {
       '/esm.js': 'export default function thunk() {}',
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => true,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),
@@ -241,6 +250,7 @@ describe('CjsExportsCache', () => {
       '/m.js': 'module.exports.foo = 1;',
     });
     const cache = new CjsExportsCache({
+      containsModuleSyntax: () => false,
       fileCache,
       loadCoreReexport: jest.fn(),
       loadNativeAddon: jest.fn(),

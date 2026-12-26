@@ -11,12 +11,15 @@ on:
         type: string
       node-versions:
         description: JSON array of Node versions to test
-        default: '["22.x", "24.x", "26.x"]'
+        default: '["22.x", "24.x", "26.x", "27.x"]'
         type: string
       jasmine:
         description: Whether to also run the suite with jest-jasmine2
         default: true
         type: boolean
+
+permissions:
+  contents: read # to fetch code (actions/checkout)
 
 jobs:
   test:
@@ -35,6 +38,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
+          allow-alpha: true
           cache: yarn
       - name: install
         run: yarn --immutable

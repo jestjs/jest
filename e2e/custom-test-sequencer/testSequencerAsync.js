@@ -13,7 +13,9 @@ class CustomSequencer extends Sequencer {
   async sort(tests) {
     await sleep(50);
     const copyTests = [...tests];
-    return copyTests.sort((testA, testB) => (testA.path > testB.path ? 1 : -1));
+    return copyTests.sort((testA, testB) =>
+      testA.path.localeCompare(testB.path),
+    );
   }
 
   async allFailedTests(tests) {

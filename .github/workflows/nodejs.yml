@@ -19,19 +19,19 @@ jobs:
   prepare-yarn-cache-ubuntu:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
     if: >-
       github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
-    uses: ./.github/workflows/prepare-cache.yml
+    uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
 
@@ -102,7 +102,7 @@ jobs:
         run: yarn dedupe --check
 
   test-ubuntu:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-ubuntu
     strategy:
       fail-fast: false
@@ -113,7 +113,7 @@ jobs:
       os: ubuntu-latest
       shard: ${{ matrix.shard }}
   test-macos:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-macos
     strategy:
       fail-fast: false
@@ -123,10 +123,10 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     needs: prepare-yarn-cache-windows
     strategy:
       fail-fast: false
@@ -136,7 +136,7 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
 
   test-leak:
@@ -164,10 +164,13 @@ jobs:
     name: Node ${{ matrix.node-version }} on Ubuntu with --experimental-vm-modules (jest-runtime)
     runs-on: ubuntu-latest
     needs: prepare-yarn-cache-ubuntu
+    permissions:
+      code-quality: write # to upload coverage (actions/upload-code-coverage)
+      contents: read # to fetch code (actions/checkout)
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        node-version: [22.x, 24.x, 26.x, 27.x]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -177,6 +180,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
+          allow-alpha: true
           cache: yarn
       - name: install
         run: yarn --immutable
@@ -200,6 +204,15 @@ jobs:
         with:
           directory: ./coverage
           token: ${{ secrets.CODECOV_TOKEN }}
+      - name: upload coverage to GitHub Code Quality
+        if: >-
+          always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          fail-on-error: false
+          file: coverage-cobertura/cobertura-coverage.xml
+          label: jest-runtime-vm-modules/node-${{ matrix.node-version }}
+          language: TypeScript
 
   test-watchman:
     name: Node LTS on Ubuntu with watchman
@@ -243,6 +256,9 @@ jobs:
         shard: ['1/4', '2/4', '3/4', '4/4']
     runs-on: ubuntu-latest
     needs: prepare-yarn-cache-ubuntu
+    permissions:
+      code-quality: write # to upload coverage (actions/upload-code-coverage)
+      contents: read # to fetch code (actions/checkout)
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -275,3 +291,12 @@ jobs:
         with:
           directory: ./coverage
           token: ${{ secrets.CODECOV_TOKEN }}
+      - name: upload coverage to GitHub Code Quality
+        if: >-
+          always() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          fail-on-error: false
+          file: coverage-cobertura/cobertura-coverage.xml
+          label: jest/shard-${{ strategy.job-index }}
+          language: TypeScript

@@ -7,6 +7,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read # to fetch code (actions/checkout)
+
 jobs:
   test:
     strategy:
@@ -23,7 +26,7 @@ jobs:
       - name: Use Node.js nightly build
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 27-nightly
+          node-version: 28-nightly
           cache: yarn
       - name: install
         run: yarn --immutable
@@ -57,7 +60,7 @@ jobs:
       - name: Use Node.js nightly build
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 27-nightly
+          node-version: 28-nightly
           cache: yarn
       - name: install
         run: yarn --immutable
