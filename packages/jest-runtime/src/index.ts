@@ -230,7 +230,8 @@ export default class Runtime {
       requireModuleOrMock: (from, moduleName) =>
         this.requireModuleOrMock(from, moduleName),
       resolution: this._resolution,
-      shouldLoadAsEsm: modulePath => this.unstable_shouldLoadAsEsm(modulePath),
+      shouldLoadAsEsm: modulePath =>
+        this._resolution.shouldLoadAsEsm(modulePath),
       testPath: this._testPath,
       testState: this.testState,
       transformCache: this.transformCache,
@@ -292,7 +293,7 @@ export default class Runtime {
         }
 
         // shouldn't really matter, but in theory this will make sure the caching is correct
-        const moduleID = this.unstable_shouldLoadAsEsm(filePath)
+        const moduleID = this._resolution.shouldLoadAsEsm(filePath)
           ? this._resolution.getEsmModuleId(new Map(), filePath)
           : this._resolution.getCjsModuleId(new Map(), filePath);
         this.mockState.markTransitive(moduleID, false);
@@ -391,7 +392,10 @@ export default class Runtime {
 
   // unstable as it should be replaced by https://github.com/nodejs/modules/issues/393, and we don't want people to use it
   unstable_shouldLoadAsEsm(modulePath: string): boolean {
-    return this._resolution.shouldLoadAsEsm(modulePath);
+    return (
+      this._resolution.shouldLoadAsEsm(modulePath) ||
+      (runtimeSupportsVmModules && this.isUnmarkedEsm(modulePath))
+    );
   }
 
   async unstable_importModule(
@@ -564,19 +568,24 @@ export default class Runtime {
     // fallback, so the same discriminator classifies it here. Left to the
     // CJS generateMock, its real-module load would generate the ESM mock and
     // the outer path would automock that mock a second time.
-    if (
+    if (this.isUnmarkedEsm(modulePath)) {
+      return modulePath;
+    }
+    return null;
+  }
+
+  private isUnmarkedEsm(modulePath: string): boolean {
+    return (
       path.extname(modulePath) !== '.node' &&
       !modulePath.endsWith('.json') &&
+      !this._resolution.isCoreModule(modulePath) &&
       !this._resolution.isExplicitlyCommonjs(modulePath) &&
       this.transformCache.canTransformSync(modulePath) &&
       this.executor.containsModuleSyntax(
         this.transformCache.transform(modulePath, undefined),
         modulePath,
       )
-    ) {
-      return modulePath;
-    }
-    return null;
+    );
   }
 
   private _getFullTransformationOptions(

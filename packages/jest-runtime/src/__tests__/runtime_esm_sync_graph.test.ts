@@ -2620,6 +2620,24 @@ describe('Runtime sync ESM graph - link-time errors before CJS execution', () =>
       expect(m.namespace.exportNames).toEqual([]);
     },
   );
+
+  testWithVmEsm(
+    'unstable_shouldLoadAsEsm is true for an unmarked file with ESM syntax and false for CommonJS',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(
+        runtime.unstable_shouldLoadAsEsm(
+          path.join(ROOT_DIR, 'unmarked-esm-tla-only.js'),
+        ),
+      ).toBe(true);
+      expect(
+        runtime.unstable_shouldLoadAsEsm(path.join(ROOT_DIR, 'keyed.js')),
+      ).toBe(false);
+    },
+  );
 });
 
 describe('Runtime sync ESM graph - source phase imports', () => {
