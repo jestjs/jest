@@ -10,7 +10,7 @@
 // This plugin exists to make sure that we use a `Promise` that has not been messed with by user code.
 // Might consider extending this to other globals as well in the future
 
-module.exports = ({template}) => {
+module.exports = ({template, types}) => {
   const promiseDeclaration = template(`
     var Promise = globalThis[Symbol.for('jest-native-promise')] || globalThis.Promise;
   `);
@@ -30,9 +30,57 @@ module.exports = ({template}) => {
     var jestExistsFile = globalThis[Symbol.for('jest-native-exists-file')] || fs.existsSync;
   `);
 
+  const renamedGlobals = {
+    Array: {
+      declaration: template(`
+        var jestArray = globalThis[Symbol.for('jest-native-array')] || globalThis.Array;
+      `),
+      localName: 'jestArray',
+    },
+    ArrayBuffer: {
+      declaration: template(`
+        var jestArrayBuffer = globalThis[Symbol.for('jest-native-array-buffer')] || globalThis.ArrayBuffer;
+      `),
+      localName: 'jestArrayBuffer',
+    },
+    Object: {
+      declaration: template(`
+        var jestObject = globalThis[Symbol.for('jest-native-object')] || globalThis.Object;
+      `),
+      localName: 'jestObject',
+    },
+  };
+
   return {
     name: 'jest-native-globals',
     visitor: {
+      // Babel adds `Object.defineProperty(exports, ...)` above the declarations
+      // when it leaves the program. Renaming on entry leaves that call alone.
+      Program(programPath) {
+        const usedNames = new Set();
+        programPath.traverse({
+          ReferencedIdentifier(path) {
+            const {name} = path.node;
+            if (
+              !Object.hasOwn(renamedGlobals, name) ||
+              path.scope.hasBinding(name, true)
+            ) {
+              return;
+            }
+
+            usedNames.add(name);
+            path.replaceWith(types.identifier(renamedGlobals[name].localName));
+          },
+        });
+        if (usedNames.size > 0) {
+          programPath.unshiftContainer('body', [
+            symbolDeclaration(),
+            ...Array.from(usedNames, name =>
+              renamedGlobals[name].declaration(),
+            ),
+          ]);
+        }
+      },
       ReferencedIdentifier(path, state) {
         if (path.node.name === 'Promise' && !state.jestInjectedPromise) {
           state.jestInjectedPromise = true;
