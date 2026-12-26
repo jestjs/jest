@@ -52,7 +52,9 @@ export type AssertionResult = {
 };
 
 export type SerializableError = {
+  cause?: unknown;
   code?: unknown;
+  errors?: Array<any>;
   message: string;
   stack: string | null | undefined;
   type?: string;

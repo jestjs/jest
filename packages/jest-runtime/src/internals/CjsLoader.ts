@@ -44,6 +44,12 @@ export interface CjsLoaderOptions {
   logFormattedReferenceError: (msg: string) => void;
 }
 
+// Shared by the test files a worker runs. Packages such as `debug` try to
+// require an optional dependency in every one of them, and when that is an ES
+// module, V8 formats the stack of the error it throws, which loads the source
+// map of each file on it.
+const rejectedEsmSources = new Map<string, string>();
+
 export class CjsLoader {
   private readonly resolution: Resolution;
   private readonly registries: ModuleRegistries;
@@ -157,6 +163,7 @@ export class CjsLoader {
         modulePath,
         options,
         moduleRegistry,
+        /* rejectKnownEsm */ true,
       );
     } catch (error) {
       moduleRegistry.delete(modulePath);
@@ -172,13 +179,15 @@ export class CjsLoader {
       }
       // Without --experimental-vm-modules, CjsParseError is never thrown.
       // Detect untransformed ESM syntax and surface an actionable error.
+      const source = this.transformCache.getCachedSource(modulePath) ?? '';
       if (
         !supportsSyncEvaluate &&
         isError(error) &&
         error.name === 'SyntaxError' &&
-        hasEsmSyntax(this.transformCache.getCachedSource(modulePath) ?? '') &&
+        hasEsmSyntax(source) &&
         !this.resolution.isExplicitlyCommonjs(modulePath)
       ) {
+        rejectedEsmSources.set(modulePath, source);
         throw createRequireEsmError(modulePath);
       }
       throw error;
@@ -291,6 +300,8 @@ export class CjsLoader {
     modulePath: string,
     options: TransformOptions | undefined,
     moduleRegistry: ModuleRegistry,
+    // Off for manual mocks, which report the syntax error of an ES module.
+    rejectKnownEsm = false,
   ): void {
     if (path.extname(modulePath) === '.json') {
       const transformed = this.transformCache.transformJson(
@@ -314,6 +325,19 @@ export class CjsLoader {
         this.testState.throwIfBetweenTests(
           'You are trying to `require` a file outside of the scope of the test code.',
         );
+      }
+      const rejectedSource = rejectKnownEsm
+        ? rejectedEsmSources.get(modulePath)
+        : undefined;
+      if (rejectedSource !== undefined) {
+        if (
+          rejectedSource ===
+            this.transformCache.transform(modulePath, options) &&
+          !this.resolution.isExplicitlyCommonjs(modulePath)
+        ) {
+          throw createRequireEsmError(modulePath);
+        }
+        rejectedEsmSources.delete(modulePath);
       }
       const fromPath = moduleName ? from : null;
       const result = this.executor.exec(

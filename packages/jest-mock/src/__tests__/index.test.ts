@@ -1395,6 +1395,19 @@ describe('moduleMocker', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
+    it('restores later spies after spying on a read-only method fails', () => {
+      const method = () => 'original';
+      const frozen = Object.freeze({method});
+      expect(() => moduleMocker.spyOn(frozen, 'method')).toThrow(TypeError);
+
+      const obj = {method};
+      moduleMocker.spyOn(obj, 'method').mockReturnValue('mocked');
+      expect(obj.method()).toBe('mocked');
+
+      moduleMocker.restoreAllMocks();
+      expect(obj.method).toBe(method);
+    });
+
     describe('should throw', () => {
       it.each`
         value        | type
@@ -1828,6 +1841,23 @@ describe('moduleMocker', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
+    it('restores only the successful spy on a getter-defined method', () => {
+      const obj = {
+        get method() {
+          return () => 'original';
+        },
+      };
+      const original = Object.getOwnPropertyDescriptor(obj, 'method');
+      const proxy = new Proxy(obj, {defineProperty: () => false});
+      expect(() => moduleMocker.spyOn(proxy, 'method')).toThrow(TypeError);
+
+      moduleMocker.spyOn(obj, 'method').mockReturnValue('mocked');
+      expect(obj.method()).toBe('mocked');
+
+      moduleMocker.restoreAllMocks();
+      expect(Object.getOwnPropertyDescriptor(obj, 'method')).toEqual(original);
+    });
+
     it('does not leave an own descriptor when restoring a spy on an inherited getter-defined method', () => {
       let calls = 0;
       const parent = {
@@ -1958,6 +1988,27 @@ describe('moduleMocker', () => {
           );
         },
       );
+
+      it('restores the getter when installing the setter spy fails', () => {
+        const proxy = new Proxy(obj, {
+          defineProperty(target, key, descriptor) {
+            if (moduleMocker.isMockFunction(descriptor.set)) {
+              return false;
+            }
+            return Reflect.defineProperty(target, key, descriptor);
+          },
+        });
+        const getter = moduleMocker.spyOn(proxy, 'value', 'get');
+        expect(() => moduleMocker.spyOn(proxy, 'value', 'set')).toThrow(
+          TypeError,
+        );
+        getter.mockRestore();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+
+        Object.defineProperty(obj, 'value', {configurable: true, value: 42});
+        moduleMocker.restoreAllMocks();
+        expect(obj.value).toBe(42);
+      });
 
       it('keeps the setter spy active when restoring the getter', () => {
         const getter = moduleMocker.spyOn(obj, 'value', 'get');
@@ -2563,6 +2614,19 @@ describe('moduleMocker', () => {
     });
 
     describe('with restoreAllMocks', () => {
+      it('restores the value from the first successful replacement', () => {
+        const obj = {property: 1};
+        Object.defineProperty(obj, 'property', {writable: false});
+        expect(() => moduleMocker.replaceProperty(obj, 'property', 2)).toThrow(
+          TypeError,
+        );
+
+        Object.defineProperty(obj, 'property', {value: 3, writable: true});
+        moduleMocker.replaceProperty(obj, 'property', 4);
+        moduleMocker.restoreAllMocks();
+        expect(obj.property).toBe(3);
+      });
+
       it('should work', () => {
         const obj = {
           property: 1,

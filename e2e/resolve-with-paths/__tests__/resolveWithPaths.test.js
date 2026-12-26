@@ -29,6 +29,19 @@ test('finds a native node module when paths are given', () => {
   expect(require.resolve('fs', {paths: ['../dir']})).toBe('fs');
 });
 
+test.each(['fs', 'node:fs', 'node:test', 'assert/strict'])(
+  'resolves the builtin %s with an empty paths array',
+  name => {
+    expect(require.resolve(name, {paths: []})).toBe(name);
+  },
+);
+
+test('does not search installed packages with an empty paths array', () => {
+  expect(() => require.resolve('mod', {paths: []})).toThrow(
+    expect.objectContaining({code: 'MODULE_NOT_FOUND'}),
+  );
+});
+
 test('throws an error if the module cannot be found from given paths', () => {
   expect(() => require.resolve('./mod.js', {paths: ['..']})).toThrow(
     "Cannot resolve module './mod.js' from paths ['..'] from ",
@@ -43,6 +56,9 @@ test('throws module not found error if the module cannot be found from given pat
 
 test('resolves moduleNameMapper with paths option', () => {
   expect(require.resolve('@foo/js', {paths: [__dirname]})).toBe(
+    require.resolve('../js/index.js'),
+  );
+  expect(require.resolve('@foo/js', {paths: []})).toBe(
     require.resolve('../js/index.js'),
   );
 });

@@ -864,10 +864,6 @@ export class ModuleMocker {
         return mockConfig.mockImpl as T;
       };
 
-      if (typeof restore === 'function') {
-        this._spyState.add(restore);
-      }
-
       this._mockState.set(f, this._defaultMockState());
       this._mockConfigRegistry.set(f, this._defaultMockConfig());
 
@@ -1348,31 +1344,27 @@ export class ModuleMocker {
         proto = Object.getPrototypeOf(proto);
       }
 
-      let mock: Mock;
+      const restore = () => {
+        if (!isMethodOwner) {
+          delete object[methodKey];
+        } else if (descriptor?.get) {
+          Object.defineProperty(object, methodKey, descriptor);
+        } else {
+          object[methodKey] = original;
+        }
+      };
+      const mock = this._makeComponent({type: 'function'}, restore);
 
-      if (descriptor && descriptor.get) {
-        const originalGet = descriptor.get;
-        mock = this._makeComponent({type: 'function'}, () => {
-          if (isMethodOwner) {
-            descriptor!.get = originalGet;
-            Object.defineProperty(object, methodKey, descriptor!);
-          } else {
-            delete object[methodKey];
-          }
+      if (descriptor?.get) {
+        Object.defineProperty(object, methodKey, {
+          ...descriptor,
+          get: () => mock,
         });
-        descriptor.get = () => mock;
-        Object.defineProperty(object, methodKey, descriptor);
       } else {
-        mock = this._makeComponent({type: 'function'}, () => {
-          if (isMethodOwner) {
-            object[methodKey] = original;
-          } else {
-            delete object[methodKey];
-          }
-        });
         // @ts-expect-error overriding original method with a Mock
         object[methodKey] = mock;
       }
+      this._spyState.add(restore);
 
       mock.mockImplementation(function (this: unknown) {
         return original.apply(this, arguments);
@@ -1474,9 +1466,11 @@ export class ModuleMocker {
         // @ts-expect-error - wrong context
         return original.apply(this, arguments);
       });
-      state.descriptor[accessType] = spy;
-      Object.defineProperty(object, propertyKey, state.descriptor);
+      const spied = {...state.descriptor, [accessType]: spy};
+      Object.defineProperty(object, propertyKey, spied);
+      state.descriptor = spied;
       this._accessorSpies.set(spy, state);
+      this._spyState.add(restore);
       return spy;
     }
 
@@ -1590,9 +1584,10 @@ export class ModuleMocker {
     restore.property = propertyKey;
     restore.replaced = replaced;
 
+    replaced.replaceValue(value);
     this._spyState.add(restore);
 
-    return replaced.replaceValue(value);
+    return replaced;
   }
 
   clearAllMocks(): void {

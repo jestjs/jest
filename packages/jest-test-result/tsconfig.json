@@ -10,6 +10,7 @@
     {"path": "../jest-console"},
     {"path": "../jest-haste-map"},
     {"path": "../jest-resolve"},
-    {"path": "../jest-types"}
+    {"path": "../jest-types"},
+    {"path": "../jest-util"}
   ]
 }
