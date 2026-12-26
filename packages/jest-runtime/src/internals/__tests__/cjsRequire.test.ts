@@ -168,6 +168,21 @@ describe('RequireBuilder', () => {
       );
     });
 
+    test('uses the appropriate resolver for builtins with empty paths', () => {
+      const builder = makeBuilder({
+        resolution: makeResolution({
+          isCoreModule: () => true,
+          resolveCjs: () => '/custom/fs.js',
+          resolveInternal: () => 'fs',
+        }),
+      });
+
+      expect(resolveVia(builder, 'fs', {paths: []})).toBe('/custom/fs.js');
+      expect(
+        builder.for(sampleFrom, internalOptions).resolve('fs', {paths: []}),
+      ).toBe('fs');
+    });
+
     test('resolves moduleNameMapper before walking options.paths', () => {
       const resolveCjsStub = jest.fn(
         (_from: string, _moduleName: string, _isInternal?: boolean) =>
