@@ -507,6 +507,32 @@ describe('EsmLoader bridges', () => {
   );
 
   testWithSyncEsm(
+    'transforms a CJS dep once however many modules import it',
+    () => {
+      const {loader, stubs} = makeLoader({
+        shouldLoadAsEsm: jest.fn(modulePath => modulePath.endsWith('.mjs')),
+      });
+      const sources: Record<string, string> = {
+        '/a.mjs': "import '/shared.js';",
+        '/b.mjs': "import '/shared.js';",
+        '/entry.mjs': "import '/a.mjs'; import '/b.mjs'; import '/shared.js';",
+        '/shared.js': 'module.exports = {};',
+      };
+      stubs.transformCache.transform.mockImplementation(
+        filename => sources[filename],
+      );
+
+      loader.tryLoadGraphSync('/entry.mjs', '', 'sync-preferred');
+
+      const transformed = stubs.transformCache.transform.mock.calls.map(
+        ([filename]) => filename,
+      );
+      expect(transformed.filter(name => name === '/shared.js')).toHaveLength(1);
+      expect(stubs.requireModuleOrMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  testWithSyncEsm(
     'routes `@jest/globals` through jestGlobals.esmGlobalsModule',
     () => {
       const {context, loader, stubs} = makeLoader();
