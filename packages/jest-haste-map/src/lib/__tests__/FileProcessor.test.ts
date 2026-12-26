@@ -529,6 +529,55 @@ describe('FileProcessor', () => {
       expect(worker.worker).toHaveBeenCalledTimes(2);
     });
 
+    describe('choosing between this process and workers', () => {
+      async function build(fileCount: number, options = {}) {
+        const hasteMap = createEmptyMap();
+        // Files that were already processed do not count towards the limit.
+        for (let index = 0; index < 300; index++) {
+          hasteMap.files.set(`src/old${index}.js`, ['', 1000, 42, 1, '', null]);
+        }
+        for (let index = 0; index < fileCount; index++) {
+          hasteMap.files.set(`src/new${index}.js`, ['', 1000, 42, 0, '', null]);
+        }
+
+        const pool = new MockWorkerPool({
+          maxWorkers: 4,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        const inBand = makeWorker();
+        const farm = makeWorker();
+        jest
+          .mocked(pool.get)
+          .mockImplementation(forceInBand => (forceInBand ? inBand : farm));
+
+        const fp = new FileProcessor(makeOptions(options), console, pool);
+        await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+
+        for (const metadata of hasteMap.files.values()) {
+          expect(metadata[3]).toBe(1);
+        }
+        return {
+          farm: farm.worker.mock.calls.length,
+          inBand: inBand.worker.mock.calls.length,
+        };
+      }
+
+      it('processes a small number of files without workers', async () => {
+        await expect(build(200)).resolves.toEqual({farm: 0, inBand: 200});
+      });
+
+      it('uses workers for the files after the first 200', async () => {
+        await expect(build(203)).resolves.toEqual({farm: 3, inBand: 200});
+      });
+
+      it.each([
+        {dependencyExtractor: '/fake/extractor.js'},
+        {hasteImplModulePath: '/fake/hasteImpl.js'},
+      ])('uses workers for every file with %j', async options => {
+        await expect(build(3, options)).resolves.toEqual({farm: 3, inBand: 0});
+      });
+    });
+
     it('calls recoverDuplicates for each removed file', async () => {
       const hasteMap = createEmptyMap();
       const pool = new MockWorkerPool({
