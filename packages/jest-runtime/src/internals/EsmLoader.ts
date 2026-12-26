@@ -104,6 +104,9 @@ type PendingMockBuild = {
 
 type PendingBuilds = {
   cjs: Array<PendingCjsBuild>;
+  // Every key ever pushed to `cjs` in this walk. A file stays out of the
+  // scratch until it is built, so each import of it looks like the first one.
+  queuedCjsKeys: Set<string>;
   mocks: Array<PendingMockBuild>;
 };
 
@@ -776,7 +779,11 @@ export class EsmLoader {
     // post-order; here they run before the ESM bodies, in the order that
     // traversal reaches them - see the divergences list in
     // docs/ECMAScriptModules.md.
-    const pendingBuilds: PendingBuilds = {cjs: [], mocks: []};
+    const pendingBuilds: PendingBuilds = {
+      cjs: [],
+      mocks: [],
+      queuedCjsKeys: new Set(),
+    };
     const confirmedCjsBuilds: Array<PendingCjsBuild> = [];
     let confirmedCjsBuildsAreSorted = true;
     while (
@@ -1384,7 +1391,8 @@ export class EsmLoader {
     ) {
       const adoption = this.adoptRegistryEntry(cacheKey, registry, scratch);
       if (adoption === 'bail') return LOAD_ASYNC;
-      if (adoption === 'absent') {
+      if (adoption === 'absent' && !pendingBuilds.queuedCjsKeys.has(cacheKey)) {
+        pendingBuilds.queuedCjsKeys.add(cacheKey);
         pendingBuilds.cjs.push({
           cacheKey,
           modulePath: resolved,
