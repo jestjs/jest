@@ -555,6 +555,37 @@ it('does not send SIGKILL if SIGTERM exited the process', async () => {
   expect(jest.mocked(forkInterface.kill).mock.calls).toEqual([['SIGTERM']]);
 });
 
+it('leaves no SIGKILL timer behind when a memory restart exits the process', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    idleMemoryLimit: 1000,
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+  const oldChild = forkInterface;
+
+  worker.checkMemoryUsage();
+  oldChild.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+  expect(jest.getTimerCount()).toBe(1);
+
+  oldChild.emit('exit', null, 'SIGTERM');
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+it('leaves no SIGKILL timer behind when the process has already exited', () => {
+  const worker = new Worker({
+    forkOptions: {},
+    maxRetries: 3,
+    workerPath: '/tmp/foo',
+  } as WorkerOptions);
+
+  Object.assign(forkInterface, {exitCode: 0});
+  forkInterface.emit('exit', 0, null);
+  worker.forceExit();
+
+  expect(jest.getTimerCount()).toBe(0);
+});
+
 it('should check for memory limits and not restart if under percentage limit', async () => {
   const memoryConfig = {
     limit: 0.2,
@@ -805,5 +836,103 @@ describe('ending the worker during an idle memory restart', () => {
 
     expect(childProcess.fork).toHaveBeenCalledTimes(2);
     expect(jest.mocked(forkInterface.send).mock.calls[1][0]).toEqual(request);
+  });
+});
+
+describe('sending the next call during an idle memory check', () => {
+  const noop = () => {};
+  const firstCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'foo', []];
+  const nextCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'bar', []];
+
+  const createWorker = (idleMemoryLimit: number, maxRetries = 3) =>
+    new Worker({
+      forkOptions: {},
+      idleMemoryLimit,
+      maxRetries,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+  const callsSentTo = (child: typeof forkInterface) =>
+    jest
+      .mocked(child.send)
+      .mock.calls.map(([message]) => message as ChildMessage)
+      .filter(([type]) => type === CHILD_MESSAGE_CALL);
+
+  it('waits for the memory reply', () => {
+    const worker = createWorker(1000);
+    worker.send(firstCall, noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    expect(callsSentTo(forkInterface)).toEqual([firstCall]);
+
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+    expect(callsSentTo(forkInterface)).toEqual([firstCall, nextCall]);
+    expect(childProcess.fork).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {idleMemoryLimit: 1000, name: 'above the limit'},
+    {idleMemoryLimit: 0, name: 'with a limit of 0'},
+  ])('sends the call only to the new child $name', ({idleMemoryLimit}) => {
+    const worker = createWorker(idleMemoryLimit);
+    const oldChild = forkInterface;
+    worker.send(firstCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    oldChild.emit('exit', null, 'SIGTERM');
+
+    expect(forkInterface).not.toBe(oldChild);
+    expect(callsSentTo(oldChild)).toEqual([firstCall]);
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('does not count the restart as a retry of the call', () => {
+    const worker = createWorker(1000, 0);
+    const onEnd = jest.fn();
+    worker.send(firstCall, noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, onEnd, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 2000]);
+    forkInterface.emit('exit', null, 'SIGTERM');
+
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('sends the call to the new child when the old child crashes before it replies', () => {
+    const worker = createWorker(1000);
+    const oldChild = forkInterface;
+    worker.send(firstCall, noop, noop, noop);
+    oldChild.emit('message', [PARENT_MESSAGE_OK]);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldChild.emit('exit', 1, null);
+
+    expect(callsSentTo(oldChild)).toEqual([firstCall]);
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('sends the call once when the previous call ran out of retries', () => {
+    const worker = createWorker(1000);
+    worker.send(
+      firstCall,
+      noop,
+      error => {
+        expect(error).toBeInstanceOf(Error);
+        worker.send(nextCall, noop, noop, noop);
+      },
+      noop,
+    );
+
+    for (let crash = 0; crash < 4; crash++) {
+      forkInterface.emit('exit', 1, null);
+    }
+    forkInterface.emit('message', [PARENT_MESSAGE_MEM_USAGE, 500]);
+
+    expect(callsSentTo(forkInterface)).toEqual([nextCall]);
   });
 });

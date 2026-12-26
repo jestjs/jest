@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
 import yargs from 'yargs';
-import {getVersion, runCLI} from '@jest/core';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
@@ -25,6 +24,7 @@ export async function run(
     const argv = await buildArgv(maybeArgv);
     const projects = getProjectListFromCLIArgs(argv, project);
 
+    const {runCLI} = require('@jest/core') as typeof import('@jest/core');
     const {results, globalConfig} = await runCLI(argv, projects);
     readResultsAndExit(results, globalConfig);
   } catch (error: any) {
@@ -44,8 +44,12 @@ export async function run(
 export async function buildArgv(
   maybeArgv?: Array<string>,
 ): Promise<Config.Argv> {
+  // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
+  const {version: coreVersion} = require('@jest/core/package.json') as {
+    version: string;
+  };
   const version =
-    getVersion() +
+    coreVersion +
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
 
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);

@@ -339,6 +339,18 @@ describe('ModuleRegistries', () => {
       expect(child.children).toEqual([]);
     });
 
+    test('clears the parent of every child', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      child.parent = parent;
+      registries.addChild(parent, child);
+
+      registries.releaseChildren();
+
+      expect(child.parent).toBeNull();
+    });
+
     test('empties the children of modules dropped by a reset', () => {
       const registries = new ModuleRegistries(module => module.namespace);
       const parent = fakeCjs('/parent.js') as Module;

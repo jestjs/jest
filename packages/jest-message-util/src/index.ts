@@ -23,10 +23,15 @@ export type {Frame} from './types';
 // stack utils tries to create pretty stack by making paths relative.
 const stackUtils = new StackUtils({cwd: 'something which does not exist'});
 
-let nodeInternals: Array<RegExp> = [];
+let nodeInternals: RegExp | null = null;
 
 try {
-  nodeInternals = StackUtils.nodeInternals();
+  // One alternation, as testing a line against each pattern in turn is slower.
+  nodeInternals = new RegExp(
+    StackUtils.nodeInternals()
+      .map(({source}) => source)
+      .join('|'),
+  );
 } catch {
   // `StackUtils.nodeInternals()` fails in browsers. We don't need to remove
   // node internals in the browser though, so no issue.
@@ -294,7 +299,7 @@ const removeInternalStackEntries = (
       ANONYMOUS_PROMISE_IGNORE.test(line) ||
       ANONYMOUS_GENERATOR_IGNORE.test(line) ||
       NATIVE_NEXT_IGNORE.test(line) ||
-      nodeInternals.some(internal => internal.test(line))
+      nodeInternals?.test(line)
     ) {
       return false;
     }
