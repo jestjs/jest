@@ -45,14 +45,18 @@ const ESM_SYNTAX_ERROR_MESSAGES = [
   "Cannot use 'import.meta' outside a module",
 ];
 // Errors of code that may be valid as a module: a redeclared CommonJS
-// variable, or top-level `await` in one of its forms.
-const MAYBE_ESM_SYNTAX_ERROR_MESSAGES = [
+// variable or top-level `await`.
+const THROWS_ONLY_IN_CJS_ERROR_MESSAGES = [
   "Identifier 'module' has already been declared",
   "Identifier 'exports' has already been declared",
   "Identifier 'require' has already been declared",
   "Identifier '__filename' has already been declared",
   "Identifier '__dirname' has already been declared",
   'await is only valid in async functions and the top level bodies of modules',
+];
+// What top-level `await` can also report. Most errors with these messages
+// are plain syntax errors.
+const MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES = [
   'missing ) after argument list',
   'SyntaxError: Unexpected',
 ];
@@ -65,15 +69,6 @@ const NODE_MODULE_PARAMETERS = [
   '__filename',
 ];
 
-// Whether a compile error names syntax that is only valid in an ES module.
-export function isEsmOnlySyntaxError(error: unknown): boolean {
-  return (
-    isError(error) &&
-    error.name === 'SyntaxError' &&
-    ESM_SYNTAX_ERROR_MESSAGES.some(known => error.message.includes(known))
-  );
-}
-
 function isEsmSyntaxError(
   error: unknown,
   scriptSource: string,
@@ -82,13 +77,21 @@ function isEsmSyntaxError(
   if (!isError(error) || error.name !== 'SyntaxError') {
     return false;
   }
-  if (isEsmOnlySyntaxError(error)) {
+  const message = `SyntaxError: ${error.message}`;
+  function isInMessage(known: string) {
+    return message.includes(known);
+  }
+  if (ESM_SYNTAX_ERROR_MESSAGES.some(isInMessage)) {
     return true;
   }
-  const message = `SyntaxError: ${error.message}`;
+  const throwsOnlyInCjs = THROWS_ONLY_IN_CJS_ERROR_MESSAGES.some(isInMessage);
+  if (!runtimeSupportsVmModules) {
+    // Nothing can compile the source as a module to confirm it.
+    return throwsOnlyInCjs;
+  }
   if (
-    !runtimeSupportsVmModules ||
-    MAYBE_ESM_SYNTAX_ERROR_MESSAGES.every(known => !message.includes(known))
+    !throwsOnlyInCjs &&
+    !MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES.some(isInMessage)
   ) {
     return false;
   }
@@ -99,6 +102,26 @@ function isEsmSyntaxError(
   } catch {
     return false;
   }
+}
+
+export function createRequireEsmError(
+  modulePath: string,
+): NodeJS.ErrnoException {
+  const error: NodeJS.ErrnoException = new Error(
+    `Must use import to load ES Module: ${modulePath}\n\n` +
+      'The file contains ESM syntax (import/export) that could not be ' +
+      'executed as CommonJS. Either:\n' +
+      '  - Configure a transform (e.g. babel-jest) that compiles this ' +
+      'file to CommonJS (see https://jestjs.io/docs/code-transformation)\n' +
+      '  - If the file is in "node_modules", allow it to be transformed by ' +
+      'adjusting "transformIgnorePatterns" (see ' +
+      'https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)\n' +
+      '  - On Node v24.9+, run Node with --experimental-vm-modules, which ' +
+      'Jest needs to load ES modules from the test runtime ' +
+      '(see https://jestjs.io/docs/ecmascript-modules#require-of-esm)',
+  );
+  error.code = 'ERR_REQUIRE_ESM';
+  return error;
 }
 
 // Thrown by the CJS-as-ESM fallback paths when a file has ESM syntax but no
@@ -338,13 +361,17 @@ export class ModuleExecutor {
     try {
       return this.compileWrapper(scriptSource, filename, vmContext);
     } catch (error: any) {
-      if (
-        runtimeSupportsVmModules &&
-        this.isEsmSyntaxError(error, scriptSource, vmContext)
-      ) {
+      if (!this.isEsmSyntaxError(error, scriptSource, vmContext)) {
+        throw handlePotentialSyntaxError(error);
+      }
+      if (runtimeSupportsVmModules) {
         throw new CjsParseError(error);
       }
-      throw handlePotentialSyntaxError(error);
+      // Nothing can load the file as an ES module without vm modules.
+      if (this.resolution.isExplicitlyCommonjs(filename)) {
+        throw handlePotentialSyntaxError(error);
+      }
+      throw createRequireEsmError(filename);
     }
   }
 

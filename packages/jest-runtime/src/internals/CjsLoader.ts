@@ -11,7 +11,7 @@ import type {MockState} from './MockState';
 import {
   CjsParseError,
   type ModuleExecutor,
-  isEsmOnlySyntaxError,
+  createRequireEsmError,
 } from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
@@ -172,15 +172,6 @@ export class CjsLoader {
           moduleName,
         );
       }
-      // Without --experimental-vm-modules, CjsParseError is never thrown.
-      // Detect untransformed ESM syntax and surface an actionable error.
-      if (
-        !supportsSyncEvaluate &&
-        isEsmOnlySyntaxError(error) &&
-        !this.resolution.isExplicitlyCommonjs(modulePath)
-      ) {
-        throw createRequireEsmError(modulePath);
-      }
       throw error;
     }
 
@@ -333,22 +324,4 @@ export class CjsLoader {
     }
     localModule.loaded = true;
   }
-}
-
-function createRequireEsmError(modulePath: string): NodeJS.ErrnoException {
-  const error: NodeJS.ErrnoException = new Error(
-    `Must use import to load ES Module: ${modulePath}\n\n` +
-      'The file contains ESM syntax (import/export) that could not be ' +
-      'executed as CommonJS. Either:\n' +
-      '  - Configure a transform (e.g. babel-jest) that compiles this ' +
-      'file to CommonJS (see https://jestjs.io/docs/code-transformation)\n' +
-      '  - If the file is in "node_modules", allow it to be transformed by ' +
-      'adjusting "transformIgnorePatterns" (see ' +
-      'https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)\n' +
-      '  - On Node v24.9+, run Node with --experimental-vm-modules, which ' +
-      'Jest needs to load ES modules from the test runtime ' +
-      '(see https://jestjs.io/docs/ecmascript-modules#require-of-esm)',
-  );
-  error.code = 'ERR_REQUIRE_ESM';
-  return error;
 }
