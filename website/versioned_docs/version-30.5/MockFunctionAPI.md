@@ -740,7 +740,7 @@ test('async test', async () => {
 });
 ```
 
-## Replaced Properties
+## Replaced Properties {#replaced-properties}
 
 ### `replacedProperty.replaceValue(value)`
 
@@ -754,7 +754,7 @@ Beware that `replacedProperty.restore()` only works when the property value was 
 
 The [`restoreMocks`](configuration#restoremocks-boolean) configuration option is available to restore replaced properties automatically before each test.
 
-## TypeScript Usage
+## TypeScript Usage {#typescript-usage}
 
 <TypeScriptExamplesNote />
 
@@ -798,9 +798,8 @@ import {jest} from '@jest/globals';
 const sumRecursively: jest.Mock<(value: number) => number> = jest.fn(value => {
   if (value === 0) {
     return 0;
-  } else {
-    return value + fn(value - 1);
   }
+  return value + fn(value - 1);
 });
 ```
 

@@ -11,7 +11,7 @@ The load-bearing files:
 - `asymmetricMatchers.ts` — `AsymmetricMatcher` base class plus the built-in factories.
 - `matchers.ts` / `spyMatchers.ts` / `toThrowMatchers.ts` — built-in matchers. Heavy files; each matcher needs careful formatting of call/return/diff output.
 
-Most equality logic (`equals`, `iterableEquality`, `subsetEquality`) lives in the sibling `expect-utils` package. The user-facing `expect.addEqualityTesters(...)` extends what `equals` knows about — that's the supported extension point, not patching `equals` directly.
+Most equality logic (`equals`, `iterableEquality`, `subsetEquality`) lives in the sibling `expect-utils` package. The user-facing `expect.addEqualityTesters(...)` extends what `equals` knows about — that's the supported extension point for users' own types.
 
 ## Hard rules
 
@@ -19,7 +19,12 @@ Most equality logic (`equals`, `iterableEquality`, `subsetEquality`) lives in th
 
 `packages/expect-utils/src/jasmineUtils.ts` is copied from Jasmine 2 (Pivotal Labs 2008–2016, MIT). It implements the core `equals(a, b, customTesters)` algorithm everything else builds on. The license header at the top must stay intact. Don't rewrite the algorithm — bug-for-bug compatibility with Jasmine's equals semantics is part of `expect`'s public contract.
 
-If you need new equality behaviour, add a `Tester` (custom equality tester) instead of touching `equals` itself. See `packages/expect-utils/src/utils.ts` for `iterableEquality`, `subsetEquality`, etc., and the user-facing `expect.addEqualityTesters(...)` API.
+Where new equality behaviour goes depends on the type:
+
+- **Node and browser globals** (`URL`, `Blob`, `File`, …): `equals` supports these itself. Add a case to its `Object.prototype.toString` switch for state that own keys don't show, such as prototype getters. Return `false` on a mismatch and `break` on a match, so that properties added to the object are still compared.
+- **Anything else**, such as a library's classes or semantics only some matchers need: add a `Tester` (custom equality tester) and leave `equals` alone.
+
+See `packages/expect-utils/src/utils.ts` for `iterableEquality`, `subsetEquality`, etc., and the user-facing `expect.addEqualityTesters(...)` API.
 
 ### `expect` and `@jest/expect` must resolve to the same realm
 

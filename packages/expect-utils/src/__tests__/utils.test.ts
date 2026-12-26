@@ -249,6 +249,76 @@ describe('getObjectSubset', () => {
         nestedObj: {otherProp: {}},
       });
     });
+
+    test('circular references inside arrays', () => {
+      type TreeNode = {
+        children: Array<TreeNode>;
+        name: string;
+        parent?: TreeNode;
+      };
+      const createTree = (childName: string) => {
+        const root: TreeNode = {children: [], name: 'root'};
+        root.children.push({children: [], name: childName, parent: root});
+        return root;
+      };
+      const tree = createTree('received');
+
+      expect(getObjectSubset(tree, createTree('expected'))).toEqual(tree);
+    });
+
+    test('an object that is an item of its own array', () => {
+      type CircularObj = {a: string; refs: Array<unknown>};
+      const createCircularObj = (a: string) => {
+        const object: CircularObj = {a, refs: []};
+        object.refs.push(object);
+        return object;
+      };
+      const object = createCircularObj('hello');
+
+      expect(getObjectSubset(object, createCircularObj('world'))).toEqual(
+        object,
+      );
+    });
+
+    test('an array that contains itself', () => {
+      const createCircularArray = (name: string) => {
+        const array: Array<unknown> = [{name}];
+        array.push(array);
+        return array;
+      };
+      const array = createCircularArray('received');
+
+      expect(getObjectSubset(array, createCircularArray('expected'))).toEqual(
+        array,
+      );
+    });
+
+    test('a circular reference compared with another subset', () => {
+      type Node = {children?: Array<Node>; name: string; parent?: Node};
+      const root: Node = {name: 'root'};
+      root.children = [{name: 'received', parent: root}];
+
+      expect(
+        getObjectSubset(root, {
+          children: [{name: 'expected', parent: {name: 'root'}}],
+        }),
+      ).toEqual({children: [{name: 'received', parent: {name: 'root'}}]});
+    });
+
+    test('an object repeated on the same level is not a circular reference', () => {
+      const object = {a: 1, b: 2};
+
+      expect(getObjectSubset([object, object], [{a: 0}, {b: 0}])).toEqual([
+        {a: 1},
+        {b: 2},
+      ]);
+      expect(
+        getObjectSubset(
+          {first: object, second: object},
+          {first: {a: 0}, second: {b: 0}},
+        ),
+      ).toEqual({first: {a: 1}, second: {b: 2}});
+    });
   });
 });
 
@@ -279,6 +349,25 @@ describe('subsetEquality()', () => {
   test('objects to not match', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'baz'})).toBe(false);
     expect(subsetEquality('foo', {foo: 'baz'})).toBe(false);
+  });
+
+  test('a regular expression is not an object with keys', () => {
+    expect(subsetEquality(/a/, /b/)).toBeUndefined();
+    expect(subsetEquality({foo: /a/}, {foo: /b/})).toBe(false);
+    expect(subsetEquality({foo: /a/}, {foo: /a/i})).toBe(false);
+    expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 5}, {foo: /5/})).toBe(false);
+    expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
+  });
+
+  test('a regular expression from another realm is not an object with keys', () => {
+    const context = createContext({});
+    expect(
+      subsetEquality({foo: /a/}, {foo: runInContext('/b/', context)}),
+    ).toBe(false);
+    expect(
+      subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
+    ).toBe(true);
   });
 
   test('null does not return errors', () => {
@@ -863,4 +952,21 @@ describe('jasmineUtils primitives comparison', () => {
       expect(equals(value, value)).toBe(true);
     });
   }
+});
+
+describe('jasmineUtils boxed primitives comparison', () => {
+  /* eslint-disable unicorn/new-for-builtins */
+  test('compares boxed bigints by value', () => {
+    expect(equals(Object(BigInt(1)), Object(BigInt(1)))).toBe(true);
+    expect(equals(Object(BigInt(1)), Object(BigInt(2)))).toBe(false);
+    expect(equals(Object(BigInt(1)), BigInt(1))).toBe(false);
+  });
+
+  test('compares boxed symbols by identity', () => {
+    const symbol = Symbol('a');
+    expect(equals(Object(symbol), Object(symbol))).toBe(true);
+    expect(equals(Object(symbol), Object(Symbol('a')))).toBe(false);
+    expect(equals(Object(symbol), symbol)).toBe(false);
+  });
+  /* eslint-enable */
 });

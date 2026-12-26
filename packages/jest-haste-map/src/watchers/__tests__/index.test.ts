@@ -36,6 +36,7 @@ function makeReadyWatcher(): EventEmitter & WatcherInstance {
 const driverOpts = {
   console: globalThis.console,
   extensions: ['js'],
+  getWatchmanClock: () => undefined,
   ignorePattern: undefined,
   onError: jest.fn(),
   roots: ['/root/a'],

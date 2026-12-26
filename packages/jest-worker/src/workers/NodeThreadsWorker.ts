@@ -73,9 +73,11 @@ export default class ExperimentalWorker
 
   initialize(): void {
     if (
-      this.state === WorkerStates.OUT_OF_MEMORY ||
-      this.state === WorkerStates.SHUTTING_DOWN ||
-      this.state === WorkerStates.SHUT_DOWN
+      [
+        WorkerStates.OUT_OF_MEMORY,
+        WorkerStates.SHUTTING_DOWN,
+        WorkerStates.SHUT_DOWN,
+      ].includes(this.state)
     ) {
       return;
     }
@@ -160,14 +162,16 @@ export default class ExperimentalWorker
   }
 
   private _onError(error: Error) {
-    if (error.message.includes('heap out of memory')) {
-      this.state = WorkerStates.OUT_OF_MEMORY;
-
-      // Threads don't behave like processes, they don't crash when they run out of
-      // memory. But for consistency we want them to behave like processes so we call
-      // terminate to simulate a crash happening that was not planned
-      this._worker.terminate();
+    if (!error.message.includes('heap out of memory')) {
+      return;
     }
+
+    this.state = WorkerStates.OUT_OF_MEMORY;
+
+    // Threads don't behave like processes, they don't crash when they run out of
+    // memory. But for consistency we want them to behave like processes so we call
+    // terminate to simulate a crash happening that was not planned
+    this._worker.terminate();
   }
 
   private _onMessage(response: ParentMessage) {
@@ -182,7 +186,7 @@ export default class ExperimentalWorker
         break;
 
       case PARENT_MESSAGE_CLIENT_ERROR:
-        error = response[4];
+        error = unpackMessage(response[4]);
 
         if (error != null && typeof error === 'object') {
           const extra = error;
@@ -298,7 +302,7 @@ export default class ExperimentalWorker
       // while waiting for a new request (timers, unhandled rejections...)
       this._request = null;
 
-      if (this._childIdleMemoryUsageLimit && hasRequest) {
+      if (hasRequest && this._childIdleMemoryUsageLimit) {
         this.checkMemoryUsage();
       }
 
@@ -331,31 +335,35 @@ export default class ExperimentalWorker
   }
 
   private _performRestartIfRequired(): void {
-    if (this._memoryUsageCheck) {
-      this._memoryUsageCheck = false;
-
-      let limit = this._childIdleMemoryUsageLimit;
-
-      // TODO: At some point it would make sense to make use of
-      // stringToBytes found in jest-config, however as this
-      // package does not have any dependencies on an other jest
-      // packages that can wait until some other time.
-      if (limit && limit > 0 && limit <= 1) {
-        limit = Math.floor(totalmem() * limit);
-      } else if (limit) {
-        limit = Math.floor(limit);
-      }
-
-      if (
-        limit &&
-        this._childIdleMemoryUsage &&
-        this._childIdleMemoryUsage > limit
-      ) {
-        this.state = WorkerStates.RESTARTING;
-
-        this._worker.terminate();
-      }
+    if (!this._memoryUsageCheck) {
+      return;
     }
+
+    this._memoryUsageCheck = false;
+
+    let limit = this._childIdleMemoryUsageLimit;
+
+    // TODO: At some point it would make sense to make use of
+    // stringToBytes found in jest-config, however as this
+    // package does not have any dependencies on an other jest
+    // packages that can wait until some other time.
+    if (limit && limit > 0 && limit <= 1) {
+      limit = Math.floor(totalmem() * limit);
+    } else if (limit) {
+      limit = Math.floor(limit);
+    }
+
+    if (!(
+      limit &&
+      this._childIdleMemoryUsage &&
+      this._childIdleMemoryUsage > limit
+    )) {
+      return;
+    }
+
+    this.state = WorkerStates.RESTARTING;
+
+    this._worker.terminate();
   }
 
   /**

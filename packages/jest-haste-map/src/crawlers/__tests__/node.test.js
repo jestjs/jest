@@ -125,7 +125,30 @@ const pearMatcher = path => /pear/.test(path);
 const normalize = path =>
   process.platform === 'win32' ? path.replaceAll('/', '\\') : path;
 const createMap = obj =>
-  new Map(Object.keys(obj).map(key => [normalize(key), obj[key]]));
+  new Map(Object.entries(obj).map(([key, value]) => [normalize(key), value]));
+
+const PRUNE_VCS_DIRECTORIES = [
+  '(',
+  '-name',
+  '.git',
+  '-o',
+  '-name',
+  '.hg',
+  '-o',
+  '-name',
+  '.sl',
+  ')',
+  '-prune',
+  '-o',
+];
+const PRUNE_IGNORED_DIRECTORIES = [
+  '(',
+  '-name',
+  'node_modules',
+  '-o',
+  ...PRUNE_VCS_DIRECTORIES.slice(1),
+];
+const FIND_OPTIONS = {stdio: ['ignore', 'pipe', 'ignore']};
 
 const rootDir = '/project';
 let mockResponse;
@@ -141,7 +164,7 @@ describe('node crawler', () => {
       '/project/fruits/pear.js',
       '/project/fruits/strawberry.js',
       '/project/fruits/tomato.js',
-    ].join('\n');
+    ].join('\0');
 
     mockSpawnExit = 0;
   });
@@ -154,8 +177,9 @@ describe('node crawler', () => {
       '/project/fruits/pear.js',
       '/project/fruits/strawberry.js',
       '/project/fruits/tomato.js',
-      '/project/vegetables/melon.json',
-    ].join('\n');
+      '/project/vegetables/water\nmelon.json',
+      '',
+    ].join('\0');
 
     const {hasteMap, removedFiles} = await nodeCrawl({
       data: {
@@ -167,19 +191,25 @@ describe('node crawler', () => {
       roots: ['/project/fruits', '/project/vegetables'],
     });
 
-    expect(childProcess.spawn).toHaveBeenLastCalledWith('find', [
-      '/project/fruits',
-      '/project/vegetables',
-      '-type',
-      'f',
-      '(',
-      '-iname',
-      '*.js',
-      '-o',
-      '-iname',
-      '*.json',
-      ')',
-    ]);
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        '/project/vegetables',
+        ...PRUNE_IGNORED_DIRECTORIES,
+        '-type',
+        'f',
+        '(',
+        '-name',
+        '*.js',
+        '-o',
+        '-name',
+        '*.json',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
 
     expect(hasteMap.files).not.toBeNull();
 
@@ -187,7 +217,7 @@ describe('node crawler', () => {
       createMap({
         'fruits/strawberry.js': ['', 32, 42, 0, '', null],
         'fruits/tomato.js': ['', 33, 42, 0, '', null],
-        'vegetables/melon.json': ['', 34, 42, 0, '', null],
+        'vegetables/water\nmelon.json': ['', 34, 42, 0, '', null],
       }),
     );
 
@@ -276,8 +306,21 @@ describe('node crawler', () => {
 
     expect(childProcess.spawn).toHaveBeenLastCalledWith(
       'find',
-      ['.', '-type', 'f', '(', '-iname', '*.ts', '-o', '-iname', '*.js', ')'],
-      {cwd: expect.any(String)},
+      [
+        '.',
+        ...PRUNE_VCS_DIRECTORIES,
+        '-type',
+        'f',
+        '(',
+        '-name',
+        '*.ts',
+        '-o',
+        '-name',
+        '*.js',
+        ')',
+        '-print0',
+      ],
+      {cwd: expect.any(String), stdio: 'ignore'},
     );
     expect(hasteMap.files).toEqual(
       createMap({
@@ -337,6 +380,43 @@ describe('node crawler', () => {
     );
     expect(removedFiles).toEqual(new Map());
   });
+
+  it.each([false, true])(
+    'prunes node_modules according to retainAllFiles (%s)',
+    async retainAllFiles => {
+      const fs = require('graceful-fs');
+      const path = require('path');
+      nodeCrawl = require('../node').nodeCrawl;
+
+      const directories = ['node_modules', 'node_modules-backup', 'pears'].map(
+        name => ({
+          isDirectory: () => true,
+          isFile: () => false,
+          isSymbolicLink: () => false,
+          name,
+        }),
+      );
+      fs.readdir.mockImplementation((dir, options, callback) => {
+        const entries = path.basename(dir) === 'project' ? directories : [];
+        process.nextTick(callback, null, entries);
+      });
+
+      await nodeCrawl({
+        data: {files: new Map()},
+        extensions: ['js'],
+        forceNodeFilesystemAPI: true,
+        ignore: pearMatcher,
+        retainAllFiles,
+        rootDir,
+        roots: [rootDir],
+      });
+
+      const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
+      expect(reads).toContain('node_modules-backup');
+      expect(reads).not.toContain('pears');
+      expect(reads.includes('node_modules')).toBe(retainAllFiles);
+    },
+  );
 
   it('completes with empty roots', async () => {
     nodeCrawl = require('../node').nodeCrawl;
@@ -407,20 +487,103 @@ describe('node crawler', () => {
       roots: ['/project/fruits'],
     });
 
-    expect(childProcess.spawn).toHaveBeenLastCalledWith('find', [
-      '/project/fruits',
-      '(',
-      '-type',
-      'f',
-      '-o',
-      '-type',
-      'l',
-      ')',
-      '(',
-      '-iname',
-      '*.js',
-      ')',
-    ]);
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        ...PRUNE_IGNORED_DIRECTORIES,
+        '(',
+        '-type',
+        'f',
+        '-o',
+        '-type',
+        'l',
+        ')',
+        '(',
+        '-name',
+        '*.js',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
+  });
+
+  it('lets find descend into node_modules when all files are retained', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    await nodeCrawl({
+      data: {files: new Map()},
+      extensions: ['js'],
+      ignore: pearMatcher,
+      retainAllFiles: true,
+      rootDir,
+      roots: ['/project/fruits'],
+    });
+
+    expect(childProcess.spawn).toHaveBeenLastCalledWith(
+      'find',
+      [
+        '/project/fruits',
+        ...PRUNE_VCS_DIRECTORIES,
+        '-type',
+        'f',
+        '(',
+        '-name',
+        '*.js',
+        ')',
+        '-print0',
+      ],
+      FIND_OPTIONS,
+    );
+  });
+
+  it('rejects when find fails to start', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const probe = childProcess.spawn.getMockImplementation();
+    childProcess.spawn
+      .mockImplementationOnce(probe)
+      .mockImplementationOnce(() => ({
+        on(event, callback) {
+          if (event === 'error') {
+            callback(new Error('spawn find EAGAIN'));
+          }
+        },
+        stdout: {on() {}, setEncoding() {}},
+      }));
+
+    await expect(
+      nodeCrawl({
+        data: {files: new Map()},
+        extensions: ['js'],
+        ignore: pearMatcher,
+        rootDir,
+        roots: ['/project/fruits'],
+      }),
+    ).rejects.toThrow('spawn find EAGAIN');
+  });
+
+  it('checks the find binary once for several crawls', async () => {
+    childProcess = require('child_process');
+    nodeCrawl = require('../node').nodeCrawl;
+    childProcess.spawn.mockClear();
+
+    const options = {
+      extensions: ['js'],
+      ignore: pearMatcher,
+      rootDir,
+      roots: ['/project/fruits'],
+    };
+    await nodeCrawl({...options, data: {files: new Map()}});
+    await nodeCrawl({...options, data: {files: new Map()}});
+
+    const probes = childProcess.spawn.mock.calls.filter(
+      ([, args]) => args[0] === '.',
+    );
+    expect(probes).toHaveLength(1);
   });
 
   it('handles empty results from find after filtering', async () => {

@@ -7,17 +7,20 @@ Object {
 
   ● Test suite failed to run
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | afterAll(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+     REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionAfterAll.test.js:13:18)",
+          11 |
+          12 | afterAll(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionAfterAll.test.js:13:18)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total
@@ -34,31 +37,37 @@ Object {
 
   ● foo #1
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | afterEach(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionAfterEach.test.js:13:18)
+          11 |
+          12 | afterEach(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionAfterEach.test.js:13:18)
 
   ● foo #2
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | afterEach(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionAfterEach.test.js:13:18)",
+          11 |
+          12 | afterEach(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionAfterEach.test.js:13:18)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       2 failed, 2 total
 Snapshots:   0 total
@@ -74,17 +83,20 @@ Object {
 
   ● foo
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | beforeAll(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionBeforeAll.test.js:13:18)",
+          11 |
+          12 | beforeAll(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionBeforeAll.test.js:13:18)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 failed, 1 total
 Snapshots:   0 total
@@ -101,31 +113,37 @@ Object {
 
   ● foo #1
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | beforeEach(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionBeforeEach.test.js:13:18)
+          11 |
+          12 | beforeEach(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionBeforeEach.test.js:13:18)
 
   ● foo #2
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | beforeEach(async () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 |
-      15 |   await promisify(setTimeout)(0);
-      16 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionBeforeEach.test.js:13:18)",
+          11 |
+          12 | beforeEach(async () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 |
+          15 |   await promisify(setTimeout)(0);
+          16 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionBeforeEach.test.js:13:18)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       2 failed, 2 total
 Snapshots:   0 total
@@ -144,45 +162,54 @@ Object {
 
   ● w/o event loop turn after rejection
 
-    REJECTED
+    Unhandled promise rejection
 
-      11 |
-      12 | test('w/o event loop turn after rejection', () => {
-    > 13 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      14 | });
-      15 |
-      16 | test('w/ event loop turn after rejection in async function', async () => {
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:13:18)
+          11 |
+          12 | test('w/o event loop turn after rejection', () => {
+        > 13 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          14 | });
+          15 |
+          16 | test('w/ event loop turn after rejection in async function', async () => {
+
+          at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:13:18)
 
   ● w/ event loop turn after rejection in async function
 
-    REJECTED
+    Unhandled promise rejection
 
-      15 |
-      16 | test('w/ event loop turn after rejection in async function', async () => {
-    > 17 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      18 |
-      19 |   await promisify(setTimeout)(0);
-      20 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:17:18)
+          15 |
+          16 | test('w/ event loop turn after rejection in async function', async () => {
+        > 17 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          18 |
+          19 |   await promisify(setTimeout)(0);
+          20 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:17:18)
 
   ● w/ event loop turn after rejection in sync function
 
-    REJECTED
+    Unhandled promise rejection
 
-      21 |
-      22 | test('w/ event loop turn after rejection in sync function', done => {
-    > 23 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      24 |
-      25 |   setTimeout(done, 0);
-      26 | });
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:23:18)
+          21 |
+          22 | test('w/ event loop turn after rejection in sync function', done => {
+        > 23 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          24 |
+          25 |   setTimeout(done, 0);
+          26 | });
+
+          at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:23:18)
 
   ● combined w/ another failure _after_ promise rejection
 
@@ -202,17 +229,20 @@ Object {
 
   ● combined w/ another failure _after_ promise rejection
 
-    REJECTED
+    Unhandled promise rejection
 
-      27 |
-      28 | test('combined w/ another failure _after_ promise rejection', async () => {
-    > 29 |   Promise.reject(new Error('REJECTED'));
-         |                  ^
-      30 |
-      31 |   await promisify(setTimeout)(0);
-      32 |
+    Cause:
+        REJECTED
 
-      at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:29:18)",
+          27 |
+          28 | test('combined w/ another failure _after_ promise rejection', async () => {
+        > 29 |   Promise.reject(new Error('REJECTED'));
+             |                  ^
+          30 |
+          31 |   await promisify(setTimeout)(0);
+          32 |
+
+          at Object.<anonymous> (__tests__/unhandledRejectionTest.test.js:29:18)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       4 failed, 4 total
 Snapshots:   0 total
@@ -228,33 +258,36 @@ Object {
 
   ● Test suite failed to run
 
-    error during f
-
-      18 |     g();
-      19 |   } catch (error) {
-    > 20 |     throw new Error('error during f', {cause: error});
-         |           ^
-      21 |   }
-      22 | }
-      23 |
-
-      at f (__tests__/unhandledRejectionWithCause.test.js:20:11)
-      at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)
+    Unhandled promise rejection
 
     Cause:
-     error during g
+     error during f
 
-          11 |
-          12 | function g() {
-        > 13 |   throw new Error('error during g');
-             |         ^
-          14 | }
-          15 |
-          16 | function f() {
+          18 |     g();
+          19 |   } catch (error) {
+        > 20 |     throw new Error('error during f', {cause: error});
+             |           ^
+          21 |   }
+          22 | }
+          23 |
 
-          at g (__tests__/unhandledRejectionWithCause.test.js:13:9)
-          at g (__tests__/unhandledRejectionWithCause.test.js:18:5)
-          at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)",
+          at f (__tests__/unhandledRejectionWithCause.test.js:20:11)
+          at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)
+
+        Cause:
+         error during g
+
+              11 |
+              12 | function g() {
+            > 13 |   throw new Error('error during g');
+                 |         ^
+              14 | }
+              15 |
+              16 | function f() {
+
+              at g (__tests__/unhandledRejectionWithCause.test.js:13:9)
+              at g (__tests__/unhandledRejectionWithCause.test.js:18:5)
+              at Object.f (__tests__/unhandledRejectionWithCause.test.js:27:5)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total
@@ -270,34 +303,37 @@ Object {
 
   ● Test suite failed to run
 
-    AggregateError: All promises were rejected
+    Unhandled promise rejection
 
-    Errors contained in AggregateError:
-     ECONNREFUSED primary
+    Cause:
+     AggregateError: All promises were rejected
 
-          11 |
-          12 | function connectToPrimary() {
-        > 13 |   return Promise.reject(new Error('ECONNREFUSED primary'));
-             |                         ^
-          14 | }
-          15 |
-          16 | function connectToReplica() {
+        Errors contained in AggregateError:
+         ECONNREFUSED primary
 
-          at connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:13:25)
-          at Object.connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:21:16)
+              11 |
+              12 | function connectToPrimary() {
+            > 13 |   return Promise.reject(new Error('ECONNREFUSED primary'));
+                 |                         ^
+              14 | }
+              15 |
+              16 | function connectToReplica() {
 
-     ETIMEDOUT replica
+              at connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:13:25)
+              at Object.connectToPrimary (__tests__/unhandledRejectionAggregate.test.js:21:16)
 
-          15 |
-          16 | function connectToReplica() {
-        > 17 |   return Promise.reject(new Error('ETIMEDOUT replica'));
-             |                         ^
-          18 | }
-          19 |
-          20 | afterAll(async () => {
+         ETIMEDOUT replica
 
-          at connectToReplica (__tests__/unhandledRejectionAggregate.test.js:17:25)
-          at Object.connectToReplica (__tests__/unhandledRejectionAggregate.test.js:21:36)",
+              15 |
+              16 | function connectToReplica() {
+            > 17 |   return Promise.reject(new Error('ETIMEDOUT replica'));
+                 |                         ^
+              18 | }
+              19 |
+              20 | afterAll(async () => {
+
+              at connectToReplica (__tests__/unhandledRejectionAggregate.test.js:17:25)
+              at Object.connectToReplica (__tests__/unhandledRejectionAggregate.test.js:21:36)",
   "summary": "Test Suites: 1 failed, 1 total
 Tests:       1 passed, 1 total
 Snapshots:   0 total

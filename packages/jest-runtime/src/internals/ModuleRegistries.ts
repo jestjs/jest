@@ -9,7 +9,8 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
-import type {JestModule, ModuleRegistry} from './moduleTypes';
+import type {Module} from '@jest/environment';
+import type {InitialModule, JestModule, ModuleRegistry} from './moduleTypes';
 
 // Only expose ESM entries whose `namespace` is readable without throwing or
 // exposing TDZ values: `unlinked`/`linking` throw `ERR_VM_MODULE_STATUS`,
@@ -55,6 +56,10 @@ export class ModuleRegistries {
   >();
 
   private requireCacheProxy: NodeJS.Require['cache'] | undefined;
+
+  // Weak, so that modules dropped by `jest.resetModules()` or an isolation
+  // block can still be collected while the test file runs.
+  private readonly parentModules = new Set<WeakRef<InitialModule | Module>>();
 
   constructor(requireEsmResult: (module: VMModule) => unknown) {
     this.requireEsmResult = requireEsmResult;
@@ -246,16 +251,21 @@ export class ModuleRegistries {
           const keys = new Set<string>(
             (this.isolation?.cjs ?? this.moduleRegistry).keys(),
           );
-          for (const [key, entry] of this.isolation?.esm ??
-            this.esModuleRegistry) {
-            if (!isLiveEsm(entry)) continue;
-            // Only file URLs become paths; core, data: and synthetic keys
-            // are not path-addressable and stay invisible, as in Node.
-            // `pathToFileURL` percent-encodes literal `?`/`#`, so their
-            // presence always means a query or fragment - an instance a
-            // path key cannot address.
-            if (!key.startsWith('file://')) continue;
-            if (key.includes('?') || key.includes('#')) continue;
+          const esmRegistry = this.isolation?.esm ?? this.esModuleRegistry;
+          for (const [key, entry] of esmRegistry) {
+            if (
+              !isLiveEsm(entry) ||
+              // Only file URLs become paths; core, data: and synthetic keys
+              // are not path-addressable and stay invisible, as in Node.
+              !key.startsWith('file://') ||
+              // `pathToFileURL` percent-encodes literal `?`/`#`, so their
+              // presence always means a query or fragment - an instance a
+              // path key cannot address.
+              key.includes('?') ||
+              key.includes('#')
+            ) {
+              continue;
+            }
             keys.add(fileURLToPath(key));
           }
           return [...keys];
@@ -264,6 +274,25 @@ export class ModuleRegistries {
       },
     );
     return this.requireCacheProxy;
+  }
+
+  addChild(parent: InitialModule | Module, child: Module): void {
+    if (parent.children.length === 0) {
+      this.parentModules.add(new WeakRef(parent));
+    }
+    parent.children.push(child);
+  }
+
+  // A module that outlives its test file would otherwise keep every module it
+  // loaded, and through `module.main` every module the file loaded.
+  releaseChildren(): void {
+    for (const reference of this.parentModules) {
+      const parent = reference.deref();
+      if (parent) {
+        Reflect.set(parent, 'children', []);
+      }
+    }
+    this.parentModules.clear();
   }
 
   clearForReset(): void {

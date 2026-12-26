@@ -7,6 +7,7 @@
 
 /* eslint-disable local/prefer-rest-params-eventually */
 
+import {runInNewContext} from 'node:vm';
 import prettyFormat, {type PrettyFormatOptions} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
@@ -87,6 +88,34 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('DataView [\n  0,\n  0,\n  0,\n]');
   });
 
+  it('prints bytes of buffers and views from another realm', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = Uint8Array.of(3, 255, 8).buffer;
+      [buffer, new DataView(buffer, 1, 1)];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer [\n  3,\n  -1,\n  8,\n]');
+    expect(prettyFormat(view)).toBe('DataView [\n  -1,\n]');
+  });
+
+  it('prints detached buffers and views without bytes', () => {
+    const buffer = new ArrayBuffer(3);
+    const view = new DataView(buffer);
+    structuredClone(buffer, {transfer: [buffer]});
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
+  it('prints detached buffers and views from another realm without bytes', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = new ArrayBuffer(3);
+      const view = new DataView(buffer);
+      buffer.transfer();
+      [buffer, view];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
   it('prints a nested array', () => {
     const val = [[1, 2, 3]];
     expect(prettyFormat(val)).toBe(
@@ -165,12 +194,12 @@ describe('prettyFormat()', () => {
   });
 
   it('prints Infinity', () => {
-    const val = Number.POSITIVE_INFINITY;
+    const val = Infinity;
     expect(prettyFormat(val)).toBe('Infinity');
   });
 
   it('prints -Infinity', () => {
-    const val = Number.NEGATIVE_INFINITY;
+    const val = -Infinity;
     expect(prettyFormat(val)).toBe('-Infinity');
   });
 
@@ -228,7 +257,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints NaN', () => {
-    const val = Number.NaN;
+    const val = NaN;
     expect(prettyFormat(val)).toBe('NaN');
   });
 
@@ -277,13 +306,65 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('0n');
   });
 
+  /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+  it('prints a Number wrapper object', () => {
+    const val = new Number(123);
+    expect(prettyFormat(val)).toBe('[Number: 123]');
+  });
+
+  it('prints a Number wrapper object of negative zero', () => {
+    const val = new Number(-0);
+    expect(prettyFormat(val)).toBe('[Number: -0]');
+  });
+
+  it('prints a String wrapper object', () => {
+    const val = new String('string');
+    expect(prettyFormat(val)).toBe('[String: "string"]');
+  });
+
+  it('prints a String wrapper object with escapes', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val)).toBe('[String: "\\"-\\""]');
+  });
+
+  it('prints a String wrapper object with {escapeString: false}', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val, {escapeString: false})).toBe('[String: ""-""]');
+  });
+
+  it('prints a Boolean wrapper object', () => {
+    const val = new Boolean(true);
+    expect(prettyFormat(val)).toBe('[Boolean: true]');
+  });
+
+  it('prints a BigInt wrapper object', () => {
+    const val = Object(BigInt(123));
+    expect(prettyFormat(val)).toBe('[BigInt: 123n]');
+  });
+
+  it('prints a Symbol wrapper object', () => {
+    const val = Object(Symbol('symbol'));
+    expect(prettyFormat(val)).toBe('[Symbol: Symbol(symbol)]');
+  });
+  /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
+
+  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol'])(
+    'prints a plain object tagged as %s as an object',
+    tag => {
+      const val = {[Symbol.toStringTag]: tag};
+      expect(prettyFormat(val)).toBe(
+        `Object {\n  Symbol(Symbol.toStringTag): "${tag}",\n}`,
+      );
+    },
+  );
+
   it('prints a date', () => {
     const val = new Date(10e11);
     expect(prettyFormat(val)).toBe('2001-09-09T01:46:40.000Z');
   });
 
   it('prints an invalid date', () => {
-    const val = new Date(Number.POSITIVE_INFINITY);
+    const val = new Date(Infinity);
     expect(prettyFormat(val)).toBe('Date { NaN }');
   });
 
@@ -365,6 +446,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints regular expressions from constructors', () => {
+    // eslint-disable-next-line prefer-regex-literals
     const val = new RegExp('regexp');
     expect(prettyFormat(val)).toBe('/regexp/');
   });
@@ -582,7 +664,7 @@ describe('prettyFormat()', () => {
 
   describe('maxWidth option', () => {
     it('applies to arrays', () => {
-      const val = Array.from({length: 1_000_000}).fill('x');
+      const val = Array.from({length: 1_000_000}, () => 'x');
       expect(prettyFormat(val, {maxWidth: 5})).toEqual(
         [
           'Array [',
@@ -919,15 +1001,7 @@ describe('prettyFormat()', () => {
       const val = {
         boolean: [false, true],
         null: null,
-        number: [
-          0,
-          -0,
-          123,
-          -123,
-          Number.POSITIVE_INFINITY,
-          Number.NEGATIVE_INFINITY,
-          Number.NaN,
-        ],
+        number: [0, -0, 123, -123, Infinity, -Infinity, NaN],
         string: ['', 'non-empty'],
         undefined,
       };

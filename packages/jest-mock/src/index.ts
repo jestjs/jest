@@ -56,6 +56,7 @@ export type PropertyLikeKeys<T> = Exclude<
 export type MockedClass<T extends ClassLike> = MockInstance<
   (...args: ConstructorParameters<T>) => Mocked<InstanceType<T>>
 > &
+  (new (...args: ConstructorParameters<T>) => Mocked<InstanceType<T>>) &
   MockedObject<T>;
 
 export type MockedFunction<T extends FunctionLike> = MockInstance<T> &
@@ -212,6 +213,13 @@ export interface Replaced<T = unknown> {
   replaceValue(value: T): this;
 }
 
+type AccessorSpyState = {
+  descriptor: PropertyDescriptor;
+  isPropertyOwner: boolean;
+  object: object;
+  property: PropertyKey;
+};
+
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
   (): void;
   object: T;
@@ -292,7 +300,8 @@ type MockFunctionConfig = {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
-const FUNCTION_NAME_RESERVED_PATTERN = /[\s!-/:-@[-`{-~]/;
+const FUNCTION_NAME_RESERVED_PATTERN =
+  /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const FUNCTION_NAME_RESERVED_REPLACE = new RegExp(
   FUNCTION_NAME_RESERVED_PATTERN.source,
   'g',
@@ -471,63 +480,51 @@ function getObjectType(value: unknown): string {
 function getType(ref?: unknown): MockMetadataType | null {
   const typeName = getObjectType(ref);
   if (
-    typeName === 'Function' ||
-    typeName === 'AsyncFunction' ||
-    typeName === 'GeneratorFunction' ||
-    typeName === 'AsyncGeneratorFunction'
+    [
+      'Function',
+      'AsyncFunction',
+      'GeneratorFunction',
+      'AsyncGeneratorFunction',
+    ].includes(typeName)
   ) {
     return 'function';
-  } else if (Array.isArray(ref)) {
-    return 'array';
-  } else if (typeName === 'Object' || typeName === 'Module') {
-    return 'object';
-  } else if (
-    typeName === 'Number' ||
-    typeName === 'String' ||
-    typeName === 'Boolean' ||
-    typeName === 'Symbol'
-  ) {
-    return 'constant';
-  } else if (
-    typeName === 'Map' ||
-    typeName === 'WeakMap' ||
-    typeName === 'Set'
-  ) {
-    return 'collection';
-  } else if (typeName === 'RegExp') {
-    return 'regexp';
-  } else if (ref === undefined) {
-    return 'undefined';
-  } else if (ref === null) {
-    return 'null';
-  } else {
-    return null;
   }
+  if (Array.isArray(ref)) {
+    return 'array';
+  }
+  if (typeName === 'Object' || typeName === 'Module') {
+    return 'object';
+  }
+  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+    return 'constant';
+  }
+  if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
+    return 'collection';
+  }
+  if (typeName === 'RegExp') {
+    return 'regexp';
+  }
+  if (ref === undefined) {
+    return 'undefined';
+  }
+  if (ref === null) {
+    return 'null';
+  }
+  return null;
 }
 
 function isReadonlyProp(object: unknown, prop: string): boolean {
-  if (
-    prop === 'arguments' ||
-    prop === 'caller' ||
-    prop === 'callee' ||
-    prop === 'name' ||
-    prop === 'length'
-  ) {
+  if (['arguments', 'caller', 'callee', 'name', 'length'].includes(prop)) {
     const typeName = getObjectType(object);
-    return (
-      typeName === 'Function' ||
-      typeName === 'AsyncFunction' ||
-      typeName === 'GeneratorFunction' ||
-      typeName === 'AsyncGeneratorFunction'
-    );
+    return [
+      'Function',
+      'AsyncFunction',
+      'GeneratorFunction',
+      'AsyncGeneratorFunction',
+    ].includes(typeName);
   }
 
-  if (
-    prop === 'source' ||
-    prop === 'global' ||
-    prop === 'ignoreCase' ||
-    prop === 'multiline'
-  ) {
+  if (['source', 'global', 'ignoreCase', 'multiline'].includes(prop)) {
     return getObjectType(object) === 'RegExp';
   }
 
@@ -538,6 +535,10 @@ export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
   private _mockState: WeakMap<Mock, MockFunctionState>;
   private _mockConfigRegistry: WeakMap<Function, MockFunctionConfig>;
+  private readonly _accessorSpies = new WeakMap<
+    FunctionLike,
+    AccessorSpyState
+  >();
   private _spyState: Set<() => void>;
   private _invocationCallCounter: number;
 
@@ -584,11 +585,13 @@ export class ModuleMocker {
       const ownNames = Object.getOwnPropertyNames(object);
 
       for (const prop of ownNames) {
-        if (!isReadonlyProp(object, prop)) {
-          const propDesc = Object.getOwnPropertyDescriptor(object, prop);
-          if ((propDesc !== undefined && !propDesc.get) || object.__esModule) {
-            slots.add(prop);
-          }
+        if (isReadonlyProp(object, prop)) {
+          continue;
+        }
+
+        const propDesc = Object.getOwnPropertyDescriptor(object, prop);
+        if ((propDesc !== undefined && !propDesc.get) || object.__esModule) {
+          slots.add(prop);
         }
       }
 
@@ -734,18 +737,20 @@ export class ModuleMocker {
   ): Record<string, any> | Array<unknown> | RegExp | T | Mock | undefined {
     if (metadata.type === 'object') {
       return new this._environmentGlobal.Object();
-    } else if (metadata.type === 'array') {
+    }
+    if (metadata.type === 'array') {
       return new this._environmentGlobal.Array();
-    } else if (metadata.type === 'regexp') {
+    }
+    if (metadata.type === 'regexp') {
       return new this._environmentGlobal.RegExp('');
-    } else if (
-      metadata.type === 'constant' ||
-      metadata.type === 'collection' ||
-      metadata.type === 'null' ||
-      metadata.type === 'undefined'
+    }
+    if (
+      metadata.type &&
+      ['constant', 'collection', 'null', 'undefined'].includes(metadata.type)
     ) {
       return metadata.value;
-    } else if (metadata.type === 'function') {
+    }
+    if (metadata.type === 'function') {
       const prototype = metadata.members?.prototype?.members ?? {};
       const prototypeSlots = this._getSlots(prototype);
       // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -791,14 +796,16 @@ export class ModuleMocker {
                 // Copy prototype methods to the instance to make
                 // it easier to interact with mock instance call and
                 // return values
-                if (prototype[slot].type === 'function') {
-                  // @ts-expect-error no index signature
-                  const protoImpl = this[slot];
-                  // @ts-expect-error no index signature
-                  this[slot] = mocker.generateFromMetadata(prototype[slot]);
-                  // @ts-expect-error no index signature
-                  this[slot]._protoImpl = protoImpl;
+                if (prototype[slot].type !== 'function') {
+                  continue;
                 }
+
+                // @ts-expect-error no index signature
+                const protoImpl = this[slot];
+                // @ts-expect-error no index signature
+                this[slot] = mocker.generateFromMetadata(prototype[slot]);
+                // @ts-expect-error no index signature
+                this[slot]._protoImpl = protoImpl;
               }
 
               // Run the mock constructor implementation
@@ -946,22 +953,34 @@ export class ModuleMocker {
         const previousImplementation = mockConfig.mockImpl;
         const previousSpecificImplementations = mockConfig.specificMockImpls;
         const previousFallbackImpl = mockConfig.fallbackImpl;
-        mockConfig.mockImpl = fn;
-        mockConfig.specificMockImpls = [];
-
-        const returnedValue = callback();
-
-        if (isPromise(returnedValue)) {
-          return returnedValue.then(() => {
-            mockConfig.mockImpl = previousImplementation;
-            mockConfig.specificMockImpls = previousSpecificImplementations;
-            mockConfig.fallbackImpl = previousFallbackImpl;
-          });
-        } else {
+        const restore = () => {
           mockConfig.mockImpl = previousImplementation;
           mockConfig.specificMockImpls = previousSpecificImplementations;
           mockConfig.fallbackImpl = previousFallbackImpl;
+        };
+        mockConfig.mockImpl = fn;
+        mockConfig.specificMockImpls = [];
+
+        try {
+          const returnedValue = callback();
+
+          if (isPromise(returnedValue)) {
+            return this._environmentGlobal.Promise.resolve(returnedValue).then(
+              () => {
+                restore();
+              },
+              error => {
+                restore();
+                throw error;
+              },
+            );
+          }
+        } catch (error) {
+          restore();
+          throw error;
         }
+
+        restore();
       }
 
       f.mockImplementation = (fn: T) => {
@@ -1015,10 +1034,10 @@ export class ModuleMocker {
       }
 
       return f;
-    } else {
-      const unknownType = metadata.type || 'undefined type';
-      throw new Error(`Unrecognized type ${unknownType}`);
     }
+
+    const unknownType = metadata.type || 'undefined type';
+    throw new Error(`Unrecognized type ${unknownType}`);
   }
 
   private _createMockFunction<T extends UnknownFunction>(
@@ -1166,15 +1185,11 @@ export class ModuleMocker {
     }
 
     const metadata: MockMetadata<T> = {type};
-    if (
-      type === 'constant' ||
-      type === 'collection' ||
-      type === 'undefined' ||
-      type === 'null'
-    ) {
+    if (['constant', 'collection', 'undefined', 'null'].includes(type)) {
       metadata.value = component;
       return metadata;
-    } else if (type === 'function') {
+    }
+    if (type === 'function') {
       // @ts-expect-error component is a function so it has a name, but not
       // necessarily a string: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/name#function_names_in_classes
       const componentName = component.name;
@@ -1203,12 +1218,14 @@ export class ModuleMocker {
         }
         // @ts-expect-error no index signature
         const slotMetadata = this.getMetadata<T>(component[slot], refs);
-        if (slotMetadata) {
-          if (!members) {
-            members = {};
-          }
-          members[slot] = slotMetadata;
+        if (!slotMetadata) {
+          continue;
         }
+
+        if (!members) {
+          members = {};
+        }
+        members[slot] = slotMetadata;
       }
     }
 
@@ -1367,12 +1384,8 @@ export class ModuleMocker {
     propertyKey: keyof T,
     accessType: 'get' | 'set',
   ): MockInstance {
-    const isPropertyOwner = Object.prototype.hasOwnProperty.call(
-      object,
-      propertyKey,
-    );
-
     let descriptor = Object.getOwnPropertyDescriptor(object, propertyKey);
+    const isPropertyOwner = descriptor !== undefined;
     let proto = Object.getPrototypeOf(object);
 
     while (!descriptor && proto !== null) {
@@ -1421,27 +1434,49 @@ export class ModuleMocker {
         );
       }
 
-      descriptor[accessType] = this._makeComponent({type: 'function'}, () => {
-        if (isPropertyOwner) {
-          // @ts-expect-error: mock is assignable
-          descriptor![accessType] = original;
-          Object.defineProperty(object, propertyKey, descriptor!);
+      // Share a descriptor so restoring one accessor cannot reinstall a spy
+      // already restored on the other side of the same property.
+      const property =
+        typeof propertyKey === 'number' ? String(propertyKey) : propertyKey;
+      const otherAccessType = accessType === 'get' ? 'set' : 'get';
+      const other = descriptor[otherAccessType];
+      const otherState = other && this._accessorSpies.get(other);
+      const state =
+        otherState?.object === object && otherState.property === property
+          ? otherState
+          : {descriptor, isPropertyOwner, object, property};
+
+      const restore = () => {
+        if (state.descriptor[accessType] !== spy) {
+          return;
+        }
+        const restored = {...state.descriptor, [accessType]: original};
+        const remaining = restored[otherAccessType];
+        if (
+          state.isPropertyOwner ||
+          (remaining && this._accessorSpies.get(remaining) === state)
+        ) {
+          Object.defineProperty(object, propertyKey, restored);
         } else {
-          // Inherited accessor: drop the own property the spy installed so the
-          // prototype accessor is exposed again instead of a stale copy.
+          // The last spy on an inherited property must expose the prototype again.
           delete object[propertyKey];
         }
-      });
+        state.descriptor = restored;
+        this._accessorSpies.delete(spy);
+        this._spyState.delete(restore);
+      };
 
-      (descriptor[accessType] as Mock).mockImplementation(function (
-        this: unknown,
-      ) {
+      const spy = this._makeComponent({type: 'function'}, restore);
+      spy.mockImplementation(function (this: unknown) {
         // @ts-expect-error - wrong context
         return original.apply(this, arguments);
       });
+      state.descriptor[accessType] = spy;
+      Object.defineProperty(object, propertyKey, state.descriptor);
+      this._accessorSpies.set(spy, state);
+      return spy;
     }
 
-    Object.defineProperty(object, propertyKey, descriptor);
     return descriptor[accessType] as Mock;
   }
 

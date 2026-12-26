@@ -193,6 +193,16 @@ class TestScheduler {
         this._globalConfig,
         test.path,
       );
+      // In band the error comes from the test file's vm context, and keeping it
+      // in the results would keep that context alive for the rest of the run.
+      if (typeof error === 'object' && error !== null) {
+        testResult.testExecError = {
+          code: error.code,
+          message: error.message,
+          stack: error.stack,
+          type: error.type,
+        };
+      }
       addResult(aggregatedResults, testResult);
       await this._dispatcher.onTestFileResult(
         test,
@@ -246,22 +256,24 @@ class TestScheduler {
         [...testContexts].map(async context => {
           const {config} = context;
           const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
-          if (!testRunners[runnerKey]) {
-            const transformer = await createScriptTransformer(config);
-            const Runner: TestRunnerConstructor =
-              await transformer.requireAndTranspileModule(config.runner);
-            const runner = new Runner(
-              this._globalConfig,
-              {
-                changedFiles: this._context.changedFiles,
-                sourcesRelatedToTestsInChangedFiles:
-                  this._context.sourcesRelatedToTestsInChangedFiles,
-              },
-              config.runnerOptions,
-            );
-            testRunners[runnerKey] = runner;
-            contextsByTestRunner.set(runner, context);
+          if (testRunners[runnerKey]) {
+            return;
           }
+
+          const transformer = await createScriptTransformer(config);
+          const Runner: TestRunnerConstructor =
+            await transformer.requireAndTranspileModule(config.runner);
+          const runner = new Runner(
+            this._globalConfig,
+            {
+              changedFiles: this._context.changedFiles,
+              sourcesRelatedToTestsInChangedFiles:
+                this._context.sourcesRelatedToTestsInChangedFiles,
+            },
+            config.runnerOptions,
+          );
+          testRunners[runnerKey] = runner;
+          contextsByTestRunner.set(runner, context);
         }),
       );
 
@@ -269,8 +281,7 @@ class TestScheduler {
 
       if (testsByRunner) {
         try {
-          for (const runner of Object.keys(testRunners)) {
-            const testRunner = testRunners[runner];
+          for (const [runner, testRunner] of Object.entries(testRunners)) {
             const context = contextsByTestRunner.get(testRunner);
 
             invariant(context);
@@ -346,8 +357,8 @@ class TestScheduler {
 
     aggregatedResults.success = !(
       anyTestFailures ||
-      aggregatedResults.snapshot.failure ||
-      anyReporterErrors
+      anyReporterErrors ||
+      aggregatedResults.snapshot.failure
     );
 
     return aggregatedResults;
@@ -367,16 +378,16 @@ class TestScheduler {
         testRuns[runnerKey].push(test);
         return testRuns;
       }, Object.create(null));
-    } else if (tests.length > 0 && tests[0] != null) {
+    }
+    if (tests.length > 0 && tests[0] != null) {
       // If there is only one runner, don't partition the tests.
       const {config} = tests[0].context;
       const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
       return Object.assign(Object.create(null), {
         [runnerKey]: tests,
       });
-    } else {
-      return null;
     }
+    return null;
   }
 
   async _setupReporters(tests: Array<Test>) {
@@ -456,28 +467,30 @@ class TestScheduler {
     allTests: Array<Test>,
   ): Promise<void> {
     if (
-      this._globalConfig.bail !== 0 &&
-      aggregatedResults.numFailedTests >= this._globalConfig.bail
+      !this._globalConfig.bail ||
+      aggregatedResults.numFailedTests < this._globalConfig.bail
     ) {
-      if (watcher.isWatchMode()) {
-        await watcher.setState({interrupted: true});
-        return;
-      }
+      return;
+    }
 
-      try {
-        await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-      } finally {
-        // Perform global teardown if client configures `bail`
-        if (allTests.length > 0) {
-          performance.mark('jest/globalTeardown:start');
-          await runGlobalHook({
-            allTests,
-            globalConfig: this._globalConfig,
-            moduleName: 'globalTeardown',
-          });
-          performance.mark('jest/globalTeardown:end');
-          exit(this._globalConfig.testFailureExitCode);
-        }
+    if (watcher.isWatchMode()) {
+      await watcher.setState({interrupted: true});
+      return;
+    }
+
+    try {
+      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    } finally {
+      // Perform global teardown if client configures `bail`
+      if (allTests.length > 0) {
+        performance.mark('jest/globalTeardown:start');
+        await runGlobalHook({
+          allTests,
+          globalConfig: this._globalConfig,
+          moduleName: 'globalTeardown',
+        });
+        performance.mark('jest/globalTeardown:end');
+        exit(this._globalConfig.testFailureExitCode);
       }
     }
   }
