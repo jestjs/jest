@@ -29,10 +29,13 @@ const isComplete = (hits: object, map: object) => {
   );
 };
 
-// Istanbul's merge combines entries that share a location, and also merges
-// `bT` when branches are tracked by outcome.
+// Istanbul's merge has other rules for a file that no test has loaded (`all`),
+// and also merges `bT` when branches are tracked by outcome.
+const hasOnlyHits = (file: FileCoverageData) =>
+  !('all' in file) && !('bT' in file);
+
+// Istanbul's merge combines entries that share a location.
 const hasSupportedLayout = (file: FileCoverageData) =>
-  !('bT' in file) &&
   isComplete(file.s, file.statementMap) &&
   isComplete(file.f, file.fnMap) &&
   isComplete(file.b, file.branchMap) &&
@@ -142,10 +145,13 @@ export default class CoverageMerger {
   private _addHits(file: FileCoverageData): boolean {
     // Istanbul stores a file under its path, whatever its key is.
     const {path} = file;
-    if (!Object.hasOwn(this._coverageMap.data, path)) {
+    if (!hasOnlyHits(file) || !Object.hasOwn(this._coverageMap.data, path)) {
       return false;
     }
     const merged = this._coverageMap.fileCoverageFor(path).data;
+    if (!hasOnlyHits(merged)) {
+      return false;
+    }
     if (!this._supported.has(path)) {
       if (!hasSupportedLayout(merged)) {
         return false;

@@ -319,6 +319,27 @@ test.each<[string, Array<CoverageMapData>]>([
       ],
     ];
   }),
+  // A reporter can add a file that no test has loaded.
+  ...[0, 1].map((placeholder): [string, Array<CoverageMapData>] => [
+    `was not loaded by any test in result ${placeholder}`,
+    [0, 1].map(index =>
+      edit(cover(code, [1]), file => {
+        if (index === placeholder) {
+          Object.assign(file, {all: true});
+        }
+      }),
+    ),
+  ]),
+  ...[0, 1].map((tracked): [string, Array<CoverageMapData>] => [
+    `tracks the outcome of its branches in result ${tracked}`,
+    [0, 1].map(index =>
+      edit(cover(code, [1]), file => {
+        if (index === tracked) {
+          Object.assign(file, {bT: {}});
+        }
+      }),
+    ),
+  ]),
   [
     'tracks the outcome of its branches',
     [1, -1, 6].map(number =>
