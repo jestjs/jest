@@ -330,6 +330,11 @@ export default class CoverageReporter extends BaseReporter {
               }
             } catch (error: any) {
               logCollectionError(filename, error);
+              this._setError(
+                new Error(`Failed to collect coverage from ${filename}`, {
+                  cause: error,
+                }),
+              );
               break;
             }
           }
