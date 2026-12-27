@@ -53,6 +53,7 @@ export async function buildArgv(
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
 
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
+  args.checkBooleanValues(rawArgv);
   const argv: Config.Argv = await yargs(rawArgv)
     .usage(args.usage)
     .version(version)

@@ -8,7 +8,7 @@
 
 import type {Config} from '@jest/types';
 import {constants} from 'jest-config';
-import {check} from '../args';
+import {check, checkBooleanValues} from '../args';
 
 const argv = (input: Partial<Config.Argv>): Config.Argv => input as Config.Argv;
 
@@ -98,5 +98,37 @@ describe('check', () => {
 
     expect(() => check(argv({config: 'jest.configjs'}))).toThrow(message);
     expect(() => check(argv({config: 'jest.config.exe'}))).toThrow(message);
+  });
+});
+
+describe('checkBooleanValues', () => {
+  it.each([
+    ['--ci=1', 'The --ci option must be true or false, but received "1".'],
+    ['--ci=tru', '--ci'],
+    ['--ci=TRUE', '--ci'],
+    ['--coverage=1', '--coverage'],
+    ['--pass-with-no-tests=yes', '--pass-with-no-tests'],
+    ['-i=1', '-i'],
+  ])('rejects %s', (arg, message) => {
+    expect(() => checkBooleanValues(['foo', arg])).toThrow(message);
+  });
+
+  it.each([
+    ['--ci'],
+    ['--ci=true'],
+    ['--ci=false'],
+    // For example `--ci=$CI`.
+    ['--ci='],
+    ['--bail=2'],
+    ['--color=always'],
+    ['--testTimeout=1'],
+    ['--testNamePattern=--ci=1'],
+    ['a--ci=1'],
+  ])('accepts %s', arg => {
+    expect(() => checkBooleanValues([arg])).not.toThrow();
+  });
+
+  it('ignores arguments after `--`', () => {
+    expect(() => checkBooleanValues(['--', '--ci=1'])).not.toThrow();
   });
 });

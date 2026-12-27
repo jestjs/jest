@@ -92,6 +92,28 @@ export function check(argv: Config.Argv): true {
   return true;
 }
 
+// `yargs` reads every value of a boolean option except `true` as `false`, so
+// `--ci=1` would turn `ci` off.
+export function checkBooleanValues(rawArgv: Array<string>): void {
+  for (const arg of rawArgv) {
+    if (arg === '--') {
+      return;
+    }
+
+    const [, name, value] = /^--?([^=]+)=(.+)$/.exec(arg) ?? [];
+    if (
+      name &&
+      value !== 'true' &&
+      value !== 'false' &&
+      booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()))
+    ) {
+      throw new Error(
+        `The --${name} option must be true or false, but received "${value}".`,
+      );
+    }
+  }
+}
+
 export const usage =
   'Usage: $0 [--config=<pathToConfigFile>] [TestPathPatterns]';
 export const docs = 'Documentation: https://jestjs.io/docs/cli';
@@ -795,3 +817,13 @@ export const options: {[key: string]: Options} = {
     type: 'boolean',
   },
 };
+
+const booleanOptions = new Set(
+  Object.entries(options)
+    // `--bail` also takes a number. `--color=always` is for `chalk`.
+    .filter(
+      ([name, {type}]) =>
+        type === 'boolean' && !['bail', 'color', 'colors'].includes(name),
+    )
+    .flatMap(([name, {alias}]) => (alias ? [name, alias as string] : [name])),
+);
