@@ -6,6 +6,7 @@
  *
  */
 
+import * as path from 'node:path';
 import {makeProjectConfig} from '@jest/test-utils';
 import HasteMap from 'jest-haste-map';
 import Runtime from '../';
@@ -42,6 +43,33 @@ describe('Runtime statics', () => {
           /\/root\/ignore-1|\/root\/ignore-2|\/watch-root\/ignore-1/,
         watch: true,
       }),
+    );
+  });
+
+  test('Runtime.createHasteMap ignores a cache directory inside rootDir', async () => {
+    await Runtime.createHasteMap(
+      {
+        ...projectConfig,
+        cacheDirectory: path.join('/root', 'cache'),
+        modulePathIgnorePatterns: [],
+        rootDir: '/root',
+      },
+      options,
+    );
+    expect(HasteMap.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ignorePattern: new RegExp(path.join('/root', 'cache')),
+      }),
+    );
+  });
+
+  test('Runtime.createHasteMap passes no ignore pattern when nothing is ignored', async () => {
+    await Runtime.createHasteMap(
+      {...projectConfig, modulePathIgnorePatterns: []},
+      options,
+    );
+    expect(HasteMap.create).toHaveBeenCalledWith(
+      expect.objectContaining({ignorePattern: undefined}),
     );
   });
 
