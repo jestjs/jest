@@ -23,6 +23,7 @@ export {default as deprecationEntries} from './Deprecated';
 export {replaceRootDirInPath} from './utils';
 export {default as defaults} from './Defaults';
 export {default as descriptions} from './Descriptions';
+export {initialOptions} from './ValidConfig';
 export {constants};
 
 type ReadConfig = {

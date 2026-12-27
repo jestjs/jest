@@ -21,12 +21,15 @@ test.each([
   expect(exitCode).toBe(1);
 });
 
-test.each(['--test-timeout=100', '--globals.foo=1', '--no-cache', '-i'])(
-  'accepts %s',
-  arg => {
-    const {exitCode, stdout} = runJest('each', [arg, '--listTests']);
+test.each([
+  '--test-timeout=100',
+  '--no-cache',
+  '-i',
+  // A config option that `--help` doesn't list.
+  '--workerIdleMemoryLimit=1GB',
+])('accepts %s', arg => {
+  const {exitCode, stdout} = runJest('each', [arg, '--listTests']);
 
-    expect(stdout).toContain('success.test.js');
-    expect(exitCode).toBe(0);
-  },
-);
+  expect(stdout).toContain('success.test.js');
+  expect(exitCode).toBe(0);
+});

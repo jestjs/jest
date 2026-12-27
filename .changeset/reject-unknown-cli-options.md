@@ -1,5 +1,6 @@
 ---
 jest-cli: major
+jest-config: minor
 jest-validate: major
 ---
 
