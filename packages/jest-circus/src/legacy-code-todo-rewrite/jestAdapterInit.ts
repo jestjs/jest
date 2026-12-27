@@ -112,7 +112,10 @@ export const initialize = async ({
     addEventHandler(environment.handleTestEvent.bind(environment));
   }
 
-  jestExpect.setState({expand: globalConfig.expand});
+  jestExpect.setState({
+    expand: globalConfig.expand,
+    pendingAssertions: new Set(),
+  });
 
   const runtimeGlobals: RuntimeGlobals = {
     ...globalsObject,

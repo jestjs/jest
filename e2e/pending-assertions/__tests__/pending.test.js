@@ -41,6 +41,15 @@ test('unusual promise, never settles', () => {
   expect({then: () => ({})}).resolves.toBe(1);
 });
 
+test('unusual promise, throws', () => {
+  const thenable = {
+    then() {
+      throw new Error('from then');
+    },
+  };
+  expect(() => expect(thenable).resolves.toBe(1)).toThrow('from then');
+});
+
 test('fails after the test', () => {
   expect(later(1)).resolves.toBe(2);
 });

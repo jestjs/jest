@@ -186,16 +186,22 @@ const waitForPromise = (
   const {pendingAssertions} = getState();
   const pending: PendingAssertion = {error};
   pendingAssertions?.add(pending);
-  pending.promise = promise.then(
-    value => {
-      pendingAssertions?.delete(pending);
-      return onResolved(value);
-    },
-    error_ => {
-      pendingAssertions?.delete(pending);
-      return onRejected(error_);
-    },
-  );
+  try {
+    pending.promise = promise.then(
+      value => {
+        pendingAssertions?.delete(pending);
+        return onResolved(value);
+      },
+      error_ => {
+        pendingAssertions?.delete(pending);
+        return onRejected(error_);
+      },
+    );
+  } catch (error_) {
+    // Only an unusual promise throws here.
+    pendingAssertions?.delete(pending);
+    throw error_;
+  }
   return pending.promise;
 };
 

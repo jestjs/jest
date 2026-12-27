@@ -90,8 +90,8 @@ export interface MatcherState {
   isNot?: boolean;
   numPassingAsserts: number;
   /**
-   * Assertions that wait for a promise. Missing if a setup file loaded an older
-   * version of `expect` first, because all versions share this state.
+   * Assertions that wait for a promise. Only set by a test runner that checks
+   * them, because an assertion that never finishes would stay here forever.
    */
   pendingAssertions?: Set<PendingAssertion>;
   promise?: string;

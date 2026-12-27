@@ -5,6 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+test('never settles', () => {
+  // eslint-disable-next-line jest/valid-expect
+  expect(new Promise(() => {})).resolves.toBe(1);
+});
+
 test('matcher', async () => {
   expect(1).toBe(1);
   await expect(Promise.resolve(1)).resolves.toBe(1);

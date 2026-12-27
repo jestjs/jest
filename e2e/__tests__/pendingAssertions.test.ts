@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {spawnSync} from 'node:child_process';
 import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {json as runWithJson} from '../runJest';
 
@@ -28,6 +29,7 @@ test('fails tests that end before an assertion finished', () => {
     'resolves, never settles': 'failed',
     returned: 'passed',
     'unusual promise, never settles': 'failed',
+    'unusual promise, throws': 'passed',
     'waits for the late failure': 'passed',
   });
   expect(
@@ -42,7 +44,23 @@ test('works when a setup file loaded an older version of `expect`', () => {
   const results = json.testResults[0].assertionResults;
 
   expect(results.map(({status, title}) => [title, status])).toEqual([
+    ['never settles', 'failed'],
     ['matcher', 'passed'],
     ['resolves', 'passed'],
   ]);
+});
+
+test('does not keep assertions when `expect` runs without Jest', () => {
+  const {stdout} = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `const {expect} = require(${JSON.stringify(require.resolve('expect'))});
+      expect(new Promise(() => {})).resolves.toBe(1);
+      process.stdout.write(String(expect.getState().pendingAssertions));`,
+    ],
+    {encoding: 'utf8'},
+  );
+
+  expect(stdout).toBe('undefined');
 });
