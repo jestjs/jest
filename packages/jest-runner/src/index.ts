@@ -53,6 +53,14 @@ export type {
 
 type TestWorker = typeof import('./testWorker');
 
+// `process.exit()` in a test that runs in band ends the whole run, before the
+// remaining tests and the reporters, so it must not look like a passing run.
+const failOnExit = (code: number) => {
+  if (code === 0) {
+    process.exitCode = 1;
+  }
+};
+
 export default class TestRunner extends EmittingTestRunner {
   readonly #eventEmitter = new Emittery<TestEvents>();
 
@@ -68,36 +76,44 @@ export default class TestRunner extends EmittingTestRunner {
 
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
+
+    // In watch mode, the user can quit while tests are running.
+    if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+      process.on('exit', failOnExit);
+    }
+
     const mutex = pLimit(1);
-    return tests.reduce(
-      (promise, test) =>
-        mutex(() =>
-          promise
-            .then(async () => {
-              if (watcher.isInterrupted()) {
-                throw new CancelRun();
-              }
+    return tests
+      .reduce(
+        (promise, test) =>
+          mutex(() =>
+            promise
+              .then(async () => {
+                if (watcher.isInterrupted()) {
+                  throw new CancelRun();
+                }
 
-              await this.#eventEmitter.emit('test-file-start', [test]);
+                await this.#eventEmitter.emit('test-file-start', [test]);
 
-              return runTest(
-                test.path,
-                this._globalConfig,
-                test.context.config,
-                test.context.resolver,
-                this._context,
-                this.#sendMessageToJest,
-              );
-            })
-            .then(
-              result =>
-                this.#eventEmitter.emit('test-file-success', [test, result]),
-              error =>
-                this.#eventEmitter.emit('test-file-failure', [test, error]),
-            ),
-        ),
-      Promise.resolve(),
-    );
+                return runTest(
+                  test.path,
+                  this._globalConfig,
+                  test.context.config,
+                  test.context.resolver,
+                  this._context,
+                  this.#sendMessageToJest,
+                );
+              })
+              .then(
+                result =>
+                  this.#eventEmitter.emit('test-file-success', [test, result]),
+                error =>
+                  this.#eventEmitter.emit('test-file-failure', [test, error]),
+              ),
+          ),
+        Promise.resolve(),
+      )
+      .finally(() => process.off('exit', failOnExit));
   }
 
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
