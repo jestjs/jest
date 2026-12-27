@@ -87,8 +87,8 @@ function stringToBytes(
         'For a percentage based memory limit a percentageReference must be supplied',
       );
     }
-    if (input > 1) {
-      return Math.floor(input);
+    if (Number.isSafeInteger(input) && input > 1) {
+      return input;
     }
     throw new Error('Unexpected numerical input');
   }

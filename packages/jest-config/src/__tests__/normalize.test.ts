@@ -2449,7 +2449,7 @@ it('parses workerIdleMemoryLimit', async () => {
   expect(options.workerIdleMemoryLimit).toBe(47_185_920);
 });
 
-it.each(['50MB2', '-1GB', '150%'])(
+it.each(['50MB2', '-1GB', '150%', '1.5'])(
   'throws if workerIdleMemoryLimit is %p',
   async workerIdleMemoryLimit => {
     await expect(
