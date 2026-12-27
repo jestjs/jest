@@ -223,7 +223,8 @@ function eq(
   return true;
 }
 
-function keys(obj: object) {
+// Own enumerable keys, including symbols.
+export function keys(obj: object): Array<string | symbol> {
   const keys: Array<string | symbol> = [];
   // Not `Object.keys`, because a test can mock it.
   for (const key in obj) {

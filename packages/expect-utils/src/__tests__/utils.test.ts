@@ -72,14 +72,14 @@ describe('equals()', () => {
       .mockImplementation(value =>
         value === a || value === b ? [] : keys(value),
       );
-    let result;
+    let results;
     try {
-      result = equals(a, b);
+      results = [equals(a, b), subsetEquality(a, b)];
     } finally {
       spy.mockRestore();
     }
 
-    expect(result).toBe(false);
+    expect(results).toEqual([false, false]);
   });
 
   test('compares every key when `Object.keys` was mocked before loading', () => {
