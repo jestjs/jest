@@ -693,8 +693,8 @@ describe('FileProcessor', () => {
         const hasteMap = createEmptyMap();
         for (const file of [
           'package.json',
-          'a/__mocks__/foo.js',
-          'b/__mocks__/foo.js',
+          path.join('a', '__mocks__', 'foo.js'),
+          path.join('b', '__mocks__', 'foo.js'),
         ]) {
           hasteMap.files.set(file, ['', 1000, 42, 0, '', null]);
         }
