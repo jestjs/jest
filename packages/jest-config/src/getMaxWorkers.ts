@@ -20,10 +20,10 @@ export default function getMaxWorkers(
   if (argv.runInBand) {
     return 1;
   }
-  if (argv.maxWorkers) {
+  if (argv.maxWorkers || argv.maxWorkers === '') {
     return parseWorkers(argv.maxWorkers);
   }
-  if (defaultOptions && defaultOptions.maxWorkers) {
+  if (defaultOptions?.maxWorkers || defaultOptions?.maxWorkers === '') {
     return parseWorkers(defaultOptions.maxWorkers);
   }
 
