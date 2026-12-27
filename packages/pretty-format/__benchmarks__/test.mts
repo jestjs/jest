@@ -7,128 +7,63 @@
 
 /**
  * To start the test, build the repo and run:
- *   node test.js
+ *   node --allow-natives-syntax packages/pretty-format/__benchmarks__/test.mts
  */
 
-'use strict';
+import * as util from 'node:util';
+import {Suite, chartReport} from 'bench-node';
+import * as React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import {
+  type PrettyFormatOptions,
+  plugins,
+  format as prettyFormat,
+} from 'pretty-format';
+import worldGeoJson from './world.geo.json' with {type: 'json'};
 
-const util = require('node:util');
-const chalk = require('chalk');
-const React = require('react');
-const ReactTestRenderer = require('react-test-renderer');
-const {formatTime} = require('jest-util');
-const prettyFormat = require('../').format;
-const {ReactTestComponent} = require('../').plugins;
-const worldGeoJson = require('./world.geo.json');
+const {ReactTestComponent} = plugins;
 
-const NANOSECONDS = 1_000_000_000;
-let TIMES_TO_RUN = 100_000;
-
-function testCase(name, fn) {
-  let result, error, time, total;
-
+function canStringify(value: unknown) {
   try {
-    result = fn();
-  } catch (thrownError) {
-    error = thrownError;
+    JSON.stringify(value);
+    return true;
+  } catch {
+    return false;
   }
-
-  if (!error) {
-    const start = process.hrtime();
-
-    for (let i = 0; i < TIMES_TO_RUN; i++) {
-      fn();
-    }
-
-    const diff = process.hrtime(start);
-
-    total = diff[0] * 1e9 + diff[1];
-    time = Math.round(total / TIMES_TO_RUN);
-  }
-
-  return {
-    error,
-    name,
-    result,
-    time,
-    total,
-  };
 }
 
-function test(name, value, ignoreResult, prettyFormatOpts) {
-  const formatted = testCase('prettyFormat()  ', () =>
-    prettyFormat(value, prettyFormatOpts),
-  );
+const suites: Array<{name: string; suite: Suite}> = [];
 
-  const inspected = testCase('util.inspect()  ', () =>
+function test(
+  name: string,
+  value: unknown,
+  prettyFormatOptions?: PrettyFormatOptions,
+) {
+  const suite = new Suite({
+    reporter: chartReport,
+    reporterOptions: {labelWidth: 16, printHeader: false},
+  });
+
+  suite.add('prettyFormat()', () => {
+    prettyFormat(value, prettyFormatOptions);
+  });
+  suite.add('util.inspect()', () => {
     util.inspect(value, {
       depth: null,
       showHidden: true,
-    }),
-  );
-
-  const stringified = testCase('JSON.stringify()', () =>
-    JSON.stringify(value, null, '  '),
-  );
-
-  const results = [formatted, inspected, stringified].sort(
-    (a, b) => a.time - b.time,
-  );
-
-  const winner = results[0];
-
-  for (const [index, item] of results.entries()) {
-    item.isWinner = index === 0;
-    item.isLoser = index === results.length - 1;
+    });
+  });
+  if (canStringify(value)) {
+    suite.add('JSON.stringify()', () => {
+      JSON.stringify(value, null, '  ');
+    });
   }
 
-  function log(current) {
-    let message = current.name;
-
-    if (current.time) {
-      message += ` - ${formatTime(current.time, -9, 6)}`;
-    }
-    if (current.total) {
-      message += ` - ${formatTime(
-        current.total / NANOSECONDS,
-        0,
-      )} total (${TIMES_TO_RUN} runs)`;
-    }
-    if (current.error) {
-      message += ` - Error: ${current.error.message}`;
-    }
-
-    if (!ignoreResult && current.result) {
-      message += ` - ${JSON.stringify(current.result)}`;
-    }
-
-    message = ` ${message} `;
-
-    if (current.error) {
-      message = chalk.dim(message);
-    }
-
-    const diff = current.time - winner.time;
-
-    if (diff > winner.time * 0.85) {
-      message = chalk.bgRed.black(message);
-    } else if (diff > winner.time * 0.65) {
-      message = chalk.bgYellow.black(message);
-    } else if (current.error) {
-      message = chalk.dim(message);
-    } else {
-      message = chalk.bgGreen.black(message);
-    }
-
-    console.log(`  ${message}`);
-  }
-
-  console.log(`${name}: `);
-  for (const r of results) log(r);
-  console.log();
+  suites.push({name, suite});
 }
 
-function returnArguments() {
+function returnArguments(..._args: Array<unknown>) {
+  // eslint-disable-next-line prefer-rest-params
   return arguments;
 }
 
@@ -184,7 +119,7 @@ test('undefined', undefined);
 test('a WeakMap', new WeakMap());
 test('a WeakSet', new WeakSet());
 test('deeply nested objects', {prop: {prop: {prop: 'value'}}});
-const circularReferences = {};
+const circularReferences: Record<string, unknown> = {};
 circularReferences.prop = circularReferences;
 test('circular references', circularReferences);
 const parallelReferencesInner = {};
@@ -194,7 +129,7 @@ const parallelReferences = {
 };
 test('parallel references', parallelReferences);
 test('able to customize indent', {prop: 'value'});
-const bigObj = {};
+const bigObj: Record<number, number> = {};
 for (let i = 0; i < 50; i++) {
   bigObj[i] = i;
 }
@@ -212,9 +147,14 @@ const element = React.createElement(
   ),
 );
 
-test('react', ReactTestRenderer.create(element).toJSON(), false, {
+test('react', ReactTestRenderer.create(element).toJSON(), {
   plugins: [ReactTestComponent],
 });
 
-TIMES_TO_RUN = 100;
-test('massive', worldGeoJson, true);
+test('massive', worldGeoJson);
+
+for (const {name, suite} of suites) {
+  console.log(`${name}: `);
+  await suite.run();
+  console.log();
+}
