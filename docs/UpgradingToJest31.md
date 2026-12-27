@@ -37,3 +37,17 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
 
 The resolver still handles everything your tests and source files load, including `expect` when a test file requires it. If your resolver replaced one of Jest's own dependencies, that replacement no longer applies.
+
+### `require()` in jsdom resolves the `browser` export condition
+
+`require()` used to add the `node` export condition in every environment. A package that lists `node` before `browser` in its `exports` therefore loaded its Node build under `jest-environment-jsdom`, and `testEnvironmentOptions.customExportConditions` could not change that. Jest now adds `node` only when the test environment doesn't declare export conditions of its own: `jest-environment-node` still provides `node`, and jsdom provides `browser`.
+
+If a dependency ships different builds for the two conditions, `require()` in a jsdom test can now load its browser build. To keep the previous resolution, add `node` to the environment options:
+
+```js
+module.exports = {
+  testEnvironmentOptions: {
+    customExportConditions: ['browser', 'node'],
+  },
+};
+```
