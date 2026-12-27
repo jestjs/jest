@@ -7,6 +7,8 @@
 
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 import type {WorkerMetadata} from '../../types';
 import type * as WorkerModule from '../../worker';
 import {DuplicateError, FileProcessor} from '../FileProcessor';
@@ -527,6 +529,59 @@ describe('FileProcessor', () => {
       );
 
       expect(worker.worker).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a file with one dependency', () => {
+      async function build(fileCount: number, getDependency: () => string) {
+        const hasteMap = createEmptyMap();
+        for (let index = 0; index < fileCount; index++) {
+          hasteMap.files.set(`${index}.js`, ['', 1000, 42, 0, '', null]);
+        }
+        const pool = new MockWorkerPool({
+          maxWorkers: 1,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        // Not a mock function, which would keep every result.
+        const worker = async () => ({
+          dependencies: [getDependency()],
+          id: undefined,
+          module: undefined,
+          sha1: undefined,
+        });
+        jest.mocked(pool.get).mockReturnValue({getSha1: worker, worker});
+        const fp = new FileProcessor(makeOptions(), console, pool);
+        await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+        return hasteMap;
+      }
+
+      it.each(['./dependency', './✓/dépendance', './\uD800/lone-surrogate'])(
+        'keeps the name %j',
+        async dependency => {
+          const {files} = await build(1, () => dependency);
+
+          expect(files.get('0.js')![4]).toBe(dependency);
+        },
+      );
+
+      it('does not keep the source in memory', async () => {
+        setFlagsFromString('--expose-gc');
+        const collectGarbage: () => void = runInNewContext('gc');
+        const sourceSize = 1_000_000;
+        collectGarbage();
+        const before = process.memoryUsage().heapUsed;
+
+        const {files} = await build(20, () =>
+          Buffer.alloc(sourceSize, './some/dependency ')
+            .toString('latin1')
+            .slice(0, 17),
+        );
+        collectGarbage();
+
+        expect(process.memoryUsage().heapUsed - before).toBeLessThan(
+          5 * sourceSize,
+        );
+        expect(files.get('0.js')![4]).toBe('./some/dependency');
+      });
     });
 
     describe('choosing between this process and workers', () => {

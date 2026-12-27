@@ -29,6 +29,16 @@ const PACKAGE_JSON = `${path.sep}package.json`;
 // Reading this many files takes less time than starting the workers.
 const MAX_FILES_BEFORE_WORKERS = 200;
 
+function joinDependencies(dependencies: Array<string>): string {
+  if (dependencies.length !== 1) {
+    return dependencies.join(H.DEPENDENCY_DELIM);
+  }
+  // `join` returns a single string as is, and V8 can keep the whole source file
+  // in memory for a string that was cut out of it. Going through UTF-16 copies
+  // any string without changing it.
+  return Buffer.from(dependencies[0], 'utf16le').toString('utf16le');
+}
+
 type HasteWorker = typeof import('../worker');
 type WorkerOptions = {forceInBand: boolean};
 
@@ -168,7 +178,7 @@ export class FileProcessor {
       }
 
       fileMetadata[H.DEPENDENCIES] = metadata.dependencies
-        ? metadata.dependencies.join(H.DEPENDENCY_DELIM)
+        ? joinDependencies(metadata.dependencies)
         : '';
 
       if (computeSha1) {
