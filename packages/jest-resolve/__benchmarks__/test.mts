@@ -16,21 +16,21 @@
  * NAPI call - several warm resolutions' worth - so anything that puts one
  * back on the per-resolution path shows up here immediately.
  *
- * Run with: node packages/jest-resolve/__benchmarks__/test.js
+ * Run with:
+ *   node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
  * (requires `yarn build:js`)
  */
 
-'use strict';
+import * as path from 'node:path';
+import {type BenchNode, Suite} from 'bench-node';
+import fs from 'graceful-fs';
+import {ResolverFactory} from 'unrs-resolver';
+import Resolver from 'jest-resolve';
 
-const path = require('node:path');
-const fs = require('graceful-fs');
-const {ResolverFactory} = require('unrs-resolver');
-const Resolver = require('../build').default;
-
-const repoRoot = path.resolve(__dirname, '../../..');
+const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const nodeModules = path.join(repoRoot, 'node_modules');
 
-const specifiers = [];
+const specifiers: Array<string> = [];
 for (const entry of fs.readdirSync(nodeModules)) {
   if (entry.startsWith('.')) continue;
   if (entry.startsWith('@')) {
@@ -81,21 +81,27 @@ function resolveAllViaRawFactory() {
   return resolved;
 }
 
-function bench(label, resolveAll, rounds) {
-  resolveAll(); // warm the fs cache so the numbers measure CPU, not IO
-  const start = process.hrtime.bigint();
-  let resolved = 0;
-  for (let round = 0; round < rounds; round++) {
-    resolved = resolveAll();
+function report(results: Array<BenchNode.BenchmarkResult>) {
+  for (const {histogram, name, opsSec} of results) {
+    const nsPerRound = 1e9 / opsSec!;
+    const [mean, min, max] = [nsPerRound, histogram.min, histogram.max].map(
+      ns => (ns / specifiers.length).toFixed(0),
+    );
+    console.log(
+      `${name.padEnd(28)} ${(nsPerRound / 1e6).toFixed(2).padStart(8)} ms/round ${mean.padStart(6)} ns/resolution (${min}..${max})`,
+    );
   }
-  const ns = Number(process.hrtime.bigint() - start);
-  const perCall = ns / (rounds * specifiers.length);
-  console.log(
-    `${label.padEnd(26)} ${(ns / 1e6 / rounds).toFixed(2).padStart(8)} ms/round ${perCall.toFixed(0).padStart(6)} ns/resolution (${resolved}/${specifiers.length} resolved)`,
-  );
 }
 
-const ROUNDS = 30;
-console.log(`${specifiers.length} specifiers, ${ROUNDS} rounds\n`);
-bench('Resolver.findNodeModule', resolveAllViaFindNodeModule, ROUNDS);
-bench('raw ResolverFactory (floor)', resolveAllViaRawFactory, ROUNDS);
+console.log(
+  `${specifiers.length} specifiers, resolved by findNodeModule: ${resolveAllViaFindNodeModule()}, by the raw factory: ${resolveAllViaRawFactory()}\n`,
+);
+
+const suite = new Suite({reporter: report});
+suite.add('Resolver.findNodeModule', {maxTime: 2}, () => {
+  resolveAllViaFindNodeModule();
+});
+suite.add('raw ResolverFactory (floor)', {maxTime: 2}, () => {
+  resolveAllViaRawFactory();
+});
+await suite.run();

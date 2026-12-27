@@ -5,15 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-'use strict';
+import pi from './pi.mts';
 
-const pi = require('./pi');
+type Callback = (error?: unknown, result?: number) => void;
 
-module.exports.loadTest = function (callback) {
+export function loadTest(callback: Callback) {
   callback(null, pi());
-};
+}
 
-module.exports.empty = function (callback) {
+export function empty(callback: Callback) {
   // Do nothing.
   callback();
-};
+}
