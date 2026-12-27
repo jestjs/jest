@@ -1970,6 +1970,93 @@ describe('moduleMocker', () => {
     });
   });
 
+  describe('restoring a spy again', () => {
+    const makeObject = () => ({method: () => 'real', value: 'real'});
+
+    it('keeps a newer spy', () => {
+      const object = makeObject();
+      const first = moduleMocker.spyOn(object, 'method');
+      first.mockRestore();
+      const second = moduleMocker.spyOn(object, 'method');
+      second.mockReturnValue('second');
+
+      first.mockRestore();
+      expect(object.method()).toBe('second');
+
+      second.mockRestore();
+      expect(object.method()).toBe('real');
+    });
+
+    it('keeps a newer spy after `restoreAllMocks`', () => {
+      const object = makeObject();
+      const first = moduleMocker.spyOn(object, 'method');
+      moduleMocker.restoreAllMocks();
+      moduleMocker.spyOn(object, 'method').mockReturnValue('second');
+
+      first.mockRestore();
+      expect(object.method()).toBe('second');
+    });
+
+    it('still resets the spy', () => {
+      const spy = moduleMocker.spyOn(makeObject(), 'method');
+      spy.mockRestore();
+      spy();
+
+      spy.mockRestore();
+      expect(spy.mock.calls).toEqual([]);
+    });
+
+    it('restores a method that was assigned after the first time', () => {
+      const object = makeObject();
+      const spy = moduleMocker.spyOn(object, 'method');
+      spy.mockRestore();
+      object.method = moduleMocker.fn(() => 'assigned');
+
+      // Spies on another property or object don't matter.
+      moduleMocker.replaceProperty(object, 'value', 'replaced');
+      moduleMocker.spyOn(makeObject(), 'method');
+      spy.mockRestore();
+      expect(object.method()).toBe('real');
+    });
+
+    it('restores a replaced property that got a value after the first time', () => {
+      const object = makeObject();
+      const replaced = moduleMocker.replaceProperty(object, 'value', 'first');
+      replaced.restore();
+
+      replaced.replaceValue('second');
+      expect(object.value).toBe('second');
+
+      replaced.restore();
+      expect(object.value).toBe('real');
+    });
+
+    it('replaces a property that had a spy on its method before', () => {
+      const object: {value: unknown} = {value: () => 'real'};
+      moduleMocker.spyOn(object as {value: () => string}, 'value');
+      object.value = 'assigned';
+
+      const replaced = moduleMocker.replaceProperty(object, 'value', 'second');
+      expect(object.value).toBe('second');
+
+      replaced.restore();
+      expect(object.value).toBe('assigned');
+    });
+
+    it('keeps a newer replaced property', () => {
+      const object = makeObject();
+      const first = moduleMocker.replaceProperty(object, 'value', 'first');
+      first.restore();
+      const second = moduleMocker.replaceProperty(object, 'value', 'second');
+
+      first.restore();
+      expect(object.value).toBe('second');
+
+      second.restore();
+      expect(object.value).toBe('real');
+    });
+  });
+
   describe('spyOnProperty', () => {
     it('should work - getter', () => {
       let isOriginalCalled = false;
