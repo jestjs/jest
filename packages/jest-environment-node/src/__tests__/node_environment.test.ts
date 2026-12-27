@@ -232,8 +232,10 @@ describe('global object', () => {
     ],
     [
       'a getter runs on the global object',
-      `Object.defineProperty(globalThis, 'probe', {get() { return this; }});
-       probe === globalThis`,
+      `Object.defineProperty(globalThis, 'probe', {
+        get() { return this === globalThis; },
+      });
+      probe`,
       true,
     ],
   ])('%s', (_, code, expected) => {
