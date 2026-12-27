@@ -6,7 +6,6 @@
  */
 
 import {spawn} from 'node:child_process';
-import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
@@ -22,30 +21,55 @@ type Result = Array<[/* id */ string, /* mtime */ number, /* size */ number]>;
 
 type Callback = (result: Result) => void;
 
-async function hasNativeFindSupport(
+// Equal to `stats.mtime.getTime()`, which `ChangeQueue` compares against, but
+// without creating the `Date`: Node rounds `mtimeMs` to get `mtime`.
+function getMtime(stats: fs.Stats): number {
+  return Math.round(stats.mtimeMs);
+}
+
+// `ignore` rejects every path inside these, and inside `node_modules` unless
+// all files are retained, so find(1) can skip them without changing the result.
+const VCS_DIRECTORIES = ['.git', '.hg', '.sl'];
+
+function pruneDirectories(names: Array<string>): Array<string> {
+  const predicates = names.flatMap((name, index) =>
+    index === 0 ? ['-name', name] : ['-o', '-name', name],
+  );
+  return ['(', ...predicates, ')', '-prune', '-o'];
+}
+
+let nativeFindSupport: Promise<boolean> | undefined;
+
+function hasNativeFindSupport(
   forceNodeFilesystemAPI: boolean,
 ): Promise<boolean> {
   if (forceNodeFilesystemAPI) {
-    return false;
+    return Promise.resolve(false);
   }
 
+  nativeFindSupport ??= probeNativeFind();
+  return nativeFindSupport;
+}
+
+async function probeNativeFind(): Promise<boolean> {
   try {
     return await new Promise(resolve => {
       // Check the find binary supports the predicates and output format we use.
       const args = [
         '.',
+        ...pruneDirectories(VCS_DIRECTORIES),
         '-type',
         'f',
         '(',
-        '-iname',
+        '-name',
         '*.ts',
         '-o',
-        '-iname',
+        '-name',
         '*.js',
         ')',
         '-print0',
       ];
-      const child = spawn('find', args, {cwd: __dirname});
+      const child = spawn('find', args, {cwd: __dirname, stdio: 'ignore'});
       child.on('error', () => {
         resolve(false);
       });
@@ -63,9 +87,10 @@ function find(
   extensions: Array<string>,
   ignore: IgnoreMatcher,
   enableSymlinks: boolean,
+  retainAllFiles: boolean,
   callback: Callback,
 ): void {
-  const extSet = new Set(extensions);
+  const extensionSet = new Set(extensions);
   const result: Result = [];
   const statCache = new Map<string, fs.Stats>();
   let remaining = roots.length;
@@ -80,12 +105,14 @@ function find(
       {
         enableSymlinks,
         exclude: ignore,
+        extensions: extensionSet,
         onEntry: (kind, filePath, stats) => {
-          if (kind === 'file' && extSet.has(path.extname(filePath).slice(1))) {
-            result.push([filePath, stats.mtime.getTime(), stats.size]);
+          if (kind === 'file') {
+            result.push([filePath, getMtime(stats), stats.size]);
           }
         },
         root,
+        skipNodeModules: !retainAllFiles,
         statCache,
       },
       () => {
@@ -103,9 +130,16 @@ function findNative(
   extensions: Array<string>,
   ignore: IgnoreMatcher,
   enableSymlinks: boolean,
+  retainAllFiles: boolean,
   callback: Callback,
+  onError: (error: Error) => void,
 ): void {
-  const args = [...roots];
+  const args = [
+    ...roots,
+    ...pruneDirectories(
+      retainAllFiles ? VCS_DIRECTORIES : ['node_modules', ...VCS_DIRECTORIES],
+    ),
+  ];
   if (enableSymlinks) {
     args.push('(', '-type', 'f', '-o', '-type', 'l', ')');
   } else {
@@ -119,14 +153,16 @@ function findNative(
     if (index) {
       args.push('-o');
     }
-    args.push('-iname', `*.${ext}`);
+    args.push('-name', `*.${ext}`);
   }
   if (extensions.length > 0) {
     args.push(')');
   }
 
   args.push('-print0');
-  const child = spawn('find', args);
+  // An unread stderr pipe blocks find once it fills with error messages.
+  const child = spawn('find', args, {stdio: ['ignore', 'pipe', 'ignore']});
+  child.on('error', onError);
   if (child.stdout === null) {
     throw new Error(
       'stdout is null - this should never happen. Please open up an issue at https://github.com/jestjs/jest',
@@ -148,7 +184,7 @@ function findNative(
         fs.stat(path, (err, stat) => {
           // Filter out symlinks that describe directories
           if (!err && stat && !stat.isDirectory()) {
-            result.push([path, stat.mtime.getTime(), stat.size]);
+            result.push([path, getMtime(stat), stat.size]);
           }
           if (--count === 0) {
             callback(result);
@@ -171,13 +207,14 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
     extensions,
     forceNodeFilesystemAPI,
     ignore,
+    retainAllFiles,
     rootDir,
     roots,
   } = options;
 
   const useNativeFind = await hasNativeFindSupport(forceNodeFilesystemAPI);
 
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const callback = (list: Result) => {
       const files = new Map();
       const removedFiles = new Map(data.files);
@@ -202,15 +239,17 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
     };
 
     if (useNativeFind) {
-      // TODO: consider making forceNodeFilesystemAPI the default. find(1) does
-      // not receive the ignore predicate, so it traverses ignored directories
-      // (e.g. node_modules, .git) in full and discards results afterward.
-      // find() via fdir prunes those subtrees at readdir time. For a typical
-      // project where node_modules dwarfs source files, the wasted traversal
-      // likely outweighs find(1)'s native speed advantage.
-      findNative(roots, extensions, ignore, enableSymlinks, callback);
+      findNative(
+        roots,
+        extensions,
+        ignore,
+        enableSymlinks,
+        retainAllFiles,
+        callback,
+        reject,
+      );
     } else {
-      find(roots, extensions, ignore, enableSymlinks, callback);
+      find(roots, extensions, ignore, enableSymlinks, retainAllFiles, callback);
     }
   });
 }

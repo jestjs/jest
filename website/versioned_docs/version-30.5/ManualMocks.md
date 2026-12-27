@@ -21,7 +21,7 @@ When we require that module in our tests (meaning we want to use the manual mock
 
 :::
 
-## Mocking Node modules
+## Mocking Node modules {#mocking-node-modules}
 
 If the module you are mocking is a Node module (e.g.: `lodash`), the mock should be placed in the `__mocks__` directory adjacent to `node_modules` (unless you configured [`roots`](Configuration.md#roots-arraystring) to point to a folder other than the project root) and will be **automatically** mocked. There's no need to explicitly call `jest.mock('module_name')`.
 
@@ -32,6 +32,14 @@ Scoped modules (also known as [scoped packages](https://docs.npmjs.com/cli/v6/us
 If we want to mock Node's built-in modules (e.g.: `fs` or `path`), then explicitly calling e.g. `jest.mock('path')` is **required**, because built-in modules are not mocked by default.
 
 :::
+
+## Mocking multiple copies of a module
+
+`jest.mock('config')` resolves `config` from the calling file. Each installed copy is a separate module, so mocking one copy does not mock other copies of the same package.
+
+For example, a test helper with its own `node_modules/config` can mock that copy while the code under test loads the project's `node_modules/config`. This can happen with `npm link` or when dependencies are nested in a normal installation.
+
+Register the mock from a test file that resolves the same copy as the code under test. Alternatively, use [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring) to map `^config$` to `<rootDir>/node_modules/config`, so both resolve to the project's copy. Only use this mapping if both should share that dependency; the helper may need a different installed version.
 
 ## Examples
 
@@ -144,7 +152,7 @@ To ensure that a manual mock and its real implementation stay in sync, it might 
 
 The code for this example is available at [examples/manual-mocks](https://github.com/jestjs/jest/tree/main/examples/manual-mocks).
 
-## Using with ES module imports
+## Using with ES module imports {#using-with-es-module-imports}
 
 If you're using [ES module imports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/import) then you'll normally be inclined to put your `import` statements at the top of the test file. But often you need to instruct Jest to use a mock before modules use it. For this reason, Jest will automatically hoist `jest.mock` calls to the top of the module (before any imports). To learn more about this and see it in action, see [this repo](https://github.com/kentcdodds/how-jest-mocking-works).
 

@@ -340,7 +340,7 @@ Default: `undefined`
 
 The directory where Jest should output its coverage files.
 
-### `coveragePathIgnorePatterns` \[array&lt;string&gt;]
+### `coveragePathIgnorePatterns` \[array&lt;string&gt;] {#coveragepathignorepatterns-arraystring}
 
 Default: `["/node_modules/"]`
 
@@ -608,11 +608,11 @@ Default: `false`
 
 Make calling deprecated APIs throw helpful error messages. Useful for easing the upgrade process.
 
-### `extensionsToTreatAsEsm` \[array&lt;string&gt;]
+### `extensionsToTreatAsEsm` \[array&lt;string&gt;] {#extensionstotreatasesm-arraystring}
 
 Default: `[]`
 
-Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. If you have any other files that should run with native ESM, you need to specify their file extension here.
+Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. A file whose nearest `package.json` has no `type` field also runs as an ECMAScript Module when its transformed code only parses as one, the same as a `.js` file in Node. If you have any other files that should run with native ESM, you need to specify their file extension here.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
@@ -910,16 +910,9 @@ type HasteConfig = {
   /** The platform to use as the default, e.g. 'ios'. */
   defaultPlatform?: string | null;
   /**
-   * Force use of Node's `fs` APIs (via `fdir`) rather than shelling out to
-   * the system `find` binary. Defaults to `false` on Linux/macOS.
-   *
-   * **Consider setting this to `true`**: `find(1)` receives no ignore
-   * predicate, so it traverses ignored directories (e.g. `node_modules`,
-   * `.git`) in full and discards the results afterward. The Node `fs` crawler
-   * prunes those subtrees at `readdir` time. For most projects where
-   * `node_modules` dwarfs source files, this makes the Node crawler faster
-   * in practice despite `find(1)` being native code. A future Jest version
-   * may flip this default.
+   * Crawl with Node's `fs` APIs (via `fdir`) rather than shelling out to the
+   * system `find` binary. Defaults to `true`. Set it to `false` to use `find`
+   * on Linux and macOS.
    */
   forceNodeFilesystemAPI?: boolean;
   /**
@@ -1019,7 +1012,7 @@ It is discouraged to use `'.'` as one of the `moduleDirectories`, because this p
 
 :::
 
-### `moduleFileExtensions` \[array&lt;string&gt;]
+### `moduleFileExtensions` \[array&lt;string&gt;] {#modulefileextensions-arraystring}
 
 Default: `["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "json", "node"]`
 
@@ -1027,7 +1020,7 @@ An array of file extensions your modules use. If you require modules without spe
 
 We recommend placing the extensions most commonly used in your project on the left, so if you are using TypeScript, you may want to consider moving "ts" and/or "tsx" to the beginning of the array.
 
-### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;]
+### `moduleNameMapper` \[object&lt;string, string | array&lt;string>&gt;] {#modulenamemapper-objectstring-string--arraystring}
 
 Default: `null`
 
@@ -1080,6 +1073,12 @@ The order in which the mappings are defined matters. Patterns are checked one by
 If you provide module names without boundaries `^$` it may cause hard to spot errors. E.g. `relay` will replace all modules which contain `relay` as a substring in its name: `relay`, `react-relay` and `graphql-relay` will all be pointed to your stub.
 
 :::
+
+When a pattern without backreferences sends several names to one module, [`jest.mock`](JestObjectAPI.md#jestmockmodulename-factory-options) treats them as follows:
+
+- Each relative or absolute path, such as `./one.png`, has its own mock. Jest prints a warning when the code loads another name with the same file name, such as `@/one.png`, and that name has no mock of its own. If both are the same file, mock the name that the code under test loads.
+- All other names, such as `@/one.png`, share one mock, because they can be aliases of the same module. Jest prints a warning when a mock of one name also applies to another. To mock the names separately, pass a factory and `{virtual: true}` for each mock.
+- A mock of the module that the names map to applies to all of them, except those with their own mock.
 
 ### `modulePathIgnorePatterns` \[array&lt;string&gt;]
 
@@ -1220,7 +1219,7 @@ Default: `'prettier'`
 
 Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots.
 
-### `projects` \[array&lt;string | ProjectConfig&gt;]
+### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
 Default: `undefined`
 
@@ -1585,7 +1584,7 @@ Automatically restore mock state and implementation before every test. Equivalen
 
 ### `rootDir` \[string]
 
-Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
+Default: The root of the directory containing your Jest config file _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
 
 The root directory that Jest should scan for tests and modules within. If you put your Jest config inside your `package.json` and want the root directory to be the root of your repo, the value for this config param will default to the directory of the `package.json`.
 
@@ -1597,7 +1596,7 @@ Using `'<rootDir>'` as a string token in any other path-based configuration sett
 
 :::
 
-### `roots` \[array&lt;string&gt;]
+### `roots` \[array&lt;string&gt;] {#roots-arraystring}
 
 Default: `["<rootDir>"]`
 
@@ -1623,7 +1622,7 @@ The runtime module must export a class that extends Jest's default `Runtime` cla
 
 :::warning
 
-Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-string), or [module mocks](ManualMocks.md).
+Creating a custom runtime is an advanced use case. Most users should not need to customize the runtime. Consider whether your use case might be better addressed with custom [transformers](Configuration.md#transform-objectstring-pathtotransformer--pathtotransformer-object), [test environments](Configuration.md#testenvironment-node--jsdom--string), or [module mocks](ManualMocks.md).
 
 :::
 
@@ -1904,7 +1903,7 @@ Default: `undefined`
 
 The path to a module that can resolve test\<->snapshot path. This config option lets you customize where Jest stores snapshot files on disk.
 
-```js title="custom-resolver.js"
+```js tab={"label":"CommonJS"} title="custom-resolver.js"
 module.exports = {
   // resolves from test to snapshot path
   resolveSnapshotPath: (testPath, snapshotExtension) =>
@@ -1921,7 +1920,26 @@ module.exports = {
 };
 ```
 
-### `snapshotSerializers` \[array&lt;string&gt;]
+```js tab={"label":"ESM"} title="custom-resolver.mjs"
+export default {
+  // resolves from test to snapshot path
+  resolveSnapshotPath: (testPath, snapshotExtension) =>
+    testPath.replace('__tests__', '__snapshots__') + snapshotExtension,
+
+  // resolves from snapshot to test path
+  resolveTestPath: (snapshotFilePath, snapshotExtension) =>
+    snapshotFilePath
+      .replace('__snapshots__', '__tests__')
+      .slice(0, -snapshotExtension.length),
+
+  // Example test path, used for preflight consistency check of the implementation above
+  testPathForConsistencyCheck: 'some/__tests__/example.test.js',
+};
+```
+
+Jest loads the module outside the test sandbox, so it does not use `jest.mock()` or `moduleNameMapper`. Jest applies the configured `transform` when a file matches a transform pattern, except for `.mjs` and `.mts` files, which it loads as native ESM without transformation. An ESM snapshot resolver must use a `default` export.
+
+### `snapshotSerializers` \[array&lt;string&gt;] {#snapshotserializers-arraystring}
 
 Default: `[]`
 
@@ -2256,7 +2274,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;]
+### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2280,7 +2298,7 @@ An array of regexp pattern strings that are matched against all test paths befor
 
 These pattern strings match against the full path. Use the `<rootDir>` string token to include the path to your project's root directory to prevent it from accidentally ignoring all of your files in different environments that may have different root directories. Example: `["<rootDir>/build/", "<rootDir>/node_modules/"]`.
 
-### `testRegex` \[string | array&lt;string&gt;]
+### `testRegex` \[string | array&lt;string&gt;] {#testregex-string--arraystring}
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$`
 
@@ -2504,7 +2522,7 @@ export default defineConfig({
 
 :::
 
-### `transformIgnorePatterns` \[array&lt;string&gt;]
+### `transformIgnorePatterns` \[array&lt;string&gt;] {#transformignorepatterns-arraystring}
 
 Default: `["/node_modules/", "\\.pnp\\.[^\\\/]+$"]`
 
@@ -2762,7 +2780,7 @@ Default: `false`
 
 Whether to use [worker threads](https://nodejs.org/dist/latest/docs/api/worker_threads.html) for parallelization. [Child processes](https://nodejs.org/dist/latest/docs/api/child_process.html) are used by default.
 
-Using worker threads may help to improve [performance](https://github.com/nodejs/node/discussions/44264).
+Using worker threads may help to improve [performance](https://web.archive.org/web/20220819080006/https://github.com/nodejs/node/discussions/44264).
 
 :::caution
 

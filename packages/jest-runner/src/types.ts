@@ -17,7 +17,10 @@ import type {Config} from '@jest/types';
 import type RuntimeType from 'jest-runtime';
 import type {TestWatcher} from 'jest-watcher';
 
-export type ErrorWithCode = Error & {code?: string};
+export type ErrorWithCode = Error & {
+  code?: string;
+  errors?: Array<unknown>;
+};
 
 export type OnTestStart = (test: Test) => Promise<void>;
 

@@ -12,6 +12,7 @@ import {
   type AssertionResult,
   type Status,
   type TestResult,
+  copyTestResult,
   makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
@@ -164,7 +165,7 @@ export default async function jasmine2(
   const jasmine = jasmineFactory.create({
     process,
     testPath,
-    testTimeout: config.testTimeout || globalConfig.testTimeout,
+    testTimeout: config.testTimeout ?? globalConfig.testTimeout,
   });
 
   const env = jasmine.getEnv();
@@ -341,7 +342,10 @@ export default async function jasmine2(
 
   const results = await reporter.getResults();
 
-  return addSnapshotData(results, snapshotState);
+  addSnapshotData(results, snapshotState);
+
+  // The errors in the results would otherwise keep the test file in memory.
+  return copyTestResult(results);
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {

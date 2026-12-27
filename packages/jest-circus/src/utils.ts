@@ -336,10 +336,10 @@ const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
   const titles = [];
   let parent: Circus.TestEntry | Circus.DescribeBlock | undefined = test;
   do {
-    titles.unshift(parent.name);
+    titles.push(parent.name);
   } while ((parent = parent.parent));
 
-  return titles;
+  return titles.reverse();
 };
 
 export const makeSingleTestResult = (

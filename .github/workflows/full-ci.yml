@@ -38,7 +38,7 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
-      node-versions: '["22.x", "24.x"]'
+      node-versions: '["22.x", "24.x", "27.x"]'
 
   test-windows:
     uses: $/.github/workflows/test.yml
@@ -51,4 +51,4 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
-      node-versions: '["22.x", "24.x"]'
+      node-versions: '["22.x", "24.x", "27.x"]'

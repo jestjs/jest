@@ -13,7 +13,8 @@ import {
   testWithVmEsm,
   testWithoutSyncEsm,
 } from '@jest/test-utils';
-import type Resolver from 'jest-resolve';
+import {ModuleMap} from 'jest-haste-map';
+import Resolver from 'jest-resolve';
 import {Resolution} from '../Resolution';
 
 jest.mock('graceful-fs', () => ({
@@ -27,7 +28,17 @@ const CJS = hasSyncEsm
   : ['require', 'node', 'default'];
 const ESM = ['import', 'module-sync', 'default'];
 
-function makeResolver(overrides: Partial<Resolver> = {}): Resolver {
+function makeResolver(
+  overrides: Partial<Resolver> = {},
+  {customResolver}: {customResolver?: string} = {},
+): Resolver {
+  const lookupsOwner = new Resolver(ModuleMap.create('/'), {
+    extensions: ['.js'],
+    hasCoreModules: true,
+    moduleDirectories: ['node_modules'],
+    resolver: customResolver,
+    rootDir: '/',
+  });
   const base = {
     canResolveSync: jest.fn(() => true),
     getGlobalPaths: jest.fn(() => ['/g']),
@@ -36,6 +47,7 @@ function makeResolver(overrides: Partial<Resolver> = {}): Resolver {
     getModule: jest.fn(() => '/m'),
     getModuleID: jest.fn(() => 'id'),
     getModuleIDAsync: jest.fn(async () => 'id-async'),
+    getModuleLookups: lookupsOwner.getModuleLookups.bind(lookupsOwner),
     getModulePath: jest.fn(() => '/mp'),
     getModulePaths: jest.fn(() => ['/p']),
     isCoreModule: jest.fn(() => false),
@@ -182,8 +194,72 @@ describe('Resolution', () => {
       expect(resolver.resolveModule).not.toHaveBeenCalled();
     });
 
-    test('clear() drops both caches', () => {
+    test('test files with the same resolver and conditions share results', () => {
       const resolver = makeResolver();
+      const first = new Resolution(resolver, ['node'], []);
+      const second = new Resolution(resolver, ['node'], []);
+
+      first.resolveCjs('/a', 'foo');
+      first.resolveEsm('/a', 'foo');
+      first.resolveInternal('/a', 'foo');
+      expect(resolver.resolveModule).toHaveBeenCalledTimes(3);
+
+      expect(second.resolveCjs('/a', 'foo')).toBe('/resolved/foo');
+      expect(second.resolveEsm('/a', 'foo')).toBe('/resolved/foo');
+      expect(second.resolveInternal('/a', 'foo')).toBe('/resolved/foo');
+      expect(resolver.resolveModule).toHaveBeenCalledTimes(3);
+    });
+
+    test('test files with different environment conditions do not share results', () => {
+      const resolver = makeResolver();
+
+      new Resolution(resolver, ['node'], []).resolveCjs('/a', 'foo');
+      new Resolution(resolver, ['browser'], []).resolveCjs('/a', 'foo');
+
+      expect(resolver.resolveModule).toHaveBeenCalledTimes(2);
+    });
+
+    test('clear() keeps shared results', () => {
+      const resolver = makeResolver();
+      const r = new Resolution(resolver, [], []);
+
+      r.resolveCjs('/a', 'foo');
+      r.resolveEsm('/a', 'foo');
+      r.clear();
+      r.resolveCjs('/a', 'foo');
+      r.resolveEsm('/a', 'foo');
+
+      expect(resolver.resolveModule).toHaveBeenCalledTimes(2);
+    });
+
+    test('a failed resolution is retried', () => {
+      const resolver = makeResolver();
+      jest.mocked(resolver.resolveModule).mockImplementationOnce(() => {
+        throw new Error('Cannot find module');
+      });
+      const r = new Resolution(resolver, [], []);
+
+      expect(() => r.resolveCjs('/a', 'foo')).toThrow('Cannot find module');
+      expect(r.resolveCjs('/a', 'foo')).toBe('/resolved/foo');
+    });
+
+    test('with a custom resolver, only internal modules are shared', () => {
+      const resolver = makeResolver({}, {customResolver: '/custom.js'});
+      const first = new Resolution(resolver, [], []);
+      const second = new Resolution(resolver, [], []);
+
+      for (const r of [first, second]) {
+        r.resolveCjs('/a', 'foo');
+        r.resolveCjs('/a', 'foo');
+        r.resolveEsm('/a', 'foo');
+        r.resolveInternal('/a', 'foo');
+      }
+
+      expect(resolver.resolveModule).toHaveBeenCalledTimes(5);
+    });
+
+    test('with a custom resolver, clear() drops both caches', () => {
+      const resolver = makeResolver({}, {customResolver: '/custom.js'});
       const r = new Resolution(resolver, [], []);
 
       r.resolveCjs('/a', 'foo');
@@ -334,8 +410,19 @@ describe('Resolution', () => {
       expect(r.getEsmMockModule('/a', 'foo')).toBe('/esm-mock');
     });
 
-    test('clear() makes the next lookup ask the resolver again', () => {
+    test('test files share the answers, including that there is no mock', () => {
       const resolver = makeResolver();
+      jest.mocked(resolver.getMockModule).mockReturnValue(null);
+
+      new Resolution(resolver, [], []).getCjsMockModule('/a', 'foo');
+      const second = new Resolution(resolver, [], []);
+
+      expect(second.getCjsMockModule('/a', 'foo')).toBeNull();
+      expect(resolver.getMockModule).toHaveBeenCalledTimes(1);
+    });
+
+    test('with a custom resolver, clear() makes the next lookup ask it again', () => {
+      const resolver = makeResolver({}, {customResolver: '/custom.js'});
       const r = new Resolution(resolver, [], []);
 
       r.getCjsMockModule('/a', 'foo');
