@@ -225,6 +225,18 @@ describe('getSnapshotData() with a broken file', () => {
     expect(getSnapshotData(filename, 'all').data).toEqual({});
   });
 
+  test.each(['all', 'new', 'none'] as const)(
+    'throws for %s if the file cannot be read',
+    update => {
+      const error = new Error('EACCES: permission denied');
+      jest.mocked(fs.readFileSync).mockImplementationOnce(() => {
+        throw error;
+      });
+
+      expect(() => getSnapshotData(filename, update)).toThrow(error);
+    },
+  );
+
   test('reports a newer version first', () => {
     mockContents(`// Jest Snapshot v2, ${SNAPSHOT_GUIDE_LINK}`);
 
