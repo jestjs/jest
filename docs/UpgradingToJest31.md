@@ -62,6 +62,8 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 With `jest-circus`, assertions in `beforeAll` and `afterAll` hooks, and outside of tests, no longer count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30 they counted for the next test that ran, so the same test could pass alone and fail with the rest of its file. If a test expects such an assertion, lower the number in its `expect.assertions()` call. Assertions in `beforeEach` still count.
 
+In the same way, `expect.assertions()` and `expect.hasAssertions()` in a `beforeAll` or `afterAll` hook now check the hook itself. In Jest 30 they applied to the next test. To check each test, call them in `beforeEach`.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.

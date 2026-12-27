@@ -117,22 +117,14 @@ const _runTestsForDescribeBlock = async (
     Number.parseInt(String(retryOptions.numRetries), 10) || 0;
   const tests = getTestsForDescribeBlock(describeBlock);
   while (true) {
-    const {
-      currentTestName,
-      expectedAssertionsNumber,
-      isExpectingAssertions,
-      suppressedErrors,
-      testFailing,
-    } = jestExpect.getState();
+    const {currentTestName, suppressedErrors, testFailing} =
+      jestExpect.getState();
     const retryAttempt: DescribeRetryAttempt = {
       errorsBeforeAttempt: new Map(
         tests.map(test => [test, test.errors.length] as const),
       ),
       expectStateBeforeAttempt: {currentTestName, testFailing},
-      hasExternalExpectState:
-        expectedAssertionsNumber !== null ||
-        isExpectingAssertions ||
-        suppressedErrors.length > 0,
+      hasExternalExpectState: suppressedErrors.length > 0,
       processErrorGenerationBeforeAttempt: state.processErrorGeneration,
       unhandledErrorsBeforeAttempt: state.unhandledErrors.length,
     };
@@ -462,11 +454,22 @@ const _callCircusHook = async ({
   await dispatch({hook, name: 'hook_start'});
   const timeout = hook.timeout || getState().testTimeout;
 
+  if (!test) {
+    // Assertions made before the hook don't count for it.
+    jestExpect.extractExpectedAssertionsErrors();
+  }
+
   try {
     await callAsyncCircusFn(hook, testContext, {
       isHook: true,
       timeout,
     });
+    if (!test) {
+      const [failure] = jestExpect.extractExpectedAssertionsErrors();
+      if (failure) {
+        throw failure.error;
+      }
+    }
     await dispatch({describeBlock, hook, name: 'hook_success', test});
   } catch (error) {
     await dispatch({

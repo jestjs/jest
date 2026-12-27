@@ -371,6 +371,8 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
         // count for it.
         assertionCalls: 0,
         currentTestName: getTestID(event.test),
+        expectedAssertionsNumber: null,
+        isExpectingAssertions: false,
         numPassingAsserts: 0,
         testFailing: event.test.failing,
       });

@@ -29,8 +29,13 @@ describe('hooks of a describe block', () => {
     expect(1).toBe(1);
   });
 
-  test('counts beforeEach', () => {
-    expect.assertions(1);
+  afterEach(() => {
+    expect(1).toBe(1);
+  });
+
+  test('counts beforeEach and afterEach', () => {
+    expect.assertions(3);
+    expect(1).toBe(1);
   });
 });
 

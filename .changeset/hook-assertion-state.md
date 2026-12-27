@@ -2,4 +2,4 @@
 jest-circus: major
 ---
 
-Do not count assertions from `beforeAll` and `afterAll` for the next test in `expect.assertions` and `expect.hasAssertions`
+Give `beforeAll` and `afterAll` hooks their own count for `expect.assertions` and `expect.hasAssertions`, instead of counting their assertions for the next test
