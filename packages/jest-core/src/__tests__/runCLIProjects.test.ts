@@ -1,0 +1,107 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import * as fs from 'graceful-fs';
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import type {Config} from '@jest/types';
+import Runtime from 'jest-runtime';
+import {runCLI} from '../cli';
+
+describe('runCLI with several projects', () => {
+  let directory: string;
+  let log: jest.Spied<typeof console.log>;
+  let createHasteMap: jest.Spied<typeof Runtime.createHasteMap>;
+
+  beforeEach(() => {
+    directory = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(tmpdir(), 'jest-projects-')),
+    );
+    for (const name of ['a.one.js', 'b.two.js', 'sub/c.two.js']) {
+      const file = path.join(directory, name);
+      fs.mkdirSync(path.dirname(file), {recursive: true});
+      fs.writeFileSync(file, "test('passes', () => {});");
+    }
+    log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    createHasteMap = jest.spyOn(Runtime, 'createHasteMap');
+  });
+
+  afterEach(() => {
+    log.mockRestore();
+    createHasteMap.mockRestore();
+    fs.rmSync(directory, {force: true, recursive: true});
+  });
+
+  // Lists the tests that each project finds, without running them.
+  async function listTests(
+    projects: Array<Config.InitialProjectOptions>,
+  ): Promise<Array<string>> {
+    const config = {
+      cacheDirectory: path.join(directory, 'cache'),
+      projects: projects.map(project => ({
+        cacheDirectory: path.join(directory, 'cache'),
+        rootDir: directory,
+        ...project,
+      })),
+      rootDir: directory,
+    };
+    await runCLI(
+      {
+        $0: '',
+        _: [],
+        config: JSON.stringify(config),
+        listTests: true,
+        maxWorkers: 4,
+        watchman: false,
+      },
+      [directory],
+    );
+    return String(log.mock.calls[0][0])
+      .split('\n')
+      .map(file => path.relative(directory, file).replaceAll(path.sep, '/'))
+      .sort();
+  }
+
+  it('builds one haste map for projects that need the same one', async () => {
+    await expect(
+      listTests([
+        {displayName: 'one', testMatch: ['**/*.one.js']},
+        {displayName: 'two', testMatch: ['**/*.two.js']},
+      ]),
+    ).resolves.toEqual(['a.one.js', 'b.two.js', 'sub/c.two.js']);
+
+    expect(createHasteMap).toHaveBeenCalledTimes(1);
+    expect(createHasteMap.mock.calls[0][1]?.maxWorkers).toBe(4);
+  });
+
+  it('builds separate haste maps for projects with different files', async () => {
+    await expect(
+      listTests([
+        {displayName: 'one', testMatch: ['**/*.one.js']},
+        {
+          displayName: 'two',
+          roots: ['<rootDir>/sub'],
+          testMatch: ['**/*.two.js'],
+        },
+      ]),
+    ).resolves.toEqual(['a.one.js', 'sub/c.two.js']);
+
+    expect(createHasteMap).toHaveBeenCalledTimes(2);
+    expect(createHasteMap.mock.calls[0][1]?.maxWorkers).toBe(2);
+  });
+
+  it('builds separate haste maps when only one project uses the cache', async () => {
+    await listTests([
+      {cache: false, displayName: 'one', testMatch: ['**/*.one.js']},
+      {cache: true, displayName: 'two', testMatch: ['**/*.two.js']},
+    ]);
+
+    expect(
+      createHasteMap.mock.calls.map(([, options]) => options?.resetCache),
+    ).toEqual([true, false]);
+  });
+});
