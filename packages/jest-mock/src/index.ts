@@ -1397,7 +1397,7 @@ export class ModuleMocker {
         proto = Object.getPrototypeOf(proto);
       }
 
-      const restore: SpyRestorer = () => {
+      const restore = () => {
         if (!isMethodOwner) {
           delete object[methodKey];
         } else if (descriptor?.get) {
