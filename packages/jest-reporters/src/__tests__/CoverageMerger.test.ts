@@ -139,6 +139,30 @@ test('accepts a coverage map', () => {
   expect(coverageMap.fileCoverageFor('/sign.js').f).toEqual({0: 2, 1: 0});
 });
 
+test('does not change the counts that a reporter kept', () => {
+  const results = [cover(code, [1]), cover(code, [2]), cover(code, [3])];
+  const kept = results.map(result => {
+    const {b, f, s} = result['/sign.js'] as FileCoverageData;
+    for (const counts of Object.values(b)) {
+      Object.freeze(counts);
+    }
+    return {b: Object.freeze(b), f: Object.freeze(f), s: Object.freeze(s)};
+  });
+  const coverageMap = createCoverageMap({});
+  const merger = new CoverageMerger(coverageMap);
+
+  for (const result of results) {
+    merger.merge(result);
+  }
+
+  expect(istanbulMerge).not.toHaveBeenCalled();
+  expect(coverageMap.fileCoverageFor('/sign.js').f).toEqual({0: 3, 1: 0});
+  for (const {b, f} of kept) {
+    expect(b).toEqual({0: [0, 1]});
+    expect(f).toEqual({0: 1, 1: 0});
+  }
+});
+
 const withoutHash = (coverage: CoverageMapData) =>
   edit(coverage, file => {
     delete file.hash;
@@ -183,6 +207,48 @@ test.each<[string, Array<CoverageMapData>]>([
       }),
     ),
   ],
+  ...(
+    [
+      ['s', 'statementMap'],
+      ['f', 'fnMap'],
+      ['b', 'branchMap'],
+    ] as const
+  ).flatMap(([hits, map]): Array<[string, Array<CoverageMapData>]> => {
+    // Moves the first entry to key 7, so the keys don't start at 0.
+    const renumber = (file: FileCoverageData) => {
+      for (const entries of [file[hits], file[map]]) {
+        entries[7] = entries[0];
+        delete entries[0];
+      }
+    };
+    return [
+      [
+        `has no count for an entry of ${map}`,
+        [1, 2].map(number =>
+          edit(cover(code, [number]), file => {
+            delete file[hits][Object.keys(file[hits]).length - 1];
+          }),
+        ),
+      ],
+      [
+        `skips a number in ${map}`,
+        [1, 2].map(number => edit(cover(code, [number]), renumber)),
+      ],
+      [
+        `has other counts in ${hits} than before`,
+        [
+          cover(code, [1]),
+          edit(cover(code, [2]), file => {
+            delete file[hits][0];
+          }),
+        ],
+      ],
+      [
+        `numbers ${hits} differently than before`,
+        [cover(code, [1]), edit(cover(code, [2]), renumber)],
+      ],
+    ];
+  }),
   [
     'tracks the outcome of its branches',
     [1, -1].map(number =>

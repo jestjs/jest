@@ -23,24 +23,60 @@ const locationKey = ({start, end}: Range) =>
 const areUnique = (locations: Array<Range>) =>
   new Set(locations.map(locationKey)).size === locations.length;
 
+// Istanbul numbers the merged entries from 0 and drops those without a count.
+const isComplete = (hits: object, map: object) => {
+  const keys = Object.keys(hits);
+  return (
+    keys.length === Object.keys(map).length &&
+    keys.every((key, index) => key === String(index) && key in map)
+  );
+};
+
 // Istanbul's merge combines entries that share a location, and also merges
 // `bT` when branches are tracked by outcome.
 const canAddHits = (file: FileCoverageData) =>
   !('bT' in file) &&
+  isComplete(file.s, file.statementMap) &&
+  isComplete(file.f, file.fnMap) &&
+  isComplete(file.b, file.branchMap) &&
   areUnique(Object.values(file.statementMap)) &&
   areUnique(Object.values(file.fnMap).map(({loc}) => loc)) &&
   areUnique(Object.values(file.branchMap).map(({locations}) => locations[0]));
 
-function addHits(target: FileCoverageData, source: FileCoverageData) {
-  for (const [key, value] of Object.entries(source.s)) {
-    target.s[key] += value;
+const addCounts = (a: number, b: number) => a + b;
+const addBranchCounts = (a: Array<number>, b: Array<number>) =>
+  a.map((count, index) => count + b[index]);
+
+// Returns `undefined` when the two don't have the same entries.
+function addEntries<T>(
+  target: Record<string, T>,
+  source: Record<string, T>,
+  add: (a: T, b: T) => T,
+): Record<string, T> | undefined {
+  const keys = Object.keys(target);
+  if (keys.length !== Object.keys(source).length) {
+    return undefined;
   }
-  for (const [key, value] of Object.entries(source.f)) {
-    target.f[key] += value;
+  const sum: Record<string, T> = {};
+  for (const key of keys) {
+    if (!(key in source)) {
+      return undefined;
+    }
+    sum[key] = add(target[key], source[key]);
   }
-  for (const [key, counts] of Object.entries(source.b)) {
-    target.b[key] = target.b[key].map((hits, index) => hits + counts[index]);
+  return sum;
+}
+
+// Reporters may have kept the counts of `target`, so they aren't changed.
+function addHits(target: FileCoverageData, source: FileCoverageData): boolean {
+  const s = addEntries(target.s, source.s, addCounts);
+  const f = addEntries(target.f, source.f, addCounts);
+  const b = addEntries(target.b, source.b, addBranchCounts);
+  if (!s || !f || !b) {
+    return false;
   }
+  Object.assign(target, {b, f, s});
+  return true;
 }
 
 /**
@@ -72,9 +108,10 @@ export default class CoverageMerger {
       if (!this._hashes.has(path)) {
         this._hashes.set(path, hash);
         rest[path] = file;
-      } else if (this._canAddHits(path, hash)) {
-        addHits(this._coverageMap.fileCoverageFor(path).data, file.data);
-      } else {
+      } else if (
+        !this._canAddHits(path, hash) ||
+        !addHits(this._coverageMap.fileCoverageFor(path).data, file.data)
+      ) {
         this._hashes.set(path, undefined);
         rest[path] = file;
       }
