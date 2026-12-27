@@ -898,7 +898,8 @@ export class ModuleMocker {
 
       f.mockRestore = () => {
         f.mockReset();
-        if (!restore) {
+        // After the first time, the property can have a newer spy.
+        if (!restore || !this._spyState.has(restore)) {
           return;
         }
 
@@ -1602,6 +1603,10 @@ export class ModuleMocker {
       },
 
       restore: () => {
+        if (!this._spyState.has(restore)) {
+          return;
+        }
+
         restore();
 
         this._spyState.delete(restore);
