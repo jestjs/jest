@@ -100,6 +100,13 @@ export class Resolution {
     );
   }
 
+  // `modulePath` is what an import from `from` resolved to. `require` gets
+  // that path as its request, and would resolve it a second time, with
+  // `moduleNameMapper` applied to the path.
+  markResolvedForCjs(from: string, modulePath: string): void {
+    this.cjsLookups.modules.set(from, modulePath, modulePath);
+  }
+
   // For what Jest's own modules load: the user's `resolver` is written for
   // their code, and may not handle Jest's dependencies.
   resolveInternal(from: string, to: string | undefined): string {

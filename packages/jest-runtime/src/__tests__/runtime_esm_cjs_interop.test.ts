@@ -220,6 +220,24 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
     },
   );
 
+  testWithVmEsm(
+    'applies moduleNameMapper once to a CommonJS file that ESM imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {
+          'mapper-chain-a\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-b.cjs'),
+          'mapper-chain-b\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-c.cjs'),
+        },
+        rootDir: ROOT_DIR,
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-mapper-chain.mjs',
+      )) as any;
+      expect(m.namespace.default).toBe('b');
+    },
+  );
+
   testWithSyncEsm(
     'deduplicates an ESM-fallback module imported via a diamond graph (same module, two importers)',
     async () => {

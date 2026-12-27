@@ -1625,6 +1625,7 @@ export class EsmLoader {
       !this.isUnmarkedEsm(modulePath)
     ) {
       try {
+        this.resolution.markResolvedForCjs(from, modulePath);
         const synthetic = buildCjsAsEsmSyntheticModule(
           from,
           modulePath,
@@ -1925,6 +1926,7 @@ export class EsmLoader {
     modulePath: string,
     context: VMContext,
   ): SyntheticModule {
+    this.resolution.markResolvedForCjs(from, modulePath);
     return buildCjsAsEsmSyntheticModule(
       from,
       modulePath,
