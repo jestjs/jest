@@ -149,6 +149,10 @@ If a snapshot now fails for this reason, check the bytes and run Jest with `-u` 
 
 Run Jest with `-u` to update snapshots that contain these objects.
 
+### Inline snapshots need Prettier 3
+
+Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string) to write inline snapshots without it.
+
 ## Module & Runtime Changes
 
 ### JSON imports need an import attribute

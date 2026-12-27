@@ -312,10 +312,8 @@ export const processPrettierAst = (
   ast: File,
   options: Record<string, any> | null,
   snapshotMatcherNames: Array<string>,
-  keepNode?: boolean,
 ): void => {
-  const {isAwaitExpression, templateElement, templateLiteral, traverse} =
-    getBabel();
+  const {isAwaitExpression, traverse} = getBabel();
   traverse(ast, (node: Node, ancestors: TraversalAncestors) => {
     if (node.type !== 'CallExpression') return;
 
@@ -363,19 +361,7 @@ export const processPrettierAst = (
       useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
     );
 
-    if (keepNode) {
-      (args[snapshotIndex!] as TemplateLiteral).quasis[0].value.raw = snapshot;
-    } else {
-      const replacementNode = templateLiteral(
-        [
-          templateElement({
-            raw: snapshot,
-          }),
-        ],
-        [],
-      );
-      args[snapshotIndex!] = replacementNode;
-    }
+    (args[snapshotIndex!] as TemplateLiteral).quasis[0].value.raw = snapshot;
   });
 };
 
