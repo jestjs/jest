@@ -80,6 +80,10 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### Invalid timeouts
+
+`jest.setTimeout()` and, with `jest-circus`, the timeout of a test or hook now throw if the value is not a number of milliseconds from 0 to 2147483647. In Jest 30, values such as `'5s'`, `{timeout: 5000}` and `Infinity` became a timeout of 1 ms.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions

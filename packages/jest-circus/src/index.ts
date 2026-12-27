@@ -7,7 +7,12 @@
 
 import type {Circus, Global} from '@jest/types';
 import {bind as bindEach} from 'jest-each';
-import {ErrorWithStack, convertDescriptorToString, isPromise} from 'jest-util';
+import {
+  ErrorWithStack,
+  convertDescriptorToString,
+  getTimeoutError,
+  isPromise,
+} from 'jest-util';
 import {dispatchSync} from './state';
 
 export {
@@ -103,6 +108,12 @@ const _addHook = (
     asyncError.message =
       'Invalid first argument. It must be a callback function.';
 
+    throw asyncError;
+  }
+
+  const timeoutError = getTimeoutError(timeout);
+  if (timeoutError !== undefined) {
+    asyncError.message = timeoutError;
     throw asyncError;
   }
 
@@ -211,6 +222,12 @@ const test: Global.It = (() => {
     if (typeof fn !== 'function') {
       asyncError.message = `Invalid second argument, ${fn}. It must be a callback function.`;
 
+      throw asyncError;
+    }
+
+    const timeoutError = getTimeoutError(timeout);
+    if (timeoutError !== undefined) {
+      asyncError.message = timeoutError;
       throw asyncError;
     }
 
