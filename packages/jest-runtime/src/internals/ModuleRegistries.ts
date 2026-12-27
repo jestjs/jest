@@ -126,13 +126,18 @@ export class ModuleRegistries {
   }
 
   // The same for a manual mock that is an ES module: it loads through
-  // `requireEsm` into the ESM registry instead. Only an evaluated entry is
-  // returned, so a pending or failed outer load is never handed out.
+  // `requireEsm` into the ESM registry instead. The overlay still wins, and
+  // only an evaluated entry is returned, so a pending or failed outer load is
+  // never handed out.
   getOuterEsmModule(modulePath: string): VMModule | undefined {
     if (!this.isolation || !path.isAbsolute(modulePath)) {
       return undefined;
     }
-    const entry = this.esModuleRegistry.get(pathToFileURL(modulePath).href);
+    const key = pathToFileURL(modulePath).href;
+    if (this.isolation.esm.has(key)) {
+      return undefined;
+    }
+    const entry = this.esModuleRegistry.get(key);
     return isLiveEsm(entry) ? entry : undefined;
   }
 

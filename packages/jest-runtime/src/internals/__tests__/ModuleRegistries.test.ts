@@ -90,6 +90,10 @@ describe('ModuleRegistries', () => {
       expect(registries.getOuterEsmModule('/pending.mjs')).toBeUndefined();
       expect(registries.getOuterEsmModule(LIVE_KEY)).toBeUndefined();
 
+      // An entry in the overlay takes precedence over the outer one.
+      registries.getActiveEsmRegistry().set(LIVE_KEY, fakeEsm() as JestModule);
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
+
       registries.exitIsolated();
       expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
     });
