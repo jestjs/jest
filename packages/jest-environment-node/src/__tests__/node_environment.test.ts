@@ -198,6 +198,16 @@ describe('globals cleanup in on mode', () => {
     },
   );
 
+  it('keeps the built-ins when a test sets a proxy of the global object', async () => {
+    const {global} = env;
+    const keys = Reflect.ownKeys(global);
+    Reflect.set(global, 'probe', new Proxy(global, {}));
+
+    await env.teardown();
+
+    expect(Reflect.ownKeys(global)).toEqual(expect.arrayContaining(keys));
+  });
+
   it('does not run getters that a test defined', async () => {
     const getter = jest.fn();
     Object.defineProperty(env.global, 'probe', {get: getter});

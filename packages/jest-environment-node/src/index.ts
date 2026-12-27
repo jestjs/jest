@@ -214,6 +214,10 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
+    // Protects the global object itself, which a test can put on another global
+    // inside a proxy. Protecting nested values would reach `Object.prototype`, and
+    // every object created by a test would inherit that protection.
+    protectProperties(global, [], 0);
     global.global = global;
     global.Buffer = Buffer;
     global.ArrayBuffer = ArrayBuffer;
