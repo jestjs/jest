@@ -21,7 +21,7 @@ import type {CjsExportsCache} from './CjsExportsCache';
 import type {FileCache} from './FileCache';
 import type {JestGlobals} from './JestGlobals';
 import type {MockDecision, MockState} from './MockState';
-import {CjsParseError, resolveNestedCjsParseError} from './ModuleExecutor';
+import {CjsParseError} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import {type Resolution, isWasm} from './Resolution';
 import type {TestState} from './TestState';
@@ -871,8 +871,7 @@ export class EsmLoader {
               ),
           );
           if (!committed) return LOAD_ASYNC;
-        } catch (error_) {
-          const error = resolveNestedCjsParseError(error_, pending.modulePath);
+        } catch (error) {
           if (!(error instanceof CjsParseError)) {
             this.commitCjsFailure(pending, error, context, registry);
             throw error;
@@ -1634,8 +1633,7 @@ export class EsmLoader {
           this.cjsExportsCache,
         );
         return evaluateSyntheticModule(synthetic);
-      } catch (error_) {
-        const error = resolveNestedCjsParseError(error_, modulePath);
+      } catch (error) {
         if (!(error instanceof CjsParseError)) throw error;
         if (this.resolution.isExplicitlyCommonjs(modulePath)) throw error.cause;
         // ESM syntax without an ESM marker - load through the walker below.
@@ -2394,8 +2392,7 @@ export class EsmLoader {
     let synthetic: SyntheticModule;
     try {
       synthetic = this.buildCjsAsEsmSyntheticModule(from, modulePath, context);
-    } catch (error_) {
-      const error = resolveNestedCjsParseError(error_, modulePath);
+    } catch (error) {
       if (!(error instanceof CjsParseError)) {
         this.commitCjsFailure({cacheKey, modulePath}, error, context, registry);
         throw error;
