@@ -1,0 +1,89 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {expect as jestExpect} from '../';
+
+const message =
+  'You are trying to use `expect` after the Jest environment has been torn down.';
+
+// The environment deletes the contents of the matchers object at teardown. This
+// test file shares that object, so put them back before using `expect` again.
+const getErrorAfterTeardown = async (
+  callback: () => unknown,
+): Promise<unknown> => {
+  const matchersObject = (globalThis as any)[
+    Symbol.for('$$jest-matchers-object')
+  ];
+  const contents = {...matchersObject};
+  for (const key of Object.keys(contents)) {
+    delete matchersObject[key];
+  }
+  try {
+    await callback();
+    return undefined;
+  } catch (error) {
+    return error;
+  } finally {
+    Object.assign(matchersObject, contents);
+  }
+};
+
+test.each([
+  ['expect()', () => jestExpect(1)],
+  ['expect.getState()', () => jestExpect.getState()],
+  ['expect.assertions()', () => jestExpect.assertions(1)],
+])('%s explains that the environment is gone', async (_, callback) => {
+  const error = await getErrorAfterTeardown(callback);
+
+  expect(error).toBeInstanceOf(ReferenceError);
+  expect(error).toHaveProperty('message', expect.stringContaining(message));
+});
+
+jestExpect.extend({
+  async toBeEventually(received: Promise<unknown>, expected: unknown) {
+    return {message: () => '', pass: (await received) === expected};
+  },
+});
+
+test.each([
+  [
+    'resolves',
+    (promise: Promise<unknown>) => jestExpect(promise).resolves.toBe(1),
+  ],
+  [
+    'rejects',
+    (promise: Promise<unknown>) =>
+      jestExpect(
+        promise.then(() => {
+          throw new Error('rejected');
+        }),
+      ).rejects.toThrow('rejected'),
+  ],
+  [
+    'an async matcher',
+    (promise: Promise<unknown>) =>
+      (jestExpect(promise) as any).toBeEventually(1),
+  ],
+])(
+  'an assertion with %s that nobody awaited points at the assertion',
+  async (_, startAssertion) => {
+    const {promise, resolve} = Promise.withResolvers<unknown>();
+    const callAssertion = () => startAssertion(promise);
+    const assertion = callAssertion();
+
+    const error = await getErrorAfterTeardown(() => {
+      resolve(1);
+      return assertion;
+    });
+
+    expect(error).toHaveProperty('message', expect.stringContaining(message));
+    expect(error).toHaveProperty(
+      'stack',
+      expect.stringContaining('callAssertion'),
+    );
+  },
+);
