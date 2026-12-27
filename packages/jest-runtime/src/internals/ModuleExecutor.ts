@@ -76,9 +76,9 @@ function compilesAsModule(scriptSource: string, context: VMContext): boolean {
   }
 }
 
-// Stands in for `compilesAsModule` where vm modules are missing. A strict
-// async function without parameters accepts what a module adds to a script,
-// apart from `import` and `export`.
+// Stands in for `compilesAsModule` where vm modules are missing. Unlike a
+// module, the function accepts `return`, `new.target`, `<!--` comments and
+// duplicate function declarations.
 function compilesAsModuleBody(
   scriptSource: string,
   context: VMContext,

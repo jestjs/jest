@@ -59,6 +59,12 @@ test.each([
   ['only top-level await', 'await Promise.resolve();'],
   ['top-level await in a call', 'console.log(await Promise.resolve());'],
   [
+    'top-level await in a call and an export',
+    'console.log(await Promise.resolve()); export default 1;',
+  ],
+  ['top-level await in an array', 'const a = [await Promise.resolve()];'],
+  ['top-level for await', 'for await (const x of []) {}'],
+  [
     'top-level await and an export',
     "const {a} = await import('a'); export default a;",
   ],
