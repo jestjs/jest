@@ -50,6 +50,10 @@ jestExpect.extend({
   async toBeEventually(received: Promise<unknown>, expected: unknown) {
     return {message: () => '', pass: (await received) === expected};
   },
+  async toFinish({promise}: {promise: Promise<unknown>}) {
+    await promise;
+    return {message: () => '', pass: true};
+  },
 });
 
 test.each([
@@ -71,12 +75,19 @@ test.each([
     (promise: Promise<unknown>) =>
       (jestExpect(promise) as any).toBeEventually(1),
   ],
+  [
+    'an async matcher after `.resolves`',
+    (promise: Promise<unknown>) =>
+      (jestExpect(Promise.resolve({promise})) as any).resolves.toFinish(),
+  ],
 ])(
   'an assertion with %s that nobody awaited points at the assertion',
   async (_, startAssertion) => {
     const {promise, resolve} = Promise.withResolvers<unknown>();
     const callAssertion = () => startAssertion(promise);
     const assertion = callAssertion();
+    // An async matcher only starts once `.resolves` has settled.
+    await new Promise(resolve => setImmediate(resolve));
 
     const error = await getErrorAfterTeardown(() => {
       resolve(1);
