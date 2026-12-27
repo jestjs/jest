@@ -440,16 +440,13 @@ export class ModuleExecutor {
   }
 
   // With vm modules enabled, V8 can't reuse the compiled code of a file that has
-  // this callback, so every test file would compile it again.
+  // this callback, so every test file would compile the file again.
   private getDynamicImport(
     scriptSource: string,
     scriptFilename: string,
     vmContext: VMContext,
   ): CompileFunctionOptions['importModuleDynamically'] {
-    if (
-      runtimeSupportsVmModules &&
-      !MAY_IMPORT_DYNAMICALLY.test(scriptSource)
-    ) {
+    if (!MAY_IMPORT_DYNAMICALLY.test(scriptSource)) {
       return undefined;
     }
 
