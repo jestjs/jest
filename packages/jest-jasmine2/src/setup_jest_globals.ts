@@ -106,7 +106,7 @@ export default async function setupJestGlobals({
   patchJasmine();
   const {expand, updateSnapshot} = globalConfig;
   const {prettierPath, rootDir, snapshotFormat} = config;
-  const snapshotResolver = await buildSnapshotResolver(config, localRequire);
+  const snapshotResolver = await buildSnapshotResolver(config);
   const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand,
