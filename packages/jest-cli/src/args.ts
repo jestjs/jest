@@ -103,8 +103,8 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
     const [, name, value] = /^--?([^=]+)=(.+)$/.exec(arg) ?? [];
     if (
       name &&
-      value !== 'true' &&
-      value !== 'false' &&
+      // `yargs` removes quotes around a value.
+      !/^(['"]?)(?:true|false)\1$/.test(value) &&
       booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()))
     ) {
       throw new Error(

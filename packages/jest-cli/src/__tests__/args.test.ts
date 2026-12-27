@@ -106,6 +106,7 @@ describe('checkBooleanValues', () => {
     ['--ci=1', 'The --ci option must be true or false, but received "1".'],
     ['--ci=tru', '--ci'],
     ['--ci=TRUE', '--ci'],
+    ["--ci='true", '--ci'],
     ['--coverage=1', '--coverage'],
     ['--pass-with-no-tests=yes', '--pass-with-no-tests'],
     ['-i=1', '-i'],
@@ -117,6 +118,8 @@ describe('checkBooleanValues', () => {
     ['--ci'],
     ['--ci=true'],
     ['--ci=false'],
+    ["--ci='true'"],
+    ['--ci="false"'],
     // For example `--ci=$CI`.
     ['--ci='],
     ['--bail=2'],
