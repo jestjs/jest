@@ -39,7 +39,9 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
 };
 
 function isAsymmetric(obj: any) {
-  return !!obj && isA('Function', obj.asymmetricMatch);
+  // Few values have this property, and `isA` is slow to call for every value.
+  const asymmetricMatch = obj?.asymmetricMatch;
+  return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
 function asymmetricMatch(a: any, b: any) {
@@ -127,15 +129,15 @@ function eq(
     // Matching Blobs and Files still need the key comparison below, which sees
     // added properties but not these prototype getters.
     case '[object Blob]':
-      if (a.size !== b.size || a.type !== b.type) {
-        return false;
+    case '[object File]': {
+      const metadataKeys = blobKeys[className];
+      for (const key of metadataKeys) {
+        if (readProperty(a, key) !== readProperty(b, key)) {
+          return false;
+        }
       }
       break;
-    case '[object File]':
-      if (a.size !== b.size || a.type !== b.type || a.name !== b.name) {
-        return false;
-      }
-      break;
+    }
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -170,10 +172,10 @@ function eq(
   }
 
   // Deep compare objects.
-  const aKeys = keys(a, hasKey);
+  const aKeys = keys(a);
   let key;
 
-  const bKeys = keys(b, hasKey);
+  const bKeys = keys(b);
   // Add keys corresponding to asymmetric matchers if they miss in non strict check mode
   if (!strictCheck) {
     for (let index = 0; index !== bKeys.length; ++index) {
@@ -218,19 +220,14 @@ function eq(
   return true;
 }
 
-function keys(obj: object, hasKey: (obj: object, key: string) => boolean) {
-  const keys = [];
-  for (const key in obj) {
-    if (hasKey(obj, key)) {
-      keys.push(key);
+function keys(obj: object) {
+  const keys: Array<string | symbol> = Object.keys(obj);
+  for (const symbol of Object.getOwnPropertySymbols(obj)) {
+    if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
+      keys.push(symbol);
     }
   }
-  return [
-    ...keys,
-    ...Object.getOwnPropertySymbols(obj).filter(
-      symbol => Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable,
-    ),
-  ];
+  return keys;
 }
 
 function hasKey(obj: any, key: string | symbol) {
@@ -239,6 +236,32 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+export const blobKeys: Record<string, Array<string>> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['size', 'type', 'name'],
+};
+
+export const unreadable = Symbol('unreadable');
+
+export function readProperty(object: object, key: string | symbol): unknown {
+  try {
+    return Reflect.get(object, key);
+  } catch (error) {
+    // A mock created with Object.create(File.prototype) inherits the getters
+    // without the internal state needed to read them.
+    if (
+      typeof key === 'string' &&
+      isError(error) &&
+      error.name === 'TypeError' &&
+      !hasKey(object, key) &&
+      blobKeys[Object.prototype.toString.call(object)]?.includes(key)
+    ) {
+      return unreadable;
+    }
+    throw error;
+  }
 }
 
 function isDomNode(obj: any): boolean {

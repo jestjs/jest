@@ -612,7 +612,7 @@ Make calling deprecated APIs throw helpful error messages. Useful for easing the
 
 Default: `[]`
 
-Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. If you have any other files that should run with native ESM, you need to specify their file extension here.
+Jest will run `.mjs` and `.js` files with nearest `package.json`'s `type` field set to `module` as ECMAScript Modules. A file whose nearest `package.json` has no `type` field also runs as an ECMAScript Module when its transformed code only parses as one, the same as a `.js` file in Node. If you have any other files that should run with native ESM, you need to specify their file extension here.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
@@ -1073,6 +1073,12 @@ The order in which the mappings are defined matters. Patterns are checked one by
 If you provide module names without boundaries `^$` it may cause hard to spot errors. E.g. `relay` will replace all modules which contain `relay` as a substring in its name: `relay`, `react-relay` and `graphql-relay` will all be pointed to your stub.
 
 :::
+
+When a pattern without backreferences sends several names to one module, [`jest.mock`](JestObjectAPI.md#jestmockmodulename-factory-options) treats them as follows:
+
+- Each relative or absolute path, such as `./one.png`, has its own mock. Jest prints a warning when the code loads another name with the same file name, such as `@/one.png`, and that name has no mock of its own. If both are the same file, mock the name that the code under test loads.
+- All other names, such as `@/one.png`, share one mock, because they can be aliases of the same module. Jest prints a warning when a mock of one name also applies to another. To mock the names separately, pass a factory and `{virtual: true}` for each mock.
+- A mock of the module that the names map to applies to all of them, except those with their own mock.
 
 ### `modulePathIgnorePatterns` \[array&lt;string&gt;]
 
@@ -1578,7 +1584,7 @@ Automatically restore mock state and implementation before every test. Equivalen
 
 ### `rootDir` \[string]
 
-Default: The root of the directory containing your Jest [config file](#) _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
+Default: The root of the directory containing your Jest config file _or_ the `package.json` _or_ the [`pwd`](https://en.wikipedia.org/wiki/Pwd) if no `package.json` is found
 
 The root directory that Jest should scan for tests and modules within. If you put your Jest config inside your `package.json` and want the root directory to be the root of your repo, the value for this config param will default to the directory of the `package.json`.
 
@@ -1897,7 +1903,7 @@ Default: `undefined`
 
 The path to a module that can resolve test\<->snapshot path. This config option lets you customize where Jest stores snapshot files on disk.
 
-```js title="custom-resolver.js"
+```js tab={"label":"CommonJS"} title="custom-resolver.js"
 module.exports = {
   // resolves from test to snapshot path
   resolveSnapshotPath: (testPath, snapshotExtension) =>
@@ -1913,6 +1919,25 @@ module.exports = {
   testPathForConsistencyCheck: 'some/__tests__/example.test.js',
 };
 ```
+
+```js tab={"label":"ESM"} title="custom-resolver.mjs"
+export default {
+  // resolves from test to snapshot path
+  resolveSnapshotPath: (testPath, snapshotExtension) =>
+    testPath.replace('__tests__', '__snapshots__') + snapshotExtension,
+
+  // resolves from snapshot to test path
+  resolveTestPath: (snapshotFilePath, snapshotExtension) =>
+    snapshotFilePath
+      .replace('__snapshots__', '__tests__')
+      .slice(0, -snapshotExtension.length),
+
+  // Example test path, used for preflight consistency check of the implementation above
+  testPathForConsistencyCheck: 'some/__tests__/example.test.js',
+};
+```
+
+Jest loads the module outside the test sandbox, so it does not use `jest.mock()` or `moduleNameMapper`. Jest applies the configured `transform` when a file matches a transform pattern, except for `.mjs` and `.mts` files, which it loads as native ESM without transformation. An ESM snapshot resolver must use a `default` export.
 
 ### `snapshotSerializers` \[array&lt;string&gt;] {#snapshotserializers-arraystring}
 

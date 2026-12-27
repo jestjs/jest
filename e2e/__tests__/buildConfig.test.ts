@@ -28,19 +28,28 @@ test('a checkout named jest-circus keeps lazy imports in other packages', () => 
         encoding: 'utf8',
         input: `
           import {createBuildConfigs} from './jest-circus/scripts/buildUtils.mjs';
+          const lazy = {};
           for (const {pkg, webpackConfig} of createBuildConfigs()) {
-            const plugins = webpackConfig?.module.rules[0].use.options.plugins;
-            if (plugins?.some(plugin => Array.isArray(plugin) && plugin[1]?.lazy)) {
-              console.log(pkg.name);
+            if (webpackConfig) {
+              const {plugins} = webpackConfig.module.rules[0].use.options;
+              lazy[pkg.name] = plugins.some(
+                plugin => Array.isArray(plugin) && plugin[1]?.lazy,
+              );
             }
           }
+          console.log(JSON.stringify(lazy));
         `,
       },
     );
 
-    const lazyPackages = output.trim().split(/\r?\n/);
-    expect(lazyPackages).toContain('@jest/test-utils');
-    expect(lazyPackages).not.toContain('jest-circus');
+    expect(JSON.parse(output)).toMatchObject({
+      '@jest/expect': true,
+      '@jest/expect-utils': false,
+      '@jest/snapshot-utils': false,
+      '@jest/test-utils': true,
+      expect: false,
+      'jest-circus': false,
+    });
   } finally {
     cleanup(dir);
   }
