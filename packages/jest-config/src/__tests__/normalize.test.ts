@@ -2564,6 +2564,7 @@ describe('coverageThreshold', () => {
 
   test.each([
     [undefined],
+    [null],
     [{}],
     [{global: {}}],
     [{global: {branches: 0, functions: 100, lines: 79.5, statements: -10}}],
