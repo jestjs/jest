@@ -175,8 +175,8 @@ const getMessage = (message?: () => string) =>
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
-// Runs an assertion that waits for a promise. The test fails if the assertion is
-// still waiting when it ends.
+// Runs an assertion that waits for a promise. The test that made the assertion
+// fails if it ends before the assertion does.
 const waitForPromise = (
   promise: Promise<any>,
   error: JestAssertionError,
@@ -184,22 +184,46 @@ const waitForPromise = (
   onRejected: (error: any) => unknown,
 ) => {
   const {pendingAssertions} = getState();
+  if (!pendingAssertions) {
+    return promise.then(onResolved, onRejected);
+  }
+
   const pending: PendingAssertion = {error};
-  pendingAssertions?.add(pending);
-  try {
-    pending.promise = promise.then(
+  const finish = () => pendingAssertions.delete(pending);
+  const finishAfter = (handler: (value: any) => unknown) => (value: any) => {
+    let result: unknown;
+    try {
+      result = handler(value);
+    } catch (error_) {
+      finish();
+      throw error_;
+    }
+    if (!isPromise(result)) {
+      finish();
+      return result;
+    }
+    // An async matcher after `.resolves` or `.rejects` is still running.
+    return result.then(
       value => {
-        pendingAssertions?.delete(pending);
-        return onResolved(value);
+        finish();
+        return value;
       },
       error_ => {
-        pendingAssertions?.delete(pending);
-        return onRejected(error_);
+        finish();
+        throw error_;
       },
+    );
+  };
+
+  pendingAssertions.add(pending);
+  try {
+    pending.promise = promise.then(
+      finishAfter(onResolved),
+      finishAfter(onRejected),
     );
   } catch (error_) {
     // Only an unusual promise throws here.
-    pendingAssertions?.delete(pending);
+    finish();
     throw error_;
   }
   return pending.promise;
@@ -430,19 +454,17 @@ const makeThrowingMatcher = (
           Error.captureStackTrace(asyncError, throwingMatcher);
         }
 
-        return waitForPromise(
-          potentialResult,
-          // After `.resolves` or `.rejects`, only `err` has the user's code.
-          err ?? asyncError,
-          aResult => {
-            try {
-              return processResult(aResult, asyncError);
-            } catch (error: any) {
-              return handleError(error);
-            }
-          },
-          handleError,
-        );
+        const onResult = (aResult: SyncExpectationResult) => {
+          try {
+            return processResult(aResult, asyncError);
+          } catch (error: any) {
+            return handleError(error);
+          }
+        };
+        // With `err`, this is part of a `.resolves` or `.rejects` assertion.
+        return err
+          ? potentialResult.then(onResult, handleError)
+          : waitForPromise(potentialResult, asyncError, onResult, handleError);
       }
       return processResult(potentialResult);
     } catch (error: any) {

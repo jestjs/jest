@@ -39,6 +39,22 @@ test('fails tests that end before an assertion finished', () => {
   ).toHaveLength(7);
 });
 
+test('blames only the test that made the assertion', () => {
+  const {json} = runWithJson('pending-assertions-owner');
+  const results = json.testResults[0].assertionResults;
+
+  expect(results.map(({status, title}) => [title, status])).toEqual([
+    ['starts an assertion that never settles', 'failed'],
+    ['settles its promise', 'passed'],
+    ['starts an assertion that fails', 'failed'],
+    ['lets it fail', 'passed'],
+    ['async matcher after resolves, awaited', 'passed'],
+    ['async matcher after rejects fails', 'failed'],
+    ['failures that the test handles', 'passed'],
+    ['async matcher after resolves, not awaited, but finished', 'passed'],
+  ]);
+});
+
 test('works when a setup file loaded an older version of `expect`', () => {
   const {json} = runWithJson('pending-assertions-old-expect');
   const results = json.testResults[0].assertionResults;
