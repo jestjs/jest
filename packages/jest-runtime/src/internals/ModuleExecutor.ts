@@ -6,6 +6,7 @@
  */
 
 import {
+  type CompileFunctionOptions,
   SourceTextModule,
   type Context as VMContext,
   type Module as VMModule,
@@ -274,7 +275,11 @@ export class ModuleExecutor {
 
       const transformedCode = this.transformCache.transform(filename, options);
 
-      const compiledFunction = this.compile(transformedCode, filename);
+      const compiledFunction = this.compile(
+        transformedCode,
+        filename,
+        options?.isInternalModule ?? false,
+      );
       if (compiledFunction === null) {
         return 'env-disposed';
       }
@@ -340,7 +345,7 @@ export class ModuleExecutor {
     try {
       this.probedWrappers.set(filename, {
         scriptSource,
-        wrapper: this.compileWrapper(scriptSource, filename, vmContext),
+        wrapper: this.compileWrapper(scriptSource, filename, vmContext, false),
       });
       return false;
     } catch (error) {
@@ -386,6 +391,7 @@ export class ModuleExecutor {
   private compile(
     scriptSource: string,
     filename: string,
+    isInternalModule: boolean,
   ): ModuleWrapper | null {
     const vmContext = this.environment.getVmContext();
 
@@ -412,7 +418,12 @@ export class ModuleExecutor {
     }
 
     try {
-      return this.compileWrapper(scriptSource, filename, vmContext);
+      return this.compileWrapper(
+        scriptSource,
+        filename,
+        vmContext,
+        isInternalModule,
+      );
     } catch (error: any) {
       if (!this.isEsmSyntaxError(error, scriptSource, vmContext)) {
         throw handlePotentialSyntaxError(error);
@@ -433,34 +444,60 @@ export class ModuleExecutor {
     scriptSource: string,
     filename: string,
     vmContext: VMContext,
+    isInternalModule: boolean,
   ): ModuleWrapper {
     const scriptFilename = this.resolution.isCoreModule(filename)
       ? `jest-nodejs-core-${filename}`
       : filename;
     return compileFunction(scriptSource, this.injectedModuleParameters, {
       filename: scriptFilename,
-      // The fourth argument (the import phase) is missing from
-      // @types/node@22's callback type - hence the rest parameter.
-      importModuleDynamically: async (
-        specifier,
-        _function,
-        importAttributes,
-        ...rest: Array<unknown>
-      ) => {
-        invariant(
-          runtimeSupportsVmModules,
-          'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
-        );
-        return this.dynamicImport(
-          specifier,
-          scriptFilename,
-          vmContext,
-          importAttributes as ImportAttributes | undefined,
-          rest[0] as string | undefined,
-        );
-      },
+      importModuleDynamically: this.getDynamicImport(
+        scriptSource,
+        scriptFilename,
+        vmContext,
+        isInternalModule,
+      ),
       parsingContext: vmContext,
     }) as ModuleWrapper;
+  }
+
+  // With vm modules enabled, V8 can't reuse the compiled code of a file that has
+  // this callback, so every test file would compile all of Jest again. User code
+  // always gets it, because code it runs from a string can import too.
+  private getDynamicImport(
+    scriptSource: string,
+    scriptFilename: string,
+    vmContext: VMContext,
+    isInternalModule: boolean,
+  ): CompileFunctionOptions['importModuleDynamically'] {
+    if (
+      runtimeSupportsVmModules &&
+      isInternalModule &&
+      !scriptSource.includes('import')
+    ) {
+      return undefined;
+    }
+
+    // The fourth argument (the import phase) is missing from
+    // @types/node@22's callback type - hence the rest parameter.
+    return async (
+      specifier,
+      _function,
+      importAttributes,
+      ...rest: Array<unknown>
+    ) => {
+      invariant(
+        runtimeSupportsVmModules,
+        'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
+      );
+      return this.dynamicImport(
+        specifier,
+        scriptFilename,
+        vmContext,
+        importAttributes as ImportAttributes | undefined,
+        rest[0] as string | undefined,
+      );
+    };
   }
 
   private handleExecutionError(error: Error, module: Module): never {
