@@ -23,7 +23,6 @@ import Resolver, {
   resolveWatchPlugin,
 } from 'jest-resolve';
 import {
-  clearLine,
   globsToMatcher,
   replacePathSepForGlob,
   requireOrImportModule,
@@ -482,17 +481,10 @@ const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
   const testPathPatterns = new TestPathPatterns(patterns);
 
   if (!testPathPatterns.isValid()) {
-    clearLine(process.stdout);
-
-    // eslint-disable-next-line no-console
-    console.log(
-      chalk.red(
-        `  Invalid testPattern ${testPathPatterns.toPretty()} supplied. ` +
-          'Running all tests instead.',
-      ),
+    throw createConfigError(
+      `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
+        '  Add a backslash before special characters to match them literally.',
     );
-
-    return new TestPathPatterns([]);
   }
 
   return testPathPatterns;

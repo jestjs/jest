@@ -58,6 +58,10 @@ With `jest-circus`, every `test.concurrent` test has its own assertion count for
 
 An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
+### Invalid test path patterns
+
+`jest 'a('` and `--testPathPatterns 'a('` now fail, because the pattern is not a valid regular expression. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.

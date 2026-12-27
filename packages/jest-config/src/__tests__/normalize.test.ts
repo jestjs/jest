@@ -1959,12 +1959,12 @@ describe('testPathPatterns', () => {
         expect(options.testPathPatterns.patterns).toEqual(['a/b']);
       });
 
-      it('ignores invalid regular expressions and logs a warning', async () => {
-        const argv = {[opt.property]: ['a(']} as Config.Argv;
-        const {options} = await normalize(initialOptions, argv);
+      it('throws for invalid regular expressions', async () => {
+        const argv = {[opt.property]: ['a', 'b(']} as Config.Argv;
 
-        expect(options.testPathPatterns.patterns).toEqual([]);
-        expect(jest.mocked(console.log).mock.calls[0][0]).toMatchSnapshot();
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /must be valid regular expressions, but received: .*a\|b\(/,
+        );
       });
 
       it(`joins multiple ${opt.name} if set`, async () => {
