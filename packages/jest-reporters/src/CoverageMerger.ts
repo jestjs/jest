@@ -28,7 +28,7 @@ const isComplete = (hits: object, map: object) => {
   const keys = Object.keys(hits);
   return (
     keys.length === Object.keys(map).length &&
-    keys.every((key, index) => key === String(index) && key in map)
+    keys.every((key, index) => key === String(index))
   );
 };
 
@@ -47,18 +47,14 @@ const addCounts = (a: number, b: number) => a + b;
 const addBranchCounts = (a: Array<number>, b: Array<number>) =>
   a.map((count, index) => count + b[index]);
 
-// Returns `undefined` when the two don't have the same entries.
+// Returns `undefined` when `source` has no count for an entry.
 function addEntries<T>(
   target: Record<string, T>,
   source: Record<string, T>,
   add: (a: T, b: T) => T,
 ): Record<string, T> | undefined {
-  const keys = Object.keys(target);
-  if (keys.length !== Object.keys(source).length) {
-    return undefined;
-  }
   const sum: Record<string, T> = {};
-  for (const key of keys) {
+  for (const key of Object.keys(target)) {
     if (!(key in source)) {
       return undefined;
     }

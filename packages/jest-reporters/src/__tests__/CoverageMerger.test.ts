@@ -35,6 +35,9 @@ function sign(number) {
 }
 `;
 
+// Has the same entries as `code` at other locations.
+const movedCode = `\n${code}`;
+
 // What a test file reports after loading `source` and calling `sign`.
 function cover(
   source: string,
@@ -179,8 +182,12 @@ test.each<[string, Array<CoverageMapData>]>([
     [cover(code, [1]), cover(otherCode, [-1]), cover(code, [2])],
   ],
   [
+    'has moved',
+    [cover(code, [1]), cover(movedCode, [-1]), cover(movedCode, [2])],
+  ],
+  [
     'has no hash',
-    [withoutHash(cover(code, [1])), withoutHash(cover(otherCode, [-1]))],
+    [withoutHash(cover(code, [1])), withoutHash(cover(movedCode, [-1]))],
   ],
   [
     'has two statements at one location',
@@ -251,7 +258,7 @@ test.each<[string, Array<CoverageMapData>]>([
   }),
   [
     'tracks the outcome of its branches',
-    [1, -1].map(number =>
+    [1, -1, 6].map(number =>
       cover(
         'function sign(number) { return number < 0 || number > 5; }',
         [number],
