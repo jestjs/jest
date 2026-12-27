@@ -2586,6 +2586,7 @@ describe('coverageThreshold', () => {
     [{global: null}, '{"coverageThreshold":{"global":{"lines":80}}}'],
     [{'./src/': 80}, '{"coverageThreshold":{"./src/":{"lines":80}}}'],
     [{lines: 80}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{global: [80]}, '{"coverageThreshold":{"global":{"lines":80}}}'],
   ])('rejects %j', async (coverageThreshold, message) => {
     const error = await normalizeThreshold(coverageThreshold).catch(
       error => error,

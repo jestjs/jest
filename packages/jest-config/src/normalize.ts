@@ -153,9 +153,13 @@ function validateCoverageThreshold(
   for (const [group, thresholds] of Object.entries(coverageThreshold)) {
     const groupName = chalk.bold(`coverageThreshold["${group}"]`);
 
-    if (typeof thresholds !== 'object' || thresholds === null) {
+    if (
+      typeof thresholds !== 'object' ||
+      thresholds === null ||
+      Array.isArray(thresholds)
+    ) {
       const example = COVERAGE_METRICS.includes(group)
-        ? {global: {[group]: thresholds}}
+        ? {global: {[group]: 80}}
         : {[group]: {lines: 80}};
       throw createConfigError(
         `  Option ${groupName} must be an object, for example:\n\n` +
