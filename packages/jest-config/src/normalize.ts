@@ -846,6 +846,11 @@ export default async function normalize(
         }
         break;
       case 'projects':
+        // Only the global config lists projects, and expanding their globs here
+        // would repeat that work for every project.
+        if (isProjectOptions) {
+          break;
+        }
         value = (oldOptions[key] || [])
           .map(project =>
             typeof project === 'string'
