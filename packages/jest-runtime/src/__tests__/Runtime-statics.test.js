@@ -47,19 +47,19 @@ describe('Runtime statics', () => {
   });
 
   test('Runtime.createHasteMap ignores a cache directory inside rootDir', async () => {
+    const rootDir = path.normalize('/root');
+    const cacheDirectory = path.join(rootDir, 'cache');
     await Runtime.createHasteMap(
       {
         ...projectConfig,
-        cacheDirectory: path.join('/root', 'cache'),
+        cacheDirectory,
         modulePathIgnorePatterns: [],
-        rootDir: '/root',
+        rootDir,
       },
       options,
     );
     expect(HasteMap.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ignorePattern: new RegExp(path.join('/root', 'cache')),
-      }),
+      expect.objectContaining({ignorePattern: new RegExp(cacheDirectory)}),
     );
   });
 
