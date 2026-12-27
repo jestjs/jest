@@ -117,7 +117,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
   moduleMocker: ModuleMocker | null;
   customExportConditions = ['node', 'node-addons'];
   private readonly _configuredExportConditions?: Array<string>;
-  private readonly _globalsCleaner: GlobalsCleaner;
+  private _globalsCleaner: GlobalsCleaner | null;
 
   // while `context` is unused, it should always be passed
   constructor(config: JestEnvironmentConfig, _context: EnvironmentContext) {
@@ -287,7 +287,8 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
     this.context = null;
     this.fakeTimers = null;
     this.fakeTimersModern = null;
-    this._globalsCleaner.clear();
+    this._globalsCleaner?.clear();
+    this._globalsCleaner = null;
   }
 
   exportConditions(): Array<string> {

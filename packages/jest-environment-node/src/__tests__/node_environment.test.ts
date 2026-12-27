@@ -218,7 +218,10 @@ describe('globals cleanup in on mode', () => {
   });
 
   it('can be torn down twice', async () => {
+    const {proxy, revoke} = Proxy.revocable({}, {});
+    Reflect.set(env.global, 'probe', proxy);
     await env.teardown();
+    revoke();
 
     await expect(env.teardown()).resolves.toBeUndefined();
   });
