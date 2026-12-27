@@ -39,6 +39,11 @@ test.each([
   ['a matcher', () => expectationFromBefore.toBe(1)],
   ['expect.getState()', () => jestExpect.getState()],
   ['expect.assertions()', () => jestExpect.assertions(1)],
+  ['expect.extend()', () => jestExpect.extend({})],
+  [
+    'expect.addEqualityTesters()',
+    () => jestExpect.addEqualityTesters([() => undefined]),
+  ],
 ])('%s explains that the environment is gone', async (_, callback) => {
   const error = await getErrorAfterTeardown(callback);
 

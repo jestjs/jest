@@ -81,6 +81,8 @@ export const setMatchers = (
   isInternal: boolean,
   expect: Expect,
 ): void => {
+  const registeredMatchers = getMatchers();
+
   for (const [key, matcher] of Object.entries(matchers)) {
     if (typeof matcher !== 'function') {
       throw new TypeError(
@@ -146,11 +148,18 @@ export const setMatchers = (
     });
   }
 
-  Object.assign((globalThis as any)[JEST_MATCHERS_OBJECT].matchers, matchers);
+  Object.assign(registeredMatchers, matchers);
 };
 
-export const getCustomEqualityTesters = (): Array<Tester> =>
-  (globalThis as any)[JEST_MATCHERS_OBJECT].customEqualityTesters;
+export const getCustomEqualityTesters = (): Array<Tester> => {
+  const testers: Array<Tester> | undefined = (globalThis as any)[
+    JEST_MATCHERS_OBJECT
+  ].customEqualityTesters;
+  if (testers === undefined) {
+    throw new ReferenceError(TORN_DOWN_MESSAGE);
+  }
+  return testers;
+};
 
 export const addCustomEqualityTesters = (newTesters: Array<Tester>): void => {
   if (!Array.isArray(newTesters)) {
@@ -161,7 +170,5 @@ export const addCustomEqualityTesters = (newTesters: Array<Tester>): void => {
     );
   }
 
-  (globalThis as any)[JEST_MATCHERS_OBJECT].customEqualityTesters.push(
-    ...newTesters,
-  );
+  getCustomEqualityTesters().push(...newTesters);
 };
