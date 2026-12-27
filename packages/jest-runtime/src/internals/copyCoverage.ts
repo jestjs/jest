@@ -5,60 +5,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {JestEnvironment} from '@jest/environment';
-
-type Coverage = JestEnvironment['global']['__coverage__'];
-type FileCoverage = Coverage[string] & {hash?: string};
-
-// The parts of a file's coverage that Istanbul's `hash` covers.
-const HASHED_KEYS = new Set<string>([
-  '_coverageSchema',
-  'branchMap',
-  'fnMap',
-  'hash',
-  'inputSourceMap',
-  'path',
-  'statementMap',
-]);
-
-// Shared by all test files in a worker.
-const copiedFiles = new Map<string, FileCoverage>();
-
-function copyFileCoverage(
-  filePath: string,
-  fileCoverage: FileCoverage,
-): FileCoverage {
-  const copied = copiedFiles.get(filePath);
-  if (copied && copied.hash === fileCoverage.hash) {
-    return Object.fromEntries(
-      Object.entries(fileCoverage).map(([key, value]) => [
-        key,
-        HASHED_KEYS.has(key)
-          ? copied[key as keyof FileCoverage]
-          : structuredClone(value),
-      ]),
-    ) as FileCoverage;
+/**
+ * Copies Istanbul coverage. It can be large and is plain data, which this copies
+ * much faster than `structuredClone`.
+ */
+export function copyCoverage<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) {
+    return value;
   }
-
-  const copy = structuredClone(fileCoverage);
-  if (copy.hash !== undefined) {
-    // Merging coverage replaces the properties of `copy`.
-    copiedFiles.set(filePath, {...copy});
+  if (Array.isArray(value)) {
+    // `value.map` would create the array in the test environment.
+    return Array.from(value, item => copyCoverage(item)) as T;
   }
-  return copy;
-}
-
-// Only the hit counts of a file differ between test files, and its locations and
-// source map are most of the data, so the copies share those.
-export function copyCoverage(coverage: Coverage): Coverage {
-  // Not set when no coverage was collected.
-  return (
-    coverage &&
-    Object.fromEntries(
-      Object.entries(coverage).map(([filePath, fileCoverage]) => [
-        filePath,
-        copyFileCoverage(filePath, fileCoverage as FileCoverage),
-      ]),
-    )
-  );
+  const copy: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    copy[key] = copyCoverage(item);
+  }
+  return copy as T;
 }

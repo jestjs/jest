@@ -5,100 +5,50 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {createCoverageMap} from 'istanbul-lib-coverage';
+import {runInNewContext} from 'node:vm';
+import {createInstrumenter} from 'istanbul-lib-instrument';
+import {copyCoverage} from '../copyCoverage';
 
-const location = (line: number) => ({
-  end: {column: 1, line},
-  start: {column: 0, line},
-});
+const createCoverage = () => {
+  const instrumented = createInstrumenter({esModules: false}).instrumentSync(
+    'function sign(number) { return number < 0 ? -1 : 1; } sign(1);',
+    '/sign.js',
+  );
+  const context: {__coverage__?: any} = {};
+  runInNewContext(instrumented, context);
+  return context.__coverage__;
+};
 
-// What a test file has in `__coverage__`: every test file gets new objects.
-const createCoverage = (hits: number, hash?: string, line = 1) => ({
-  '/sum.js': {
-    b: {0: [hits, 0]},
-    bT: {0: [hits, 0]},
-    branchMap: {
-      0: {
-        line,
-        loc: location(line),
-        locations: [location(line), location(line + 1)],
-        type: 'if',
-      },
-    },
-    f: {0: hits},
-    fnMap: {
-      0: {decl: location(line), line, loc: location(line), name: 'sum'},
-    },
-    ...(hash !== undefined && {hash}),
-    inputSourceMap: {mappings: 'AAAA', sources: ['sum.ts'], version: 3},
-    path: '/sum.js',
-    s: {0: hits},
-    statementMap: {0: location(line)},
-  },
-});
+// Every object and array in `value`, including `value`.
+const getObjects = (value: unknown): Array<object> =>
+  typeof value === 'object' && value !== null
+    ? [value, ...Object.values(value).flatMap(getObjects)]
+    : [];
 
 describe('copyCoverage', () => {
-  let copyCoverage: typeof import('../copyCoverage').copyCoverage;
-
-  beforeEach(() => {
-    jest.resetModules();
-    ({copyCoverage} = require('../copyCoverage'));
-  });
-
-  const getFile = (coverage: ReturnType<typeof createCoverage>) =>
-    copyCoverage(coverage)['/sum.js'] as (typeof coverage)['/sum.js'];
-
   it('returns undefined without coverage', () => {
-    expect(copyCoverage(undefined as any)).toBeUndefined();
+    expect(copyCoverage(undefined)).toBeUndefined();
   });
 
-  it('shares the locations and source map of a file between test files', () => {
-    const first = getFile(createCoverage(1, 'shared'));
-    const second = getFile(createCoverage(2, 'shared'));
+  it('copies everything', () => {
+    const coverage = createCoverage();
+    coverage['/sign.js'].inputSourceMap = {file: null, sources: ['sign.ts']};
 
-    expect(first).toEqual(createCoverage(1, 'shared')['/sum.js']);
-    expect(second).toEqual(createCoverage(2, 'shared')['/sum.js']);
-    expect(second.statementMap).toBe(first.statementMap);
-    expect(second.fnMap).toBe(first.fnMap);
-    expect(second.branchMap).toBe(first.branchMap);
-    expect(second.inputSourceMap).toBe(first.inputSourceMap);
+    expect(copyCoverage(coverage)).toStrictEqual(structuredClone(coverage));
   });
 
-  it('copies the hit counts for every test file', () => {
-    getFile(createCoverage(1, 'hits'));
-    const coverage = createCoverage(2, 'hits');
-    const copy = getFile(coverage);
+  it('shares no objects with the test environment', () => {
+    const coverage = createCoverage();
+    const objects = new Set(getObjects(coverage));
+    const copies = getObjects(copyCoverage(coverage));
 
-    coverage['/sum.js'].s[0]++;
-    coverage['/sum.js'].f[0]++;
-    coverage['/sum.js'].b[0][0]++;
-    coverage['/sum.js'].bT[0][0]++;
-
-    expect(copy).toEqual(createCoverage(2, 'hits')['/sum.js']);
-  });
-
-  it('copies everything when the hash differs', () => {
-    getFile(createCoverage(1, 'before', 1));
-
-    expect(getFile(createCoverage(1, 'after', 5))).toEqual(
-      createCoverage(1, 'after', 5)['/sum.js'],
-    );
-  });
-
-  it('copies everything when there is no hash', () => {
-    getFile(createCoverage(1, undefined, 1));
-
-    expect(getFile(createCoverage(1, undefined, 5))).toEqual(
-      createCoverage(1, undefined, 5)['/sum.js'],
-    );
-  });
-
-  it('is not affected by merging an earlier copy', () => {
-    const map = createCoverageMap(copyCoverage(createCoverage(1, 'merged')));
-    map.merge(createCoverage(2, 'other', 5));
-
-    expect(getFile(createCoverage(3, 'merged'))).toEqual(
-      createCoverage(3, 'merged')['/sum.js'],
-    );
+    expect(copies).toHaveLength(objects.size);
+    expect(copies.filter(copy => objects.has(copy))).toEqual([]);
+    // Not even their prototypes, which would keep the environment in memory.
+    for (const copy of copies) {
+      expect([Object.prototype, Array.prototype]).toContain(
+        Object.getPrototypeOf(copy),
+      );
+    }
   });
 });
