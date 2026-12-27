@@ -330,7 +330,7 @@ export class ModuleExecutor {
     try {
       this.probedWrappers.set(filename, {
         scriptSource,
-        wrapper: this.compileWrapper(scriptSource, filename, vmContext),
+        wrapper: this.compileWrapper(scriptSource, filename, vmContext, false),
       });
       return false;
     } catch (error) {
@@ -429,7 +429,7 @@ export class ModuleExecutor {
     scriptSource: string,
     filename: string,
     vmContext: VMContext,
-    isInternalModule = false,
+    isInternalModule: boolean,
   ): ModuleWrapper {
     const scriptFilename = this.resolution.isCoreModule(filename)
       ? `jest-nodejs-core-${filename}`

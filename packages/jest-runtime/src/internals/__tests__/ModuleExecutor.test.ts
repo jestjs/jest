@@ -330,6 +330,25 @@ describe('ModuleExecutor', () => {
       },
     );
 
+    test('has a callback in a file that is checked for ESM syntax first', () => {
+      const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+      try {
+        makeCompilingExecutor().containsModuleSyntax(
+          'module.exports = 1;',
+          '/m.js',
+        );
+        expect(compileFunction).toHaveBeenCalledWith(
+          'module.exports = 1;',
+          expect.anything(),
+          expect.objectContaining({
+            importModuleDynamically: expect.any(Function),
+          }),
+        );
+      } finally {
+        compileFunction.mockRestore();
+      }
+    });
+
     testWithoutVmModules('always has a callback without vm modules', () => {
       expect(getImportCallbacks(true)).toEqual([expect.any(Function)]);
     });
