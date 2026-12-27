@@ -1,5 +1,5 @@
 ---
-jest-runtime: patch
+jest-runtime: major
 _:
   pr: 16490
 ---
