@@ -871,7 +871,7 @@ export class ModuleMocker {
       f.getMockImplementation = () => {
         const mockConfig = this._ensureMockConfig(f);
         // The dispatcher is internal — surface the user's underlying impl.
-        if (dispatcherImpl && mockConfig.mockImpl === dispatcherImpl) {
+        if (mockConfig.mockImpl === dispatcherImpl) {
           return mockConfig.fallbackImpl as T;
         }
         return mockConfig.mockImpl as T;
