@@ -8,7 +8,6 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import {DOT_EXTENSION} from '@jest/snapshot-utils';
-import {createTranspilingRequire} from '@jest/transform';
 import type {Config} from '@jest/types';
 
 export type SnapshotResolver = {
@@ -25,33 +24,17 @@ export const isSnapshotPath = (path: string): boolean =>
 
 const cache = new Map<string, SnapshotResolver>();
 
-type LocalRequire = <T = unknown>(
-  module: string,
-  applyInteropRequireDefault?: boolean,
-) => Promise<T>;
-
 export const buildSnapshotResolver = async (
   config: Config.ProjectConfig,
-  // TODO: Remove this test-only override in Jest 31.
-  localRequire?: Promise<LocalRequire> | LocalRequire,
 ): Promise<SnapshotResolver> => {
-  const key = config.id;
-  const cached = cache.get(key);
-
+  const cached = cache.get(config.id);
   if (cached) {
     return cached;
   }
 
-  const resolver =
-    typeof config.snapshotResolver === 'string'
-      ? await createCustomSnapshotResolver(
-          config.snapshotResolver,
-          await (localRequire ?? createTranspilingRequire(config)),
-        )
-      : createDefaultSnapshotResolver();
+  const resolver = await createSnapshotResolver(config);
 
-  cache.set(key, resolver);
-
+  cache.set(config.id, resolver);
   return resolver;
 };
 
@@ -78,12 +61,22 @@ function createDefaultSnapshotResolver(): SnapshotResolver {
   };
 }
 
-async function createCustomSnapshotResolver(
-  snapshotResolverPath: string,
-  localRequire: LocalRequire,
+async function createSnapshotResolver(
+  config: Config.ProjectConfig,
 ): Promise<SnapshotResolver> {
+  if (typeof config.snapshotResolver !== 'string') {
+    return createDefaultSnapshotResolver();
+  }
+
+  // Load the transformer outside the test VM so it can import native ESM.
+  const {createTranspilingRequire} = require(
+    require.resolve('@jest/transform', {
+      [Symbol.for('jest-resolve-outside-vm-option')]: true,
+    }),
+  ) as typeof import('@jest/transform');
+  const localRequire = await createTranspilingRequire(config);
   const custom = await localRequire<SnapshotResolver>(
-    snapshotResolverPath,
+    config.snapshotResolver,
     true,
   );
 

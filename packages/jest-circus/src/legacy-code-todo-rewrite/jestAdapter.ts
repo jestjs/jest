@@ -14,7 +14,7 @@ import {
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type Runtime from 'jest-runtime';
-import {type SnapshotState, buildSnapshotResolver} from 'jest-snapshot';
+import type {SnapshotState} from 'jest-snapshot';
 
 const FRAMEWORK_INITIALIZER = require.resolve('./jestAdapterInit');
 
@@ -68,7 +68,6 @@ const runTestFile = async (
     runAndTransformResultsToJestFormat,
   } = frameworkInitializer;
 
-  const snapshotResolver = await buildSnapshotResolver(config);
   const {globals, snapshotState} = await initialize({
     config,
     environment,
@@ -78,7 +77,6 @@ const runTestFile = async (
     runtime,
     sendMessageToJest,
     setGlobalsForRuntime: runtime.setGlobalsForRuntime.bind(runtime),
-    snapshotPath: snapshotResolver.resolveSnapshotPath(testPath),
     testPath,
   });
 

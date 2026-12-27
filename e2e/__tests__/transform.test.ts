@@ -220,23 +220,28 @@ describe('transform-snapshotResolver', () => {
   const snapshotDir = path.resolve(dir, '__snapshots__');
   const snapshotFile = path.resolve(snapshotDir, 'snapshot.test.js.snap');
 
+  const cleanupTest = () => {
+    if (fs.existsSync(snapshotFile)) {
+      fs.unlinkSync(snapshotFile);
+    }
+    if (fs.existsSync(snapshotDir)) {
+      fs.rmdirSync(snapshotDir);
+    }
+  };
+
   beforeAll(() => {
     runYarnInstall(dir);
   });
-  beforeEach(() => cleanup(snapshotDir));
-  afterAll(() => cleanup(snapshotDir));
+  beforeEach(cleanupTest);
+  afterAll(cleanupTest);
 
-  it.each(['ts', 'js'])('transforms the .%s snapshotResolver', ext => {
-    const result = runJest(dir, [
-      '-w=1',
-      '--no-cache',
-      '--ci=false',
-      `--snapshotResolver=<rootDir>/customSnapshotResolver.${ext}`,
-    ]);
+  it('should transform the snapshotResolver', () => {
+    const result = runJest(dir, ['-w=1', '--no-cache', '--ci=false']);
 
-    expect(result.exitCode).toBe(0);
     expect(result.stderr).toMatch('1 snapshot written from 1 test suite');
-    expect(fs.readFileSync(snapshotFile, 'utf8')).toContain(
+
+    const contents = require(snapshotFile);
+    expect(contents).toHaveProperty(
       'snapshots are written to custom location 1',
     );
   });

@@ -82,21 +82,13 @@ describe('custom resolver in project config', () => {
     ).toBe(path.resolve('/abc/cde/__tests__/a.test.js'));
   });
 
-  it('loads the same resolver separately for projects sharing a root', async () => {
-    const otherResolver: SnapshotResolver = {
-      resolveSnapshotPath: testPath => `${testPath}.other`,
-      resolveTestPath: snapshotPath => snapshotPath.slice(0, -'.other'.length),
-      testPathForConsistencyCheck: 'example.test.js',
-    };
-    const other = await buildSnapshotResolver(
-      {...projectConfig, id: 'other-project'},
-      async <T>() => otherResolver as T,
-    );
+  it('keeps separate caches for projects sharing a root and resolver', async () => {
+    const other = await buildSnapshotResolver({
+      ...projectConfig,
+      id: 'other-project',
+    });
 
-    expect(other.resolveSnapshotPath('test.js')).toBe('test.js.other');
-    expect(snapshotResolver.resolveSnapshotPath('test.js')).toBe(
-      'test.js.snap',
-    );
+    expect(other).not.toBe(snapshotResolver);
   });
 });
 

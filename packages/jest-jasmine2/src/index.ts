@@ -17,7 +17,7 @@ import {
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
 import type Runtime from 'jest-runtime';
-import {type SnapshotState, buildSnapshotResolver} from 'jest-snapshot';
+import type {SnapshotState} from 'jest-snapshot';
 import {ErrorWithStack} from 'jest-util';
 import installEach from './each';
 import {installErrorOnPrivate} from './errorOnPrivate';
@@ -292,8 +292,7 @@ export default async function jasmine2(
     });
   }
 
-  const snapshotResolver = await buildSnapshotResolver(config);
-  const snapshotState: SnapshotState = runtime
+  const snapshotState: SnapshotState = await runtime
     .requireInternalModule<typeof import('./setup_jest_globals')>(
       require.resolve('./setup_jest_globals.js'),
     )
@@ -301,7 +300,6 @@ export default async function jasmine2(
       config,
       globalConfig,
       localRequire: runtime.requireModule.bind(runtime),
-      snapshotPath: snapshotResolver.resolveSnapshotPath(testPath),
       testPath,
     });
 

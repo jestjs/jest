@@ -23,7 +23,11 @@ import {
   formatResultsErrors,
 } from 'jest-message-util';
 import type Runtime from 'jest-runtime';
-import {SnapshotState, addSerializer} from 'jest-snapshot';
+import {
+  SnapshotState,
+  addSerializer,
+  buildSnapshotResolver,
+} from 'jest-snapshot';
 import globals from '..';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
@@ -67,7 +71,6 @@ export const initialize = async ({
   parentProcess,
   sendMessageToJest,
   setGlobalsForRuntime,
-  snapshotPath,
   testPath,
 }: {
   config: Config.ProjectConfig;
@@ -75,7 +78,6 @@ export const initialize = async ({
   runtime: Runtime;
   globalConfig: Config.GlobalConfig;
   localRequire: <T = unknown>(path: string) => T;
-  snapshotPath: string;
   testPath: string;
   parentProcess: typeof Process;
   sendMessageToJest?: TestFileEvent;
@@ -150,6 +152,8 @@ export const initialize = async ({
   for (const path of [...config.snapshotSerializers].reverse())
     addSerializer(localRequire(path));
 
+  const snapshotResolver = await buildSnapshotResolver(config);
+  const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand: globalConfig.expand,
     prettierPath: config.prettierPath,

@@ -7,7 +7,11 @@
 
 import {jestExpect} from '@jest/expect';
 import type {Config} from '@jest/types';
-import {SnapshotState, addSerializer} from 'jest-snapshot';
+import {
+  SnapshotState,
+  addSerializer,
+  buildSnapshotResolver,
+} from 'jest-snapshot';
 import type {Plugin} from 'pretty-format';
 import type {
   Attributes,
@@ -19,7 +23,6 @@ export type SetupOptions = {
   config: Config.ProjectConfig;
   globalConfig: Config.GlobalConfig;
   localRequire: (moduleName: string) => Plugin;
-  snapshotPath: string;
   testPath: string;
 };
 
@@ -88,13 +91,12 @@ const patchJasmine = () => {
   })(globalThis.jasmine.Spec);
 };
 
-export default function setupJestGlobals({
+export default async function setupJestGlobals({
   config,
   globalConfig,
   localRequire,
-  snapshotPath,
   testPath,
-}: SetupOptions): SnapshotState {
+}: SetupOptions): Promise<SnapshotState> {
   // Jest tests snapshotSerializers in order preceding built-in serializers.
   // Therefore, add in reverse because the last added is the first tested.
   for (let i = config.snapshotSerializers.length - 1; i >= 0; i--) {
@@ -104,6 +106,8 @@ export default function setupJestGlobals({
   patchJasmine();
   const {expand, updateSnapshot} = globalConfig;
   const {prettierPath, rootDir, snapshotFormat} = config;
+  const snapshotResolver = await buildSnapshotResolver(config);
+  const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand,
     prettierPath,
