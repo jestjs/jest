@@ -30,6 +30,7 @@ import type {Config} from '@jest/types';
 import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
+import CoverageMerger from './CoverageMerger';
 import getWatermarks from './getWatermarks';
 import type {ReporterContext} from './types';
 
@@ -133,6 +134,7 @@ async function loadV8Converter(
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
+  private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
@@ -144,6 +146,7 @@ export default class CoverageReporter extends BaseReporter {
     super();
     this._context = context;
     this._coverageMap = istanbulCoverage.createCoverageMap({});
+    this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._v8CoverageResults = [];
@@ -156,7 +159,7 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     if (testResult.coverage) {
-      this._coverageMap.merge(testResult.coverage);
+      this._coverageMerger.merge(testResult.coverage);
     }
   }
 
