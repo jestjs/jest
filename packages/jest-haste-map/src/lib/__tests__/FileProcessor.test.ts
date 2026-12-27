@@ -534,6 +534,9 @@ describe('FileProcessor', () => {
     it.each([
       [[], ''],
       [['./a', './b', './c'], './a\0./b\0./c'],
+      // A custom `dependencyExtractor` can return these.
+      [[undefined], ''],
+      [[null], ''],
     ])('stores the dependencies %j', async (dependencies, expected) => {
       const hasteMap = createEmptyMap();
       hasteMap.files.set('0.js', ['', 1000, 42, 0, '', null]);
@@ -541,7 +544,11 @@ describe('FileProcessor', () => {
         maxWorkers: 1,
         workerPath: FAKE_WORKER_PATH,
       });
-      jest.mocked(pool.get).mockReturnValue(makeWorker({dependencies}));
+      jest
+        .mocked(pool.get)
+        .mockReturnValue(
+          makeWorker({dependencies: dependencies as Array<string>}),
+        );
       const fp = new FileProcessor(makeOptions(), console, pool);
 
       await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
@@ -603,14 +610,28 @@ describe('FileProcessor', () => {
     });
 
     describe('choosing between this process and workers', () => {
-      async function build(fileCount: number, options = {}) {
+      async function build(fileCount: number, options = {}, size = 42) {
         const hasteMap = createEmptyMap();
         // Files that were already processed do not count towards the limit.
         for (let index = 0; index < 300; index++) {
-          hasteMap.files.set(`src/old${index}.js`, ['', 1000, 42, 1, '', null]);
+          hasteMap.files.set(`src/old${index}.js`, [
+            '',
+            1000,
+            1024 * 1024,
+            1,
+            '',
+            null,
+          ]);
         }
         for (let index = 0; index < fileCount; index++) {
-          hasteMap.files.set(`src/new${index}.js`, ['', 1000, 42, 0, '', null]);
+          hasteMap.files.set(`src/new${index}.js`, [
+            '',
+            1000,
+            size,
+            0,
+            '',
+            null,
+          ]);
         }
 
         const pool = new MockWorkerPool({
@@ -643,12 +664,65 @@ describe('FileProcessor', () => {
         await expect(build(203)).resolves.toEqual({farm: 3, inBand: 200});
       });
 
+      it('uses workers for the files after the first 5 MB', async () => {
+        await expect(build(7, {}, 1024 * 1024)).resolves.toEqual({
+          farm: 2,
+          inBand: 5,
+        });
+      });
+
+      it('uses workers for a file larger than 5 MB', async () => {
+        await expect(build(1, {}, 5 * 1024 * 1024 + 1)).resolves.toEqual({
+          farm: 1,
+          inBand: 0,
+        });
+      });
+
       it.each([
         {dependencyExtractor: '/fake/extractor.js'},
         {hasteImplModulePath: '/fake/hasteImpl.js'},
       ])('uses workers for every file with %j', async options => {
         await expect(build(3, options)).resolves.toEqual({farm: 3, inBand: 0});
       });
+    });
+
+    it('reports only the duplicate mock when an earlier file also fails', async () => {
+      const onUnhandledRejection = jest.fn();
+      process.on('unhandledRejection', onUnhandledRejection);
+      try {
+        const hasteMap = createEmptyMap();
+        for (const file of [
+          'package.json',
+          'a/__mocks__/foo.js',
+          'b/__mocks__/foo.js',
+        ]) {
+          hasteMap.files.set(file, ['', 1000, 42, 0, '', null]);
+        }
+        const pool = new MockWorkerPool({
+          maxWorkers: 1,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        const worker = makeWorker();
+        worker.worker.mockRejectedValueOnce(new Error('Cannot parse'));
+        jest.mocked(pool.get).mockReturnValue(worker);
+        const fp = new FileProcessor(
+          makeOptions({
+            mocksPattern: /__mocks__/,
+            throwOnModuleCollision: true,
+          }),
+          {...console, error: jest.fn()},
+          pool,
+        );
+
+        expect(() =>
+          fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn()),
+        ).toThrow(DuplicateError);
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(onUnhandledRejection).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', onUnhandledRejection);
+      }
     });
 
     it('calls recoverDuplicates for each removed file', async () => {

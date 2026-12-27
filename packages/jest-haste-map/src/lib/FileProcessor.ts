@@ -26,17 +26,18 @@ import {isIgnorableFileError} from './isIgnorableFileError';
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 const PACKAGE_JSON = `${path.sep}package.json`;
 
-// Reading this many files takes less time than starting the workers.
+// Reading this much usually takes less time than starting the workers.
 const MAX_FILES_BEFORE_WORKERS = 200;
+const MAX_BYTES_BEFORE_WORKERS = 5 * 1024 * 1024;
 
 function joinDependencies(dependencies: Array<string>): string {
-  if (dependencies.length !== 1) {
-    return dependencies.join(H.DEPENDENCY_DELIM);
-  }
+  const joined = dependencies.join(H.DEPENDENCY_DELIM);
   // `join` returns a single string as is, and V8 can keep the whole source file
   // in memory for a string that was cut out of it. Going through UTF-16 copies
   // any string without changing it.
-  return Buffer.from(dependencies[0], 'utf16le').toString('utf16le');
+  return dependencies.length === 1
+    ? Buffer.from(joined, 'utf16le').toString('utf16le')
+    : joined;
 }
 
 type HasteWorker = typeof import('../worker');
@@ -361,9 +362,10 @@ export class FileProcessor {
       this._options.dependencyExtractor == null &&
       this._options.hasteImplModulePath == null;
 
+    let bytesToProcess = 0;
     const promises: Array<Promise<void>> = [];
     try {
-      for (const relativeFilePath of filesToProcess.keys()) {
+      for (const [relativeFilePath, fileMetadata] of filesToProcess) {
         if (
           this._options.skipPackageJson &&
           relativeFilePath.endsWith(PACKAGE_JSON)
@@ -375,19 +377,27 @@ export class FileProcessor {
           this._options.rootDir,
           relativeFilePath,
         );
+        const size = fileMetadata[H.SIZE];
         const promise = this.processFile(hasteMap, map, mocks, filePath, {
           forceInBand:
-            canProcessInBand && promises.length < MAX_FILES_BEFORE_WORKERS,
+            canProcessInBand &&
+            promises.length < MAX_FILES_BEFORE_WORKERS &&
+            bytesToProcess + size <= MAX_BYTES_BEFORE_WORKERS,
         });
-        if (promise) {
-          promises.push(promise);
+        if (!promise) {
+          continue;
         }
+
+        promises.push(promise);
+        bytesToProcess += size;
       }
     } catch (error) {
       // `processFile` throws synchronously on a duplicate manual mock when
       // `throwOnModuleCollision` is set, which would otherwise escape before
       // the settlement handlers below can shut the worker farm down.
       this._workerPool.end();
+      // Files that were already started can still fail. Report only this error.
+      void Promise.allSettled(promises);
       throw error;
     }
 
