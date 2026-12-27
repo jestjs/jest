@@ -64,11 +64,6 @@ const MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES = [
   'SyntaxError: Unexpected',
 ];
 
-// Matches `import(`, `import.source(` and a comment after `import`, and calls
-// that run code from a string, whose imports go through the file that runs it.
-const MAY_IMPORT_DYNAMICALLY =
-  /\bimport\s*[(./]|\beval\b|\b(?:Async)?Function\s*\(|\.constructor\s*\(/;
-
 const NODE_MODULE_PARAMETERS = [
   'module',
   'exports',
@@ -265,7 +260,11 @@ export class ModuleExecutor {
 
       const transformedCode = this.transformCache.transform(filename, options);
 
-      const compiledFunction = this.compile(transformedCode, filename);
+      const compiledFunction = this.compile(
+        transformedCode,
+        filename,
+        options?.isInternalModule ?? false,
+      );
       if (compiledFunction === null) {
         return 'env-disposed';
       }
@@ -377,6 +376,7 @@ export class ModuleExecutor {
   private compile(
     scriptSource: string,
     filename: string,
+    isInternalModule: boolean,
   ): ModuleWrapper | null {
     const vmContext = this.environment.getVmContext();
 
@@ -403,7 +403,12 @@ export class ModuleExecutor {
     }
 
     try {
-      return this.compileWrapper(scriptSource, filename, vmContext);
+      return this.compileWrapper(
+        scriptSource,
+        filename,
+        vmContext,
+        isInternalModule,
+      );
     } catch (error: any) {
       if (!this.isEsmSyntaxError(error, scriptSource, vmContext)) {
         throw handlePotentialSyntaxError(error);
@@ -424,6 +429,7 @@ export class ModuleExecutor {
     scriptSource: string,
     filename: string,
     vmContext: VMContext,
+    isInternalModule = false,
   ): ModuleWrapper {
     const scriptFilename = this.resolution.isCoreModule(filename)
       ? `jest-nodejs-core-${filename}`
@@ -434,22 +440,25 @@ export class ModuleExecutor {
         scriptSource,
         scriptFilename,
         vmContext,
+        isInternalModule,
       ),
       parsingContext: vmContext,
     }) as ModuleWrapper;
   }
 
   // With vm modules enabled, V8 can't reuse the compiled code of a file that has
-  // this callback, so every test file would compile the file again. Without them
-  // it can, and the search would only cost time.
+  // this callback, so every test file would compile all of Jest again. User code
+  // always gets it, because code it runs from a string can import too.
   private getDynamicImport(
     scriptSource: string,
     scriptFilename: string,
     vmContext: VMContext,
+    isInternalModule: boolean,
   ): CompileFunctionOptions['importModuleDynamically'] {
     if (
       runtimeSupportsVmModules &&
-      !MAY_IMPORT_DYNAMICALLY.test(scriptSource)
+      isInternalModule &&
+      !scriptSource.includes('import')
     ) {
       return undefined;
     }

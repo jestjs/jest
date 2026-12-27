@@ -249,7 +249,7 @@ describe('ModuleExecutor', () => {
       ? test.each
       : test.skip.each;
 
-    function execWithDynamicImport(source: string) {
+    function execWithDynamicImport(source: string, isInternalModule?: boolean) {
       const dynamicImport = jest.fn<ModuleExecutorOptions['dynamicImport']>();
       const executor = makeCompilingExecutor({
         dynamicImport,
@@ -264,29 +264,36 @@ describe('ModuleExecutor', () => {
         loaded: false,
         path: '/',
       };
-      executor.exec(localModule, undefined, new Map(), null, undefined);
+      executor.exec(
+        localModule,
+        isInternalModule === undefined
+          ? undefined
+          : {
+              isInternalModule,
+              supportsDynamicImport: true,
+              supportsExportNamespaceFrom: false,
+              supportsStaticESM: false,
+              supportsTopLevelAwait: false,
+            },
+        new Map(),
+        null,
+        undefined,
+      );
       return {dynamicImport, exports: localModule.exports};
     }
 
     testEachWithVmEsm([
-      ['a call', "import('a')"],
-      ['a call after a space', "import ('a')"],
-      ['a call after a line break', "import\n('a')"],
-      ['a call after a comment', "import/* a */('a')"],
-      // The imports are split so that only the way to run the string matches.
-      ['eval', "eval('imp' + 'ort(\"a\")')"],
-      ['new Function', "new Function('return imp' + 'ort(\"a\")')()"],
+      ['a call', "import('a')", false],
+      ['a call in an internal module', "import('a')", true],
       [
-        'the constructor of an async function',
-        "(async () => {}).constructor('return imp' + 'ort(\"a\")')()",
+        'a string',
+        "Function.apply(null, ['return imp' + 'ort(\"a\")'])()",
+        false,
       ],
-      [
-        'a variable named AsyncFunction',
-        "(AsyncFunction => new AsyncFunction('return imp' + 'ort(\"a\")')())((async () => {})['constructor'])",
-      ],
-    ])('goes through Jest for %s', async (_name, expression) => {
+    ])('goes through Jest for %s', async (_name, expression, isInternal) => {
       const {dynamicImport, exports} = execWithDynamicImport(
         `module.exports = ${expression};`,
+        isInternal,
       );
       // The import fails because the mock does not return a module.
       await expect(exports).rejects.toMatchObject({
@@ -298,10 +305,10 @@ describe('ModuleExecutor', () => {
       expect(dynamicImport.mock.calls[0][1]).toBe('/m.js');
     });
 
-    function getImportCallbacks(source: string) {
+    function getImportCallbacks(isInternalModule?: boolean) {
       const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
       try {
-        execWithDynamicImport(source);
+        execWithDynamicImport('module.exports = 1;', isInternalModule);
         return compileFunction.mock.calls.map(
           call => call[2]?.importModuleDynamically,
         );
@@ -310,27 +317,21 @@ describe('ModuleExecutor', () => {
       }
     }
 
-    // `import.source()` is a syntax error in some supported versions of Node.
-    testEachWithVmEsm([
-      ['with an import call', "import('a')", true],
-      ['with a source phase import', "/* import.source('a') */", true],
-      ['without an import', "require('a')", false],
-      ['with import in a name', 'importFile(imports.a)', false],
-      ['with a check for a function', 'module instanceof Function', false],
-      ['with the name of a constructor', 'module.constructor.name', false],
-    ])(
-      'only gets a callback when the file can import: %s',
-      (_name, source, hasCallback) => {
-        expect(
-          getImportCallbacks(`module.exports = () => { ${source} };`),
-        ).toEqual([hasCallback ? expect.any(Function) : undefined]);
+    testWithVmEsm('has no callback in an internal module without one', () => {
+      expect(getImportCallbacks(true)).toEqual([undefined]);
+    });
+
+    test.each([false, undefined])(
+      'always has a callback in user code (isInternalModule: %s)',
+      isInternalModule => {
+        expect(getImportCallbacks(isInternalModule)).toEqual([
+          expect.any(Function),
+        ]);
       },
     );
 
-    testWithoutVmModules('always gets a callback without vm modules', () => {
-      expect(getImportCallbacks('module.exports = 1;')).toEqual([
-        expect.any(Function),
-      ]);
+    testWithoutVmModules('always has a callback without vm modules', () => {
+      expect(getImportCallbacks(true)).toEqual([expect.any(Function)]);
     });
   });
 
