@@ -27,6 +27,14 @@ import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
+export class GeneratorFunctionError extends Error {
+  constructor(isHook: boolean) {
+    super(
+      `${isHook ? 'Hooks' : 'Tests'} cannot be generator functions. Use an async function instead.`,
+    );
+  }
+}
+
 const jestEachBuildDir = slash(path.dirname(require.resolve('jest-each')));
 
 function takesDoneCallback(fn: Circus.AsyncFn): fn is Global.DoneTakingTestFn {
@@ -281,11 +289,7 @@ export const callAsyncCircusFn = (
 
     // The body of a generator function hasn't run at this point.
     if (isGeneratorObject(returnedValue)) {
-      reject(
-        new Error(
-          `${isHook ? 'Hooks' : 'Tests'} cannot be generator functions. Use an async function instead.`,
-        ),
-      );
+      reject(new GeneratorFunctionError(isHook));
       return;
     }
 
