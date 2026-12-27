@@ -165,7 +165,8 @@ export default class SnapshotState {
     for (const key of testKeys) {
       this._uncheckedKeys.delete(key);
     }
-    // Several tests can have the same name.
+    // Several tests can have the same name. Their keys are already deleted, so
+    // don't go through them again.
     this._uncheckedKeysByTestName[testName] = undefined;
   }
 

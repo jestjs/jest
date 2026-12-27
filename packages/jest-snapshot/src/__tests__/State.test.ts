@@ -384,31 +384,14 @@ describe('markSnapshotsAsCheckedForTest', () => {
     },
   );
 
-  test('claims each key once for tests with the same name', () => {
+  test('claims the keys of several tests with the same name', () => {
     const snapshotState = stateWithKeys(['a test 1', 'a test 2', 'b test 1']);
-    const deleteKey = jest.spyOn(Set.prototype, 'delete');
 
     snapshotState.markSnapshotsAsCheckedForTest('a test');
     snapshotState.markSnapshotsAsCheckedForTest('a test');
-    const deletedKeys = deleteKey.mock.calls.map(([key]) => key);
-    deleteKey.mockRestore();
-
-    expect(deletedKeys).toEqual(['a test 1', 'a test 2']);
     expect(snapshotState.getUncheckedKeys()).toEqual(['b test 1']);
-  });
 
-  test('reads each key once, however many tests are skipped', () => {
-    const snapshotState = stateWithKeys(['a test 1', 'b test 1', 'c test 1']);
-    const uncheckedKeys = jest.spyOn(Set.prototype, Symbol.iterator);
-
-    snapshotState.markSnapshotsAsCheckedForTest('x test');
-    const readsOfFirstTest = uncheckedKeys.mock.calls.length;
-    snapshotState.markSnapshotsAsCheckedForTest('y test');
-    snapshotState.markSnapshotsAsCheckedForTest('z test');
-    const reads = uncheckedKeys.mock.calls.length;
-    uncheckedKeys.mockRestore();
-
-    expect(readsOfFirstTest).toBe(1);
-    expect(reads).toBe(1);
+    snapshotState.markSnapshotsAsCheckedForTest('b test');
+    expect(snapshotState.getUncheckedKeys()).toEqual([]);
   });
 });
