@@ -15,6 +15,7 @@ import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
+import takeBailCount from './takeBailCount';
 
 export async function run(
   maybeArgv?: Array<string>,
@@ -53,7 +54,8 @@ export async function buildArgv(
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
 
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const argv: Config.Argv = await yargs(rawArgv)
+  const {args: yargsArgv, bail} = takeBailCount(rawArgv);
+  const argv: Config.Argv = await yargs(yargsArgv)
     .usage(args.usage)
     .version(version)
     .alias('help', 'h')
@@ -61,6 +63,11 @@ export async function buildArgv(
     .epilogue(args.docs)
     .check(args.check)
     .parse();
+
+  // Not after `--no-bail`.
+  if (bail !== undefined && argv.bail) {
+    argv.bail = bail;
+  }
 
   // maxWorkers is a scalar option, so repeated values should use the last one.
   if (Array.isArray(argv.maxWorkers)) {

@@ -1,0 +1,40 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import takeBailCount from '../takeBailCount';
+
+test.each([
+  [['--bail=2'], 2, ['--bail']],
+  [['--bail', '2'], 2, ['--bail']],
+  [['-b', '2'], 2, ['--bail']],
+  [['-b2'], 2, ['--bail']],
+  [['-b=2'], 2, ['--bail']],
+  [['--bail=0'], 0, ['--bail']],
+  [['--bail=2', '--bail=3'], 3, ['--bail', '--bail']],
+  [['--bail', '2', 'foo'], 2, ['--bail', 'foo']],
+  [
+    ['-i', '--bail', '2', '--', '--bail=3'],
+    2,
+    ['-i', '--bail', '--', '--bail=3'],
+  ],
+])('takes the number from %j', (rawArgv, bail, args) => {
+  expect(takeBailCount(rawArgv)).toEqual({args, bail});
+});
+
+test.each([
+  [['--bail']],
+  [['--bail', 'foo']],
+  [['--bail', '2foo']],
+  [['--bail', 'foo', '2']],
+  [['--bail', '--', '2']],
+  [['--bail=true']],
+  [['--bail=2.5']],
+  [['--bails=2']],
+  [['2']],
+])('leaves %j as it is', rawArgv => {
+  expect(takeBailCount(rawArgv)).toEqual({args: rawArgv, bail: undefined});
+});
