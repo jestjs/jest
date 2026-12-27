@@ -531,6 +531,24 @@ describe('FileProcessor', () => {
       expect(worker.worker).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      [[], ''],
+      [['./a', './b', './c'], './a\0./b\0./c'],
+    ])('stores the dependencies %j', async (dependencies, expected) => {
+      const hasteMap = createEmptyMap();
+      hasteMap.files.set('0.js', ['', 1000, 42, 0, '', null]);
+      const pool = new MockWorkerPool({
+        maxWorkers: 1,
+        workerPath: FAKE_WORKER_PATH,
+      });
+      jest.mocked(pool.get).mockReturnValue(makeWorker({dependencies}));
+      const fp = new FileProcessor(makeOptions(), console, pool);
+
+      await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+
+      expect(hasteMap.files.get('0.js')![4]).toBe(expected);
+    });
+
     describe('a file with one dependency', () => {
       async function build(fileCount: number, getDependency: () => string) {
         const hasteMap = createEmptyMap();
