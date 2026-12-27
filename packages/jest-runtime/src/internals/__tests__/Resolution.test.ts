@@ -131,7 +131,7 @@ describe('Resolution', () => {
       r.resolveCjs('/a', 'foo');
 
       const {conditions} = (resolver.resolveModule as jest.Mock).mock
-        .calls[0][2];
+        .calls[0][2] as {conditions: Array<string>};
       expect(conditions).toContain('browser');
       expect(conditions).not.toContain('node');
     });
@@ -143,7 +143,7 @@ describe('Resolution', () => {
       r.resolveCjs('/a', 'foo');
 
       const {conditions} = (resolver.resolveModule as jest.Mock).mock
-        .calls[0][2];
+        .calls[0][2] as {conditions: Array<string>};
       expect(conditions).not.toContain('node');
     });
 
