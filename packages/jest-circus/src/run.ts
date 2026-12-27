@@ -453,6 +453,8 @@ const _callCircusHook = async ({
 }): Promise<void> => {
   await dispatch({hook, name: 'hook_start'});
   const timeout = hook.timeout || getState().testTimeout;
+  const dispatchFailure = (error: Circus.Exception) =>
+    dispatch({describeBlock, error, hook, name: 'hook_failure', test});
 
   if (!test) {
     // Assertions made before the hook don't count for it.
@@ -464,21 +466,15 @@ const _callCircusHook = async ({
       isHook: true,
       timeout,
     });
-    if (!test) {
-      const [failure] = jestExpect.extractExpectedAssertionsErrors();
-      if (failure) {
-        throw failure.error;
-      }
+    const failures = test ? [] : jestExpect.extractExpectedAssertionsErrors();
+    for (const {error} of failures) {
+      await dispatchFailure(error);
     }
-    await dispatch({describeBlock, hook, name: 'hook_success', test});
+    if (failures.length === 0) {
+      await dispatch({describeBlock, hook, name: 'hook_success', test});
+    }
   } catch (error) {
-    await dispatch({
-      describeBlock,
-      error,
-      hook,
-      name: 'hook_failure',
-      test,
-    });
+    await dispatchFailure(error);
   }
 };
 

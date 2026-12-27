@@ -36,6 +36,15 @@ describe('hook without any assertion', () => {
   });
 });
 
+describe('hook that fails both checks', () => {
+  beforeAll(() => {
+    expect.assertions(1);
+    expect.hasAssertions();
+  });
+
+  test('shows both errors', () => {});
+});
+
 describe('two hooks', () => {
   beforeAll(() => {
     expect(1).toBe(1);

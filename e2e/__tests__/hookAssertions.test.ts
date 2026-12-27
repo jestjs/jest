@@ -49,6 +49,14 @@ test('`expect.assertions` in a hook counts the assertions of the hook', () => {
     ['has no assertions', 'passed', []],
     ['has one assertion', 'failed', [expect.stringContaining('received zero')]],
     ['has an assertion', 'failed', [expect.stringContaining('at least one')]],
+    [
+      'shows both errors',
+      'failed',
+      [
+        expect.stringContaining('received zero'),
+        expect.stringContaining('at least one'),
+      ],
+    ],
     ['second hook starts at zero', 'passed', []],
     ['shows only the error', 'failed', ['Error: from the hook']],
     ['after the hook that throws', 'passed', []],
