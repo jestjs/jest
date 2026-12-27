@@ -8,18 +8,7 @@
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import {TransformClaim, waitForClaimedFile} from '../transformClaim';
-
-jest.mock('graceful-fs', () => {
-  const actual =
-    jest.requireActual<typeof import('graceful-fs')>('graceful-fs');
-  return {
-    ...actual,
-    closeSync: jest.fn(actual.closeSync),
-    rmSync: jest.fn(actual.rmSync),
-    writeFileSync: jest.fn(actual.writeFileSync),
-  };
-});
+import {releaseClaim, tryClaim, waitForClaimedFile} from '../transformClaim';
 
 let directory: string;
 let cachePath: string;
@@ -36,100 +25,60 @@ afterEach(() => {
 const read = () =>
   fs.existsSync(cachePath) ? fs.readFileSync(cachePath, 'utf8') : null;
 
-describe('TransformClaim', () => {
-  test('only one worker gets the claim until it is released', () => {
-    const claim = TransformClaim.tryCreate(cachePath);
+test('only one worker gets the claim until it is released', () => {
+  expect(tryClaim(cachePath)).toBe(true);
+  expect(tryClaim(cachePath)).toBe(false);
 
-    expect(claim).not.toBeNull();
-    expect(TransformClaim.tryCreate(cachePath)).toBeNull();
+  releaseClaim(cachePath);
+  expect(fs.readdirSync(directory)).toEqual([]);
 
-    claim!.release();
-    expect(fs.readdirSync(directory)).toEqual([]);
+  expect(tryClaim(cachePath)).toBe(true);
+});
 
-    const next = TransformClaim.tryCreate(cachePath);
-    expect(next).not.toBeNull();
-    next!.release();
-  });
+test('there is no claim when the directory is missing', () => {
+  expect(tryClaim(path.join(directory, 'missing', 'file'))).toBe(false);
+});
 
-  test('becomes the cache file when it is written', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
+test('releasing a claim does not throw when it is gone or cannot be removed', () => {
+  expect(() => releaseClaim(cachePath)).not.toThrow();
 
-    claim.writeTo(cachePath, 'code ✓');
-    claim.release();
-
-    expect(fs.readdirSync(directory)).toEqual(['file']);
-    expect(read()).toBe('code ✓');
-  });
-
-  test('is removed when it cannot become the cache file', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
-    fs.mkdirSync(path.join(cachePath, 'child'), {recursive: true});
-
-    expect(() => claim.writeTo(cachePath, 'code')).toThrow(
-      expect.objectContaining({syscall: 'rename'}),
-    );
-    claim.release();
-
-    expect(fs.readdirSync(directory)).toEqual(['file']);
-  });
-
-  test('is closed and removed when writing to it fails', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
-    jest.mocked(fs.closeSync).mockClear();
-    jest.mocked(fs.writeFileSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('disk full'), {code: 'ENOSPC'});
-    });
-
-    expect(() => claim.writeTo(cachePath, 'code')).toThrow('disk full');
-    claim.release();
-
-    expect(fs.closeSync).toHaveBeenCalledTimes(1);
-    expect(fs.readdirSync(directory)).toEqual([]);
-  });
-
-  test('reports the original error when the cleanup fails too', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
-    fs.mkdirSync(path.join(cachePath, 'child'), {recursive: true});
-    jest.mocked(fs.rmSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('busy'), {code: 'EBUSY'});
-    });
-
-    expect(() => claim.writeTo(cachePath, 'code')).toThrow(
-      expect.objectContaining({syscall: 'rename'}),
-    );
-  });
-
-  test('does not throw when it cannot be removed', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
-    jest.mocked(fs.rmSync).mockImplementationOnce(() => {
-      throw Object.assign(new Error('busy'), {code: 'EBUSY'});
-    });
-
-    expect(() => claim.release()).not.toThrow();
-  });
-
-  test('is not available when the directory is missing', () => {
-    expect(
-      TransformClaim.tryCreate(path.join(directory, 'missing', 'file')),
-    ).toBeNull();
-  });
+  // Without `recursive`, `rmSync` refuses to remove a directory.
+  fs.mkdirSync(`${cachePath}.claim`);
+  expect(() => releaseClaim(cachePath)).not.toThrow();
 });
 
 describe('waitForClaimedFile', () => {
   test('returns what is there once nobody holds the claim', () => {
     expect(waitForClaimedFile(cachePath, read)).toBeNull();
 
-    TransformClaim.tryCreate(cachePath)!.writeTo(cachePath, 'code');
+    fs.writeFileSync(cachePath, 'code');
     expect(waitForClaimedFile(cachePath, read)).toBe('code');
   });
 
   test('stops waiting for a claim that is never released', () => {
-    const claim = TransformClaim.tryCreate(cachePath)!;
+    tryClaim(cachePath);
     const readCache = jest.fn(read);
 
     expect(waitForClaimedFile(cachePath, readCache)).toBeNull();
     expect(readCache).not.toHaveBeenCalled();
+  });
 
-    claim.release();
+  test('stops waiting while a test mocks the clock', () => {
+    tryClaim(cachePath);
+    const spy = jest
+      .spyOn(performance, 'now')
+      // Throws in the end, so that a regression fails instead of hanging.
+      .mockImplementation(() => {
+        if (spy.mock.calls.length > 1000) {
+          throw new Error('The mocked clock was used');
+        }
+        return 0;
+      });
+    try {
+      expect(waitForClaimedFile(cachePath, read)).toBeNull();
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

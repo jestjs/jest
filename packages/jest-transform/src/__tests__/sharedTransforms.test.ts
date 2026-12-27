@@ -34,13 +34,21 @@ beforeEach(() => {
   );
 });
 
+const originalSend = process.send;
+
 afterEach(() => {
+  process.send = originalSend;
   fs.rmSync(directory, {force: true, recursive: true});
 });
 
 // Loaded again each time, since workers don't share transforms in memory.
-const createWorkerTransformer = async (cache = true) => {
+const createWorkerTransformer = async ({
+  cache = true,
+  isWorker = true,
+} = {}) => {
   jest.resetModules();
+  jest.doMock('node:worker_threads', () => ({isMainThread: true}));
+  process.send = isWorker ? () => true : undefined;
   const {createScriptTransformer} =
     require('../ScriptTransformer') as typeof import('../ScriptTransformer');
   const scriptTransformer = await createScriptTransformer(
@@ -92,8 +100,8 @@ test('uses the result of the worker that is transforming the file', async () => 
      const {parentPort, workerData} = require('node:worker_threads');
      parentPort.postMessage('ready');
      setTimeout(() => {
-       fs.writeFileSync(workerData.claim, workerData.cached);
-       fs.renameSync(workerData.claim, workerData.cacheFile);
+       fs.writeFileSync(workerData.cacheFile, workerData.cached);
+       fs.rmSync(workerData.claim);
      }, 5);`,
     {
       eval: true,
@@ -123,6 +131,30 @@ test('transforms the file when a claim was left behind', async () => {
   expect(transformCalls()).toBe(2);
 });
 
+test('does not publish the claim of a process that started after the cache was cleared', async () => {
+  (await createWorkerTransformer())();
+  const [cacheFile] = cacheFiles();
+  const cached = fs.readFileSync(cacheFile, 'utf8');
+  fs.rmSync(cacheFile);
+  // While this worker transforms the file, its claim is replaced by another's.
+  fs.writeFileSync(
+    transformer,
+    `const fs = require('node:fs');
+     module.exports = {
+       process() {
+         fs.rmSync(${JSON.stringify(`${cacheFile}.claim`)});
+         fs.writeFileSync(${JSON.stringify(`${cacheFile}.claim`)}, '');
+         return {code: 'transformed by this worker'};
+       },
+     };`,
+  );
+
+  expect((await createWorkerTransformer())()).toBe(
+    'transformed by this worker',
+  );
+  expect(fs.readFileSync(cacheFile, 'utf8')).toBe(cached);
+});
+
 test('releases the claim when the transform fails', async () => {
   fs.writeFileSync(file, 'broken');
 
@@ -133,8 +165,27 @@ test('releases the claim when the transform fails', async () => {
 });
 
 test('does not claim files when the cache is off', async () => {
-  const transform = await createWorkerTransformer(false);
+  const transform = await createWorkerTransformer({cache: false});
 
   expect(transform()).toBe('transformed by this worker');
   expect(cacheFiles()).toEqual([]);
+});
+
+test('does not wait for a claim outside a worker', async () => {
+  (await createWorkerTransformer())();
+  const [cacheFile] = cacheFiles();
+  fs.rmSync(cacheFile);
+  fs.writeFileSync(`${cacheFile}.claim`, '');
+  const wait = jest.spyOn(Atomics, 'wait');
+
+  try {
+    (await createWorkerTransformer({isWorker: false}))();
+    expect(wait).not.toHaveBeenCalled();
+
+    fs.rmSync(cacheFile);
+    (await createWorkerTransformer())();
+    expect(wait).toHaveBeenCalled();
+  } finally {
+    wait.mockRestore();
+  }
 });

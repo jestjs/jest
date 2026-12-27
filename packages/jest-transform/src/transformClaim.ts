@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {isMainThread} from 'node:worker_threads';
 import * as fs from 'graceful-fs';
 
 const POLL_INTERVAL_MS = 0.4;
@@ -13,65 +14,38 @@ const POLL_INTERVAL_MS = 0.4;
 const MAX_WAIT_MS = 50;
 
 const sleepCell = new Int32Array(new SharedArrayBuffer(4));
+// Tests share `performance` with Jest, and a mocked clock might never advance.
+const now = performance.now.bind(performance);
+
+/** Without other workers to share with, a claim would only cost time. */
+export const isWorker = !isMainThread || process.send !== undefined;
+
+const getClaimPath = (cachePath: string) => `${cachePath}.claim`;
 
 /**
  * Workers that start together load the same modules in step, so with an empty
  * cache each of them would transform every file. The first to create the claim
- * does the work, and the claim then becomes the cache file.
+ * does the work while the others wait for the cache file.
+ *
+ * The claim is only a hint. Losing it, or removing one that another process
+ * made after the cache was cleared, costs at most a repeated transform.
+ *
+ * Returns `false` when another worker has the claim, or it can't be created.
  */
-export class TransformClaim {
-  private constructor(
-    private readonly claimPath: string,
-    private descriptor: number | null,
-  ) {}
-
-  /** `null` when another worker has the claim, or it can't be created. */
-  static tryCreate(cachePath: string): TransformClaim | null {
-    const claimPath = `${cachePath}.claim`;
-    try {
-      return new TransformClaim(claimPath, fs.openSync(claimPath, 'wx'));
-    } catch {
-      return null;
-    }
+export function tryClaim(cachePath: string): boolean {
+  try {
+    fs.closeSync(fs.openSync(getClaimPath(cachePath), 'wx'));
+    return true;
+  } catch {
+    return false;
   }
+}
 
-  /** Publishes the result. Afterwards `release` has nothing left to do. */
-  writeTo(cachePath: string, data: string): void {
-    try {
-      fs.writeFileSync(this.descriptor!, data);
-      this.close();
-      fs.renameSync(this.claimPath, cachePath);
-    } catch (error) {
-      this.discard();
-      throw error;
-    }
-  }
-
-  release(): void {
-    if (this.descriptor !== null) {
-      this.discard();
-    }
-  }
-
-  /**
-   * Never throws: the caller has a result to return or an error to report, and
-   * a claim left behind costs the next run one wait.
-   */
-  private discard(): void {
-    try {
-      // Windows can't remove a file that is still open.
-      if (this.descriptor !== null) {
-        this.close();
-      }
-      fs.rmSync(this.claimPath, {force: true});
-    } catch {}
-  }
-
-  private close(): void {
-    const descriptor = this.descriptor!;
-    this.descriptor = null;
-    fs.closeSync(descriptor);
-  }
+/** Never throws: a claim left behind costs the next run one wait. */
+export function releaseClaim(cachePath: string): void {
+  try {
+    fs.rmSync(getClaimPath(cachePath), {force: true});
+  } catch {}
 }
 
 /** Blocks, since `require()` is synchronous. */
@@ -79,9 +53,9 @@ export function waitForClaimedFile<T>(
   cachePath: string,
   read: () => T | null,
 ): T | null {
-  const claimPath = `${cachePath}.claim`;
-  const deadline = performance.now() + MAX_WAIT_MS;
-  while (performance.now() < deadline) {
+  const claimPath = getClaimPath(cachePath);
+  const deadline = now() + MAX_WAIT_MS;
+  while (now() < deadline) {
     Atomics.wait(sleepCell, 0, 0, POLL_INTERVAL_MS);
     if (!fs.existsSync(claimPath)) {
       return read();
