@@ -28,11 +28,19 @@ test.each([
   [['--bail'], 'Test Suites: 1 failed, 1 of 3 total'],
   [['--bail=2'], 'Test Suites: 2 failed, 2 of 3 total'],
   [['--bail', '2'], 'Test Suites: 2 failed, 2 of 3 total'],
+  [['--bail=2', '--bail'], 'Test Suites: 1 failed, 1 of 3 total'],
   [['--bail=0'], 'Test Suites: 3 failed, 3 total'],
   [['--bail=1', '--no-bail'], 'Test Suites: 3 failed, 3 total'],
 ])('%j', (args, summary) => {
   const {exitCode, stderr} = runJest(DIR, ['--runInBand', ...args]);
 
   expect(stderr).toContain(summary);
+  expect(exitCode).toBe(1);
+});
+
+test('keeps the path pattern after the number', () => {
+  const {exitCode, stdout} = runJest(DIR, ['--bail=2', 'false']);
+
+  expect(stdout).toContain('Pattern: false - 0 matches');
   expect(exitCode).toBe(1);
 });

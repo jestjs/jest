@@ -27,11 +27,16 @@ export default function takeBailCount(rawArgv: Array<string>): {
       : /^(?:--bail=|-b=?)(.*)$/.exec(arg)?.[1];
     if (value !== undefined && /^\d+$/.test(value)) {
       bail = Number(value);
-      args.push('--bail');
+      // With a value, so that `yargs` doesn't use the next argument as one.
+      args.push('--bail=true');
       if (isBail) {
         i++;
       }
     } else {
+      if (isBail || value !== undefined) {
+        // The last one counts, and this one has no number.
+        bail = undefined;
+      }
       args.push(arg);
     }
   }
