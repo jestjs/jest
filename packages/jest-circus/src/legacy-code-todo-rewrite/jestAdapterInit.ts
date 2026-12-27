@@ -152,7 +152,7 @@ export const initialize = async ({
   for (const path of [...config.snapshotSerializers].reverse())
     addSerializer(localRequire(path));
 
-  const snapshotResolver = await buildSnapshotResolver(config, localRequire);
+  const snapshotResolver = await buildSnapshotResolver(config);
   const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand: globalConfig.expand,
