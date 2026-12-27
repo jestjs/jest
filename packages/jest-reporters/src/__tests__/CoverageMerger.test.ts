@@ -61,7 +61,7 @@ function cover(
 
 function edit(
   coverage: CoverageMapData,
-  change: (file: FileCoverageData & {hash?: string}) => void,
+  change: (file: FileCoverageData) => void,
 ): CoverageMapData {
   for (const file of Object.values(coverage)) {
     change(file as FileCoverageData);
@@ -98,7 +98,7 @@ afterEach(() => {
   istanbulMerge.mockRestore();
 });
 
-test('adds up the hits of a file without comparing its locations', () => {
+test('adds up the hits of a file that has the same locations', () => {
   const results = [
     cover(code, [1]),
     cover(code, [-1, -2, 3]),
@@ -166,6 +166,21 @@ test('does not change the counts that a reporter kept', () => {
   }
 });
 
+test('counts a branch without a count as not taken', () => {
+  const results = [
+    cover(code, [-1]),
+    edit(cover(code, [-1]), file => {
+      file.b[0].pop();
+    }),
+  ];
+
+  const merged = mergeAll(results);
+
+  expect(istanbulMerge).not.toHaveBeenCalled();
+  expect(merged['/sign.js'].b).toEqual({0: [2, 0]});
+  expect(plain(merged)).toEqual(plain(mergeAllWithIstanbul(results)));
+});
+
 test('uses the path of a file instead of its key', () => {
   const results = [1, 2].map(number => ({
     './sign.js': cover(code, [number])['/sign.js'],
@@ -178,10 +193,19 @@ test('uses the path of a file instead of its key', () => {
   expect(plain(merged)).toEqual(plain(mergeAllWithIstanbul(results)));
 });
 
-const withoutHash = (coverage: CoverageMapData) =>
-  edit(coverage, file => {
-    delete file.hash;
-  });
+// A reporter can give an entry another number, and keep the hash of the file.
+const swap = (hits: 'f' | 's', map: 'fnMap' | 'statementMap') =>
+  [cover(code, [1]), cover(code, [2])].map((coverage, index) =>
+    edit(coverage, file => {
+      if (index === 1) {
+        for (const entries of [file[hits], file[map]]) {
+          const first = entries[0];
+          entries[0] = entries[1];
+          entries[1] = first;
+        }
+      }
+    }),
+  );
 
 test.each<[string, Array<CoverageMapData>]>([
   [
@@ -189,7 +213,7 @@ test.each<[string, Array<CoverageMapData>]>([
     [cover(code, [1]), cover(otherCode, [-1]), cover(otherCode, [2])],
   ],
   [
-    // The merged file has the locations of both, so neither hash fits it.
+    // The merged file has the locations of both.
     'was transformed differently in between',
     [cover(code, [1]), cover(otherCode, [-1]), cover(code, [2])],
   ],
@@ -197,10 +221,24 @@ test.each<[string, Array<CoverageMapData>]>([
     'has moved',
     [cover(code, [1]), cover(movedCode, [-1]), cover(movedCode, [2])],
   ],
-  [
-    'has no hash',
-    [withoutHash(cover(code, [1])), withoutHash(cover(movedCode, [-1]))],
-  ],
+  ['has another order of statements', swap('s', 'statementMap')],
+  ['has another order of functions', swap('f', 'fnMap')],
+  ...(
+    [
+      ['start', 'line'],
+      ['start', 'column'],
+      ['end', 'line'],
+      ['end', 'column'],
+    ] as const
+  ).map(([side, unit]): [string, Array<CoverageMapData>] => [
+    `has another ${side} ${unit} for a branch`,
+    [
+      cover(code, [1]),
+      edit(cover(code, [2]), file => {
+        file.branchMap[0].locations[0][side][unit]++;
+      }),
+    ],
+  ]),
   [
     'has two statements at one location',
     [1, 2].map(number =>
