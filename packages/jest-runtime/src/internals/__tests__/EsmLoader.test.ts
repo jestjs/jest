@@ -258,7 +258,10 @@ describe('EsmLoader.tryLoadGraphSync', () => {
         shouldLoadAsEsm: jest.fn(p => !p.endsWith('.cjs')),
       });
       stubs.requireModuleOrMock.mockImplementation(() => {
-        throw new CjsParseError(new SyntaxError('export is not defined'));
+        throw new CjsParseError(
+          new SyntaxError('export is not defined'),
+          '/dep.cjs',
+        );
       });
       // TLA in the dep triggers hasAsyncGraph → LOAD_ASYNC, proving the dep
       // was enqueued as native ESM rather than crashing on CjsParseError.
