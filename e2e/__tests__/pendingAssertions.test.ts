@@ -5,7 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {json as runWithJson} from '../runJest';
+
+skipSuiteOnJasmine();
 
 test('fails tests that end before an assertion finished', () => {
   const {json, stderr} = runWithJson('pending-assertions');
