@@ -302,6 +302,17 @@ type MockFunctionConfig = MockImplementation & {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
+// Bound once, so a spy on `WeakMap.prototype.set` or on `call` doesn't call
+// itself to create its state.
+const setWeakMapEntry = Function.prototype.call.bind(WeakMap.prototype.set) as <
+  K extends WeakKey,
+  V,
+>(
+  map: WeakMap<K, V>,
+  key: K,
+  value: V,
+) => void;
+
 const FUNCTION_NAME_RESERVED_PATTERN =
   /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 const FUNCTION_NAME_RESERVED_REPLACE = new RegExp(
@@ -670,7 +681,7 @@ export class ModuleMocker {
     let config = this._mockConfigRegistry.get(f);
     if (!config) {
       config = this._defaultMockConfig();
-      this._mockConfigRegistry.set(f, config);
+      setWeakMapEntry(this._mockConfigRegistry, f, config);
     }
     return config;
   }
@@ -681,7 +692,7 @@ export class ModuleMocker {
     let state = this._mockState.get(f);
     if (!state) {
       state = this._defaultMockState();
-      this._mockState.set(f, state);
+      setWeakMapEntry(this._mockState, f, state);
     }
     if (state.calls.length > 0) {
       state.lastCall = state.calls.at(-1);
@@ -854,11 +865,9 @@ export class ModuleMocker {
 
       const f = this._createMockFunction(metadata, mockConstructor) as Mock;
       f._isMockFunction = true;
-      // One dispatcher per mock, captured in closure. We compare it against
-      // mockConfig.mockImpl by identity to detect whether the dispatcher is
-      // currently installed or whether some other call (e.g. mockImplementation)
-      // replaced it.
-      const dispatcherImpl = this._makeWhenDispatcherImpl(f);
+      // Only mocks with a whenCalledWith branch need a dispatcher. Keep its
+      // identity across resets so we can distinguish it from a user implementation.
+      let dispatcherImpl: Function | undefined;
       f.getMockImplementation = () => {
         const mockConfig = this._ensureMockConfig(f);
         // The dispatcher is internal — surface the user's underlying impl.
@@ -867,9 +876,6 @@ export class ModuleMocker {
         }
         return mockConfig.mockImpl as T;
       };
-
-      this._mockState.set(f, this._defaultMockState());
-      this._mockConfigRegistry.set(f, this._defaultMockConfig());
 
       Object.defineProperty(f, 'mock', {
         configurable: false,
@@ -969,6 +975,7 @@ export class ModuleMocker {
           stack.splice(index, 1);
           target.specificMockImpls = previous.specificMockImpls;
           if (
+            dispatcherImpl &&
             previous.mockImpl !== dispatcherImpl &&
             target.mockImpl === dispatcherImpl
           ) {
@@ -1006,7 +1013,7 @@ export class ModuleMocker {
         // next function call will use mock implementation return value;
         // when whenCalledWith routing is active, set the fall-through instead
         const mockConfig = this._ensureMockConfig(f);
-        if (mockConfig.mockImpl === dispatcherImpl) {
+        if (dispatcherImpl && mockConfig.mockImpl === dispatcherImpl) {
           mockConfig.fallbackImpl = fn;
         } else {
           mockConfig.mockImpl = fn;
@@ -1015,6 +1022,7 @@ export class ModuleMocker {
       };
 
       f.whenCalledWith = (...args: FunctionParameters<T>) => {
+        dispatcherImpl ??= this._makeWhenDispatcherImpl(f);
         const mockConfig = this._ensureMockConfig(f);
 
         // If the user replaced our dispatcher (e.g. via mockImplementation),
