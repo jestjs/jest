@@ -145,6 +145,52 @@ function verifyDirectoryExists(path: string, key: string) {
   }
 }
 
+const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
+
+function validateCoverageThreshold(
+  coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
+) {
+  for (const [group, thresholds] of Object.entries(coverageThreshold)) {
+    const groupName = chalk.bold(`coverageThreshold["${group}"]`);
+
+    if (typeof thresholds !== 'object' || thresholds === null) {
+      const example = COVERAGE_METRICS.includes(group)
+        ? {global: {[group]: thresholds}}
+        : {[group]: {lines: 80}};
+      throw createConfigError(
+        `  Option ${groupName} must be an object, for example:\n\n` +
+          `    ${JSON.stringify({coverageThreshold: example})}`,
+      );
+    }
+
+    for (const [metric, threshold] of Object.entries(thresholds)) {
+      if (!COVERAGE_METRICS.includes(metric)) {
+        const didYouMean = createDidYouMeanMessage(metric, COVERAGE_METRICS);
+        throw createConfigError(
+          `  Option ${groupName} has an unknown metric ${chalk.bold(
+            `"${metric}"`,
+          )}.${didYouMean && ` ${didYouMean}`}\n` +
+            `  The metrics are ${COVERAGE_METRICS.join(', ')}.`,
+        );
+      }
+
+      // `!(threshold <= 100)` is also true for `NaN`.
+      if (
+        threshold !== undefined &&
+        (typeof threshold !== 'number' || !(threshold <= 100))
+      ) {
+        throw createConfigError(
+          `  Option ${groupName} must set ${chalk.bold(
+            metric,
+          )} to a percentage up to 100, or to a negative number for the most uncovered ${metric} to allow, but got ${chalk.bold(
+            format(threshold),
+          )}.`,
+        );
+      }
+    }
+  }
+}
+
 function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
@@ -985,6 +1031,13 @@ export default async function normalize(
         }
         break;
       }
+      case 'coverageThreshold': {
+        value = oldOptions[key];
+        if (value) {
+          validateCoverageThreshold(value);
+        }
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1009,7 +1062,6 @@ export default async function normalize(
       case 'collectCoverage':
       case 'coverageProvider':
       case 'coverageReporters':
-      case 'coverageThreshold':
       case 'detectLeaks':
       case 'detectOpenHandles':
       case 'errorOnDeprecated':

@@ -32,6 +32,10 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Invalid `coverageThreshold` values
+
+Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
