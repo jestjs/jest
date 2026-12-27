@@ -182,6 +182,27 @@ export default defineConfig({
 });
 ```
 
+To load the config with another tool, set `@jest-config-loader` to a package or to a file, relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, and returns the config or a promise of it. For example, to use [`tsx`](https://npmjs.com/package/tsx):
+
+```js title="jest-config-loader.mjs"
+import {tsImport} from 'tsx/esm/api';
+
+export default async configPath => {
+  const {default: config} = await tsImport(configPath, import.meta.url);
+  return config;
+};
+```
+
+```ts title="jest.config.ts"
+/** @jest-config-loader ./jest-config-loader.mjs */
+
+import {defineConfig} from 'jest';
+
+export default defineConfig({
+  verbose: true,
+});
+```
+
 Loading a TypeScript config is separate from transforming TypeScript tests and source files. See [Using TypeScript](GettingStarted.md#using-typescript) for test-file setup.
 
 :::

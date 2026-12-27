@@ -24,6 +24,10 @@ interface TsLoader {
   enabled: (bool: boolean) => void;
 }
 type TsLoaderModule = 'ts-node' | 'esbuild-register';
+type ConfigLoader = (
+  configPath: string,
+  options: Record<string, unknown>,
+) => unknown;
 // Read the configuration and set its `rootDir`
 // 1. If it's a `package.json` file, we look into its "jest" property
 // 2. If it's a `jest.config.ts`/`jest.config.cts`/`jest.config.mts` file,
@@ -134,7 +138,7 @@ export default async function readConfigFileAndSetRootDir(
 }
 
 // Load the TypeScript configuration
-let extraTSLoaderOptions: Record<string, unknown>;
+let extraTSLoaderOptions: Record<string, unknown> | undefined;
 
 const hasTsLoaderExplicitlyConfigured = (configPath: string): boolean => {
   const docblockPragmas = loadDocblockPragmasInConfig(configPath);
@@ -153,11 +157,7 @@ const loadTSConfigFile = async (
   // Get registered TypeScript compiler instance
   const docblockPragmas = loadDocblockPragmasInConfig(configPath);
   const tsLoader = docblockPragmas['jest-config-loader'] || 'ts-node';
-  const docblockTSLoaderOptions = docblockPragmas['jest-config-loader-options'];
 
-  if (typeof docblockTSLoaderOptions === 'string') {
-    extraTSLoaderOptions = JSON.parse(docblockTSLoaderOptions);
-  }
   if (Array.isArray(tsLoader)) {
     throw new TypeError(
       `Jest: You can only define a single loader through docblocks, got "${tsLoader.join(
@@ -166,9 +166,19 @@ const loadTSConfigFile = async (
     );
   }
 
-  const registeredCompiler = await getRegisteredCompiler(
-    tsLoader as TsLoaderModule,
-  );
+  const docblockTSLoaderOptions = docblockPragmas['jest-config-loader-options'];
+  const loaderOptions: Record<string, unknown> | undefined =
+    typeof docblockTSLoaderOptions === 'string'
+      ? JSON.parse(docblockTSLoaderOptions)
+      : undefined;
+
+  if (tsLoader !== 'ts-node' && tsLoader !== 'esbuild-register') {
+    return loadWithCustomLoader(tsLoader, configPath, loaderOptions ?? {});
+  }
+
+  extraTSLoaderOptions = loaderOptions ?? extraTSLoaderOptions;
+
+  const registeredCompiler = await getRegisteredCompiler(tsLoader);
   registeredCompiler.enabled(true);
 
   let configObject = interopRequireDefault(require(configPath)).default;
@@ -182,6 +192,24 @@ const loadTSConfigFile = async (
 
   return configObject;
 };
+
+async function loadWithCustomLoader(
+  loaderName: string,
+  configPath: string,
+  options: Record<string, unknown>,
+): Promise<any> {
+  const loader = await requireOrImportModule<ConfigLoader>(
+    require.resolve(loaderName, {paths: [path.dirname(configPath)]}),
+  );
+
+  if (typeof loader !== 'function') {
+    throw new TypeError(
+      `Jest: The config loader '${loaderName}' must export a function that returns the config as its default export.`,
+    );
+  }
+
+  return loader(configPath, options);
+}
 
 let registeredCompilerPromise: Promise<TsLoader>;
 
@@ -207,30 +235,25 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         ...extraTSLoaderOptions,
       });
     }
-    if (loader === 'esbuild-register') {
-      const tsLoader = await import(
-        /* webpackIgnore: true */ 'esbuild-register/dist/node'
-      );
 
-      let instance: {unregister: () => void} | undefined;
-
-      return {
-        enabled: (bool: boolean) => {
-          if (bool) {
-            instance = tsLoader.register({
-              target: `node${process.version.slice(1)}`,
-              ...extraTSLoaderOptions,
-            });
-          } else {
-            instance?.unregister();
-          }
-        },
-      };
-    }
-
-    throw new Error(
-      `Jest: '${loader}' is not a valid TypeScript configuration loader.`,
+    const tsLoader = await import(
+      /* webpackIgnore: true */ 'esbuild-register/dist/node'
     );
+
+    let instance: {unregister: () => void} | undefined;
+
+    return {
+      enabled: (bool: boolean) => {
+        if (bool) {
+          instance = tsLoader.register({
+            target: `node${process.version.slice(1)}`,
+            ...extraTSLoaderOptions,
+          });
+        } else {
+          instance?.unregister();
+        }
+      },
+    };
   } catch (error) {
     if (
       isError(error) &&
