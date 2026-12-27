@@ -1,5 +1,5 @@
 ---
-'@jest/fake-timers': patch
+jest-mock: patch
 ---
 
-Restore spies on fake timers in `jest.useRealTimers`, so that restoring them later doesn't bring the fake timers back
+Don't bring fake timers back when a spy on them is restored after `jest.useRealTimers`

@@ -39,13 +39,19 @@ test('spies on fake timers that are installed again', async () => {
   await expectRealTimers();
 });
 
-test('keeps the implementation of a mock that replaced a fake timer', () => {
+test('keeps the spies as they are', () => {
+  const object = {method: () => 'real'};
+  const otherSpy = jest.spyOn(object, 'method').mockReturnValue('mock');
   jest.useFakeTimers();
-  const mock = jest.fn(() => 'mock');
-  globalThis.setTimeout = mock;
+  const spy = jest
+    .spyOn(globalThis, 'setTimeout')
+    .mockName('timer')
+    .mockReturnValueOnce('once');
+  globalThis.setInterval = otherSpy;
 
   jest.useRealTimers();
 
-  expect(mock()).toBe('mock');
-  expect(globalThis.setTimeout).toBe(real.setTimeout);
+  expect(spy.getMockName()).toBe('timer');
+  expect(spy()).toBe('once');
+  expect(object.method()).toBe('mock');
 });
