@@ -390,6 +390,7 @@ export class EsmLoader {
     requiredFrom?: string,
     isRequireActual = false,
     moduleName?: string,
+    isManualMock = false,
   ): T {
     // The graph walk (and the mock decision below) resolves synchronously.
     // With an async-only configured resolver that silently falls back to the
@@ -427,6 +428,19 @@ export class EsmLoader {
           this.requireMockedEsmModule(from, modulePath, moduleID),
         ) as T;
       }
+    }
+    // A node module manual mock picked up without `jest.mock()` reuses the
+    // instance loaded outside an isolation block, as `CjsLoader` does for a
+    // CJS manual mock. As for a cached root in `loadGraphSync`, a module with
+    // top-level await (loaded outside by `import`) still cannot be required.
+    const outer = isManualMock
+      ? this.registries.getOuterEsmModule(modulePath)
+      : undefined;
+    if (outer) {
+      if (moduleHasAsyncGraph(outer)) {
+        throw makeRequireAsyncError(outer.identifier, 'top-level await');
+      }
+      return this.requireResultFromModule(outer) as T;
     }
     const module = this.tryLoadGraphSync(
       modulePath,

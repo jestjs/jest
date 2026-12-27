@@ -72,6 +72,28 @@ describe('ModuleRegistries', () => {
       expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBeUndefined();
     });
 
+    test('getOuterEsmModule reads live main entries only during isolation', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const live = fakeEsm('evaluated');
+      registries.getActiveEsmRegistry().set(LIVE_KEY, live as JestModule);
+      registries
+        .getActiveEsmRegistry()
+        .set(UNLINKED_KEY, fakeEsm('unlinked') as JestModule);
+      registries
+        .getActiveEsmRegistry()
+        .set(PENDING_KEY, Promise.resolve(fakeEsm()) as unknown as JestModule);
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
+
+      registries.enterIsolated('isolateModules');
+      expect(registries.getOuterEsmModule('/live.mjs')).toBe(live);
+      expect(registries.getOuterEsmModule('/unlinked.mjs')).toBeUndefined();
+      expect(registries.getOuterEsmModule('/pending.mjs')).toBeUndefined();
+      expect(registries.getOuterEsmModule(LIVE_KEY)).toBeUndefined();
+
+      registries.exitIsolated();
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
+    });
+
     test('internal CJS bypasses isolation', () => {
       const registries = new ModuleRegistries(module => module.namespace);
       const cjsModule = fakeCjs('/a.js');

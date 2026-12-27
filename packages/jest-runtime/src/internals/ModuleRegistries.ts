@@ -125,6 +125,17 @@ export class ModuleRegistries {
     return this.isolation ? this.moduleRegistry.get(modulePath) : undefined;
   }
 
+  // The same for a manual mock that is an ES module: it loads through
+  // `requireEsm` into the ESM registry instead. Only an evaluated entry is
+  // returned, so a pending or failed outer load is never handed out.
+  getOuterEsmModule(modulePath: string): VMModule | undefined {
+    if (!this.isolation || !path.isAbsolute(modulePath)) {
+      return undefined;
+    }
+    const entry = this.esModuleRegistry.get(pathToFileURL(modulePath).href);
+    return isLiveEsm(entry) ? entry : undefined;
+  }
+
   getInternalCjsRegistry(): ModuleRegistry {
     return this.internalModuleRegistry;
   }
