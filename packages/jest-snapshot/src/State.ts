@@ -88,10 +88,11 @@ type KeysByTestName = Record<string, Array<string> | undefined>;
 // test name can contain ': ' too. So a key can belong to its whole name, or to
 // any part of it that ends before a ': '.
 //
-// This doesn't use a `Map` or call any string or array methods, because a test
-// can mock them. Keys that aren't found are removed from the snapshot file.
+// Apart from `keyToTestName`, this doesn't use a `Map` or call any built-in
+// methods, because a test can mock them. Keys that aren't found are removed from
+// the snapshot file.
 function groupKeysByTestName(keys: Iterable<string>): KeysByTestName {
-  const keysByTestName: KeysByTestName = Object.create(null);
+  const keysByTestName = {__proto__: null} as unknown as KeysByTestName;
   for (const key of keys) {
     const name = keyToTestName(key);
     let start = '';
@@ -165,8 +166,9 @@ export default class SnapshotState {
   markSnapshotsAsCheckedForTest(testName: string): void {
     this._uncheckedKeysByTestName ??= groupKeysByTestName(this._uncheckedKeys);
     const testKeys = this._uncheckedKeysByTestName[testName] ?? [];
-    for (const key of testKeys) {
-      this._uncheckedKeys.delete(key);
+    // eslint-disable-next-line unicorn/no-for-loop, @typescript-eslint/prefer-for-of -- a test can mock the iterator of arrays
+    for (let index = 0; index < testKeys.length; index++) {
+      this._uncheckedKeys.delete(testKeys[index]);
     }
     // Several tests can have the same name. Their keys are already deleted, so
     // don't go through them again.

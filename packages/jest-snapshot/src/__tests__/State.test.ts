@@ -375,6 +375,13 @@ describe('markSnapshotsAsCheckedForTest', () => {
     ['String.prototype.indexOf', String.prototype, 'indexOf', -1],
     ['String.prototype.slice', String.prototype, 'slice', ''],
     ['Array.prototype.push', Array.prototype, 'push', 0],
+    [
+      'Array.prototype[Symbol.iterator]',
+      Array.prototype,
+      Symbol.iterator,
+      {next: () => ({done: true})},
+    ],
+    ['Object.create', Object, 'create', undefined],
   ] as const)(
     'claims the keys while a test mocks `%s`',
     (_, prototype, method, value) => {
