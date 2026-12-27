@@ -82,6 +82,35 @@ describe('equals()', () => {
     expect(result).toBe(false);
   });
 
+  test('compares every key when `Object.keys` was mocked before loading', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let isolatedEquals: typeof equals;
+    try {
+      jest.isolateModules(() => {
+        isolatedEquals = require('../jasmineUtils').equals;
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(isolatedEquals!(a, b)).toBe(false);
+    expect(isolatedEquals!(a, {a: 1})).toBe(true);
+  });
+
+  test('ignores inherited keys', () => {
+    const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
+
+    expect(equals(inherits, {own: 1})).toBe(true);
+    expect(equals(inherits, {inherited: 1, own: 1})).toBe(false);
+  });
+
   test('does not look for `asymmetricMatch` on falsy values', () => {
     const {prototype} = Number;
     const asymmetricMatch = jest.fn(() => true);
