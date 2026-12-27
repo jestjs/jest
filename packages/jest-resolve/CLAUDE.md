@@ -26,3 +26,13 @@
 - A `moduleNameMapper` match that can't be resolved always throws — there's no "try next strategy" fallback.
 - `moduleNameMapper` is checked before haste and `node_modules`. If a mapper intercepts a name, the haste map is never consulted for it.
 - Don't cache resolved paths across projects; `Resolver.clearDefaultResolverCache()` is process-global and clears all instances.
+
+## Benchmark
+
+Run it when you change anything on the path of a single resolution. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
+```
+
+The gap between `Resolver.findNodeModule` and the raw `ResolverFactory` is this package's own overhead. The absolute numbers depend on what is in `node_modules`, so compare runs from the same install.

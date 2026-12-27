@@ -31,7 +31,6 @@
   },
   "devDependencies": {
     "@fast-check/jest": "^2.1.1",
-    "benchmark": "^2.1.4",
     "diff": "^10.0.0"
   },
   "publishConfig": {

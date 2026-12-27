@@ -5,14 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-'use strict';
+import pi from './pi.mts';
 
-const pi = require('./pi');
-
-module.exports.loadTest = function () {
+export function loadTest() {
   return pi();
-};
+}
 
-module.exports.empty = function () {
+export function empty() {
   // Do nothing.
-};
+}

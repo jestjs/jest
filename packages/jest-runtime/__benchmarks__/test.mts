@@ -20,8 +20,8 @@
  * environment and a haste map around it.
  *
  * To start the test, run:
- *   node test.js
- *   node test.js 30 cjs
+ *   node packages/jest-runtime/__benchmarks__/test.mts
+ *   node packages/jest-runtime/__benchmarks__/test.mts 30 cjs
  *
  * A single number here means nothing: absolute timings move with the machine,
  * the Node version and whatever else is running. To compare two revisions,
@@ -42,27 +42,30 @@
  * alternations are the minimum worth reporting.
  */
 
-'use strict';
+import {spawnSync} from 'node:child_process';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import fs from 'graceful-fs';
 
-const {spawnSync} = require('node:child_process');
-const os = require('node:os');
-const path = require('node:path');
-const fs = require('graceful-fs');
+type Mode = 'cjs' | 'esm';
 
 const NODE_COUNT = 2047; // a complete binary tree, 11 deep
 const RUNS = 5;
 
-const JEST_BIN = path.resolve(__dirname, '../../jest-cli/bin/jest.js');
+const JEST_BIN = path.resolve(
+  import.meta.dirname,
+  '../../jest-cli/bin/jest.js',
+);
 
 const iterations = Number(process.argv[2] ?? 30);
 const onlyMode = process.argv[3];
 
-function writeFixture(root, mode) {
+function writeFixture(root: string, mode: Mode) {
   const extension = mode === 'esm' ? '.mjs' : '.js';
   fs.mkdirSync(path.join(root, 'modules'), {recursive: true});
   fs.mkdirSync(path.join(root, '__tests__'), {recursive: true});
 
-  const manifest = {
+  const manifest: Record<string, unknown> = {
     jest: {testEnvironment: 'node', testTimeout: 600_000, transform: {}},
     name: `jest-runtime-benchmark-${mode}`,
     private: true,
@@ -131,8 +134,8 @@ function writeFixture(root, mode) {
   );
 }
 
-function median(cwd, mode, rounds) {
-  const samples = [];
+function median(cwd: string, mode: Mode, rounds: number) {
+  const samples: Array<number> = [];
   // The first run is a warmup: it pays for the OS file cache the rest reuse.
   for (let run = 0; run <= RUNS; run++) {
     const start = process.hrtime.bigint();
@@ -164,7 +167,7 @@ function median(cwd, mode, rounds) {
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-runtime-benchmark-'));
 
 try {
-  for (const mode of ['cjs', 'esm']) {
+  for (const mode of ['cjs', 'esm'] as const) {
     if (onlyMode && mode !== onlyMode) continue;
 
     const cwd = path.join(root, mode);
