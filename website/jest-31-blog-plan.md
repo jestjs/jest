@@ -2,7 +2,7 @@
 
 Working notes, not published. Delete this file when the post ships.
 
-**Last checked:** 2026-12-26 (`main` at `d7823ceef`)
+**Last checked:** 2026-12-27 (`main` at `d2aeb1150`)
 
 Status: ✅ landed · 🟡 open PR · 💡 idea or issue without a ready PR
 
@@ -59,6 +59,7 @@ Title ideas:
    - Automocks and `__mocks__`
    - Matches Node: import attributes, `import.meta`, `module-sync`, module format
    - Bugs that are gone
+   - Faster: graphs with top-level await, shared CommonJS files
    - What is still missing: `jest.mock` for ESM
 6. **What's next** and **thanks**
 
@@ -66,13 +67,15 @@ Title ideas:
 
 | Weight | Item | Since | PRs | Notes |
 | --- | --- | --- | --- | --- |
-| Lead | `mockFn.whenCalledWith(...args)` | 30.5 | #16053 | By @timkindberg. Asked for in #6180 and #13811. The snippet in the 30.5.0 release notes can be reused. |
+| Lead | `mockFn.whenCalledWith(...args)` | 30.5 | #16053 | By @timkindberg. Asked for in #6180 and #13811. The snippet in the 30.5.0 release notes can be reused. #16750 (31, by @osfv) fixes branches lost after `withImplementation`. |
 | Lead | TypeScript type stripping | 30.5.2 | #16421 | Used when no transformer claims the file. No `.tsx`, `enum`, `namespace` or parameter properties. Sets up #16637. |
 | Lead | Describe-level retries | 30.5 | #16322 | By @soltonigiri. `jest.retryTimes(3, {entireDescribe: true})`. |
-| Lead | `Temporal` in fake timers | 30.4 | #16128, #16131 | `Temporal.Now.*` is faked, and durations and instants are accepted. Regression in 30.5: see #16504. |
+| Lead | `Temporal` in fake timers | 30.4 | #16128, #16131 | `Temporal.Now.*` is faked, and durations and instants are accepted. A realm mismatch on Node 26 is fixed in 31 (#16504, by @stephenh). |
 | Short | `AggregateError` and nested `cause` in failures | 30.5 | #16316 | By @aojunhao123. The PR has good before and after output. |
 | Short | `.resolves` and `.rejects` failures show the original error | 31 | #16484 | By @eduardorittner. Same section as `AggregateError`. The PR has before and after output. |
 | Short | Watch mode reruns when a file changes during a run | 31 | #16562 | By @bardrop. Before, the change was not tested until the next one. |
+| Short | `test.concurrent` is more reliable | 31 | #16340, #16603 | Each test has its own assertion count (breaking, by @arronKler), and overlapping tests can `require()` and use fake timers (by @HiranmayaGundu). Becomes a lead item if #16785 lands. |
+| Short | Mocking one image no longer mocks all of them | 31 | #16775 | Yours. With `moduleNameMapper` sending every image to one stub, each path keeps its own mock (#10458, 20 👍). Breaking. |
 | Short | `defineConfig` and `mergeConfig` | 30.3 | #15844 | By @ahnpnl. |
 | Short | Agent reporter | 30.3 | 3f1793206 | By @cpojer. Prints only failures and the summary when an AI agent runs Jest. Not in the docs yet. |
 | Short | `--collectTests` | 30.4, 30.5 | #16006, #16259 | Lists tests without running them. `.each` is expanded since 30.5 (@alexander-turner). |
@@ -92,14 +95,22 @@ Title ideas:
 | Lead | Modules are not read from disk again for every test file | 31 | #16477 | By @danielnc. A CI run with 162 test files went from 572 s to 465 s (measured by @bodia-uz in #16524, the same fix). Sentry saw savings too. |
 | Lead | V8 coverage no longer keeps every test file's code in memory | 31 | #16647 | After 15 files on Node 22: 250 MB to 37 MB |
 | Lead | Files with many tests run faster | 31 | #16713, #16715 | 50,000 empty tests in one file: 2420 to 1750 ms from #16713, and 2370 to 1718 ms from #16715. Measured one at a time, so measure both together before quoting. |
+| Lead | Test files that log a lot are faster | 31 | #16764 | 5,000 `console.log` calls in one file: 2.7 s to 1.1 s |
+| Lead | `toEqual`, `toStrictEqual` and `toMatchObject` are faster | 31 | #16798, #16770 | #16798 by @bmish. 200 tests that compare 100 nested records with each matcher: 1256 to 957 ms. #16770: objects with 20 keys, 30 to 5.4 µs. Measured one at a time. |
+| Lead | Less memory and CPU per test file in real suites | 31 | #16782, #16783 | By @bmish. Four suites from a private monorepo: #16782 used 1 to 3% fewer CPU instructions. #16783 used 1 to 4% fewer and 2 to 9% less peak memory, in suites that load `debug` with an ESM `supports-color`. |
+| Short | Jest starts only the workers it needs | 31 | #16802, #16799 | By @bmish. A small run with 13 workers: 39 to 47% less CPU time, about the same wall time. Most visible in watch mode. |
+| Short | First runs are faster | 31 | #16760 | By @bmish. Writing the transform cache: 2 to 5% less wall time in three suites. |
+| Short | Many projects are cheaper | 31 | #16797, #16801 | By @bmish. 80 projects passed to `--projects`: 189 to 142 ms. |
+| Short | `undici` loads only when a test uses it | 31 | #16768 | Loading the node environment: 14.7 to 2.7 ms per worker |
+| Short | Mock functions use less memory | 31 | #16805 | By @bmish. 10,000 unused mocks: 37.1 to 31.4 MB. |
 | Lead | Failed test files no longer stay in memory with `--runInBand` | 31 | #16738, #16714, #16712, #16741 | By @bmish and you. 8 failing files that each hold a 40 MB array: 339 MB to 62 MB. Covers failed tests, files that fail to load, and `jest-jasmine2`. |
 | Lead | Open sockets and timers no longer keep a test file in memory | 31 | #16732, #16705 | By @bmish. Fixes regressions from 30.5, so do not present them as gains over 30.4. A private monorepo suite ended at 415 MB instead of 739 MB with #16732. |
 | Short | `moduleNameMapper` is cheaper | 31 | #16736, #16708 | #16736 by @bmish. 40 test files with 400 modules each and every import mapped: 0.94 s to 0.70 s. Real suites gained 0 to 4% CPU. |
 | Short | Reading `error.stack` is faster | 31 | #16706 | Inside a test: 102 to 15 µs. Helps libraries that create errors while they load. |
 | Short | Jest's own modules are read once per worker | 31 | #16707 | The reads were 5.5% of a profiled run |
 | Short | No walk through `node_modules` when finding files | 31 | #16744, #16716 | #16744 by @osfv. No timing in either PR, only fewer directory reads. |
-| List | Smaller allocations | 31 | #16709, #16711, #16723 | About 1.2 KB less memory per loaded CommonJS module |
-| Short | Copying Babel coverage is faster | 31 | #16506 | By @zaqqaz. Synthetic project, 200 test files with 3,000 modules each: about 45 s to 33 s. |
+| List | Smaller savings | 31 | #16709, #16711, #16723, #16753, #16765, #16766, #16767, #16769, #16787, #16800, #16803, #16804, #16806 | About 1.2 KB less memory per loaded CommonJS module from #16709 |
+| Short | Copying Babel coverage is faster | 31 | #16506 | By @zaqqaz. Synthetic project, 200 test files with 3,000 modules each: about 45 s to 33 s. #16821 would replace it with something faster. |
 | Short | VCS roots are looked up once in watch mode | 31 | #16434 | By @Sanjays2402. Helps `--onlyChanged` with many projects. |
 | Lead | Module resolution | 30.5 | #16371, #16373 | 6900 to 2044 ns per warm resolution (microbenchmark on this repo) |
 | Short | `source-map-support` replaced | 30.5 | #16327 | Fixes a leak that kept every finished test file's sandbox in memory |
@@ -117,12 +128,14 @@ Title ideas:
 | --- | --- | --- | --- | --- |
 | Lead | `require(esm)` | 30.4 | #16074, #16062, #16063 | Node 24.9+. Top-level await throws `ERR_REQUIRE_ASYNC_MODULE`, as in Node. |
 | Lead | Automocks and `__mocks__` for ESM | 30.5 | #16391 | Node 24.9+. Graphs with top-level await still throw. |
-| Lead | `.js` files with ESM syntax load as ESM without `"type": "module"` | 30.4, 30.5 | #16050, #16078, #16152 |  |
+| Lead | `.js` files with ESM syntax load as ESM without `"type": "module"` | 30.4, 30.5, 31 | #16050, #16078, #16152, #16776 | 31 decides the same way as Node, so files where top-level await is the only ESM syntax work too |
 | Short | Import attributes | 30.4, 31 | #16127, #16631 | 31 requires `with {type: 'json'}`, as Node does |
 | Short | `module-sync` export condition | 30.5 | #16336 | Packages load the same file as in Node |
 | Short | CJS and ESM interop matches Node | 30.4.1, 30.5 | #16143, #16367, #16277 | `module.exports` is always the default export. This can break code that relied on `__esModule` unwrapping (#16144). |
 | Short | `import.meta.main`, `import.meta.resolve` for builtins and in `data:` URIs | 30.5 | #16367, #16341, #16368 |  |
 | Short | A resolver can be an ES module | 30.5 | #16332 |  |
+| Lead | Large graphs with top-level await load much faster | 31 | #16737 | Node 24.9+. 3,063 modules: 2150 to 203 ms, against 230 ms in Node. The order matches Node too. Breaking. |
+| Short | CommonJS files imported by many ES modules are checked once | 31 | #16763 | 300 ES modules that each import `lodash.js`: 0.41 to 0.12 s |
 | Short | Failed imports have Node's error codes | 31 | #16721 | `ERR_MODULE_NOT_FOUND` and two more. Percent-encoded paths work too. Breaking. |
 | Draft | `.mts` is always ESM, `.cts` always CommonJS | 31? | #16636 |  |
 
@@ -143,8 +156,9 @@ Title ideas:
 | A module imported only by a `.wasm` file failed to load, or was read before it ran | 31 | #16719 |
 | CommonJS dependencies of an ESM graph ran in the wrong order | 31 | #16720 |
 | A CommonJS module that throws ran again on every `import` | 31 | #16720 |
-| Graphs with top-level await ran in the wrong order, and were slow to load | 31? | #16737, open |
-| `require()` of an already imported module with top-level await did not throw | 31? | #16752, open |
+| Graphs with top-level await ran in the wrong order | 31 | #16737 |
+| Two concurrent `import()`s failed when they shared a graph with top-level await (#16393) | 31 | #16737 |
+| `require()` of an already imported module with top-level await did not throw | 31 | #16752 |
 
 For the post, pick three or four and link to the changelog for the rest.
 
@@ -174,6 +188,9 @@ For the post, pick three or four and link to the changelog for the rest.
 | ✅ | `toEqual` and others compare `Blob` and `File` by metadata | #16670 | Same paragraph. By @seongwon030. |
 | ✅ | `objectContaining`, `arrayContaining` and `arrayOf` compare `Set`, `Map` and other iterables | #16512 | Same paragraph. By @SwastikTripathi. |
 | ✅ | `toHaveProperty` compares properties of primitives | #16729 | Same paragraph. By @osfv. |
+| ✅ | `.rejects.toThrow` accepts any rejected value | #16163 | Same paragraph, for `.rejects.not.toThrow()`. By @joshkel. |
+| ✅ | `expect.assertions` counts per concurrent test | #16340 | One line. By @arronKler. |
+| ✅ | Mocks of paths that `moduleNameMapper` sends to one file are separate | #16775 | Yes, since it can stop a mock from applying |
 | ✅ | Failed ESM imports have Node's error codes, and paths are percent-decoded | #16721 | One line, in the ESM section |
 | ✅ | A CommonJS module that throws on `import` runs once | #16720 | One line, in the ESM section |
 | ✅ | `ci` in the config file is read, and `undefined` keeps the default | #16710 | One line |
@@ -191,10 +208,10 @@ For the post, pick three or four and link to the changelog for the rest.
 | 🟡 draft | Babel is no longer the default transform | #16637 | Yes, the main story if it lands |
 | 🟡 draft | `coverageProvider` defaults to `v8` | #16638 | Yes, together with #16637 |
 | 🟡 draft | `globalsCleanup` defaults to `on` | #16633 | Yes. Jest 30's post announced it. |
-| 🟡 draft | `.mts` is always ESM, `.cts` always CommonJS | #16636 | Yes, one or two sentences |
+| 🟡 draft | `.mts` is always ESM, `.cts` always CommonJS | #16636 | Yes, one or two sentences. Has conflicts. |
 | 🟡 | `jest-environment-jsdom` uses jsdom 31 | #16746 | Yes. From 26, so a big jump. `window.matchMedia` exists, and the canvas peer is `@napi-rs/canvas`. |
 | 🟡 draft | `@babel/core` is a peer dependency | #16733 | Yes, with #16637. Lets Babel 8 projects use their own version. |
-| 🟡 | Graphs with top-level await run CommonJS dependencies first | #16737 | One line, in the ESM section |
+| ✅ | Graphs with top-level await run CommonJS dependencies first | #16737 | One line, in the ESM section |
 | 🟡 | `--projects` reads the global config from the cwd | #16414 | One line. Has conflicts. |
 | 🟡 draft | Each test gets its own snapshot keys | #16349 | One line. Some snapshots of tests with duplicate names or hints need updating. |
 | 🟡 draft | Snapshot hints must be strings | #16634 | Guide only |
@@ -210,13 +227,17 @@ Features, performance and ESM changes are in the tables above.
 | ✅ | No blocked install script warning on npm 12 | #16527 | One line. By @JounQin. |
 | ✅ | `process.exitCode` stays inside the test file | #16610 | Maybe |
 | ✅ | Watch mode misses fewer changes: during startup, and in moved or deleted directories | #16725, #16717, #16718 | One line, next to #16562 and `@parcel/watcher` |
+| ✅ | Reporters get intact failure details from workers | #16777 | One line, for reporter authors. Errors arrived as `{}`. `Map`, `Set` and `Date` values are kept too. |
+| ✅ | Test output is no longer lost or garbled | #16755 | One line: output with `--forceExit`, and emoji in the failure summary |
+| ✅ | Watch mode runs once when a file belongs to several projects | #16759 | One line, next to the other watch fixes |
+| ✅ | `spyOn` types work with overloaded methods | #16191 | One line. By @ahnpnl. |
 | ✅ | Project folders with brackets or parentheses in the path work | #16686, #16728, #16742, #16743 | One line. By @osfv. |
 | ✅ | Unhandled rejections are named in failures, with the original reason | #16596 | One line, in "Better failures". By @Cynnamoroll. |
 | ✅ | `workerThreads` no longer crashes or drops functions from errors | #16445 | No. By @benjaminkincses. |
 | ✅ | Project-level `collectCoverageFrom` finds untested files | #16359 | No. By @webdevsamran. |
 | ✅ | Slow regular expressions removed | #16675, #16677 | No |
 | ✅ | `.not.toHaveBeenCalledWith` prints the right arguments | #16426 | No. By @giaBaoJS, landed instead of #16689. |
-| ✅ | Smaller fixes | #16241, #16418, #16429, #16453, #16464, #16471, #16481, #16493, #16531, #16532, #16535, #16551, #16581, #16590, #16592, #16619, #16622, #16700, #16702, #16722, #16727, #16734, #16735, #16745, #16748 | No |
+| ✅ | Smaller fixes | #16241, #16418, #16429, #16453, #16464, #16471, #16481, #16493, #16531, #16532, #16535, #16551, #16581, #16590, #16592, #16619, #16622, #16700, #16702, #16722, #16727, #16734, #16735, #16745, #16748, #16533, #16580, #16586, #16645, #16754, #16756, #16757, #16758, #16772, #16773, #16774, #16779, #16780, #16781, #16786, #16789, #16792 | No |
 | ✅ | V8 coverage: one bad file no longer loses the report, and type-only files are not uncovered | #16666, #16699 | One line, with the coverage default if #16638 lands |
 | ✅ | `module.registerHooks()` replaces `pirates` | #16703 | No |
 | ✅ | `yargs` v18 | #16696 | No |
@@ -229,19 +250,21 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 
 | PR | Why |
 | --- | --- |
-| #16753 | Yours. Follow-up to #16732 that lowers its memory cost per test. No failing CI. |
-| #16612 | Releases overwritten globals. You asked for it to wait until old Node versions were dropped, which is done. Has conflicts. |
-| #16570 (#16523) | Test files stay in memory with `--runInBand` on Node 24+. Test jobs fail, so the approach needs a look. |
+| #16814, #16821 | By @bmish. Faster merging and copying of Babel coverage. 60 test files with 300 modules each: #16821 takes 7.9 to 5.4 s in band, #16814 takes 3.76 to 2.92 s with 4 workers. A lead item if both land, and Babel coverage is still the default until #16638. |
+| #16796 | By @bmish. Indexes the first files without starting workers. `--listTests` without a cache: 146 to 107 ms. |
+| #16820 | By @bmish, draft. One file index for projects that share a root. Empty cache: 1088 to 944 ms and 21% less peak memory. |
+| #16817, #16818, #16819 | Yours. Faster diffs and formatting for failed assertions. 200 changed objects: 15.6 to 3.5 ms. |
+| #16612 | Releases overwritten globals. By @fabwaseem. The conflicts are gone and only codecov fails. You left a comment on 26 December. |
+| #16570 (#16523) | Test files stay in memory with `--runInBand` on Node 24+. Test jobs fail and it has conflicts. Many leaks have been fixed since, so check that the issue still reproduces. |
 
 ### Native ESM
 
 | PR | Why |
 | --- | --- |
-| #16737 | Yours. Links graphs with top-level await before running them, so the order matches Node. A graph of 3,063 modules loads in 203 ms instead of 2150 ms. **Lead item for the ESM section if it lands**. Breaking, and only codecov fails. |
-| #16752 | Yours. `require()` of a module with top-level await always throws, as in Node. No failing CI. |
-| #16636 | Yours. Reads the format of `.mts` and `.cts` from the extension. |
-| #16402 (#11167) | ESM `snapshotResolver` and `snapshotSerializers`, without the VM modules flag. By @soltonigiri. Your last review comments are addressed, needs a new review. Has conflicts now. Then close #12014. |
-| #16394 (#16393) | Two concurrent `import()`s fail when they share a graph with top-level await. By @Chee7ah. You said it looks good, but asked them to sign the CLA and got no answer I could find. Has conflicts. |
+| #16816 | By @bmish, draft. Reuses Jest's own compiled modules with `--experimental-vm-modules`. 30 small ESM test files in band: 677 to 348 ms, about 11 ms per test file. **The best speedup for ESM users so far**, and a lead item if it lands. |
+| #16810, #16811, #16812 | Yours. The right errors when `require()` hits an ES module, and `moduleNameMapper` applied once when ESM imports CommonJS. macOS and Windows test jobs fail on #16811. |
+| #16636 | Yours. Reads the format of `.mts` and `.cts` from the extension. Has conflicts now. |
+| #16402 (#11167) | ESM `snapshotResolver` without the VM modules flag. By @soltonigiri. Narrowed to resolvers as you asked, since serializers have to run in the sandbox. Updated after your last review, no failing CI, needs another look. |
 | #16540 (#16539) | Concurrent imports of an async ESM mock run its factory twice and get different modules. Test jobs fail. |
 | #16463 (#12580) | `import.meta` in `globalSetup` and `globalTeardown`. By @snmsoodan. You asked for changes on 24 December. Has conflicts, and #16703 changed how these files load, so it may need rework. |
 
@@ -249,16 +272,17 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 
 | Candidate | Why now | State |
 | --- | --- | --- |
-| #16637, #16638, #16633, #16636 | The four default changes. Landing them early gives them time in the `next` prereleases. | Yours, drafts, no failing CI |
+| #16637, #16638, #16633, #16636 | The four default changes. Landing them early gives them time in the `next` prereleases. | Yours, drafts, no failing CI. #16636 has conflicts. |
 | #16746 jsdom 31 (#16000) | jsdom 31 supports exactly the Node versions Jest 31 does, so this is the first release that can take it. | Yours, only codecov fails. Then close #16688, the Renovate PR. |
 | #16733 `@babel/core` as a peer dependency | Goes with #16637 and helps Babel 8 projects. | Yours, draft, only codecov fails |
-| #16163 `.rejects.toThrow` accepts what `.toThrow` accepts | You said in May it may have to wait for 31. | By @joshkel, not marked for 31. Has conflicts. |
+| #16785 hooks for `test.concurrent` (#7997, 23 👍) | `beforeEach` and `afterEach` are silently skipped today. Breaking, and a strong feature for the post. | By @SICG1. You said it looks really good, and the docs notes are fixed. |
+| #16761 `jest.setTimeout()` inside a test or hook (#11543) | Ignored since Jest 27. Breaking. | By @RamiNoodle733, waiting for review |
 | #16425 `@jest-environment` below other comments (#12573) | Files whose pragma is ignored today would change environment. | By @irfanfandi, waiting for review, has conflicts |
 | #16349, #16414, #16634, #16635 | Already marked as breaking. #16635 also closes #9974. | Yours. #16349 and #16414 have conflicts. |
 
 ### Assertions that pass when they should fail
 
-Each of these is a bug fix that will turn some green tests red, so a major is the right place. #16512, #16563, #16670, #16701 and #16729 have landed, so the post gets a "stricter equality" paragraph. These would complete it.
+Each of these is a bug fix that will turn some green tests red, so a major is the right place. #16512, #16563, #16670, #16701, #16729 and #16163 have landed, so the post gets a "stricter equality" paragraph. These would complete it. #16762 is a follow-up to #16670: comparing a `File` with a mock made by `Object.create(File.prototype)` throws.
 
 | Bug | PRs | Suggestion |
 | --- | --- | --- |
@@ -267,19 +291,17 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 
 ### Coverage, before V8 becomes the default
 
-#16666 and #16699 have landed, so #16638 is no longer waiting for them. What is left is #16452, which merges V8 coverage as it arrives so that large projects use less memory (#14287). By @benjaminkincses, no failing CI any more, so it is ready for review.
+#16666 and #16699 have landed, so #16638 is no longer waiting for them. What is left is #16452, which merges V8 coverage as it arrives so that large projects use less memory (#14287). By @benjaminkincses. You asked for changes: merging in stages gives different branch coverage. Has conflicts.
 
 ### Can go in a minor
 
 | PR or issue | Notes |
 | --- | --- |
-| #16504 | `Temporal` `instanceof` broke in 30.5 on Node 26. Should land before the post advertises `Temporal`. Has conflicts. |
 | #16704 (#11698, 109 👍) | Brings back a global `fail()`. By @RamiNoodle733. Needs your decision, since you were against more globals in 2020. A good feature for the post if you want it. |
 | #16460 | Fake `node:timers/promises`. Good feature for the post, static checks fail. |
 | #16516 | Test progress next to `RUNS` (#14836). By @gjreddy. Visible to everyone, a good feature for the post. The conflicts are gone and no CI fails. |
 | #16543 | Better messages for custom matchers. Has conflicts. |
-| #16750 | Fixes a `whenCalledWith` branch that is lost after `withImplementation`. By @osfv, no failing CI. Should land before the post leads with `whenCalledWith`. |
-| #16754, #16755, #16756, #16757, #16758, #16759, #16747, #16751 | Your bug fixes from 25 and 26 December for workers, reporters, mocks, snapshots and watch mode. Nothing for the post, except maybe #16759: watch mode with several projects ran everything twice per save. |
+| #16747, #16751 | Yours. More watch mode fixes with watchman. Nothing for the post. |
 | #15152 | Babel 8 installs with peer dependency errors because of `babel-preset-current-node-syntax`. Less urgent if #16637 lands. |
 | #16529 | `glob` advisory, 11 👍. Jest's own dependency is updated; what is left comes through `babel-plugin-istanbul`. |
 
@@ -287,7 +309,6 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 
 - ESM `jest.mock` (#10025, 188 👍) and #10976. The biggest gap in the ESM story, but it needs design work. See "Be honest about" above.
 - #5913 looks partly fixed by #16656. #16449 covers the test environment part.
-- Open PR that something merged has replaced: #16533 (#16513). The others from the last check are closed.
 
 ## Before publishing
 
@@ -305,3 +326,4 @@ Each of these is a bug fix that will turn some green tests red, so a major is th
 - 2026-12-24: Refocused on features, performance and native ESM. #16418, #16426, #16429, #16493 and #16531 landed.
 - 2026-12-25: 30 PRs landed, not counting Renovate. New for the post: #16477, #16506, #16484, #16562 and stricter `toMatchObject`. New candidates: #16705 and #16704.
 - 2026-12-26: 53 PRs landed, 26 of them yours. New for the post: faster files with many tests, several memory leaks, cheaper `moduleNameMapper`, ESM order and error codes, and more matchers that no longer pass by mistake. New candidates: #16737, #16746, #16733 and #16731.
+- 2026-12-27: 59 commits landed, not counting Renovate. New for the post: large ESM graphs with top-level await, faster matchers, faster `console.log`, fewer idle workers, separate mocks for mapped paths and safer `test.concurrent`. New candidates: #16816, #16785, #16814 and #16821.
