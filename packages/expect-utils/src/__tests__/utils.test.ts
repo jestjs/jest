@@ -581,6 +581,18 @@ describe('subsetEquality()', () => {
 });
 
 describe('iterableEquality', () => {
+  test('does not consume an iterator when comparing it with itself', () => {
+    const iterator = [1, 2].values();
+
+    expect(iterableEquality(iterator, iterator)).toBe(true);
+    expect(iterator.next().value).toBe(1);
+  });
+
+  test('compares distinct iterators by their values', () => {
+    expect(iterableEquality([1, 2].values(), [1, 2].values())).toBe(true);
+    expect(iterableEquality([1, 2].values(), [1, 3].values())).toBe(false);
+  });
+
   test('returns true when given circular iterators', () => {
     class Iter {
       *[Symbol.iterator]() {
