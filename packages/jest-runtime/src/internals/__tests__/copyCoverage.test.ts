@@ -9,13 +9,13 @@ import {runInNewContext} from 'node:vm';
 import {createInstrumenter} from 'istanbul-lib-instrument';
 import {copyCoverage} from '../copyCoverage';
 
-const createCoverage = () => {
+const createCoverage = (setup = '') => {
   const instrumented = createInstrumenter({esModules: false}).instrumentSync(
     'function sign(number) { return number < 0 ? -1 : 1; } sign(1);',
     '/sign.js',
   );
   const context: {__coverage__?: any} = {};
-  runInNewContext(instrumented, context);
+  runInNewContext(`${setup}\n${instrumented}`, context);
   return context.__coverage__;
 };
 
@@ -35,6 +35,18 @@ describe('copyCoverage', () => {
     coverage['/sign.js'].inputSourceMap = {file: null, sources: ['sign.ts']};
 
     expect(copyCoverage(coverage)).toStrictEqual(structuredClone(coverage));
+  });
+
+  it('is not affected by changes to built-in prototypes', () => {
+    const coverage = createCoverage(`
+      Object.prototype.inherited = {};
+      Array.prototype[Symbol.iterator] = () => { throw new Error('mocked'); };
+      Array.prototype.map = () => [];
+    `);
+
+    expect(JSON.stringify(copyCoverage(coverage))).toBe(
+      JSON.stringify(createCoverage()),
+    );
   });
 
   it('shares no objects with the test environment', () => {

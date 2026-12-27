@@ -8,18 +8,24 @@
 /**
  * Copies Istanbul coverage. It can be large and is plain data, which this copies
  * much faster than `structuredClone`.
+ *
+ * It doesn't call methods of `value`, because those belong to the test
+ * environment. A test can change them, and `map` would create its array there.
  */
 export function copyCoverage<T>(value: T): T {
   if (typeof value !== 'object' || value === null) {
     return value;
   }
   if (Array.isArray(value)) {
-    // `value.map` would create the array in the test environment.
-    return Array.from(value, item => copyCoverage(item)) as T;
+    return Array.from({length: value.length}, (_, index) =>
+      copyCoverage(value[index]),
+    ) as T;
   }
   const copy: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    copy[key] = copyCoverage(item);
+  for (const key in value) {
+    if (Object.hasOwn(value, key)) {
+      copy[key] = copyCoverage(value[key]);
+    }
   }
   return copy as T;
 }
