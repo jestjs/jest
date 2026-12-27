@@ -263,12 +263,12 @@ export const diffLinesRaw = (
   foundSubsequence(start, 0, 0);
   if (
     aShared.length === bShared.length &&
-    aShared.every((aIndex, i) => aIds[aIndex] === bIds[bShared[i]])
+    aShared.every((sharedIndex, i) => aIds[sharedIndex] === bIds[bShared[i]])
   ) {
     // All shared lines are in the same order, so they are the only longest
     // common subsequence. `diffIds` finds the same one, but in quadratic time.
-    for (const [i, aIndex] of aShared.entries()) {
-      foundMiddleSubsequence(1, aIndex, bShared[i]);
+    for (const [i, sharedIndex] of aShared.entries()) {
+      foundMiddleSubsequence(1, sharedIndex, bShared[i]);
     }
   } else {
     diffIds(aIds, bIds, foundMiddleSubsequence);
