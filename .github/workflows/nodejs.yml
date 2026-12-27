@@ -82,6 +82,8 @@ jobs:
         run: yarn build:ts
       - name: build JavaScript
         run: yarn build:js
+      - name: typecheck benchmarks
+        run: yarn typecheck:benchmarks
       - name: typecheck examples
         run: yarn typecheck:examples
       - name: typecheck scripts
