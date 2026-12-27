@@ -50,3 +50,13 @@ Key files to know:
 ## Tests
 
 `src/__tests__/index.test.js` is the large integration suite — mocks `ParcelWatcher`/`WatchmanWatcher`, drives events via `mockEmitters[root].emit('all', ...)`. Per-module tests live in `src/lib/__tests__/`, `src/watchers/__tests__/`, `src/crawlers/__tests__/`.
+
+## Benchmark
+
+Run it when you change `buildHasteMap` or `processFile`:
+
+```bash
+node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000
+```
+
+The argument is the number of files. It loads `src` through Babel, so edits to this package need no build. Both cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.
