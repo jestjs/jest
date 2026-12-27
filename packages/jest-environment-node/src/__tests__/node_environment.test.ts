@@ -185,14 +185,20 @@ describe('globals cleanup in on mode', () => {
     expect(typeof RealIntl.DateTimeFormat).toBe('function');
   });
 
-  it('keeps the globals that the environment set up', async () => {
-    const {process: sandboxProcess} = env.global;
-    Reflect.set(env.global, 'probe', sandboxProcess);
+  it.each(['globalThis', 'process', 'Object'])(
+    'keeps the properties of `%s` when a test sets it as another global',
+    async name => {
+      const value = Reflect.get(env.global, name);
+      const keys = Reflect.ownKeys(value);
+      Reflect.set(env.global, 'probe', value);
 
-    await env.teardown();
+      await env.teardown();
 
-    expect(typeof sandboxProcess.nextTick).toBe('function');
-  });
+      expect(Reflect.ownKeys(value)).toEqual(
+        name === 'globalThis' ? [...keys, 'probe'] : keys,
+      );
+    },
+  );
 
   it('does not run getters that a test defined', async () => {
     const getter = jest.fn();

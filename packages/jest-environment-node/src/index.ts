@@ -117,7 +117,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
   moduleMocker: ModuleMocker | null;
   customExportConditions = ['node', 'node-addons'];
   private readonly _configuredExportConditions?: Array<string>;
-  private _globalsCleaner: GlobalsCleaner | null;
+  private readonly _globalsCleaner: GlobalsCleaner;
 
   // while `context` is unused, it should always be passed
   constructor(config: JestEnvironmentConfig, _context: EnvironmentContext) {
@@ -214,8 +214,6 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
-    // A test can add another reference to the global object, such as `window`.
-    protectProperties(global, [], 0);
     global.global = global;
     global.Buffer = Buffer;
     global.ArrayBuffer = ArrayBuffer;
@@ -285,8 +283,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
     this.context = null;
     this.fakeTimers = null;
     this.fakeTimersModern = null;
-    this._globalsCleaner?.clear();
-    this._globalsCleaner = null;
+    this._globalsCleaner.clear();
   }
 
   exportConditions(): Array<string> {
