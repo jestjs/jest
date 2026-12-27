@@ -60,4 +60,27 @@ describe('getMaxWorkers', () => {
       expect(getMaxWorkers(argv)).toBe(1);
     });
   });
+
+  it.each([
+    [1, 1],
+    ['3', 3],
+    [' 3 ', 3],
+    ['0', 1],
+    ['0%', 1],
+    ['100%', 4],
+    ['50 %', 2],
+    ['37.5%', 1],
+  ])('accepts %p', (maxWorkers, expected) => {
+    expect(getMaxWorkers({maxWorkers})).toBe(expected);
+    expect(getMaxWorkers({}, {maxWorkers})).toBe(expected);
+  });
+
+  it.each(['125%', '2foo', 'foo', '-1', -1, 1.5, '1.5', '%', '50%%', Infinity])(
+    'throws for %p',
+    maxWorkers => {
+      const message = 'must be a whole number or a percentage up to 100%';
+      expect(() => getMaxWorkers({maxWorkers})).toThrow(message);
+      expect(() => getMaxWorkers({}, {maxWorkers})).toThrow(message);
+    },
+  );
 });
