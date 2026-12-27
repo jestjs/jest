@@ -143,7 +143,11 @@ If a snapshot now fails for this reason, check the bytes and run Jest with `-u` 
 
 ### `expect.assertions` needs a number
 
-`expect.assertions()` now throws if it is not called with a non-negative integer. In Jest 30, `expect.assertions()` and `expect.assertions(undefined)` checked nothing.
+`expect.assertions()` now throws if it is not called with a non-negative integer. In Jest 30, `expect.assertions()` and calls with a value that isn't a number, such as `undefined`, `null` or `'2'`, checked nothing.
+
+If a test now fails, pass the number of assertions that it makes. If that number varies, use `expect.hasAssertions()` instead.
+
+In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from a `beforeEach` hook. Call `expect.assertions` with the right number in that test instead, or move the call from the hook to the tests that need it.
 
 ## Snapshots and Output Changes
 
