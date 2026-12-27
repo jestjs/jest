@@ -88,7 +88,11 @@ class ScriptTransformer {
   private readonly _cache: ProjectCache;
   private readonly _transformCache = new Map<
     string,
-    {transformer: Transformer; transformerConfig: unknown}
+    {
+      transformer: Transformer;
+      transformerConfig: unknown;
+      transformerFileKey: string;
+    }
   >();
   private _transformsAreLoaded = false;
 
@@ -170,12 +174,12 @@ class ScriptTransformer {
   // with their own getCacheKey (such as babel-jest) are responsible for
   // their own invalidation and never reach this. Returns '' when the
   // transform path is not a readable file.
-  private _getTransformerFileKey(filename: string): string {
-    const transformPath = this._getTransformPath(filename);
-
-    if (transformPath == null) {
-      return '';
-    }
+  //
+  // This is read once, when the transformer is loaded, rather than on every
+  // transform: `require` keeps the first version of the transformer it
+  // loaded, so re-reading the file in watch mode would put output from the
+  // old implementation under the new file's cache key.
+  private _getTransformerFileKey(transformPath: string): string {
 
     try {
       if (!fs.statSync(transformPath).isFile()) {
@@ -196,8 +200,11 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
   ): string {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -223,7 +230,7 @@ class ScriptTransformer {
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
       transformer != null && transformerCacheKey == null
-        ? this._getTransformerFileKey(filename)
+        ? transformerFileKey
         : '',
     );
   }
@@ -234,8 +241,11 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
   ): Promise<string> {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -266,7 +276,7 @@ class ScriptTransformer {
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
       transformer != null && transformerCacheKey == null
-        ? this._getTransformerFileKey(filename)
+        ? transformerFileKey
         : '',
     );
   }
@@ -352,7 +362,12 @@ class ScriptTransformer {
           ) {
             throw new TypeError(makeInvalidTransformerError(transformPath));
           }
-          const res = {transformer, transformerConfig};
+          const res = {
+            transformer,
+            transformerConfig,
+            // Only used when the transformer has no getCacheKey of its own.
+            transformerFileKey: this._getTransformerFileKey(transformPath),
+          };
           const transformCacheKey = this._buildTransformCacheKey(
             this._cache.transformRegExp?.[i]?.[0].source ??
               new RegExp(transformPattern).source,

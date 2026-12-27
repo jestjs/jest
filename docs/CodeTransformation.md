@@ -159,6 +159,8 @@ Semi-related to this are the supports flags we pass (see `CallerTransformOptions
 
 Though not required, we _highly recommend_ implementing `getCacheKey` as well, so we do not waste resources transpiling when we could have read its previous result from disk. You can use [`@jest/create-cache-key-function`](https://www.npmjs.com/package/@jest/create-cache-key-function) to help implement it.
 
+If a transformer does not implement `getCacheKey`, Jest includes the contents of the transformer file itself in the default cache key, so editing the transformer invalidates previously transformed output. Note that this only covers the transformer file: files that the transformer imports are not covered, so if your transformer depends on other files, implement `getCacheKey` and include those files (or their contents) in the key yourself.
+
 Instead of having your custom transformer implement the `Transformer` interface directly, you can choose to export `createTransformer`, a factory function to dynamically create transformers. This is to allow having a transformer config in your jest config.
 
 :::note
