@@ -6,9 +6,8 @@
  */
 
 import * as path from 'node:path';
-import co from 'co';
+import {isGeneratorObject} from 'node:util/types';
 import dedent from 'dedent';
-import isGeneratorFn from 'is-generator-fn';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
 import type {Status, TestCaseResult} from '@jest/test-result';
@@ -32,12 +31,6 @@ const jestEachBuildDir = slash(path.dirname(require.resolve('jest-each')));
 
 function takesDoneCallback(fn: Circus.AsyncFn): fn is Global.DoneTakingTestFn {
   return fn.length > 0;
-}
-
-function isGeneratorFunction(
-  fn: Global.PromiseReturningTestFn | Global.GeneratorReturningTestFn,
-): fn is Global.GeneratorReturningTestFn {
-  return isGeneratorFn(fn);
 }
 
 export const makeDescribe = (
@@ -274,19 +267,25 @@ export const callAsyncCircusFn = (
     }
 
     let returnedValue: Global.TestReturnValue;
-    if (isGeneratorFunction(fn)) {
-      returnedValue = co.wrap(fn).call(testContext);
-    } else {
-      try {
-        returnedValue = fn.call(testContext);
-      } catch (error) {
-        reject(error);
-        return;
-      }
+    try {
+      returnedValue = fn.call(testContext);
+    } catch (error) {
+      reject(error);
+      return;
     }
 
     if (isPromise(returnedValue)) {
       returnedValue.then(() => resolve(), reject);
+      return;
+    }
+
+    // The body of a generator function hasn't run at this point.
+    if (isGeneratorObject(returnedValue)) {
+      reject(
+        new Error(
+          `${isHook ? 'Hooks' : 'Tests'} cannot be generator functions. Use an async function instead.`,
+        ),
+      );
       return;
     }
 

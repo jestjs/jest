@@ -7309,13 +7309,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/co@npm:^4.6.6":
-  version: 4.6.6
-  resolution: "@types/co@npm:4.6.6"
-  checksum: 10/c97dbfae246ce49cd2e1b46f55e9a6cccc1f5942410f876dec256281d8063619b5de321113ffa4ba5d92ac56101c7565c9b7a603355fe0dd34cffb7b8ea2af1c
-  languageName: node
-  linkType: hard
-
 "@types/connect-history-api-fallback@npm:^1.5.4":
   version: 1.5.4
   resolution: "@types/connect-history-api-fallback@npm:1.5.4"
@@ -9728,13 +9721,6 @@ __metadata:
   version: 2.1.1
   resolution: "clsx@npm:2.1.1"
   checksum: 10/cdfb57fa6c7649bbff98d9028c2f0de2f91c86f551179541cf784b1cfdc1562dcb951955f46d54d930a3879931a980e32a46b598acaea274728dbe068deca919
-  languageName: node
-  linkType: hard
-
-"co@npm:^4.6.0":
-  version: 4.6.0
-  resolution: "co@npm:4.6.0"
-  checksum: 10/a5d9f37091c70398a269e625cedff5622f200ed0aa0cff22ee7b55ed74a123834b58711776eb0f1dc58eb6ebbc1185aa7567b57bd5979a948c6e4f85073e2c05
   languageName: node
   linkType: hard
 
@@ -13972,13 +13958,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"is-generator-fn@npm:^2.1.0":
-  version: 2.1.0
-  resolution: "is-generator-fn@npm:2.1.0"
-  checksum: 10/a6ad5492cf9d1746f73b6744e0c43c0020510b59d56ddcb78a91cbc173f09b5e6beff53d75c9c5a29feb618bfef2bf458e025ecf3a57ad2268e2fb2569f56215
-  languageName: node
-  linkType: hard
-
 "is-generator-function@npm:^1.0.10":
   version: 1.1.2
   resolution: "is-generator-function@npm:1.1.2"
@@ -14432,16 +14411,13 @@ __metadata:
     "@jest/expect": "workspace:*"
     "@jest/test-result": "workspace:*"
     "@jest/types": "workspace:*"
-    "@types/co": "npm:^4.6.6"
     "@types/graceful-fs": "npm:^4.1.9"
     "@types/node": "npm:*"
     "@types/stack-utils": "npm:^2.0.3"
     chalk: "npm:^4.1.2"
-    co: "npm:^4.6.0"
     dedent: "npm:^1.6.0"
     execa: "npm:^5.1.1"
     graceful-fs: "npm:^4.2.11"
-    is-generator-fn: "npm:^2.1.0"
     jest-each: "workspace:*"
     jest-matcher-utils: "workspace:*"
     jest-message-util: "workspace:*"
@@ -14636,11 +14612,8 @@ __metadata:
     "@jest/source-map": "workspace:*"
     "@jest/test-result": "workspace:*"
     "@jest/types": "workspace:*"
-    "@types/co": "npm:^4.6.6"
     "@types/node": "npm:*"
     chalk: "npm:^4.1.2"
-    co: "npm:^4.6.0"
-    is-generator-fn: "npm:^2.1.0"
     jest-each: "workspace:*"
     jest-matcher-utils: "workspace:*"
     jest-message-util: "workspace:*"

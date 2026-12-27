@@ -7,19 +7,14 @@
 
 'use strict';
 
-function* someFunc() {
-  return 3;
-}
-
-describe('generators', () => {
+describe('hook', () => {
   beforeEach(function* () {
-    // This shouldn't throw
-    yield someFunc();
+    yield Promise.resolve();
   });
 
-  it('in spec', function* () {
-    const data = yield someFunc();
+  it('runs after a generator hook', () => {});
+});
 
-    expect(data).toBe(3);
-  });
+it('is a generator', function* () {
+  yield Promise.resolve();
 });

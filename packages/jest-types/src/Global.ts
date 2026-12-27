@@ -9,7 +9,6 @@ import type {CoverageMapData} from 'istanbul-lib-coverage';
 
 export type ValidTestReturnValues = void | undefined;
 type TestReturnValuePromise = Promise<unknown>;
-type TestReturnValueGenerator = Generator<void, unknown, void>;
 export type TestReturnValue = ValidTestReturnValues | TestReturnValuePromise;
 
 export type TestContext = Record<string, unknown>;
@@ -21,16 +20,12 @@ export type DoneTakingTestFn = (
   done: DoneFn,
 ) => ValidTestReturnValues;
 export type PromiseReturningTestFn = (this: TestContext) => TestReturnValue;
-export type GeneratorReturningTestFn = (
-  this: TestContext,
-) => TestReturnValueGenerator;
 
 export type NameLike = number | Function;
 
 export type TestName = string;
 export type TestNameLike = TestName | NameLike;
-export type TestFn =
-  PromiseReturningTestFn | GeneratorReturningTestFn | DoneTakingTestFn;
+export type TestFn = PromiseReturningTestFn | DoneTakingTestFn;
 export type ConcurrentTestFn = () => TestReturnValuePromise;
 export type BlockFn = () => void;
 export type BlockName = string;

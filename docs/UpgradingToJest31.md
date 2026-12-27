@@ -80,6 +80,21 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### Generator functions as tests and hooks
+
+A test or hook can no longer be a generator function. It now fails instead of running through [`co`](https://github.com/tj/co). Use an `async` function, and replace `yield` with `await`:
+
+```diff
+-test('loads the user', function* () {
+-  const user = yield fetchUser();
++test('loads the user', async () => {
++  const user = await fetchUser();
+   expect(user.name).toBe('Ada');
+ });
+```
+
+`yield` also accepted an array of promises or another generator. Use `await Promise.all([…])` for an array, and turn the other generator into an `async` function.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions

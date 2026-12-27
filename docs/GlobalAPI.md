@@ -21,7 +21,7 @@ import TOCInline from '@theme/TOCInline';
 
 ### `afterAll(fn, timeout)`
 
-Runs a function after all the tests in this file have completed. If the function returns a promise or is a generator, Jest waits for that promise to resolve before continuing.
+Runs a function after all the tests in this file have completed. If the function returns a promise, Jest waits for that promise to resolve before continuing.
 
 Optionally, you can provide a `timeout` (in milliseconds) for specifying how long to wait before aborting. The default timeout is 5 seconds.
 
@@ -61,7 +61,7 @@ If you want to run some cleanup after every test instead of after all tests, use
 
 ### `afterEach(fn, timeout)`
 
-Runs a function after each one of the tests in this file completes. If the function returns a promise or is a generator, Jest waits for that promise to resolve before continuing.
+Runs a function after each one of the tests in this file completes. If the function returns a promise, Jest waits for that promise to resolve before continuing.
 
 Optionally, you can provide a `timeout` (in milliseconds) for specifying how long to wait before aborting. The default timeout is 5 seconds.
 
@@ -101,7 +101,7 @@ If you want to run some cleanup just once, after all of the tests run, use `afte
 
 ### `beforeAll(fn, timeout)`
 
-Runs a function before any of the tests in this file run. If the function returns a promise or is a generator, Jest waits for that promise to resolve before running tests.
+Runs a function before any of the tests in this file run. If the function returns a promise, Jest waits for that promise to resolve before running tests.
 
 Optionally, you can provide a `timeout` (in milliseconds) for specifying how long to wait before aborting. The default timeout is 5 seconds.
 
@@ -137,7 +137,7 @@ If you want to run something before every test instead of before any test runs, 
 
 ### `beforeEach(fn, timeout)`
 
-Runs a function before each of the tests in this file runs. If the function returns a promise or is a generator, Jest waits for that promise to resolve before running the test.
+Runs a function before each of the tests in this file runs. If the function returns a promise, Jest waits for that promise to resolve before running the test.
 
 Optionally, you can provide a `timeout` (in milliseconds) for specifying how long to wait before aborting. The default timeout is 5 seconds.
 

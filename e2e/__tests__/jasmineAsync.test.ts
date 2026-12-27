@@ -187,10 +187,17 @@ describe('async jasmine', () => {
     );
   });
 
-  it('generator test', () => {
-    const result = runJest('jasmine-async', ['generator.test.js']);
+  it('fails generator tests and hooks', () => {
+    const {json} = runWithJson('jasmine-async', ['generator.test.js']);
+    const [hook, test] = json.testResults[0].assertionResults;
 
-    expect(result.exitCode).toBe(0);
+    expect(json.numFailedTests).toBe(2);
+    expect(hook.failureMessages![0]).toContain(
+      'Hooks cannot be generator functions. Use an async function instead.',
+    );
+    expect(test.failureMessages![0]).toContain(
+      'Tests cannot be generator functions. Use an async function instead.',
+    );
   });
 
   it('works when another test fails while one is running', () => {
