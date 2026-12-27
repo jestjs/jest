@@ -2587,6 +2587,54 @@ describe('moduleMocker', () => {
     });
   });
 
+  describe('a spy on a fake timer', () => {
+    const makeFakeTimer = (methods: Array<string>) =>
+      Object.assign(() => 'fake', {clock: {methods}});
+
+    it('does not bring a removed fake timer back', () => {
+      const clock = {methods: ['setTimeout']};
+      const object = {setTimeout: Object.assign(() => 'fake', {clock})};
+      const spy = moduleMocker.spyOn(object, 'setTimeout');
+      const real = Object.assign(() => 'real', {clock});
+      object.setTimeout = real;
+      clock.methods = [];
+
+      spy.mockRestore();
+      expect(object.setTimeout).toBe(real);
+    });
+
+    it('restores a fake timer that is still installed', () => {
+      const fake = makeFakeTimer(['setTimeout']);
+      const object = {setTimeout: fake};
+      const spy = moduleMocker.spyOn(object, 'setTimeout');
+      object.setTimeout = makeFakeTimer([]);
+
+      spy.mockRestore();
+      expect(object.setTimeout).toBe(fake);
+    });
+
+    it.each([
+      ['a function', () => 'original'],
+      ['a function with another `clock`', Object.assign(() => {}, {clock: {}})],
+    ])('restores %s that is not a fake timer', (_, original: () => unknown) => {
+      const object = {method: original};
+      const spy = moduleMocker.spyOn(object, 'method');
+      object.method = () => 'assigned';
+
+      spy.mockRestore();
+      expect(object.method).toBe(original);
+    });
+
+    it('restores a removed fake timer if the spy is still there', () => {
+      const fake = makeFakeTimer([]);
+      const object = {saved: fake};
+      const spy = moduleMocker.spyOn(object, 'saved');
+
+      spy.mockRestore();
+      expect(object.saved).toBe(fake);
+    });
+  });
+
   describe('replaceProperty', () => {
     it('should work', () => {
       const obj = {
