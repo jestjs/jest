@@ -67,6 +67,8 @@ test('respects focus, skipped blocks and name filters when reporting beforeAll e
   circusTest.only('selected', () => {});
   circusTest.only('filtered out', () => {});
   circusTest('selected but unfocused', () => {});
+  circusTest.todo('selected todo');
+  circusTest.todo('filtered todo');
   circusDescribe.skip('skipped block', () => {
     circusTest.only('selected', () => {});
   });
@@ -76,6 +78,8 @@ test('respects focus, skipped blocks and name filters when reporting beforeAll e
   expect(testResults).toMatchObject([
     {errorsDetailed: [error], status: 'done'},
     {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [], status: 'todo'},
     {errorsDetailed: [], status: 'skip'},
     {errorsDetailed: [], status: 'skip'},
   ]);

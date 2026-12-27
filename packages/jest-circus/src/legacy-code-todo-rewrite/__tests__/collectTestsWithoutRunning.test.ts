@@ -144,6 +144,8 @@ describe('collectTestsWithoutRunning', () => {
     state.testNamePattern = /one/;
     addTest('test one', state.rootDescribeBlock);
     addTest('test two', state.rootDescribeBlock);
+    addTest('todo one', state.rootDescribeBlock, 'todo');
+    addTest('todo two', state.rootDescribeBlock, 'todo');
 
     const result = await collect();
 
@@ -152,8 +154,11 @@ describe('collectTestsWithoutRunning', () => {
     ).toEqual([
       {status: 'passed', title: 'test one'},
       {status: 'pending', title: 'test two'},
+      {status: 'todo', title: 'todo one'},
+      {status: 'pending', title: 'todo two'},
     ]);
     expect(result.numPassingTests).toBe(1);
-    expect(result.numPendingTests).toBe(1);
+    expect(result.numPendingTests).toBe(2);
+    expect(result.numTodoTests).toBe(1);
   });
 });

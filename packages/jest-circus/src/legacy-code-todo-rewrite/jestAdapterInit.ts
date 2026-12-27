@@ -35,7 +35,7 @@ import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
-import {getTestID, parseSingleTestResult} from '../utils';
+import {getTestID, isTestSkipped, parseSingleTestResult} from '../utils';
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
@@ -191,8 +191,8 @@ export const collectTestsWithoutRunning = async ({
   config: Config.ProjectConfig;
   testPath: string;
 }): Promise<TestResult> => {
-  const {hasFocusedTests, rootDescribeBlock, testNamePattern} =
-    getRunnerState();
+  const state = getRunnerState();
+  const {rootDescribeBlock} = state;
 
   const assertionResults: Array<AssertionResult> = [];
 
@@ -209,19 +209,9 @@ export const collectTestsWithoutRunning = async ({
         continue;
       }
 
-      // Same conditions `_runTest` uses to dispatch `test_skip`: an actual run
-      // still reports these as pending, so collection counts them too.
-      const deselected =
-        testNamePattern != null && !testNamePattern.test(getTestID(child));
-      const skipped =
-        parent.skipped ||
-        child.mode === 'skip' ||
-        (hasFocusedTests && child.mode === undefined) ||
-        deselected;
-
       let status: Status;
       let wouldRun: true | undefined;
-      if (skipped) {
+      if (isTestSkipped(child, state, parent.skipped)) {
         status = 'pending';
       } else if (child.mode === 'todo') {
         status = 'todo';

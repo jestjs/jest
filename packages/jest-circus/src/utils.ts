@@ -92,24 +92,24 @@ export const makeTest = (
   unhandledRejectionErrorByPromise: new Map(),
 });
 
-const isTestEnabled = (
+export const isTestSkipped = (
   test: Circus.TestEntry,
   {hasFocusedTests, testNamePattern}: Circus.State,
+  parentSkipped = test.parent.mode === 'skip',
 ): boolean =>
-  test.mode !== 'skip' &&
-  test.mode !== 'todo' &&
-  test.parent.mode !== 'skip' &&
-  (!hasFocusedTests || test.mode === 'only') &&
-  (!testNamePattern || testNamePattern.test(getTestID(test)));
+  parentSkipped ||
+  test.mode === 'skip' ||
+  (hasFocusedTests && test.mode === undefined) ||
+  (testNamePattern != null && !testNamePattern.test(getTestID(test)));
 
-const hasEnabledTest = (
-  describeBlock: Circus.DescribeBlock,
-  state: Circus.State,
-): boolean =>
+const isTestEnabled = (test: Circus.TestEntry, state = getState()): boolean =>
+  test.mode !== 'todo' && !isTestSkipped(test, state);
+
+const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean =>
   describeBlock.children.some(child =>
     child.type === 'describeBlock'
-      ? hasEnabledTest(child, state)
-      : isTestEnabled(child, state),
+      ? hasEnabledTest(child)
+      : isTestEnabled(child),
   );
 
 type DescribeHooks = {
@@ -125,7 +125,7 @@ export const getAllHooksForDescribe = (
     beforeAll: [],
   };
 
-  if (hasEnabledTest(describe, getState())) {
+  if (hasEnabledTest(describe)) {
     for (const hook of describe.hooks) {
       switch (hook.type) {
         case 'beforeAll':
@@ -474,16 +474,18 @@ const _getError = (
   return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
 };
 
+// Circus instances share event handlers, but each has its own getState().
+// Handlers need the dispatcher's state to apply the right test filters.
 export const addErrorToEachTestUnderDescribe = (
-  state: Circus.State,
   describeBlock: Circus.DescribeBlock,
   error: Circus.Exception,
   asyncError?: Circus.Exception,
+  state = getState(),
 ): void => {
   for (const child of describeBlock.children) {
     switch (child.type) {
       case 'describeBlock':
-        addErrorToEachTestUnderDescribe(state, child, error, asyncError);
+        addErrorToEachTestUnderDescribe(child, error, asyncError, state);
         break;
       case 'test':
         if (isTestEnabled(child, state)) {

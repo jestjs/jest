@@ -64,20 +64,21 @@ test('clears the currently running test when a test is skipped or todo', async (
   expect(state.currentlyRunningTest).toBeNull();
 });
 
-test('uses the event state for both thrown errors and late beforeAll rejections', async () => {
+test('filters both thrown errors and late beforeAll rejections by test name', async () => {
   resetState();
   circusBeforeAll(() => {});
   circusTest('selected', () => {});
   circusDescribe('nested', () => {
     circusTest('filtered', () => {});
   });
-  const state = {...getState(), testNamePattern: /selected/};
+  const state = getState();
+  state.testNamePattern = /selected/;
   const describeBlock = state.rootDescribeBlock;
   const hook = describeBlock.hooks[0];
   const error = new Error('setup failed');
   const reason = new Error('late rejection');
 
-  await eventHandler({describeBlock, error, hook, name: 'hook_failure'}, state);
+  await dispatch({describeBlock, error, hook, name: 'hook_failure'});
   state.unhandledRejectionErrorByPromiseByHook.set(
     hook,
     new Map([[Promise.resolve(), reason]]),
