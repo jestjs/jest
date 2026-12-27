@@ -53,6 +53,11 @@ describe('readInitialOptions', () => {
     ['ts-node-config', 'jest.config.ts', 'jest.config.ts'],
     ['ts-esbuild-register-config', 'jest.config.ts', 'jest.config.ts'],
     [
+      'ts-esbuild-register-options-config',
+      'jest.config.ts',
+      'jest.config.ts with options',
+    ],
+    [
       'ts-custom-loader-config',
       'jest.config.ts',
       'jest.config.ts with options',
