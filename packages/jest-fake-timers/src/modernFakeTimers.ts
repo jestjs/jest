@@ -141,13 +141,13 @@ export default class FakeTimers {
       return;
     }
 
-    this._clock.uninstall();
+    this._uninstall();
     this._fakingTime = false;
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
     if (this._fakingTime) {
-      this._clock.uninstall();
+      this._uninstall();
     }
 
     this._clock = this._fakeTimers.install(
@@ -155,6 +155,30 @@ export default class FakeTimers {
     );
 
     this._fakingTime = true;
+  }
+
+  private _uninstall(): void {
+    // A spy on a fake API has the fake as its original. Restore the spy now, so
+    // that restoring it later doesn't bring the fake back.
+    for (const name of this._clock.methods) {
+      const object: any =
+        name === 'hrtime' || name === 'nextTick'
+          ? this._global.process
+          : this._global;
+      const spy = object[name];
+      if (spy?._isMockFunction !== true) {
+        continue;
+      }
+
+      // Tests can still check the calls after `jest.useRealTimers()`.
+      const {mock} = spy;
+      const implementation = spy.getMockImplementation();
+      spy.mockRestore();
+      spy.mock = mock;
+      spy.mockImplementation(implementation);
+    }
+
+    this._clock.uninstall();
   }
 
   reset(): void {
