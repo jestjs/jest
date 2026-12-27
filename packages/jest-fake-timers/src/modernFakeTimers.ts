@@ -38,6 +38,17 @@ const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'setTimeout',
 ]);
 
+function assertFakeableNames({doNotFake = []}: Config.FakeTimersConfig): void {
+  const unknownName = doNotFake.find(name => !FAKEABLE_APIS.has(name));
+  if (unknownName !== undefined) {
+    throw new TypeError(
+      `The \`doNotFake\` option of fake timers has an unknown name "${unknownName}". The names are ${[
+        ...FAKEABLE_APIS,
+      ].join(', ')}.`,
+    );
+  }
+}
+
 export default class FakeTimers {
   private _clock!: InstalledClock;
   private readonly _config: Config.ProjectConfig;
@@ -167,6 +178,12 @@ export default class FakeTimers {
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
+    // Checked first, so an error doesn't remove the current clock.
+    assertFakeableNames({
+      ...this._config.fakeTimers,
+      ...fakeTimersConfig,
+    } as Config.FakeTimersConfig);
+
     if (this._fakingTime) {
       this._clock.uninstall();
     }
@@ -259,13 +276,6 @@ export default class FakeTimers {
 
     if (fakeTimersConfig.doNotFake)
       for (const nameOfFakeableAPI of fakeTimersConfig.doNotFake) {
-        if (!FAKEABLE_APIS.has(nameOfFakeableAPI)) {
-          throw new TypeError(
-            `The \`doNotFake\` option of fake timers has an unknown name "${nameOfFakeableAPI}". The names are ${[
-              ...FAKEABLE_APIS,
-            ].join(', ')}.`,
-          );
-        }
         toFake.delete(nameOfFakeableAPI);
       }
 

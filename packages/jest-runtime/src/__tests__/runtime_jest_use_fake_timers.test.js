@@ -40,5 +40,19 @@ describe('Runtime', () => {
         `got an unknown option "${name}". The options are advanceTimers, doNotFake,`,
       );
     });
+
+    it('keeps the current timers when it rejects a name', async () => {
+      const runtime = await createRuntime(__filename);
+      const root = runtime.requireModule(runtime.__mockRootPath);
+
+      root.jest.useFakeTimers({legacyFakeTimers: true});
+      expect(() => root.jest.useFakeTimers({doNotFake: ['foo']})).toThrow(
+        'has an unknown name "foo"',
+      );
+
+      // Only throws with legacy fake timers.
+      expect(() => root.jest.getRealSystemTime()).toThrow('legacy');
+      root.jest.useRealTimers();
+    });
   });
 });

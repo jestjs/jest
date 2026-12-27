@@ -393,12 +393,11 @@ export class JestGlobals {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      if (fakeTimersConfig?.legacyFakeTimers) {
-        this.fakeTimersImpl = this.environment.fakeTimers;
-      } else {
-        this.fakeTimersImpl = this.environment.fakeTimersModern;
-      }
-      this.fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+        ? this.environment.fakeTimers
+        : this.environment.fakeTimersModern;
+      fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
     const useRealTimers = () => {

@@ -1603,6 +1603,24 @@ describe('doNotFake', () => {
     ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
   });
 
+  it('keeps the current clock when it rejects a name', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+    timers.useFakeTimers({now: 1});
+    const fakeSetTimeout = globalThis.setTimeout;
+
+    expect(() =>
+      timers.useFakeTimers({doNotFake: ['foo' as 'setTimeout']}),
+    ).toThrow('has an unknown name "foo"');
+    expect(globalThis.setTimeout).toBe(fakeSetTimeout);
+    expect(Date.now()).toBe(1);
+
+    timers.useRealTimers();
+    expect(globalThis.setTimeout).not.toBe(fakeSetTimeout);
+  });
+
   it('accepts an API that the environment does not have', () => {
     const timers = new FakeTimers({
       config: makeProjectConfig(),
