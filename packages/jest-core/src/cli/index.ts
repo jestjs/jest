@@ -155,8 +155,10 @@ const buildContextsAndHasteMaps = async (
 ) => {
   const watch = globalConfig.watch || globalConfig.watchAll;
   // Projects that need the same haste map share one.
-  const hasteMapKeys = configs.map(
-    config => `${Runtime.getHasteMapId(config, watch)}-${config.cache}`,
+  const hasteMapKeys = configs.map((config, index) =>
+    config.haste.hasteMapModulePath
+      ? String(index)
+      : `${Runtime.getHasteMapId(config, watch)}-${config.cache}`,
   );
   const maxWorkers = Math.max(
     1,

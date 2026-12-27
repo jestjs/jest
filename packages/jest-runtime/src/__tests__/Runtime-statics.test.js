@@ -115,13 +115,20 @@ describe('Runtime statics', () => {
       ['haste.enableSymlinks', {haste: {enableSymlinks: true}}],
       ['haste.forceNodeFilesystemAPI', {haste: {forceNodeFilesystemAPI: true}}],
       ['haste.hasteImplModulePath', {haste: {hasteImplModulePath: '/impl.js'}}],
-      ['haste.hasteMapModulePath', {haste: {hasteMapModulePath: '/map.js'}}],
       ['haste.platforms', {haste: {platforms: ['web']}}],
       ['haste.retainAllFiles', {haste: {retainAllFiles: true}}],
       ['haste.throwOnModuleCollision', {haste: {throwOnModuleCollision: true}}],
     ])('is different when %s differs', (_name, overrides) => {
       expect(Runtime.getHasteMapId({...projectConfig, ...overrides})).not.toBe(
         id,
+      );
+    });
+
+    test('is the id of the project with a custom haste map', () => {
+      const haste = {hasteMapModulePath: '/map.js'};
+
+      expect(Runtime.getHasteMapId({...projectConfig, haste, id: 'a'})).toBe(
+        'a',
       );
     });
 

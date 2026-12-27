@@ -94,6 +94,40 @@ describe('runCLI with several projects', () => {
     expect(createHasteMap.mock.calls[0][1]?.maxWorkers).toBe(2);
   });
 
+  it('builds a custom haste map for every project', async () => {
+    const hasteMapModulePath = path.join(directory, 'hasteMap.js');
+    fs.writeFileSync(
+      hasteMapModulePath,
+      `const {default: HasteMap} = require(${JSON.stringify(
+        require.resolve('jest-haste-map'),
+      )});
+      module.exports = class {
+        constructor({hasteMapModulePath, ...options}) {
+          this.hasteMap = HasteMap.create(options);
+        }
+        async build() {
+          return (await this.hasteMap).build();
+        }
+      };
+      module.exports.getCacheFilePath = HasteMap.getCacheFilePath;
+      module.exports.getModuleMapFromJSON = HasteMap.getModuleMapFromJSON;`,
+    );
+    const project = {haste: {hasteMapModulePath}, id: 'same'};
+
+    await expect(
+      listTests([
+        {...project, displayName: 'one', testMatch: ['**/*.one.js']},
+        {...project, displayName: 'two', testMatch: ['**/*.two.js']},
+      ]),
+    ).resolves.toEqual(['a.one.js', 'b.two.js', 'sub/c.two.js']);
+
+    expect(createHasteMap).toHaveBeenCalledTimes(2);
+    const [one, two] = await Promise.all(
+      createHasteMap.mock.results.map(({value}) => value),
+    );
+    expect(one).not.toBe(two);
+  });
+
   it('builds separate haste maps when only one project uses the cache', async () => {
     await listTests([
       {cache: false, displayName: 'one', testMatch: ['**/*.one.js']},

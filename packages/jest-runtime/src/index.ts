@@ -392,6 +392,10 @@ export default class Runtime {
 
   // Projects with the same id can use the same haste map.
   static getHasteMapId(config: Config.ProjectConfig, watch?: boolean): string {
+    // A custom haste map can depend on the project.
+    if (config.haste.hasteMapModulePath) {
+      return config.id;
+    }
     const {ignorePattern, ...options} = getSharedHasteMapOptions(config, watch);
     return createHash('sha1')
       .update(JSON.stringify([options, ignorePattern?.source]))
