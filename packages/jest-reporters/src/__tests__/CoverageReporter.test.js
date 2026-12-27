@@ -122,6 +122,44 @@ describe('getCoverageMap', () => {
       ]);
     },
   );
+
+  test('adds up the Babel coverage that test files report for one file', async () => {
+    const {classes} = require('istanbul-lib-coverage');
+    const {createSourceMapStore} = require('istanbul-lib-source-maps');
+    createSourceMapStore.mockReturnValue({
+      transformCoverage: async coverageMap => coverageMap,
+    });
+    const istanbulMerge = jest.spyOn(classes.FileCoverage.prototype, 'merge');
+    const location = {end: {column: 9, line: 1}, start: {column: 0, line: 1}};
+    const testReporter = new CoverageReporter(
+      {collectCoverage: true, coverageProvider: 'babel'},
+      {},
+    );
+
+    for (const hits of [1, 2]) {
+      testReporter.onTestResult(
+        {},
+        {
+          coverage: {
+            [url]: {
+              b: {},
+              branchMap: {},
+              f: {},
+              fnMap: {},
+              hash: 'same',
+              path: url,
+              s: {0: hits},
+              statementMap: {0: location},
+            },
+          },
+        },
+      );
+    }
+    const coverageMap = await testReporter.getCoverageMap(new Set());
+
+    expect(coverageMap.fileCoverageFor(url).s).toEqual({0: 3});
+    expect(istanbulMerge).not.toHaveBeenCalled();
+  });
 });
 
 describe('onRunComplete', () => {
