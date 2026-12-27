@@ -919,7 +919,7 @@ const config = defineConfig(
   {
     files: [
       'scripts/*',
-      'packages/*/__benchmarks__/test.js',
+      'packages/*/__benchmarks__/test.mts',
       'packages/create-jest/src/runCreate.ts',
     ],
     rules: {
@@ -946,8 +946,14 @@ const config = defineConfig(
     },
   },
   {
+    files: ['**/__benchmarks__/**'],
+    rules: {
+      '@typescript-eslint/no-empty-function': 'off',
+    },
+  },
+  {
     // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
-    files: ['scripts/*.mts'],
+    files: ['scripts/*.mts', 'packages/*/__benchmarks__/**/*.mts'],
     rules: {
       'import-x/default': 'off',
     },

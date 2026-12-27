@@ -35,3 +35,14 @@ From inside a worker, call `messageParent(data)` to send a custom message to the
 - Call `await worker.end()` when done — it drains the queue, sends `teardown()` to workers, and exits them. Not calling it leaks child processes.
 - `computeWorkerKey` returning the same string for different inputs causes incorrect cache hits if the worker caches by key. Ensure the key captures all inputs that affect the result.
 - Methods are **always async** from the caller's perspective regardless of whether the worker implementation is sync — `WorkerModule<T>` promisifies all methods.
+
+## Benchmark
+
+Run it when you change `Farm`, the task queues or the messages between parent and child. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/jest-worker/__benchmarks__/test.mts empty
+node --allow-natives-syntax packages/jest-worker/__benchmarks__/test.mts loadTest
+```
+
+`empty` measures the overhead per call, and `loadTest` adds CPU work in the worker. Both use child processes, and neither measures worker startup or shutdown.

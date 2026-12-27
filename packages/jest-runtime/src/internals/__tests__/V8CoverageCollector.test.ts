@@ -134,6 +134,41 @@ describe('V8CoverageCollector', () => {
     expect(result[0].codeTransformResult).toBe(inside);
   });
 
+  test('getResult() leaves out files that were not loaded, unless forced', async () => {
+    const urls = ['loaded', 'other', 'forced'].map(
+      name => pathToFileURL(path.join(rootDir, `${name}.js`)).href,
+    );
+    mockStopInstrumenting.mockResolvedValue(
+      urls.map((url, index) => ({
+        functions: [],
+        scriptId: String(index),
+        url,
+      })),
+    );
+    const {cache, entries} = makeTransformCache();
+    const loaded = transform('loaded');
+    entries.set(path.join(rootDir, 'loaded.js'), loaded);
+    const collector = new V8CoverageCollector(
+      v8Options,
+      makeProjectConfig({forceCoverageMatch: ['**/forced.js'], rootDir}),
+      cache,
+    );
+    await collector.start();
+    await collector.stop();
+
+    expect(
+      collector
+        .getResult()
+        .map(({codeTransformResult, result}) => [
+          path.basename(result.url),
+          codeTransformResult,
+        ]),
+    ).toEqual([
+      ['loaded.js', loaded],
+      ['forced.js', undefined],
+    ]);
+  });
+
   test('getResult() leaves out wasm files', async () => {
     const wasmPath = path.join(rootDir, 'add.wasm');
     mockStopInstrumenting.mockResolvedValue([
