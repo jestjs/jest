@@ -136,7 +136,7 @@ export function getPackagesWithTsConfig() {
 }
 
 export const INLINE_REQUIRE_EXCLUDE_LIST =
-  /packages[/\\]expect|(jest-(circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot))|pretty-format\//;
+  /^(?:expect|jest-(?:circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot)|pretty-format$)/;
 
 export const copyrightSnippet = `
 /**
@@ -160,7 +160,7 @@ export function createBuildConfigs() {
     const options = Object.assign({}, babelConfig);
     options.plugins = [...options.plugins];
 
-    if (INLINE_REQUIRE_EXCLUDE_LIST.test(input)) {
+    if (INLINE_REQUIRE_EXCLUDE_LIST.test(path.basename(packageDir))) {
       // The excluded modules are injected into the user's sandbox
       // We need to guard some globals there.
       options.plugins.push(
