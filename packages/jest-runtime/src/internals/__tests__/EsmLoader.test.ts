@@ -71,6 +71,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     mockState: {
       getEsmFactory: jest.fn(() => undefined),
       getEsmModuleId: jest.fn((from, name) => `${from}\0${name}`),
+      hasRequestedPathEsmMock: jest.fn(() => false),
       shouldMockEsmSync: jest.fn((_from, name) => ({
         moduleID: name,
         shouldMock: false,
