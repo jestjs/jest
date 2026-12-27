@@ -14535,6 +14535,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "jest-diff@workspace:packages/jest-diff"
   dependencies:
+    "@fast-check/jest": "npm:^2.1.1"
     "@jest/diff-sequences": "workspace:*"
     "@jest/get-type": "workspace:*"
     "@jest/test-utils": "workspace:*"

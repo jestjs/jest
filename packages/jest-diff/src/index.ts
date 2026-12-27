@@ -8,6 +8,7 @@
 import chalk from 'chalk';
 import {getType} from '@jest/get-type';
 import {
+  type NewPlugin,
   type PrettyFormatOptions,
   format as prettyFormat,
   plugins as prettyFormatPlugins,
@@ -191,28 +192,86 @@ function getFormatOptions(
   };
 }
 
+// Stands for one level of indentation, so that a value is formatted only once
+// to get its lines with and without indentation.
+const INDENT_MARK = '\u0091\u0086\u0087';
+
+type FormattedLines = {
+  compare: Array<string>;
+  display: Array<string>;
+};
+
+function formatWithIndentMarks(
+  value: unknown,
+  formatOptions: PrettyFormatOptions,
+): string {
+  let thrown: unknown;
+  const markIndentation: NewPlugin = {
+    serialize(val, config, indentation, depth, refs, printer) {
+      const markedConfig = {...config, indent: INDENT_MARK, plugins: PLUGINS};
+      try {
+        return printer(val, markedConfig, indentation, depth, refs);
+      } catch (error) {
+        thrown = error;
+        throw error;
+      }
+    },
+    test: () => true,
+  };
+
+  try {
+    return prettyFormat(value, {...formatOptions, plugins: [markIndentation]});
+  } catch {
+    // `pretty-format` replaces errors that a plugin throws.
+    throw thrown;
+  }
+}
+
+function getFormattedLines(formatted: string): FormattedLines {
+  const compare: Array<string> = [];
+  const display: Array<string> = [];
+  for (const line of formatted.split('\n')) {
+    let indentation = '';
+    let start = 0;
+    while (line.startsWith(INDENT_MARK, start)) {
+      indentation += '  ';
+      start += INDENT_MARK.length;
+    }
+    const content = line.slice(start);
+    compare.push(content);
+    display.push(indentation + content);
+  }
+  return {compare, display};
+}
+
 function getObjectsDifference(
   a: Record<string, any>,
   b: Record<string, any>,
   formatOptions: PrettyFormatOptions,
   options?: DiffOptions,
 ): string {
-  const formatOptionsZeroIndent = {...formatOptions, indent: 0};
-  const aCompare = prettyFormat(a, formatOptionsZeroIndent);
-  const bCompare = prettyFormat(b, formatOptionsZeroIndent);
+  const aFormatted = formatWithIndentMarks(a, formatOptions);
+  const bFormatted = formatWithIndentMarks(b, formatOptions);
 
-  if (aCompare === bCompare) {
+  if (aFormatted === bFormatted) {
     return getCommonMessage(NO_DIFF_MESSAGE, options);
   }
 
-  const aDisplay = prettyFormat(a, formatOptions);
-  const bDisplay = prettyFormat(b, formatOptions);
+  const aLines = getFormattedLines(aFormatted);
+  const bLines = getFormattedLines(bFormatted);
+
+  if (
+    aLines.compare.length === bLines.compare.length &&
+    aLines.compare.every((line, index) => line === bLines.compare[index])
+  ) {
+    return getCommonMessage(NO_DIFF_MESSAGE, options);
+  }
 
   return diffLinesUnified2(
-    aDisplay.split('\n'),
-    bDisplay.split('\n'),
-    aCompare.split('\n'),
-    bCompare.split('\n'),
+    aLines.display,
+    bLines.display,
+    aLines.compare,
+    bLines.compare,
     options,
   );
 }
