@@ -56,7 +56,11 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.
 
-An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
+An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there doesn't count for the concurrent test, so its `expect.assertions()` check can fail. To fix this, collect the value in the callback and assert on it in the test.
+
+### Assertions in `beforeAll` and `afterAll`
+
+With `jest-circus`, assertions in `beforeAll` and `afterAll` hooks, and outside of tests, no longer count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30 they counted for the next test that ran, so the same test could pass alone and fail with the rest of its file. If a test expects such an assertion, lower the number in its `expect.assertions()` call. Assertions in `beforeEach` still count.
 
 ### `testTimeout` in a project config
 

@@ -367,7 +367,11 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
     case 'test_start': {
       jestExpect.setState({
+        // Assertions made before the test, for example in `beforeAll`, don't
+        // count for it.
+        assertionCalls: 0,
         currentTestName: getTestID(event.test),
+        numPassingAsserts: 0,
         testFailing: event.test.failing,
       });
       break;
@@ -375,7 +379,6 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_started': {
       const context = event.test.concurrent && getTestExecutionContext();
       if (context) {
-        // The first runnable test consumes any assertions made in beforeAll.
         const matcherState = {
           ...jestExpect.getState(),
           currentTestName: getTestID(event.test),
