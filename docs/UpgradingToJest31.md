@@ -82,7 +82,7 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 ### Invalid timeouts
 
-`jest.setTimeout()` and, with `jest-circus`, the timeout of a test or hook now throw if the value is not a number of milliseconds from 0 to 2147483647. In Jest 30, values such as `'5s'`, `{timeout: 5000}` and `Infinity` became a timeout of 1 ms.
+`jest.setTimeout()`, the [`testTimeout`](/docs/configuration#testtimeout-number) option and, with `jest-circus`, the timeout of a test or hook now fail if the value is not a number of milliseconds from 0 to 2147483647. In Jest 30, values such as `'5s'`, `{timeout: 5000}` and `Infinity` became a timeout of 1 ms.
 
 ## Matcher Changes
 

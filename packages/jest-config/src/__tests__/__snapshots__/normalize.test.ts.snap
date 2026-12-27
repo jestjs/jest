@@ -489,7 +489,7 @@ exports[`testPathPatterns --testPathPatterns ignores invalid regular expressions
 exports[`testTimeout should throw an error if timeout is a negative number 1`] = `
 "<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>
 <red></color>
-<red>  Option "<bold>testTimeout</intensity>" must be a natural number.</color>
+<red>  Option "<bold>testTimeout</intensity>": Invalid timeout, -1. It must be a number of milliseconds from 0 to 2147483647.</color>
 <red></color>
 <red>  <bold>Configuration Documentation:</intensity></color>
 <red>  https://jestjs.io/docs/configuration</color>
