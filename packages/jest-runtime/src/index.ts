@@ -51,6 +51,7 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
+import {copyCoverage} from './internals/copyCoverage';
 import {
   type ModuleRegistry,
   createInitialModule,
@@ -718,9 +719,7 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
-    // plain data.
-    return structuredClone(this._environment.global.__coverage__);
+    return copyCoverage(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
