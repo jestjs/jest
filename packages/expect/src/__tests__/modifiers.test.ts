@@ -39,13 +39,48 @@ test.each(modifiers)('shares the getter of `.%s`', modifier => {
   expect(getGetter(1)).toBe(getGetter({}));
 });
 
-test.each(modifiers)('allows replacing `.%s`', modifier => {
-  const expectation: any = jestExpect(1);
-  const replacement = {};
-  expectation[modifier] = replacement;
+describe.each(modifiers)('replacing `.%s`', modifier => {
+  test.each([{}, undefined])('sets it to %p', replacement => {
+    const expectation: any = jestExpect(1);
+    expectation[modifier] = replacement;
 
-  expect(expectation[modifier]).toBe(replacement);
-  expect(jestExpect(1)[modifier]).not.toBe(replacement);
+    expect(expectation[modifier]).toBe(replacement);
+    expect(Object.keys(expectation)).toEqual(Object.keys(jestExpect(1)));
+    expect(jestExpect(1)[modifier]).toBeDefined();
+  });
+
+  test('on an object that inherits from an expectation only changes that object', () => {
+    const expectation: any = jestExpect(1);
+    const child = Object.create(expectation);
+    child[modifier] = 'replacement';
+
+    expect(child[modifier]).toBe('replacement');
+    expect(expectation[modifier]).not.toBe('replacement');
+  });
+
+  test('on a frozen expectation throws', () => {
+    const expectation: any = Object.freeze(jestExpect(1));
+
+    expect(() => {
+      expectation[modifier] = {};
+    }).toThrow(TypeError);
+  });
+});
+
+test('an expectation keeps its matchers when `expect.extend` replaces them', async () => {
+  const extend = (pass: boolean) =>
+    jestExpect.extend({toPass: () => ({message: () => `${pass}`, pass})});
+  extend(true);
+  const expectation: any = jestExpect(1);
+  const resolved: any = jestExpect(Promise.resolve(1));
+  const rejected: any = jestExpect(() => Promise.reject(1));
+  extend(false);
+
+  expectation.toPass();
+  expect(() => expectation.not.toPass()).toThrow('true');
+  await expect(resolved.resolves.not.toPass()).rejects.toThrow('true');
+  await expect(rejected.rejects.not.toPass()).rejects.toThrow('true');
+  expect(() => (jestExpect(1) as any).toPass()).toThrow('false');
 });
 
 test.each([

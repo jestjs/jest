@@ -127,7 +127,12 @@ export const setMatchers = (
     });
   }
 
-  Object.assign((globalThis as any)[JEST_MATCHERS_OBJECT].matchers, matchers);
+  // Not changed in place, because existing expectations still use the old ones.
+  (globalThis as any)[JEST_MATCHERS_OBJECT].matchers = Object.assign(
+    Object.create(null),
+    getMatchers(),
+    matchers,
+  );
 };
 
 export const getCustomEqualityTesters = (): Array<Tester> =>

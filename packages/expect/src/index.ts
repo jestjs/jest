@@ -168,8 +168,13 @@ const createModifierDescriptor = (
     const modifiers = this[MODIFIERS];
     return (modifiers[modifier] ??= createMatchers(modifiers));
   },
-  set(this: {[MODIFIERS]: Modifiers}, value: unknown) {
-    this[MODIFIERS][modifier] = value;
+  set(value: unknown) {
+    defineProperty(this, modifier, {
+      configurable: true,
+      enumerable: true,
+      value,
+      writable: true,
+    });
   },
 });
 
