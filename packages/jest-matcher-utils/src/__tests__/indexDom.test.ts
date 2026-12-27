@@ -17,7 +17,7 @@ test('stringify() prints the state of a file', () => {
   );
 });
 
-test('prints a file diff without reading lastModified on a mock', () => {
+test('prints a file diff when lastModified throws on a mock', () => {
   const mock = Object.create(File.prototype, {
     name: {value: 'mock.txt'},
     size: {value: 0},
@@ -28,4 +28,29 @@ test('prints a file diff without reading lastModified on a mock', () => {
   const diff = printDiffOrStringify(mock, file, 'Expected', 'Received', false);
   expect(diff).toContain('mock.txt');
   expect(diff).toContain('real.txt');
+});
+
+test.each([
+  ['File', () => new File([], 'file.txt', {lastModified: 0})],
+  ['Blob', () => new Blob()],
+] as const)('only shows mismatched properties in a %s diff', (_, create) => {
+  const expected = Object.assign(create(), {
+    id: expect.any(Number),
+    path: 'a.txt',
+  });
+  const received = Object.assign(create(), {id: 123, path: 'b.txt'});
+
+  const diff = printDiffOrStringify(
+    expected,
+    received,
+    'Expected',
+    'Received',
+    false,
+  );
+
+  expect(diff).toContain('a.txt');
+  expect(diff).toContain('b.txt');
+  expect(diff).toContain('"id": Any<Number>');
+  expect(diff).not.toContain('"id": 123');
+  expect(received.id).toBe(123);
 });

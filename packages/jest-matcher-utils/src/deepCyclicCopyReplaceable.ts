@@ -91,8 +91,17 @@ const isMap = (value: any): value is Map<unknown, unknown> =>
 export const isKeptByReference = (value: unknown): boolean => {
   const tag = Object.prototype.toString.call(value);
   if (tag === '[object Blob]' || tag === '[object File]') {
-    // Even a mock with readable name, size and type can throw on lastModified.
-    return true;
+    // Copy real files so the diff can replace values that satisfy asymmetric matchers.
+    // A mock can supply all the printed fields but still throw on lastModified.
+    try {
+      return (
+        !plugins.BlobAndFile.test(value) ||
+        (tag === '[object File]' &&
+          typeof (value as File).lastModified !== 'number')
+      );
+    } catch {
+      return true;
+    }
   }
   return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
 };
