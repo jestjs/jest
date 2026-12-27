@@ -8,13 +8,13 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
-import yargs from 'yargs';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
+import parseValidArgv from './parseValidArgv';
 import takeBailCount from './takeBailCount';
 
 export async function run(
@@ -42,9 +42,8 @@ export async function run(
   }
 }
 
-export async function buildArgv(
-  maybeArgv?: Array<string>,
-): Promise<Config.Argv> {
+// Prints the help, the version, or what is wrong with the arguments.
+async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
   // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
   const {version: coreVersion} = require('@jest/core/package.json') as {
     version: string;
@@ -52,10 +51,9 @@ export async function buildArgv(
   const version =
     coreVersion +
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
+  const {default: yargs} = await import('yargs');
 
-  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const {args: yargsArgv, bail} = takeBailCount(rawArgv);
-  const argv: Config.Argv = await yargs(yargsArgv)
+  return yargs(rawArgv)
     .usage(args.usage)
     .version(version)
     .alias('help', 'h')
@@ -63,6 +61,16 @@ export async function buildArgv(
     .epilogue(args.docs)
     .check(args.check)
     .parse();
+}
+
+export async function buildArgv(
+  maybeArgv?: Array<string>,
+): Promise<Config.Argv> {
+  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
+  const {args: argvWithoutCount, bail} = takeBailCount(rawArgv);
+  const argv: Config.Argv =
+    parseValidArgv(argvWithoutCount) ??
+    (await parseWithYargs(argvWithoutCount));
 
   // Not after `--no-bail`.
   if (bail !== undefined && argv.bail) {

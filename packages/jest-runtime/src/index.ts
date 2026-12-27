@@ -166,7 +166,7 @@ export default class Runtime {
     );
     this._resolution = new Resolution(
       resolver,
-      this._environment.exportConditions?.() ?? [],
+      this._environment.exportConditions?.(),
       config.extensionsToTreatAsEsm,
     );
     // Bound before user code can spy on or replace `console.warn`.

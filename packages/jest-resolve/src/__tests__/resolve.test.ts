@@ -1269,6 +1269,24 @@ describe('getModuleID', () => {
     expect(asyncID).toBe(syncID);
   });
 
+  test('does not apply moduleNameMapper to the ID of a file itself', async () => {
+    const from = require.resolve('../');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^(.*)$/}],
+    } as ResolverConfig);
+    const unmappedID = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig).getModuleID(new Map(), from, undefined, {});
+
+    expect(resolver.getModuleID(new Map(), from, undefined, {})).toBe(
+      unmappedID,
+    );
+    await expect(
+      resolver.getModuleIDAsync(new Map(), from, undefined, {}),
+    ).resolves.toBe(unmappedID);
+  });
+
   test('async caches data: URI IDs', async () => {
     const resolver = new Resolver(moduleMap, {
       extensions: ['.js'],
