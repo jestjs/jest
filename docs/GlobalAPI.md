@@ -524,7 +524,7 @@ test.concurrent('subtraction 2 numbers', async () => {
 });
 ```
 
-`beforeEach` and `afterEach` hooks run for every concurrent test. The hooks of tests that run at the same time overlap. If a `beforeEach` hook assigns a variable outside the test, another test can overwrite it while your test runs.
+With the default `jest-circus` runner, `beforeEach` and `afterEach` hooks run for every concurrent test. The hooks of tests that run at the same time overlap. If a `beforeEach` hook assigns a variable outside the test, another test can overwrite it while your test runs.
 
 To pass data from a hook to its test, assign it to `this`. Every test has its own `this`. Use `function` for the hook and the test, because an arrow function cannot access it:
 
@@ -546,7 +546,7 @@ test.concurrent('finds a user', async function () {
 
 In TypeScript, declare the type of `this` in each function, for example `async function (this: Record<string, any>)`. `test.concurrent.each` does not pass `this` to its tests.
 
-The [`clearMocks`](Configuration.md#clearmocks-boolean), [`resetMocks`](Configuration.md#resetmocks-boolean), [`restoreMocks`](Configuration.md#restoremocks-boolean) and [`resetModules`](Configuration.md#resetmodules-boolean) options are not applied before a concurrent test, because they would also reset the tests that are still running.
+With `jest-circus`, the [`clearMocks`](Configuration.md#clearmocks-boolean), [`resetMocks`](Configuration.md#resetmocks-boolean), [`restoreMocks`](Configuration.md#restoremocks-boolean) and [`resetModules`](Configuration.md#resetmodules-boolean) options are not applied before a concurrent test, because they would also reset the tests that are still running.
 
 :::tip
 
