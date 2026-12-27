@@ -89,9 +89,9 @@ export function check(argv: Config.Argv): true {
     );
   }
 
-  for (const [key, option] of Object.entries(options)) {
-    if (option.type === 'number' && Number.isNaN(argv[key])) {
-      throw new Error(`The --${key} option requires a number.`);
+  for (const key of Object.keys(options)) {
+    if (Number.isNaN(argv[key])) {
+      throw new TypeError(`The --${key} option requires a number.`);
     }
   }
 
