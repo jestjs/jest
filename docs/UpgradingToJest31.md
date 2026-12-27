@@ -32,6 +32,10 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Invalid `coverageThreshold` values
+
+Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -240,8 +244,23 @@ If a mock no longer applies, use the same name in `jest.mock` as the code under 
 
 To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
 
+### `require()` in jsdom resolves the `browser` export condition
+
+`require()` used to add the `node` export condition in every environment. A package that lists `node` before `browser` in its `exports` therefore loaded its Node build under `jest-environment-jsdom`, and `testEnvironmentOptions.customExportConditions` could not change that. Jest now adds `node` only when the test environment doesn't declare export conditions of its own. By default, `jest-environment-node` still provides `node`, and jsdom provides `browser`. If you set `customExportConditions` without `node`, `require()` no longer uses `node` in either environment.
+
+If a dependency ships different builds for the two conditions, `require()` in a jsdom test can now load its browser build. To use `node` for `require()` again, add it to the environment options. It then also applies to `import`, which did not use it before:
+
+```js
+module.exports = {
+  testEnvironmentOptions: {
+    customExportConditions: ['browser', 'node'],
+  },
+};
+```
+
 ## Package API Changes
 
+- `buildSnapshotResolver` from `jest-snapshot` no longer accepts a custom loader. Replace `buildSnapshotResolver(config, localRequire)` with `buildSnapshotResolver(config)`. Jest now loads the resolver outside the test sandbox, so `jest.mock()` and `moduleNameMapper` no longer apply to its imports.
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
 - `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.

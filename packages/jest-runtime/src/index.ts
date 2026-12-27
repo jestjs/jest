@@ -166,7 +166,7 @@ export default class Runtime {
     );
     this._resolution = new Resolution(
       resolver,
-      this._environment.exportConditions?.() ?? [],
+      this._environment.exportConditions?.(),
       config.extensionsToTreatAsEsm,
     );
     // Bound before user code can spy on or replace `console.warn`.
@@ -287,12 +287,14 @@ export default class Runtime {
         requiredFrom: string,
         isRequireActual: boolean,
         moduleName: string | undefined,
+        isManualMock: boolean,
       ) =>
         this.esmLoader.requireEsmModule<T>(
           modulePath,
           requiredFrom,
           isRequireActual,
           moduleName,
+          isManualMock,
         ),
       resolution: this._resolution,
       testState: this.testState,

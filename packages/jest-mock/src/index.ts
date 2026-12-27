@@ -218,6 +218,12 @@ type AccessorSpyState = {
   property: PropertyKey;
 };
 
+type SpyRestorer = {
+  (): void;
+  object?: object;
+  property?: PropertyKey;
+};
+
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
   (): void;
   object: T;
@@ -508,7 +514,7 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+  if (['Number', 'String', 'Boolean', 'Symbol', 'BigInt'].includes(typeName)) {
     return 'constant';
   }
   if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
@@ -544,6 +550,10 @@ function isReadonlyProp(object: unknown, prop: string): boolean {
   return false;
 }
 
+// Sinon empties the `methods` of a clock when it removes the fake timers.
+const isRemovedFakeTimer = (original: any): boolean =>
+  original.clock?.methods?.length === 0;
+
 export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
   private _mockState: WeakMap<Mock, MockFunctionState>;
@@ -552,7 +562,7 @@ export class ModuleMocker {
     FunctionLike,
     AccessorSpyState
   >();
-  private _spyState: Set<() => void>;
+  private _spyState: Set<SpyRestorer>;
   private _invocationCallCounter: number;
 
   /**
@@ -898,7 +908,7 @@ export class ModuleMocker {
 
       f.mockRestore = () => {
         f.mockReset();
-        if (!restore) {
+        if (!restore || this._hasNewerSpy(restore)) {
           return;
         }
 
@@ -1167,8 +1177,7 @@ export class ModuleMocker {
   ): ReplacedPropertyRestorer<T, K> | undefined {
     for (const spyState of this._spyState) {
       if (
-        'object' in spyState &&
-        'property' in spyState &&
+        'replaced' in spyState &&
         spyState.object === object &&
         spyState.property === propertyKey
       ) {
@@ -1177,6 +1186,26 @@ export class ModuleMocker {
     }
 
     return;
+  }
+
+  /**
+   * Whether a spy or a replaced property has been restored, and the property
+   * has another one since then that restoring it again would remove.
+   */
+  private _hasNewerSpy(restore: SpyRestorer): boolean {
+    let hasNewerSpy = false;
+    for (const other of this._spyState) {
+      if (other === restore) {
+        return false;
+      }
+      if (
+        other.object === restore.object &&
+        other.property === restore.property
+      ) {
+        hasNewerSpy = true;
+      }
+    }
+    return hasNewerSpy;
   }
 
   /**
@@ -1373,6 +1402,11 @@ export class ModuleMocker {
       }
 
       const restore = () => {
+        // `jest.useRealTimers()` has already put the real timer back.
+        if (object[methodKey] !== mock && isRemovedFakeTimer(original)) {
+          return;
+        }
+
         if (!isMethodOwner) {
           delete object[methodKey];
         } else if (descriptor?.get) {
@@ -1381,6 +1415,8 @@ export class ModuleMocker {
           object[methodKey] = original;
         }
       };
+      restore.object = object;
+      restore.property = methodKey;
       const mock = this._makeComponent({type: 'function'}, restore);
 
       if (descriptor?.get) {
@@ -1602,6 +1638,10 @@ export class ModuleMocker {
       },
 
       restore: () => {
+        if (this._hasNewerSpy(restore)) {
+          return;
+        }
+
         restore();
 
         this._spyState.delete(restore);

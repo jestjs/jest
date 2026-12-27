@@ -115,6 +115,32 @@ export class ModuleRegistries {
     return this.isolation?.cjs ?? this.moduleRegistry;
   }
 
+  // A manual mock picked up without `jest.mock()` (one for a node module)
+  // loads through the CJS registry rather than the mock registry. Give it the
+  // same cascade as `getMock`, so an isolation block reuses the instance
+  // loaded outside it instead of evaluating the mock file again.
+  getOuterCjsModule(
+    modulePath: string,
+  ): InitialModule | Module | JestModule | undefined {
+    return this.isolation ? this.moduleRegistry.get(modulePath) : undefined;
+  }
+
+  // The same for a manual mock that is an ES module: it loads through
+  // `requireEsm` into the ESM registry instead. The overlay still wins, and
+  // only an evaluated entry is returned, so a pending or failed outer load is
+  // never handed out.
+  getOuterEsmModule(modulePath: string): VMModule | undefined {
+    if (!this.isolation || !path.isAbsolute(modulePath)) {
+      return undefined;
+    }
+    const key = pathToFileURL(modulePath).href;
+    if (this.isolation.esm.has(key)) {
+      return undefined;
+    }
+    const entry = this.esModuleRegistry.get(key);
+    return isLiveEsm(entry) ? entry : undefined;
+  }
+
   getInternalCjsRegistry(): ModuleRegistry {
     return this.internalModuleRegistry;
   }

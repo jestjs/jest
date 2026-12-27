@@ -126,6 +126,15 @@ const getItems = (n: number, callback: (index: number) => string | false) => {
   return items.join('\n');
 };
 
+// Few distinct items, like the characters of a text.
+const testRepeat = async (n: number) => {
+  const expected = getItems(n, i => String((i * i) % 7));
+  const received = getItems(n, i => String((i * i * i) % 11));
+  const statsImproved = await testImproved(expected, received);
+  const statsBaseline = await testBaseline(expected, received);
+  writeRow('repeat', 100, statsImproved, statsBaseline);
+};
+
 // Simulate change of property name which is usually not same line.
 // Expected: 0 1 2 3 4 5 6 7 8 9 and so on
 // Received: 1 2 3 4 x0 5 6 7 8 9 and so on
@@ -162,6 +171,7 @@ const testLength = async (n: number) => {
     all,
     getItems(n, i => `x${i}`),
   ); // simulate TDD
+  await testRepeat(n);
 };
 
 writeHeading2();
