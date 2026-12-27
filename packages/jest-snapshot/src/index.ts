@@ -6,7 +6,7 @@
  */
 
 import * as fs from 'graceful-fs';
-import {escapeBacktickString} from '@jest/snapshot-utils';
+import {EXTENSION, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
 import type {MatcherFunctionWithContext} from 'expect';
 import {
@@ -20,12 +20,7 @@ import {
   stringify,
 } from 'jest-matcher-utils';
 import {isError} from 'jest-util';
-import {
-  EXTENSION,
-  type SnapshotResolver,
-  buildSnapshotResolver,
-} from './SnapshotResolver';
-import {loadSerializersFromConfig} from './plugins';
+import type {SnapshotResolver} from './SnapshotResolver';
 import {
   PROPERTIES_ARG,
   SNAPSHOT_ARG,
@@ -37,30 +32,16 @@ import {
   printReceived,
   printSnapshotAndReceived,
 } from './printSnapshot';
-import type {
-  Context,
-  FileSystem,
-  MatchSnapshotConfig,
-  SnapshotSetup,
-} from './types';
+import type {Context, FileSystem, MatchSnapshotConfig} from './types';
 import {deepMerge, serialize} from './utils';
 
 export {addSerializer, getSerializers} from './plugins';
-export {
-  EXTENSION,
-  buildSnapshotResolver,
-  isSnapshotPath,
-} from './SnapshotResolver';
+// Re-exported from `@jest/snapshot-utils` for backwards compatibility.
+export {EXTENSION} from '@jest/snapshot-utils';
+export {buildSnapshotResolver, isSnapshotPath} from './SnapshotResolver';
 export type {SnapshotResolver} from './SnapshotResolver';
 export {default as SnapshotState} from './State';
-export type {Context, SnapshotMatchers, SnapshotSetup} from './types';
-
-export const loadSnapshotSetup = async (
-  config: Config.ProjectConfig,
-): Promise<SnapshotSetup> => ({
-  resolver: await buildSnapshotResolver(config),
-  serializers: await loadSerializersFromConfig(config),
-});
+export type {Context, SnapshotMatchers} from './types';
 
 const DID_NOT_THROW = 'Received function did not throw'; // same as toThrow
 const NOT_SNAPSHOT_MATCHERS = `Snapshot matchers cannot be used with ${BOLD_WEIGHT(
@@ -563,9 +544,17 @@ const _toThrowErrorMatchingSnapshot = (
   }
 
   let message = error.message;
+  // A `cause` chain can loop back on itself, so track what has been walked and
+  // mark the repeat like `jest-message-util` does instead of never terminating.
+  const seen = new Set<unknown>([error]);
   while ('cause' in error) {
     error = error.cause;
     if (isError(error) || error instanceof Error) {
+      if (seen.has(error)) {
+        message += '\nCause: [Circular cause]';
+        break;
+      }
+      seen.add(error);
       message += `\nCause: ${error.message}`;
     } else {
       if (typeof error === 'string') {

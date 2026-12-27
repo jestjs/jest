@@ -34,7 +34,7 @@ Recent versions of React Native moved the preset into its own package, `@react-n
 
 :::
 
-## Snapshot Test
+## Snapshot Test {#snapshot-test}
 
 Let's create a [snapshot test](SnapshotTesting.md) for a small intro component with a few views and text components and some styles:
 
@@ -143,7 +143,7 @@ The preset sets up the environment and is very opinionated and based on what we 
 
 `react-native` ships with a Jest preset, so the `preset` field of your `jest.config.js` should point to `react-native` (or, on recent React Native versions, to the separate `@react-native/jest-preset` package). The preset is a node environment that mimics the environment of a React Native app. Because it doesn't load any DOM or browser APIs, it greatly improves Jest's startup time.
 
-### transformIgnorePatterns customization
+### transformIgnorePatterns customization {#transformignorepatterns-customization}
 
 The [`transformIgnorePatterns`](configuration#transformignorepatterns-arraystring) option can be used to specify which files shall be transformed by Babel. Many `react-native` npm modules unfortunately don't pre-compile their source code before publishing.
 
@@ -193,7 +193,7 @@ For example, if your code depends on a third party native video component called
 jest.mock('react-native-video', () => 'Video');
 ```
 
-This will render the component as `<Video {...props} />` with all of its props in the snapshot output. See also [caveats around Enzyme and React 16](tutorial-react#snapshot-testing-with-mocks-enzyme-and-react-16).
+This will render the component as `<Video {...props} />` with all of its props in the snapshot output. See also [caveats around Enzyme and React 16](/docs/30.0/tutorial-react#snapshot-testing-with-mocks-enzyme-and-react-16).
 
 Sometimes you need to provide a more complex manual mock. For example if you'd like to forward the prop types or static fields of a native component to a mock, you can return a different React component from a mock through this helper from jest-react-native:
 

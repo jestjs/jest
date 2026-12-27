@@ -1,9 +1,0 @@
-{
-  "jest": {
-    "testEnvironment": "node",
-    "snapshotSerializers": [
-      "<rootDir>/plugins/first.mjs",
-      "<rootDir>/plugins/second.mjs"
-    ]
-  }
-}

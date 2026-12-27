@@ -19,7 +19,7 @@ Every option lives in multiple places. Touch all of them or validation/help/docs
 1. **Type**: add to `Config.InitialOptions` / `Config.GlobalConfig` / `Config.ProjectConfig` in `packages/jest-types/src/Config.ts`.
 2. **Schema**: add to `initialOptions` in `ValidConfig.ts` (and `initialProjectOptions` if project-level). Use `multipleValidOptions(a, b, ...)` to declare alternative valid shapes.
 3. **Default**: add to `Defaults.ts`.
-4. **Normalization**: add a `case 'optionName':` to the big switch in `normalize.ts` if the value needs transformation (e.g. `<rootDir>` substitution, path resolution). Pure passthrough doesn't need a case.
+4. **Normalization**: add a `case 'optionName':` to the big switch in `normalize.ts`. An option without a case is dropped: the switch has no `default`, so its value becomes `undefined`. A passthrough option goes in the list of cases that ends in `value = oldOptions[key]`; an option that needs transformation (e.g. `<rootDir>` substitution, path resolution) gets its own case.
 5. **Global vs project split**: in `index.ts`'s `readConfig`, copy the value into the `globalConfig` object literal (the one returned to the rest of Jest) and/or the `projectConfig` literal. Search for an existing similar option's name to find the spot.
 6. **Description**: add to `Descriptions.ts` for `--help`.
 7. **Deprecating**: add a message function to `Deprecated.ts`. `jest-validate` walks the user's config against this map and emits warnings.

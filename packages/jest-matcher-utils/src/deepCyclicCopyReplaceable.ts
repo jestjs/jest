@@ -9,6 +9,9 @@ import {plugins} from 'pretty-format';
 
 const builtInObject: Array<unknown> = [
   Array,
+  ArrayBuffer,
+  Boolean,
+  DataView,
   Date,
   Float32Array,
   Float64Array,
@@ -16,13 +19,35 @@ const builtInObject: Array<unknown> = [
   Int32Array,
   Int8Array,
   Map,
+  Number,
   Set,
   RegExp,
+  String,
+  Symbol,
   Uint16Array,
   Uint32Array,
   Uint8Array,
   Uint8ClampedArray,
+  WeakMap,
+  WeakSet,
+  Promise,
 ];
+
+if (typeof BigInt !== 'undefined') {
+  builtInObject.push(BigInt);
+}
+
+if (typeof BigInt64Array !== 'undefined') {
+  builtInObject.push(BigInt64Array);
+}
+
+if (typeof BigUint64Array !== 'undefined') {
+  builtInObject.push(BigUint64Array);
+}
+
+if (typeof SharedArrayBuffer !== 'undefined') {
+  builtInObject.push(SharedArrayBuffer);
+}
 
 if (typeof Buffer !== 'undefined') {
   builtInObject.push(Buffer);
@@ -30,6 +55,26 @@ if (typeof Buffer !== 'undefined') {
 
 if (typeof Window !== 'undefined') {
   builtInObject.push(Window);
+}
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  const Generator = (function* () {})().constructor;
+  if (Generator) {
+    builtInObject.push(Generator);
+  }
+} catch {
+  // Ignored in environments where generators are unsupported
+}
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  const AsyncGenerator = (async function* () {})().constructor;
+  if (AsyncGenerator) {
+    builtInObject.push(AsyncGenerator);
+  }
+} catch {
+  // Ignored in environments where async generators are unsupported
 }
 
 export const SERIALIZABLE_PROPERTIES = Symbol.for(
@@ -41,6 +86,10 @@ const isBuiltInObject = (object: any) =>
 
 const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
+
+/** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
+export const isKeptByReference = (value: unknown): boolean =>
+  isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
 
 export default function deepCyclicCopyReplaceable<T>(
   value: T,
@@ -58,7 +107,7 @@ export default function deepCyclicCopyReplaceable<T>(
   if (isMap(value)) {
     return deepCyclicCopyMap(value, cycles);
   }
-  if (isBuiltInObject(value)) {
+  if (isKeptByReference(value)) {
     return value;
   }
   if (plugins.DOMElement.test(value)) {

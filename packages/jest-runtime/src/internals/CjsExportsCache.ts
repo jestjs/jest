@@ -11,7 +11,6 @@ import type {FileCache} from './FileCache';
 import {CjsParseError} from './ModuleExecutor';
 import type {Resolution} from './Resolution';
 import type {TransformCache} from './TransformCache';
-import {hasEsmSyntax} from './esmLexer';
 
 export interface CjsExportsCacheOptions {
   resolution: Resolution;
@@ -19,6 +18,7 @@ export interface CjsExportsCacheOptions {
   transformCache: TransformCache;
   loadNativeAddon: (from: string, modulePath: string) => unknown;
   loadCoreReexport: (from: string, coreName: string) => unknown;
+  containsModuleSyntax: (source: string, filename: string) => boolean;
 }
 
 // Computes (and caches) the named exports of a CJS module by static analysis
@@ -39,6 +39,10 @@ export class CjsExportsCache {
     from: string,
     coreName: string,
   ) => unknown;
+  private readonly containsModuleSyntax: (
+    source: string,
+    filename: string,
+  ) => boolean;
 
   constructor(options: CjsExportsCacheOptions) {
     this.resolution = options.resolution;
@@ -46,6 +50,7 @@ export class CjsExportsCache {
     this.transformCache = options.transformCache;
     this.loadNativeAddon = options.loadNativeAddon;
     this.loadCoreReexport = options.loadCoreReexport;
+    this.containsModuleSyntax = options.containsModuleSyntax;
   }
 
   // `from` is the module asking for the exports - propagated to the load
@@ -75,7 +80,10 @@ export class CjsExportsCache {
     try {
       ({exports, reexports} = parseCjs(transformedCode));
     } catch (error) {
-      if (error instanceof Error && hasEsmSyntax(transformedCode)) {
+      if (
+        error instanceof Error &&
+        this.containsModuleSyntax(transformedCode, modulePath)
+      ) {
         throw new CjsParseError(error);
       }
       throw error;

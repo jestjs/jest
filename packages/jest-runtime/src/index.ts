@@ -9,6 +9,7 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import slash from 'slash';
 import type {JestEnvironment} from '@jest/environment';
+import {EXTENSION as SnapshotExtension} from '@jest/snapshot-utils';
 import type {SourceMapRegistry} from '@jest/source-map';
 import type {TestContext, V8CoverageResult} from '@jest/test-result';
 import {
@@ -23,8 +24,7 @@ import {formatStackTrace, separateMessageFromStack} from 'jest-message-util';
 import type {ModuleMocker} from 'jest-mock';
 import {escapePathForRegex} from 'jest-regex-util';
 import Resolver from 'jest-resolve';
-import {EXTENSION as SnapshotExtension} from 'jest-snapshot';
-import {createDirectory, deepCyclicCopy, invariant} from 'jest-util';
+import {createDirectory, invariant} from 'jest-util';
 import {
   decodePossibleOutsideJestVmPath,
   findSiblingsWithFileExtension,
@@ -46,7 +46,6 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
-import {hasEsmSyntax} from './internals/esmLexer';
 import {
   type ModuleRegistry,
   createInitialModule,
@@ -164,8 +163,16 @@ export default class Runtime {
       this._environment.exportConditions?.() ?? [],
       config.extensionsToTreatAsEsm,
     );
-    this.mockState = new MockState(this._resolution, config);
+    // Bound before user code can spy on or replace `console.warn`.
+    const {console: testConsole} = this._environment.global;
+    this.mockState = new MockState(
+      this._resolution,
+      config,
+      testConsole.warn.bind(testConsole),
+    );
     this.cjsExportsCache = new CjsExportsCache({
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       fileCache: this.fileCache,
       loadCoreReexport: (from, coreName) => this.requireModule(from, coreName),
       loadNativeAddon: (from, modulePath) =>
@@ -217,6 +224,8 @@ export default class Runtime {
     });
     this.esmLoader = new EsmLoader({
       cjsExportsCache: this.cjsExportsCache,
+      containsModuleSyntax: (source, filename) =>
+        this.executor.containsModuleSyntax(source, filename),
       coreModule: this.coreModule,
       environment: this._environment,
       fileCache: this.fileCache,
@@ -227,7 +236,8 @@ export default class Runtime {
       requireModuleOrMock: (from, moduleName) =>
         this.requireModuleOrMock(from, moduleName),
       resolution: this._resolution,
-      shouldLoadAsEsm: modulePath => this.unstable_shouldLoadAsEsm(modulePath),
+      shouldLoadAsEsm: modulePath =>
+        this._resolution.shouldLoadAsEsm(modulePath),
       testPath: this._testPath,
       testState: this.testState,
       transformCache: this.transformCache,
@@ -289,7 +299,7 @@ export default class Runtime {
         }
 
         // shouldn't really matter, but in theory this will make sure the caching is correct
-        const moduleID = this.unstable_shouldLoadAsEsm(filePath)
+        const moduleID = this._resolution.shouldLoadAsEsm(filePath)
           ? this._resolution.getEsmModuleId(new Map(), filePath)
           : this._resolution.getCjsModuleId(new Map(), filePath);
         this.mockState.markTransitive(moduleID, false);
@@ -388,7 +398,10 @@ export default class Runtime {
 
   // unstable as it should be replaced by https://github.com/nodejs/modules/issues/393, and we don't want people to use it
   unstable_shouldLoadAsEsm(modulePath: string): boolean {
-    return this._resolution.shouldLoadAsEsm(modulePath);
+    return (
+      this._resolution.shouldLoadAsEsm(modulePath) ||
+      (runtimeSupportsVmModules && this.isUnmarkedEsm(modulePath))
+    );
   }
 
   async unstable_importModule(
@@ -561,16 +574,24 @@ export default class Runtime {
     // fallback, so the same discriminator classifies it here. Left to the
     // CJS generateMock, its real-module load would generate the ESM mock and
     // the outer path would automock that mock a second time.
-    if (
-      path.extname(modulePath) !== '.node' &&
-      !modulePath.endsWith('.json') &&
-      !this._resolution.isExplicitlyCommonjs(modulePath) &&
-      this.transformCache.canTransformSync(modulePath) &&
-      hasEsmSyntax(this.transformCache.transform(modulePath, undefined))
-    ) {
+    if (this.isUnmarkedEsm(modulePath)) {
       return modulePath;
     }
     return null;
+  }
+
+  private isUnmarkedEsm(modulePath: string): boolean {
+    return (
+      path.extname(modulePath) !== '.node' &&
+      !modulePath.endsWith('.json') &&
+      !this._resolution.isCoreModule(modulePath) &&
+      !this._resolution.isExplicitlyCommonjs(modulePath) &&
+      this.transformCache.canTransformSync(modulePath) &&
+      this.executor.containsModuleSyntax(
+        this.transformCache.transform(modulePath, undefined),
+        modulePath,
+      )
+    );
   }
 
   private _getFullTransformationOptions(
@@ -680,7 +701,9 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    return deepCyclicCopy(this._environment.global.__coverage__);
+    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
+    // plain data.
+    return structuredClone(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
@@ -731,6 +754,7 @@ export default class Runtime {
 
   teardown(): void {
     this.restoreAllMocks();
+    this.registries.releaseChildren();
     this.resetModules();
 
     this.registries.clear();
@@ -739,6 +763,7 @@ export default class Runtime {
     this.fileCache.clear();
 
     this.transformCache.clear();
+    this.executor.clear();
     this.jestGlobals.clearJestObjectCache();
 
     this.v8Coverage.reset();

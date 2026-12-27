@@ -35,6 +35,12 @@ import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
 
+type V8Script = {
+  coverages: Array<V8CoverageResult[number]['result']>;
+  transform: RuntimeTransformResult | undefined;
+  url: string;
+};
+
 const FAIL_COLOR = chalk.bold.red;
 const RUNNING_TEST_COLOR = chalk.bold.dim;
 
@@ -62,6 +68,67 @@ type CoverageResult = {
   map: istanbulCoverage.CoverageMap;
   reportContext: istanbulReport.Context;
 };
+
+function logCollectionError(filename: string, error: any): void {
+  console.error(
+    chalk.red(
+      [
+        `Failed to collect coverage from ${filename}`,
+        `ERROR: ${error.message}`,
+        `STACK: ${error.stack}`,
+      ].join('\n'),
+    ),
+  );
+}
+
+function findSourceMapPath(
+  transform: RuntimeTransformResult | undefined,
+): string | undefined {
+  return transform?.sourceMapPath && fs.existsSync(transform.sourceMapPath)
+    ? transform.sourceMapPath
+    : undefined;
+}
+
+function readSourceMap(
+  transform: RuntimeTransformResult | undefined,
+): EncodedSourceMap | undefined {
+  const sourceMapPath = findSourceMapPath(transform);
+
+  return sourceMapPath
+    ? JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'))
+    : undefined;
+}
+
+async function loadV8Converter(
+  {transform, url}: V8Script,
+  sourceMap: EncodedSourceMap | undefined,
+) {
+  if (transform && sourceMap) {
+    const converter = v8toIstanbul(url, 0, {
+      originalSource: transform.originalCode,
+      source: transform.code,
+      sourceMap: {sourcemap: {file: url, ...sourceMap}},
+    });
+    await converter.load();
+    return converter;
+  }
+
+  const source = transform?.code ?? fs.readFileSync(url, 'utf8');
+
+  try {
+    const converter = v8toIstanbul(url, 0, {source});
+    await converter.load();
+    return converter;
+  } catch {
+    // Loading follows `sourceMappingURL` comments, and throws if the map or its
+    // source is missing. The replacement keeps the length, so offsets still fit.
+    const converter = v8toIstanbul(url, 0, {
+      source: source.replaceAll('sourceMappingURL=', 'sourceMappingUrl='),
+    });
+    await converter.load();
+    return converter;
+  }
+}
 
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
@@ -151,26 +218,43 @@ export default class CoverageReporter extends BaseReporter {
   private async _addUntestedFiles(
     testContexts: Set<TestContext>,
   ): Promise<void> {
-    const files: Array<{config: Config.ProjectConfig; path: string}> = [];
+    const candidateConfigsByPath = new Map<
+      string,
+      Array<Config.ProjectConfig>
+    >();
 
     for (const context of testContexts) {
       const config = context.config;
-      if (
+      const hasGlobalCollect =
         this._globalConfig.collectCoverageFrom &&
-        this._globalConfig.collectCoverageFrom.length > 0
-      ) {
+        this._globalConfig.collectCoverageFrom.length > 0;
+
+      const globs = hasGlobalCollect
+        ? this._globalConfig.collectCoverageFrom!
+        : config.collectCoverageFrom;
+
+      const rootDir = hasGlobalCollect
+        ? this._globalConfig.rootDir
+        : config.rootDir;
+
+      if (globs && globs.length > 0) {
         for (const filePath of context.hasteFS.matchFilesWithGlob(
-          this._globalConfig.collectCoverageFrom,
-          this._globalConfig.rootDir,
-        ))
-          files.push({
-            config,
-            path: filePath,
-          });
+          globs,
+          rootDir,
+        )) {
+          let configs = candidateConfigsByPath.get(filePath);
+          if (!configs) {
+            configs = [];
+            candidateConfigsByPath.set(filePath, configs);
+          }
+          if (!configs.includes(config)) {
+            configs.push(config);
+          }
+        }
       }
     }
 
-    if (files.length === 0) {
+    if (candidateConfigsByPath.size === 0) {
       return;
     }
 
@@ -195,57 +279,52 @@ export default class CoverageReporter extends BaseReporter {
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
-    const instrumentation = files.map(async fileObj => {
-      const filename = fileObj.path;
-      const config = fileObj.config;
+    const filesWithV8Coverage = new Set(
+      this._v8CoverageResults.flat().map(({result}) => result.url),
+    );
 
-      const hasCoverageData = this._v8CoverageResults.some(v8Res =>
-        v8Res.some(innerRes => innerRes.result.url === filename),
-      );
+    const instrumentation = [...candidateConfigsByPath].map(
+      async ([filename, configs]) => {
+        if (
+          !filesWithV8Coverage.has(filename) &&
+          (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
+          'worker' in worker
+        ) {
+          for (const config of configs) {
+            try {
+              const result = await worker.worker({
+                config,
+                context: {
+                  changedFiles: this._context.changedFiles && [
+                    ...this._context.changedFiles,
+                  ],
+                  sourcesRelatedToTestsInChangedFiles: this._context
+                    .sourcesRelatedToTestsInChangedFiles && [
+                    ...this._context.sourcesRelatedToTestsInChangedFiles,
+                  ],
+                },
+                globalConfig: this._globalConfig,
+                path: filename,
+              });
 
-      if (
-        !hasCoverageData &&
-        !this._coverageMap.data[filename] &&
-        'worker' in worker
-      ) {
-        try {
-          const result = await worker.worker({
-            config,
-            context: {
-              changedFiles: this._context.changedFiles && [
-                ...this._context.changedFiles,
-              ],
-              sourcesRelatedToTestsInChangedFiles: this._context
-                .sourcesRelatedToTestsInChangedFiles && [
-                ...this._context.sourcesRelatedToTestsInChangedFiles,
-              ],
-            },
-            globalConfig: this._globalConfig,
-            path: filename,
-          });
-
-          if (result) {
-            if (result.kind === 'V8Coverage') {
-              this._v8CoverageResults.push([
-                {codeTransformResult: undefined, result: result.result},
-              ]);
-            } else {
-              this._coverageMap.addFileCoverage(result.coverage);
+              if (result) {
+                if (result.kind === 'V8Coverage') {
+                  this._v8CoverageResults.push([
+                    {codeTransformResult: undefined, result: result.result},
+                  ]);
+                } else {
+                  this._coverageMap.addFileCoverage(result.coverage);
+                }
+                break;
+              }
+            } catch (error: any) {
+              logCollectionError(filename, error);
+              break;
             }
           }
-        } catch (error: any) {
-          console.error(
-            chalk.red(
-              [
-                `Failed to collect coverage from ${filename}`,
-                `ERROR: ${error.message}`,
-                `STACK: ${error.stack}`,
-              ].join('\n'),
-            ),
-          );
         }
-      }
-    });
+      },
+    );
 
     try {
       await Promise.all(instrumentation);
@@ -309,7 +388,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob: {[index: string]: Array<string>} = {};
+    const filesByGlob = new Map<string, Set<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -321,38 +400,42 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          // Preserve trailing slash, but not required if root dir
-          // See https://github.com/jestjs/jest/issues/12703
           const resolvedThresholdGroup = path.resolve(thresholdGroup);
-          const suffix =
-            (thresholdGroup.endsWith(path.sep) ||
-              (process.platform === 'win32' && thresholdGroup.endsWith('/'))) &&
-            !resolvedThresholdGroup.endsWith(path.sep)
-              ? path.sep
-              : '';
-          const absoluteThresholdGroup = `${resolvedThresholdGroup}${suffix}`;
+          const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
+            ? resolvedThresholdGroup
+            : resolvedThresholdGroup + path.sep;
+          // A trailing separator makes the threshold directory-only, so
+          // "foo/" cannot match a file named "foo" (see #12703).
+          const absoluteThresholdGroup =
+            thresholdGroup.endsWith(path.sep) ||
+            (process.platform === 'win32' && thresholdGroup.endsWith('/'))
+              ? directoryPrefix
+              : resolvedThresholdGroup;
 
-          // The threshold group might be a path:
-
-          if (file.indexOf(absoluteThresholdGroup) === 0) {
+          if (
+            file === absoluteThresholdGroup ||
+            file.startsWith(directoryPrefix)
+          ) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.PATH;
             agg.push([file, thresholdGroup]);
             return agg;
           }
 
-          // If the threshold group is not a path it might be a glob:
-
-          // Note: glob.sync is slow. By memoizing the files matching each glob
-          // (rather than recalculating it for each covered file) we save a tonne
-          // of execution time.
-          if (filesByGlob[absoluteThresholdGroup] === undefined) {
-            filesByGlob[absoluteThresholdGroup] = glob
-              .sync(absoluteThresholdGroup, {windowsPathsNoEscape: true})
-              .map(filePath => path.resolve(filePath));
+          // Resolving the pattern first would treat brackets in the working
+          // directory as part of the glob.
+          let matches = filesByGlob.get(thresholdGroup);
+          if (!matches) {
+            matches = new Set(
+              glob.sync(thresholdGroup, {
+                absolute: true,
+                windowsPathsNoEscape: true,
+              }),
+            );
+            filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (filesByGlob[absoluteThresholdGroup].includes(file)) {
+          if (matches.has(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);
@@ -492,67 +575,104 @@ export default class CoverageReporter extends BaseReporter {
     this._setError(new Error(errors.join('\n')));
   }
 
+  // V8 reports offsets into the compiled code, so results for the same file only
+  // line up if every project compiled it to the same code.
+  private _groupV8Scripts(): Array<V8Script> {
+    const scriptsByUrl = new Map<string, Array<V8Script>>();
+
+    for (const {
+      codeTransformResult,
+      result,
+    } of this._v8CoverageResults.flat()) {
+      const scripts = scriptsByUrl.get(result.url) ?? [];
+      scriptsByUrl.set(result.url, scripts);
+
+      const script = scripts.find(
+        ({transform}) => transform?.code === codeTransformResult?.code,
+      );
+
+      if (script) {
+        script.coverages.push(result);
+
+        // Projects can compile a file to the same code, but not all with a map
+        if (
+          script.transform?.sourceMapPath !==
+            codeTransformResult?.sourceMapPath &&
+          !findSourceMapPath(script.transform)
+        ) {
+          script.transform = codeTransformResult;
+        }
+      } else {
+        scripts.push({
+          coverages: [result],
+          transform: codeTransformResult,
+          url: result.url,
+        });
+      }
+    }
+
+    return scriptsByUrl.values().toArray().flat();
+  }
+
+  private async _convertV8Script(
+    script: V8Script,
+    sourcesNotOnDisk: Map<string, string>,
+  ): Promise<istanbulCoverage.CoverageMapData> {
+    const {coverages, transform, url} = script;
+
+    try {
+      const sourceMap = readSourceMap(transform);
+      const converter = await loadV8Converter(script, sourceMap);
+      const merged = mergeProcessCovs(
+        coverages.map(coverage => ({result: [coverage]})),
+      );
+      converter.applyCoverage(merged.result[0].functions);
+      const coverageData = converter.toIstanbul();
+      // The only source in a map is the transformed file, whatever its name
+      const hasSingleSource = sourceMap?.sources.length === 1;
+
+      for (const [index, filePath] of Object.keys(coverageData).entries()) {
+        const source =
+          sourceMap?.sourcesContent?.[index] ??
+          (hasSingleSource || filePath === url
+            ? transform?.originalCode
+            : undefined);
+
+        if (source != null && !fs.existsSync(filePath)) {
+          sourcesNotOnDisk.set(filePath, source);
+        }
+      }
+
+      return coverageData;
+    } catch (error) {
+      logCollectionError(url, error);
+      return {};
+    }
+  }
+
   private async _getCoverageResult(): Promise<CoverageResult> {
     if (this._globalConfig.coverageProvider === 'v8') {
-      const mergedCoverages = mergeProcessCovs(
-        this._v8CoverageResults.map(cov => ({result: cov.map(r => r.result)})),
-      );
-
-      const fileTransforms = new Map<string, RuntimeTransformResult>();
-
-      for (const res of this._v8CoverageResults)
-        for (const r of res) {
-          if (r.codeTransformResult && !fileTransforms.has(r.result.url)) {
-            fileTransforms.set(r.result.url, r.codeTransformResult);
-          }
-        }
-
-      const transformedCoverage = await Promise.all(
-        mergedCoverages.result.map(async res => {
-          const fileTransform = fileTransforms.get(res.url);
-
-          let sourcemapContent: EncodedSourceMap | undefined = undefined;
-
-          if (
-            fileTransform?.sourceMapPath &&
-            fs.existsSync(fileTransform.sourceMapPath)
-          ) {
-            sourcemapContent = JSON.parse(
-              fs.readFileSync(fileTransform.sourceMapPath, 'utf8'),
-            );
-          }
-
-          const converter = v8toIstanbul(
-            res.url,
-            0,
-            fileTransform && sourcemapContent
-              ? {
-                  originalSource: fileTransform.originalCode,
-                  source: fileTransform.code,
-                  sourceMap: {
-                    sourcemap: {file: res.url, ...sourcemapContent},
-                  },
-                }
-              : {source: fs.readFileSync(res.url, 'utf8')},
-          );
-
-          await converter.load();
-
-          converter.applyCoverage(res.functions);
-
-          const istanbulData = converter.toIstanbul();
-
-          return istanbulData;
-        }),
-      );
-
       const map = istanbulCoverage.createCoverageMap({});
+      const sourcesNotOnDisk = new Map<string, string>();
 
-      for (const res of transformedCoverage) map.merge(res);
+      const convertedScripts = await Promise.all(
+        this._groupV8Scripts().map(script =>
+          this._convertV8Script(script, sourcesNotOnDisk),
+        ),
+      );
+
+      for (const coverage of convertedScripts) {
+        map.merge(coverage);
+      }
+
+      // Files without executable code, which V8 has no results for
+      map.merge(this._coverageMap);
 
       const reportContext = istanbulReport.createContext({
         coverageMap: map,
         dir: this._globalConfig.coverageDirectory,
+        sourceFinder: filePath =>
+          sourcesNotOnDisk.get(filePath) ?? fs.readFileSync(filePath, 'utf8'),
         watermarks: getWatermarks(this._globalConfig),
       });
 

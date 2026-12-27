@@ -201,6 +201,7 @@ function makeConcurrent(
     let promise: Promise<unknown> = Promise.resolve();
 
     const spec = originalFn.call(env, specName, () => promise, timeout);
+    spec.concurrent = true;
     if (env != null && !env.specFilter(spec)) {
       return spec;
     }

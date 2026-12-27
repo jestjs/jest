@@ -25,6 +25,9 @@ export async function crawl(
           'initialize a git or hg repository in your project.\n' +
           `  ${retryError}`,
       );
+      // The node crawler does not advance the clocks, so the ones read from
+      // the cache no longer describe the files it returns.
+      crawlerOptions.data.clocks = new Map();
       return nodeCrawl(crawlerOptions).catch(error => {
         throw new Error(
           'Crawler retry failed:\n' +

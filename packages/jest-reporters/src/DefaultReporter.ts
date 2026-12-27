@@ -90,8 +90,6 @@ export default class DefaultReporter extends BaseReporter {
       this._bufferedOutput.delete(flushBufferedOutput);
     };
 
-    this._bufferedOutput.add(flushBufferedOutput);
-
     const debouncedFlush = () => {
       // If the process blows up no errors would be printed.
       // There should be a smart way to buffer stderr, but for now
@@ -110,6 +108,7 @@ export default class DefaultReporter extends BaseReporter {
 
     stream.write = (chunk: string) => {
       buffer.push(chunk);
+      this._bufferedOutput.add(flushBufferedOutput);
       debouncedFlush();
       return true;
     };

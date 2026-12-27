@@ -81,33 +81,23 @@ describe('custom resolver in project config', () => {
       ),
     ).toBe(path.resolve('/abc/cde/__tests__/a.test.js'));
   });
-});
 
-it('keeps resolver caches separate for projects sharing a root and resolver', async () => {
-  const rootDir = 'shared-resolver-root';
-  const snapshotResolver = '/shared-resolver.js';
-  const createResolver = (suffix: string): SnapshotResolver => ({
-    resolveSnapshotPath: testPath => `${testPath}${suffix}`,
-    resolveTestPath: snapshotPath => snapshotPath.slice(0, -suffix.length),
-    testPathForConsistencyCheck: 'example.test.js',
+  it('loads the same resolver separately for projects sharing a root', async () => {
+    const otherResolver: SnapshotResolver = {
+      resolveSnapshotPath: testPath => `${testPath}.other`,
+      resolveTestPath: snapshotPath => snapshotPath.slice(0, -'.other'.length),
+      testPathForConsistencyCheck: 'example.test.js',
+    };
+    const other = await buildSnapshotResolver(
+      {...projectConfig, id: 'other-project'},
+      async <T>() => otherResolver as T,
+    );
+
+    expect(other.resolveSnapshotPath('test.js')).toBe('test.js.other');
+    expect(snapshotResolver.resolveSnapshotPath('test.js')).toBe(
+      'test.js.snap',
+    );
   });
-  const createLocalRequire =
-    (resolver: SnapshotResolver) =>
-    async <T = unknown>(): Promise<T> =>
-      resolver as T;
-
-  const first = await buildSnapshotResolver(
-    makeProjectConfig({id: 'shared-root-one', rootDir, snapshotResolver}),
-    createLocalRequire(createResolver('.one')),
-  );
-  const second = await buildSnapshotResolver(
-    makeProjectConfig({id: 'shared-root-two', rootDir, snapshotResolver}),
-    createLocalRequire(createResolver('.two')),
-  );
-
-  expect(first).not.toBe(second);
-  expect(first.resolveSnapshotPath('test.js')).toBe('test.js.one');
-  expect(second.resolveSnapshotPath('test.js')).toBe('test.js.two');
 });
 
 describe('malformed custom resolver in project config', () => {

@@ -13,6 +13,7 @@ import {
   printObjectProperties,
 } from './collections';
 import AsymmetricMatcher from './plugins/AsymmetricMatcher';
+import BlobAndFile from './plugins/BlobAndFile';
 import DOMCollection from './plugins/DOMCollection';
 import DOMElement from './plugins/DOMElement';
 import Immutable from './plugins/Immutable';
@@ -50,6 +51,11 @@ const toString = Object.prototype.toString;
 const toISOString = Date.prototype.toISOString;
 const errorToString = Error.prototype.toString;
 const regExpToString = RegExp.prototype.toString;
+const bigIntValueOf = BigInt.prototype.valueOf;
+const booleanValueOf = Boolean.prototype.valueOf;
+const numberValueOf = Number.prototype.valueOf;
+const stringValueOf = String.prototype.valueOf;
+const symbolValueOf = Symbol.prototype.valueOf;
 
 /**
  * Explicitly comparing typeof constructor to function avoids undefined as name
@@ -59,10 +65,13 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-/** Is val is equal to global window object? Works even if it does not exist :) */
-const isWindow = (val: unknown) =>
+// Read once per `format` call: reading a global is slow in a test file, and a
+// test can define `window` after this module loads.
+let globalWindow: unknown;
+
+const readGlobalWindow = () =>
   // eslint-disable-next-line unicorn/prefer-global-this
-  typeof window !== 'undefined' && val === window;
+  typeof window === 'undefined' ? undefined : window;
 
 const SYMBOL_REGEXP = /^Symbol\((.*)\)[^\n\r)\u2028\u2029]*$/;
 const NEWLINE_REGEXP = /\n/g;
@@ -94,12 +103,51 @@ function isToStringedArrayType(toStringed: string): boolean {
   return ARRAY_TYPES.has(toStringed);
 }
 
+function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
+  try {
+    if (toStringed === '[object ArrayBuffer]') {
+      return new Int8Array(val);
+    }
+    if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
+      return new Int8Array(val.buffer, val.byteOffset, val.byteLength);
+    }
+  } catch {
+    // The bytes of a detached or out-of-bounds buffer cannot be read.
+  }
+  return val;
+}
+
 function printNumber(val: number): string {
   return Object.is(val, -0) ? '-0' : String(val);
 }
 
 function printBigInt(val: bigint): string {
   return `${val}n`;
+}
+
+function printString(val: string, escapeString: boolean): string {
+  if (escapeString && (val.includes('"') || val.includes('\\'))) {
+    return `"${val.replaceAll(/"|\\/g, '\\$&')}"`;
+  }
+  return `"${val}"`;
+}
+
+/**
+ * A plain object with a matching `Symbol.toStringTag` reaches the wrapper branches
+ * without being a wrapper, and the intrinsic `valueOf` throws on it.
+ */
+function printBoxedPrimitive<T>(
+  val: unknown,
+  valueOf: (this: unknown) => T,
+  print: (primitive: T) => string,
+): string | null {
+  let primitive: T;
+  try {
+    primitive = valueOf.call(val);
+  } catch {
+    return null;
+  }
+  return print(primitive);
 }
 
 function printFunction(val: Function, printFunctionName: boolean): string {
@@ -146,10 +194,7 @@ function printBasicValue(
     return printBigInt(val);
   }
   if (typeOf === 'string') {
-    if (escapeString) {
-      return `"${val.replaceAll(/"|\\/g, '\\$&')}"`;
-    }
-    return `"${val}"`;
+    return printString(val, escapeString);
   }
   if (typeOf === 'function') {
     return printFunction(val, printFunctionName);
@@ -176,7 +221,39 @@ function printBasicValue(
     return printFunction(val, printFunctionName);
   }
   if (toStringed === '[object Symbol]') {
-    return printSymbol(val);
+    return printBoxedPrimitive(
+      val,
+      symbolValueOf,
+      primitive => `[Symbol: ${printSymbol(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object Number]') {
+    return printBoxedPrimitive(
+      val,
+      numberValueOf,
+      primitive => `[Number: ${printNumber(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object BigInt]') {
+    return printBoxedPrimitive(
+      val,
+      bigIntValueOf,
+      primitive => `[BigInt: ${printBigInt(primitive)}]`,
+    );
+  }
+  if (toStringed === '[object Boolean]') {
+    return printBoxedPrimitive(
+      val,
+      booleanValueOf,
+      primitive => `[Boolean: ${primitive}]`,
+    );
+  }
+  if (toStringed === '[object String]') {
+    return printBoxedPrimitive(
+      val,
+      stringValueOf,
+      primitive => `[String: ${printString(primitive, escapeString)}]`,
+    );
   }
   if (toStringed === '[object Date]') {
     return Number.isNaN(+val) ? 'Date { NaN }' : toISOString.call(val);
@@ -243,14 +320,15 @@ function printComplexValue(
         )}]`;
   }
   if (isToStringedArrayType(toStringed)) {
-    return hitMaxDepth
-      ? `[${val.constructor.name}]`
-      : `${
-          min ||
-          (!config.printBasicPrototype && val.constructor.name === 'Array')
-            ? ''
-            : `${val.constructor.name} `
-        }[${printListItems(val, config, indentation, depth, refs, printer)}]`;
+    if (hitMaxDepth) {
+      return `[${val.constructor.name}]`;
+    }
+    const items = getListItems(val, toStringed);
+    return `${
+      min || (!config.printBasicPrototype && val.constructor.name === 'Array')
+        ? ''
+        : `${val.constructor.name} `
+    }[${printListItems(items, config, indentation, depth, refs, printer)}]`;
   }
   if (toStringed === '[object Map]') {
     return hitMaxDepth
@@ -280,7 +358,7 @@ function printComplexValue(
 
   // Avoid failure to serialize global window object in jsdom test environment.
   // For example, not even relevant if window is prop of React element.
-  return hitMaxDepth || isWindow(val)
+  return hitMaxDepth || val === globalWindow
     ? `[${getConstructorName(val)}]`
     : `${
         min ||
@@ -521,6 +599,7 @@ export function format(val: unknown, options?: OptionsReceived): string {
     if (options.plugins) {
       const plugin = findPlugin(options.plugins, val);
       if (plugin !== null) {
+        globalWindow = readGlobalWindow();
         return printPlugin(plugin, val, getConfig(options), '', 0, []);
       }
     }
@@ -536,11 +615,13 @@ export function format(val: unknown, options?: OptionsReceived): string {
     return basicResult;
   }
 
+  globalWindow = readGlobalWindow();
   return printComplexValue(val, getConfig(options), '', 0, []);
 }
 
 export const plugins = {
   AsymmetricMatcher,
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,

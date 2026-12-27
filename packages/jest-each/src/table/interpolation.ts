@@ -32,7 +32,7 @@ export const interpolateVariables = (
   const alternation = keys.map(escapeStrForRegex).join('|');
 
   return title
-    .replaceAll(new RegExp(`\\$(${alternation})[.\\w]*`, 'g'), match => {
+    .replaceAll(new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g'), match => {
       const keyPath = match.slice(1).split('.');
       const value = getPath(template, keyPath);
 

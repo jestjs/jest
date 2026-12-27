@@ -7,52 +7,30 @@
 
 import * as path from 'path';
 import * as fs from 'graceful-fs';
+import {cleanup} from '../Utils';
 import runJest from '../runJest';
 
-const makeCleanup = (directory: string) => () => {
-  const snapshotDir = path.resolve(__dirname, `../${directory}/__snapshots__`);
-  const snapshotFile = path.resolve(snapshotDir, 'snapshot.test.js.snap');
-
-  if (fs.existsSync(snapshotFile)) {
-    fs.unlinkSync(snapshotFile);
-  }
-  if (fs.existsSync(snapshotDir)) {
-    fs.rmdirSync(snapshotDir);
-  }
-};
-
-const assertResolvesToCustomLocation = (directory: string) => {
-  const result = runJest(directory, ['-w=1', '--ci=false']);
-
-  expect(result.stderr).toMatch('1 snapshot written from 1 test suite');
-
-  const content = require(
-    path.resolve(
-      __dirname,
-      `../${directory}/__snapshots__/snapshot.test.js.snap`,
-    ),
-  );
-  expect(content).toHaveProperty('snapshots are written to custom location 1');
-};
+const snapshotDir = path.resolve(
+  __dirname,
+  '../snapshot-resolver/__snapshots__',
+);
+const snapshotFile = path.resolve(snapshotDir, 'snapshot.test.js.snap');
 
 describe('Custom snapshot resolver', () => {
-  const cleanup = makeCleanup('snapshot-resolver');
+  beforeEach(() => cleanup(snapshotDir));
+  afterAll(() => cleanup(snapshotDir));
 
-  beforeEach(cleanup);
-  afterAll(cleanup);
+  it.each(['js', 'mjs'])('resolves snapshots using .%s', ext => {
+    const result = runJest('snapshot-resolver', [
+      '-w=1',
+      '--ci=false',
+      `--snapshotResolver=<rootDir>/customSnapshotResolver.${ext}`,
+    ]);
 
-  it('Resolves snapshot files using custom resolver', () => {
-    assertResolvesToCustomLocation('snapshot-resolver');
-  });
-});
-
-describe('Custom snapshot resolver written in ESM', () => {
-  const cleanup = makeCleanup('snapshot-resolver-esm');
-
-  beforeEach(cleanup);
-  afterAll(cleanup);
-
-  it('Resolves snapshot files using custom resolver', () => {
-    assertResolvesToCustomLocation('snapshot-resolver-esm');
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toMatch('1 snapshot written from 1 test suite');
+    expect(fs.readFileSync(snapshotFile, 'utf8')).toContain(
+      'snapshots are written to custom location 1',
+    );
   });
 });

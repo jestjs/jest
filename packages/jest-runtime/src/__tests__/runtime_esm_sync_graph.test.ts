@@ -71,6 +71,73 @@ describe('Runtime sync ESM graph', () => {
     },
   );
 
+  testWithVmEsm(
+    'evaluates the siblings of a top-level await module in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './tla-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual([
+        'first',
+        'before await',
+        'last',
+        'after await',
+      ]);
+    },
+  );
+
+  testWithVmEsm(
+    'evaluates nothing when a graph with top-level await fails to link',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './tla-link-error-root.mjs'),
+      ).rejects.toThrow(/does not provide an export named 'missing'/);
+      expect(
+        runtime._environment.global.__tlaLinkErrorSideEffectRan,
+      ).toBeUndefined();
+    },
+  );
+
+  testWithVmEsm(
+    'waits for a dependency whose top-level await an importer started',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const [, dependency] = await Promise.all([
+        runtime.unstable_importModule(FROM, './tla-pending-root.mjs'),
+        runtime
+          .unstable_importModule(FROM, './tla-pending.mjs')
+          .then((m: any) => m.namespace.value),
+      ]);
+      expect(dependency).toBe('ready');
+    },
+  );
+
+  for (const resolver of [
+    undefined,
+    path.join(ROOT_DIR, 'async-only-resolver.cjs'),
+  ]) {
+    testWithSyncEsm(
+      `rethrows the error of a failed cycle for each of its modules with ${resolver ? 'an async-only' : 'the default'} resolver`,
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          resolver,
+          rootDir: ROOT_DIR,
+        });
+        for (const name of [
+          './tla-cycle-fails.mjs',
+          './tla-cycle-member.mjs',
+        ]) {
+          await expect(
+            runtime.unstable_importModule(FROM, name),
+          ).rejects.toThrow('cycle failed');
+        }
+      },
+    );
+  }
+
   testWithVmEsm('resolves data: URI specifiers in the sync graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
@@ -170,6 +237,56 @@ describe('Runtime sync ESM graph', () => {
     expect(entry.namespace.mainValue).toBe(true);
   });
 
+  testWithSyncEsm(
+    'runs the CJS dependencies of a graph in import order',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './cjs-order-root.mjs',
+      )) as any;
+      expect(m.namespace.order).toEqual(['a', 'b', 'c']);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS dependency once and rethrows the same error',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const importGraph = () =>
+        runtime
+          .unstable_importModule(FROM, './import-cjs-throws.mjs')
+          .catch((error: unknown) => error);
+
+      const first = await importGraph();
+      const second = await importGraph();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
+  testWithVmEsm(
+    'runs a throwing CJS module once across dynamic imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-cjs-throws.mjs',
+      )) as any;
+      const load = () =>
+        m.namespace.loadCjsThrows().catch((error: unknown) => error);
+
+      const first = await load();
+      const second = await load();
+
+      expect(first).toMatchObject({message: 'cjs-throws'});
+      expect(second).toBe(first);
+      expect(runtime._environment.global.__cjsThrowsRuns).toBe(1);
+    },
+  );
+
   testWithVmEsm('pulls a CJS dependency into the sync ESM graph', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     const m = (await runtime.unstable_importModule(
@@ -202,6 +319,37 @@ describe('Runtime sync ESM graph', () => {
     expect(m.namespace.wasmMod).toBeDefined();
     expect(Object.keys(m.namespace.wasmMod)).toEqual([]);
   });
+
+  // imports-js.wasm: (import "./wasm-js-dep.mjs" "f" (func)) (export "g" (func 0))
+  testWithVmEsm(
+    'evaluates a module that only a wasm file imports',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-wasm-only-dep.mjs',
+      )) as any;
+      m.namespace.g();
+
+      const dep = (await runtime.unstable_importModule(
+        FROM,
+        './wasm-js-dep.mjs',
+      )) as any;
+      expect(dep.namespace.calls).toBe(1);
+    },
+  );
+
+  testWithVmEsm(
+    'evaluates the imports of a wasm file before a later import of the same module',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-wasm-shared-dep.mjs',
+      )) as any;
+      expect(m.namespace.callsAfterImport).toBe(1);
+    },
+  );
 
   testWithVmEsm('treats a query suffix as a separate cache entry', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
@@ -354,6 +502,104 @@ describe('Runtime sync ESM graph - error surfacing', () => {
     ).rejects.toThrow('Cannot find module');
   });
 
+  testWithVmEsm(
+    'reports the error codes of Node when an import does not resolve',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        namespace.importFailureCode('missing-package'),
+      ).resolves.toBe('ERR_MODULE_NOT_FOUND');
+      await expect(
+        namespace.importFailureCode('node:not-a-builtin'),
+      ).resolves.toBe('ERR_UNKNOWN_BUILTIN_MODULE');
+      await expect(
+        namespace.importFailureCode('https://example.com/module.mjs'),
+      ).resolves.toBe('ERR_UNSUPPORTED_ESM_URL_SCHEME');
+    },
+  );
+
+  testWithVmEsm(
+    'reports the error codes of Node when a module mock is registered',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './mock-target.mjs', () => ({}));
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+
+      await expect(namespace.importFailureCode('./missing.mjs')).resolves.toBe(
+        'ERR_MODULE_NOT_FOUND',
+      );
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
+  testWithVmEsm(
+    'reports an unknown builtin in a static import as ERR_UNKNOWN_BUILTIN_MODULE',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './import-unknown-builtin.mjs'),
+      ).rejects.toMatchObject({code: 'ERR_UNKNOWN_BUILTIN_MODULE'});
+    },
+  );
+
+  testWithVmEsm(
+    'decodes percent-encoding in a relative specifier',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-percent-encoded.mjs',
+      )) as any;
+      expect(m.namespace.encoded.url).toBe(
+        pathToFileURL(path.join(ROOT_DIR, 'percent encoded.mjs')).href,
+      );
+      expect(m.namespace.encoded).toBe(m.namespace.literal);
+    },
+  );
+
+  testWithVmEsm(
+    'applies a module mock registered with a percent-encoded specifier',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      runtime.setModuleMock(FROM, './percent%20encoded.mjs', () => ({
+        url: 'mocked',
+      }));
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-percent-encoded.mjs',
+      )) as any;
+      expect(m.namespace.encoded.url).toBe('mocked');
+      expect(m.namespace.literal.url).toBe('mocked');
+    },
+  );
+
+  testWithVmEsm(
+    'rejects a relative specifier with an encoded path separator',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const {namespace} = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-failure-code.mjs',
+      )) as any;
+      await expect(namespace.importFailureCode('./a%2Fb.mjs')).resolves.toBe(
+        'ERR_INVALID_MODULE_SPECIFIER',
+      );
+    },
+  );
+
   testWithVmEsm('surfaces errors thrown by a mock factory', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
     runtime.setModuleMock(FROM, './mock-target.mjs', () => {
@@ -424,6 +670,33 @@ describe('Runtime sync ESM graph - require(esm)', () => {
           message: expect.stringMatching(/with-tla\.mjs/),
         }),
       );
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE when import() has loaded the file with top-level await',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await runtime.unstable_importModule(FROM, './with-tla.mjs');
+      expect(() => runtime.requireModule(FROM, './with-tla.mjs')).toThrow(
+        expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}),
+      );
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE while the top-level await of an imported file is pending',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const imported = runtime.unstable_importModule(
+        FROM,
+        './with-pending-tla.mjs',
+      );
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(() =>
+        runtime.requireModule(FROM, './with-pending-tla.mjs'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+      await imported;
     },
   );
 
@@ -591,6 +864,97 @@ describe('Runtime sync ESM graph - require(esm)', () => {
       ).rejects.toThrow('factory failed');
     },
   );
+
+  describe('mocking relative paths that `moduleNameMapper` sends to one file', () => {
+    async function createRuntimeWithSvgMocks() {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'mock-target.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      runtime.setModuleMock(FROM, './one.svg', () => ({default: 'one'}));
+      runtime.setModuleMock(FROM, './two.svg', () => ({default: 'two'}));
+      return runtime;
+    }
+
+    testWithVmEsm('import gets the mock of each path', async () => {
+      const runtime = await createRuntimeWithSvgMocks();
+      const m = await runtime.unstable_importModule(
+        FROM,
+        './import-mapped-svgs.mjs',
+      );
+      expect(m.namespace.one).toBe('one');
+      expect(m.namespace.two).toBe('two');
+    });
+
+    testWithVmEsm('import warns about a missed alias', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const runtime = await createRuntimeWithSvgMocks();
+        warn.mockClear();
+        await runtime.unstable_importModule(FROM, './import-mapped-svgs.mjs');
+        expect(warn).not.toHaveBeenCalled();
+
+        await runtime.unstable_importModule(FROM, './import-mapped-alias.mjs');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            "'@/one.svg' does not use the mocks of these paths",
+          ),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    testWithVmEsm('import gets the mapped file after an unmock', async () => {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'with-default.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      const {jest: jestObject} = runtime.requireModuleOrMock(
+        FROM,
+        '@jest/globals',
+      );
+      jestObject.unstable_mockModule('./one.svg', () => ({default: 'one'}));
+      jestObject.unstable_mockModule('./two.svg', () => ({default: 'two'}));
+      jestObject.unstable_unmockModule('./one.svg');
+
+      const m = await runtime.unstable_importModule(
+        FROM,
+        './import-mapped-svgs.mjs',
+      );
+      expect(m.namespace.one).toBe('D');
+      expect(m.namespace.two).toBe('two');
+    });
+
+    testWithSyncEsm('require gets an automock of each path', async () => {
+      const runtime = await createRuntime(__filename, {
+        moduleNameMapper: {'\\.svg$': path.join(ROOT_DIR, 'automock-dep.mjs')},
+        rootDir: ROOT_DIR,
+      });
+      const {jest: jestObject} = runtime.requireModuleOrMock(
+        FROM,
+        '@jest/globals',
+      );
+      jestObject.doMock('./one.svg');
+      jestObject.doMock('./two.svg');
+
+      const one = runtime.requireModuleOrMock(FROM, './one.svg');
+      const two = runtime.requireModuleOrMock(FROM, './two.svg');
+      expect(one.greet._isMockFunction).toBe(true);
+      expect(one.greet).not.toBe(two.greet);
+    });
+
+    testWithSyncEsm('require gets the mock of each path', async () => {
+      const runtime = await createRuntimeWithSvgMocks();
+      expect(runtime.requireModuleOrMock(FROM, './one.svg').default).toBe(
+        'one',
+      );
+      expect(runtime.requireModuleOrMock(FROM, './two.svg').default).toBe(
+        'two',
+      );
+    });
+  });
 
   testWithSyncEsm(
     'honors jest.unstable_mockModule for transitive deps',
@@ -2225,6 +2589,144 @@ describe('Runtime sync ESM graph - link-time errors before CJS execution', () =>
         ),
       ).rejects.toThrow("Cannot find module './does-not-exist.js'");
       expect(runtime._environment.global.__cjsSideEffectRan).toBeUndefined();
+    },
+  );
+
+  testWithVmEsm(
+    'import() of an unmarked file that only uses import.meta has the namespace of an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'import() of an unmarked file that uses import.meta and top-level await loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta-tla.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'a static import of an unmarked file whose only ESM syntax is top-level await loads it as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-tla-only.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('ran');
+    },
+  );
+
+  testWithVmEsm(
+    'import() of an unmarked file whose only ESM syntax is top-level await loads it as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './dynamic-import-unmarked-esm-tla-only.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+      expect(runtime._environment.global.unmarkedEsmTlaOnly).toBe('ran');
+    },
+  );
+
+  testWithSyncEsm(
+    'require() of an unmarked file whose only ESM syntax is top-level await throws ERR_REQUIRE_ASYNC_MODULE',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(() =>
+        runtime.requireModule(FROM, './unmarked-esm-tla-only.js'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+    },
+  );
+
+  testWithVmEsm(
+    'an unmarked file that redeclares a CommonJS variable loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-redeclares-module.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('not the CommonJS module object');
+    },
+  );
+
+  testWithVmEsm(
+    'an unmarked file that declares a variable named jest loads as an ES module',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-declares-jest.mjs',
+      )) as {namespace: {value: unknown}};
+      expect(m.namespace.value).toBe('function');
+    },
+  );
+
+  testWithSyncEsm(
+    'an automock of an unmarked file that only uses import.meta has no CommonJS exports',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        automock: true,
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-unmarked-esm-import-meta.mjs',
+      )) as {namespace: {exportNames: Array<string>}};
+      expect(m.namespace.exportNames).toEqual([]);
+    },
+  );
+
+  testWithVmEsm(
+    'unstable_shouldLoadAsEsm is true for an unmarked file with ESM syntax and false for CommonJS',
+    async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(
+        runtime.unstable_shouldLoadAsEsm(
+          path.join(ROOT_DIR, 'unmarked-esm-tla-only.js'),
+        ),
+      ).toBe(true);
+      expect(
+        runtime.unstable_shouldLoadAsEsm(path.join(ROOT_DIR, 'keyed.js')),
+      ).toBe(false);
     },
   );
 });

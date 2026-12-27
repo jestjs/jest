@@ -23,11 +23,12 @@ import {
   formatResultsErrors,
 } from 'jest-message-util';
 import type Runtime from 'jest-runtime';
-import {type SnapshotSetup, SnapshotState, addSerializer} from 'jest-snapshot';
+import {SnapshotState, addSerializer} from 'jest-snapshot';
 import globals from '..';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
+import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
@@ -36,9 +37,8 @@ interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
 }
 
-// Retry errors are rendered here rather than by the reporter, because the
-// reporter only sees what survives worker serialization — which drops the
-// `errors` of an `AggregateError`.
+// Retry errors are rendered here rather than by the reporter, because
+// `retryReasons` only holds strings, without the `errors` of an `AggregateError`.
 const makeRetryErrorFormatter =
   (
     config: Config.ProjectConfig,
@@ -48,32 +48,45 @@ const makeRetryErrorFormatter =
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
 
+let isSetUp = false;
+
+export const teardown = async (): Promise<void> => {
+  if (!isSetUp) {
+    return;
+  }
+  isSetUp = false;
+  await dispatch({name: 'teardown'});
+};
+
 export const initialize = async ({
   config,
   environment,
   runtime,
   globalConfig,
+  localRequire,
   parentProcess,
   sendMessageToJest,
   setGlobalsForRuntime,
-  snapshotSetup,
+  snapshotPath,
   testPath,
 }: {
   config: Config.ProjectConfig;
   environment: JestEnvironment;
   runtime: Runtime;
   globalConfig: Config.GlobalConfig;
+  localRequire: <T = unknown>(path: string) => T;
+  snapshotPath: string;
   testPath: string;
   parentProcess: typeof Process;
   sendMessageToJest?: TestFileEvent;
   setGlobalsForRuntime: (globals: RuntimeGlobals) => void;
-  snapshotSetup: SnapshotSetup;
 }): Promise<{
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
-  if (globalConfig.testTimeout) {
-    getRunnerState().testTimeout = globalConfig.testTimeout;
+  const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
+  if (testTimeout) {
+    getRunnerState().testTimeout = testTimeout;
   }
   getRunnerState().maxConcurrency = globalConfig.maxConcurrency;
   getRunnerState().expand = globalConfig.expand;
@@ -120,6 +133,7 @@ export const initialize = async ({
     Object.assign(environment.global, runtimeGlobals);
   }
 
+  isSetUp = true;
   await dispatch({
     name: 'setup',
     parentProcess,
@@ -131,13 +145,11 @@ export const initialize = async ({
     await dispatch({name: 'include_test_location_in_result'});
   }
 
-  const {resolver: snapshotResolver, serializers} = snapshotSetup;
+  // Jest tests snapshotSerializers in order preceding built-in serializers.
+  // Therefore, add in reverse because the last added is the first tested.
+  for (const path of [...config.snapshotSerializers].reverse())
+    addSerializer(localRequire(path));
 
-  for (const serializer of serializers) {
-    addSerializer(serializer);
-  }
-
-  const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand: globalConfig.expand,
     prettierPath: config.prettierPath,
@@ -239,7 +251,7 @@ export const collectTestsWithoutRunning = async ({
     skipped: rootDescribeBlock.mode === 'skip',
   });
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
@@ -313,7 +325,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   const emptyTestResult = createEmptyTestResult();
 
@@ -354,6 +366,28 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
         currentTestName: getTestID(event.test),
         testFailing: event.test.failing,
       });
+      break;
+    }
+    case 'test_started': {
+      const context = event.test.concurrent && getTestExecutionContext();
+      if (context) {
+        // The first runnable test consumes any assertions made in beforeAll.
+        const matcherState = {
+          ...jestExpect.getState(),
+          currentTestName: getTestID(event.test),
+          testFailing: event.test.failing,
+        };
+        jestExpect.setState({
+          assertionCalls: 0,
+          expectedAssertionsNumber: null,
+          expectedAssertionsNumberError: undefined,
+          isExpectingAssertions: false,
+          isExpectingAssertionsError: undefined,
+          numPassingAsserts: 0,
+          suppressedErrors: [],
+        });
+        context.matcherState = matcherState;
+      }
       break;
     }
     case 'test_done': {

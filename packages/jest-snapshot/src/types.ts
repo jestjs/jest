@@ -8,11 +8,7 @@
 import type {Expression} from '@babel/types';
 import type {MatcherContext} from 'expect';
 import type {Frame} from 'jest-message-util';
-import type {
-  PrettyFormatOptions,
-  Plugins as PrettyFormatPlugins,
-} from 'pretty-format';
-import type {SnapshotResolver} from './SnapshotResolver';
+import type {PrettyFormatOptions} from 'pretty-format';
 import type SnapshotState from './State';
 
 export interface Context extends MatcherContext {
@@ -84,9 +80,4 @@ export type InlineSnapshot = {
   snapshot: string;
   frame: Frame;
   node?: Expression;
-};
-
-export type SnapshotSetup = {
-  resolver: SnapshotResolver;
-  serializers: PrettyFormatPlugins;
 };

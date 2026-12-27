@@ -7,6 +7,7 @@
 
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
+import type {Module} from '@jest/environment';
 import {ModuleRegistries} from '../ModuleRegistries';
 import type {InitialModule, JestModule} from '../moduleTypes';
 
@@ -321,6 +322,55 @@ describe('ModuleRegistries', () => {
       const wrapper = registries.wrapEsmForRequireCache('/x.mjs', esm);
       const wrapperAgain = registries.wrapEsmForRequireCache('/x.mjs', esm);
       expect(wrapper).toBe(wrapperAgain);
+    });
+  });
+
+  describe('releaseChildren', () => {
+    test('empties the children of every parent, including cycles', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      registries.addChild(parent, child);
+      registries.addChild(child, parent);
+
+      registries.releaseChildren();
+
+      expect(parent.children).toEqual([]);
+      expect(child.children).toEqual([]);
+    });
+
+    test('clears the parent of every child', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      child.parent = parent;
+      registries.addChild(parent, child);
+
+      registries.releaseChildren();
+
+      expect(child.parent).toBeNull();
+    });
+
+    test('empties the children of modules dropped by a reset', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      registries.getActiveCjsRegistry().set('/parent.js', parent);
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
+      registries.clearForReset();
+      expect(parent.children).toHaveLength(1);
+
+      registries.releaseChildren();
+
+      expect(parent.children).toEqual([]);
+    });
+
+    test('does not throw for a frozen module', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
+      Object.freeze(parent);
+
+      expect(() => registries.releaseChildren()).not.toThrow();
     });
   });
 
