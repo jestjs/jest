@@ -371,6 +371,27 @@ describe('markSnapshotsAsCheckedForTest', () => {
     expect(snapshotState.getUncheckedKeys()).toEqual(['b test 1']);
   });
 
+  test.each([
+    ['String.prototype.indexOf', String.prototype, 'indexOf', -1],
+    ['String.prototype.slice', String.prototype, 'slice', ''],
+    ['Array.prototype.push', Array.prototype, 'push', 0],
+  ] as const)(
+    'claims the keys while a test mocks `%s`',
+    (_, prototype, method, value) => {
+      const snapshotState = stateWithKeys(['a test: hint 1', 'b test 1']);
+      const original = Reflect.get(prototype, method);
+      // Not a spy, because recording its calls would use the mocked method.
+      Reflect.set(prototype, method, () => value);
+      try {
+        snapshotState.markSnapshotsAsCheckedForTest('a test');
+      } finally {
+        Reflect.set(prototype, method, original);
+      }
+
+      expect(snapshotState.getUncheckedKeys()).toEqual(['b test 1']);
+    },
+  );
+
   test.each(['__proto__', 'constructor'])(
     'claims the keys of a test named %j',
     name => {

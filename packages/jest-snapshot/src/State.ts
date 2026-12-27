@@ -88,23 +88,26 @@ type KeysByTestName = Record<string, Array<string> | undefined>;
 // test name can contain ': ' too. So a key can belong to its whole name, or to
 // any part of it that ends before a ': '.
 //
-// This isn't a `Map`, because a test can mock its methods. Keys that aren't
-// found are removed from the snapshot file.
+// This doesn't use a `Map` or call any string or array methods, because a test
+// can mock them. Keys that aren't found are removed from the snapshot file.
 function groupKeysByTestName(keys: Iterable<string>): KeysByTestName {
   const keysByTestName: KeysByTestName = Object.create(null);
   for (const key of keys) {
     const name = keyToTestName(key);
-    let end = name.indexOf(': ');
-    while (end !== -1) {
-      addKey(name.slice(0, end), key);
-      end = name.indexOf(': ', end + 1);
+    let start = '';
+    for (let index = 0; index < name.length; index++) {
+      if (name[index] === ':' && name[index + 1] === ' ') {
+        addKey(start, key);
+      }
+      start += name[index];
     }
     addKey(name, key);
   }
   return keysByTestName;
 
   function addKey(testName: string, key: string) {
-    (keysByTestName[testName] ??= []).push(key);
+    const testKeys = (keysByTestName[testName] ??= []);
+    testKeys[testKeys.length] = key;
   }
 }
 
