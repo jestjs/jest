@@ -90,7 +90,8 @@ export function check(argv: Config.Argv): true {
   }
 
   for (const key of Object.keys(options)) {
-    if (Number.isNaN(argv[key])) {
+    // A repeated option is an array.
+    if ([argv[key]].flat().some(Number.isNaN)) {
       throw new TypeError(`The --${key} option requires a number.`);
     }
   }
