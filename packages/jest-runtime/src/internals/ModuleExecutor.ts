@@ -64,10 +64,10 @@ const MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES = [
   'SyntaxError: Unexpected',
 ];
 
-// Matches `import(`, `import.source(` and a comment after `import`, and the ways
-// to run code from a string, whose imports go through the file that runs it.
+// Matches `import(`, `import.source(` and a comment after `import`, and calls
+// that run code from a string, whose imports go through the file that runs it.
 const MAY_IMPORT_DYNAMICALLY =
-  /\bimport\s*[(./]|\b(?:eval|Function)\b|\.constructor\b/;
+  /\bimport\s*[(./]|\beval\b|\b(?:Async)?Function\s*\(|\.constructor\s*\(/;
 
 const NODE_MODULE_PARAMETERS = [
   'module',
@@ -440,13 +440,17 @@ export class ModuleExecutor {
   }
 
   // With vm modules enabled, V8 can't reuse the compiled code of a file that has
-  // this callback, so every test file would compile the file again.
+  // this callback, so every test file would compile the file again. Without them
+  // it can, and the search would only cost time.
   private getDynamicImport(
     scriptSource: string,
     scriptFilename: string,
     vmContext: VMContext,
   ): CompileFunctionOptions['importModuleDynamically'] {
-    if (!MAY_IMPORT_DYNAMICALLY.test(scriptSource)) {
+    if (
+      runtimeSupportsVmModules &&
+      !MAY_IMPORT_DYNAMICALLY.test(scriptSource)
+    ) {
       return undefined;
     }
 

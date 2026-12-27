@@ -242,6 +242,8 @@ describe('ModuleExecutor', () => {
     });
   });
 
+  const testWithoutVmModules = runtimeSupportsVmModules ? test.skip : test;
+
   describe('dynamic import in a CommonJS file', () => {
     const testEachWithVmEsm = runtimeSupportsVmModules
       ? test.each
@@ -278,6 +280,10 @@ describe('ModuleExecutor', () => {
         'the constructor of an async function',
         "(async () => {}).constructor('return imp' + 'ort(\"a\")')()",
       ],
+      [
+        'a variable named AsyncFunction',
+        "(AsyncFunction => new AsyncFunction('return imp' + 'ort(\"a\")')())((async () => {})['constructor'])",
+      ],
     ])('goes through Jest for %s', async (_name, expression) => {
       const {dynamicImport, exports} = execWithDynamicImport(
         `module.exports = ${expression};`,
@@ -292,34 +298,43 @@ describe('ModuleExecutor', () => {
       expect(dynamicImport.mock.calls[0][1]).toBe('/m.js');
     });
 
+    function getImportCallbacks(source: string) {
+      const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+      try {
+        execWithDynamicImport(source);
+        return compileFunction.mock.calls.map(
+          call => call[2]?.importModuleDynamically,
+        );
+      } finally {
+        compileFunction.mockRestore();
+      }
+    }
+
     // `import.source()` is a syntax error in some supported versions of Node.
     testEachWithVmEsm([
       ['with an import call', "import('a')", true],
       ['with a source phase import', "/* import.source('a') */", true],
       ['without an import', "require('a')", false],
       ['with import in a name', 'importFile(imports.a)', false],
+      ['with a check for a function', 'module instanceof Function', false],
+      ['with the name of a constructor', 'module.constructor.name', false],
     ])(
       'only gets a callback when the file can import: %s',
       (_name, source, hasCallback) => {
-        const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
-        try {
-          execWithDynamicImport(`module.exports = () => { ${source} };`);
-
-          expect(
-            compileFunction.mock.calls.map(
-              call => call[2]?.importModuleDynamically,
-            ),
-          ).toEqual([hasCallback ? expect.any(Function) : undefined]);
-        } finally {
-          compileFunction.mockRestore();
-        }
+        expect(
+          getImportCallbacks(`module.exports = () => { ${source} };`),
+        ).toEqual([hasCallback ? expect.any(Function) : undefined]);
       },
     );
+
+    testWithoutVmModules('always gets a callback without vm modules', () => {
+      expect(getImportCallbacks('module.exports = 1;')).toEqual([
+        expect.any(Function),
+      ]);
+    });
   });
 
   // Without vm modules nothing can load the file as an ES module.
-  const testWithoutVmModules = runtimeSupportsVmModules ? test.skip : test;
-
   describe('exec of an untransformed ES module without vm modules', () => {
     const requireEsmError = expect.objectContaining({code: 'ERR_REQUIRE_ESM'});
 
