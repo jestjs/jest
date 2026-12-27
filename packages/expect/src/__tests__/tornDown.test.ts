@@ -32,8 +32,11 @@ const getErrorAfterTeardown = async (
   }
 };
 
+const expectationFromBefore = jestExpect(1);
+
 test.each([
   ['expect()', () => jestExpect(1)],
+  ['a matcher', () => expectationFromBefore.toBe(1)],
   ['expect.getState()', () => jestExpect.getState()],
   ['expect.assertions()', () => jestExpect.assertions(1)],
 ])('%s explains that the environment is gone', async (_, callback) => {
@@ -87,3 +90,8 @@ test.each([
     );
   },
 );
+
+test('assertions with a promise work before teardown', async () => {
+  await jestExpect(Promise.resolve(1)).resolves.toBe(1);
+  await (jestExpect(Promise.resolve(1)) as any).toBeEventually(1);
+});
