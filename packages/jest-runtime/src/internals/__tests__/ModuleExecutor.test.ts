@@ -5,8 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {createContext} from 'node:vm';
 import type {Jest, JestEnvironment} from '@jest/environment';
-import {makeProjectConfig} from '@jest/test-utils';
+import {makeProjectConfig, testWithVmEsm} from '@jest/test-utils';
 import type {RequireBuilder} from '../cjsRequire';
 import type {JestGlobals} from '../JestGlobals';
 import {
@@ -16,6 +17,7 @@ import {
 } from '../ModuleExecutor';
 import type {Resolution} from '../Resolution';
 import {TestMainModule} from '../TestMainModule';
+import {runtimeSupportsVmModules} from '../nodeCapabilities';
 import type {TransformCache} from '../TransformCache';
 
 describe('CjsParseError', () => {
@@ -106,6 +108,96 @@ describe('ModuleExecutor', () => {
     });
   });
 
+  function makeCompilingExecutor(
+    overrides: Partial<ConstructorParameters<typeof ModuleExecutor>[0]> = {},
+  ) {
+    const context = createContext({});
+    return makeExecutor({
+      environment: {
+        getVmContext: () => context,
+        global: {},
+      } as unknown as JestEnvironment,
+      resolution: {
+        getGlobalPaths: () => [],
+        getModulePaths: () => [],
+        isCoreModule: () => false,
+      } as unknown as Resolution,
+      ...overrides,
+    });
+  }
+
+  describe('containsModuleSyntax', () => {
+    test.each([
+      ['an import statement', "import a from 'a';"],
+      ['an export statement', 'export const a = 1;'],
+      ['import.meta inside a call', 'console.log(import.meta.url);'],
+      [
+        'import.meta in a declaration of a variable named jest',
+        'const jest = import.meta.jest;',
+      ],
+    ])('is true for %s', (_name, source) => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
+      ).toBe(true);
+    });
+
+    test.each([
+      ['CommonJS', "exports.a = require('a');"],
+      ['a syntax error that is not ESM syntax', 'const a = ;'],
+      ['ESM syntax in a string', "exports.a = 'import.meta';"],
+      [
+        'CommonJS that declares a variable named jest',
+        'const jest = 1; exports.a = jest;',
+      ],
+    ])('is false for %s', (_name, source) => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(source, '/m.js'),
+      ).toBe(false);
+    });
+
+    testWithVmEsm('is true for top-level await', () => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(
+          'await Promise.resolve();',
+          '/m.js',
+        ),
+      ).toBe(true);
+    });
+
+    testWithVmEsm(
+      'is true for top-level await in a declaration of a variable named jest',
+      () => {
+        expect(
+          makeCompilingExecutor().containsModuleSyntax(
+            "const {jest} = await import('@jest/globals');",
+            '/m.js',
+          ),
+        ).toBe(true);
+      },
+    );
+
+    testWithVmEsm('is true for a redeclared CommonJS variable', () => {
+      expect(
+        makeCompilingExecutor().containsModuleSyntax(
+          'const require = 1;',
+          '/m.js',
+        ),
+      ).toBe(true);
+    });
+
+    testWithVmEsm(
+      'is false for top-level await next to another syntax error',
+      () => {
+        expect(
+          makeCompilingExecutor().containsModuleSyntax(
+            'await Promise.resolve(); const a = ;',
+            '/m.js',
+          ),
+        ).toBe(false);
+      },
+    );
+  });
+
   describe('exec', () => {
     test('bails early when environment.global is null (env disposed)', () => {
       const executor = makeExecutor({
@@ -125,6 +217,119 @@ describe('ModuleExecutor', () => {
         executor.exec(localModule, undefined, new Map(), null, undefined),
       ).not.toThrow();
       expect(localModule.exports).toEqual({});
+    });
+
+    test('runs the transformed source, not an earlier source probed under the same filename', () => {
+      const executor = makeCompilingExecutor({
+        transformCache: {
+          transform: () => "module.exports = 'executed';",
+        } as unknown as TransformCache,
+      });
+      executor.containsModuleSyntax("module.exports = 'probed';", '/m.js');
+      const localModule = {
+        children: [],
+        exports: {},
+        filename: '/m.js',
+        id: '/m.js',
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+
+      executor.exec(localModule, undefined, new Map(), null, undefined);
+
+      expect(localModule.exports).toBe('executed');
+    });
+  });
+
+  // Without vm modules nothing can load the file as an ES module.
+  const testWithoutVmModules = runtimeSupportsVmModules ? test.skip : test;
+
+  describe('exec of an untransformed ES module without vm modules', () => {
+    const requireEsmError = expect.objectContaining({code: 'ERR_REQUIRE_ESM'});
+
+    // Each test file gets its own executor, so an executor stands for a test
+    // file.
+    function execIn(
+      filename: string,
+      source: string,
+      overrides: Partial<ModuleExecutorOptions> = {},
+    ) {
+      const executor = makeCompilingExecutor({
+        resolution: {
+          getGlobalPaths: () => [],
+          getModulePaths: () => [],
+          isCoreModule: () => false,
+          isExplicitlyCommonjs: () => false,
+        } as unknown as Resolution,
+        transformCache: {transform: () => source} as unknown as TransformCache,
+        ...overrides,
+      });
+      const localModule = {
+        children: [],
+        exports: {},
+        filename,
+        id: filename,
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+      return executor.exec(localModule, undefined, new Map(), null, undefined);
+    }
+
+    testWithoutVmModules('compiles the file once for all test files', () => {
+      const source = 'export default 1;';
+      expect(() => execIn('/esm-once.js', source)).toThrow(requireEsmError);
+      // A compile in something that is not a vm context throws a TypeError.
+      const notAContext = {
+        getVmContext: () => ({}),
+        global: {},
+      } as unknown as JestEnvironment;
+
+      expect(() =>
+        execIn('/esm-once.js', source, {environment: notAContext}),
+      ).toThrow(requireEsmError);
+    });
+
+    testWithoutVmModules(
+      'compiles the file again when its code differs',
+      () => {
+        expect(() => execIn('/esm-edited.js', 'export default 1;')).toThrow(
+          requireEsmError,
+        );
+
+        expect(execIn('/esm-edited.js', 'module.exports = 1;')).toBe('loaded');
+      },
+    );
+
+    testWithoutVmModules(
+      'reports the syntax error once the file is marked as CommonJS',
+      () => {
+        const source = 'export default 1;';
+        expect(() => execIn('/esm-marked.js', source)).toThrow(requireEsmError);
+
+        // The `type` in its package.json changed, but not the file.
+        expect(() =>
+          execIn('/esm-marked.js', source, {
+            resolution: {
+              getGlobalPaths: () => [],
+              getModulePaths: () => [],
+              isCoreModule: () => false,
+              isExplicitlyCommonjs: () => true,
+            } as unknown as Resolution,
+          }),
+        ).toThrow("Unexpected token 'export'");
+      },
+    );
+
+    testWithoutVmModules('does not remember other failures', () => {
+      const source = "throw new Error('failed while running');";
+      expect(() => execIn('/cjs-throws.js', source)).toThrow(
+        'failed while running',
+      );
+      expect(() => execIn('/cjs-throws.js', source)).toThrow(
+        'failed while running',
+      );
     });
   });
 });

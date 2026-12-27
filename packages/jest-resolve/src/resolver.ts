@@ -11,6 +11,7 @@ import chalk from 'chalk';
 import slash from 'slash';
 import type {IModuleMap} from 'jest-haste-map';
 import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {ModuleLookups, SpecifierMap} from './ModuleLookups';
 import ModuleNotFoundError from './ModuleNotFoundError';
 import defaultResolver, {
   type AsyncResolver,
@@ -25,7 +26,7 @@ import shouldLoadAsEsm, {
   clearCachedLookups,
   isExplicitlyCommonjsPackage,
 } from './shouldLoadAsEsm';
-import type {ResolverConfig} from './types';
+import type {ModuleNameMapperConfig, ResolverConfig} from './types';
 
 export type FindNodeModuleConfig = {
   basedir: string;
@@ -61,16 +62,21 @@ const nodePaths = NODE_PATH
 // Not on the instance, since a `Resolver` can outlive a watch run and mapped
 // files may move in between.
 let mappedModuleNameCaches = new WeakMap<Resolver, Map<string, string>>();
+let moduleLookups = new WeakMap<Resolver, Map<string, ModuleLookups>>();
 
 export default class Resolver {
   private readonly _options: ResolverConfig;
   private readonly _moduleMap: IModuleMap;
-  private readonly _moduleIDCache: Map<string, string>;
+  private readonly _moduleIDCache: Map<string, SpecifierMap<string>>;
   private readonly _moduleNameCache: Map<string, string>;
   private readonly _modulePathCache: Map<string, Array<string>>;
   private readonly _supportsNativePlatform: boolean;
   private readonly _extensions: Array<string>;
   private readonly _isCoreModuleCache: Map<string, boolean>;
+  private readonly _fixedMappingCache: Map<
+    string,
+    ModuleNameMapperConfig | null
+  >;
   private _canResolveSync: boolean | undefined;
   private _hasDistinctAsyncResolver: boolean | undefined;
 
@@ -95,6 +101,7 @@ export default class Resolver {
     this._moduleNameCache = new Map();
     this._modulePathCache = new Map();
     this._isCoreModuleCache = new Map();
+    this._fixedMappingCache = new Map();
 
     const configuredExtensions = this._options.extensions ?? [];
     const extensions = [...configuredExtensions];
@@ -133,6 +140,7 @@ export default class Resolver {
     clearFsCache();
     clearCachedLookups();
     mappedModuleNameCaches = new WeakMap();
+    moduleLookups = new WeakMap();
   }
 
   static findNodeModule(
@@ -443,6 +451,30 @@ export default class Resolver {
     return result;
   }
 
+  /**
+   * What modules resolve to with these options, shared by every test file that
+   * asks. A custom resolver may answer differently from one test file to the
+   * next, so with one configured each caller gets its own.
+   */
+  getModuleLookups(options: ResolveModuleConfig): ModuleLookups {
+    if (this._getCustomResolver(options)) {
+      return new ModuleLookups();
+    }
+
+    let byOptions = moduleLookups.get(this);
+    if (byOptions === undefined) {
+      byOptions = new Map();
+      moduleLookups.set(this, byOptions);
+    }
+    const key = stringifyOptions(options);
+    let lookups = byOptions.get(key);
+    if (lookups === undefined) {
+      lookups = new ModuleLookups();
+      byOptions.set(key, lookups);
+    }
+    return lookups;
+  }
+
   resolveModule(
     from: string,
     moduleName: string,
@@ -555,6 +587,24 @@ export default class Resolver {
     }
 
     return moduleNameMapper.some(({regex}) => regex.test(moduleName));
+  }
+
+  /**
+   * The `moduleNameMapper` entry for `moduleName`, if its target has no
+   * backreferences: every name such an entry matches resolves to one module.
+   */
+  getFixedMapping(moduleName: string): ModuleNameMapperConfig | null {
+    let mapping = this._fixedMappingCache.get(moduleName);
+    if (mapping === undefined) {
+      const match = this._options.moduleNameMapper?.find(({regex}) =>
+        regex.test(moduleName),
+      );
+      const hasBackreference =
+        match && [match.moduleName].flat().some(target => /\$\d/.test(target));
+      mapping = match && !hasBackreference ? match : null;
+      this._fixedMappingCache.set(moduleName, mapping);
+    }
+    return mapping;
   }
 
   isCoreModule(moduleName: string): boolean {
@@ -685,13 +735,13 @@ export default class Resolver {
     options: ResolveModuleConfig,
   ): string {
     const stringifiedOptions = stringifyOptions(options);
-    const key = this._getModuleIDCacheKey(
+    const cache = this._getModuleIDCache(
       virtualMocks,
       from,
       moduleName,
       stringifiedOptions,
     );
-    const cachedModuleID = this._moduleIDCache.get(key);
+    const cachedModuleID = cache.get(from, moduleName);
     if (cachedModuleID) {
       return cachedModuleID;
     }
@@ -713,7 +763,7 @@ export default class Resolver {
       (mockPath ? mockPath + sep : '') +
       (stringifiedOptions ? stringifiedOptions + sep : '');
 
-    this._moduleIDCache.set(key, id);
+    cache.set(from, moduleName, id);
     return id;
   }
 
@@ -724,13 +774,13 @@ export default class Resolver {
     options: ResolveModuleConfig,
   ): Promise<string> {
     const stringifiedOptions = stringifyOptions(options);
-    const key = this._getModuleIDCacheKey(
+    const cache = this._getModuleIDCache(
       virtualMocks,
       from,
       moduleName,
       stringifiedOptions,
     );
-    const cachedModuleID = this._moduleIDCache.get(key);
+    const cachedModuleID = cache.get(from, moduleName);
     if (cachedModuleID) {
       return cachedModuleID;
     }
@@ -752,28 +802,29 @@ export default class Resolver {
       (mockPath ? mockPath + sep : '') +
       (stringifiedOptions ? stringifiedOptions + sep : '');
 
-    this._moduleIDCache.set(key, id);
+    cache.set(from, moduleName, id);
     return id;
   }
 
-  private _getModuleIDCacheKey(
+  private _getModuleIDCache(
     virtualMocks: Map<string, boolean>,
     from: string,
     moduleName: string,
     stringifiedOptions: string,
-  ): string {
+  ): SpecifierMap<string> {
     const isVirtualMock =
       virtualMocks.size > 0 &&
       virtualMocks.get(this.getModulePath(from, moduleName)) === true;
 
-    return (
-      from +
-      path.delimiter +
-      moduleName +
-      stringifiedOptions +
-      path.delimiter +
-      String(isVirtualMock)
-    );
+    const key = isVirtualMock
+      ? `virtual${path.delimiter}${stringifiedOptions}`
+      : stringifiedOptions;
+    let cache = this._moduleIDCache.get(key);
+    if (cache === undefined) {
+      cache = new SpecifierMap();
+      this._moduleIDCache.set(key, cache);
+    }
+    return cache;
   }
 
   private _getModuleType(moduleName: string): 'node' | 'user' {

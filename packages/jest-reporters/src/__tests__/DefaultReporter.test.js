@@ -85,3 +85,16 @@ test('when using stderr as output, no stdout call is made', () => {
 
   expect(stdout).not.toHaveBeenCalled();
 });
+
+test('prints the output of every test file when its result arrives', () => {
+  const reporter = new DefaultReporter({rootDir: '', useStderr: true});
+  reporter.onRunStart(aggregatedResults, options);
+
+  for (const output of ['first file', 'second file']) {
+    reporter.onTestStart(testCase);
+    process.stdout.write(output);
+    reporter.onTestResult(testCase, testResult, aggregatedResults);
+
+    expect(stdout).toHaveBeenLastCalledWith(output);
+  }
+});

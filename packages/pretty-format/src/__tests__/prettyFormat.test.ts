@@ -590,6 +590,18 @@ describe('prettyFormat()', () => {
     );
   });
 
+  it('prints a `window` defined after the module loads as its constructor name', () => {
+    const scope = globalThis as {window?: unknown};
+    scope.window = {location: {}};
+    try {
+      expect(prettyFormat({nested: scope.window})).toBe(
+        'Object {\n  "nested": [Object],\n}',
+      );
+    } finally {
+      delete scope.window;
+    }
+  });
+
   describe('indent option', () => {
     const val = [
       {

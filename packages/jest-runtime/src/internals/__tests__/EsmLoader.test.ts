@@ -36,6 +36,9 @@ type Stubs = {
   coreModule: jest.Mocked<CoreModuleProvider>;
   jestGlobals: jest.Mocked<JestGlobals>;
   shouldLoadAsEsm: jest.MockedFunction<(modulePath: string) => boolean>;
+  containsModuleSyntax: jest.MockedFunction<
+    (source: string, filename: string) => boolean
+  >;
   requireModule: jest.MockedFunction<
     (from: string, moduleName: string) => unknown
   >;
@@ -54,6 +57,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     cjsExportsCache: {
       getExportsOf: jest.fn(() => []),
     } as unknown as jest.Mocked<CjsExportsCache>,
+    containsModuleSyntax: jest.fn(() => false),
     coreModule: {
       require: jest.fn(),
     } as unknown as jest.Mocked<CoreModuleProvider>,
@@ -101,6 +105,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
   };
   const loader = new EsmLoader({
     cjsExportsCache: stubs.cjsExportsCache,
+    containsModuleSyntax: stubs.containsModuleSyntax,
     coreModule: stubs.coreModule,
     environment: stubs.environment,
     fileCache: stubs.fileCache,
@@ -503,6 +508,32 @@ describe('EsmLoader bridges', () => {
         '/dep.cjs',
       );
       expect((context as any).__cjsBridgeOk).toBe('yes');
+    },
+  );
+
+  testWithSyncEsm(
+    'transforms a CJS dep once however many modules import it',
+    () => {
+      const {loader, stubs} = makeLoader({
+        shouldLoadAsEsm: jest.fn(modulePath => modulePath.endsWith('.mjs')),
+      });
+      const sources: Record<string, string> = {
+        '/a.mjs': "import '/shared.js';",
+        '/b.mjs': "import '/shared.js';",
+        '/entry.mjs': "import '/a.mjs'; import '/b.mjs'; import '/shared.js';",
+        '/shared.js': 'module.exports = {};',
+      };
+      stubs.transformCache.transform.mockImplementation(
+        filename => sources[filename],
+      );
+
+      loader.tryLoadGraphSync('/entry.mjs', '', 'sync-preferred');
+
+      const transformed = stubs.transformCache.transform.mock.calls.map(
+        ([filename]) => filename,
+      );
+      expect(transformed.filter(name => name === '/shared.js')).toHaveLength(1);
+      expect(stubs.requireModuleOrMock).toHaveBeenCalledTimes(1);
     },
   );
 

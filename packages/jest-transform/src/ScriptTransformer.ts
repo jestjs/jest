@@ -14,7 +14,6 @@ import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
 import slash from 'slash';
-import {sync as writeFileAtomic} from 'write-file-atomic';
 import type {Config} from '@jest/types';
 import HasteMap from 'jest-haste-map';
 import {
@@ -48,6 +47,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
 
@@ -55,7 +55,7 @@ type ProjectCache = {
   configString: string;
   ignorePatternsRegExp?: RegExp;
   transformRegExp?: Array<[RegExp, string, Record<string, unknown>]>;
-  transformedFiles: Map<string, TransformResult>;
+  transformedFiles: Map<string, {mtime: number; result: TransformResult}>;
 };
 
 // This data structure is used to avoid recalculating some data every time that
@@ -745,21 +745,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = await this._transformAndBuildScriptAsync(
+    const result = await this._transformAndBuildScriptAsync(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -773,22 +772,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = this._transformAndBuildScript(
+    const result = this._transformAndBuildScript(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -994,7 +991,7 @@ function readCodeCacheFile(cachePath: string): CachedCode | null {
  */
 const writeCacheFile = (cachePath: string, fileData: string) => {
   try {
-    writeFileAtomic(cachePath, fileData, {encoding: 'utf8', fsync: false});
+    writeFileAtomic(cachePath, fileData);
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
@@ -1035,7 +1032,7 @@ const readCacheFile = (cachePath: string): string | null => {
     if (!(error instanceof Error)) {
       throw error;
     }
-    // on windows write-file-atomic is not atomic which can
+    // on windows the rename in `writeFileAtomic` is not atomic which can
     // result in ENOENT or EPERM when reading during another worker's rename
     if (cacheReadErrorSafeToIgnore(error)) {
       return null;
@@ -1073,16 +1070,11 @@ function getScriptCacheKey(
   instrument: boolean,
   options: CallerTransformOptions,
 ): string {
-  const mtime = fs.statSync(filename).mtime;
-
   return [
     filename,
-    String(mtime.getTime()),
     instrument ? 'instrumented' : '',
     callerSupport(options),
-  ]
-    .filter(Boolean)
-    .join('_');
+  ].join('\0');
 }
 
 const calcIgnorePatternRegExp = (config: Config.ProjectConfig) => {

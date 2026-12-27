@@ -427,8 +427,11 @@ export const subsetEquality = (
       seenReferences.set(subset, true);
 
       const matchResult = getSubsetKeys(subset).every(key => {
+        if (object == null) {
+          return false;
+        }
         const expected = readProperty(subset, key);
-        if (object == null || !hasPropertyInObject(object, key)) {
+        if (!hasPropertyInObject(object, key)) {
           return false;
         }
 

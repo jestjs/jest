@@ -149,6 +149,45 @@ test('does not save when the only writes were rolled back', () => {
   expect(fs.statSync(snapshotPath).mtimeMs).toBe(modifiedBefore);
 });
 
+test('does not save when the only difference is an obsolete snapshot', () => {
+  const snapshotPath = path.join(rootDir, 'example.test.js.snap');
+  const snapshotFile =
+    '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`obsolete 1`] = `"old"`;\n\n// a comment\n';
+  fs.writeFileSync(snapshotPath, snapshotFile);
+  const snapshotState = new SnapshotState(snapshotPath, {
+    rootDir,
+    snapshotFormat: {},
+    updateSnapshot: 'none',
+  });
+
+  expect(snapshotState.getUncheckedKeys()).toEqual(['obsolete 1']);
+  expect(snapshotState.save()).toEqual({deleted: false, saved: false});
+  expect(fs.readFileSync(snapshotPath, 'utf8')).toBe(snapshotFile);
+});
+
+test('does not save when a `test.failing` test compares a snapshot', () => {
+  const snapshotPath = path.join(rootDir, 'example.test.js.snap');
+  const snapshotFile =
+    '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`failing 1`] = `"old"`;\n\n// a comment\n';
+  fs.writeFileSync(snapshotPath, snapshotFile);
+  const snapshotState = new SnapshotState(snapshotPath, {
+    rootDir,
+    snapshotFormat: {},
+    updateSnapshot: 'none',
+  });
+
+  snapshotState.match({
+    isInline: false,
+    received: 'new',
+    testFailing: true,
+    testName: 'failing',
+  });
+
+  expect(snapshotState.getUncheckedCount()).toBe(0);
+  expect(snapshotState.save()).toEqual({deleted: false, saved: false});
+  expect(fs.readFileSync(snapshotPath, 'utf8')).toBe(snapshotFile);
+});
+
 test('still saves when another test wrote between the rolled-back writes', () => {
   const snapshotPath = path.join(rootDir, 'example.test.js.snap');
   fs.writeFileSync(

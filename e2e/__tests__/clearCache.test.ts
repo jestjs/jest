@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {spawnSync} from 'child_process';
 import {tmpdir} from 'os';
 import * as path from 'path';
 import * as fs from 'graceful-fs';
@@ -31,5 +32,29 @@ describe('jest --clearCache', () => {
     expect(stdout).toBe(`Cleared ${CACHE}`);
     expect(stderr).toBe('');
     expect(exitCode).toBe(0);
+  });
+  test('clearCache leaves the directory deleted when stdout is a file', () => {
+    fs.mkdirSync(CACHE, {recursive: true});
+    const stdoutPath = path.resolve(tmpdir(), 'clear-cache-stdout');
+    const stdoutFile = fs.openSync(stdoutPath, 'w');
+
+    const {status} = spawnSync(
+      process.execPath,
+      [
+        path.resolve(__dirname, '../../packages/jest-cli/bin/jest.js'),
+        '--clearCache',
+        `--cacheDirectory=${CACHE}`,
+      ],
+      {
+        cwd: path.resolve(__dirname, '../clear-cache'),
+        stdio: ['ignore', stdoutFile, 'pipe'],
+      },
+    );
+    fs.closeSync(stdoutFile);
+
+    expect(fs.existsSync(CACHE)).toBe(false);
+    expect(fs.readFileSync(stdoutPath, 'utf8')).toBe(`Cleared ${CACHE}\n`);
+    expect(status).toBe(0);
+    fs.rmSync(stdoutPath);
   });
 });
