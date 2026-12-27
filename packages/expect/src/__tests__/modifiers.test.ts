@@ -95,6 +95,22 @@ test.each([
   await wrap(jestExpect(Promise.reject(1))).rejects.not.toBe(2);
 });
 
+test.each(modifiers)(
+  'creates the matchers of `.%s` while `Object.prototype` has one',
+  modifier => {
+    const prototype: any = Object.prototype;
+    prototype[modifier] = 'inherited';
+    try {
+      const matchers = jestExpect(1)[modifier];
+      delete prototype[modifier];
+
+      expect(matchers).not.toBe('inherited');
+    } finally {
+      delete prototype[modifier];
+    }
+  },
+);
+
 test('modifiers work while a test mocks `Object.defineProperty`', async () => {
   const spy = jest.spyOn(Object, 'defineProperty').mockReturnValue({});
   try {

@@ -121,7 +121,16 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   const names = Object.keys(allMatchers);
   const expectation: any = {};
   defineProperty(expectation, MODIFIERS, {
-    value: {actual, allMatchers, err, names},
+    value: {
+      actual,
+      allMatchers,
+      err,
+      names,
+      // Own properties, so that a test can't add them to `Object.prototype`.
+      not: undefined,
+      rejects: undefined,
+      resolves: undefined,
+    },
   });
   defineProperty(expectation, 'not', notDescriptor);
   defineProperty(expectation, 'rejects', rejectsDescriptor);
@@ -144,9 +153,9 @@ type Modifiers = {
   allMatchers: MatchersObject;
   err: JestAssertionError | undefined;
   names: Array<string>;
-  not?: unknown;
-  rejects?: unknown;
-  resolves?: unknown;
+  not: unknown;
+  rejects: unknown;
+  resolves: unknown;
 };
 
 const MODIFIERS = Symbol('modifiers');
