@@ -63,6 +63,43 @@ describe('equals()', () => {
     expect(equals(proxy({a: {b: 1}}), {a: {b: 2}}, [], true)).toBe(false);
   });
 
+  test('compares every key while a test mocks `Object.keys`', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let result;
+    try {
+      result = equals(a, b);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(result).toBe(false);
+  });
+
+  test('does not look for `asymmetricMatch` on falsy values', () => {
+    const {prototype} = Number;
+    const asymmetricMatch = jest.fn(() => true);
+    Object.defineProperty(prototype, 'asymmetricMatch', {
+      configurable: true,
+      value: asymmetricMatch,
+    });
+    let result;
+    try {
+      result = equals(0, false);
+    } finally {
+      Reflect.deleteProperty(prototype, 'asymmetricMatch');
+    }
+
+    expect(result).toBe(false);
+    expect(asymmetricMatch).not.toHaveBeenCalled();
+  });
+
   test('uses `asymmetricMatch` only when it is a function', () => {
     const matcher = {asymmetricMatch: (other: unknown) => other === 'match'};
 

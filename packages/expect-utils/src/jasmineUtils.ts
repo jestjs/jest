@@ -32,6 +32,9 @@ export type EqualsFunction = (
   strictCheck?: boolean,
 ) => boolean;
 
+// A test can mock `Object.keys` while it compares objects.
+const objectKeys = Object.keys;
+
 // Extracted out of jasmine 2.5.2
 export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
   customTesters ||= [];
@@ -39,8 +42,11 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
 };
 
 function isAsymmetric(obj: any) {
+  if (!obj) {
+    return false;
+  }
   // Few values have this property, and `isA` is slow to call for every value.
-  const asymmetricMatch = obj?.asymmetricMatch;
+  const asymmetricMatch = obj.asymmetricMatch;
   return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
@@ -221,7 +227,7 @@ function eq(
 }
 
 function keys(obj: object) {
-  const keys: Array<string | symbol> = Object.keys(obj);
+  const keys: Array<string | symbol> = objectKeys(obj);
   for (const symbol of Object.getOwnPropertySymbols(obj)) {
     if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
       keys.push(symbol);
