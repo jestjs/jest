@@ -269,7 +269,6 @@ export default async function runJest({
           : `${NO_REPOSITORY_MESSAGE}\nRun with \`--passWithNoTests\` to exit with code 0\n`,
       );
       exit(1);
-      return;
     }
   }
 
