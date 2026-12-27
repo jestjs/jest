@@ -16,7 +16,7 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.t
 
 **Retry symbols are read at describe-block start.** `jest.retryTimes(n)` writes `globalThis[RETRY_TIMES]`; `RETRY_IMMEDIATELY` and `WAIT_BEFORE_RETRY` refine timing. Changing them mid-suite only affects not-yet-started describe blocks.
 
-**Uncaught exceptions are captured, not fatal.** `injectGlobalErrorHandlers` (called at `test_started`) replaces the process `uncaughtException`/`unhandledRejection` listeners with ones that call `dispatchSync({name: 'error', ...})`. `restoreGlobalErrorHandlers` puts the originals back after the test. This converts host-process crashes into per-test failures.
+**Uncaught exceptions are captured, not fatal.** `injectGlobalErrorHandlers` (called once per test file, at `setup`) replaces the process `uncaughtException`/`unhandledRejection`/`rejectionHandled` listeners with ones that call `dispatchSync({name: 'error', ...})`. `restoreGlobalErrorHandlers` puts the originals back at `teardown`. This converts host-process crashes into per-test failures. `jestAdapter.ts` dispatches `teardown` on the failure path too: the listeners are functions from the test file's vm context, so one left on `process` keeps that file's environment alive.
 
 ## Tests
 

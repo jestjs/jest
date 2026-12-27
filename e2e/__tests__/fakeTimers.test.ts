@@ -65,6 +65,12 @@ describe('useRealTimers', () => {
     expect(result.stdout).toMatch('APIs are not replaced with fake timers.');
     expect(result.exitCode).toBe(0);
   });
+
+  test('restores spies on fake timers', () => {
+    const result = runJest('fake-timers/restore-spies');
+    expect(result.stderr).toMatch('4 passed, 4 total');
+    expect(result.exitCode).toBe(0);
+  });
 });
 
 describe('timers/promises', () => {

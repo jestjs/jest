@@ -7,6 +7,7 @@
 
 import * as path from 'path';
 import * as fs from 'graceful-fs';
+import {cleanup} from '../Utils';
 import runJest from '../runJest';
 
 const snapshotDir = path.resolve(
@@ -16,25 +17,19 @@ const snapshotDir = path.resolve(
 const snapshotFile = path.resolve(snapshotDir, 'snapshot.test.js.snap');
 
 describe('Custom snapshot resolver', () => {
-  const cleanup = () => {
-    if (fs.existsSync(snapshotFile)) {
-      fs.unlinkSync(snapshotFile);
-    }
-    if (fs.existsSync(snapshotDir)) {
-      fs.rmdirSync(snapshotDir);
-    }
-  };
+  beforeEach(() => cleanup(snapshotDir));
+  afterAll(() => cleanup(snapshotDir));
 
-  beforeEach(cleanup);
-  afterAll(cleanup);
+  it.each(['js', 'mjs'])('resolves snapshots using .%s', ext => {
+    const result = runJest('snapshot-resolver', [
+      '-w=1',
+      '--ci=false',
+      `--snapshotResolver=<rootDir>/customSnapshotResolver.${ext}`,
+    ]);
 
-  it('Resolves snapshot files using custom resolver', () => {
-    const result = runJest('snapshot-resolver', ['-w=1', '--ci=false']);
-
+    expect(result.exitCode).toBe(0);
     expect(result.stderr).toMatch('1 snapshot written from 1 test suite');
-
-    const content = require(snapshotFile);
-    expect(content).toHaveProperty(
+    expect(fs.readFileSync(snapshotFile, 'utf8')).toContain(
       'snapshots are written to custom location 1',
     );
   });

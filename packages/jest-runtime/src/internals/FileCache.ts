@@ -7,6 +7,15 @@
 
 import * as fs from 'graceful-fs';
 
+interface InternalSource {
+  modifiedTime: number;
+  source: string;
+}
+
+// Jest's own modules load again in every test file, so their sources live as
+// long as the worker. The modification time covers a file edited in watch mode.
+const internalSources = new Map<string, InternalSource>();
+
 export class FileCache {
   private readonly strings: Map<string, string>;
   private readonly buffers = new Map<string, Buffer<ArrayBuffer>>();
@@ -18,9 +27,21 @@ export class FileCache {
   readFile(filename: string): string {
     let source = this.strings.get(filename);
     if (source === undefined) {
-      source = this.readFileBuffer(filename).toString();
+      source = fs.readFileSync(filename, 'utf8');
       this.strings.set(filename, source);
     }
+    return source;
+  }
+
+  readInternalFile(filename: string): string {
+    // Taken before the read, so a write that lands in between leaves an entry
+    // the next call sees as stale.
+    const modifiedTime = fs.statSync(filename).mtimeMs;
+    const cached = internalSources.get(filename);
+    if (cached?.modifiedTime === modifiedTime) return cached.source;
+
+    const source = fs.readFileSync(filename, 'utf8');
+    internalSources.set(filename, {modifiedTime, source});
     return source;
   }
 

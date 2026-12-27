@@ -8,6 +8,7 @@
 
 import {createHash} from 'crypto';
 import * as path from 'path';
+import {stripVTControlCharacters} from 'util';
 import type {Config} from '@jest/types';
 import {escapeStrForRegex} from 'jest-regex-util';
 import Defaults from '../Defaults';
@@ -590,9 +591,16 @@ describe('haste', () => {
       {} as Config.Argv,
     );
 
-    expect(options.haste).toEqual({
-      hasteImplModulePath: '/root/haste_impl.js',
-    });
+    expect(options.haste.hasteImplModulePath).toBe('/root/haste_impl.js');
+  });
+
+  it('keeps the defaults of the options that are not set', async () => {
+    const {options} = await normalize(
+      {haste: {retainAllFiles: true}, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.haste).toEqual({...Defaults.haste, retainAllFiles: true});
   });
 });
 
@@ -793,6 +801,22 @@ describe('testPathIgnorePatterns', () => {
       'hasNoToken',
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
+  });
+
+  it('treats each <rootDir> as a literal path and preserves the surrounding regex', async () => {
+    const rootDir = '/root/app (copy)/$&';
+    const {options} = await normalize(
+      {
+        rootDir,
+        testPathIgnorePatterns: ['^<rootDir>/build/|^<rootDir>/dist/'],
+      },
+      {} as Config.Argv,
+    );
+
+    const ignored = new RegExp(options.testPathIgnorePatterns[0]);
+    expect(path.join(rootDir, 'build', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'dist', 'test.js')).toMatch(ignored);
+    expect(path.join(rootDir, 'src', 'test.js')).not.toMatch(ignored);
   });
 });
 
@@ -1090,12 +1114,20 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: ['<rootDir>/**/*.js'],
+        testMatch: [
+          '<rootDir>/**/*.js',
+          '!<rootDir>/generated/**',
+          '!!<rootDir>/generated/keep.js',
+        ],
       },
       {} as Config.Argv,
     );
 
-    expect(options.testMatch).toEqual(['/root/**/*.js']);
+    expect(options.testMatch).toEqual([
+      '/root/**/*.js',
+      '!/root/generated/**',
+      '!!/root/generated/keep.js',
+    ]);
   });
 
   it('normalizes testMatch to array', async () => {
@@ -1130,6 +1162,46 @@ describe('moduleDirectories', () => {
     expect(options.moduleDirectories).toEqual([
       '/root/src',
       '/root/node_modules',
+    ]);
+  });
+
+  it('normalizes module directory separators without escaping <rootDir>', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleDirectories: [
+          'node_modules',
+          'lib\\nested',
+          '<rootDir>/src\\nested',
+        ],
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleDirectories).toEqual([
+      'node_modules',
+      'lib/nested',
+      `${rootDir}/src/nested`,
+    ]);
+  });
+});
+
+describe('moduleNameMapper', () => {
+  it('expands <rootDir> in fallback paths without changing their order', async () => {
+    const rootDir = '/root/app (copy)/[project]';
+    const {options} = await normalize(
+      {
+        moduleNameMapper: {
+          '^assets/(.*)$': ['<rootDir>/photos/$1', '<rootDir>/images/$1'],
+        },
+        rootDir,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.moduleNameMapper).toEqual([
+      ['^assets/(.*)$', [`${rootDir}/photos/$1`, `${rootDir}/images/$1`]],
     ]);
   });
 });
@@ -1207,6 +1279,30 @@ describe('preset', () => {
     jest.dontMock('/node_modules/cjs-preset/jest-preset.cjs');
     jest.dontMock('/node_modules/mjs-preset/jest-preset.mjs');
   });
+
+  test.each([
+    ['number', 100],
+    ['string', 'lines'],
+    ['array', []],
+  ])(
+    'throws when `coverageThreshold` of a preset is of type %s',
+    async (name, coverageThreshold) => {
+      jest.doMock(
+        `/node_modules/threshold-${name}/jest-preset`,
+        () => ({coverageThreshold}),
+        {virtual: true},
+      );
+
+      const error = await normalize(
+        {preset: `threshold-${name}`, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        'Option coverageThreshold must be an object',
+      );
+    },
+  );
 
   test('throws when preset not found', async () => {
     await expect(
@@ -1449,6 +1545,19 @@ describe('preset', () => {
     );
 
     expect(options.setupFilesAfterEnv).toEqual(['/node_modules/b']);
+  });
+
+  test('uses the preset value for an option that is set to undefined', async () => {
+    const {options} = await normalize(
+      {
+        modulePathIgnorePatterns: undefined,
+        preset: 'react-native',
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.modulePathIgnorePatterns).toEqual(['b']);
   });
 });
 
@@ -1991,6 +2100,37 @@ describe('Defaults', () => {
 
     expect(console.warn).not.toHaveBeenCalled();
   });
+
+  it('are kept for options that are set to undefined', async () => {
+    const {options: unsetOptions} = await normalize(
+      {rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+    const {options} = await normalize(
+      {
+        rootDir: '/root/',
+        testMatch: undefined,
+        testPathIgnorePatterns: undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(unsetOptions.testMatch);
+    expect(options.testPathIgnorePatterns).toEqual(
+      unsetOptions.testPathIgnorePatterns,
+    );
+  });
+});
+
+describe('ci', () => {
+  it.each([true, false])('reads %s from the config', async ci => {
+    const {options} = await normalize(
+      {ci, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.ci).toBe(ci);
+  });
 });
 
 describe('displayName', () => {
@@ -2428,5 +2568,54 @@ describe('runInBand', () => {
       runInBand: true,
     } as Config.Argv);
     expect(options.runInBand).toBe(true);
+  });
+});
+
+describe('coverageThreshold', () => {
+  const normalizeThreshold = (coverageThreshold: unknown) =>
+    normalize(
+      {
+        coverageThreshold:
+          coverageThreshold as Config.InitialOptions['coverageThreshold'],
+        rootDir: '/root/',
+      },
+      {} as Config.Argv,
+    );
+
+  beforeEach(() => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+  });
+
+  test.each([
+    [undefined],
+    [null],
+    [{}],
+    [{global: {}}],
+    [{global: {branches: 0, functions: 100, lines: 79.5, statements: -10}}],
+    [{global: {lines: undefined}}],
+    [{'./src/': {lines: 80}, global: {lines: 50}}],
+  ])('accepts %j', async coverageThreshold => {
+    const {options} = await normalizeThreshold(coverageThreshold);
+
+    expect(options.coverageThreshold).toEqual(coverageThreshold);
+  });
+
+  test.each([
+    [{global: {line: 80}}, 'unknown metric "line". Did you mean "lines"?'],
+    [{global: {foo: 80}}, 'unknown metric "foo".\n'],
+    [{global: {lines: '80'}}, 'percentage up to 100'],
+    [{global: {lines: 101}}, 'but got 101'],
+    [{global: {lines: NaN}}, 'but got NaN'],
+    [{global: {lines: null}}, 'but got null'],
+    [{global: null}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{'./src/': 80}, '{"coverageThreshold":{"./src/":{"lines":80}}}'],
+    [{lines: 80}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{global: [80]}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+  ])('rejects %j', async (coverageThreshold, message) => {
+    const error = await normalizeThreshold(coverageThreshold).catch(
+      error => error,
+    );
+
+    expect(stripVTControlCharacters(error.message)).toContain(message);
   });
 });

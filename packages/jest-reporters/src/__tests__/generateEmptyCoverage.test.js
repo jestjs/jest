@@ -129,4 +129,67 @@ describe('generateEmptyCoverage', () => {
 
     expect(nullCoverage).toBeNull();
   });
+
+  describe('with the `v8` provider', () => {
+    const generate = (source, filename, transform) => {
+      shouldInstrument.mockReturnValueOnce(true);
+
+      return generateEmptyCoverage(
+        source,
+        path.join(rootDir, filename),
+        makeGlobalConfig({coverageProvider: 'v8'}),
+        makeProjectConfig({
+          cacheDirectory: os.tmpdir(),
+          cwd: rootDir,
+          rootDir,
+          transform,
+        }),
+      );
+    };
+
+    const types = `
+      // only types
+      export type Foo = {a: string};
+      export interface Bar { b: number }
+    `;
+    const toCommonJs = [
+      [
+        '\\.ts$',
+        require.resolve('babel-jest'),
+        {
+          babelrc: false,
+          configFile: false,
+          plugins: [
+            require.resolve('@babel/plugin-transform-modules-commonjs'),
+          ],
+          presets: [require.resolve('@babel/preset-typescript')],
+        },
+      ],
+    ];
+
+    it.each([
+      ['strips its types', []],
+      ['compiles it to CommonJS', toCommonJs],
+    ])(
+      'reports no statements for a type-only file when Jest %s',
+      async (_, transform) => {
+        const {coverage, kind} = await generate(types, './types.ts', transform);
+
+        expect(kind).toBe('EmptyCoverage');
+        expect(coverage.toSummary().statements.total).toBe(0);
+      },
+    );
+
+    it.each([
+      ['a re-export', "export {a} from './a';"],
+      ['code after comments', '/* a */ // b\nrun();'],
+      ['a file that cannot be transformed', 'enum Foo { A }'],
+    ])('reports %s as uncovered', async (_, source) => {
+      await expect(
+        generate(source, './getSummary.test.ts', []),
+      ).resolves.toMatchObject({
+        kind: 'V8Coverage',
+      });
+    });
+  });
 });

@@ -5,8 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {Module as VMModule} from 'node:vm';
 import {testWithSyncEsm} from '@jest/test-utils';
-import type {JestEnvironment} from '@jest/environment';
+import type {JestEnvironment, Module} from '@jest/environment';
 import {CjsLoader} from '../CjsLoader';
 import type {CoreModuleProvider} from '../cjsRequire';
 import type {ModuleExecutor} from '../ModuleExecutor';
@@ -30,6 +31,7 @@ type Stubs = {
       requiredFrom: string,
       isRequireActual: boolean,
       moduleName: string | undefined,
+      isManualMock: boolean,
     ) => T
   >;
   testState: TestState;
@@ -133,6 +135,7 @@ describe('CjsLoader.requireModule', () => {
       registries: {
         getActiveCjsRegistry: jest.fn(() => cjsRegistry),
         getActiveEsmRegistry: jest.fn(() => new Map()),
+        getOuterCjsModule: jest.fn(() => undefined),
       } as unknown as jest.Mocked<ModuleRegistries>,
       resolution: {
         getCjsMockModule: jest.fn(() => '/manual-mock.js'),
@@ -152,6 +155,36 @@ describe('CjsLoader.requireModule', () => {
       '/from.js',
       'mock-target',
     );
+  });
+
+  test('reuses the manual mock instance loaded outside an isolation block', () => {
+    const outerExports = {outer: true};
+    const {loader, stubs} = makeLoader({
+      executor: {
+        exec: jest.fn(() => 'loaded' as const),
+        getCurrentlyExecutingManualMock: jest.fn(() => null),
+        mainModule: null,
+      } as unknown as jest.Mocked<ModuleExecutor>,
+      registries: {
+        getActiveCjsRegistry: jest.fn(() => new Map()),
+        getActiveEsmRegistry: jest.fn(() => new Map()),
+        getOuterCjsModule: jest.fn(() => ({exports: outerExports})),
+      } as unknown as jest.Mocked<ModuleRegistries>,
+      resolution: {
+        getCjsMockModule: jest.fn(() => '/manual-mock.js'),
+        getGlobalPaths: jest.fn(() => []),
+        getModule: jest.fn(() => null),
+        getModulePaths: jest.fn(() => []),
+        isCoreModule: jest.fn(() => false),
+        resolveCjs: jest.fn(),
+        shouldLoadAsEsm: jest.fn(() => false),
+      } as unknown as jest.Mocked<Resolution>,
+    });
+    expect(loader.requireModule('/from.js', 'mock-target')).toBe(outerExports);
+    expect(stubs.registries.getOuterCjsModule).toHaveBeenCalledWith(
+      '/manual-mock.js',
+    );
+    expect(stubs.executor.exec).not.toHaveBeenCalled();
   });
 
   test('skips manual mock when currently executing it (recursion guard)', () => {
@@ -205,8 +238,55 @@ describe('CjsLoader.requireModule', () => {
       '/from.js',
       false,
       './m.mjs',
+      false,
     );
   });
+
+  testWithSyncEsm(
+    'flags an ESM manual mock to requireEsm and records the outer instance',
+    () => {
+      const outerExports = {outer: true};
+      const outerWrapper = {exports: outerExports} as unknown as Module;
+      const fromModule = {children: []} as unknown as Module;
+      const outerEsm = {status: 'evaluated'} as unknown as VMModule;
+      const {loader, stubs} = makeLoader({
+        registries: {
+          addChild: jest.fn(),
+          getActiveCjsRegistry: jest.fn(
+            () => new Map([['/from.js', fromModule]]),
+          ),
+          getActiveEsmRegistry: jest.fn(() => new Map()),
+          getEsmRequireCacheEntry: jest.fn(() => undefined),
+          getOuterEsmModule: jest.fn(() => outerEsm),
+          wrapEsmForRequireCache: jest.fn(() => outerWrapper),
+        } as unknown as jest.Mocked<ModuleRegistries>,
+        resolution: {
+          getCjsMockModule: jest.fn(() => '/__mocks__/pkg.mjs'),
+          getModule: jest.fn(() => null),
+          isCoreModule: jest.fn(() => false),
+          shouldLoadAsEsm: jest.fn(() => true),
+        } as unknown as jest.Mocked<Resolution>,
+      });
+
+      stubs.requireEsm.mockReturnValue(outerExports as any);
+      expect(loader.requireModule('/from.js', 'pkg')).toBe(outerExports);
+      expect(stubs.requireEsm).toHaveBeenCalledWith(
+        '/__mocks__/pkg.mjs',
+        '/from.js',
+        false,
+        'pkg',
+        true,
+      );
+      expect(stubs.registries.wrapEsmForRequireCache).toHaveBeenCalledWith(
+        '/__mocks__/pkg.mjs',
+        outerEsm,
+      );
+      expect(stubs.registries.addChild).toHaveBeenCalledWith(
+        fromModule,
+        outerWrapper,
+      );
+    },
+  );
 });
 
 describe('CjsLoader.loadModule', () => {

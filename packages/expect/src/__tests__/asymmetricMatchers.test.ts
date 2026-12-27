@@ -584,3 +584,41 @@ test('NotArrayOf does not match', () => {
     jestExpect(test).toEqual(false);
   }
 });
+
+test.each([
+  ['Set', new Set([1]), new Set([1]), new Set([2])],
+  ['Map', new Map([['a', 1]]), new Map([['a', 1]]), new Map([['a', 2]])],
+  [
+    'URLSearchParams',
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=2'),
+  ],
+])(
+  'ArrayContaining, ArrayOf and ObjectContaining compare the contents of a %s',
+  (_name, received, equal, different) => {
+    jestExpect(arrayContaining([equal]).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayContaining([different]).asymmetricMatch([received])).toBe(
+      false,
+    );
+    jestExpect(
+      arrayNotContaining([different]).asymmetricMatch([received]),
+    ).toBe(true);
+
+    jestExpect(arrayOf(equal).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayOf(different).asymmetricMatch([received])).toBe(false);
+    jestExpect(notArrayOf(different).asymmetricMatch([received])).toBe(true);
+
+    jestExpect(
+      objectContaining({a: {b: equal}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(true);
+    jestExpect(
+      objectContaining({a: {b: different}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(false);
+    jestExpect(
+      objectNotContaining({a: {b: different}}).asymmetricMatch({
+        a: {b: received},
+      }),
+    ).toBe(true);
+  },
+);

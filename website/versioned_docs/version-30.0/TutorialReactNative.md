@@ -30,7 +30,7 @@ If you are upgrading your react-native application and previously used the `jest
 
 :::
 
-## Snapshot Test
+## Snapshot Test {#snapshot-test}
 
 Let's create a [snapshot test](SnapshotTesting.md) for a small intro component with a few views and text components and some styles:
 
@@ -139,7 +139,7 @@ The preset sets up the environment and is very opinionated and based on what we 
 
 `react-native` ships with a Jest preset, so the `jest.preset` field of your `package.json` should point to `react-native`. The preset is a node environment that mimics the environment of a React Native app. Because it doesn't load any DOM or browser APIs, it greatly improves Jest's startup time.
 
-### transformIgnorePatterns customization
+### transformIgnorePatterns customization {#transformignorepatterns-customization}
 
 The [`transformIgnorePatterns`](configuration#transformignorepatterns-arraystring) option can be used to specify which files shall be transformed by Babel. Many `react-native` npm modules unfortunately don't pre-compile their source code before publishing.
 

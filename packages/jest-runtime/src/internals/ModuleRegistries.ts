@@ -9,7 +9,8 @@ import nativeModule from 'node:module';
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
-import type {JestModule, ModuleRegistry} from './moduleTypes';
+import type {Module} from '@jest/environment';
+import type {InitialModule, JestModule, ModuleRegistry} from './moduleTypes';
 
 // Only expose ESM entries whose `namespace` is readable without throwing or
 // exposing TDZ values: `unlinked`/`linking` throw `ERR_VM_MODULE_STATUS`,
@@ -55,6 +56,10 @@ export class ModuleRegistries {
   >();
 
   private requireCacheProxy: NodeJS.Require['cache'] | undefined;
+
+  // Weak, so that modules dropped by `jest.resetModules()` or an isolation
+  // block can still be collected while the test file runs.
+  private readonly parentModules = new Set<WeakRef<InitialModule | Module>>();
 
   constructor(requireEsmResult: (module: VMModule) => unknown) {
     this.requireEsmResult = requireEsmResult;
@@ -108,6 +113,32 @@ export class ModuleRegistries {
 
   getActiveCjsRegistry(): ModuleRegistry {
     return this.isolation?.cjs ?? this.moduleRegistry;
+  }
+
+  // A manual mock picked up without `jest.mock()` (one for a node module)
+  // loads through the CJS registry rather than the mock registry. Give it the
+  // same cascade as `getMock`, so an isolation block reuses the instance
+  // loaded outside it instead of evaluating the mock file again.
+  getOuterCjsModule(
+    modulePath: string,
+  ): InitialModule | Module | JestModule | undefined {
+    return this.isolation ? this.moduleRegistry.get(modulePath) : undefined;
+  }
+
+  // The same for a manual mock that is an ES module: it loads through
+  // `requireEsm` into the ESM registry instead. The overlay still wins, and
+  // only an evaluated entry is returned, so a pending or failed outer load is
+  // never handed out.
+  getOuterEsmModule(modulePath: string): VMModule | undefined {
+    if (!this.isolation || !path.isAbsolute(modulePath)) {
+      return undefined;
+    }
+    const key = pathToFileURL(modulePath).href;
+    if (this.isolation.esm.has(key)) {
+      return undefined;
+    }
+    const entry = this.esModuleRegistry.get(key);
+    return isLiveEsm(entry) ? entry : undefined;
   }
 
   getInternalCjsRegistry(): ModuleRegistry {
@@ -269,6 +300,30 @@ export class ModuleRegistries {
       },
     );
     return this.requireCacheProxy;
+  }
+
+  addChild(parent: InitialModule | Module, child: Module): void {
+    if (parent.children.length === 0) {
+      this.parentModules.add(new WeakRef(parent));
+    }
+    parent.children.push(child);
+  }
+
+  // A module that outlives its test file would otherwise keep its parent, its
+  // children, and through `module.main` every module the file loaded.
+  releaseChildren(): void {
+    for (const reference of this.parentModules) {
+      const parent = reference.deref();
+      if (!parent) {
+        continue;
+      }
+
+      for (const child of parent.children) {
+        Reflect.set(child, 'parent', null);
+      }
+      Reflect.set(parent, 'children', []);
+    }
+    this.parentModules.clear();
   }
 
   clearForReset(): void {

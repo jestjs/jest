@@ -21,6 +21,11 @@ export const SNAPSHOT_VERSION_WARNING = chalk.yellow(
     'to ensure that you do not store invalid state.',
 );
 
+// Lives here and not in `jest-snapshot`, so that reading the extension does not
+// load that package.
+export const EXTENSION = 'snap';
+export const DOT_EXTENSION = `.${EXTENSION}`;
+
 const writeSnapshotVersion = () =>
   `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`;
 

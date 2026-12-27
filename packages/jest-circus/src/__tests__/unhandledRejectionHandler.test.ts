@@ -118,7 +118,35 @@ test('drains global unhandled rejections before the run result is created', asyn
 
   await handler({name: 'run_finish'}, state);
 
-  expect(state.unhandledErrors).toEqual([error]);
+  expect(state.unhandledErrors).toHaveLength(1);
+  expect(state.unhandledErrors[0].cause).toBe(error);
   expect(state.unhandledRejectionErrorByPromise.size).toBe(0);
   expect(state.unhandledRejectionErrorByPromiseTarget.has(promise)).toBe(false);
+});
+
+test('does not enter test code on test_fn_start when test already has hook errors', async () => {
+  resetState();
+  const state = getState();
+  const describeBlock = state.rootDescribeBlock;
+  const circusTest = makeTest(
+    () => {},
+    undefined,
+    false,
+    'test',
+    describeBlock,
+    undefined,
+    new Error('test callsite'),
+    false,
+  );
+  circusTest.errors.push(new Error('beforeEach failed'));
+
+  const runtime = {
+    enterTestCode: jest.fn(),
+    leaveTestCode: jest.fn(),
+  } as unknown as Runtime;
+  const handler = unhandledRejectionHandler(runtime, false);
+
+  await handler({name: 'test_fn_start', test: circusTest}, state);
+
+  expect(runtime.enterTestCode).not.toHaveBeenCalled();
 });

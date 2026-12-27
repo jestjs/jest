@@ -268,6 +268,7 @@ describe('SourceMapCache', () => {
 
   test('goes through the injected reader rather than the filesystem', () => {
     const reader: SourceMapFileReader = {
+      modifiedTime: () => null,
       read: jest.fn((urlOrPath: string) =>
         urlOrPath === registeredMapPath ? JSON.stringify(decodedMap) : null,
       ),
@@ -340,6 +341,51 @@ describe('SourceMapCache', () => {
         'utf8',
       );
     });
+
+    describe('across the caches of one worker', () => {
+      const statMock = jest.mocked(fs.statSync);
+
+      function mockModifiedTime(mtimeMs: number) {
+        statMock.mockReturnValue({mtimeMs} as fs.Stats);
+      }
+
+      afterEach(() => {
+        statMock.mockReset();
+      });
+
+      test('reads a file without a sourceMappingURL once', () => {
+        mockModifiedTime(1);
+        mockFileContents(() => 'no sourceMappingURL here');
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(readFileMock).toHaveBeenCalledTimes(1);
+      });
+
+      test('reads the file again after it was written', () => {
+        mockModifiedTime(1);
+        mockFileContents(() => 'no sourceMappingURL here');
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+
+        mockModifiedTime(2);
+        mockFileContents(filePath =>
+          filePath === generatedPath
+            ? 'code();\n//# sourceMappingURL=out.js.map\n'
+            : JSON.stringify(decodedMap),
+        );
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('reads a file it cannot stat every time', () => {
+        mockFileContents(() => 'no sourceMappingURL here');
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(readFileMock).toHaveBeenCalledTimes(2);
+      });
+    });
   });
 
   // Sources resolve with URL semantics, so anything the URL grammar gives a
@@ -403,6 +449,7 @@ describe('mapSourcePosition', () => {
     'turns the Windows drive path %s in `sources` into a URL before resolving',
     source => {
       const reader: SourceMapFileReader = {
+        modifiedTime: () => null,
         read: () => JSON.stringify({...decodedMap, sources: [source]}),
         toPath: url => url,
         toUrl: pathOrUrl => `file:///${pathOrUrl.replaceAll('\\', '/')}`,
@@ -425,6 +472,7 @@ describe('mapSourcePosition', () => {
 
   test('turns a Windows drive path in `sourceRoot` into a URL before resolving', () => {
     const reader: SourceMapFileReader = {
+      modifiedTime: () => null,
       read: () => JSON.stringify({...decodedMap, sourceRoot: 'C:/src/'}),
       toPath: url => url,
       toUrl: pathOrUrl => `file:///${pathOrUrl.replaceAll('\\', '/')}`,
