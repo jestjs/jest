@@ -64,6 +64,12 @@ export interface MatcherUtils {
   };
 }
 
+export type PendingAssertion = {
+  /** Has the stack of the `expect` call. */
+  error: Error;
+  promise?: Promise<any>;
+};
+
 export interface MatcherState {
   assertionCalls: number;
   currentConcurrentTestName?: () => string | undefined;
@@ -83,6 +89,8 @@ export interface MatcherState {
   isExpectingAssertionsError?: Error;
   isNot?: boolean;
   numPassingAsserts: number;
+  /** Assertions with `.resolves` or `.rejects` that wait for their promise. */
+  pendingAssertions: Set<PendingAssertion>;
   promise?: string;
   suppressedErrors: Array<Error>;
   testPath?: string;

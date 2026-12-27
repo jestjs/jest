@@ -49,6 +49,7 @@ import type {
   MatcherState,
   MatcherUtils,
   MatchersObject,
+  PendingAssertion,
   PromiseMatcherFn,
   RawMatcherFn,
   SyncExpectationResult,
@@ -174,6 +175,30 @@ const getMessage = (message?: () => string) =>
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
+// Runs an assertion that waits for a promise. The test fails if the assertion is
+// still waiting when it ends.
+const waitForPromise = (
+  promise: Promise<any>,
+  error: JestAssertionError,
+  onResolved: (value: any) => unknown,
+  onRejected: (error: any) => unknown,
+) => {
+  const {pendingAssertions} = getState();
+  const pending: PendingAssertion = {error};
+  pendingAssertions.add(pending);
+  pending.promise = promise.then(
+    value => {
+      pendingAssertions.delete(pending);
+      return onResolved(value);
+    },
+    error_ => {
+      pendingAssertions.delete(pending);
+      return onRejected(error_);
+    },
+  );
+  return pending.promise;
+};
+
 const makeResolveMatcher =
   (
     matcherName: string,
@@ -209,7 +234,9 @@ const makeResolveMatcher =
 
     const innerErr = new JestAssertionError();
 
-    return actualWrapper.then(
+    return waitForPromise(
+      actualWrapper,
+      outerErr,
       result =>
         makeThrowingMatcher(matcher, isNot, 'resolves', result, innerErr).apply(
           null,
@@ -268,7 +295,9 @@ const makeRejectMatcher =
 
     const innerErr = new JestAssertionError();
 
-    return actualWrapper.then(
+    return waitForPromise(
+      actualWrapper,
+      outerErr,
       result => {
         outerErr.message =
           `${matcherUtils.matcherHint(

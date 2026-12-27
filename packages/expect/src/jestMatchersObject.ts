@@ -30,6 +30,7 @@ if (!Object.prototype.hasOwnProperty.call(globalThis, JEST_MATCHERS_OBJECT)) {
     expectedAssertionsNumber: null,
     isExpectingAssertions: false,
     numPassingAsserts: 0,
+    pendingAssertions: new Set(),
     suppressedErrors: [], // errors that are not thrown immediately.
   };
   Object.defineProperty(globalThis, JEST_MATCHERS_OBJECT, {

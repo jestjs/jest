@@ -129,6 +129,12 @@ await expect(Promise.reject('apple')).rejects.not.toThrow();
 
 If a test now fails, check whether the promise should reject with that value.
 
+### Unfinished `.resolves` and `.rejects` assertions fail the test
+
+A test fails if it ends while an assertion with `.resolves` or `.rejects` still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
+
+To fix the test, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
+
 ### `Blob` and `File` objects are compared by their metadata
 
 Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by `size` and `type`, and `File` objects also by `name`. In Jest 30 any two were equal in the jsdom environment, unless properties added to them differed.

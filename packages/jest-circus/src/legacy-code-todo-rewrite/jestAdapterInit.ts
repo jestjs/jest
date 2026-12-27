@@ -388,6 +388,7 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
           isExpectingAssertions: false,
           isExpectingAssertionsError: undefined,
           numPassingAsserts: 0,
+          pendingAssertions: new Set(),
           suppressedErrors: [],
         });
         context.matcherState = matcherState;
@@ -397,6 +398,7 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
       _addSuppressedErrors(event.test);
+      _addPendingAssertionErrors(event.test);
       _addExpectedAssertionErrors(event.test);
       break;
     }
@@ -420,5 +422,17 @@ const _addSuppressedErrors = (test: Circus.TestEntry) => {
   jestExpect.setState({suppressedErrors: []});
   if (suppressedErrors.length > 0) {
     test.errors.push(...suppressedErrors);
+  }
+};
+
+const _addPendingAssertionErrors = (test: Circus.TestEntry) => {
+  const {pendingAssertions} = jestExpect.getState();
+  jestExpect.setState({pendingAssertions: new Set()});
+  for (const {error, promise} of pendingAssertions) {
+    // The test already fails, so a later failure must not end the process.
+    promise?.catch(() => undefined);
+    error.message =
+      'The test ended before this assertion finished. Add `await` before `expect`, or return the promise.';
+    test.errors.push(error);
   }
 };
