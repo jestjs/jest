@@ -14,6 +14,9 @@ test.each([
   ['--foo.bar=1', 'foo'],
   ['--foo-bar=1', 'foo-bar'],
   ['-iz', 'z'],
+  // `yargs` only changes dashes, so these set nothing.
+  ['--coverage_threshold={}', 'coverage_threshold'],
+  ['--Coverage', 'Coverage'],
 ])('rejects %s', (arg, name) => {
   const {exitCode, stderr} = runJest('each', [arg]);
 
@@ -24,6 +27,7 @@ test.each([
 test.each([
   '--test-timeout=100',
   '--no-cache',
+  '--coverage-threshold={}',
   '-i',
   // A config option that `--help` doesn't list.
   '--workerIdleMemoryLimit=1GB',

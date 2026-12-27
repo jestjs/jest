@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import camelcase from 'camelcase';
 import chalk from 'chalk';
 import type {Options} from 'yargs';
 import type {Config} from '@jest/types';
@@ -72,6 +71,10 @@ const validateDeprecatedOptions = (
   }
 };
 
+// Matches what `yargs` does. It keeps underscores, so `--foo_bar` isn't `fooBar`.
+const camelCase = (arg: string) =>
+  arg.replaceAll(/-(.)/g, (_, character: string) => character.toUpperCase());
+
 export default function validateCLIOptions(
   argv: Config.Argv,
   options: Record<string, Options> & {
@@ -112,11 +115,11 @@ export default function validateCLIOptions(
   const camelCased = new Set(
     Object.keys(argv)
       .filter(arg => arg.includes('-'))
-      .map(arg => camelcase(arg, {locale: 'en-US'})),
+      .map(camelCase),
   );
   const unrecognizedOptions = Object.keys(argv).filter(
     arg =>
-      !allowedOptions.has(camelcase(arg, {locale: 'en-US'})) &&
+      !allowedOptions.has(camelCase(arg)) &&
       !allowedOptions.has(arg) &&
       !camelCased.has(arg),
   );
