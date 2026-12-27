@@ -588,6 +588,17 @@ describe('iterableEquality', () => {
     expect(iterator.next().value).toBe(1);
   });
 
+  test('compares both traversals when the same iterable creates fresh iterators', () => {
+    let value = 0;
+    const iterable = {
+      *[Symbol.iterator]() {
+        yield ++value;
+      },
+    };
+
+    expect(iterableEquality(iterable, iterable)).toBe(false);
+  });
+
   test('compares distinct iterators by their values', () => {
     expect(iterableEquality([1, 2].values(), [1, 2].values())).toBe(true);
     expect(iterableEquality([1, 2].values(), [1, 3].values())).toBe(false);
