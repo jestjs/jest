@@ -110,7 +110,7 @@ If a test now fails, check that it expects the right value.
 
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
 
-If a test now fails, check that it expects the right contents. The comparison consumes generators and other iterators, so a test that expects the same iterator object it received now fails. Use `expect.any(Object)` for that property, or check it with `toBe`.
+If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 

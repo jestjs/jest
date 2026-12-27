@@ -2,4 +2,4 @@
 '@jest/expect-utils': patch
 ---
 
-Avoid consuming an iterator when comparing it with itself in `toEqual`, `toStrictEqual` and mock call matchers
+Treat an iterator as equal to itself in all matchers, without consuming it
