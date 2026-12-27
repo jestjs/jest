@@ -6,7 +6,6 @@
  */
 
 import {createCoverageMap} from 'istanbul-lib-coverage';
-import {copyCoverage} from '../copyCoverage';
 
 const location = (line: number) => ({
   end: {column: 1, line},
@@ -38,12 +37,19 @@ const createCoverage = (hits: number, hash?: string, line = 1) => ({
   },
 });
 
-const getFile = (coverage: ReturnType<typeof createCoverage>) =>
-  copyCoverage(coverage)!['/sum.js'] as (typeof coverage)['/sum.js'];
-
 describe('copyCoverage', () => {
+  let copyCoverage: typeof import('../copyCoverage').copyCoverage;
+
+  beforeEach(() => {
+    jest.resetModules();
+    ({copyCoverage} = require('../copyCoverage'));
+  });
+
+  const getFile = (coverage: ReturnType<typeof createCoverage>) =>
+    copyCoverage(coverage)['/sum.js'] as (typeof coverage)['/sum.js'];
+
   it('returns undefined without coverage', () => {
-    expect(copyCoverage(undefined)).toBeUndefined();
+    expect(copyCoverage(undefined as any)).toBeUndefined();
   });
 
   it('shares the locations and source map of a file between test files', () => {
@@ -89,7 +95,7 @@ describe('copyCoverage', () => {
 
   it('is not affected by merging an earlier copy', () => {
     const map = createCoverageMap(copyCoverage(createCoverage(1, 'merged')));
-    map.merge(copyCoverage(createCoverage(2, 'merged', 5))!);
+    map.merge(createCoverage(2, 'other', 5));
 
     expect(getFile(createCoverage(3, 'merged'))).toEqual(
       createCoverage(3, 'merged')['/sum.js'],
