@@ -217,6 +217,18 @@ describe('getSnapshotData() with a broken file', () => {
     );
   });
 
+  test.each([null, undefined, 'text'])('throws if it throws %p', value => {
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(
+        `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}\n\nthrow ${JSON.stringify(value)}`,
+      );
+
+    expect(() => getSnapshotData(filename, 'new')).toThrow(
+      `Cannot read the snapshot file ${filename}: ${value}\n`,
+    );
+  });
+
   test('replaces it when updating', () => {
     mockContents(
       `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`,
