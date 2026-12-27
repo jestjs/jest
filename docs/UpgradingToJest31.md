@@ -240,6 +240,20 @@ If a mock no longer applies, use the same name in `jest.mock` as the code under 
 
 To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
 
+### `require()` in jsdom resolves the `browser` export condition
+
+`require()` used to add the `node` export condition in every environment. A package that lists `node` before `browser` in its `exports` therefore loaded its Node build under `jest-environment-jsdom`, and `testEnvironmentOptions.customExportConditions` could not change that. Jest now adds `node` only when the test environment doesn't declare export conditions of its own. By default, `jest-environment-node` still provides `node`, and jsdom provides `browser`. If you set `customExportConditions` without `node`, `require()` no longer uses `node` in either environment.
+
+If a dependency ships different builds for the two conditions, `require()` in a jsdom test can now load its browser build. To use `node` for `require()` again, add it to the environment options. It then also applies to `import`, which did not use it before:
+
+```js
+module.exports = {
+  testEnvironmentOptions: {
+    customExportConditions: ['browser', 'node'],
+  },
+};
+```
+
 ## Package API Changes
 
 - `buildSnapshotResolver` from `jest-snapshot` no longer accepts a custom loader. Replace `buildSnapshotResolver(config, localRequire)` with `buildSnapshotResolver(config)`. Jest now loads the resolver outside the test sandbox, so `jest.mock()` and `moduleNameMapper` no longer apply to its imports.
