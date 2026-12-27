@@ -123,7 +123,7 @@ class ScriptTransformer {
     transformOptions: TransformOptions,
     transformerCacheKey: string | undefined,
     willStripTypes: boolean,
-    transformerFileKey: string = '',
+    transformerFileKey = '',
   ): string {
     if (transformerCacheKey != null) {
       return createHash('sha1')
@@ -180,7 +180,6 @@ class ScriptTransformer {
   // loaded, so re-reading the file in watch mode would put output from the
   // old implementation under the new file's cache key.
   private _getTransformerFileKey(transformPath: string): string {
-
     try {
       if (!fs.statSync(transformPath).isFile()) {
         return '';
