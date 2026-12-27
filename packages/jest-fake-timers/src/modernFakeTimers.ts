@@ -39,13 +39,14 @@ const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
 ]);
 
 function assertFakeableNames({doNotFake = []}: Config.FakeTimersConfig): void {
-  const unknownName = doNotFake.find(name => !FAKEABLE_APIS.has(name));
-  if (unknownName !== undefined) {
-    throw new TypeError(
-      `The \`doNotFake\` option of fake timers has an unknown name "${unknownName}". The names are ${[
-        ...FAKEABLE_APIS,
-      ].join(', ')}.`,
-    );
+  for (const name of doNotFake) {
+    if (!FAKEABLE_APIS.has(name)) {
+      throw new TypeError(
+        `The \`doNotFake\` option of fake timers has an unknown name "${name}". The names are ${[
+          ...FAKEABLE_APIS,
+        ].join(', ')}.`,
+      );
+    }
   }
 }
 

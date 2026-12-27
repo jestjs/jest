@@ -1603,6 +1603,17 @@ describe('doNotFake', () => {
     ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
   });
 
+  it('rejects `undefined`', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    expect(() =>
+      timers.useFakeTimers({doNotFake: [undefined as unknown as 'Date']}),
+    ).toThrow('has an unknown name "undefined"');
+  });
+
   it('keeps the current clock when it rejects a name', () => {
     const timers = new FakeTimers({
       config: makeProjectConfig(),
