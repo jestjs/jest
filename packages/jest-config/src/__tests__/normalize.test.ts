@@ -1280,6 +1280,30 @@ describe('preset', () => {
     jest.dontMock('/node_modules/mjs-preset/jest-preset.mjs');
   });
 
+  test.each([
+    ['number', 100],
+    ['string', 'lines'],
+    ['array', []],
+  ])(
+    'throws when `coverageThreshold` of a preset is of type %s',
+    async (name, coverageThreshold) => {
+      jest.doMock(
+        `/node_modules/threshold-${name}/jest-preset`,
+        () => ({coverageThreshold}),
+        {virtual: true},
+      );
+
+      const error = await normalize(
+        {preset: `threshold-${name}`, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        'Option coverageThreshold must be an object',
+      );
+    },
+  );
+
   test('throws when preset not found', async () => {
     await expect(
       normalize(

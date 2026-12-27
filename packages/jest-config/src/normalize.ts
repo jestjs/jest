@@ -150,6 +150,17 @@ const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
 function validateCoverageThreshold(
   coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
 ) {
+  // A preset is not checked with the other options.
+  if (
+    typeof coverageThreshold !== 'object' ||
+    Array.isArray(coverageThreshold)
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageThreshold')} must be an object, for example:\n\n` +
+        `    ${JSON.stringify({coverageThreshold: {global: {lines: 80}}})}`,
+    );
+  }
+
   for (const [group, thresholds] of Object.entries(coverageThreshold)) {
     const groupName = chalk.bold(`coverageThreshold["${group}"]`);
 
