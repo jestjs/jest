@@ -468,7 +468,10 @@ const normalizeReporters = ({
   });
 };
 
-const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
+const buildTestPathPatterns = (
+  argv: Config.Argv,
+  argsArePaths: boolean | undefined,
+): TestPathPatterns => {
   const patterns = [];
 
   if (argv._) {
@@ -481,6 +484,12 @@ const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
   const testPathPatterns = new TestPathPatterns(patterns);
 
   if (!testPathPatterns.isValid()) {
+    // A path such as `a[.test.js` can be an invalid pattern. Jest doesn't use
+    // the patterns when it gets paths.
+    if (argsArePaths && argv._?.length > 0) {
+      return new TestPathPatterns([]);
+    }
+
     throw createConfigError(
       `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
         '  Add a backslash before special characters to match them literally.',
@@ -1120,7 +1129,10 @@ export default async function normalize(
   }
 
   newOptions.nonFlagArgs = argv._?.map(arg => `${arg}`);
-  const testPathPatterns = buildTestPathPatterns(argv);
+  const testPathPatterns = buildTestPathPatterns(
+    argv,
+    newOptions.runTestsByPath || newOptions.findRelatedTests,
+  );
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 

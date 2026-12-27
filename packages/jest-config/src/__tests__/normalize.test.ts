@@ -1976,6 +1976,28 @@ describe('testPathPatterns', () => {
     });
   }
 
+  it.each(['runTestsByPath', 'findRelatedTests'])(
+    'accepts any path with --%s',
+    async option => {
+      const {options} = await normalize(initialOptions, {
+        _: ['b(.test.js'],
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.nonFlagArgs).toEqual(['b(.test.js']);
+      expect(options.testPathPatterns.patterns).toEqual([]);
+
+      // Without paths, Jest uses the patterns.
+      await expect(
+        normalize(initialOptions, {
+          _: [],
+          [option]: true,
+          testPathPatterns: ['b('],
+        } as unknown as Config.Argv),
+      ).rejects.toThrow('must be valid regular expressions');
+    },
+  );
+
   it('coerces <regexForTestFiles> patterns to strings', async () => {
     const argv = {_: [1]} as Config.Argv;
     const {options} = await normalize(initialOptions, argv);
