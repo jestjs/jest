@@ -39,7 +39,7 @@ export default function getMaxWorkers(
 const parseWorkers = (maxWorkers: string | number): number => {
   const value = String(maxWorkers).trim();
 
-  if (/^\d+$/.test(value)) {
+  if (/^\d+$/.test(value) && Number.isSafeInteger(Number(value))) {
     return Math.max(Number(value), 1);
   }
 

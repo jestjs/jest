@@ -88,6 +88,8 @@ describe('getMaxWorkers', () => {
     '%',
     '50%%',
     Infinity,
+    '9'.repeat(400),
+    '9007199254740992',
   ])('throws for %p', maxWorkers => {
     const message = 'must be a whole number or a percentage up to 100%';
     expect(() => getMaxWorkers({maxWorkers})).toThrow(message);
