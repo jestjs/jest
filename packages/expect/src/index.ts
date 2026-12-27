@@ -160,8 +160,8 @@ type Modifiers = {
 
 const MODIFIERS = Symbol('modifiers');
 
-// Tests can mock it, and `expect()` has to keep working.
-const {defineProperty} = Object;
+// Tests can mock `Object.defineProperty`, and `expect()` has to keep working.
+const {defineProperty} = Reflect;
 
 // `expect()` creates every matcher on each call, but few calls use a modifier,
 // so its matchers are only created on first use. All expectations share these
@@ -178,7 +178,8 @@ const createModifierDescriptor = (
     return (modifiers[modifier] ??= createMatchers(modifiers));
   },
   set(value: unknown) {
-    defineProperty(this, modifier, {
+    // Throws if the expectation is frozen.
+    Object.defineProperty(this, modifier, {
       configurable: true,
       enumerable: true,
       value,

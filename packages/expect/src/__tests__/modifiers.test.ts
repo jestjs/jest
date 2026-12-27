@@ -124,6 +124,19 @@ test('modifiers work while a test mocks `Object.defineProperty`', async () => {
   }
 });
 
+test('modifiers work after a setup file mocked `Object.defineProperty` and a test restored it', async () => {
+  const spy = jest.spyOn(Object, 'defineProperty');
+  let setupExpect!: typeof jestExpect;
+  jest.isolateModules(() => {
+    setupExpect = require('../').expect;
+  });
+  spy.mockRestore();
+
+  setupExpect(1).not.toBe(2);
+  expect(() => setupExpect(1).not.toBe(1)).toThrow('not');
+  await setupExpect(Promise.resolve(1)).resolves.toBe(1);
+});
+
 test.each([
   ['resolves', () => Promise.reject(1)],
   ['rejects', () => Promise.resolve(1)],
