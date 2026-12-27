@@ -8,7 +8,11 @@
 /* eslint-disable local/prefer-rest-params-eventually */
 
 import {runInNewContext} from 'node:vm';
-import prettyFormat, {type PrettyFormatOptions} from '../';
+import prettyFormat, {
+  type NewPlugin,
+  type PrettyFormatOptions,
+  plugins as builtInPlugins,
+} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
   return arguments;
@@ -810,6 +814,39 @@ describe('prettyFormat()', () => {
       ],
     };
     expect(prettyFormat(val, options)).toBe('');
+  });
+
+  it('uses a plugin that is added to the same array between calls', () => {
+    const plugins: Array<NewPlugin> = [];
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('["a"]');
+
+    plugins.push({
+      serialize: val => `<${val}>`,
+      test: val => typeof val === 'string',
+    });
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('[<a>]');
+  });
+
+  it.each([
+    {$$typeof: Symbol.for('react.test.json'), type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true},
+    {'@@__IMMUTABLE_RECORD__@@': true},
+    {[Symbol.toStringTag]: 'Blob', size: 1, type: 'text/plain'},
+    {attributes: [], childNodes: [], nodeType: 1, tagName: 'custom-element'},
+  ])('finds the built-in plugin for a plain object: %j', val => {
+    const matchingPlugins = Object.values(builtInPlugins).filter(plugin =>
+      plugin.test(val),
+    );
+    expect(matchingPlugins).toHaveLength(1);
+
+    const serialize = jest
+      .spyOn(matchingPlugins[0] as NewPlugin, 'serialize')
+      .mockReturnValue('serialized');
+    try {
+      expect(prettyFormat(val, {plugins: matchingPlugins})).toBe('serialized');
+    } finally {
+      serialize.mockRestore();
+    }
   });
 
   it('throws if plugin does not return a string', () => {
