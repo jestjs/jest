@@ -34,7 +34,7 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ### Command-line values that cannot be read
 
-`--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not valid JSON. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
+`--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
 
 ## Test Runner Behavior Changes
 

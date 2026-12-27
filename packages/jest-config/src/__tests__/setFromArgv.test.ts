@@ -80,8 +80,17 @@ test.each([
   ['moduleNameMapper'],
   ['testEnvironmentOptions'],
   ['transform'],
-])('rejects --%s if it is not JSON', key => {
-  for (const value of ['foo', '{foo', '{foo: 1}', '']) {
+])('rejects --%s if it is not a JSON object', key => {
+  for (const value of [
+    'foo',
+    '{foo',
+    '{foo: 1}',
+    '',
+    '100',
+    '"a"',
+    'null',
+    '[]',
+  ]) {
     expect(() =>
       setFromArgv({} as Config.InitialOptions, {[key]: value} as Config.Argv),
     ).toThrow(`--${key}`);

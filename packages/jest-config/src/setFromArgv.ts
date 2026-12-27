@@ -12,6 +12,22 @@ import {BULLET, isJSONString} from './utils';
 
 const specialArgs = new Set(['_', '$0', 'h', 'help', 'config']);
 
+const parseJSONObject = (key: string, text: string): unknown => {
+  let reason = '';
+  try {
+    const value = JSON.parse(text);
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return value;
+    }
+  } catch (error) {
+    reason = `: ${(error as Error).message}`;
+  }
+  throw new ValidationError(
+    `${BULLET}Validation Error`,
+    `  Option ${chalk.bold(`--${key}`)} must be a JSON object${reason}`,
+  );
+};
+
 export default function setFromArgv(
   options: Config.InitialOptions,
   argv: Config.Argv,
@@ -44,14 +60,7 @@ export default function setFromArgv(
         case 'moduleNameMapper':
         case 'testEnvironmentOptions':
         case 'transform':
-          try {
-            options[key] = JSON.parse(argv[key] as string);
-          } catch (error) {
-            throw new ValidationError(
-              `${BULLET}Validation Error`,
-              `  Option ${chalk.bold(`--${key}`)} must be valid JSON: ${(error as Error).message}`,
-            );
-          }
+          options[key] = parseJSONObject(key, argv[key] as string);
           break;
         default:
           options[key] = argv[key];
