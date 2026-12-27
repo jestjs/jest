@@ -108,13 +108,6 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
     throw new Error('Expect takes at most one argument.');
   }
 
-  const allMatchers = getMatchers();
-  const expectation: any = {
-    not: {},
-    rejects: {not: {}},
-    resolves: {not: {}},
-  };
-
   // `.resolves` and `.rejects` report a promise that settles the wrong way from
   // here. Primitives are never promises, so skip capturing a stack for them.
   const err =
@@ -123,47 +116,95 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
       ? new JestAssertionError()
       : undefined;
 
+  const allMatchers = getMatchers();
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
-  // eslint-disable-next-line unicorn/prefer-object-iterable-methods
-  for (const name of Object.keys(allMatchers)) {
-    const matcher = allMatchers[name];
-    const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
-    expectation[name] = makeThrowingMatcher(matcher, false, '', actual);
-    expectation.not[name] = makeThrowingMatcher(matcher, true, '', actual);
+  const names = Object.keys(allMatchers);
+  const expectation: any = {};
+  defineProperty(expectation, MODIFIERS, {
+    value: {actual, allMatchers, err, names},
+  });
+  defineProperty(expectation, 'not', notDescriptor);
+  defineProperty(expectation, 'rejects', rejectsDescriptor);
+  defineProperty(expectation, 'resolves', resolvesDescriptor);
 
-    expectation.resolves[name] = makeResolveMatcher(
-      name,
-      promiseMatcher,
+  for (const name of names) {
+    expectation[name] = makeThrowingMatcher(
+      allMatchers[name],
       false,
+      '',
       actual,
-      err,
-    );
-    expectation.resolves.not[name] = makeResolveMatcher(
-      name,
-      promiseMatcher,
-      true,
-      actual,
-      err,
-    );
-
-    expectation.rejects[name] = makeRejectMatcher(
-      name,
-      promiseMatcher,
-      false,
-      actual,
-      err,
-    );
-    expectation.rejects.not[name] = makeRejectMatcher(
-      name,
-      promiseMatcher,
-      true,
-      actual,
-      err,
     );
   }
 
   return expectation;
 };
+
+type Modifiers = {
+  actual: any;
+  allMatchers: MatchersObject;
+  err: JestAssertionError | undefined;
+  names: Array<string>;
+  not?: unknown;
+  rejects?: unknown;
+  resolves?: unknown;
+};
+
+const MODIFIERS = Symbol('modifiers');
+
+// Tests can mock it, and `expect()` has to keep working.
+const {defineProperty} = Object;
+
+// `expect()` creates every matcher on each call, but few calls use a modifier,
+// so its matchers are only created on first use. All expectations share these
+// getters: a getter per call would give each expectation its own hidden class
+// in V8, which costs more than creating the matchers.
+const createModifierDescriptor = (
+  modifier: 'not' | 'rejects' | 'resolves',
+  createMatchers: (modifiers: Modifiers) => unknown,
+): PropertyDescriptor => ({
+  configurable: true,
+  enumerable: true,
+  get(this: {[MODIFIERS]: Modifiers}) {
+    const modifiers = this[MODIFIERS];
+    return (modifiers[modifier] ??= createMatchers(modifiers));
+  },
+  set(this: {[MODIFIERS]: Modifiers}, value: unknown) {
+    this[MODIFIERS][modifier] = value;
+  },
+});
+
+const notDescriptor = createModifierDescriptor(
+  'not',
+  ({actual, allMatchers, names}) => {
+    const matchers: any = {};
+    for (const name of names) {
+      matchers[name] = makeThrowingMatcher(allMatchers[name], true, '', actual);
+    }
+    return matchers;
+  },
+);
+
+const createPromiseMatchers = (
+  makeMatcher: typeof makeResolveMatcher,
+  {actual, allMatchers, err, names}: Modifiers,
+) => {
+  const matchers: any = {not: {}};
+  for (const name of names) {
+    const matcher = allMatchers[name];
+    const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
+    matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
+    matchers.not[name] = makeMatcher(name, promiseMatcher, true, actual, err);
+  }
+  return matchers;
+};
+
+const rejectsDescriptor = createModifierDescriptor('rejects', modifiers =>
+  createPromiseMatchers(makeRejectMatcher, modifiers),
+);
+
+const resolvesDescriptor = createModifierDescriptor('resolves', modifiers =>
+  createPromiseMatchers(makeResolveMatcher, modifiers),
+);
 
 const getMessage = (message?: () => string) =>
   (message && message()) ||
