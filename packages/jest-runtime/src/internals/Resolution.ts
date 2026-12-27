@@ -27,6 +27,9 @@ export class Resolution {
   private readonly internalResolveOptions: ResolveModuleConfig;
   private readonly extensionsToTreatAsEsm: ReadonlyArray<string>;
   private readonly manualMockCache = new Map<string, string | null>();
+  // A core module and an absolute request resolve to themselves too, so the
+  // resolve cache cannot tell which paths an import resolved.
+  private readonly resolvedForCjs = new Map<string, Set<string>>();
   private cjsLookups: ModuleLookups;
   private esmLookups: ModuleLookups;
   private internalLookups: ModuleLookups;
@@ -105,10 +108,16 @@ export class Resolution {
   // `moduleNameMapper` applied a second time.
   markResolvedForCjs(from: string, modulePath: string): void {
     this.cjsLookups.modules.set(from, modulePath, modulePath);
+    let modulePaths = this.resolvedForCjs.get(from);
+    if (!modulePaths) {
+      modulePaths = new Set();
+      this.resolvedForCjs.set(from, modulePaths);
+    }
+    modulePaths.add(modulePath);
   }
 
   isResolvedForCjs(from: string, moduleName: string): boolean {
-    return this.cjsLookups.modules.get(from, moduleName) === moduleName;
+    return this.resolvedForCjs.get(from)?.has(moduleName) === true;
   }
 
   // For what Jest's own modules load: the user's `resolver` is written for
@@ -370,6 +379,7 @@ export class Resolution {
       this.internalResolveOptions,
     );
     this.manualMockCache.clear();
+    this.resolvedForCjs.clear();
   }
 
   // The resolver tries every `moduleNameMapper` pattern on each call, and

@@ -273,6 +273,39 @@ describe('Resolution', () => {
     });
   });
 
+  describe('paths an import resolved for CommonJS', () => {
+    test('answers the require of a marked path without the resolver', () => {
+      const resolver = makeResolver();
+      const r = new Resolution(resolver, [], []);
+
+      r.markResolvedForCjs('/a', '/b.cjs');
+
+      expect(r.isResolvedForCjs('/a', '/b.cjs')).toBe(true);
+      expect(r.resolveCjs('/a', '/b.cjs')).toBe('/b.cjs');
+      expect(resolver.resolveModule).not.toHaveBeenCalled();
+    });
+
+    test('does not count a request that resolves to itself', () => {
+      const resolver = makeResolver({
+        resolveModule: jest.fn((_from: string, to: string) => to),
+      });
+      const r = new Resolution(resolver, [], []);
+
+      expect(r.resolveCjs('/a', 'path')).toBe('path');
+
+      expect(r.isResolvedForCjs('/a', 'path')).toBe(false);
+    });
+
+    test('forgets the marked paths on clear', () => {
+      const r = new Resolution(makeResolver(), [], []);
+      r.markResolvedForCjs('/a', '/b.cjs');
+
+      r.clear();
+
+      expect(r.isResolvedForCjs('/a', '/b.cjs')).toBe(false);
+    });
+  });
+
   describe('async resolve', () => {
     test('does not cache (each call hits the resolver)', async () => {
       const resolver = makeResolver();
