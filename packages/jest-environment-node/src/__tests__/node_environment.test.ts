@@ -172,6 +172,45 @@ describe('globals cleanup in on mode', () => {
 
     expect(value).toEqual({foo: 1});
   });
+
+  it('keeps the built-ins that fake timers replaced', async () => {
+    const {Date: RealDate, Intl: RealIntl} = env.global;
+    env.fakeTimersModern!.useFakeTimers();
+    expect(env.global.Date).not.toBe(RealDate);
+
+    // Restores the real ones
+    await env.teardown();
+
+    expect(typeof RealDate.now).toBe('function');
+    expect(typeof RealIntl.DateTimeFormat).toBe('function');
+  });
+
+  it('keeps a built-in that a test replaced and put back', async () => {
+    const [RealMap, FakeMap] = runInContext(
+      `const RealMap = Map;
+       globalThis.Map = class FakeMap { static foo = 1; };
+       const FakeMap = Map;
+       globalThis.Map = RealMap;
+       [RealMap, FakeMap];`,
+      env.getVmContext()!,
+    );
+
+    await env.teardown();
+
+    expect(typeof RealMap.groupBy).toBe('function');
+    expect(FakeMap).not.toHaveProperty('foo');
+  });
+
+  it('releases the built-ins at teardown', async () => {
+    const {keptValues} = Reflect.get(env, '_globalProxy') as {
+      keptValues: Set<unknown>;
+    };
+    expect(keptValues).toContain(env.global.Date);
+
+    await env.teardown();
+
+    expect(keptValues.size).toBe(0);
+  });
 });
 
 describe('lazy globals', () => {

@@ -145,6 +145,11 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
     const contextGlobals = new Set(
       Object.getOwnPropertyNames(global) as GlobalProperties,
     );
+    // Fake timers put the real `Date` back, which registers it like an object
+    // that the test created. Emptying it breaks code that is still running.
+    this._globalProxy.keepAtTeardown(
+      [...contextGlobals].map(property => global[property]),
+    );
     for (const [nodeGlobalsKey, descriptor] of nodeGlobals) {
       // Reading an accessor global resolves it - on Node 26 the builtin modules
       // are lazy globals, so this would load every one of them (and emit their
@@ -316,6 +321,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
   private isEnvSetup = false;
   private propertyToValue = new Map<string | symbol, unknown>();
   private leftovers: Array<{property: string | symbol; value: unknown}> = [];
+  private keptValues = new Set<unknown>();
 
   constructor() {
     this.register = this.register.bind(this);
@@ -323,6 +329,14 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
 
   proxy(): typeof globalThis {
     return this.globalProxy;
+  }
+
+  /**
+   * Never deletes the properties of these values, even if they are set on the
+   * global object again.
+   */
+  keepAtTeardown(values: Array<unknown>): void {
+    this.keptValues = new Set(values);
   }
 
   /**
@@ -337,6 +351,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
    * Deletes any property that was set on the global object, except for:
    * 1. Properties that were set before {@link #envSetupCompleted} was invoked.
    * 2. Properties protected by {@link #protectProperties}.
+   * 3. Values passed to {@link #keepAtTeardown}.
    */
   clear(): void {
     for (const {value} of [
@@ -346,10 +361,13 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
       })),
       ...this.leftovers,
     ]) {
-      deleteProperties(value);
+      if (!this.keptValues.has(value)) {
+        deleteProperties(value);
+      }
     }
     this.propertyToValue.clear();
     this.leftovers = [];
+    this.keptValues.clear();
     this.global = {} as typeof globalThis;
     this.globalProxy = {} as typeof globalThis;
   }
