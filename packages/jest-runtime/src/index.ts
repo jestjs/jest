@@ -287,12 +287,14 @@ export default class Runtime {
         requiredFrom: string,
         isRequireActual: boolean,
         moduleName: string | undefined,
+        isManualMock: boolean,
       ) =>
         this.esmLoader.requireEsmModule<T>(
           modulePath,
           requiredFrom,
           isRequireActual,
           moduleName,
+          isManualMock,
         ),
       resolution: this._resolution,
       testState: this.testState,
