@@ -17,6 +17,8 @@ test('fails tests that end before an assertion finished', () => {
   expect(
     Object.fromEntries(results.map(({status, title}) => [title, status])),
   ).toEqual({
+    'async matcher after resolves, never settles': 'failed',
+    'async matcher, never settles': 'failed',
     awaited: 'passed',
     'concurrent, awaited': 'passed',
     'concurrent, not awaited': 'failed',
@@ -25,11 +27,22 @@ test('fails tests that end before an assertion finished', () => {
     'rejects, never settles': 'failed',
     'resolves, never settles': 'failed',
     returned: 'passed',
+    'unusual promise, never settles': 'failed',
     'waits for the late failure': 'passed',
   });
   expect(
     stderr.match(
       /The test ended before this assertion finished\. Add `await` before `expect`, or return the promise\.\n\n.*?> \d+ \| {3}expect\(/gs,
     ),
-  ).toHaveLength(4);
+  ).toHaveLength(7);
+});
+
+test('works when a setup file loaded an older version of `expect`', () => {
+  const {json} = runWithJson('pending-assertions-old-expect');
+  const results = json.testResults[0].assertionResults;
+
+  expect(results.map(({status, title}) => [title, status])).toEqual([
+    ['matcher', 'passed'],
+    ['resolves', 'passed'],
+  ]);
 });

@@ -129,9 +129,9 @@ await expect(Promise.reject('apple')).rejects.not.toThrow();
 
 If a test now fails, check whether the promise should reject with that value.
 
-### Unfinished `.resolves` and `.rejects` assertions fail the test
+### Unfinished async assertions fail the test
 
-A test fails if it ends while an assertion with `.resolves` or `.rejects` still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
+A test fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
 
 To fix the test, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
 

@@ -185,14 +185,14 @@ const waitForPromise = (
 ) => {
   const {pendingAssertions} = getState();
   const pending: PendingAssertion = {error};
-  pendingAssertions.add(pending);
+  pendingAssertions?.add(pending);
   pending.promise = promise.then(
     value => {
-      pendingAssertions.delete(pending);
+      pendingAssertions?.delete(pending);
       return onResolved(value);
     },
     error_ => {
-      pendingAssertions.delete(pending);
+      pendingAssertions?.delete(pending);
       return onRejected(error_);
     },
   );
@@ -424,9 +424,19 @@ const makeThrowingMatcher = (
           Error.captureStackTrace(asyncError, throwingMatcher);
         }
 
-        return potentialResult
-          .then(aResult => processResult(aResult, asyncError))
-          .catch(handleError);
+        return waitForPromise(
+          potentialResult,
+          // After `.resolves` or `.rejects`, only `err` has the user's code.
+          err ?? asyncError,
+          aResult => {
+            try {
+              return processResult(aResult, asyncError);
+            } catch (error: any) {
+              return handleError(error);
+            }
+          },
+          handleError,
+        );
       }
       return processResult(potentialResult);
     } catch (error: any) {

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* eslint-disable jest/valid-expect */
+/* eslint-disable jest/valid-expect, unicorn/no-thenable */
 
 const later = value =>
   new Promise(resolve => {
@@ -13,12 +13,32 @@ const later = value =>
   });
 const never = new Promise(() => {});
 
+expect.extend({
+  async toSettle(_, promise) {
+    await promise;
+    return {message: () => '', pass: true};
+  },
+});
+
 test('resolves, never settles', () => {
   expect(never).resolves.toBe(1);
 });
 
 test('rejects, never settles', () => {
   expect(never).rejects.toBe(1);
+});
+
+test('async matcher, never settles', () => {
+  expect(1).toSettle(never);
+});
+
+test('async matcher after resolves, never settles', async () => {
+  expect(Promise.resolve(1)).resolves.toSettle(never);
+  await later();
+});
+
+test('unusual promise, never settles', () => {
+  expect({then: () => ({})}).resolves.toBe(1);
 });
 
 test('fails after the test', () => {
@@ -36,6 +56,7 @@ test.concurrent('concurrent, awaited', async () => {
 test('awaited', async () => {
   await expect(later(1)).resolves.toBe(1);
   await expect(Promise.reject(1)).rejects.toBe(1);
+  await expect(1).toSettle(later());
 });
 
 test('returned', () => expect(later(1)).resolves.toBe(1));

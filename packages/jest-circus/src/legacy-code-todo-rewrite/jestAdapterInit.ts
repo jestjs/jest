@@ -426,11 +426,11 @@ const _addSuppressedErrors = (test: Circus.TestEntry) => {
 };
 
 const _addPendingAssertionErrors = (test: Circus.TestEntry) => {
-  const {pendingAssertions} = jestExpect.getState();
+  const {pendingAssertions = new Set()} = jestExpect.getState();
   jestExpect.setState({pendingAssertions: new Set()});
   for (const {error, promise} of pendingAssertions) {
     // The test already fails, so a later failure must not end the process.
-    promise?.catch(() => undefined);
+    Promise.resolve(promise).catch(() => undefined);
     error.message =
       'The test ended before this assertion finished. Add `await` before `expect`, or return the promise.';
     test.errors.push(error);

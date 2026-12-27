@@ -89,8 +89,11 @@ export interface MatcherState {
   isExpectingAssertionsError?: Error;
   isNot?: boolean;
   numPassingAsserts: number;
-  /** Assertions with `.resolves` or `.rejects` that wait for their promise. */
-  pendingAssertions: Set<PendingAssertion>;
+  /**
+   * Assertions that wait for a promise. Missing if a setup file loaded an older
+   * version of `expect` first, because all versions share this state.
+   */
+  pendingAssertions?: Set<PendingAssertion>;
   promise?: string;
   suppressedErrors: Array<Error>;
   testPath?: string;
