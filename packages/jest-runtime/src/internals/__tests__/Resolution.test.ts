@@ -273,6 +273,29 @@ describe('Resolution', () => {
     });
   });
 
+  describe('markResolvedForCjs', () => {
+    test('uses the path as it is, only for the same importer', () => {
+      const resolution = new Resolution(makeResolver(), [], []);
+
+      resolution.markResolvedForCjs('/a', '/b.cjs');
+
+      expect(resolution.resolveCjs('/a', '/b.cjs')).toBe('/b.cjs');
+      expect(resolution.resolveCjs('/other', '/b.cjs')).toBe(
+        '/resolved//b.cjs',
+      );
+    });
+
+    test('does not affect another test file with the same resolver', () => {
+      const resolver = makeResolver();
+
+      new Resolution(resolver, [], []).markResolvedForCjs('/a', '/b.cjs');
+
+      expect(new Resolution(resolver, [], []).resolveCjs('/a', '/b.cjs')).toBe(
+        '/resolved//b.cjs',
+      );
+    });
+  });
+
   describe('async resolve', () => {
     test('does not cache (each call hits the resolver)', async () => {
       const resolver = makeResolver();
