@@ -82,6 +82,34 @@ type AttemptRecord = {
   writes: AttemptWrites | undefined;
 };
 
+// A hint is joined onto the test name with ': ' before the key is built, and a
+// test name can contain ': ' too. So a key can belong to its whole name, or to
+// any part of it that ends before a ': '.
+function groupKeysByTestName(
+  keys: Iterable<string>,
+): Map<string, Array<string>> {
+  const keysByTestName = new Map<string, Array<string>>();
+  for (const key of keys) {
+    const name = keyToTestName(key);
+    let end = name.indexOf(': ');
+    while (end !== -1) {
+      addKey(name.slice(0, end), key);
+      end = name.indexOf(': ', end + 1);
+    }
+    addKey(name, key);
+  }
+  return keysByTestName;
+
+  function addKey(testName: string, key: string) {
+    const testKeys = keysByTestName.get(testName);
+    if (testKeys) {
+      testKeys.push(key);
+    } else {
+      keysByTestName.set(testName, [key]);
+    }
+  }
+}
+
 export default class SnapshotState {
   private _counters: Map<string, number>;
   private _dirty: boolean;
@@ -92,6 +120,7 @@ export default class SnapshotState {
   private _attemptRecordsByTest: WeakMap<object, AttemptRecord>;
   private _writeCount: number;
   private readonly _uncheckedKeys: Set<string>;
+  private _uncheckedKeysByTestName: Map<string, Array<string>> | undefined;
   private readonly _prettierPath: string | null;
   private readonly _rootDir: string;
 
@@ -133,14 +162,10 @@ export default class SnapshotState {
   }
 
   markSnapshotsAsCheckedForTest(testName: string): void {
-    for (const uncheckedKey of this._uncheckedKeys) {
-      const keyTestName = keyToTestName(uncheckedKey);
-      // A hint is joined onto the test name with ': ' before the key is built,
-      // so the recovered name of a hinted snapshot is longer than the name the
-      // runner reports for the test that took it.
-      if (keyTestName === testName || keyTestName.startsWith(`${testName}: `)) {
-        this._uncheckedKeys.delete(uncheckedKey);
-      }
+    this._uncheckedKeysByTestName ??= groupKeysByTestName(this._uncheckedKeys);
+    const testKeys = this._uncheckedKeysByTestName.get(testName) ?? [];
+    for (const key of testKeys) {
+      this._uncheckedKeys.delete(key);
     }
   }
 
@@ -271,6 +296,7 @@ export default class SnapshotState {
     for (const key of record.checkedKeys) {
       this._uncheckedKeys.add(key);
     }
+    this._uncheckedKeysByTestName = undefined;
     for (const [testName, previous] of record.counters) {
       if (previous === undefined) {
         this._counters.delete(testName);

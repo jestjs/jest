@@ -314,4 +314,61 @@ describe('markSnapshotsAsCheckedForTest', () => {
     // Telling them apart needs ownership the key format does not record.
     expect(snapshotState.getUncheckedKeys()).toEqual([]);
   });
+
+  test.each([
+    ['a', []],
+    ['a: b', ['a: other 1']],
+    ['a: b: c', ['a: b 1', 'a: other 1']],
+    ['b', ['a: b 1', 'a: b: c 1', 'a: other 1']],
+  ])('finds the keys of %j when names contain the separator', (name, left) => {
+    const snapshotState = stateWithKeys(['a: b 1', 'a: b: c 1', 'a: other 1']);
+
+    snapshotState.markSnapshotsAsCheckedForTest(name);
+
+    expect(snapshotState.getUncheckedKeys()).toEqual(left);
+  });
+
+  test('claims the keys of one test after another', () => {
+    const snapshotState = stateWithKeys(['a test 1', 'b test 1', 'c test 1']);
+
+    snapshotState.markSnapshotsAsCheckedForTest('a test');
+    snapshotState.markSnapshotsAsCheckedForTest('no snapshots');
+    snapshotState.markSnapshotsAsCheckedForTest('c test');
+
+    expect(snapshotState.getUncheckedKeys()).toEqual(['b test 1']);
+  });
+
+  test('claims the keys that clearing an earlier attempt gave back', () => {
+    const snapshotState = stateWithKeys(['a test 1', 'b test 1']);
+    const testIdentity = {};
+    snapshotState.match({
+      isInline: false,
+      received: 'value',
+      testIdentity,
+      testName: 'a test',
+    });
+    snapshotState.markSnapshotsAsCheckedForTest('b test');
+    expect(snapshotState.getUncheckedKeys()).toEqual([]);
+
+    snapshotState.clear(testIdentity);
+    expect(snapshotState.getUncheckedKeys()).toEqual(['a test 1']);
+    snapshotState.markSnapshotsAsCheckedForTest('a test');
+
+    expect(snapshotState.getUncheckedKeys()).toEqual([]);
+  });
+
+  test('reads each key once, however many tests are skipped', () => {
+    const snapshotState = stateWithKeys(['a test 1', 'b test 1', 'c test 1']);
+    const uncheckedKeys = jest.spyOn(Set.prototype, Symbol.iterator);
+
+    snapshotState.markSnapshotsAsCheckedForTest('x test');
+    const readsOfFirstTest = uncheckedKeys.mock.calls.length;
+    snapshotState.markSnapshotsAsCheckedForTest('y test');
+    snapshotState.markSnapshotsAsCheckedForTest('z test');
+    const reads = uncheckedKeys.mock.calls.length;
+    uncheckedKeys.mockRestore();
+
+    expect(readsOfFirstTest).toBe(1);
+    expect(reads).toBe(1);
+  });
 });
