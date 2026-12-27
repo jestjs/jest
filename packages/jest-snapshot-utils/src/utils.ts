@@ -144,6 +144,7 @@ export const getSnapshotData = (
 } => {
   const data = Object.create(null);
   let snapshotContents = '';
+  let readError: Error | undefined;
 
   if (fs.existsSync(snapshotPath)) {
     try {
@@ -151,7 +152,9 @@ export const getSnapshotData = (
       // eslint-disable-next-line no-new-func
       const populate = new Function('exports', snapshotContents);
       populate(data);
-    } catch {}
+    } catch (error: any) {
+      readError = error;
+    }
   }
 
   const validationResult = validateSnapshotHeader(snapshotContents);
@@ -159,6 +162,16 @@ export const getSnapshotData = (
 
   if (update === 'none' && isInvalid) {
     throw validationResult;
+  }
+
+  // With `--updateSnapshot`, Jest writes the file again, for example after a
+  // merge conflict.
+  if (update !== 'all' && readError) {
+    throw new Error(
+      `Cannot read the snapshot file ${snapshotPath}: ${readError.message}\n\n` +
+        'Fix the file, or run Jest with `--updateSnapshot` to write it again.',
+      {cause: readError},
+    );
   }
 
   let dirty = false;

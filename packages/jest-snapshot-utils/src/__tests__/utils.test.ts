@@ -195,6 +195,45 @@ test('getSnapshotData() does not throw for when updating', () => {
   expect(() => getSnapshotData(filename, update)).not.toThrow();
 });
 
+describe('getSnapshotData() with a broken file', () => {
+  const filename = path.join(__dirname, 'broken.snap');
+  const mockContents = (header: string) =>
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(`${header}\n\nexports[\`myKey\`] = \`<div>`);
+
+  test.each(['new', 'none'] as const)('throws for %s', update => {
+    mockContents(
+      `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`,
+    );
+
+    expect(() => getSnapshotData(filename, update)).toThrow(
+      expect.objectContaining({
+        cause: expect.objectContaining({name: 'SyntaxError'}),
+        message: expect.stringContaining(
+          `Cannot read the snapshot file ${filename}: `,
+        ),
+      }),
+    );
+  });
+
+  test('replaces it when updating', () => {
+    mockContents(
+      `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`,
+    );
+
+    expect(getSnapshotData(filename, 'all').data).toEqual({});
+  });
+
+  test('reports a newer version first', () => {
+    mockContents(`// Jest Snapshot v2, ${SNAPSHOT_GUIDE_LINK}`);
+
+    expect(() => getSnapshotData(filename, 'none')).toThrow(
+      'Outdated Jest version',
+    );
+  });
+});
+
 test('getSnapshotData() marks invalid snapshot dirty when updating', () => {
   const filename = path.join(__dirname, 'old-snapshot.snap');
   jest
