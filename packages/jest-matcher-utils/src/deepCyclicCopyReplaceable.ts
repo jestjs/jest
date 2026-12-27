@@ -88,8 +88,23 @@ const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
 
 /** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
-export const isKeptByReference = (value: unknown): boolean =>
-  isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
+export const isKeptByReference = (value: unknown): boolean => {
+  const tag = Object.prototype.toString.call(value);
+  if (tag === '[object Blob]' || tag === '[object File]') {
+    // Copy real files so the diff can replace values that satisfy asymmetric matchers.
+    // A mock can supply all the printed fields but still throw on lastModified.
+    try {
+      return (
+        !plugins.BlobAndFile.test(value) ||
+        (tag === '[object File]' &&
+          typeof (value as File).lastModified !== 'number')
+      );
+    } catch {
+      return true;
+    }
+  }
+  return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
+};
 
 export default function deepCyclicCopyReplaceable<T>(
   value: T,

@@ -8,6 +8,7 @@
 import * as path from 'path';
 import {replacePathSepForRegex} from 'jest-regex-util';
 import {
+  hasSyncEsm,
   testWithSyncEsm,
   testWithVmEsm,
   testWithoutSyncEsm,
@@ -219,6 +220,163 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
       expect(parentModule.children[0].exports).toBe(noMarkerExports);
     },
   );
+
+  describe('a file whose require() meets ESM syntax that nothing can load', () => {
+    const requireEsmErrorFor = (...segments: Array<string>) =>
+      expect.objectContaining({
+        code: 'ERR_REQUIRE_ESM',
+        message: expect.stringContaining(
+          `Must use import to load ES Module: ${path.join(ROOT_DIR, ...segments)}`,
+        ),
+      });
+
+    testWithoutSyncEsm(
+      'throws ERR_REQUIRE_ESM for the required file when CommonJS requires it',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          rootDir: ROOT_DIR,
+          transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+        });
+        expect(() =>
+          runtime.requireModule(FROM, './requires-esm-no-marker.cjs'),
+        ).toThrow(
+          requireEsmErrorFor('node_modules', 'esm-no-marker', 'index.js'),
+        );
+      },
+    );
+
+    (hasSyncEsm ? test.skip : testWithVmEsm)(
+      'rejects with ERR_REQUIRE_ESM for the required file when ESM imports the CommonJS file',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          rootDir: ROOT_DIR,
+          transformIgnorePatterns: [replacePathSepForRegex('/node_modules/')],
+        });
+        await expect(
+          runtime.unstable_importModule(
+            FROM,
+            './import-requires-esm-no-marker.mjs',
+          ),
+        ).rejects.toThrow(
+          requireEsmErrorFor('node_modules', 'esm-no-marker', 'index.js'),
+        );
+      },
+    );
+
+    test('throws ERR_REQUIRE_ESM for a manual mock loaded through jest.mock', async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      expect(() =>
+        runtime.requireModule(FROM, './requires-mocked-with-esm-syntax.cjs'),
+      ).toThrow(requireEsmErrorFor('__mocks__', 'mocked-with-esm-syntax.js'));
+    });
+
+    for (const load of ['createdRequire', 'require', 'requireActual']) {
+      testWithoutSyncEsm(
+        `throws ERR_REQUIRE_ESM from ${load} after its file has loaded`,
+        async () => {
+          const runtime = await createRuntime(__filename, {
+            rootDir: ROOT_DIR,
+            transform: {},
+          });
+          const loaders = runtime.requireModule(
+            FROM,
+            './requires-esm-syntax-lazily.cjs',
+          );
+          expect(loaders[load]).toThrow(
+            requireEsmErrorFor('node_modules', 'esm-no-marker', 'index.js'),
+          );
+        },
+      );
+    }
+
+    test('throws ERR_REQUIRE_ESM for a manual mock first required after its file has loaded', async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const {requireMock} = runtime.requireModule(
+        FROM,
+        './requires-esm-syntax-lazily.cjs',
+      );
+      expect(requireMock).toThrow(
+        requireEsmErrorFor('__mocks__', 'mocked-with-esm-syntax.js'),
+      );
+    });
+
+    test('throws the CJS SyntaxError for a .cjs manual mock', async () => {
+      const runtime = await createRuntime(__filename, {
+        rootDir: ROOT_DIR,
+        transform: {},
+      });
+      const {requireCjsMock} = runtime.requireModule(
+        FROM,
+        './requires-esm-syntax-lazily.cjs',
+      );
+      expect(requireCjsMock).toThrow(
+        expect.objectContaining({
+          message: expect.stringContaining("Unexpected token 'export'"),
+          name: 'SyntaxError',
+        }),
+      );
+    });
+
+    testWithVmEsm(
+      'rejects with ERR_REQUIRE_ESM for a manual mock when ESM imports the file that requires it',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          rootDir: ROOT_DIR,
+          transform: {},
+        });
+        await expect(
+          runtime.unstable_importModule(
+            FROM,
+            './import-requires-mocked-with-esm-syntax.mjs',
+          ),
+        ).rejects.toThrow(
+          requireEsmErrorFor('__mocks__', 'mocked-with-esm-syntax.js'),
+        );
+      },
+    );
+
+    testWithSyncEsm(
+      'rejects with ERR_REQUIRE_ESM for a manual mock when the file that requires it is automocked',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          automock: true,
+          rootDir: ROOT_DIR,
+          transform: {},
+        });
+        await expect(
+          runtime.unstable_importModule(
+            FROM,
+            './import-requires-mocked-with-esm-syntax.mjs',
+          ),
+        ).rejects.toThrow(
+          requireEsmErrorFor('__mocks__', 'mocked-with-esm-syntax.js'),
+        );
+      },
+    );
+
+    testWithVmEsm(
+      'rejects with ERR_REQUIRE_ESM for a manual mock of an imported CommonJS file',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          rootDir: ROOT_DIR,
+          transform: {},
+        });
+        const {load} = runtime.requireModule(
+          FROM,
+          './imports-sibling-mocked-with-esm-syntax.cjs',
+        );
+        await expect(load()).rejects.toThrow(
+          requireEsmErrorFor('__mocks__', 'sibling-mocked-with-esm-syntax.js'),
+        );
+      },
+    );
+  });
 
   testWithSyncEsm(
     'deduplicates an ESM-fallback module imported via a diamond graph (same module, two importers)',
