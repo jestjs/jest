@@ -58,6 +58,10 @@ With `jest-circus`, every `test.concurrent` test has its own assertion count for
 
 An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
+### Unknown command line options
+
+Jest rejects every unknown option. Jest 30 ignored them if they were written as `--name=value`, `--no-name` or `--name.key`, so `--coverageThreshol='{…}'` had no effect. Fix the name of the option, or remove it.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.

@@ -77,9 +77,8 @@ export default function validateCLIOptions(
   options: Record<string, Options> & {
     deprecationEntries?: DeprecatedOptions;
   } = {},
-  rawArgv: Array<string> = [],
 ): boolean {
-  const yargsSpecialOptions = ['$0', '_', 'help', 'h'];
+  const yargsSpecialOptions = ['$0', '_', 'help', 'h', 'version'];
 
   const allowedOptions = Object.keys(options).reduce(
     (acc, option) =>
@@ -109,11 +108,17 @@ export default function validateCLIOptions(
     validateDeprecatedOptions(deprecatedOptions, CLIDeprecations, argv);
   }
 
+  // For `--foo-bar`, `yargs` also adds `fooBar`.
+  const camelCased = new Set(
+    Object.keys(argv)
+      .filter(arg => arg.includes('-'))
+      .map(arg => camelcase(arg, {locale: 'en-US'})),
+  );
   const unrecognizedOptions = Object.keys(argv).filter(
     arg =>
       !allowedOptions.has(camelcase(arg, {locale: 'en-US'})) &&
       !allowedOptions.has(arg) &&
-      (rawArgv.length === 0 || rawArgv.includes(arg)),
+      !camelCased.has(arg),
   );
 
   if (unrecognizedOptions.length > 0) {

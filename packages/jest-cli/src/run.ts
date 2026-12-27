@@ -67,14 +67,7 @@ export async function buildArgv(
     argv.maxWorkers = argv.maxWorkers.at(-1) as string;
   }
 
-  validateCLIOptions(
-    argv,
-    {...args.options, deprecationEntries},
-    // strip leading dashes
-    Array.isArray(rawArgv)
-      ? rawArgv.map(rawArgv => rawArgv.replace(/^--?/, ''))
-      : Object.keys(rawArgv),
-  );
+  validateCLIOptions(argv, {...args.options, deprecationEntries});
 
   // strip dashed args
   return Object.keys(argv).reduce<Config.Argv>(
