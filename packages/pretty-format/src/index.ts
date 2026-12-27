@@ -451,9 +451,14 @@ const isPrimitive = (val: unknown) =>
 // look for. Their `test` functions and this one must agree.
 function isPlain(val: any): boolean {
   try {
-    const name = val.constructor.name;
+    const {constructor} = val;
+    // `DOMElement` also reads these if a value has no constructor name.
+    const isPlainType =
+      constructor === undefined
+        ? val.tagName === undefined && val.hasAttribute === undefined
+        : constructor.name === 'Object' || constructor.name === 'Array';
     return (
-      (name === 'Object' || name === 'Array') &&
+      isPlainType &&
       val.$$typeof === undefined &&
       val.nodeType === undefined &&
       val['@@__IMMUTABLE_ITERABLE__@@'] === undefined &&

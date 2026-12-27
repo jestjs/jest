@@ -833,6 +833,15 @@ describe('prettyFormat()', () => {
     {'@@__IMMUTABLE_RECORD__@@': true},
     {[Symbol.toStringTag]: 'Blob', size: 1, type: 'text/plain'},
     {attributes: [], childNodes: [], nodeType: 1, tagName: 'custom-element'},
+    {$$typeof: Symbol.for('react.test.json'), __proto__: null, type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true, __proto__: null},
+    {'@@__IMMUTABLE_RECORD__@@': true, __proto__: null},
+    {
+      __proto__: null,
+      [Symbol.toStringTag]: 'Blob',
+      size: 1,
+      type: 'text/plain',
+    },
   ])('finds the built-in plugin for a plain object: %j', val => {
     const matchingPlugins = Object.values(builtInPlugins).filter(plugin =>
       plugin.test(val),
