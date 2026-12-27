@@ -54,11 +54,11 @@ function addEntries<T>(
   add: (a: T, b: T) => T,
 ): Record<string, T> | undefined {
   const sum: Record<string, T> = {};
-  for (const key of Object.keys(target)) {
+  for (const [key, count] of Object.entries(target)) {
     if (!(key in source)) {
       return undefined;
     }
-    sum[key] = add(target[key], source[key]);
+    sum[key] = add(count, source[key]);
   }
   return sum;
 }
