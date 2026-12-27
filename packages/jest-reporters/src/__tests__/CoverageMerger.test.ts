@@ -166,6 +166,18 @@ test('does not change the counts that a reporter kept', () => {
   }
 });
 
+test('uses the path of a file instead of its key', () => {
+  const results = [1, 2].map(number => ({
+    './sign.js': cover(code, [number])['/sign.js'],
+  }));
+
+  const merged = mergeAll(results);
+
+  expect(istanbulMerge).not.toHaveBeenCalled();
+  expect(Object.keys(merged)).toEqual(['/sign.js']);
+  expect(plain(merged)).toEqual(plain(mergeAllWithIstanbul(results)));
+});
+
 const withoutHash = (coverage: CoverageMapData) =>
   edit(coverage, file => {
     delete file.hash;
@@ -247,6 +259,19 @@ test.each<[string, Array<CoverageMapData>]>([
           cover(code, [1]),
           edit(cover(code, [2]), file => {
             delete file[hits][0];
+          }),
+        ],
+      ],
+      [
+        `has more entries in ${map} than before`,
+        [
+          cover(code, [1]),
+          edit(cover(code, [2]), file => {
+            // `movedCode` has the same entries at other locations.
+            const moved = cover(movedCode, [2])['/sign.js'] as FileCoverageData;
+            const count = Object.keys(file[hits]).length;
+            file[hits][count] = moved[hits][0];
+            file[map][count] = moved[map][0];
           }),
         ],
       ],

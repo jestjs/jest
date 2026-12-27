@@ -48,14 +48,18 @@ const addCounts = (a: number, b: number) => a + b;
 const addBranchCounts = (a: Array<number>, b: Array<number>) =>
   a.map((count, index) => count + b[index]);
 
-// Returns `undefined` when `source` has no count for an entry.
+// Returns `undefined` when `source` has counts for other entries.
 function addEntries<T>(
   target: Record<string, T>,
   source: Record<string, T>,
   add: (a: T, b: T) => T,
 ): Record<string, T> | undefined {
   const sum: Record<string, T> = {};
-  for (const [key, count] of Object.entries(target)) {
+  const entries = Object.entries(target);
+  if (entries.length !== Object.keys(source).length) {
+    return undefined;
+  }
+  for (const [key, count] of entries) {
     if (!(key in source)) {
       return undefined;
     }
@@ -98,19 +102,21 @@ export default class CoverageMerger {
     const other = istanbulCoverage.createCoverageMap(coverage);
     const rest: CoverageMapData = {};
 
-    for (const path of other.files()) {
-      const file = other.fileCoverageFor(path);
+    for (const key of other.files()) {
+      const file = other.fileCoverageFor(key);
+      // Istanbul stores the file under this path, whatever its key is.
+      const {path} = file;
       const {hash} = file.data as HashedFileCoverage;
 
       if (!this._hashes.has(path)) {
         this._hashes.set(path, hash);
-        rest[path] = file;
+        rest[key] = file;
       } else if (
         !this._checkLayout(path, hash) ||
         !addHits(this._coverageMap.fileCoverageFor(path).data, file.data)
       ) {
         this._hashes.set(path, undefined);
-        rest[path] = file;
+        rest[key] = file;
       }
     }
 
