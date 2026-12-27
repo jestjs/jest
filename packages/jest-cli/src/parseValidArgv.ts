@@ -50,12 +50,30 @@ export default function parseValidArgv(
 
   // `yargs` prints the help for `jest help` too.
   const wantsHelp = argv.help || argv._.includes('help');
+  // Set by the script that `yargs` generates for shell completion.
+  const wantsCompletions = 'get-yargs-completions' in argv;
 
-  if (error || hasInvalidChoice || wantsHelp || argv.version) {
+  if (
+    error ||
+    hasInvalidChoice ||
+    wantsHelp ||
+    wantsCompletions ||
+    argv.version
+  ) {
     return null;
   }
 
-  const validArgv: Config.Argv = {...argv, $0: 'jest'};
+  const validArgv: Config.Argv = {
+    ...argv,
+    $0: 'jest',
+    // The parser leaves numbers after `--` as strings, but `yargs` does not.
+    _: argv._.map(value =>
+      parser.looksLikeNumber(value) &&
+      Number.isSafeInteger(Math.floor(Number(value)))
+        ? Number(value)
+        : value,
+    ),
+  };
 
   try {
     check(validArgv);

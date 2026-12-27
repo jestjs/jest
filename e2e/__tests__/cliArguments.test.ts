@@ -29,6 +29,7 @@ test('parses valid arguments like yargs, without loading it', () => {
     ['--config', '{"rootDir": "."}'],
     ['--config={"testMatch": ["**/*.js"]}'],
     ['--shard=1/2', '--', '--notAnOption'],
+    ['1.0', '--', '1.0', '007', '1e3', '0x10', '1.5', '9007199254740993'],
     ['--reporters=default', '--reporters', 'summary'],
     ['--bail', '3'],
     ['--bail', 'path'],
@@ -54,6 +55,7 @@ test.each([
   {args: ['-h'], message: 'Usage: '},
   {args: ['help'], message: 'Usage: '},
   {args: ['--version'], message: '-dev'},
+  {args: ['--get-yargs-completions', '--runInB'], message: '--runInBand'},
 ])('prints something for $args', ({args, message}) => {
   const {exitCode, stdout} = runJest(DIR, args);
 
