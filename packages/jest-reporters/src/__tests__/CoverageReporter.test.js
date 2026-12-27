@@ -798,6 +798,41 @@ describe('onRunComplete', () => {
     worker.mockClear();
   });
 
+  test.each([null, undefined])(
+    'getLastError() returns an error when a transformer throws %p',
+    async thrown => {
+      const consoleError = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const {worker} = require('../CoverageWorker');
+      worker.mockRejectedValueOnce(thrown);
+      const testReporter = new CoverageReporter(
+        {collectCoverage: true, coverageReporters: [], maxWorkers: 1},
+        {},
+      );
+      testReporter.log = jest.fn();
+      const context = {
+        config: {collectCoverageFrom: ['**/*.js']},
+        hasteFS: {matchFilesWithGlob: () => ['/broken.js']},
+      };
+
+      await testReporter.onRunComplete(new Set([context]), {
+        ...mockAggResults,
+        coverageMap: libCoverage.createCoverageMap({}),
+      });
+
+      expect(testReporter.getLastError()).toMatchObject({
+        cause: new Error(`${thrown} was thrown`),
+        message: 'Failed to collect coverage from /broken.js',
+      });
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(`ERROR: ${thrown} was thrown`),
+      );
+      consoleError.mockRestore();
+      worker.mockClear();
+    },
+  );
+
   test('evaluates candidate configs in order until coverage is produced for a shared path', async () => {
     const coverageWorker = require('../CoverageWorker');
     const sharedFile = path.resolve('/path/to/shared-file.js');

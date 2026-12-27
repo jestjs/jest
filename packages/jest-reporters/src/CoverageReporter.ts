@@ -328,7 +328,9 @@ export default class CoverageReporter extends BaseReporter {
                 }
                 break;
               }
-            } catch (error: any) {
+            } catch (error_: any) {
+              // A transformer can throw anything, even `null`.
+              const error = error_ ?? new Error(`${error_} was thrown`);
               logCollectionError(filename, error);
               this._setError(
                 new Error(`Failed to collect coverage from ${filename}`, {
