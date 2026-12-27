@@ -19,8 +19,8 @@
  * does not expose it.
  *
  * To start the test, run:
- *   node test.js 1000
- *   node test.js 100000
+ *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 1000
+ *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000
  *
  * Measured on an M-series laptop, median of 5, with deep paths:
  *
@@ -34,22 +34,25 @@
  * revisiting that.
  */
 
-'use strict';
+import * as assert from 'node:assert';
+import {createRequire} from 'node:module';
+import * as path from 'node:path';
+import {type BenchNode, Suite} from 'bench-node';
+import type {FileMetaData, InternalHasteMap} from '../src/types';
 
-const assert = require('node:assert');
-const path = require('node:path');
-const {performance} = require('node:perf_hooks');
+const require = createRequire(import.meta.url);
 require('@babel/register')({
-  cwd: path.resolve(__dirname, '../../..'),
+  cwd: path.resolve(import.meta.dirname, '../../..'),
   extensions: ['.ts', '.js'],
 });
-const {FileProcessor} = require('../src/lib/FileProcessor');
-const {WorkerPool} = require('../src/lib/WorkerPool');
+const {FileProcessor} =
+  require('../src/lib/FileProcessor') as typeof import('../src/lib/FileProcessor');
+const {WorkerPool} =
+  require('../src/lib/WorkerPool') as typeof import('../src/lib/WorkerPool');
 
-assert(process.argv[2], 'Pass the number of files');
+assert.ok(process.argv[2], 'Pass the number of files');
 
 const fileCount = Number(process.argv[2]);
-const iterations = 5;
 const ROOT = path.join(path.sep, 'root');
 
 function makeOptions() {
@@ -69,10 +72,10 @@ function makeOptions() {
 }
 
 // Every file is visited and present in `map`, so `processFile` returns without
-// dispatching to a worker. Rebuilt per iteration because buildHasteMap mutates.
-function makeHasteMap() {
-  const files = new Map();
-  const map = new Map();
+// dispatching to a worker, and buildHasteMap leaves an equivalent haste map.
+function makeHasteMap(): InternalHasteMap {
+  const files: InternalHasteMap['files'] = new Map();
+  const map: InternalHasteMap['map'] = new Map();
 
   for (let i = 0; i < fileCount; i++) {
     const relativeFilePath = path.join(
@@ -92,62 +95,53 @@ function makeHasteMap() {
     duplicates: new Map(),
     files,
     map,
+    mockDuplicates: new Map(),
     mocks: new Map(),
   };
 }
 
-async function time(withRemoval) {
-  const durations = [];
+function createBenchmark(withRemoval: boolean) {
+  const hasteMap = makeHasteMap();
+  const [firstFile, firstMetadata] = hasteMap.files.entries().next().value!;
+  const changedFiles = new Map([[firstFile, firstMetadata]]);
+  // A removal only has to be reported to trigger the full pass; the file is
+  // already absent from `files`, exactly as the crawlers leave it.
+  const removedFiles = new Map<string, FileMetaData>(
+    withRemoval
+      ? [[path.join('src', 'gone.js'), ['gone', 1, 42, 1, '', null]]]
+      : [],
+  );
 
-  for (let i = 0; i < iterations; i++) {
-    const hasteMap = makeHasteMap();
-    const [firstFile, firstMetadata] = hasteMap.files.entries().next().value;
-    // A removal only has to be reported to trigger the full pass; the file is
-    // already absent from `files`, exactly as the crawlers leave it.
-    const removedFiles = withRemoval
-      ? new Map([[path.join('src', 'gone.js'), ['gone', 1, 42, 1, '', null]]])
-      : new Map();
+  const fileProcessor = new FileProcessor(
+    makeOptions(),
+    console,
+    new WorkerPool({
+      maxWorkers: 1,
+      workerPath: require.resolve('../src/worker'),
+    }),
+  );
 
-    const fileProcessor = new FileProcessor(
-      makeOptions(),
-      console,
-      new WorkerPool({
-        maxWorkers: 1,
-        workerPath: require.resolve('../src/worker'),
-      }),
-    );
-
-    const startTime = performance.now();
+  return async () => {
     const result = await fileProcessor.buildHasteMap(
-      {
-        changedFiles: new Map([[firstFile, firstMetadata]]),
-        hasteMap,
-        removedFiles,
-      },
+      {changedFiles, hasteMap, removedFiles},
       () => {},
     );
-    durations.push(performance.now() - startTime);
 
     // Guard against timing a no-op: the surviving files must still be mapped.
     assert.strictEqual(result.map.size, fileCount);
-  }
-
-  durations.sort((a, b) => a - b);
-  return durations[Math.floor(durations.length / 2)];
+  };
 }
 
-async function main() {
-  // Warm up so the first measured run does not absorb the JIT cost.
-  await time(true);
-
-  const withoutRemoval = await time(false);
-  const withRemoval = await time(true);
+function report(results: Array<BenchNode.BenchmarkResult>) {
+  const [withoutRemoval, withRemoval] = results.map(
+    ({opsSec}) => 1000 / opsSec!,
+  );
 
   console.log('-'.repeat(75));
-  console.log(`median of ${iterations} runs over ${fileCount} files`);
+  console.log(`mean over ${fileCount} files`);
   console.log(
     'one changed file, no removal:',
-    `${withoutRemoval.toFixed(1)} ms`,
+    `${withoutRemoval.toFixed(4)} ms`,
   );
   console.log('one changed file, one removal:', `${withRemoval.toFixed(1)} ms`);
 
@@ -158,7 +152,7 @@ async function main() {
   );
 }
 
-main().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const suite = new Suite({reporter: report});
+suite.add('no removal', createBenchmark(false));
+suite.add('one removal', createBenchmark(true));
+await suite.run();
