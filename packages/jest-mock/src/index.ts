@@ -514,7 +514,7 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+  if (['Number', 'String', 'Boolean', 'Symbol', 'BigInt'].includes(typeName)) {
     return 'constant';
   }
   if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
@@ -549,6 +549,10 @@ function isReadonlyProp(object: unknown, prop: string): boolean {
 
   return false;
 }
+
+// Sinon empties the `methods` of a clock when it removes the fake timers.
+const isRemovedFakeTimer = (original: any): boolean =>
+  original.clock?.methods?.length === 0;
 
 export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
@@ -1398,6 +1402,11 @@ export class ModuleMocker {
       }
 
       const restore = () => {
+        // `jest.useRealTimers()` has already put the real timer back.
+        if (object[methodKey] !== mock && isRemovedFakeTimer(original)) {
+          return;
+        }
+
         if (!isMethodOwner) {
           delete object[methodKey];
         } else if (descriptor?.get) {
