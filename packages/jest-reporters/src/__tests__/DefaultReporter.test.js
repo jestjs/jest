@@ -136,7 +136,8 @@ test('leaves no timers behind when the run completes', () => {
   reporter.onRunStart(aggregatedResults, options);
   reporter.onTestStart(testCase);
   reporter.onTestResult(testCase, testResult, aggregatedResults);
-  process.stdout.write('late output');
+  process.stdout.write('late ');
+  process.stdout.write('output');
   expect(jest.getTimerCount()).toBeGreaterThan(0);
 
   reporter.onRunComplete();
