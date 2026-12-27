@@ -58,6 +58,14 @@ With `jest-circus`, every `test.concurrent` test has its own assertion count for
 
 An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
+### Invalid `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
+
+These values now stop the run with an error:
+
+- `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
+- A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
+- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100% or has extra characters. Jest 30 read `50MB2` as 50 bytes and `150%` as 1 byte.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.

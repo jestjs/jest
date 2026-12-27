@@ -122,6 +122,13 @@ describe('string input', () => {
       });
     });
 
+    test.each(['50MB2', '5x0MB', '-50MB', '150%', '', ' '])(
+      'should throw for %p',
+      input => {
+        expect(() => stringToBytes(input, 51)).toThrow('Unexpected');
+      },
+    );
+
     test('unknown unit', () => {
       expect(() => stringToBytes('50XX')).toThrow('Unexpected input');
     });
