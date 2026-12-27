@@ -1,0 +1,6 @@
+{
+  "jest": {
+    "restoreMocks": true,
+    "testEnvironment": "node"
+  }
+}

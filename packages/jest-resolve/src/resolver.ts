@@ -955,7 +955,12 @@ export default class Resolver {
     options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): string | null {
     const moduleNameMapper = this._options.moduleNameMapper;
-    if (moduleNameMapper == null || moduleNameMapper.length === 0) {
+    // `getModuleID` passes an empty name for `from` itself.
+    if (
+      moduleName === '' ||
+      moduleNameMapper == null ||
+      moduleNameMapper.length === 0
+    ) {
       return null;
     }
 
@@ -1026,7 +1031,11 @@ export default class Resolver {
     options?: Pick<ResolveModuleConfig, 'conditions' | 'skipCustomResolver'>,
   ): Promise<string | null> {
     const moduleNameMapper = this._options.moduleNameMapper;
-    if (moduleNameMapper == null || moduleNameMapper.length === 0) {
+    if (
+      moduleName === '' ||
+      moduleNameMapper == null ||
+      moduleNameMapper.length === 0
+    ) {
       return null;
     }
 
