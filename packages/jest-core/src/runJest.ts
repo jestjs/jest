@@ -131,7 +131,6 @@ const getTestPaths = async (
   globalConfig: Config.GlobalConfig,
   projectConfig: Config.ProjectConfig,
   source: SearchSource,
-  outputStream: WriteStream,
   changedFiles: ChangedFiles | undefined,
   jestHooks: JestHookEmitter,
   filter?: Filter,
@@ -144,7 +143,8 @@ const getTestPaths = async (
   );
 
   if (data.tests.length === 0 && globalConfig.onlyChanged && data.noSCM) {
-    new CustomConsole(outputStream, outputStream).log(NO_REPOSITORY_MESSAGE);
+    // Not to stdout, which can have the list of `--listTests`.
+    process.stderr.write(`${NO_REPOSITORY_MESSAGE}\n`);
   }
 
   const shouldTestArray = await Promise.all(
@@ -282,7 +282,6 @@ export default async function runJest({
         globalConfig,
         context.config,
         searchSource,
-        outputStream,
         changedFilesPromise && (await changedFilesPromise),
         jestHooks,
         filter,

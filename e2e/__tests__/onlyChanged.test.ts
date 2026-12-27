@@ -97,9 +97,20 @@ describe('without a repository', () => {
   });
 
   test('`--passWithNoTests` passes', () => {
-    const {exitCode, stdout} = runJest(DIR, ['-o', '--passWithNoTests']);
+    const {exitCode, stderr} = runJest(DIR, ['-o', '--passWithNoTests']);
 
-    expect(stdout).toContain('Jest can only find uncommitted changed files');
+    expect(stderr).toContain('Jest can only find uncommitted changed files');
+    expect(exitCode).toBe(0);
+  });
+
+  test('`--passWithNoTests` keeps the message out of the test list', () => {
+    const {exitCode, stdout} = runJest(DIR, [
+      '-o',
+      '--passWithNoTests',
+      '--listTests',
+    ]);
+
+    expect(stdout).toBe('');
     expect(exitCode).toBe(0);
   });
 
