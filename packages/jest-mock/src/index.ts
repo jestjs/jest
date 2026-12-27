@@ -508,7 +508,7 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+  if (['Number', 'String', 'Boolean', 'Symbol', 'BigInt'].includes(typeName)) {
     return 'constant';
   }
   if (['Map', 'WeakMap', 'Set'].includes(typeName)) {

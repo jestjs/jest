@@ -48,6 +48,7 @@ describe('moduleMocker', () => {
       expect(metadata.value).toEqual(Symbol.for('bowties.are.cool'));
       expect(moduleMocker.getMetadata('banana').value).toBe('banana');
       expect(moduleMocker.getMetadata(27).value).toBe(27);
+      expect(moduleMocker.getMetadata(0n)?.value).toBe(0n);
       expect(moduleMocker.getMetadata(false).value).toBe(false);
       expect(moduleMocker.getMetadata(Infinity).value).toEqual(Infinity);
     });
@@ -121,6 +122,15 @@ describe('moduleMocker', () => {
   });
 
   describe('generateFromMetadata', () => {
+    it('preserves bigint properties in generated mocks', () => {
+      const id = 9_007_199_254_740_993n;
+      const mock = moduleMocker.generateFromMetadata(
+        moduleMocker.getMetadata({id})!,
+      );
+
+      expect(mock.id).toBe(id);
+    });
+
     it('forwards the function name property', () => {
       function foo() {}
       const mock = moduleMocker.generateFromMetadata(
