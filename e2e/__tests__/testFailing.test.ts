@@ -22,7 +22,7 @@ test('works with all statuses', () => {
 });
 
 test('fails generator functions, because their body does not run', () => {
-  const {json} = runWithJson(dir, ['generators.test.js']);
+  const {json} = runWithJson('test-failing-generators');
   const results = json.testResults[0].assertionResults;
 
   expect(json.numFailedTests).toBe(4);
