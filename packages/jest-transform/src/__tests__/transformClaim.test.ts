@@ -42,7 +42,7 @@ test('there is no claim when the directory is missing', () => {
 test('releasing a claim does not throw when it is gone or cannot be removed', () => {
   expect(() => releaseClaim(cachePath)).not.toThrow();
 
-  // Without `recursive`, `rmSync` refuses to remove a directory.
+  // `unlinkSync` refuses to remove a directory.
   fs.mkdirSync(`${cachePath}.claim`);
   expect(() => releaseClaim(cachePath)).not.toThrow();
 });

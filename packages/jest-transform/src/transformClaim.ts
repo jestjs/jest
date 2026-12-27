@@ -44,7 +44,7 @@ export function tryClaim(cachePath: string): boolean {
 /** Never throws: a claim left behind costs the next run one wait. */
 export function releaseClaim(cachePath: string): void {
   try {
-    fs.rmSync(getClaimPath(cachePath), {force: true});
+    fs.unlinkSync(getClaimPath(cachePath));
   } catch {}
 }
 

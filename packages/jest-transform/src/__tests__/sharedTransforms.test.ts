@@ -44,11 +44,12 @@ afterEach(() => {
 // Loaded again each time, since workers don't share transforms in memory.
 const createWorkerTransformer = async ({
   cache = true,
-  isWorker = true,
-} = {}) => {
+  kind = 'child process',
+}: {cache?: boolean; kind?: 'child process' | 'thread' | 'main'} = {}) => {
   jest.resetModules();
-  jest.doMock('node:worker_threads', () => ({isMainThread: true}));
-  process.send = isWorker ? () => true : undefined;
+  const isMainThread = kind !== 'thread';
+  jest.doMock('node:worker_threads', () => ({isMainThread}));
+  process.send = kind === 'child process' ? () => true : undefined;
   const {createScriptTransformer} =
     require('../ScriptTransformer') as typeof import('../ScriptTransformer');
   const scriptTransformer = await createScriptTransformer(
@@ -165,27 +166,44 @@ test('releases the claim when the transform fails', async () => {
 });
 
 test('does not claim files when the cache is off', async () => {
-  const transform = await createWorkerTransformer({cache: false});
+  fs.writeFileSync(
+    transformer,
+    `const fs = require('node:fs');
+     module.exports = {
+       process() {
+         const files = fs.readdirSync(__dirname + '/cache', {recursive: true});
+         const claims = files.filter(name => name.endsWith('.claim'));
+         return {code: 'claims: ' + claims.length};
+       },
+     };`,
+  );
 
-  expect(transform()).toBe('transformed by this worker');
-  expect(cacheFiles()).toEqual([]);
+  expect((await createWorkerTransformer())()).toBe('claims: 1');
+  expect((await createWorkerTransformer({cache: false}))()).toBe('claims: 0');
 });
 
-test('does not wait for a claim outside a worker', async () => {
-  (await createWorkerTransformer())();
-  const [cacheFile] = cacheFiles();
-  fs.rmSync(cacheFile);
-  fs.writeFileSync(`${cacheFile}.claim`, '');
-  const wait = jest.spyOn(Atomics, 'wait');
-
-  try {
-    (await createWorkerTransformer({isWorker: false}))();
-    expect(wait).not.toHaveBeenCalled();
-
-    fs.rmSync(cacheFile);
+test.each([
+  {expected: true, kind: 'child process'},
+  {expected: true, kind: 'thread'},
+  {expected: false, kind: 'main'},
+] as const)(
+  'waits for a claim in kind $kind: $expected',
+  async ({expected, kind}) => {
     (await createWorkerTransformer())();
-    expect(wait).toHaveBeenCalled();
-  } finally {
-    wait.mockRestore();
-  }
-});
+    const [cacheFile] = cacheFiles();
+    fs.rmSync(cacheFile);
+    fs.writeFileSync(`${cacheFile}.claim`, '');
+    const transform = await createWorkerTransformer({kind});
+    const wait = jest.spyOn(Atomics, 'wait');
+
+    let waited;
+    try {
+      transform();
+      waited = wait.mock.calls.length > 0;
+    } finally {
+      wait.mockRestore();
+    }
+
+    expect(waited).toBe(expected);
+  },
+);
