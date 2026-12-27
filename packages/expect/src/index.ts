@@ -411,7 +411,8 @@ const makeThrowingMatcher = (
 
         return potentialResult
           .then(aResult => {
-            throwIfTornDown(asyncError);
+            // After `.resolves` or `.rejects`, only `err` has the user's code.
+            throwIfTornDown(err ?? asyncError);
             return processResult(aResult, asyncError);
           })
           .catch(handleError);
