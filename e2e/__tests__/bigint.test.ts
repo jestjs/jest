@@ -44,8 +44,10 @@ it('serializes bigint assertions to JSON', () => {
 
   // jasmine2 fills `failureDetails` with its own result objects rather than
   // `expect`'s `matcherResult`, so no bigint reaches the serializer there
-  if (!isJestJasmineRun()) {
-    expect(stdout).toContain('"actual":"4n"');
-    expect(stdout).toContain('"expected":"10n"');
+  if (isJestJasmineRun()) {
+    return;
   }
+
+  expect(stdout).toContain('"actual":"4n"');
+  expect(stdout).toContain('"expected":"10n"');
 });

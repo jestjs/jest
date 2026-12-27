@@ -974,7 +974,7 @@ test.todo('add should be associative');
 
 :::
 
-## TypeScript Usage
+## TypeScript Usage {#typescript-usage}
 
 <TypeScriptExamplesNote />
 

@@ -26,6 +26,8 @@ const snapshotResolver: SnapshotResolver = {
   testPathForConsistencyCheck: 'test/path/example',
 };
 
+expect<SnapshotResolver>().type.toBeAssignableFrom(snapshotResolver);
+
 // resolveSnapshotPath
 
 expect<SnapshotResolver>().type.not.toBeAssignableFrom({

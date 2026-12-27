@@ -84,9 +84,8 @@ test('should support importing node core modules', () => {
   expect(JSON.parse(readFileSync(packageJsonPath, 'utf8'))).toEqual({
     devDependencies: {
       colors: '^1.4.0',
-      'discord.js': '14.3.0',
       'iso-constants': '^0.1.2',
-      yargs: '^17.5.1',
+      yargs: '^18.2.1',
     },
     jest: {
       testEnvironment: 'node',
@@ -269,7 +268,9 @@ test('imports from "data:text/javascript" URI with invalid data fail', async () 
 });
 
 test('supports imports from "data:application/json" URI', async () => {
-  const data = await import('data:application/json,{"foo": "bar"}');
+  const data = await import('data:application/json,{"foo": "bar"}', {
+    with: {type: 'json'},
+  });
   expect(data.default).toEqual({foo: 'bar'});
 });
 

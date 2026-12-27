@@ -84,21 +84,22 @@ export default class BaseWorkerPool {
   }
 
   restartWorkerIfShutDown(workerId: number): void {
-    if (this._workers[workerId].state === WorkerStates.SHUT_DOWN) {
-      const {forkOptions, maxRetries, resourceLimits, setupArgs} =
-        this._options;
-      const workerOptions: WorkerOptions = {
-        forkOptions,
-        idleMemoryLimit: this._options.idleMemoryLimit,
-        maxRetries,
-        resourceLimits,
-        setupArgs,
-        workerId,
-        workerPath: this._workerPath,
-      };
-      const worker = this.createWorker(workerOptions);
-      this._workers[workerId] = worker;
+    if (this._workers[workerId].state !== WorkerStates.SHUT_DOWN) {
+      return;
     }
+
+    const {forkOptions, maxRetries, resourceLimits, setupArgs} = this._options;
+    const workerOptions: WorkerOptions = {
+      forkOptions,
+      idleMemoryLimit: this._options.idleMemoryLimit,
+      maxRetries,
+      resourceLimits,
+      setupArgs,
+      workerId,
+      workerPath: this._workerPath,
+    };
+    const worker = this.createWorker(workerOptions);
+    this._workers[workerId] = worker;
   }
 
   createWorker(_workerOptions: WorkerOptions): WorkerInterface {

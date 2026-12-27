@@ -71,7 +71,7 @@ export const create = function (createOptions: Record<string, any>): Jasmine {
   });
 
   j$.getEnv = function () {
-    const env = (j$.currentEnv_ = j$.currentEnv_ || new j$.Env());
+    const env = (j$.currentEnv_ ||= new j$.Env());
     //jasmine. singletons in here (setTimeout blah blah).
     return env;
   };

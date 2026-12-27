@@ -158,12 +158,14 @@ export default class FakeTimers<TimerRef = unknown> {
       }
 
       if (
-        !Object.prototype.hasOwnProperty.call(this._cancelledTicks, tick.uuid)
+        Object.prototype.hasOwnProperty.call(this._cancelledTicks, tick.uuid)
       ) {
-        // Callback may throw, so update the map prior calling.
-        this._cancelledTicks[tick.uuid] = true;
-        tick.callback();
+        continue;
       }
+
+      // Callback may throw, so update the map prior calling.
+      this._cancelledTicks[tick.uuid] = true;
+      tick.callback();
     }
 
     if (i === this._maxLoops) {
@@ -246,13 +248,13 @@ export default class FakeTimers<TimerRef = unknown> {
     // We need to hold the current shape of `this._timers` because existing
     // timers can add new ones to the map and hence would run more than necessary.
     // See https://github.com/jestjs/jest/pull/4608 for details
-    const timerEntries = [...this._timers.entries()];
+    const timerEntries = this._timers.entries().toArray();
     this._checkFakeTimers();
     for (const _immediate of this._immediates) this._runImmediate(_immediate);
 
-    for (const [timerHandle, timer] of timerEntries.sort(
-      ([, left], [, right]) => left.expiry - right.expiry,
-    )) {
+    timerEntries.sort(([, left], [, right]) => left.expiry - right.expiry);
+
+    for (const [timerHandle, timer] of timerEntries) {
       this._now = timer.expiry;
       this._runTimerHandle(timerHandle);
     }
@@ -262,17 +264,18 @@ export default class FakeTimers<TimerRef = unknown> {
     if (steps < 1) {
       return;
     }
-    const nextExpiry = [...this._timers.values()].reduce(
-      (minExpiry: number | null, timer: Timer): number => {
+    const nextExpiry = this._timers
+      .values()
+      .reduce<number | null>((minExpiry, timer) => {
         if (minExpiry === null || timer.expiry < minExpiry) return timer.expiry;
         return minExpiry;
-      },
-      null,
-    );
-    if (nextExpiry !== null) {
-      this.advanceTimersByTime(nextExpiry - this._now);
-      this.advanceTimersToNextTimer(steps - 1);
+      }, null);
+    if (nextExpiry === null) {
+      return;
     }
+
+    this.advanceTimersByTime(nextExpiry - this._now);
+    this.advanceTimersToNextTimer(steps - 1);
   }
 
   advanceTimersByTime(msToRun: number | TemporalDurationLike): void {
@@ -296,11 +299,10 @@ export default class FakeTimers<TimerRef = unknown> {
       if (this._now + msRemaining < nextTimerExpiry) {
         // There are no timers between now and the target we're running to
         break;
-      } else {
-        msRemaining -= nextTimerExpiry - this._now;
-        this._now = nextTimerExpiry;
-        this._runTimerHandle(timerHandle);
       }
+      msRemaining -= nextTimerExpiry - this._now;
+      this._now = nextTimerExpiry;
+      this._runTimerHandle(timerHandle);
     }
 
     // Advance the clock by whatever time we still have left to run
@@ -497,11 +499,13 @@ export default class FakeTimers<TimerRef = unknown> {
 
     const cancelledTicks = this._cancelledTicks;
     this._timerAPIs.nextTick(() => {
-      if (!Object.prototype.hasOwnProperty.call(cancelledTicks, uuid)) {
-        // Callback may throw, so update the map prior calling.
-        cancelledTicks[uuid] = true;
-        callback.apply(null, args);
+      if (Object.prototype.hasOwnProperty.call(cancelledTicks, uuid)) {
+        return;
       }
+
+      // Callback may throw, so update the map prior calling.
+      cancelledTicks[uuid] = true;
+      callback.apply(null, args);
     });
   }
 
@@ -593,10 +597,12 @@ export default class FakeTimers<TimerRef = unknown> {
     let soonestTime = MS_IN_A_YEAR;
 
     for (const [uuid, timer] of this._timers.entries()) {
-      if (timer.expiry < soonestTime) {
-        soonestTime = timer.expiry;
-        nextTimerHandle = uuid;
+      if (!(timer.expiry < soonestTime)) {
+        continue;
       }
+
+      soonestTime = timer.expiry;
+      nextTimerHandle = uuid;
     }
 
     if (nextTimerHandle === null) {

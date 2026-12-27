@@ -64,6 +64,7 @@ export default function WatchmanWatcher(dir, opts) {
   this.root = path.resolve(dir);
   this._console = opts.console || globalThis.console;
   this._closed = false;
+  this._getInitialClock = opts.getInitialClock;
   this.init();
 }
 
@@ -131,7 +132,15 @@ WatchmanWatcher.prototype.init = function () {
       root: resp.watch,
     };
 
-    self.client.command(['clock', getWatchRoot()], onClock);
+    // The subscription then also reports what changed between the crawl and
+    // now. A reconnect has no such clock, and starts from the current one.
+    const initialClock = self._getInitialClock?.(resp.watch);
+    self._getInitialClock = undefined;
+    if (initialClock === undefined) {
+      self.client.command(['clock', getWatchRoot()], onClock);
+    } else {
+      subscribe(initialClock);
+    }
   }
 
   function onWatch(error, resp) {
@@ -151,9 +160,13 @@ WatchmanWatcher.prototype.init = function () {
 
     handleWarning(self, resp);
 
+    subscribe(resp.clock);
+  }
+
+  function subscribe(since) {
     const options = {
       fields: ['name', 'exists', 'new'],
-      since: resp.clock,
+      since,
     };
 
     // If the server has the wildmatch capability available it supports
@@ -259,7 +272,7 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
   }
 
   if (
-    !(self.capabilities.wildmatch && !this.hasIgnore) &&
+    (!self.capabilities.wildmatch || this.hasIgnore) &&
     !common.isFileIncluded(this.globs, this.dot, this.doIgnore, relativePath)
   ) {
     return;
@@ -337,12 +350,11 @@ WatchmanWatcher.prototype.close = function () {
 function handleError(self, error) {
   if (error == null) {
     return false;
-  } else {
-    if (!self._closed) {
-      self.emit('error', error);
-    }
-    return true;
   }
+  if (!self._closed) {
+    self.emit('error', error);
+  }
+  return true;
 }
 
 /**
@@ -360,7 +372,6 @@ function handleWarning(self, resp) {
     }
     self._console.warn(resp.warning);
     return true;
-  } else {
-    return false;
   }
+  return false;
 }

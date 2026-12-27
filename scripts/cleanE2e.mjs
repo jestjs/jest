@@ -12,6 +12,7 @@ import fs from 'graceful-fs';
 
 const excludedModules = [
   'e2e/global-setup-node-modules/node_modules/',
+  'e2e/native-esm/deep-cjs-reexport/node_modules/',
   'e2e/native-esm-js-esm-syntax-fallback/node_modules/',
   'e2e/native-esm-require-module/node_modules/',
   'e2e/presets/cjs/node_modules/',

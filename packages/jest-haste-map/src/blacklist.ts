@@ -48,8 +48,6 @@ const extensions = new Set<string>([
   '.mp3',
   '.oga',
   '.wav',
-  '.3gp',
-  '.3g2',
 
   // Font extensions.
   '.eot',

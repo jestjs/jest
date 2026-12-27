@@ -7,6 +7,7 @@
 
 import {access, mkdir, rm, writeFile} from 'fs/promises';
 import {dirname, join} from 'path';
+import {setFlagsFromString} from 'v8';
 import {transformFileAsync} from '@babel/core';
 import {
   CHILD_MESSAGE_CALL,
@@ -114,9 +115,7 @@ describe.each([
         if (initial !== updated) {
           resolve(updated);
           clearInterval(int);
-        }
-
-        if (count > 100_000) {
+        } else if (count > 100_000) {
           reject(new Error('Timeout waiting for change'));
         }
 
@@ -195,10 +194,12 @@ describe.each([
     });
 
     afterAll(async () => {
-      if (worker) {
-        worker.forceExit();
-        await worker.waitForExit();
+      if (!worker) {
+        return;
       }
+
+      worker.forceExit();
+      await worker.waitForExit();
     });
 
     test('initial state', async () => {
@@ -273,6 +274,10 @@ describe.each([
         // Larger limits cause the worker OOM to abort the parent process on
         // Node 25 (V8 14.1). 8 MB is reliably safe across all Node versions.
         options.resourceLimits = {maxOldGenerationSizeMb: 8};
+        // Make sure the 8 MB limit is enforced: V8 lets `--max-old-space-size`,
+        // e.g. from `NODE_OPTIONS`, override `resourceLimits`. 0 means "not
+        // set", not "unlimited", and only affects threads created after this.
+        setFlagsFromString('--max-old-space-size=0');
       } else if (workerClass === ChildProcessWorker) {
         options.forkOptions = {
           // Forcibly set the heap limit so we can crash the process easily.
@@ -359,10 +364,12 @@ describe.each([
     });
 
     afterAll(async () => {
-      if (worker) {
-        worker.forceExit();
-        await worker.waitForExit();
+      if (!worker) {
+        return;
       }
+
+      worker.forceExit();
+      await worker.waitForExit();
     });
 
     test('starting state', async () => {
@@ -429,12 +436,11 @@ describe.each([
 
     // Regression test for https://github.com/jestjs/jest/issues/13183
     test('onEnd callback is called', async () => {
-      let onEndPromiseResolve: () => void;
-      let onEndPromiseReject: (err: Error) => void;
-      const onEndPromise = new Promise<void>((resolve, reject) => {
-        onEndPromiseResolve = resolve;
-        onEndPromiseReject = reject;
-      });
+      const {
+        promise: onEndPromise,
+        resolve: onEndPromiseResolve,
+        reject: onEndPromiseReject,
+      } = Promise.withResolvers<void>();
 
       const onStart = jest.fn();
       const onEnd = jest.fn((err: Error | null) => {

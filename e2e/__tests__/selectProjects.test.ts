@@ -262,7 +262,7 @@ describe('Given a config with two projects, first-project and an unnamed project
       );
     });
     it('prints that only first-project will run', () => {
-      const stderrThirdLine = result.stderr.split('\n')[2];
+      const stderrThirdLine = result.stderr.split('\n', 3)[2];
       expect(stderrThirdLine).toMatch(/^Running one project: first-project/);
     });
   });
@@ -304,7 +304,7 @@ describe('Given a config with two projects, first-project and an unnamed project
       );
     });
     it('prints that no project was found', () => {
-      const stdoutThirdLine = result.stdout.split('\n')[2];
+      const stdoutThirdLine = result.stdout.split('\n', 3)[2];
       expect(stdoutThirdLine).toMatch(
         /^You provided values for --selectProjects but no projects were found matching the selection/,
       );
@@ -332,7 +332,7 @@ describe('Given a config with two projects, first-project and an unnamed project
       );
     });
     it('prints that only second-project will run', () => {
-      const stderrThirdLine = result.stderr.split('\n')[2];
+      const stderrThirdLine = result.stderr.split('\n', 3)[2];
       expect(stderrThirdLine).toMatch(
         /^Running one project: <unnamed project>/,
       );

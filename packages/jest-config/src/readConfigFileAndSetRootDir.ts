@@ -187,8 +187,7 @@ let registeredCompilerPromise: Promise<TsLoader>;
 
 function getRegisteredCompiler(loader: TsLoaderModule) {
   // Cache the promise to avoid multiple registrations
-  registeredCompilerPromise =
-    registeredCompilerPromise ?? registerTsLoader(loader);
+  registeredCompilerPromise ??= registerTsLoader(loader);
   return registeredCompilerPromise;
 }
 
@@ -207,7 +206,8 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         },
         ...extraTSLoaderOptions,
       });
-    } else if (loader === 'esbuild-register') {
+    }
+    if (loader === 'esbuild-register') {
       const tsLoader = await import(
         /* webpackIgnore: true */ 'esbuild-register/dist/node'
       );

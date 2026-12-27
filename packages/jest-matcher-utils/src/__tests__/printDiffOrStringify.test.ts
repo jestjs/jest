@@ -147,6 +147,30 @@ describe('printDiffOrStringify', () => {
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
     });
 
+    test('asymmetricMatcher that reads a private field', () => {
+      class Box {
+        #content: number;
+        constructor(content: number) {
+          this.#content = content;
+        }
+        getContent() {
+          return this.#content;
+        }
+      }
+      const boxOfOne = {
+        $$typeof: Symbol.for('jest.asymmetricMatcher'),
+        asymmetricMatch: (value: Box) => value.getContent() === 1,
+        toAsymmetricMatcher: () => 'BoxOfOne',
+      };
+
+      const difference = testDiffOrStringify(
+        {box: boxOfOne, id: 1},
+        {box: new Box(1), id: 2},
+      );
+
+      expect(difference).toContain('  "box": BoxOfOne');
+    });
+
     test('custom asymmetricMatcher', () => {
       expect.extend({
         equal5(received: unknown) {
@@ -285,5 +309,62 @@ describe('printDiffOrStringify', () => {
 
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
     });
+  });
+
+  describe('built-in objects with internal slots', () => {
+    /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+    test('does not throw on ArrayBuffer', () => {
+      expect(() =>
+        testDiffOrStringify(
+          new Uint8Array([1]).buffer,
+          new Uint8Array([2]).buffer,
+        ),
+      ).not.toThrow();
+    });
+
+    test('does not throw on DataView', () => {
+      expect(() =>
+        testDiffOrStringify({x: 1}, new DataView(new ArrayBuffer(1))),
+      ).not.toThrow();
+    });
+
+    test('does not throw on generator', () => {
+      expect(() =>
+        testDiffOrStringify({x: 1}, (function* () {})()),
+      ).not.toThrow();
+    });
+
+    test('does not throw on Map with boxed Number', () => {
+      expect(() =>
+        testDiffOrStringify(
+          new Map([
+            ['n', new Number(0)],
+            ['k', 1],
+          ]),
+          new Map([
+            ['n', new Number(0)],
+            ['k', 2],
+          ]),
+        ),
+      ).not.toThrow();
+    });
+
+    test('does not write matching asymmetric matchers to them', () => {
+      const received = Object.assign(new Number(1), {property: 'a'});
+
+      testDiffOrStringify(
+        Object.assign(new Number(2), {property: expect.any(String)}),
+        received,
+      );
+
+      expect(received.property).toBe('a');
+    });
+
+    test('does not throw on boxed String with a matching asymmetric matcher', () => {
+      expect(() =>
+        testDiffOrStringify({0: expect.any(String), 1: 'b'}, new String('ab')),
+      ).not.toThrow();
+    });
+    /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
   });
 });

@@ -34,12 +34,14 @@ export type EqualsFunction = (
 
 // Extracted out of jasmine 2.5.2
 export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
-  customTesters = customTesters || [];
+  customTesters ||= [];
   return eq(a, b, [], [], customTesters, strictCheck);
 };
 
 function isAsymmetric(obj: any) {
-  return !!obj && isA('Function', obj.asymmetricMatch);
+  // Few values have this property, and `isA` is slow to call for every value.
+  const asymmetricMatch = obj?.asymmetricMatch;
+  return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
 function asymmetricMatch(a: any, b: any) {
@@ -69,8 +71,6 @@ function eq(
   customTesters: Array<Tester>,
   strictCheck: boolean | undefined,
 ): boolean {
-  let result = true;
-
   const asymmetricResult = asymmetricMatch(a, b);
   if (asymmetricResult !== undefined) {
     return asymmetricResult;
@@ -103,16 +103,18 @@ function eq(
     case '[object Boolean]':
     case '[object String]':
     case '[object Number]':
+    case '[object BigInt]':
+    case '[object Symbol]':
       if (typeof a !== typeof b) {
         // One is a primitive, one a `new Primitive()`
         return false;
-      } else if (typeof a !== 'object' && typeof b !== 'object') {
+      }
+      if (typeof a !== 'object' && typeof b !== 'object') {
         // both are proper primitives
         return false;
-      } else {
-        // both are `new Primitive()`s
-        return Object.is(a.valueOf(), b.valueOf());
       }
+      // both are `new Primitive()`s
+      return Object.is(a.valueOf(), b.valueOf());
     case '[object Date]':
       // Coerce dates to numeric primitive values. Dates are compared by their
       // millisecond representations. Note that invalid dates with millisecond representations
@@ -124,6 +126,18 @@ function eq(
     // URLs are compared by their href property which contains the entire url string.
     case '[object URL]':
       return a.href === b.href;
+    // Matching Blobs and Files still need the key comparison below, which sees
+    // added properties but not these prototype getters.
+    case '[object Blob]':
+    case '[object File]': {
+      const metadataKeys = blobKeys[className];
+      for (const key of metadataKeys) {
+        if (readProperty(a, key) !== readProperty(b, key)) {
+          return false;
+        }
+      }
+      break;
+    }
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -143,7 +157,8 @@ function eq(
     // circular reference is not equal to non-circular one
     if (aStack[length] === a) {
       return bStack[length] === b;
-    } else if (bStack[length] === b) {
+    }
+    if (bStack[length] === b) {
       return false;
     }
   }
@@ -157,10 +172,10 @@ function eq(
   }
 
   // Deep compare objects.
-  const aKeys = keys(a, hasKey);
+  const aKeys = keys(a);
   let key;
 
-  const bKeys = keys(b, hasKey);
+  const bKeys = keys(b);
   // Add keys corresponding to asymmetric matchers if they miss in non strict check mode
   if (!strictCheck) {
     for (let index = 0; index !== bKeys.length; ++index) {
@@ -187,16 +202,14 @@ function eq(
     key = aKeys[size];
 
     // Deep compare each member
-    if (strictCheck)
-      result =
-        hasKey(b, key) &&
-        eq(a[key], b[key], aStack, bStack, customTesters, strictCheck);
-    else
-      result =
-        (hasKey(b, key) || isAsymmetric(a[key]) || a[key] === undefined) &&
-        eq(a[key], b[key], aStack, bStack, customTesters, strictCheck);
+    const canCompare =
+      hasKey(b, key) ||
+      (!strictCheck && (isAsymmetric(a[key]) || a[key] === undefined));
 
-    if (!result) {
+    if (
+      !canCompare ||
+      !eq(a[key], b[key], aStack, bStack, customTesters, strictCheck)
+    ) {
       return false;
     }
   }
@@ -204,22 +217,17 @@ function eq(
   aStack.pop();
   bStack.pop();
 
-  return result;
+  return true;
 }
 
-function keys(obj: object, hasKey: (obj: object, key: string) => boolean) {
-  const keys = [];
-  for (const key in obj) {
-    if (hasKey(obj, key)) {
-      keys.push(key);
+function keys(obj: object) {
+  const keys: Array<string | symbol> = Object.keys(obj);
+  for (const symbol of Object.getOwnPropertySymbols(obj)) {
+    if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
+      keys.push(symbol);
     }
   }
-  return [
-    ...keys,
-    ...Object.getOwnPropertySymbols(obj).filter(
-      symbol => Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable,
-    ),
-  ];
+  return keys;
 }
 
 function hasKey(obj: any, key: string | symbol) {
@@ -228,6 +236,32 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+export const blobKeys: Record<string, Array<string>> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['size', 'type', 'name'],
+};
+
+export const unreadable = Symbol('unreadable');
+
+export function readProperty(object: object, key: string | symbol): unknown {
+  try {
+    return Reflect.get(object, key);
+  } catch (error) {
+    // A mock created with Object.create(File.prototype) inherits the getters
+    // without the internal state needed to read them.
+    if (
+      typeof key === 'string' &&
+      isError(error) &&
+      error.name === 'TypeError' &&
+      !hasKey(object, key) &&
+      blobKeys[Object.prototype.toString.call(object)]?.includes(key)
+    ) {
+      return unreadable;
+    }
+    throw error;
+  }
 }
 
 function isDomNode(obj: any): boolean {

@@ -103,7 +103,7 @@ async function createChangelogSection(
   const entries = await createEntries(
     changesets.filter(entry => getReleasedPackages(entry).length > 0),
   );
-  entries.sort((a, b) => (a.line < b.line ? -1 : 1));
+  entries.sort((a, b) => a.line.localeCompare(b.line, 'en'));
 
   const renderedSections = ['Features', 'Fixes'].flatMap(section => {
     const lines = entries
@@ -121,7 +121,7 @@ const [firstRelease] = getPublicReleases(plan);
 if (firstRelease == null) {
   changeset('version');
 } else {
-  if (!getPublicReleases(plan).some(({name}) => name === 'jest')) {
+  if (getPublicReleases(plan).every(({name}) => name !== 'jest')) {
     fs.writeFileSync(
       path.join(
         changesetDirectory,

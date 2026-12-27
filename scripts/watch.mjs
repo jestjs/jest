@@ -30,18 +30,20 @@ compiler.watch({}, (error, stats) => {
     console.error('Got error from watch mode', error);
   }
 
-  if (stats) {
-    const info = stats.toJson();
+  if (!stats) {
+    return;
+  }
 
-    if (stats.hasErrors() || stats.hasWarnings()) {
-      for (const error of info.errors) {
-        console.error('error', error.message);
-      }
-      for (const warning of info.warnings) {
-        console.warn('warning', warning.message);
-      }
-    } else {
-      console.log(chalk.red('->'), chalk.green('Rebuilt packages'));
+  const info = stats.toJson();
+
+  if (stats.hasErrors() || stats.hasWarnings()) {
+    for (const error of info.errors) {
+      console.error('error', error.message);
     }
+    for (const warning of info.warnings) {
+      console.warn('warning', warning.message);
+    }
+  } else {
+    console.log(chalk.red('->'), chalk.green('Rebuilt packages'));
   }
 });

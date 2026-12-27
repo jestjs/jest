@@ -79,11 +79,3 @@ Snapshots:   0 total
 Time:        <<REPLACED>>
 Ran all test suites matching native-esm.tla.test.js."
 `;
-
-exports[`warns but does not throw on JSON import without attribute 1`] = `
-"Test Suites: 1 passed, 1 total
-Tests:       2 passed, 2 total
-Snapshots:   0 total
-Time:        <<REPLACED>>
-Ran all test suites matching native-esm-missing-import-assertions.test.js."
-`;

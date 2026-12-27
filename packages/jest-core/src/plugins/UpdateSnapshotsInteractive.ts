@@ -82,9 +82,8 @@ class UpdateSnapshotInteractivePlugin extends BaseWatchPlugin {
           },
         );
       });
-    } else {
-      return Promise.resolve();
     }
+    return Promise.resolve();
   }
 
   override getUsageInfo(): UsageData | null {

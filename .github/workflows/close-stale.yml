@@ -3,14 +3,15 @@ on:
   schedule:
     - cron: '0 * * * *'
 
-permissions:
-  issues: write # to close stale issues (actions/stale)
-  pull-requests: write # to close stale PRs (actions/stale)
+permissions: {}
 
 jobs:
   stale:
     name: 'Close month old issues and PRs'
     runs-on: ubuntu-latest
+    permissions:
+      issues: write # to close stale issues (actions/stale)
+      pull-requests: write # to close stale PRs (actions/stale)
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
@@ -31,6 +32,9 @@ jobs:
   stale-legacy:
     name: 'Close year old issues and PRs'
     runs-on: ubuntu-latest
+    permissions:
+      issues: write # to close stale issues (actions/stale)
+      pull-requests: write # to close stale PRs (actions/stale)
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:

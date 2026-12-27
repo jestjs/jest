@@ -114,8 +114,8 @@ export default class NotifyReporter extends BaseReporter {
       if (watchMode) {
         this._notifier.notify(
           {
-            // @ts-expect-error - not all options are supported by all systems (specifically `actions` and `hint`)
             actions: [restartAnswer, quitAnswer],
+            // @ts-expect-error - only `node-notifier` 10 and older read `closeLabel`
             closeLabel: 'Close',
             hint: 'int:transient:1',
             icon,

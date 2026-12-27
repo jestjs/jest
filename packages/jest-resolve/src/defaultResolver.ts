@@ -190,7 +190,7 @@ export function baseResolver(
       roots: roots || (rootDir ? [rootDir] : undefined),
       // Honor Node's `--preserve-symlinks`; `unrs-resolver` realpaths by
       // default. An explicit `symlinks` option still wins via `...rest`.
-      ...(shouldPreserveSymlinks() ? {symlinks: false} : {}),
+      ...(shouldPreserveSymlinks() && {symlinks: false}),
       ...rest,
     };
     return resolveOptions;

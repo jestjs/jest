@@ -87,13 +87,11 @@ export function saveInlineSnapshots(
 
   const snapshotsByFile = groupSnapshotsByFile(snapshots);
 
-  for (const sourceFilePath of Object.keys(snapshotsByFile)) {
+  for (const [sourceFilePath, fileSnapshots] of Object.entries(
+    snapshotsByFile,
+  )) {
     const {sourceFileWithSnapshots, snapshotMatcherNames, sourceFile} =
-      processInlineSnapshotsWithBabel(
-        snapshotsByFile[sourceFilePath],
-        sourceFilePath,
-        rootDir,
-      );
+      processInlineSnapshotsWithBabel(fileSnapshots, sourceFilePath, rootDir);
 
     let newSourceFile = sourceFileWithSnapshots;
 

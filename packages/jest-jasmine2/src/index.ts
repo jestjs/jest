@@ -12,6 +12,7 @@ import {
   type AssertionResult,
   type Status,
   type TestResult,
+  copyTestResult,
   makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
@@ -86,7 +87,7 @@ export const collectSpecs = (
       // the passed bucket and flagged as `wouldRun`.
       let status: Status;
       let wouldRun: true | undefined;
-      if (!isEnabled(child) || deselected) {
+      if (deselected || !isEnabled(child)) {
         status = 'pending';
       } else if (child.markedTodo) {
         status = 'todo';
@@ -164,7 +165,7 @@ export default async function jasmine2(
   const jasmine = jasmineFactory.create({
     process,
     testPath,
-    testTimeout: globalConfig.testTimeout,
+    testTimeout: config.testTimeout ?? globalConfig.testTimeout,
   });
 
   const env = jasmine.getEnv();
@@ -187,7 +188,7 @@ export default async function jasmine2(
         let stack = sourceMapSupport.getCallsite(1, sourcemaps);
         const it = original(testName, fn, timeout);
 
-        if (stack.getFileName()?.startsWith(jestEachBuildDir)) {
+        if (stack.scriptName.startsWith(jestEachBuildDir)) {
           stack = sourceMapSupport.getCallsite(2, sourcemaps);
         }
         // @ts-expect-error: `it` is `void` for some reason
@@ -341,7 +342,10 @@ export default async function jasmine2(
 
   const results = await reporter.getResults();
 
-  return addSnapshotData(results, snapshotState);
+  addSnapshotData(results, snapshotState);
+
+  // The errors in the results would otherwise keep the test file in memory.
+  return copyTestResult(results);
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {

@@ -11,6 +11,7 @@ import type {HasteRegExp} from '../types';
 export type WatcherOptions = {
   console: Console;
   dot: boolean;
+  getInitialClock?: (watchRoot: string) => string | undefined;
   glob: ReadonlyArray<string>;
   ignored: HasteRegExp | undefined;
   useWatchman: boolean;

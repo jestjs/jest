@@ -7,6 +7,7 @@
 
 import type {Circus} from '@jest/types';
 import {runTest} from '../__mocks__/testUtils';
+import {UnhandledPromiseRejection} from '../UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME} from '../state';
 import {
   callAsyncCircusFn,
@@ -169,6 +170,29 @@ test('makeRunResult keeps the unserialized unhandled errors', () => {
 
   expect(result.unhandledErrorsDetailed[0]).toBe(error);
   expect(result.unhandledErrors[0]).toBe(error.stack);
+});
+
+test('labels the unhandled rejection without changing its reason', () => {
+  const reason = Object.freeze(new TypeError('shared reason'));
+  const {unhandledErrorsDetailed} = makeRunResult(
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+    [new UnhandledPromiseRejection(reason), reason],
+  );
+  expect(unhandledErrorsDetailed[0].message).toBe(
+    'Unhandled promise rejection',
+  );
+  expect(unhandledErrorsDetailed[0].cause).toBe(reason);
+  expect(unhandledErrorsDetailed[1]).toBe(reason);
+});
+
+test('keeps the message of an unhandled rejection that is not an error', () => {
+  const {unhandledErrors} = makeRunResult(
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+    [new UnhandledPromiseRejection({message: 'only a message'})],
+  );
+  expect(unhandledErrors).toEqual([
+    'Unhandled promise rejection\n\n[cause]: only a message',
+  ]);
 });
 
 test('a generator test body receives the shared test context', async () => {

@@ -65,7 +65,7 @@ function onlyDevDependenciesChanged(directory: string) {
 function hasInvalidSettings({metadata = {}}: NewChangeset) {
   const {author = '', commit = '', pr = 0} = metadata;
   return (
-    !Number.isInteger(pr) ||
+    !Number.isSafeInteger(pr) ||
     typeof commit !== 'string' ||
     [author].flat().some(name => typeof name !== 'string')
   );
@@ -83,17 +83,16 @@ const packagesWithoutChangeset = changedPackages
       !onlyDevDependenciesChanged(dir),
   )
   .map(({packageJson}) => packageJson.name)
-  .filter(
-    name =>
-      !newChangesets.some(({releases}) =>
-        releases.some(release => release.name === name),
-      ),
+  .filter(name =>
+    newChangesets.every(({releases}) =>
+      releases.every(release => release.name !== name),
+    ),
   );
 
 const errors = [
   ...changesets
-    .filter(({releases}) => releases.every(({type}) => type === 'none'))
-    .map(({id}) => `.changeset/${id}.md does not release any package`),
+    .filter(({releases}) => releases.length === 0)
+    .map(({id}) => `.changeset/${id}.md does not name any package`),
   ...changesets
     .filter(hasInvalidSettings)
     .map(

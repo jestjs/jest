@@ -6,11 +6,7 @@
  */
 module.exports = class NoShardingSequencer {
   shard(tests) {
-    return [
-      [...tests].sort((a, b) =>
-        a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-      )[2],
-    ];
+    return [[...tests].sort((a, b) => a.path.localeCompare(b.path))[2]];
   }
   sort(tests) {
     return tests;

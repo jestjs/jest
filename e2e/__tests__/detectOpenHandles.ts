@@ -8,7 +8,7 @@
 import runJest, {runContinuous} from '../runJest';
 
 function getTextAfterTest(stderr: string) {
-  return (stderr.split(/Ran all test suites(.*)\n/)[2] || '').trim();
+  return (stderr.split(/Ran all test suites(.*)\n/, 3)[2] || '').trim();
 }
 
 beforeAll(() => {

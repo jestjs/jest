@@ -25,7 +25,6 @@ const options = {
   extensions: ['js'],
   forceNodeFilesystemAPI: true,
   id: 'tmp',
-  ignorePattern: / ^/,
   maxWorkers: 2,
   mocksPattern: '',
   platforms: [],

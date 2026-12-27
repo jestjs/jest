@@ -83,7 +83,7 @@ Which leads to another optimization: lazy mocking. The idea is to only mock modu
 
 We were able to update all tests using a [codemod](https://github.com/cpojer/js-codemod/blob/master/transforms/outline-require.js) in no time – it was a _simple_ 50,000 line code change. Inline requires and lazy mocking improved the test runtime by 50%.
 
-The inline-require babel plugin is not only useful for Jest but for normal JavaScript as well. It was shipped by [Bhuwan](https://twitter.com/voideanvalue) to all users of [facebook.com](http://facebook.com/) just a week ago and significantly improved startup time.
+The inline-require babel plugin is not only useful for Jest but for normal JavaScript as well. It was shipped by [Bhuwan](https://twitter.com/voideanvalue) to all users of [facebook.com](https://facebook.com/) just a week ago and significantly improved startup time.
 
 For now, if you'd like to use this transform in Jest you'll have to add it manually to your Babel configuration. We are working on ways to make this easier to opt-in.
 

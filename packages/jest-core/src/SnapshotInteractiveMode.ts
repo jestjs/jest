@@ -150,7 +150,7 @@ export default class SnapshotInteractiveMode {
       return this._drawUIDone();
     }
 
-    if (this._testAssertions.length - this._skippedNum === 0) {
+    if (this._testAssertions.length === this._skippedNum) {
       return this._drawUIDoneWithSkipped();
     }
 
@@ -165,7 +165,7 @@ export default class SnapshotInteractiveMode {
 
         // move skipped test to the end
         this._testAssertions.push(this._testAssertions.shift()!);
-        if (this._testAssertions.length - this._skippedNum > 0) {
+        if (this._testAssertions.length > this._skippedNum) {
           this._run(false);
         } else {
           this._drawUIDoneWithSkipped();
@@ -214,7 +214,7 @@ export default class SnapshotInteractiveMode {
     }
 
     this._testAssertions.shift();
-    if (this._testAssertions.length - this._skippedNum === 0) {
+    if (this._testAssertions.length === this._skippedNum) {
       this._drawUIOverlay();
       return;
     }

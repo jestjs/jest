@@ -46,6 +46,6 @@ test('CLI skips exact file names if no matchers matched', () => {
   const result = runJest(DIR, ['-i', '--forceExit', './foo/bar.js']);
 
   expect(result.exitCode).toBe(1);
-  expect(result.stdout).toMatch(/No tests found([\S\s]*)2 files checked./);
+  expect(result.stdout).toMatch(/No tests found([\s\S]*)2 files checked./);
   expect(result.stderr).toBe('');
 });
