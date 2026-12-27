@@ -35,7 +35,12 @@ import {EsmLoader} from './internals/EsmLoader';
 import {FileCache} from './internals/FileCache';
 import {JestGlobals} from './internals/JestGlobals';
 import {MockState, generateMock} from './internals/MockState';
-import {ModuleExecutor} from './internals/ModuleExecutor';
+import {
+  CjsParseError,
+  ModuleExecutor,
+  callFromUserCode,
+  createRequireEsmError,
+} from './internals/ModuleExecutor';
 import {ModuleRegistries} from './internals/ModuleRegistries';
 import {Resolution} from './internals/Resolution';
 import {TestMainModule} from './internals/TestMainModule';
@@ -46,6 +51,7 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
+import {copyCoverage} from './internals/copyCoverage';
 import {
   type ModuleRegistry,
   createInitialModule,
@@ -189,7 +195,7 @@ export default class Runtime {
     this.requireBuilder = new RequireBuilder({
       registries: this.registries,
       requireDispatch: (from, moduleName) =>
-        this.requireModuleOrMock(from, moduleName),
+        callFromUserCode(() => this.requireModuleOrMock(from, moduleName)),
       requireInternal: (from, moduleName) =>
         this.requireInternalModule(from, moduleName),
       resolution: this._resolution,
@@ -204,15 +210,18 @@ export default class Runtime {
       clearAllMocks: () => this.clearAllMocks(),
       config,
       environment: this._environment,
-      generateMock: (from, moduleName) => this._generateMock(from, moduleName),
+      generateMock: (from, moduleName) =>
+        callFromUserCode(() => this._generateMock(from, moduleName)),
       globalConfig,
       isolateModules: fn => this.isolateModules(fn),
       isolateModulesAsync: fn => this.isolateModulesAsync(fn),
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       moduleMocker: this._moduleMocker,
-      requireActual: (from, moduleName) => this.requireActual(from, moduleName),
-      requireMock: (from, moduleName) => this.requireMock(from, moduleName),
+      requireActual: (from, moduleName) =>
+        callFromUserCode(() => this.requireActual(from, moduleName)),
+      requireMock: (from, moduleName) =>
+        callFromUserCode(() => this.requireMock(from, moduleName)),
       resetAllMocks: () => this.resetAllMocks(),
       resetModules: () => this.resetModules(),
       restoreAllMocks: () => this.restoreAllMocks(),
@@ -505,14 +514,23 @@ export default class Runtime {
     if (manualMockPath) {
       const localModule = createInitialModule(manualMockPath);
 
-      this.cjsLoader.loadModule(
-        localModule,
-        from,
-        moduleName,
-        manualMockPath,
-        undefined,
-        mockRegistry as ModuleRegistry,
-      );
+      try {
+        this.cjsLoader.loadModule(
+          localModule,
+          from,
+          moduleName,
+          manualMockPath,
+          undefined,
+          mockRegistry as ModuleRegistry,
+        );
+      } catch (error) {
+        if (!(error instanceof CjsParseError)) throw error;
+        // The loader that asked for the mocked module would take the error for
+        // its own file, and retry that one as ESM.
+        throw this._resolution.isExplicitlyCommonjs(manualMockPath)
+          ? error.cause
+          : createRequireEsmError(manualMockPath);
+      }
 
       mockRegistry.set(moduleID, localModule.exports);
     } else {
@@ -701,9 +719,7 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
-    // plain data.
-    return structuredClone(this._environment.global.__coverage__);
+    return copyCoverage(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
