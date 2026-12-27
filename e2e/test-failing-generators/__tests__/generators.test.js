@@ -17,6 +17,10 @@ test.concurrent.failing('concurrent failing', function* () {
   throw new Error('expected');
 });
 
+test.failing('with a callback', function* (done) {
+  done(new Error('expected'));
+});
+
 test.failing('async generator', async function* () {
   throw new Error('expected');
 });

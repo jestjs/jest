@@ -271,6 +271,10 @@ export const callAsyncCircusFn = (
 
       returnedValue = fn.call(testContext, done);
 
+      if (isGeneratorObject(returnedValue)) {
+        reject(new GeneratorFunctionError(isHook));
+      }
+
       return;
     }
 

@@ -25,7 +25,7 @@ test('fails generator functions, because their body does not run', () => {
   const {json} = runWithJson('test-failing-generators');
   const results = json.testResults[0].assertionResults;
 
-  expect(json.numFailedTests).toBe(4);
+  expect(json.numFailedTests).toBe(5);
   for (const {failureMessages} of results) {
     expect(failureMessages).toEqual([
       expect.stringContaining('Tests cannot be generator functions.'),
