@@ -14,7 +14,8 @@ import istanbulCoverage, {
 } from 'istanbul-lib-coverage';
 /* eslint-enable import-x/default */
 
-// The instrumenter hashes a file's locations, which the types leave out.
+// The instrumenter also stores a hash of the file's locations. The types don't
+// have that field.
 type HashedFileCoverage = FileCoverageData & {hash?: string};
 
 const locationKey = ({start, end}: Range) =>
@@ -34,7 +35,7 @@ const isComplete = (hits: object, map: object) => {
 
 // Istanbul's merge combines entries that share a location, and also merges
 // `bT` when branches are tracked by outcome.
-const canAddHits = (file: FileCoverageData) =>
+const hasSupportedLayout = (file: FileCoverageData) =>
   !('bT' in file) &&
   isComplete(file.s, file.statementMap) &&
   isComplete(file.f, file.fnMap) &&
@@ -105,7 +106,7 @@ export default class CoverageMerger {
         this._hashes.set(path, hash);
         rest[path] = file;
       } else if (
-        !this._canAddHits(path, hash) ||
+        !this._checkLayout(path, hash) ||
         !addHits(this._coverageMap.fileCoverageFor(path).data, file.data)
       ) {
         this._hashes.set(path, undefined);
@@ -116,13 +117,14 @@ export default class CoverageMerger {
     this._coverageMap.merge(rest);
   }
 
-  private _canAddHits(path: string, hash: string | undefined): boolean {
+  // The layout of a file is only checked the first time its hash matches.
+  private _checkLayout(path: string, hash: string | undefined): boolean {
     if (hash === undefined || this._hashes.get(path) !== hash) {
       return false;
     }
     if (!this._checked.has(path)) {
       this._checked.add(path);
-      return canAddHits(this._coverageMap.fileCoverageFor(path).data);
+      return hasSupportedLayout(this._coverageMap.fileCoverageFor(path).data);
     }
     return true;
   }
