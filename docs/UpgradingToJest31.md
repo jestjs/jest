@@ -141,6 +141,10 @@ If a test now fails, check that it expects the right file. The content is not co
 
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
 
+### `expect.assertions` needs a number
+
+`expect.assertions()` now throws if it is not called with a non-negative integer. In Jest 30, `expect.assertions()` and `expect.assertions(undefined)` checked nothing.
+
 ## Snapshots and Output Changes
 
 ### Boxed primitives in `pretty-format`
