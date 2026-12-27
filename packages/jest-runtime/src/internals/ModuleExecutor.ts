@@ -6,6 +6,7 @@
  */
 
 import {
+  type CompileFunctionOptions,
   SourceTextModule,
   type Context as VMContext,
   type Module as VMModule,
@@ -62,6 +63,11 @@ const MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES = [
   'missing ) after argument list',
   'SyntaxError: Unexpected',
 ];
+
+// Matches `import(`, `import.source(` and a comment after `import`, and the ways
+// to run code from a string, whose imports go through the file that runs it.
+const MAY_IMPORT_DYNAMICALLY =
+  /\bimport\s*[(./]|\b(?:eval|Function)\b|\.constructor\b/;
 
 const NODE_MODULE_PARAMETERS = [
   'module',
@@ -424,28 +430,49 @@ export class ModuleExecutor {
       : filename;
     return compileFunction(scriptSource, this.injectedModuleParameters, {
       filename: scriptFilename,
-      // The fourth argument (the import phase) is missing from
-      // @types/node@22's callback type - hence the rest parameter.
-      importModuleDynamically: async (
-        specifier,
-        _function,
-        importAttributes,
-        ...rest: Array<unknown>
-      ) => {
-        invariant(
-          runtimeSupportsVmModules,
-          'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
-        );
-        return this.dynamicImport(
-          specifier,
-          scriptFilename,
-          vmContext,
-          importAttributes as ImportAttributes | undefined,
-          rest[0] as string | undefined,
-        );
-      },
+      importModuleDynamically: this.getDynamicImport(
+        scriptSource,
+        scriptFilename,
+        vmContext,
+      ),
       parsingContext: vmContext,
     }) as ModuleWrapper;
+  }
+
+  // With vm modules enabled, V8 can't reuse the compiled code of a file that has
+  // this callback, so every test file would compile it again.
+  private getDynamicImport(
+    scriptSource: string,
+    scriptFilename: string,
+    vmContext: VMContext,
+  ): CompileFunctionOptions['importModuleDynamically'] {
+    if (
+      runtimeSupportsVmModules &&
+      !MAY_IMPORT_DYNAMICALLY.test(scriptSource)
+    ) {
+      return undefined;
+    }
+
+    // The fourth argument (the import phase) is missing from
+    // @types/node@22's callback type - hence the rest parameter.
+    return async (
+      specifier,
+      _function,
+      importAttributes,
+      ...rest: Array<unknown>
+    ) => {
+      invariant(
+        runtimeSupportsVmModules,
+        'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules',
+      );
+      return this.dynamicImport(
+        specifier,
+        scriptFilename,
+        vmContext,
+        importAttributes as ImportAttributes | undefined,
+        rest[0] as string | undefined,
+      );
+    };
   }
 
   private handleExecutionError(error: Error, module: Module): never {

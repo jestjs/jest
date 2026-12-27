@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {createContext} from 'node:vm';
+import nodeVm, {createContext} from 'node:vm';
 import type {Jest, JestEnvironment} from '@jest/environment';
 import {makeProjectConfig, testWithVmEsm} from '@jest/test-utils';
 import type {RequireBuilder} from '../cjsRequire';
@@ -240,6 +240,81 @@ describe('ModuleExecutor', () => {
 
       expect(localModule.exports).toBe('executed');
     });
+  });
+
+  describe('dynamic import in a CommonJS file', () => {
+    const testEachWithVmEsm = runtimeSupportsVmModules
+      ? test.each
+      : test.skip.each;
+
+    function execWithDynamicImport(source: string) {
+      const dynamicImport = jest.fn<ModuleExecutorOptions['dynamicImport']>();
+      const executor = makeCompilingExecutor({
+        dynamicImport,
+        transformCache: {transform: () => source} as unknown as TransformCache,
+      });
+      const localModule = {
+        children: [],
+        exports: {} as unknown,
+        filename: '/m.js',
+        id: '/m.js',
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+      executor.exec(localModule, undefined, new Map(), null, undefined);
+      return {dynamicImport, exports: localModule.exports};
+    }
+
+    testEachWithVmEsm([
+      ['a call', "import('a')"],
+      ['a call after a space', "import ('a')"],
+      ['a call after a line break', "import\n('a')"],
+      ['a call after a comment', "import/* a */('a')"],
+      // The imports are split so that only the way to run the string matches.
+      ['eval', "eval('imp' + 'ort(\"a\")')"],
+      ['new Function', "new Function('return imp' + 'ort(\"a\")')()"],
+      [
+        'the constructor of an async function',
+        "(async () => {}).constructor('return imp' + 'ort(\"a\")')()",
+      ],
+    ])('goes through Jest for %s', async (_name, expression) => {
+      const {dynamicImport, exports} = execWithDynamicImport(
+        `module.exports = ${expression};`,
+      );
+      // The import fails because the mock does not return a module.
+      await expect(exports).rejects.toMatchObject({
+        code: 'ERR_VM_MODULE_NOT_MODULE',
+      });
+
+      expect(dynamicImport).toHaveBeenCalledTimes(1);
+      expect(dynamicImport.mock.calls[0][0]).toBe('a');
+      expect(dynamicImport.mock.calls[0][1]).toBe('/m.js');
+    });
+
+    // `import.source()` is a syntax error in some supported versions of Node.
+    testEachWithVmEsm([
+      ['with an import call', "import('a')", true],
+      ['with a source phase import', "/* import.source('a') */", true],
+      ['without an import', "require('a')", false],
+      ['with import in a name', 'importFile(imports.a)', false],
+    ])(
+      'only gets a callback when the file can import: %s',
+      (_name, source, hasCallback) => {
+        const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+        try {
+          execWithDynamicImport(`module.exports = () => { ${source} };`);
+
+          expect(
+            compileFunction.mock.calls.map(
+              call => call[2]?.importModuleDynamically,
+            ),
+          ).toEqual([hasCallback ? expect.any(Function) : undefined]);
+        } finally {
+          compileFunction.mockRestore();
+        }
+      },
+    );
   });
 
   // Without vm modules nothing can load the file as an ES module.
