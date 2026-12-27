@@ -475,9 +475,13 @@ function findPlugin(plugins: Plugins, val: unknown) {
     return null;
   }
 
+  const customPlugins = getCustomPlugins(plugins);
+  const hasBuiltInPlugins = customPlugins.length !== plugins.length;
   // Most values, and all property names, cannot match a built-in plugin.
   const candidates =
-    isPrimitive(val) || isPlain(val) ? getCustomPlugins(plugins) : plugins;
+    hasBuiltInPlugins && !isPrimitive(val) && !isPlain(val)
+      ? plugins
+      : customPlugins;
 
   for (const plugin of candidates) {
     try {
