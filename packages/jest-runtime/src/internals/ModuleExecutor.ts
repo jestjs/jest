@@ -151,8 +151,23 @@ export function createRequireEsmError(
 // retry with loadEsmModule / requireEsm. The original error is in `.cause`.
 export class CjsParseError extends SyntaxError {
   override name = 'CjsParseError';
-  constructor(cause: Error) {
+  constructor(
+    cause: Error,
+    readonly modulePath: string,
+  ) {
     super(cause.message, {cause});
+  }
+}
+
+// Only a loader of the file itself can retry it as ESM. For the code that asked
+// for the file, the load has failed.
+export function callFromUserCode<T>(load: () => T): T {
+  try {
+    return load();
+  } catch (error) {
+    throw error instanceof CjsParseError
+      ? createRequireEsmError(error.modulePath)
+      : error;
   }
 }
 
@@ -403,7 +418,7 @@ export class ModuleExecutor {
         throw handlePotentialSyntaxError(error);
       }
       if (runtimeSupportsVmModules) {
-        throw new CjsParseError(error);
+        throw new CjsParseError(error, filename);
       }
       // Nothing can load the file as an ES module without vm modules.
       if (this.resolution.isExplicitlyCommonjs(filename)) {
