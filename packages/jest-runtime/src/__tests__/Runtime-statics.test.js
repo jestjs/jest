@@ -48,7 +48,7 @@ describe('Runtime statics', () => {
 
   test('Runtime.createHasteMap ignores a cache directory inside rootDir', async () => {
     const rootDir = path.normalize('/root');
-    const cacheDirectory = path.join(rootDir, 'cache');
+    const cacheDirectory = path.join(rootDir, 'cache (1)');
     await Runtime.createHasteMap(
       {
         ...projectConfig,
@@ -58,9 +58,9 @@ describe('Runtime statics', () => {
       },
       options,
     );
-    expect(HasteMap.create).toHaveBeenCalledWith(
-      expect.objectContaining({ignorePattern: new RegExp(cacheDirectory)}),
-    );
+    const {ignorePattern} = HasteMap.create.mock.lastCall[0];
+    expect(ignorePattern.test(path.join(cacheDirectory, 'file.js'))).toBe(true);
+    expect(ignorePattern.test(path.join(rootDir, 'file.js'))).toBe(false);
   });
 
   test('Runtime.createHasteMap passes no ignore pattern when nothing is ignored', async () => {
