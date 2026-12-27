@@ -5,9 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-'use strict';
-
-module.exports = function () {
+export default function pi() {
   const points = 10_000;
   let inside = 0;
 
@@ -18,4 +16,4 @@ module.exports = function () {
   }
 
   return (4 * inside) / points;
-};
+}
