@@ -172,6 +172,74 @@ describe('globals cleanup in on mode', () => {
 
     expect(value).toEqual({foo: 1});
   });
+
+  it('keeps the built-ins that fake timers replaced', async () => {
+    const {Date: RealDate, Intl: RealIntl} = env.global;
+    env.fakeTimersModern!.useFakeTimers();
+    expect(env.global.Date).not.toBe(RealDate);
+
+    // Restores the real ones
+    await env.teardown();
+
+    expect(typeof RealDate.now).toBe('function');
+    expect(typeof RealIntl.DateTimeFormat).toBe('function');
+  });
+
+  it('keeps the globals that the environment set up', async () => {
+    const {process: sandboxProcess} = env.global;
+    Reflect.set(env.global, 'probe', sandboxProcess);
+
+    await env.teardown();
+
+    expect(typeof sandboxProcess.nextTick).toBe('function');
+  });
+
+  it('does not run getters that a test defined', async () => {
+    const getter = jest.fn();
+    Object.defineProperty(env.global, 'probe', {get: getter});
+
+    await env.teardown();
+
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('can be torn down twice', async () => {
+    await env.teardown();
+
+    await expect(env.teardown()).resolves.toBeUndefined();
+  });
+});
+
+describe('global object', () => {
+  // Node intercepts all access to the global object of a contextified object,
+  // which is slow and differs from a real global object in these cases.
+  it.each([
+    [
+      'assigning to an undeclared variable in strict mode throws',
+      `(() => {
+        'use strict';
+        try {
+          undeclared = 1;
+        } catch (error) {
+          return error.message;
+        }
+      })()`,
+      'undeclared is not defined',
+    ],
+    [
+      'a getter runs on the global object',
+      `Object.defineProperty(globalThis, 'probe', {get() { return this; }});
+       probe === globalThis`,
+      true,
+    ],
+  ])('%s', (_, code, expected) => {
+    const env = new NodeEnvironment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+
+    expect(runInContext(code, env.getVmContext()!)).toBe(expected);
+  });
 });
 
 describe('lazy globals', () => {

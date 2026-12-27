@@ -34,6 +34,10 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ## Test Runner Behavior Changes
 
+### The global object in `jest-environment-node`
+
+Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`.
+
 ### Dots after a `$variable` in `.each` titles
 
 A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.
