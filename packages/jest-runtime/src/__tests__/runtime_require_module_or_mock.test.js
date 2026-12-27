@@ -36,6 +36,18 @@ it('mocks modules by default when using automocking', async () => {
   expect(exports.setModuleStateValue._isMockFunction).toBe(true);
 });
 
+it('automocks with a moduleNameMapper pattern that matches an empty name', async () => {
+  const runtime = await createRuntime(__filename, {
+    automock: true,
+    moduleNameMapper: {'^(.*)$': '$1'},
+  });
+  const exports = runtime.requireModuleOrMock(
+    runtime.__mockRootPath,
+    './RegularModule',
+  );
+  expect(exports.setModuleStateValue._isMockFunction).toBe(true);
+});
+
 it('maps a core module specifier through moduleNameMapper', async () => {
   const runtime = await createRuntime(__filename, {
     moduleNameMapper: {...moduleNameMapper, '^fs$': '<rootDir>/RegularModule'},

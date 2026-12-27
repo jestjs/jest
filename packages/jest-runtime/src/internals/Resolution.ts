@@ -101,10 +101,14 @@ export class Resolution {
   }
 
   // `modulePath` is what an import from `from` resolved to. `require` gets
-  // that path as its request, and would resolve it a second time, with
-  // `moduleNameMapper` applied to the path.
+  // that path as its request, and would resolve it and look for its mocks with
+  // `moduleNameMapper` applied a second time.
   markResolvedForCjs(from: string, modulePath: string): void {
     this.cjsLookups.modules.set(from, modulePath, modulePath);
+  }
+
+  isResolvedForCjs(from: string, moduleName: string): boolean {
+    return this.cjsLookups.modules.get(from, moduleName) === moduleName;
   }
 
   // For what Jest's own modules load: the user's `resolver` is written for
@@ -139,6 +143,14 @@ export class Resolution {
     from: string,
     moduleName?: string,
   ): string {
+    if (moduleName && this.isResolvedForCjs(from, moduleName)) {
+      return this.resolver.getModuleID(
+        virtualMocks,
+        moduleName,
+        undefined,
+        this.cjsResolveOptions,
+      );
+    }
     return this.resolver.getModuleID(
       virtualMocks,
       from,
@@ -174,6 +186,7 @@ export class Resolution {
   }
 
   getCjsMockModule(from: string, moduleName: string): string | null {
+    if (this.isResolvedForCjs(from, moduleName)) return null;
     return this.getMockModuleCached(
       from,
       moduleName,

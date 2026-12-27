@@ -1,5 +1,6 @@
 ---
+jest-resolve: patch
 jest-runtime: patch
 ---
 
-Resolve a CommonJS file that an ES module imports once, so `moduleNameMapper` is no longer applied a second time to the resolved path
+Apply `moduleNameMapper` once to a CommonJS file that an ES module imports, also when Jest looks for its mocks, and do not apply it to an empty module name, which made `automock` fail with patterns such as `^(.*)$`

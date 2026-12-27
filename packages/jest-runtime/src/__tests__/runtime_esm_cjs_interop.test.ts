@@ -220,14 +220,60 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
     },
   );
 
-  testWithVmEsm(
-    'applies moduleNameMapper once to a CommonJS file that ESM imports',
-    async () => {
+  describe('moduleNameMapper that also matches the mapped file', () => {
+    const chainedMapper = {
+      'mapper-chain-a\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-b.cjs'),
+      'mapper-chain-b\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-c.cjs'),
+    };
+
+    testWithVmEsm(
+      'applies once to a CommonJS file that ESM imports',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          moduleNameMapper: chainedMapper,
+          rootDir: ROOT_DIR,
+        });
+        const m = (await runtime.unstable_importModule(
+          FROM,
+          './import-mapper-chain.mjs',
+        )) as any;
+        expect(m.namespace.default).toBe('b');
+      },
+    );
+
+    testWithVmEsm('may match its own result', async () => {
       const runtime = await createRuntime(__filename, {
-        moduleNameMapper: {
-          'mapper-chain-a\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-b.cjs'),
-          'mapper-chain-b\\.cjs$': path.join(ROOT_DIR, 'mapper-chain-c.cjs'),
-        },
+        moduleNameMapper: {'^(.*)\\.cjs$': '$1.stub.cjs'},
+        rootDir: ROOT_DIR,
+      });
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './import-mapper-self.mjs',
+      )) as any;
+      expect(m.namespace.default).toBe('stub');
+    });
+
+    testWithVmEsm(
+      'does not apply mocks of other files in the chain',
+      async () => {
+        const runtime = await createRuntime(__filename, {
+          moduleNameMapper: chainedMapper,
+          rootDir: ROOT_DIR,
+        });
+        runtime.setMock(FROM, './mapper-chain-b.cjs', () => 'mocked request');
+        runtime.setMock(FROM, './mapper-chain-c.cjs', () => 'mocked file');
+        const m = (await runtime.unstable_importModule(
+          FROM,
+          './import-mapper-chain.mjs',
+        )) as any;
+        expect(m.namespace.default).toBe('b');
+      },
+    );
+
+    testWithSyncEsm('automocks the file that the import maps to', async () => {
+      const runtime = await createRuntime(__filename, {
+        automock: true,
+        moduleNameMapper: chainedMapper,
         rootDir: ROOT_DIR,
       });
       const m = (await runtime.unstable_importModule(
@@ -235,8 +281,8 @@ describe('Runtime loadCjsAsEsm SyntaxError fallback', () => {
         './import-mapper-chain.mjs',
       )) as any;
       expect(m.namespace.default).toBe('b');
-    },
-  );
+    });
+  });
 
   testWithSyncEsm(
     'deduplicates an ESM-fallback module imported via a diamond graph (same module, two importers)',
