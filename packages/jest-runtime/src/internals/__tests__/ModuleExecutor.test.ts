@@ -23,7 +23,7 @@ import type {TransformCache} from '../TransformCache';
 describe('CjsParseError', () => {
   test('is identified by instanceof', () => {
     const cause = new Error('boom');
-    const error = new CjsParseError(cause);
+    const error = new CjsParseError(cause, '/m.js');
     expect(error).toBeInstanceOf(CjsParseError);
     expect(error.cause).toBe(cause);
     expect(error.message).toBe('boom');

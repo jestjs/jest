@@ -7,6 +7,8 @@
 
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 import type {WorkerMetadata} from '../../types';
 import type * as WorkerModule from '../../worker';
 import {DuplicateError, FileProcessor} from '../FileProcessor';
@@ -527,6 +529,200 @@ describe('FileProcessor', () => {
       );
 
       expect(worker.worker).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      [[], ''],
+      [['./a', './b', './c'], './a\0./b\0./c'],
+      // A custom `dependencyExtractor` can return these.
+      [[undefined], ''],
+      [[null], ''],
+    ])('stores the dependencies %j', async (dependencies, expected) => {
+      const hasteMap = createEmptyMap();
+      hasteMap.files.set('0.js', ['', 1000, 42, 0, '', null]);
+      const pool = new MockWorkerPool({
+        maxWorkers: 1,
+        workerPath: FAKE_WORKER_PATH,
+      });
+      jest
+        .mocked(pool.get)
+        .mockReturnValue(
+          makeWorker({dependencies: dependencies as Array<string>}),
+        );
+      const fp = new FileProcessor(makeOptions(), console, pool);
+
+      await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+
+      expect(hasteMap.files.get('0.js')![4]).toBe(expected);
+    });
+
+    describe('a file with one dependency', () => {
+      async function build(fileCount: number, getDependency: () => string) {
+        const hasteMap = createEmptyMap();
+        for (let index = 0; index < fileCount; index++) {
+          hasteMap.files.set(`${index}.js`, ['', 1000, 42, 0, '', null]);
+        }
+        const pool = new MockWorkerPool({
+          maxWorkers: 1,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        // Not a mock function, which would keep every result.
+        const worker = async () => ({
+          dependencies: [getDependency()],
+          id: undefined,
+          module: undefined,
+          sha1: undefined,
+        });
+        jest.mocked(pool.get).mockReturnValue({getSha1: worker, worker});
+        const fp = new FileProcessor(makeOptions(), console, pool);
+        await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+        return hasteMap;
+      }
+
+      it.each(['./dependency', './✓/dépendance', './\uD800/lone-surrogate'])(
+        'keeps the name %j',
+        async dependency => {
+          const {files} = await build(1, () => dependency);
+
+          expect(files.get('0.js')![4]).toBe(dependency);
+        },
+      );
+
+      it('does not keep the source in memory', async () => {
+        setFlagsFromString('--expose-gc');
+        const collectGarbage: () => void = runInNewContext('gc');
+        const sourceSize = 1_000_000;
+        collectGarbage();
+        const before = process.memoryUsage().heapUsed;
+
+        const {files} = await build(20, () =>
+          Buffer.alloc(sourceSize, './some/dependency ')
+            .toString('latin1')
+            .slice(0, 17),
+        );
+        collectGarbage();
+
+        expect(process.memoryUsage().heapUsed - before).toBeLessThan(
+          5 * sourceSize,
+        );
+        expect(files.get('0.js')![4]).toBe('./some/dependency');
+      });
+    });
+
+    describe('choosing between this process and workers', () => {
+      async function build(fileCount: number, options = {}, size = 42) {
+        const hasteMap = createEmptyMap();
+        // Files that were already processed do not count towards the limit.
+        for (let index = 0; index < 300; index++) {
+          hasteMap.files.set(`src/old${index}.js`, [
+            '',
+            1000,
+            1024 * 1024,
+            1,
+            '',
+            null,
+          ]);
+        }
+        for (let index = 0; index < fileCount; index++) {
+          hasteMap.files.set(`src/new${index}.js`, [
+            '',
+            1000,
+            size,
+            0,
+            '',
+            null,
+          ]);
+        }
+
+        const pool = new MockWorkerPool({
+          maxWorkers: 4,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        const inBand = makeWorker();
+        const farm = makeWorker();
+        jest
+          .mocked(pool.get)
+          .mockImplementation(forceInBand => (forceInBand ? inBand : farm));
+
+        const fp = new FileProcessor(makeOptions(options), console, pool);
+        await fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn());
+
+        for (const metadata of hasteMap.files.values()) {
+          expect(metadata[3]).toBe(1);
+        }
+        return {
+          farm: farm.worker.mock.calls.length,
+          inBand: inBand.worker.mock.calls.length,
+        };
+      }
+
+      it('processes a small number of files without workers', async () => {
+        await expect(build(200)).resolves.toEqual({farm: 0, inBand: 200});
+      });
+
+      it('uses workers for the files after the first 200', async () => {
+        await expect(build(203)).resolves.toEqual({farm: 3, inBand: 200});
+      });
+
+      it('uses workers for the files after the first 5 MB', async () => {
+        await expect(build(7, {}, 1024 * 1024)).resolves.toEqual({
+          farm: 2,
+          inBand: 5,
+        });
+      });
+
+      it('uses workers for a file larger than 5 MB', async () => {
+        await expect(build(1, {}, 5 * 1024 * 1024 + 1)).resolves.toEqual({
+          farm: 1,
+          inBand: 0,
+        });
+      });
+
+      it.each([
+        {dependencyExtractor: '/fake/extractor.js'},
+        {hasteImplModulePath: '/fake/hasteImpl.js'},
+      ])('uses workers for every file with %j', async options => {
+        await expect(build(3, options)).resolves.toEqual({farm: 3, inBand: 0});
+      });
+    });
+
+    it('reports only the duplicate mock when an earlier file also fails', async () => {
+      const onUnhandledRejection = jest.fn();
+      process.on('unhandledRejection', onUnhandledRejection);
+      try {
+        const hasteMap = createEmptyMap();
+        for (const file of [
+          'package.json',
+          path.join('a', '__mocks__', 'foo.js'),
+          path.join('b', '__mocks__', 'foo.js'),
+        ]) {
+          hasteMap.files.set(file, ['', 1000, 42, 0, '', null]);
+        }
+        const pool = new MockWorkerPool({
+          maxWorkers: 1,
+          workerPath: FAKE_WORKER_PATH,
+        });
+        const worker = makeWorker();
+        worker.worker.mockRejectedValueOnce(new Error('Cannot parse'));
+        jest.mocked(pool.get).mockReturnValue(worker);
+        const fp = new FileProcessor(
+          makeOptions({
+            mocksPattern: /__mocks__/,
+            throwOnModuleCollision: true,
+          }),
+          {...console, error: jest.fn()},
+          pool,
+        );
+
+        expect(() =>
+          fp.buildHasteMap({hasteMap, removedFiles: new Map()}, jest.fn()),
+        ).toThrow(DuplicateError);
+        await new Promise(resolve => setImmediate(resolve));
+
+        expect(onUnhandledRejection).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', onUnhandledRejection);
+      }
     });
 
     it('calls recoverDuplicates for each removed file', async () => {

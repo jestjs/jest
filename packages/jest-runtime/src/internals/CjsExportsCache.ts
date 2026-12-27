@@ -84,7 +84,7 @@ export class CjsExportsCache {
         error instanceof Error &&
         this.containsModuleSyntax(transformedCode, modulePath)
       ) {
-        throw new CjsParseError(error);
+        throw new CjsParseError(error, modulePath);
       }
       throw error;
     }
