@@ -1588,3 +1588,28 @@ describe('FakeTimers', () => {
     });
   });
 });
+
+describe('doNotFake', () => {
+  it('rejects a name that does not exist', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    expect(() =>
+      timers.useFakeTimers({
+        doNotFake: ['Date', 'setTimout' as 'setTimeout'],
+      }),
+    ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
+  });
+
+  it('accepts an API that the environment does not have', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    timers.useFakeTimers({doNotFake: ['requestAnimationFrame']});
+    timers.useRealTimers();
+  });
+});

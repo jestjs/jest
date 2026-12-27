@@ -17,6 +17,27 @@ import {
 import type {Config} from '@jest/types';
 import {formatStackTrace} from 'jest-message-util';
 
+// Not every environment has all of these, so a name that is missing in the
+// current one is not a mistake.
+const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
+  'Date',
+  'Temporal',
+  'cancelAnimationFrame',
+  'cancelIdleCallback',
+  'clearImmediate',
+  'clearInterval',
+  'clearTimeout',
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+  'setImmediate',
+  'setInterval',
+  'setTimeout',
+]);
+
 export default class FakeTimers {
   private _clock!: InstalledClock;
   private readonly _config: Config.ProjectConfig;
@@ -238,6 +259,13 @@ export default class FakeTimers {
 
     if (fakeTimersConfig.doNotFake)
       for (const nameOfFakeableAPI of fakeTimersConfig.doNotFake) {
+        if (!FAKEABLE_APIS.has(nameOfFakeableAPI)) {
+          throw new TypeError(
+            `The \`doNotFake\` option of fake timers has an unknown name "${nameOfFakeableAPI}". The names are ${[
+              ...FAKEABLE_APIS,
+            ].join(', ')}.`,
+          );
+        }
         toFake.delete(nameOfFakeableAPI);
       }
 
