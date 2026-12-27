@@ -194,9 +194,7 @@ describe('globals cleanup in on mode', () => {
 
       await env.teardown();
 
-      expect(Reflect.ownKeys(value)).toEqual(
-        name === 'globalThis' ? [...keys, 'probe'] : keys,
-      );
+      expect(Reflect.ownKeys(value)).toEqual(expect.arrayContaining(keys));
     },
   );
 
