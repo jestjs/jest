@@ -651,20 +651,23 @@ export default class CoverageReporter extends BaseReporter {
       // result and multiply its range counts by how often it was seen
       // instead of expanding the counts into copies.
       const merged = mergeProcessCovs(
-        coverages.values().toArray().map(({count, result}) => ({
-          result: [
-            {
-              ...result,
-              functions: result.functions.map(fn => ({
-                ...fn,
-                ranges: fn.ranges.map(range => ({
-                  ...range,
-                  count: range.count * count,
+        coverages
+          .values()
+          .toArray()
+          .map(({count, result}) => ({
+            result: [
+              {
+                ...result,
+                functions: result.functions.map(fn => ({
+                  ...fn,
+                  ranges: fn.ranges.map(range => ({
+                    ...range,
+                    count: range.count * count,
+                  })),
                 })),
-              })),
-            },
-          ],
-        })),
+              },
+            ],
+          })),
       );
       converter.applyCoverage(merged.result[0].functions);
       const coverageData = converter.toIstanbul();
