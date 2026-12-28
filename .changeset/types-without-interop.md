@@ -1,6 +1,6 @@
 ---
-'@jest/reporters': patch
+'@jest/reporters': none
 jest-watcher: patch
 ---
 
-Fix the types of `TestWatcher` and `CoverageReporter#getCoverageMap` for CommonJS projects without `esModuleInterop`
+Fix the types of `TestWatcher` for CommonJS projects without `esModuleInterop`
