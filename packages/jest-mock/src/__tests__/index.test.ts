@@ -2063,6 +2063,20 @@ describe('moduleMocker', () => {
       expect(spy.mock.instances[0]).toBe(client);
     });
 
+    it('gets the class that `new` was called on as `new.target`', () => {
+      const lib = {Client};
+      moduleMocker.spyOn(lib, 'Client');
+      class SubClient extends lib.Client {}
+      class WithoutConstructor extends lib.Client {}
+      delete (WithoutConstructor.prototype as any).constructor;
+
+      expect(new lib.Client('/').target).toBe(Client);
+      expect(new SubClient('/').target).toBe(SubClient);
+      const client = new WithoutConstructor('/');
+      expect(client).toBeInstanceOf(WithoutConstructor);
+      expect(client.getSecret()).toBe('secret');
+    });
+
     it('can be a built-in', () => {
       const lib = {Date, Map};
       moduleMocker.spyOn(lib, 'Map');
@@ -2126,6 +2140,21 @@ describe('moduleMocker', () => {
       expect(legacy.url).toBe('/users');
       expect(legacy).toBeInstanceOf(Mock);
       expect(Mock.mock.instances[0]).toBe(legacy);
+      expect(Mock.mock.results).toEqual([{type: 'return', value: undefined}]);
+    });
+
+    it('leaves frozen function constructors as they were', () => {
+      const Legacy = Object.freeze(function Legacy(this: any, url: string) {
+        this.url = url;
+      });
+      const Mock = fnWithClass(Legacy);
+      Mock.prototype.method = () => 1;
+
+      const legacy = new (Mock as any)('/users');
+
+      expect(Legacy.prototype.method).toBeUndefined();
+      expect(legacy.url).toBe('/users');
+      expect(legacy.method()).toBe(1);
       expect(Mock.mock.results).toEqual([{type: 'return', value: undefined}]);
     });
   });

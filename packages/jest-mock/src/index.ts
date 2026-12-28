@@ -377,16 +377,36 @@ const RESERVED_KEYWORDS = new Set([
   'yield',
 ]);
 
-// Classes and built-ins like `Map` have a read-only `prototype`, and most of them
-// throw when they are called without `new`.
-const isClass = (fn: Function): boolean =>
-  Object.getOwnPropertyDescriptor(fn, 'prototype')?.writable === false;
+const getSource = Function.prototype.call.bind(Function.prototype.toString) as (
+  fn: Function,
+) => string;
 
+// Classes and built-ins like `Map` have a read-only `prototype`, and most of them
+// throw when they are called without `new`. A frozen function has one too, but
+// its source is different.
+const isClass = (fn: Function): boolean =>
+  Object.getOwnPropertyDescriptor(fn, 'prototype')?.writable === false &&
+  /^(?:class\b|@)|\{ \[native code\] \}$/.test(getSource(fn));
+
+// Constructs a class for `instance`, which `new` created for the mock or for a
+// subclass of it.
 const construct = (
   implementation: Function,
   args: ArrayLike<unknown>,
-  prototype: object | null,
+  instance: object,
+  mockPrototype: object,
 ): object => {
+  const prototype = Object.getPrototypeOf(instance);
+  if (prototype === mockPrototype) {
+    return Reflect.construct(implementation, args);
+  }
+
+  // Makes `new.target` the subclass, as it is without the mock.
+  const subclass = prototype?.constructor;
+  if (typeof subclass === 'function' && subclass.prototype === prototype) {
+    return Reflect.construct(implementation, args, subclass);
+  }
+
   // Not an arrow function, since those cannot be a constructor.
   // eslint-disable-next-line unicorn/consistent-function-scoping, @typescript-eslint/no-empty-function
   const newTarget = function () {};
@@ -857,15 +877,12 @@ export class ModuleMocker {
                 return mockImpl && mockImpl.apply(this, arguments);
               }
 
-              // A class creates its own instance, which replaces `this`. Only a
-              // subclass of the mock has another prototype than the mock.
-              const ownPrototype = Object.getPrototypeOf(this);
+              // A class creates its own instance, which replaces `this`.
               const instance = construct(
                 mockImpl,
                 arguments,
-                ownPrototype === f.prototype
-                  ? mockImpl.prototype
-                  : ownPrototype,
+                this as object,
+                f.prototype,
               ) as ReturnType<T>;
               mockState.instances[callIndex] = instance;
               mockState.contexts[callIndex] = instance;
