@@ -77,43 +77,43 @@ export default class TestRunner extends EmittingTestRunner {
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
 
-    // In watch mode, the user can quit while tests are running.
-    if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
-      process.on('exit', failOnExit);
-    }
-
     const mutex = pLimit(1);
-    return tests
-      .reduce(
-        (promise, test) =>
-          mutex(() =>
-            promise
-              .then(async () => {
-                if (watcher.isInterrupted()) {
-                  throw new CancelRun();
-                }
+    return tests.reduce(
+      (promise, test) =>
+        mutex(() =>
+          promise
+            .then(async () => {
+              if (watcher.isInterrupted()) {
+                throw new CancelRun();
+              }
 
-                await this.#eventEmitter.emit('test-file-start', [test]);
+              await this.#eventEmitter.emit('test-file-start', [test]);
 
-                return runTest(
-                  test.path,
-                  this._globalConfig,
-                  test.context.config,
-                  test.context.resolver,
-                  this._context,
-                  this.#sendMessageToJest,
-                );
-              })
-              .then(
-                result =>
-                  this.#eventEmitter.emit('test-file-success', [test, result]),
-                error =>
-                  this.#eventEmitter.emit('test-file-failure', [test, error]),
-              ),
-          ),
-        Promise.resolve(),
-      )
-      .finally(() => process.off('exit', failOnExit));
+              // In watch mode, the user can quit while tests are running.
+              if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+                process.on('exit', failOnExit);
+              }
+
+              // Not longer than the test file, because `--bail` ends the
+              // process after it with the configured exit code.
+              return runTest(
+                test.path,
+                this._globalConfig,
+                test.context.config,
+                test.context.resolver,
+                this._context,
+                this.#sendMessageToJest,
+              ).finally(() => process.off('exit', failOnExit));
+            })
+            .then(
+              result =>
+                this.#eventEmitter.emit('test-file-success', [test, result]),
+              error =>
+                this.#eventEmitter.emit('test-file-failure', [test, error]),
+            ),
+        ),
+      Promise.resolve(),
+    );
   }
 
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {

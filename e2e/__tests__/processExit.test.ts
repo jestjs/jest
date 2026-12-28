@@ -48,6 +48,21 @@ test('keeps an exit code that is not 0', () => {
   expect(runJest(DIR, ['--runInBand']).exitCode).toBe(3);
 });
 
+test('`--bail` keeps a configured exit code of 0', () => {
+  writeFiles(DIR, {
+    '__tests__/fails.test.js': "test('fails', () => { throw new Error(); });",
+    'package.json': '{}',
+  });
+
+  const {exitCode} = runJest(DIR, [
+    '--runInBand',
+    '--bail',
+    '--testFailureExitCode=0',
+  ]);
+
+  expect(exitCode).toBe(0);
+});
+
 test('exiting after the tests are done can still pass', () => {
   writeFiles(DIR, {
     '__tests__/passes.test.js': "test('passes', () => {});",
