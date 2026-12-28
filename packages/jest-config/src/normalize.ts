@@ -110,6 +110,14 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+const logDeprecation = (message: string) => {
+  logValidationWarning(
+    `${BULLET}Deprecation Warning`,
+    message,
+    DOCUMENTATION_NOTE,
+  );
+};
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -681,7 +689,14 @@ export default async function normalize(
     options.testRunner === 'jest-circus/runner'
   ) {
     options.testRunner = require.resolve('jest-circus/runner');
-  } else if (options.testRunner === 'jasmine2') {
+  } else if (
+    options.testRunner === 'jasmine2' ||
+    options.testRunner === 'jest-jasmine2'
+  ) {
+    logDeprecation(
+      `  Test runner ${chalk.bold('"jest-jasmine2"')} is deprecated and will be removed in Jest 32.\n` +
+        `  Remove the ${chalk.bold('"testRunner"')} option to use the default runner, ${chalk.bold('"jest-circus"')}.`,
+    );
     try {
       options.testRunner = require.resolve('jest-jasmine2');
     } catch (error: any) {

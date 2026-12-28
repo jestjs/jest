@@ -930,6 +930,44 @@ describe('testRunner', () => {
   });
 });
 
+describe('jest-jasmine2', () => {
+  let warn: jest.Spied<typeof console.warn>;
+
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
+      .default;
+    Resolver.findNodeModule = jest.fn((name: string) => name);
+  });
+
+  test.each(['jasmine2', 'jest-jasmine2'])(
+    'warns that `testRunner: %j` is deprecated',
+    async testRunner => {
+      const {options} = await normalize(
+        {rootDir: '/root/path/foo', testRunner},
+        {} as Config.Argv,
+      );
+
+      expect(options.testRunner).toBe(require.resolve('jest-jasmine2'));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain('Deprecation Warning');
+      expect(warn.mock.calls[0][0]).toContain('"jest-jasmine2"');
+    },
+  );
+
+  test.each([undefined, 'circus', 'mocha'])(
+    'does not warn about `testRunner: %j`',
+    async testRunner => {
+      await normalize(
+        {rootDir: '/root/path/foo', testRunner},
+        {} as Config.Argv,
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('coverageDirectory', () => {
   it('defaults to <rootDir>/coverage', async () => {
     const {options} = await normalize(
