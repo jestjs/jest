@@ -117,6 +117,45 @@ function defineTests({
     ).toMatch('customMultiply');
   });
 
+  test('keeps syntax that Node supports without a Babel config', () => {
+    const source = `
+import data from './data.json' with { type: 'json' };
+export * as names from './names.js';
+class Counter {
+  static #count = 1n;
+  static {
+    Counter.#count ||= 1_000n;
+  }
+  static has = value => #count in value;
+}
+async function* load() {
+  try {
+    yield* (await import('./more.js', { with: { type: 'json' } }))?.default ?? [];
+  } catch {}
+}
+await load({ ...data, url: import.meta.url });
+`;
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = defaultBabelJestTransformer.process(source, 'dummy.mjs', {
+      cacheFS: new Map<string, string>(),
+      config: makeProjectConfig(),
+      configString: JSON.stringify(makeProjectConfig()),
+      instrument: false,
+      transformerConfig: {
+        babelrc: false,
+        configFile: false,
+        retainLines: false,
+      },
+    } as TransformOptions<BabelTransformOptions>);
+
+    const withoutSpace = (code: string) =>
+      code.replace(/\/\/# sourceMappingURL.*/, '').replaceAll(/[\s;"'()]/g, '');
+    expect(withoutSpace(result.code)).toBe(withoutSpace(source));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   test('Returns source string with inline maps when no transformOptions is passed async', async () => {
     const result = await defaultBabelJestTransformer.processAsync!(
       sourceString,
