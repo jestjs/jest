@@ -5,12 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as os from 'os';
+import * as path from 'path';
 import {type PluginItem, type PluginObj, transformSync} from '@babel/core';
 import {fromObject} from 'convert-source-map';
+import * as fs from 'graceful-fs';
 import {readInitialCoverage} from 'istanbul-lib-instrument';
 import babelPluginInstrument from '../babelPluginInstrument';
 
-const filename = '/project/file.js';
+const filename = path.resolve('project', 'file.js');
 const map = (source: string) => ({
   file: 'file.js',
   mappings: 'AAAA',
@@ -38,6 +41,44 @@ test('adds counters to the file', () => {
   expect(code).toMatch(/cov_\w+\(\)\.f\[0\]\+\+/);
   expect(coverage).toMatchObject({f: {0: 0}, path: filename, s: {0: 0, 1: 0}});
   expect(coverage).not.toHaveProperty('inputSourceMap');
+});
+
+test('reports the coverage of a linked file for the real one', () => {
+  const directory = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'jest-instrument-')),
+  );
+  try {
+    const realFile = path.join(directory, 'real', 'file.js');
+    fs.mkdirSync(path.dirname(realFile));
+    fs.writeFileSync(realFile, '');
+    // Windows needs no special permission for a junction.
+    fs.symlinkSync(
+      path.dirname(realFile),
+      path.join(directory, 'link'),
+      'junction',
+    );
+
+    const {code} = transformSync('call();', {
+      babelrc: false,
+      configFile: false,
+      filename: path.join(directory, 'link', 'file.js'),
+      plugins: [babelPluginInstrument],
+    })!;
+
+    expect(readInitialCoverage(code!)?.coverageData.path).toBe(realFile);
+  } finally {
+    fs.rmSync(directory, {recursive: true});
+  }
+});
+
+test('works without a file name', () => {
+  const {code} = transformSync('call();', {
+    babelrc: false,
+    configFile: false,
+    plugins: [babelPluginInstrument],
+  })!;
+
+  expect(code).toContain('cov_');
 });
 
 test('follows the ignore hints of Istanbul', () => {

@@ -112,6 +112,20 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### `babel-plugin-istanbul` in the Babel config
+
+`babel-jest` now throws if it collects coverage and your Babel config uses `babel-plugin-istanbul`, because everything would be counted twice. Before, Babel reported a duplicate plugin, but only if both were the same copy. If other tools need the plugin, leave it out for Jest:
+
+```js title="babel.config.js"
+module.exports = api => {
+  const isJest = api.caller(caller => caller?.name === 'babel-jest');
+
+  return {
+    plugins: isJest ? [] : ['babel-plugin-istanbul'],
+  };
+};
+```
+
 ### Unknown `jest.useFakeTimers` options
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.

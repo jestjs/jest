@@ -22,6 +22,7 @@
     "@babel/core": "^7.27.4",
     "@jest/types": "workspace:*",
     "@jridgewell/trace-mapping": "^0.3.31",
+    "@types/babel__core": "^7.20.5",
     "chalk": "^4.1.2",
     "convert-source-map": "^2.0.0",
     "fast-json-stable-stringify": "^2.1.0",
@@ -34,7 +35,6 @@
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
-    "@types/babel__core": "^7.20.5",
     "@types/convert-source-map": "^2.0.3",
     "@types/graceful-fs": "^4.1.9",
     "@types/istanbul-lib-instrument": "^1.7.7",

@@ -7,6 +7,7 @@
 
 import type {NodePath, PluginObj, PluginPass, types} from '@babel/core';
 import {programVisitor} from 'istanbul-lib-instrument';
+import {tryRealpath} from 'jest-util';
 
 // The published types describe an older version of `programVisitor`.
 type ProgramVisitor = (
@@ -43,7 +44,8 @@ export default function babelPluginInstrument(babel: {
 
           state.instrumenter = (programVisitor as unknown as ProgramVisitor)(
             babel.types,
-            filename,
+            // Coverage is reported for the real path.
+            filename == null ? filename : tryRealpath(filename),
             {inputSourceMap},
           );
           state.instrumenter.enter(path);

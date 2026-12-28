@@ -299,5 +299,45 @@ function defineTests({
 
       expect(result.code).toContain('cov_');
     });
+
+    describe('with `babel-plugin-istanbul` in the Babel config', () => {
+      const istanbulPlugin = path.join(
+        __dirname,
+        '__fixtures__/babel-plugin-istanbul/index.js',
+      );
+      const processWith = (
+        plugins: BabelTransformOptions['plugins'],
+        instrument: boolean,
+      ) =>
+        (
+          babelJest.createTransformer({
+            plugins,
+          }) as SyncTransformer<BabelTransformOptions>
+        ).process(sourceString, 'dummy_path.js', {
+          cacheFS: new Map<string, string>(),
+          config: makeProjectConfig(),
+          configString: JSON.stringify(makeProjectConfig()),
+          instrument,
+          transformerConfig: {},
+        } as TransformOptions<BabelTransformOptions>);
+
+      test('throws, because everything would be counted twice', () => {
+        expect(() => processWith([istanbulPlugin], true)).toThrow(
+          'Remove the plugin from the Babel config that Jest uses.',
+        );
+      });
+
+      test('works if the plugin is turned off', () => {
+        const {code} = processWith([[istanbulPlugin, false]], true);
+
+        expect(code).toContain('cov_');
+      });
+
+      test('works without coverage', () => {
+        const {code} = processWith([istanbulPlugin], false);
+
+        expect(code).not.toContain('cov_');
+      });
+    });
   });
 }
