@@ -1,6 +1,5 @@
 ---
 jest-circus: none
-jest-jasmine2: none
 _:
   pr: 16533
 ---

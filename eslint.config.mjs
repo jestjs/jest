@@ -489,7 +489,6 @@ const config = defineConfig(
     files: [
       'packages/expect/src/index.ts',
       'packages/jest-fake-timers/src/legacyFakeTimers.ts',
-      'packages/jest-jasmine2/src/jestExpect.ts',
     ],
     rules: {
       'local/prefer-spread-eventually': 'warn',
@@ -837,7 +836,6 @@ const config = defineConfig(
     files: [
       '**/__tests__/**',
       '**/__mocks__/**',
-      'packages/jest-jasmine2/src/jasmine/**/*',
       'packages/expect/src/jasmineUtils.ts',
       '**/vendor/**/*',
     ],
@@ -851,10 +849,7 @@ const config = defineConfig(
     },
   },
   {
-    files: [
-      'packages/jest-jasmine2/src/jasmine/**/*',
-      'packages/expect-utils/src/jasmineUtils.ts',
-    ],
+    files: ['packages/expect-utils/src/jasmineUtils.ts'],
     rules: {
       '@typescript-eslint/ban-types': 'off',
       '@eslint-community/eslint-comments/disable-enable-pair': 'off',
@@ -862,19 +857,6 @@ const config = defineConfig(
       'prefer-rest-params': 'off',
       'prefer-spread': 'off',
       'sort-keys ': 'off',
-    },
-  },
-  {
-    files: [
-      'e2e/error-on-deprecated/__tests__/*',
-      'e2e/jasmine-async/__tests__/*',
-    ],
-    languageOptions: {
-      globals: {
-        fail: 'readonly',
-        jasmine: 'readonly',
-        pending: 'readonly',
-      },
     },
   },
   {

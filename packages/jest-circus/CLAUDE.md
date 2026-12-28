@@ -20,4 +20,4 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.t
 
 ## Tests
 
-`e2e/__tests__/circus-*.test.ts` for integration behaviour. `src/__tests__/` for utilities. The legacy runner (`jest-jasmine2`) is a sibling package — kept for compatibility but not the default.
+`e2e/__tests__/circus-*.test.ts` for integration behaviour. `src/__tests__/` for utilities.

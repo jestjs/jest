@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {isJestJasmineRun} from '@jest/test-utils';
 import runJest, {json as runWithJson} from '../runJest';
 
 describe('async jasmine', () => {
@@ -118,15 +117,13 @@ describe('async jasmine', () => {
     expect(json.numFailedTests).toBe(1);
     expect(json.numPendingTests).toBe(1);
     expect(json.testResults[0].message).toMatch(/concurrent test fails/);
-    if (!isJestJasmineRun()) {
-      expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
-        '[[beforeAll]]',
-        '[[test]]',
-        '[[test]]',
-        '[[test]]',
-        '[[afterAll]]',
-      ]);
-    }
+    expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
+      '[[beforeAll]]',
+      '[[test]]',
+      '[[test]]',
+      '[[test]]',
+      '[[afterAll]]',
+    ]);
   });
 
   it('leaves no concurrent test running after a failed beforeAll', () => {

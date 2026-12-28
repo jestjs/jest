@@ -7,11 +7,8 @@
 
 import * as path from 'path';
 import * as fs from 'graceful-fs';
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 describe('Test Retries', () => {
   const outputFileName = 'retries.result.json';

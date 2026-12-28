@@ -5,10 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 test('Snapshots get correct names in concurrent tests', () => {
   const result = runJest('snapshot-concurrent', ['--ci']);

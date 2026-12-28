@@ -116,11 +116,7 @@ async function runTestInternal(
   const TestEnvironment: typeof JestEnvironment =
     await transformer.requireAndTranspileModule(testEnvironment);
   const testFramework: TestFramework =
-    await transformer.requireAndTranspileModule(
-      process.env.JEST_JASMINE === '1'
-        ? require.resolve('jest-jasmine2')
-        : projectConfig.testRunner,
-    );
+    await transformer.requireAndTranspileModule(projectConfig.testRunner);
   const Runtime: typeof RuntimeClass = interopRequireDefault(
     require(projectConfig.runtime || 'jest-runtime'),
   ).default;

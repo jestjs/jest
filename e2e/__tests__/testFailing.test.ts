@@ -6,11 +6,8 @@
  */
 
 import * as path from 'path';
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
 import runJest, {json as runWithJson} from '../runJest';
-
-skipSuiteOnJasmine();
 
 const dir = path.resolve(__dirname, '../test-failing');
 

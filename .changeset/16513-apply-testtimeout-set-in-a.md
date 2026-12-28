@@ -1,6 +1,5 @@
 ---
 jest-circus: major
-jest-jasmine2: major
 _:
   pr: 16513
 ---

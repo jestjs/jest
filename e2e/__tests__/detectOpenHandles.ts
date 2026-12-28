@@ -175,15 +175,7 @@ it('prints out info about open handlers from lifecycle functions with a `done` c
   ]);
   await run.waitUntil(({stderr}) => stderr.includes('Jest has detected'));
   const {stderr} = await run.end();
-  let textAfterTest = getTextAfterTest(stderr);
-
-  // Circus and Jasmine have different contexts, leading to slightly different
-  // names for call stack functions. The difference shouldn't be problematic
-  // for users, so this normalizes them so the test works in both environments.
-  textAfterTest = textAfterTest.replace(
-    'at Object.setTimeout',
-    'at setTimeout',
-  );
+  const textAfterTest = getTextAfterTest(stderr);
 
   expect(textAfterTest).toMatchSnapshot();
 });

@@ -25,14 +25,13 @@ yarn jest <path>                  # specific file or directory
 yarn jest-runtime-vm-modules      # jest-runtime with --experimental-vm-modules (ESM tests)
 yarn workspace <name> test        # one package
 yarn jest-coverage                # with coverage
-yarn jest-jasmine-ci              # CI mode with jasmine2 runner
 yarn test-leak                    # detectLeaks across jest-mock/jest-diff/pretty-format
 yarn test-types                   # tstyche (type-level tests in __typetests__/)
 yarn test-ts                      # TypeScript-config integration tests (separate config)
 yarn test-ci-partial:parallel --max-workers <N> --shard=<M>/<N>   # CI-mode sharded
 ```
 
-- Default runner is `jest-circus` (`JEST_JASMINE=1` swaps to `jest-jasmine2`, kept for compat). Default timeout 70 s.
+- Default runner is `jest-circus`. Default timeout 70 s.
 - Configs: `jest.config.mjs` (main), `jest.config.ci.mjs` (CI reporters), `jest.config.ts.mjs` (the `test-ts` integration).
 - New test files are `.ts` (some legacy `.js` remain).
 - Each `__tests__/` directory under packages covered by `yarn typecheck:tests` has its own `tsconfig.json` extending `tsconfig.test.json`. Add `"node"` to its `types` array when using Node globals like `Console`/`Stats`/`__dirname`.
@@ -49,7 +48,7 @@ cd e2e/<test-directory>
 node ../../packages/jest-cli/bin/jest.js --no-cache
 ```
 
-CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26/27. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24/27 and jasmine2 there. The `jest-runtime` suite with `--experimental-vm-modules` follows the same split. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
+CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26/27. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24/27 there. The `jest-runtime` suite with `--experimental-vm-modules` follows the same split. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
 
 `codecov/patch` and `codecov/project` report before the four `Node LTS on Ubuntu with coverage (N/4)` shards have uploaded, so their numbers mean nothing until those jobs finish; both are advisory anyway (`require_ci_to_pass: false`, `target: auto`). Coverage is measured only in the process running the suite, so a line reachable only through an e2e fixture always reads as uncovered.
 
@@ -156,7 +155,7 @@ jest-config      — load + normalize user config (validated by jest-validate ag
 jest-core        — orchestration: haste map, sequencing, worker spawning, output
 jest-runner      — per-worker test execution
 jest-runtime     — module loading, mocking, ESM/CJS interop, runs user code
-jest-circus      — default test framework (jest-jasmine2 is the legacy alternative)
+jest-circus      — default test framework
 expect           — assertions; formats failures via jest-matcher-utils, jest-diff, pretty-format
 jest-reporters   — final output (default, GitHub, junit, …)
 ```

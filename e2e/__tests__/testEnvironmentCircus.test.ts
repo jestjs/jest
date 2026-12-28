@@ -5,10 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 it('calls testEnvironment handleTestEvent', () => {
   const result = runJest('test-environment-circus');

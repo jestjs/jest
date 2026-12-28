@@ -2405,7 +2405,7 @@ function testRunner(
 ): Promise<TestResult>;
 ```
 
-An example of such function can be found in our default [jasmine2 test runner package](https://github.com/jestjs/jest/blob/main/packages/jest-jasmine2/src/index.ts).
+An example of such function can be found in our default [test runner package](https://github.com/jestjs/jest/blob/main/packages/jest-circus/src/legacy-code-todo-rewrite/jestAdapter.ts).
 
 ### `testSequencer` \[string]
 

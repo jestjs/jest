@@ -6,7 +6,6 @@
  */
 
 import * as path from 'node:path';
-import {isJestJasmineRun} from '@jest/test-utils';
 import runJest from '../runJest';
 
 const testRootDir = path.resolve(__dirname, '..', '..');
@@ -48,323 +47,104 @@ test('that the failureDetails property is set', () => {
 
   const output = normalizeSnapshotPaths(JSON.parse(removeStackTraces(stdout)));
 
-  if (isJestJasmineRun()) {
-    expect(output).toMatchInlineSnapshot(`
+  expect(output).toMatchInlineSnapshot(`
+    Array [
       Array [
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {
-              "matcherResult": Object {
-                "actual": true,
-                "expected": false,
-                "message": "expect(received).toBe(expected) // Object.is equality
+        Object {
+          "matcherResult": Object {
+            "actual": true,
+            "expected": false,
+            "message": "expect(received).toBe(expected) // Object.is equality
 
-      Expected: false
-      Received: true",
-                "name": "toBe",
-                "pass": false,
-              },
-            },
-            "expected": "",
-            "matcherName": "",
-            "message": "Error: expect(received).toBe(expected) // Object.is equality
-
-      Expected: false
-      Received: true",
-            "passed": false,
-            "stack": "Error: expect(received).toBe(expected) // Object.is equality
-
-      Expected: false
-      Received: true
-          at <stacktrace>",
+    Expected: false
+    Received: true",
+            "name": "toBe",
+            "pass": false,
           },
-        ],
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {
-              "matcherResult": Object {
-                "actual": true,
-                "expected": false,
-                "message": "expect(received).toBe(expected) // Object.is equality
+        },
+      ],
+      Array [
+        Object {
+          "matcherResult": Object {
+            "actual": true,
+            "expected": false,
+            "message": "expect(received).toBe(expected) // Object.is equality
 
-      Expected: false
-      Received: true",
-                "name": "toBe",
-                "pass": false,
-              },
-            },
-            "expected": "",
-            "matcherName": "",
-            "message": "Error: expect(received).toBe(expected) // Object.is equality
-
-      Expected: false
-      Received: true",
-            "passed": false,
-            "stack": "Error: expect(received).toBe(expected) // Object.is equality
-
-      Expected: false
-      Received: true
-          at <stacktrace>",
+    Expected: false
+    Received: true",
+            "name": "toBe",
+            "pass": false,
           },
-        ],
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {
-              "matcherResult": Object {
-                "actual": "{
-        "p1": "hello",
-        "p2": "world",
-      }",
-                "expected": "{
-        "p1": "hello",
-        "p2": "sunshine",
-      }",
-                "message": "expect(received).toMatchInlineSnapshot(snapshot)
-
-      Snapshot name: \`my test a snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-                "name": "toMatchInlineSnapshot",
-                "pass": false,
-              },
-            },
-            "expected": "",
-            "matcherName": "",
+        },
+      ],
+      Array [
+        Object {
+          "matcherResult": Object {
+            "actual": "{
+      "p1": "hello",
+      "p2": "world",
+    }",
+            "expected": "{
+      "p1": "hello",
+      "p2": "sunshine",
+    }",
             "message": "expect(received).toMatchInlineSnapshot(snapshot)
 
-      Snapshot name: \`my test a snapshot failure 1\`
+    Snapshot name: \`my test a snapshot failure 1\`
 
-      - Snapshot  - 1
-      + Received  + 1
+    - Snapshot  - 1
+    + Received  + 1
 
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-            "passed": false,
-            "stack": "Error: expect(received).toMatchInlineSnapshot(snapshot)
-
-      Snapshot name: \`my test a snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }
-          at <stacktrace>",
+      {
+        "p1": "hello",
+    -   "p2": "sunshine",
+    +   "p2": "world",
+      }",
+            "name": "toMatchInlineSnapshot",
+            "pass": false,
           },
-        ],
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {
-              "matcherResult": Object {
-                "actual": "{
-        "p1": "hello",
-        "p2": "world",
-      }",
-                "expected": "{
-        "p1": "hello",
-        "p2": "sunshine",
-      }",
-                "message": "expect(received).toMatchSnapshot()
-
-      Snapshot name: \`my test an external snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-                "name": "toMatchSnapshot",
-                "pass": false,
-                "snapshotPath": "/MOCK_ABSOLUTE_PATH/e2e/failureDetails-property/__tests__/__snapshots__/tests.test.js.snap",
-              },
-            },
-            "expected": "",
-            "matcherName": "",
+        },
+      ],
+      Array [
+        Object {
+          "matcherResult": Object {
+            "actual": "{
+      "p1": "hello",
+      "p2": "world",
+    }",
+            "expected": "{
+      "p1": "hello",
+      "p2": "sunshine",
+    }",
             "message": "expect(received).toMatchSnapshot()
 
-      Snapshot name: \`my test an external snapshot failure 1\`
+    Snapshot name: \`my test an external snapshot failure 1\`
 
-      - Snapshot  - 1
-      + Received  + 1
+    - Snapshot  - 1
+    + Received  + 1
 
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-            "passed": false,
-            "stack": "Error: expect(received).toMatchSnapshot()
-
-      Snapshot name: \`my test an external snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }
-          at <stacktrace>",
+      {
+        "p1": "hello",
+    -   "p2": "sunshine",
+    +   "p2": "world",
+      }",
+            "name": "toMatchSnapshot",
+            "pass": false,
+            "snapshotPath": "/MOCK_ABSOLUTE_PATH/e2e/failureDetails-property/__tests__/__snapshots__/tests.test.js.snap",
           },
-        ],
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {},
-            "expected": "",
-            "matcherName": "",
-            "message": "Error",
-            "passed": false,
-            "stack": "Error: 
-          at <stacktrace>",
-          },
-        ],
-        Array [
-          Object {
-            "actual": "",
-            "error": Object {
-              "message": "expect(received).rejects.toThrow()
-
-      Received promise resolved instead of rejected
-      Resolved to value: 1",
-            },
-            "expected": "",
-            "matcherName": "",
-            "message": "Error: expect(received).rejects.toThrow()
-
-      Received promise resolved instead of rejected
-      Resolved to value: 1",
-            "passed": false,
-            "stack": "Error: expect(received).rejects.toThrow()
-
-      Received promise resolved instead of rejected
-      Resolved to value: 1
-          at <stacktrace>",
-          },
-        ],
-      ]
-    `);
-  } else {
-    expect(output).toMatchInlineSnapshot(`
+        },
+      ],
       Array [
-        Array [
-          Object {
-            "matcherResult": Object {
-              "actual": true,
-              "expected": false,
-              "message": "expect(received).toBe(expected) // Object.is equality
+        Object {},
+      ],
+      Array [
+        Object {
+          "message": "expect(received).rejects.toThrow()
 
-      Expected: false
-      Received: true",
-              "name": "toBe",
-              "pass": false,
-            },
-          },
-        ],
-        Array [
-          Object {
-            "matcherResult": Object {
-              "actual": true,
-              "expected": false,
-              "message": "expect(received).toBe(expected) // Object.is equality
-
-      Expected: false
-      Received: true",
-              "name": "toBe",
-              "pass": false,
-            },
-          },
-        ],
-        Array [
-          Object {
-            "matcherResult": Object {
-              "actual": "{
-        "p1": "hello",
-        "p2": "world",
-      }",
-              "expected": "{
-        "p1": "hello",
-        "p2": "sunshine",
-      }",
-              "message": "expect(received).toMatchInlineSnapshot(snapshot)
-
-      Snapshot name: \`my test a snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-              "name": "toMatchInlineSnapshot",
-              "pass": false,
-            },
-          },
-        ],
-        Array [
-          Object {
-            "matcherResult": Object {
-              "actual": "{
-        "p1": "hello",
-        "p2": "world",
-      }",
-              "expected": "{
-        "p1": "hello",
-        "p2": "sunshine",
-      }",
-              "message": "expect(received).toMatchSnapshot()
-
-      Snapshot name: \`my test an external snapshot failure 1\`
-
-      - Snapshot  - 1
-      + Received  + 1
-
-        {
-          "p1": "hello",
-      -   "p2": "sunshine",
-      +   "p2": "world",
-        }",
-              "name": "toMatchSnapshot",
-              "pass": false,
-              "snapshotPath": "/MOCK_ABSOLUTE_PATH/e2e/failureDetails-property/__tests__/__snapshots__/tests.test.js.snap",
-            },
-          },
-        ],
-        Array [
-          Object {},
-        ],
-        Array [
-          Object {
-            "message": "expect(received).rejects.toThrow()
-
-      Received promise resolved instead of rejected
-      Resolved to value: 1",
-          },
-        ],
-      ]
-    `);
-  }
+    Received promise resolved instead of rejected
+    Resolved to value: 1",
+        },
+      ],
+    ]
+  `);
 });

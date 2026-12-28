@@ -1,6 +1,5 @@
 ---
 jest-circus: patch
-jest-jasmine2: patch
 jest-snapshot: major
 _:
   pr: 16402

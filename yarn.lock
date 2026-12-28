@@ -14615,31 +14615,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"jest-jasmine2@workspace:*, jest-jasmine2@workspace:packages/jest-jasmine2":
-  version: 0.0.0-use.local
-  resolution: "jest-jasmine2@workspace:packages/jest-jasmine2"
-  dependencies:
-    "@jest/environment": "workspace:*"
-    "@jest/expect": "workspace:*"
-    "@jest/source-map": "workspace:*"
-    "@jest/test-result": "workspace:*"
-    "@jest/types": "workspace:*"
-    "@types/co": "npm:^4.6.6"
-    "@types/node": "npm:*"
-    chalk: "npm:^4.1.2"
-    co: "npm:^4.6.0"
-    is-generator-fn: "npm:^2.1.0"
-    jest-each: "workspace:*"
-    jest-matcher-utils: "workspace:*"
-    jest-message-util: "workspace:*"
-    jest-runtime: "workspace:*"
-    jest-snapshot: "workspace:*"
-    jest-util: "workspace:*"
-    p-limit: "npm:^3.1.0"
-    pretty-format: "workspace:*"
-  languageName: unknown
-  linkType: soft
-
 "jest-junit@npm:^17.0.0":
   version: 17.0.0
   resolution: "jest-junit@npm:17.0.0"
@@ -14799,7 +14774,6 @@ __metadata:
     jest-docblock: "workspace:*"
     jest-environment-node: "workspace:*"
     jest-haste-map: "workspace:*"
-    jest-jasmine2: "workspace:*"
     jest-leak-detector: "workspace:*"
     jest-message-util: "workspace:*"
     jest-resolve: "workspace:*"

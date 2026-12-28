@@ -6,7 +6,6 @@ expect: patch
 '@jest/snapshot-utils': patch
 jest-circus: patch
 jest-diff: patch
-jest-jasmine2: patch
 jest-matcher-utils: patch
 jest-message-util: patch
 jest-snapshot: patch

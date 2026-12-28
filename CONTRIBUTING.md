@@ -166,14 +166,6 @@ Constraints can be checked with `yarn constraints`, and fixed with `yarn constra
 
 - Workspaces must point our repository through the `repository` field.
 
-##### Using jest-jasmine2
-
-There may be cases where you want to run jest using `jest-jasmine2` instead of `jest-circus` (which is the default runner) for integration testing. In situations like this, set the environment variable `JEST_JASMINE` to 1. That will configure jest to use `jest-jasmine2`. So something like this.
-
-```bash
-JEST_JASMINE=1 yarn jest
-```
-
 #### Additional Workflow for any changes made to website or docs
 
 If you are making changes to the website or documentation, test the website folder and run the server to check if your changes are being displayed accurately.

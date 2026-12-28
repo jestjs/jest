@@ -202,25 +202,6 @@ describe('extra', () => {
 // connection teardown
 ```
 
-:::note
-
-If you are using `jasmine2` test runner, take into account that it calls the `after*` hooks in the reverse order of declaration. To have identical output, the above example should be altered like this:
-
-```diff
-  beforeEach(() => console.log('connection setup'));
-+ afterEach(() => console.log('connection teardown'));
-
-  beforeEach(() => console.log('database setup'));
-+ afterEach(() => console.log('database teardown'));
-
-- afterEach(() => console.log('database teardown'));
-- afterEach(() => console.log('connection teardown'));
-
-  // ...
-```
-
-:::
-
 ## General Advice
 
 If a test is failing, one of the first things to check should be whether the test is failing when it's the only test that runs. To run only one test with Jest, temporarily change that `test` command to a `test.only`:

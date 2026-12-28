@@ -35,7 +35,6 @@ jest-each: patch
 jest-environment-jsdom: patch
 jest-environment-node: patch
 jest-haste-map: patch
-jest-jasmine2: patch
 jest-leak-detector: patch
 jest-matcher-utils: patch
 jest-message-util: patch

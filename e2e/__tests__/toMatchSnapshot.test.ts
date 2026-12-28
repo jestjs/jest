@@ -7,7 +7,6 @@
 
 import * as path from 'path';
 import * as fs from 'graceful-fs';
-import {isJestJasmineRun} from '@jest/test-utils';
 import {cleanup, makeTemplate, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
@@ -251,47 +250,41 @@ test('does not mark hinted snapshots as obsolete in failing tests', () => {
   expect(snapshot).toContain('exports[`breaks early: hint 1`]');
 });
 
-// jasmine2 has no `test.failing` clause in its obsolete guard at all.
-const testOnCircus = isJestJasmineRun() ? test.skip : test;
-
-testOnCircus(
-  'does not mark hinted snapshots as obsolete in passing `test.failing`',
-  () => {
-    const filename = 'no-obsolete-hinted-if-test-failing.test.js';
-    const template = makeTemplate(`$1('throws as expected', () => {
+test('does not mark hinted snapshots as obsolete in passing `test.failing`', () => {
+  const filename = 'no-obsolete-hinted-if-test-failing.test.js';
+  const template = makeTemplate(`$1('throws as expected', () => {
       $2;
       expect({a: 6}).toMatchSnapshot('hint');
     });
     `);
 
-    writeFiles(TESTS_DIR, {
-      [filename]: template(['test', 'expect(true).toBe(true)']),
-    });
-    expect(runJest(DIR, ['-w=1', '--ci=false', filename]).stderr).toMatch(
-      '1 snapshot written from 1 test suite.',
-    );
+  writeFiles(TESTS_DIR, {
+    [filename]: template(['test', 'expect(true).toBe(true)']),
+  });
+  expect(runJest(DIR, ['-w=1', '--ci=false', filename]).stderr).toMatch(
+    '1 snapshot written from 1 test suite.',
+  );
 
-    // A `test.failing` that throws reports as passed, and the snapshots it never
-    // reached past the throw are kept on purpose.
-    writeFiles(TESTS_DIR, {
-      [filename]: template(['test.failing', "throw new Error('boom')"]),
-    });
-    const {stderr, exitCode} = runJest(DIR, [
-      '-w=1',
-      '--ci=false',
-      '-u',
-      filename,
-    ]);
+  // A `test.failing` that throws reports as passed, and the snapshots it never
+  // reached past the throw are kept on purpose.
+  writeFiles(TESTS_DIR, {
+    [filename]: template(['test.failing', "throw new Error('boom')"]),
+  });
+  const {stderr, exitCode} = runJest(DIR, [
+    '-w=1',
+    '--ci=false',
+    '-u',
+    filename,
+  ]);
 
-    expect(stderr).not.toMatch('removed');
-    expect(exitCode).toBe(0);
-    const snapshot = fs.readFileSync(
-      path.join(TESTS_DIR, '__snapshots__', `${filename}.snap`),
-      'utf8',
-    );
-    expect(snapshot).toContain('exports[`throws as expected: hint 1`]');
-  },
-);
+  expect(stderr).not.toMatch('removed');
+  expect(exitCode).toBe(0);
+  const snapshot = fs.readFileSync(
+    path.join(TESTS_DIR, '__snapshots__', `${filename}.snap`),
+    'utf8',
+  );
+  expect(snapshot).toContain('exports[`throws as expected: hint 1`]');
+});
 
 test('accepts custom snapshot name', () => {
   const filename = 'accept-custom-snapshot-name.test.js';

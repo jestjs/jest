@@ -21,7 +21,6 @@ jest-docblock: none
 jest-each: none
 jest-environment-node: none
 jest-haste-map: none
-jest-jasmine2: none
 jest-matcher-utils: none
 jest-message-util: none
 jest-mock: none

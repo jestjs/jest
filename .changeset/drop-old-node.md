@@ -35,7 +35,6 @@ jest-each: major
 jest-environment-jsdom: major
 jest-environment-node: major
 jest-haste-map: major
-jest-jasmine2: major
 jest-leak-detector: major
 jest-matcher-utils: major
 jest-message-util: major

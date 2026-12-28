@@ -136,7 +136,7 @@ export function getPackagesWithTsConfig() {
 }
 
 export const INLINE_REQUIRE_EXCLUDE_LIST =
-  /^(?:expect|jest-(?:circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot)|pretty-format$)/;
+  /^(?:expect|jest-(?:circus|diff|get-type|matcher-utils|message-util|regex-util|snapshot)|pretty-format$)/;
 
 export const copyrightSnippet = `
 /**
@@ -209,22 +209,7 @@ export function createBuildConfigs() {
                       './src/legacy-code-todo-rewrite/jestAdapterInit.ts',
                     ),
                   }
-                : pkg.name === 'jest-jasmine2'
-                  ? {
-                      'jasmine/jasmineLight': path.resolve(
-                        packageDir,
-                        './src/jasmine/jasmineLight.ts',
-                      ),
-                      jestExpect: path.resolve(
-                        packageDir,
-                        './src/jestExpect.ts',
-                      ),
-                      setup_jest_globals: path.resolve(
-                        packageDir,
-                        './src/setup_jest_globals.ts',
-                      ),
-                    }
-                  : {};
+                : {};
 
     const extraEntryPoints =
       // skip expect for now

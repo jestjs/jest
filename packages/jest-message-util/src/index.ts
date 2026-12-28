@@ -59,7 +59,6 @@ const PATH_JEST_PACKAGES =
     : null;
 
 // filter for noisy stack trace lines
-const JASMINE_IGNORE = /^\s+at(?:.jasmine-|\s+jasmine\.buildExpectationResult)/;
 // `(?!jest)` stops at the first `jest` in a path segment, which keeps matching linear.
 const JEST_INTERNALS_IGNORE =
   /^\s+at(?:.*[/\\])?(?:@jest[/\\][^/\\]+|(?:(?!jest)[^/\\])*jest[^/\\]*)[/\\](?:build|node_modules)[/\\]/;
@@ -304,16 +303,9 @@ const removeInternalStackEntries = (
       return false;
     }
 
-    if (!STACK_PATH_REGEXP.test(line)) {
+    // always keep the first line with a path, even if it's from Jest
+    if (!STACK_PATH_REGEXP.test(line) || ++pathCounter === 1) {
       return true;
-    }
-
-    if (JASMINE_IGNORE.test(line)) {
-      return false;
-    }
-
-    if (++pathCounter === 1) {
-      return true; // always keep the first line even if it's from Jest
     }
 
     return !(options.noStackTrace || isJestInternalFrame(line));
@@ -634,13 +626,6 @@ function failureDetailsToErrorOrStack(
   }
   if (isErrorLike(failureDetails)) {
     return failureDetails; // receiving raw errors for jest-circus
-  }
-  if (
-    typeof failureDetails === 'object' &&
-    'error' in failureDetails &&
-    isErrorLike(failureDetails.error)
-  ) {
-    return failureDetails.error; // receiving instances of FailedAssertion for jest-jasmine
   }
   return content;
 }

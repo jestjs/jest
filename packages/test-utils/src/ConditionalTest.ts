@@ -12,10 +12,6 @@ import {SourceTextModule, SyntheticModule} from 'node:vm';
 import * as semver from 'semver';
 import {describe, test} from '@jest/globals';
 
-export function isJestJasmineRun(): boolean {
-  return process.env.JEST_JASMINE === '1';
-}
-
 export function isWatchmanAvailable(): boolean {
   const {error, status} = spawnSync('watchman', ['--version']);
   return error == null && status === 0;
@@ -25,22 +21,6 @@ export function skipSuiteWithoutWatchman(): void {
   if (!isWatchmanAvailable()) {
     test.only('requires watchman', () => {
       console.warn('[SKIP] Requires watchman to be installed');
-    });
-  }
-}
-
-export function skipSuiteOnJasmine(): void {
-  if (isJestJasmineRun()) {
-    test.only('does not work on Jasmine', () => {
-      console.warn('[SKIP] Does not work on Jasmine');
-    });
-  }
-}
-
-export function skipSuiteOnJestCircus(): void {
-  if (!isJestJasmineRun()) {
-    test.only('does not work on jest-circus', () => {
-      console.warn('[SKIP] Does not work on jest-circus');
     });
   }
 }

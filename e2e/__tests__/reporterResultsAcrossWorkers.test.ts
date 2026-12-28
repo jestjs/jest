@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {isJestJasmineRun} from '@jest/test-utils';
 import runJest from '../runJest';
 
 const FIXTURE = 'reporter-results-across-workers';
@@ -43,9 +42,7 @@ test('reporters receive the values of a failure', () => {
   expect(calls).toContain('nan: NaN');
   expect(calls).toContain('date: 1970-01-01T00:00:00.000Z');
   expect(calls).toContain('regexp: /a/g');
-  if (!isJestJasmineRun()) {
-    expect(calls).toContain('actual: Map(1) { 1 => NaN }');
-  }
+  expect(calls).toContain('actual: Map(1) { 1 => NaN }');
 });
 
 test.each(parallelModes)(

@@ -34,7 +34,7 @@ The matcher registry is keyed by `Symbol.for('$$jest-matchers-object')` on `glob
 
 ### `JestAssertionError` carries `matcherResult`
 
-When a matcher fails, the error thrown is a `JestAssertionError` whose `.matcherResult` carries the structured `{pass, message, actual, expected}` result. Reporters and IDE integrations read this field. Don't replace the thrown value with a plain `Error` — `matcherResult` is consumed downstream by `jest-circus`/`jest-jasmine2` for the failure summary and by `jest-message-util` for diff rendering.
+When a matcher fails, the error thrown is a `JestAssertionError` whose `.matcherResult` carries the structured `{pass, message, actual, expected}` result. Reporters and IDE integrations read this field. Don't replace the thrown value with a plain `Error` — `matcherResult` is consumed downstream by `jest-circus` for the failure summary and by `jest-message-util` for diff rendering.
 
 ### Asymmetric matchers must implement `asymmetricMatch`
 
@@ -48,7 +48,7 @@ When a matcher fails, the error thrown is a `JestAssertionError` whose `.matcher
 
 ### `INTERNAL_MATCHER_FLAG` controls stack-trace rewriting
 
-Built-in matchers are marked with `Symbol.for('$$jest-internal-matcher')` (via `setMatchers(_, isInternal: true, _)`). `jest-circus`/`jest-jasmine2` use this flag to decide whether to rewrite stack frames in error output. User matchers from `expect.extend` are `isInternal: false` and keep their full stack. Don't strip the flag when copying matcher functions.
+Built-in matchers are marked with `Symbol.for('$$jest-internal-matcher')` (via `setMatchers(_, isInternal: true, _)`). `jest-circus` uses this flag to decide whether to rewrite stack frames in error output. User matchers from `expect.extend` are `isInternal: false` and keep their full stack. Don't strip the flag when copying matcher functions.
 
 ## When writing a matcher
 
