@@ -31,9 +31,9 @@ Skipping step 5 is the most common mistake: the option lives in the type, valida
 
 ### `.mts` is always ESM, full stop
 
-`.mts` cannot be loaded via `require()` or via ts-node. The loader tries native Node TypeScript support first (`process.features.typescript`, Node 22.18+/23.6+); if that fails it throws a hard error pointing at the Node version requirement. Don't add a ts-node fallback for `.mts` — there's no path where that works.
+Node loads `.ts`, `.cts` and `.mts` configs itself, so `.mts` is ESM and `.cts` is CommonJS. Don't add a fallback to another tool: it would run the config twice.
 
-For `.ts` and `.cts`, the loader tries native first, falls back to ts-node (or whatever the `@jest-config-loader` docblock pragma names — `'ts-node'` or `'esbuild-register'`). The pragma also accepts `@jest-config-loader-options` as a JSON string.
+A `@jest-config-loader` docblock pragma names a package or file that loads the config instead of Node. The pragma also accepts `@jest-config-loader-options` as a JSON string.
 
 ### Project-only config can't carry global-only options
 

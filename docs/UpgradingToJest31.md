@@ -24,6 +24,37 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Configuration Changes
 
+### TypeScript config files
+
+Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer uses `ts-node` when Node.js can't load the file, and `ts-node` and `esbuild-register` are no longer built in. If your config fails to load, first try to change it so that Node.js can run it:
+
+- For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
+- Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- Replace enums and other TypeScript features that generate code.
+
+Otherwise, write a [config loader](/docs/configuration#config-loaders). This one uses `ts-node`:
+
+```js title="jest-config-loader.cjs"
+const {register} = require('ts-node');
+
+module.exports = (configPath, options) => {
+  register({
+    compilerOptions: {module: 'CommonJS'},
+    moduleTypes: {'**': 'cjs'},
+    ...options,
+  });
+  return require(configPath).default;
+};
+```
+
+Then set it in the first comment of the config. Options for `ts-node` can stay in `@jest-config-loader-options`.
+
+```ts title="jest.config.ts"
+/** @jest-config-loader ./jest-config-loader.cjs */
+```
+
+With `esbuild-register`, call `register` from `esbuild-register/dist/node` instead.
+
 ### `ci` in the config file
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.

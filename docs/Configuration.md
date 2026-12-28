@@ -141,11 +141,11 @@ export default defineConfig(() =>
 
 </details>
 
-:::tip
+## TypeScript config files
 
-Jest tries to load `jest.config.ts`, `.cts`, and `.mts` using Node's built-in TypeScript support first. Type stripping is enabled by default in Node.js 22.18+ (22.x) and 23.6+ (23.x and newer), so configs using syntax Node can execute do not need a separate config loader. Node strips erasable types but does not type-check, read `tsconfig.json` for path aliases, or compile TypeScript features that generate code.
+Node.js loads `jest.config.ts`, `.cts` and `.mts` itself, so they need no other package. It removes the types, but does not check them, read `tsconfig.json`, or run TypeScript features that generate code, such as enums.
 
-Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax and can run natively unless the package sets `"type": "commonjs"`. Native ESM needs file extensions in relative imports, such as `./jest.base.config.ts`. To use ESM regardless of package type, use `jest.config.mts`:
+Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax, which works unless the package sets `"type": "commonjs"`. Native ESM needs file extensions in relative imports, such as `./jest.base.config.ts`. To use ESM regardless of package type, use `jest.config.mts`:
 
 ```ts title="jest.config.mts"
 import {defineConfig} from 'jest';
@@ -165,24 +165,9 @@ module.exports = defineConfig({
 });
 ```
 
-If native loading is unavailable for a `.ts` or `.cts` config, Jest uses [`ts-node`](https://npmjs.com/package/ts-node) by default. It also retries with a loader if native loading fails with a syntax error; for other errors, it retries only when a loader is explicitly selected. Use a `@jest-config-loader` docblock to select [`esbuild-register`](https://npmjs.com/package/esbuild-register) instead. Install whichever loader the fallback uses. The docblock selects the fallback loader; it does not prevent native loading when that succeeds. `.mts` requires native TypeScript support and has no loader fallback.
+### Config loaders
 
-For example, to configure the `ts-node` fallback and enable `transpileOnly`, put both pragmas in the first comment of the file:
-
-```ts title="jest.config.ts"
-/**
- * @jest-config-loader ts-node
- * @jest-config-loader-options {"transpileOnly": true}
- */
-
-import {defineConfig} from 'jest';
-
-export default defineConfig({
-  verbose: true,
-});
-```
-
-To load the config with another tool, set `@jest-config-loader` to a package or to a file, relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, and returns the config or a promise of it. For example, to use [`tsx`](https://npmjs.com/package/tsx):
+To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON, and returns the config or a promise of it. For example, to use [`tsx`](https://npmjs.com/package/tsx):
 
 ```js title="jest-config-loader.cjs"
 const tsx = require('tsx/cjs/api');
@@ -200,6 +185,8 @@ export default defineConfig({
 });
 ```
 
+:::note
+
 Loading a TypeScript config is separate from transforming TypeScript tests and source files. See [Using TypeScript](GettingStarted.md#using-typescript) for test-file setup.
 
 :::
@@ -208,7 +195,7 @@ Loading a TypeScript config is separate from transforming TypeScript tests and s
 
 import TOCInline from '@theme/TOCInline';
 
-<TOCInline toc={toc.slice(2)} />
+<TOCInline toc={toc.slice(4)} />
 
 ---
 

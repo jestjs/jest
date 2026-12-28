@@ -9,10 +9,9 @@ import {tmpdir} from 'os';
 import * as path from 'path';
 import {onNodeVersions} from '@jest/test-utils';
 import {cleanup, writeFiles} from '../Utils';
-import runJest, {getConfig, useNativeTypeScript} from '../runJest';
+import runJest, {getConfig} from '../runJest';
 
 const DIR = path.resolve(tmpdir(), 'typescript-config-file');
-const importFileExtension = useNativeTypeScript ? '.ts' : '';
 
 beforeEach(() => cleanup(DIR));
 afterEach(() => cleanup(DIR));
@@ -22,7 +21,7 @@ test('works with single typescript config that imports something', () => {
     '__tests__/mytest.alpha.js': "test('alpha', () => expect(1).toBe(1));",
     '__tests__/mytest.common.js': "test('common', () => expect(1).toBe(1));",
     'alpha.config.ts': `
-    import commonRegex from './common${importFileExtension}';
+    import commonRegex from './common.ts';
     export default {
       testRegex: [ commonRegex, '__tests__/mytest.alpha.js' ]
     };`,
@@ -79,12 +78,12 @@ test('works with multiple typescript configs that import something', () => {
     '__tests__/mytest.beta.js': "test('beta', () => expect(1).toBe(1));",
     '__tests__/mytest.common.js': "test('common', () => expect(1).toBe(1));",
     'alpha.config.ts': `
-    import commonRegex from './common${importFileExtension}';
+    import commonRegex from './common.ts';
     export default {
       testRegex: [ commonRegex, '__tests__/mytest.alpha.js' ]
     };`,
     'beta.config.ts': `
-    import commonRegex from './common${importFileExtension}';
+    import commonRegex from './common.ts';
     export default {
       testRegex: [ commonRegex, '__tests__/mytest.beta.js' ]
     };`,

@@ -1,5 +1,5 @@
 ---
-jest-config: minor
+jest-config: major
 ---
 
-Accept any package or file in `@jest-config-loader`, so that a TypeScript config can be loaded with `tsx` or another tool
+Load TypeScript configs with Node.js, or with any package or file named in `@jest-config-loader`, and remove the built-in support for `ts-node` and `esbuild-register`

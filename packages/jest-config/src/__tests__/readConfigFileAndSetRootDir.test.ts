@@ -9,55 +9,10 @@ import path from 'path';
 import * as fs from 'graceful-fs';
 import {requireOrImportModule} from 'jest-util';
 import readConfigFileAndSetRootDir from '../readConfigFileAndSetRootDir';
-import {onNodeVersions} from '@jest/test-utils';
 
 jest.mock('graceful-fs').mock('jest-util');
 
 describe('readConfigFileAndSetRootDir', () => {
-  describe('TypeScript ESM file', () => {
-    test('reads .mts config and sets `rootDir`', async () => {
-      jest.mocked(requireOrImportModule).mockResolvedValueOnce({notify: true});
-
-      const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
-        path.join(rootDir, 'jest.config.mts'),
-      );
-
-      expect(config).toEqual({notify: true, rootDir});
-    });
-
-    test('throws a clear error when native import fails, without falling back to ts-node', async () => {
-      jest
-        .mocked(requireOrImportModule)
-        .mockRejectedValueOnce(new Error('Unknown file extension ".mts"'));
-
-      const configPath = path.join(
-        path.resolve('some', 'path', 'to'),
-        'jest.config.mts',
-      );
-      await expect(readConfigFileAndSetRootDir(configPath)).rejects.toThrow(
-        /jest\.config\.mts requires native TypeScript support/,
-      );
-      // loadTSConfigFile reads the file for docblock parsing - it must not be called
-      expect(fs.readFileSync).not.toHaveBeenCalled();
-    });
-
-    test('throws a clear error when native import fails with a SyntaxError', async () => {
-      jest
-        .mocked(requireOrImportModule)
-        .mockRejectedValueOnce(new SyntaxError('Unexpected token'));
-
-      const configPath = path.join(
-        path.resolve('some', 'path', 'to'),
-        'jest.config.mts',
-      );
-      await expect(readConfigFileAndSetRootDir(configPath)).rejects.toThrow(
-        /jest\.config\.mts requires native TypeScript support/,
-      );
-      expect(fs.readFileSync).not.toHaveBeenCalled();
-    });
-  });
-
   describe('JavaScript file', () => {
     test('reads config and sets `rootDir`', async () => {
       jest.mocked(requireOrImportModule).mockResolvedValueOnce({notify: true});
@@ -231,75 +186,105 @@ describe('readConfigFileAndSetRootDir', () => {
   });
 });
 
-onNodeVersions('^24', () => {
-  describe('TypeScript file', () => {
-    const rootDir = path.resolve('some', 'path', 'to');
-    // Any file that exists: `requireOrImportModule` is mocked.
-    const loaderPath = __filename;
-    const readWithLoader = (pragmas: string) => {
-      jest.mocked(fs.readFileSync).mockReturnValue(`/**\n${pragmas}\n */`);
-      return readConfigFileAndSetRootDir(path.join(rootDir, 'jest.config.ts'));
-    };
+describe('TypeScript file', () => {
+  const rootDir = path.resolve('some', 'path', 'to');
+  // Any file that exists: `requireOrImportModule` is mocked.
+  const loaderPath = __filename;
+  const readWithLoader = (pragmas: string) => {
+    jest.mocked(fs.readFileSync).mockReturnValue(`/**\n${pragmas}\n */`);
+    return readConfigFileAndSetRootDir(path.join(rootDir, 'jest.config.ts'));
+  };
 
-    beforeEach(() => {
-      jest
-        .mocked(requireOrImportModule)
-        .mockReset()
-        .mockRejectedValueOnce(new Error('Native loading failed'));
-    });
+  beforeEach(() => {
+    jest.mocked(requireOrImportModule).mockReset();
+  });
 
-    test('loads the config with the loader in the docblock', async () => {
-      const loader = jest.fn(async (_configPath: string, _options: object) => ({
-        testTimeout: 1000,
-      }));
-      jest.mocked(requireOrImportModule).mockResolvedValueOnce(loader);
+  test.each(['ts', 'cts', 'mts'])(
+    'lets Node load a .%s config without a loader',
+    async extension => {
+      const configPath = path.join(rootDir, `jest.config.${extension}`);
+      jest.mocked(fs.readFileSync).mockReturnValue('');
+      jest.mocked(requireOrImportModule).mockResolvedValueOnce({notify: true});
 
-      await expect(
-        readWithLoader(` * @jest-config-loader ${loaderPath}`),
-      ).resolves.toEqual({rootDir, testTimeout: 1000});
-      expect(requireOrImportModule).toHaveBeenLastCalledWith(loaderPath);
-      expect(loader).toHaveBeenCalledWith(
-        path.join(rootDir, 'jest.config.ts'),
-        {},
-      );
-    });
+      await expect(readConfigFileAndSetRootDir(configPath)).resolves.toEqual({
+        notify: true,
+        rootDir,
+      });
+      expect(jest.mocked(requireOrImportModule).mock.calls).toEqual([
+        [configPath],
+      ]);
+    },
+  );
 
-    test('calls a config function that the loader returns', async () => {
-      jest
-        .mocked(requireOrImportModule)
-        .mockResolvedValueOnce(() => async () => ({testTimeout: 1000}));
+  test('says what to do if Node cannot load the config', async () => {
+    jest.mocked(fs.readFileSync).mockReturnValue('');
+    jest
+      .mocked(requireOrImportModule)
+      .mockRejectedValueOnce(new SyntaxError('Unexpected token'));
 
-      await expect(
-        readWithLoader(` * @jest-config-loader ${loaderPath}`),
-      ).resolves.toEqual({rootDir, testTimeout: 1000});
-    });
+    await expect(
+      readConfigFileAndSetRootDir(path.join(rootDir, 'jest.config.ts')),
+    ).rejects.toThrow(
+      /SyntaxError: Unexpected token\n\n.*see https:\/\/jestjs\.io/,
+    );
+    expect(requireOrImportModule).toHaveBeenCalledTimes(1);
+  });
 
-    test('passes the options in the docblock to the loader', async () => {
-      const loader = jest.fn((_configPath: string, _options: object) => ({}));
-      jest.mocked(requireOrImportModule).mockResolvedValueOnce(loader);
+  test('loads the config only with the loader in the docblock', async () => {
+    const loader = jest.fn(async (_configPath: string, _options: object) => ({
+      testTimeout: 1000,
+    }));
+    jest.mocked(requireOrImportModule).mockResolvedValueOnce(loader);
 
-      await readWithLoader(
-        ` * @jest-config-loader ${loaderPath}\n * @jest-config-loader-options {"fast": true}`,
-      );
-      expect(loader).toHaveBeenCalledWith(expect.any(String), {fast: true});
-    });
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).resolves.toEqual({rootDir, testTimeout: 1000});
+    expect(jest.mocked(requireOrImportModule).mock.calls).toEqual([
+      [loaderPath],
+    ]);
+    expect(loader).toHaveBeenCalledWith(
+      path.join(rootDir, 'jest.config.ts'),
+      {},
+    );
+  });
 
-    test('throws if the loader does not export a function', async () => {
-      jest.mocked(requireOrImportModule).mockResolvedValueOnce({});
+  test('calls a config function that the loader returns', async () => {
+    jest
+      .mocked(requireOrImportModule)
+      .mockResolvedValueOnce(() => async () => ({testTimeout: 1000}));
 
-      await expect(
-        readWithLoader(` * @jest-config-loader ${loaderPath}`),
-      ).rejects.toThrow(
-        /Native loading failed\n.*must export a function that returns the config/,
-      );
-    });
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).resolves.toEqual({rootDir, testTimeout: 1000});
+  });
 
-    test('throws if the loader is not installed', async () => {
-      await expect(
-        readWithLoader(' * @jest-config-loader missing-loader'),
-      ).rejects.toThrow(
-        /Native loading failed\n.*Cannot (?:find|resolve) module 'missing-loader'/,
-      );
-    });
+  test('passes the options in the docblock to the loader', async () => {
+    const loader = jest.fn((_configPath: string, _options: object) => ({}));
+    jest.mocked(requireOrImportModule).mockResolvedValueOnce(loader);
+
+    await readWithLoader(
+      ` * @jest-config-loader ${loaderPath}\n * @jest-config-loader-options {"fast": true}`,
+    );
+    expect(loader).toHaveBeenCalledWith(expect.any(String), {fast: true});
+  });
+
+  test('throws if the loader does not export a function', async () => {
+    jest.mocked(requireOrImportModule).mockResolvedValueOnce({});
+
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).rejects.toThrow(/must export a function that returns the config/);
+  });
+
+  test('throws if the docblock names two loaders', async () => {
+    await expect(
+      readWithLoader(' * @jest-config-loader one\n * @jest-config-loader two'),
+    ).rejects.toThrow('You can only define a single loader');
+  });
+
+  test('throws if the loader is not installed', async () => {
+    await expect(
+      readWithLoader(' * @jest-config-loader missing-loader'),
+    ).rejects.toThrow(/Cannot (?:find|resolve) module 'missing-loader'/);
   });
 });
