@@ -295,17 +295,17 @@ function getPairs(
   val: any,
   toStringed: string,
 ): Iterator<[unknown, unknown]> | undefined {
-  if (
-    toStringed === '[object Object]' ||
-    typeof val.entries !== 'function' ||
-    val.entries !== val[Symbol.iterator]
-  ) {
+  if (toStringed === '[object Object]') {
     return undefined;
   }
   try {
-    return val.entries();
+    return typeof val.entries === 'function' &&
+      val.entries === val[Symbol.iterator]
+      ? val.entries()
+      : undefined;
   } catch {
-    // A mock can inherit from the class without being an instance of it.
+    // A mock can inherit from the class without being an instance of it, and
+    // another class can have an `entries` getter that throws.
     return undefined;
   }
 }

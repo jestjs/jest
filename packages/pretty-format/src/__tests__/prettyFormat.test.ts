@@ -330,6 +330,25 @@ describe('prettyFormat()', () => {
       expect(prettyFormat(mock)).toBe('Headers {}');
     });
 
+    it.each(['entries', Symbol.iterator])(
+      'prints the properties of a class whose %s getter throws',
+      key => {
+        class Packet {
+          a = 1;
+          entries() {}
+          get [Symbol.toStringTag]() {
+            return 'Packet';
+          }
+        }
+        Object.defineProperty(Packet.prototype, key, {
+          get() {
+            throw new Error('unexpected');
+          },
+        });
+        expect(prettyFormat(new Packet())).toBe('Packet {\n  "a": 1,\n}');
+      },
+    );
+
     it('prints the properties of an object that only looks like Headers', () => {
       const val = {a: 1, [Symbol.toStringTag]: 'Headers'};
       expect(prettyFormat(val)).toBe(
