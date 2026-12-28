@@ -30,6 +30,16 @@ describe('printDiffOrStringify', () => {
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
     });
 
+    test('does not report values that match an asymmetric matcher', () => {
+      const expected = {
+        a: Object.assign([1], {bar: expect.any(Number), foo: 1}),
+        id: expect.any(Number),
+      };
+      const received = {a: Object.assign([1], {bar: 5, foo: 2}), id: 5};
+      expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
+      expect(received.a.bar).toBe(5);
+    });
+
     test('reports the same string when the properties do not differ either', () => {
       const value = () => Object.assign([Symbol('a')], {foo: 1});
       expect(testDiffOrStringify(value(), value())).toContain(

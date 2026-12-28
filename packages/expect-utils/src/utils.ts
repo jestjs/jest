@@ -425,8 +425,12 @@ const getSubsetKeys = (subset: object): Array<string | symbol> => {
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
 };
 
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
+
 const isIndex = (key: string | symbol) =>
-  typeof key === 'string' && /^\d+$/.test(key);
+  typeof key === 'string' &&
+  /^(?:0|[1-9]\d*)$/.test(key) &&
+  Number(key) < MAX_ARRAY_LENGTH;
 
 const isArraySubset = (
   array: Array<unknown>,

@@ -2105,8 +2105,13 @@ exports[`.toEqual() {pass: false} expect([, , 1, ]).toEqual([, , 2, ]) 1`] = `
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 1`] = `
 <d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
 
-Expected: <g>[]</>
-Received: serializes to the same string
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Array [</>
+<g>-   "4294967295": 2,</>
+<r>+   "4294967295": 1,</>
+<d>  ]</>
 `;
 
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 2`] = `

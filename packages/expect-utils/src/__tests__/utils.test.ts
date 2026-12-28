@@ -536,6 +536,10 @@ describe('subsetEquality()', () => {
       expect(subsetEquality(received, [1])).toBe(true);
       expect(subsetEquality([received], [[1]])).toBe(true);
       expect(subsetEquality({a: received}, {a: [1]})).toBe(true);
+      expect(subsetEquality(withProperties([1], {'01': 1}), [1])).toBe(true);
+      expect(subsetEquality(withProperties([1], {4_294_967_295: 1}), [1])).toBe(
+        true,
+      );
       expect(subsetEquality({a: /a/.exec('ab')}, {a: ['a']})).toBe(true);
     });
 

@@ -6,18 +6,10 @@
  */
 
 import type {NewPlugin} from 'pretty-format';
-
-const getPropertyKeys = (array: Array<unknown>): Array<string | symbol> => [
-  ...Object.keys(array)
-    .filter(key => !/^\d+$/.test(key))
-    .sort(),
-  ...Object.getOwnPropertySymbols(array).filter(
-    symbol => Object.getOwnPropertyDescriptor(array, symbol)?.enumerable,
-  ),
-];
+import getArrayPropertyKeys from './getArrayPropertyKeys';
 
 export const test: NewPlugin['test'] = value =>
-  Array.isArray(value) && getPropertyKeys(value).length > 0;
+  Array.isArray(value) && getArrayPropertyKeys(value).length > 0;
 
 export const serialize: NewPlugin['serialize'] = (
   array: Array<unknown>,
@@ -41,7 +33,7 @@ export const serialize: NewPlugin['serialize'] = (
   const items = Array.from(array, (item, index) =>
     index in array ? print(item) : '',
   );
-  const properties = getPropertyKeys(array).map(
+  const properties = getArrayPropertyKeys(array).map(
     key => `${print(key)}: ${print(Reflect.get(array, key))}`,
   );
   const lines = [...items, ...properties].map(

@@ -401,24 +401,23 @@ export const printDiffOrStringify = (
     ) {
       return difference;
     }
-  }
 
-  const isSameString = stringify(expected) === stringify(received);
-  if (isSameString) {
-    const expectedText = formatWithArrayProperties(expected);
-    const receivedText = formatWithArrayProperties(received);
+    if (stringify(replacedExpected) === stringify(replacedReceived)) {
+      const expectedText = formatWithArrayProperties(replacedExpected);
+      const receivedText = formatWithArrayProperties(replacedReceived);
 
-    if (expectedText !== receivedText) {
-      return diffLinesUnified(
-        expectedText.split('\n'),
-        receivedText.split('\n'),
-        {
-          aAnnotation: expectedLabel,
-          bAnnotation: receivedLabel,
-          expand,
-          includeChangeCounts: true,
-        },
-      );
+      if (expectedText !== receivedText) {
+        return diffLinesUnified(
+          expectedText.split('\n'),
+          receivedText.split('\n'),
+          {
+            aAnnotation: expectedLabel,
+            bAnnotation: receivedLabel,
+            expand,
+            includeChangeCounts: true,
+          },
+        );
+      }
     }
   }
 
@@ -426,7 +425,9 @@ export const printDiffOrStringify = (
   const expectedLine = printLabel(expectedLabel) + printExpected(expected);
   const receivedLine =
     printLabel(receivedLabel) +
-    (isSameString ? 'serializes to the same string' : printReceived(received));
+    (stringify(expected) === stringify(received)
+      ? 'serializes to the same string'
+      : printReceived(received));
 
   return `${expectedLine}\n${receivedLine}`;
 };
