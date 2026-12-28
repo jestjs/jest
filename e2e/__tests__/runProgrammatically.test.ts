@@ -41,7 +41,7 @@ describe('buildArgv', () => {
 
   test('uses the last value of other options that take one', () => {
     const argv = buildArgv('-t a --testNamePattern=b --seed=1 --seed=2');
-    expect(argv).toMatchObject({seed: 2, testNamePattern: 'b'});
+    expect(argv).toMatchObject({seed: 2, t: 'b', testNamePattern: 'b'});
   });
 
   test('returns only camelcased args', () => {

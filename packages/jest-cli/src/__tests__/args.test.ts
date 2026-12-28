@@ -124,13 +124,17 @@ describe('useLastValues', () => {
   it('uses the last value of an option that takes one', () => {
     const args = {
       coverageProvider: ['v8', 'babel'],
+      env: ['jsdom', 'node'],
       seed: [1, 2],
+      testEnvironment: ['jsdom', 'node'],
       testNamePattern: ['a', 'b'],
     } as unknown as Config.Argv;
     useLastValues(args);
     expect(args).toMatchObject({
       coverageProvider: 'babel',
+      env: 'node',
       seed: 2,
+      testEnvironment: 'node',
       testNamePattern: 'b',
     });
   });

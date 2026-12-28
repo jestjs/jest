@@ -101,14 +101,15 @@ export function check(argv: Config.Argv): true {
 
 // A repeated option is an array. Those that take one value use the last.
 export function useLastValues(argv: Config.Argv): void {
-  for (const [name, {type}] of Object.entries(options)) {
-    const value = argv[name];
-    if (
-      type !== 'array' &&
-      name !== 'collectCoverageFrom' &&
-      Array.isArray(value)
-    ) {
-      argv[name] = value.at(-1);
+  for (const [name, {alias, type}] of Object.entries(options)) {
+    if (type === 'array' || name === 'collectCoverageFrom') {
+      continue;
+    }
+    for (const key of [name, alias as string]) {
+      const value = argv[key];
+      if (Array.isArray(value)) {
+        argv[key] = value.at(-1);
+      }
     }
   }
 }
