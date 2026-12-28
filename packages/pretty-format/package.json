@@ -27,6 +27,7 @@
     "ansi-styles": "^5.2.0"
   },
   "devDependencies": {
+    "@fast-check/jest": "^2.1.1",
     "@types/react": "^19.2.18",
     "@types/react-is": "^19.0.0",
     "@types/react-test-renderer": "^19.1.0",
