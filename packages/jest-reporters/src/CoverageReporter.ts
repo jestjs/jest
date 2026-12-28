@@ -331,15 +331,8 @@ export default class CoverageReporter extends BaseReporter {
                 }
                 break;
               }
-            } catch (error_: any) {
-              // A transformer can throw anything, even `null`.
-              const error = error_ ?? new Error(`${error_} was thrown`);
-              this._setError(
-                new Error(`Failed to collect coverage from ${filename}`, {
-                  cause: error,
-                }),
-              );
-              logCollectionError(filename, error);
+            } catch (error) {
+              this._failCollection(filename, error);
               break;
             }
           }
@@ -666,9 +659,23 @@ export default class CoverageReporter extends BaseReporter {
 
       return coverageData;
     } catch (error) {
-      logCollectionError(url, error);
+      if (fs.existsSync(url)) {
+        this._failCollection(url, error);
+      } else {
+        // A script that was generated at run time
+        logCollectionError(url, error);
+      }
       return {};
     }
+  }
+
+  private _failCollection(filename: string, thrown: unknown) {
+    // A transformer can throw anything, even `null`.
+    const error = thrown ?? new Error(`${thrown} was thrown`);
+    this._setError(
+      new Error(`Failed to collect coverage from ${filename}`, {cause: error}),
+    );
+    logCollectionError(filename, error);
   }
 
   private async _getCoverageResult(): Promise<CoverageResult> {
