@@ -5,8 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as ReactIs18 from '@jest/react-is-18';
-import * as ReactIs19 from '@jest/react-is-19';
 import type {Config, NewPlugin, Printer, Refs} from '../types';
 import {
   printChildren,
@@ -15,19 +13,15 @@ import {
   printProps,
 } from './lib/markup';
 
-const isElement = (val: unknown) =>
-  ReactIs18.isElement(val) || ReactIs19.isElement(val);
-const isFragment = (val: unknown) =>
-  ReactIs18.isFragment(val) || ReactIs19.isFragment(val);
-const isSuspense = (val: unknown) =>
-  ReactIs18.isSuspense(val) || ReactIs19.isSuspense(val);
-const isContextProvider = (val: unknown) =>
-  ReactIs18.isContextProvider(val) || ReactIs19.isContextProvider(val);
-const isContextConsumer = (val: unknown) =>
-  ReactIs18.isContextConsumer(val) || ReactIs19.isContextConsumer(val);
-const isForwardRef = (val: unknown) =>
-  ReactIs18.isForwardRef(val) || ReactIs19.isForwardRef(val);
-const isMemo = (val: unknown) => ReactIs18.isMemo(val) || ReactIs19.isMemo(val);
+const LEGACY_ELEMENT = Symbol.for('react.element'); // React 18 and older
+const ELEMENT = Symbol.for('react.transitional.element'); // React 19
+const FRAGMENT = Symbol.for('react.fragment');
+const SUSPENSE = Symbol.for('react.suspense');
+const FORWARD_REF = Symbol.for('react.forward_ref');
+const MEMO = Symbol.for('react.memo');
+const CONTEXT = Symbol.for('react.context');
+const LEGACY_PROVIDER = Symbol.for('react.provider');
+const CONSUMER = Symbol.for('react.consumer');
 
 // Given element.props.children, or subtree during recursive traversal,
 // return flattened array of children.
@@ -51,36 +45,38 @@ const getType = (element: any) => {
     return type.displayName || type.name || 'Unknown';
   }
 
-  if (isFragment(element)) {
+  if (type === FRAGMENT) {
     return 'React.Fragment';
   }
-  if (isSuspense(element)) {
+  if (type === SUSPENSE) {
     return 'React.Suspense';
   }
   if (typeof type === 'object' && type !== null) {
-    if (isContextProvider(element)) {
-      return 'Context.Provider';
-    }
+    // A context object is the consumer in React 18, and the provider in React 19.
+    const isLegacy = element.$$typeof === LEGACY_ELEMENT;
 
-    if (isContextConsumer(element)) {
-      return 'Context.Consumer';
-    }
+    switch (type.$$typeof) {
+      case isLegacy ? LEGACY_PROVIDER : CONTEXT:
+        return 'Context.Provider';
+      case isLegacy ? CONTEXT : CONSUMER:
+        return 'Context.Consumer';
+      case FORWARD_REF: {
+        if (type.displayName) {
+          return type.displayName;
+        }
 
-    if (isForwardRef(element)) {
-      if (type.displayName) {
-        return type.displayName;
+        const functionName = type.render.displayName || type.render.name || '';
+
+        return functionName === ''
+          ? 'ForwardRef'
+          : `ForwardRef(${functionName})`;
       }
+      case MEMO: {
+        const functionName =
+          type.displayName || type.type.displayName || type.type.name || '';
 
-      const functionName = type.render.displayName || type.render.name || '';
-
-      return functionName === '' ? 'ForwardRef' : `ForwardRef(${functionName})`;
-    }
-
-    if (isMemo(element)) {
-      const functionName =
-        type.displayName || type.type.displayName || type.type.name || '';
-
-      return functionName === '' ? 'Memo' : `Memo(${functionName})`;
+        return functionName === '' ? 'Memo' : `Memo(${functionName})`;
+      }
     }
   }
   return 'UNDEFINED';
@@ -127,8 +123,10 @@ export const serialize: NewPlugin['serialize'] = (
         indentation,
       );
 
-export const test: NewPlugin['test'] = (val: unknown) =>
-  val != null && isElement(val);
+export const test: NewPlugin['test'] = (val: any) =>
+  typeof val === 'object' &&
+  val !== null &&
+  (val.$$typeof === ELEMENT || val.$$typeof === LEGACY_ELEMENT);
 
 const plugin: NewPlugin = {serialize, test};
 

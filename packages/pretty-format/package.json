@@ -21,15 +21,12 @@
   },
   "author": "James Kyle <me@thejameskyle.com>",
   "dependencies": {
-    "@jest/react-is-18": "npm:react-is@^18.3.1",
-    "@jest/react-is-19": "npm:react-is@^19.2.5",
     "@jest/schemas": "workspace:*",
     "ansi-styles": "^5.2.0"
   },
   "devDependencies": {
     "@fast-check/jest": "^2.1.1",
     "@types/react": "^19.2.18",
-    "@types/react-is": "^19.0.0",
     "@types/react-test-renderer": "^19.1.0",
     "immutable": "^5.1.2",
     "jest-util": "workspace:*",

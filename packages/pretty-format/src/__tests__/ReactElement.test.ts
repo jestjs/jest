@@ -49,4 +49,15 @@ describe('ReactElement Plugin', () => {
       '<ForwardRef(Display) />',
     );
   });
+
+  test.each([
+    ['null', null],
+    ['undefined', undefined],
+    [
+      'a function with the symbol of an element',
+      Object.assign(() => {}, {$$typeof: Symbol.for('react.element')}),
+    ],
+  ])('ignores %s', (_name, value) => {
+    expect(ReactElement.test(value)).toBe(false);
+  });
 });
