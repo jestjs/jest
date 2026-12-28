@@ -24,6 +24,14 @@ const waitBeforeRetrySymbol = Symbol.for('WAIT_BEFORE_RETRY');
 const retryImmediatelySymbol = Symbol.for('RETRY_IMMEDIATELY');
 const logErrorsBeforeRetrySymbol = Symbol.for('LOG_ERRORS_BEFORE_RETRY');
 
+const FAKE_TIMERS_OPTIONS = new Set([
+  'advanceTimers',
+  'doNotFake',
+  'legacyFakeTimers',
+  'now',
+  'timerLimit',
+]);
+
 export interface JestGlobalsOptions {
   config: Config.ProjectConfig;
   globalConfig: Config.GlobalConfig;
@@ -371,16 +379,26 @@ export class JestGlobals {
       return jestObject;
     };
     const useFakeTimers: Jest['useFakeTimers'] = fakeTimersConfig => {
+      const unknownOption = Object.keys(fakeTimersConfig ?? {}).find(
+        option => !FAKE_TIMERS_OPTIONS.has(option),
+      );
+      if (unknownOption !== undefined) {
+        throw new TypeError(
+          `\`jest.useFakeTimers()\` got an unknown option "${unknownOption}". The options are ${[
+            ...FAKE_TIMERS_OPTIONS,
+          ].join(', ')}.`,
+        );
+      }
+
       fakeTimersConfig = {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      if (fakeTimersConfig?.legacyFakeTimers) {
-        this.fakeTimersImpl = this.environment.fakeTimers;
-      } else {
-        this.fakeTimersImpl = this.environment.fakeTimersModern;
-      }
-      this.fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+        ? this.environment.fakeTimers
+        : this.environment.fakeTimersModern;
+      fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
     const useRealTimers = () => {
