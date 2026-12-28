@@ -34,6 +34,38 @@ describe('Test Retries', () => {
     expect(result.stderr).not.toContain(logErrorsBeforeRetryErrorMessage);
   });
 
+  it('retries tests with the options of their describe block', () => {
+    const result = runJest('test-retries', [
+      '--json',
+      'retryPerDescribe.test.js',
+    ]);
+
+    expect(result.exitCode).toBe(1);
+    const {assertionResults} = JSON.parse(result.stdout).testResults[0];
+    expect(
+      assertionResults.map(
+        (test: {
+          ancestorTitles: Array<string>;
+          invocations: number;
+          retryReasons: Array<string>;
+          status: string;
+        }) => [
+          test.ancestorTitles.join(' '),
+          test.status,
+          test.invocations,
+          test.retryReasons.length,
+        ],
+      ),
+    ).toEqual([
+      ['', 'passed', 2, 0],
+      ['more retries', 'passed', 4, 3],
+      ['more retries nested', 'passed', 4, 3],
+      ['no retries', 'failed', 1, 0],
+      ['called again', 'failed', 1, 0],
+      ['no call', 'passed', 2, 0],
+    ]);
+  });
+
   it('retries entire describe blocks after beforeAll failures', () => {
     const result = runJest('test-retries', ['entireDescribeBeforeAll.test.js']);
 

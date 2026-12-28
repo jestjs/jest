@@ -90,6 +90,12 @@ Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a proj
 
 If tests now time out, raise the project's `testTimeout` or remove it.
 
+### `jest.retryTimes` in a `describe` block
+
+[`jest.retryTimes()`](/docs/jest-object#jestretrytimesnumretries-options) in a `describe` block applies to that block and the blocks in it. In Jest 30 it applied to the whole file, and the last call won, so a call in one block also changed the others. The `entireDescribe` option already worked per block.
+
+To retry all tests of a file, call it at the top level.
+
 ### `jest.setTimeout` inside tests and hooks
 
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.

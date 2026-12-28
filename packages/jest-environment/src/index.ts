@@ -306,7 +306,7 @@ export interface Jest {
   restoreAllMocks(): Jest;
   /**
    * Runs failed tests n-times until they pass or until the max number of
-   * retries is exhausted.
+   * retries is exhausted. In a `describe` block, this applies to that block.
    *
    * If `logErrorsBeforeRetry` is enabled, Jest will log the error(s) that caused
    * the test to fail to the console, providing visibility on why a retry occurred.

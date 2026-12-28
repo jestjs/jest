@@ -16,7 +16,8 @@ import {
   getTestExecutionContext,
   hasActiveDescribeRetryAttempt,
 } from './testExecutionContext';
-import {LOG_ERRORS_BEFORE_RETRY, TEST_TIMEOUT_SYMBOL} from './types';
+import {getTestRetryOptions} from './testRetryOptions';
+import {TEST_TIMEOUT_SYMBOL} from './types';
 import {
   addErrorToEachTestUnderDescribe,
   describeBlockHasTests,
@@ -224,10 +225,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       break;
     }
     case 'test_retry': {
-      const logErrorsBeforeRetry: boolean =
-        ((globalThis as Global.Global)[LOG_ERRORS_BEFORE_RETRY] as any) ||
-        false;
-      if (logErrorsBeforeRetry) {
+      if (getTestRetryOptions(event.test.parent).logErrorsBeforeRetry) {
         event.test.retryReasons.push(...event.test.errors);
       }
       event.test.errors = [];

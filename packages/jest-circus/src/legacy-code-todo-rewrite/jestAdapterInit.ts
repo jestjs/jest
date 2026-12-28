@@ -119,10 +119,15 @@ export const initialize = async ({
     expect: jestExpect,
   };
   setGlobalsForRuntime(runtimeGlobals);
-  environment.global[RETRY_TIMES_SETTER] = (
-    retryOptions: Circus.DescribeRetryOptions,
-  ) => {
+  environment.global[RETRY_TIMES_SETTER] = ({
+    entireDescribe,
+    ...retryOptions
+  }: Circus.TestRetryOptions & {entireDescribe?: boolean}) => {
     const state = getRunnerState();
+    if (!entireDescribe) {
+      state.testRetryOptions.set(state.currentDescribeBlock, retryOptions);
+      return;
+    }
     if (state.hasStarted) {
       throw new Error(
         'Cannot set retry options after tests have started running. Retry options must be set synchronously.',

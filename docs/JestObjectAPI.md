@@ -1198,6 +1198,22 @@ test('will fail', () => {
 });
 ```
 
+Call it in a `describe` block to set the retries of that block and the blocks in it. A nested block can set its own, for example `jest.retryTimes(0)` to turn retries off.
+
+```js
+describe('calls a slow service', () => {
+  jest.retryTimes(3);
+
+  test('is retried', () => {
+    expect(true).toBe(false);
+  });
+});
+
+test('is not retried', () => {
+  expect(true).toBe(false);
+});
+```
+
 If `logErrorsBeforeRetry` option is enabled, error(s) that caused the test to fail will be logged to the console.
 
 ```js
@@ -1252,7 +1268,7 @@ describe('workflow', () => {
 });
 ```
 
-Each attempt runs the block's `beforeAll` hooks, child tests and nested describes, and `afterAll` hooks. When a retryable test or hook failure is recorded, passing tests run again with the rest of the block. If `entireDescribe` is omitted or `false`, `jest.retryTimes()` keeps its existing per-test behavior.
+Each attempt runs the block's `beforeAll` hooks, child tests and nested describes, and `afterAll` hooks. When a retryable test or hook failure is recorded, passing tests run again with the rest of the block. If `entireDescribe` is omitted or `false`, only the failed tests run again.
 
 Nested describe retry settings compose from the innermost block outwards. Each time an ancestor starts a new attempt, its descendant retry budgets start again. The maximum number of times a test can run from nested describe retries is therefore the product of `(numRetries + 1)` for each configured block. A block configured with zero describe retries still defines a retry boundary and disables per-test retries in its subtree.
 
