@@ -9,6 +9,7 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {takePendingAssertionErrors} from './pendingAssertions';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -461,17 +462,22 @@ const _callCircusHook = async ({
 }): Promise<void> => {
   await dispatch({hook, name: 'hook_start'});
 
+  const errors: Array<Circus.Exception> = [];
   try {
     await callAsyncCircusFn(hook, testContext, {isHook: true});
-    await dispatch({describeBlock, hook, name: 'hook_success', test});
   } catch (error) {
-    await dispatch({
-      describeBlock,
-      error,
-      hook,
-      name: 'hook_failure',
-      test,
-    });
+    errors.push(error);
+  }
+  if (!test) {
+    // Unfinished assertions of a `beforeEach` or `afterEach` belong to the test.
+    errors.push(...takePendingAssertionErrors('hook'));
+  }
+
+  for (const error of errors) {
+    await dispatch({describeBlock, error, hook, name: 'hook_failure', test});
+  }
+  if (errors.length === 0) {
+    await dispatch({describeBlock, hook, name: 'hook_success', test});
   }
 };
 

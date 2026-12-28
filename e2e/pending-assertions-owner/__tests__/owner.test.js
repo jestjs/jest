@@ -40,6 +40,10 @@ expect.extend({
     return {message: () => '', pass: true};
   },
   toStayPending: () => new Promise(() => {}),
+  async toThrowAfter(_, promise) {
+    await promise;
+    throw new Error('thrown late');
+  },
 });
 
 test('starts an assertion that never settles', () => {
@@ -92,6 +96,45 @@ test('starts an async matcher after resolves', async () => {
 });
 
 test('does not count the async matcher after resolves', async () => {
+  expect.assertions(0);
+  settle();
+  await later();
+});
+
+test('does not wait for helpers', () => {
+  const promise = settledLater();
+  const helpers = [
+    () => expect(promise).resolves.toBe(1),
+    () => expect(promise).resolves.toBe(2),
+    () => expect(1).toThrowAfter(promise),
+  ];
+  for (const helper of helpers) {
+    (async () => {
+      await helper();
+      expect(1).toBe(1);
+    })();
+  }
+});
+
+test('is not affected by the helpers', async () => {
+  expect.assertions(0);
+  settle(1);
+  await later();
+});
+
+test('does not wait for helpers whose matchers run', async () => {
+  const promise = settledLater();
+  (async () => {
+    await expect(Promise.resolve(1)).resolves.toThrowAfter(promise);
+  })();
+  (async () => {
+    await expect(Promise.resolve(1)).resolves.toPassAfter(promise);
+    expect(1).toBe(1);
+  })();
+  await later();
+});
+
+test('is not affected by the matchers', async () => {
   expect.assertions(0);
   settle();
   await later();

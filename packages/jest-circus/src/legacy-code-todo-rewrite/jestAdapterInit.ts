@@ -29,6 +29,7 @@ import {
   buildSnapshotResolver,
 } from 'jest-snapshot';
 import globals from '..';
+import {takePendingAssertionErrors} from '../pendingAssertions';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
@@ -414,7 +415,7 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
       _addSuppressedErrors(event.test);
-      _addPendingAssertionErrors(event.test);
+      event.test.errors.push(...takePendingAssertionErrors('test'));
       _addExpectedAssertionErrors(event.test);
       break;
     }
@@ -438,19 +439,5 @@ const _addSuppressedErrors = (test: Circus.TestEntry) => {
   jestExpect.setState({suppressedErrors: []});
   if (suppressedErrors.length > 0) {
     test.errors.push(...suppressedErrors);
-  }
-};
-
-const _addPendingAssertionErrors = (test: Circus.TestEntry) => {
-  const {pendingAssertions = new Set()} = jestExpect.getState();
-  jestExpect.setState({pendingAssertions: new Set()});
-  for (const pending of pendingAssertions) {
-    const {error, promise} = pending;
-    pending.abandoned = true;
-    // The test already fails, so a later failure must not end the process.
-    Promise.resolve(promise).catch(() => undefined);
-    error.message =
-      'The test ended before this assertion finished. Add `await` before `expect`, or return the promise.';
-    test.errors.push(error);
   }
 };

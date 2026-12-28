@@ -171,9 +171,9 @@ If a test now fails, check whether the promise should reject with that value.
 
 ### Unfinished async assertions fail the test
 
-A test fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
+A test or hook fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
 
-To fix the test, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
+To fix it, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
 
 ### `Blob` and `File` objects are compared by their metadata
 
