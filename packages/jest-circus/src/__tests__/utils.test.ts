@@ -212,10 +212,7 @@ test('a generator test body receives the shared test context', async () => {
     false,
   );
 
-  await callAsyncCircusFn(circusTest, testContext, {
-    isHook: false,
-    timeout: 1000,
-  });
+  await callAsyncCircusFn(circusTest, testContext, {isHook: false});
 
   expect(sawSharedContext).toBe(true);
 });
@@ -235,7 +232,7 @@ test('a late done callback does not affect a later invocation', async () => {
     new Error('async error'),
     false,
   );
-  const options = {isHook: false, timeout: 1000};
+  const options = {isHook: false};
 
   const firstInvocation = callAsyncCircusFn(circusTest, {}, options);
   firstDone(new Error('first failure'));
