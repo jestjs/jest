@@ -624,6 +624,21 @@ describe('jest-each', () => {
     });
   }
 
+  test('numbers object rows when %$ is the only placeholder', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([
+      {name: 'foo'},
+      {name: 'bar'},
+    ]);
+
+    eachObject.test('case %$', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['case 1', expectFunction, undefined],
+      ['case 2', expectFunction, undefined],
+    ]);
+  });
+
   describe('done callback', () => {
     test.each([
       [['test']],
