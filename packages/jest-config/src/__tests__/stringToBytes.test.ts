@@ -16,8 +16,16 @@ describe('numeric input', () => {
     expect(stringToBytes(50)).toBe(50);
   });
 
-  test.each([1.5, 50.8, '1.5', -5, Infinity])(
-    'should throw for %p, which is neither a share nor whole bytes',
+  test.each([
+    [50.8, 50],
+    ['1024.5', 1024],
+    [68_719_476_736 / 3, 22_906_492_245],
+  ])('rounds %p down to whole bytes', (input, expected) => {
+    expect(stringToBytes(input)).toBe(expected);
+  });
+
+  test.each([1.1, 1.5, '1.5', -5, Infinity])(
+    'should throw for %p, which is neither a share nor at least 2 bytes',
     input => {
       expect(() => stringToBytes(input, 54)).toThrow(
         'Unexpected numerical input',
