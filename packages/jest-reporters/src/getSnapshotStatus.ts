@@ -56,7 +56,7 @@ export default function getSnapshotStatus(
     } else {
       statuses.push(
         `${SNAPSHOT_OUTDATED(
-          ARROW + pluralize('obsolete snapshot', snapshot.unchecked),
+          `${ARROW}${pluralize('snapshot', snapshot.unchecked)} marked obsolete`,
         )}.`,
       );
     }

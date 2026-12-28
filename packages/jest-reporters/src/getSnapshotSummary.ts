@@ -71,9 +71,9 @@ export default function getSnapshotSummary(
       summary.push(
         `${OBSOLETE_COLOR(
           `${ARROW}${pluralize(
-            'obsolete snapshot file',
+            'snapshot file',
             snapshots.filesRemoved,
-          )} `,
+          )} marked obsolete `,
         )}from ${pluralize(
           'test suite',
           snapshots.filesRemoved,
@@ -107,7 +107,7 @@ export default function getSnapshotSummary(
     } else {
       summary.push(
         `${OBSOLETE_COLOR(
-          `${ARROW}${pluralize('obsolete snapshot', snapshots.unchecked)} `,
+          `${ARROW}${pluralize('snapshot', snapshots.unchecked)} marked obsolete `,
         )}from ${pluralize(
           'test suite',
           snapshots.uncheckedKeysByFile.length,
