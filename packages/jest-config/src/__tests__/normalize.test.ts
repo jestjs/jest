@@ -8,6 +8,7 @@
 
 import {createHash} from 'crypto';
 import * as path from 'path';
+import {stripVTControlCharacters} from 'util';
 import type {Config} from '@jest/types';
 import {escapeStrForRegex} from 'jest-regex-util';
 import Defaults from '../Defaults';
@@ -699,6 +700,20 @@ describe('coveragePathIgnorePatterns', () => {
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
   });
+
+  it('falls back to defaults when explicitly undefined', async () => {
+    const {options} = await normalize(
+      {
+        coveragePathIgnorePatterns: undefined,
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.coveragePathIgnorePatterns).toEqual(
+      Defaults.coveragePathIgnorePatterns,
+    );
+  });
 });
 
 describe('watchPathIgnorePatterns', () => {
@@ -1278,6 +1293,30 @@ describe('preset', () => {
     jest.dontMock('/node_modules/cjs-preset/jest-preset.cjs');
     jest.dontMock('/node_modules/mjs-preset/jest-preset.mjs');
   });
+
+  test.each([
+    ['number', 100],
+    ['string', 'lines'],
+    ['array', []],
+  ])(
+    'throws when `coverageThreshold` of a preset is of type %s',
+    async (name, coverageThreshold) => {
+      jest.doMock(
+        `/node_modules/threshold-${name}/jest-preset`,
+        () => ({coverageThreshold}),
+        {virtual: true},
+      );
+
+      const error = await normalize(
+        {preset: `threshold-${name}`, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        'Option coverageThreshold must be an object',
+      );
+    },
+  );
 
   test('throws when preset not found', async () => {
     await expect(
@@ -2565,5 +2604,54 @@ describe('runInBand', () => {
       runInBand: true,
     } as Config.Argv);
     expect(options.runInBand).toBe(true);
+  });
+});
+
+describe('coverageThreshold', () => {
+  const normalizeThreshold = (coverageThreshold: unknown) =>
+    normalize(
+      {
+        coverageThreshold:
+          coverageThreshold as Config.InitialOptions['coverageThreshold'],
+        rootDir: '/root/',
+      },
+      {} as Config.Argv,
+    );
+
+  beforeEach(() => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+  });
+
+  test.each([
+    [undefined],
+    [null],
+    [{}],
+    [{global: {}}],
+    [{global: {branches: 0, functions: 100, lines: 79.5, statements: -10}}],
+    [{global: {lines: undefined}}],
+    [{'./src/': {lines: 80}, global: {lines: 50}}],
+  ])('accepts %j', async coverageThreshold => {
+    const {options} = await normalizeThreshold(coverageThreshold);
+
+    expect(options.coverageThreshold).toEqual(coverageThreshold);
+  });
+
+  test.each([
+    [{global: {line: 80}}, 'unknown metric "line". Did you mean "lines"?'],
+    [{global: {foo: 80}}, 'unknown metric "foo".\n'],
+    [{global: {lines: '80'}}, 'percentage up to 100'],
+    [{global: {lines: 101}}, 'but got 101'],
+    [{global: {lines: NaN}}, 'but got NaN'],
+    [{global: {lines: null}}, 'but got null'],
+    [{global: null}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{'./src/': 80}, '{"coverageThreshold":{"./src/":{"lines":80}}}'],
+    [{lines: 80}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{global: [80]}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+  ])('rejects %j', async (coverageThreshold, message) => {
+    const error = await normalizeThreshold(coverageThreshold).catch(
+      error => error,
+    );
+
+    expect(stripVTControlCharacters(error.message)).toContain(message);
   });
 });

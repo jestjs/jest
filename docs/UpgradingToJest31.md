@@ -32,6 +32,14 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Command-line values that cannot be read
+
+`--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
+
+### Invalid `coverageThreshold` values
+
+Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -58,6 +66,10 @@ With `jest-circus`, every `test.concurrent` test has its own assertion count for
 
 An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
+### Invalid `maxWorkers` values
+
+[`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
+
 ### Invalid test path patterns
 
 `jest 'a('` and `--testPathPatterns 'a('` now fail, because the pattern is not a valid regular expression. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
@@ -67,6 +79,12 @@ An assertion counts for a concurrent test only if it runs in the async context o
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
 
 If tests now time out, raise the project's `testTimeout` or remove it.
+
+### `jest.setTimeout` inside tests and hooks
+
+With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
+
+If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
 
 ### `coverageMap` in custom reporters
 
@@ -83,6 +101,10 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 - Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
+### Unknown `jest.useFakeTimers` options
+
+`jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
 
 ## Matcher Changes
 
@@ -114,7 +136,7 @@ If a test now fails, check that it expects the right value.
 
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
 
-If a test now fails, check that it expects the right contents. The comparison consumes generators and other iterators, so a test that expects the same iterator object it received now fails. Use `expect.any(Object)` for that property, or check it with `toBe`.
+If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 
@@ -143,7 +165,17 @@ If a test now fails, check that it expects the right file. The content is not co
 
 `pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
 
+`BigInt64Array`, `BigUint64Array`, `Float16Array` and `SharedArrayBuffer` are printed as lists of their items, like the other typed arrays and `ArrayBuffer`. Jest 30 printed them as objects with index keys, such as `BigInt64Array {"0": 1n}`, and with the `min` option without their type name.
+
 If a snapshot now fails for this reason, check the bytes and run Jest with `-u` to update it.
+
+### `expect.assertions` needs a number
+
+`expect.assertions()` now throws if it is not called with a non-negative integer. In Jest 30, `expect.assertions()` and calls with a value that isn't a number, such as `undefined`, `null` or `'2'`, checked nothing.
+
+If a test now fails, pass the number of assertions that it makes. If that number varies, use `expect.hasAssertions()` instead.
+
+In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from a `beforeEach` hook. Call `expect.assertions` with the right number in that test instead, or move the call from the hook to the tests that need it.
 
 ## Snapshots and Output Changes
 
@@ -243,6 +275,20 @@ If a mock no longer applies, use the same name in `jest.mock` as the code under 
 - To remove a mock of `./one.png`, unmock that path. Unmocking `@/one.png` or the mapped file no longer removes it.
 
 To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
+
+### `require()` in jsdom resolves the `browser` export condition
+
+`require()` used to add the `node` export condition in every environment. A package that lists `node` before `browser` in its `exports` therefore loaded its Node build under `jest-environment-jsdom`, and `testEnvironmentOptions.customExportConditions` could not change that. Jest now adds `node` only when the test environment doesn't declare export conditions of its own. By default, `jest-environment-node` still provides `node`, and jsdom provides `browser`. If you set `customExportConditions` without `node`, `require()` no longer uses `node` in either environment.
+
+If a dependency ships different builds for the two conditions, `require()` in a jsdom test can now load its browser build. To use `node` for `require()` again, add it to the environment options. It then also applies to `import`, which did not use it before:
+
+```js
+module.exports = {
+  testEnvironmentOptions: {
+    customExportConditions: ['browser', 'node'],
+  },
+};
+```
 
 ## Package API Changes
 
