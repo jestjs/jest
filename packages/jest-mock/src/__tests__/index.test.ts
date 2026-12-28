@@ -48,6 +48,7 @@ describe('moduleMocker', () => {
       expect(metadata.value).toEqual(Symbol.for('bowties.are.cool'));
       expect(moduleMocker.getMetadata('banana').value).toBe('banana');
       expect(moduleMocker.getMetadata(27).value).toBe(27);
+      expect(moduleMocker.getMetadata(0n)?.value).toBe(0n);
       expect(moduleMocker.getMetadata(false).value).toBe(false);
       expect(moduleMocker.getMetadata(Infinity).value).toEqual(Infinity);
     });
@@ -121,6 +122,15 @@ describe('moduleMocker', () => {
   });
 
   describe('generateFromMetadata', () => {
+    it('preserves bigint properties in generated mocks', () => {
+      const id = 9_007_199_254_740_993n;
+      const mock = moduleMocker.generateFromMetadata(
+        moduleMocker.getMetadata({id})!,
+      );
+
+      expect(mock.id).toBe(id);
+    });
+
     it('forwards the function name property', () => {
       function foo() {}
       const mock = moduleMocker.generateFromMetadata(
@@ -635,6 +645,16 @@ describe('moduleMocker', () => {
       expect(Object.prototype.hasOwnProperty.call(child, 'func')).toBe(true);
       expect(child.func()).toBe('efgh');
       expect(parent.func()).toBe('abcd');
+    });
+
+    it('keeps a method assigned after mockRestore when restoring all mocks', () => {
+      const object = {func: () => 'original'};
+
+      moduleMocker.spyOn(object, 'func').mockRestore();
+      object.func = () => 'assigned';
+
+      moduleMocker.restoreAllMocks();
+      expect(object.func()).toBe('assigned');
     });
 
     it('should delete previously inexistent methods when restoring', () => {
@@ -1216,6 +1236,30 @@ describe('moduleMocker', () => {
       expect(mock('other')).toBe('outside callback');
     });
 
+    it('restores the implementation of a spy after a temporary `undefined`', () => {
+      const object = {method: () => 'original'};
+      const spy = spyOn(object, 'method');
+
+      spy.withImplementation(undefined as unknown as () => string, () => {
+        expect(object.method()).toBeUndefined();
+      });
+
+      expect(object.method()).toBe('original');
+    });
+
+    it('restores the implementation when the callback sets it to `undefined`', () => {
+      const mock = moduleMocker.fn(() => 'outer');
+
+      mock.withImplementation(
+        () => 'inner',
+        () => {
+          mock.mockImplementation(undefined as unknown as () => string);
+        },
+      );
+
+      expect(mock()).toBe('outer');
+    });
+
     it('mockImplementationOnce does not bleed into withImplementation', () => {
       const mock = moduleMocker
         .fn(() => 'outside callback')
@@ -1271,6 +1315,59 @@ describe('moduleMocker', () => {
 
     expect(moduleMocker.isMockFunction(() => {})).toBe(false);
     expect(moduleMocker.isMockFunction(mockFn)).toBe(true);
+  });
+
+  test.each(['called for the first time', 'called after mockClear'])(
+    'a spy on WeakMap.prototype.set can be %s',
+    when => {
+      const map = new WeakMap<object, number>();
+      const key = {};
+      const spy = spyOn(WeakMap.prototype, 'set');
+      let calls: Array<unknown>;
+      try {
+        if (when === 'called after mockClear') {
+          spy.mockClear();
+        }
+        map.set(key, 42);
+        calls = spy.mock.calls;
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(calls).toEqual([[key, 42]]);
+      expect(map.get(key)).toBe(42);
+    },
+  );
+
+  test('a spy on Function.prototype.call can be called', () => {
+    const map = new WeakMap<object, number>();
+    const key = {};
+    const {set} = WeakMap.prototype;
+    const spy = spyOn(Function.prototype, 'call');
+    try {
+      set.call(map, key, 42);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(map.get(key)).toBe(42);
+  });
+
+  test('a mock that was never called has empty state', () => {
+    const fn = moduleMocker.fn();
+
+    const state = fn.mock;
+    expect(state).toEqual({
+      calls: [],
+      contexts: [],
+      instances: [],
+      invocationCallOrder: [],
+      results: [],
+    });
+
+    fn(1);
+    expect(fn.mock).toBe(state);
+    expect(state.calls).toEqual([[1]]);
   });
 
   test('default mockName is jest.fn()', () => {
@@ -1383,6 +1480,19 @@ describe('moduleMocker', () => {
       expect(originalCallArguments[0]).toBe(firstArg);
       expect(originalCallArguments[1]).toBe(secondArg);
       expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('restores later spies after spying on a read-only method fails', () => {
+      const method = () => 'original';
+      const frozen = Object.freeze({method});
+      expect(() => moduleMocker.spyOn(frozen, 'method')).toThrow(TypeError);
+
+      const obj = {method};
+      moduleMocker.spyOn(obj, 'method').mockReturnValue('mocked');
+      expect(obj.method()).toBe('mocked');
+
+      moduleMocker.restoreAllMocks();
+      expect(obj.method).toBe(method);
     });
 
     describe('should throw', () => {
@@ -1818,6 +1928,23 @@ describe('moduleMocker', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
+    it('restores only the successful spy on a getter-defined method', () => {
+      const obj = {
+        get method() {
+          return () => 'original';
+        },
+      };
+      const original = Object.getOwnPropertyDescriptor(obj, 'method');
+      const proxy = new Proxy(obj, {defineProperty: () => false});
+      expect(() => moduleMocker.spyOn(proxy, 'method')).toThrow(TypeError);
+
+      moduleMocker.spyOn(obj, 'method').mockReturnValue('mocked');
+      expect(obj.method()).toBe('mocked');
+
+      moduleMocker.restoreAllMocks();
+      expect(Object.getOwnPropertyDescriptor(obj, 'method')).toEqual(original);
+    });
+
     it('does not leave an own descriptor when restoring a spy on an inherited getter-defined method', () => {
       let calls = 0;
       const parent = {
@@ -1850,6 +1977,93 @@ describe('moduleMocker', () => {
       Foo.foo();
 
       expect(spy).toHaveBeenCalled();
+    });
+  });
+
+  describe('restoring a spy again', () => {
+    const makeObject = () => ({method: () => 'real', value: 'real'});
+
+    it('keeps a newer spy', () => {
+      const object = makeObject();
+      const first = moduleMocker.spyOn(object, 'method');
+      first.mockRestore();
+      const second = moduleMocker.spyOn(object, 'method');
+      second.mockReturnValue('second');
+
+      first.mockRestore();
+      expect(object.method()).toBe('second');
+
+      second.mockRestore();
+      expect(object.method()).toBe('real');
+    });
+
+    it('keeps a newer spy after `restoreAllMocks`', () => {
+      const object = makeObject();
+      const first = moduleMocker.spyOn(object, 'method');
+      moduleMocker.restoreAllMocks();
+      moduleMocker.spyOn(object, 'method').mockReturnValue('second');
+
+      first.mockRestore();
+      expect(object.method()).toBe('second');
+    });
+
+    it('still resets the spy', () => {
+      const spy = moduleMocker.spyOn(makeObject(), 'method');
+      spy.mockRestore();
+      spy();
+
+      spy.mockRestore();
+      expect(spy.mock.calls).toEqual([]);
+    });
+
+    it('restores a method that was assigned after the first time', () => {
+      const object = makeObject();
+      const spy = moduleMocker.spyOn(object, 'method');
+      spy.mockRestore();
+      object.method = moduleMocker.fn(() => 'assigned');
+
+      // Spies on another property or object don't matter.
+      moduleMocker.replaceProperty(object, 'value', 'replaced');
+      moduleMocker.spyOn(makeObject(), 'method');
+      spy.mockRestore();
+      expect(object.method()).toBe('real');
+    });
+
+    it('restores a replaced property that got a value after the first time', () => {
+      const object = makeObject();
+      const replaced = moduleMocker.replaceProperty(object, 'value', 'first');
+      replaced.restore();
+
+      replaced.replaceValue('second');
+      expect(object.value).toBe('second');
+
+      replaced.restore();
+      expect(object.value).toBe('real');
+    });
+
+    it('replaces a property that had a spy on its method before', () => {
+      const object: {value: unknown} = {value: () => 'real'};
+      moduleMocker.spyOn(object as {value: () => string}, 'value');
+      object.value = 'assigned';
+
+      const replaced = moduleMocker.replaceProperty(object, 'value', 'second');
+      expect(object.value).toBe('second');
+
+      replaced.restore();
+      expect(object.value).toBe('assigned');
+    });
+
+    it('keeps a newer replaced property', () => {
+      const object = makeObject();
+      const first = moduleMocker.replaceProperty(object, 'value', 'first');
+      first.restore();
+      const second = moduleMocker.replaceProperty(object, 'value', 'second');
+
+      first.restore();
+      expect(object.value).toBe('second');
+
+      second.restore();
+      expect(object.value).toBe('real');
     });
   });
 
@@ -1915,6 +2129,95 @@ describe('moduleMocker', () => {
       obj.property = true;
       expect(spy).not.toHaveBeenCalled();
       expect(obj.property).toBe(true);
+    });
+
+    describe.each(['own', 'inherited'])('%s getter and setter spies', kind => {
+      let obj: {value: number};
+      let original: PropertyDescriptor | undefined;
+
+      beforeEach(() => {
+        let value = 1;
+        const target = {
+          get value() {
+            return value;
+          },
+          set value(next: number) {
+            value = next;
+          },
+        };
+        obj = kind === 'own' ? target : Object.create(target);
+        original = Object.getOwnPropertyDescriptor(obj, 'value');
+      });
+
+      it.each(['get', 'set'] as const)(
+        'restores both accessors when spying on %s first',
+        first => {
+          moduleMocker.spyOn(obj, 'value', first);
+          moduleMocker.spyOn(obj, 'value', first === 'get' ? 'set' : 'get');
+
+          moduleMocker.restoreAllMocks();
+
+          expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(
+            original,
+          );
+        },
+      );
+
+      it('restores the getter when installing the setter spy fails', () => {
+        const proxy = new Proxy(obj, {
+          defineProperty(target, key, descriptor) {
+            if (moduleMocker.isMockFunction(descriptor.set)) {
+              return false;
+            }
+            return Reflect.defineProperty(target, key, descriptor);
+          },
+        });
+        const getter = moduleMocker.spyOn(proxy, 'value', 'get');
+        expect(() => moduleMocker.spyOn(proxy, 'value', 'set')).toThrow(
+          TypeError,
+        );
+        getter.mockRestore();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+
+        Object.defineProperty(obj, 'value', {configurable: true, value: 42});
+        moduleMocker.restoreAllMocks();
+        expect(obj.value).toBe(42);
+      });
+
+      it('keeps the setter spy active when restoring the getter', () => {
+        const getter = moduleMocker.spyOn(obj, 'value', 'get');
+        const setter = moduleMocker.spyOn(obj, 'value', 'set');
+
+        getter.mockRestore();
+        obj.value = 2;
+        expect(setter).toHaveBeenCalledWith(2);
+        expect(obj.value).toBe(2);
+
+        setter.mockRestore();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
+
+      it('does not undo a new spy when restoring the previous spy twice', () => {
+        const getter = moduleMocker.spyOn(obj, 'value', 'get');
+        moduleMocker.spyOn(obj, 'value', 'set');
+        getter.mockRestore();
+        moduleMocker.spyOn(obj, 'value', 'get').mockReturnValue(42);
+
+        getter.mockRestore();
+        expect(obj.value).toBe(42);
+        moduleMocker.restoreAllMocks();
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
+
+      it('restores the original property after it was redefined', () => {
+        moduleMocker.spyOn(obj, 'value', 'get');
+        moduleMocker.spyOn(obj, 'value', 'set');
+        Object.defineProperty(obj, 'value', {value: 42});
+
+        moduleMocker.restoreAllMocks();
+
+        expect(Object.getOwnPropertyDescriptor(obj, 'value')).toEqual(original);
+      });
     });
 
     it('does not leave an own descriptor on the instance after restoring an inherited getter', () => {
@@ -2294,6 +2597,54 @@ describe('moduleMocker', () => {
     });
   });
 
+  describe('a spy on a fake timer', () => {
+    const makeFakeTimer = (methods: Array<string>) =>
+      Object.assign(() => 'fake', {clock: {methods}});
+
+    it('does not bring a removed fake timer back', () => {
+      const clock = {methods: ['setTimeout']};
+      const object = {setTimeout: Object.assign(() => 'fake', {clock})};
+      const spy = moduleMocker.spyOn(object, 'setTimeout');
+      const real = Object.assign(() => 'real', {clock});
+      object.setTimeout = real;
+      clock.methods = [];
+
+      spy.mockRestore();
+      expect(object.setTimeout).toBe(real);
+    });
+
+    it('restores a fake timer that is still installed', () => {
+      const fake = makeFakeTimer(['setTimeout']);
+      const object = {setTimeout: fake};
+      const spy = moduleMocker.spyOn(object, 'setTimeout');
+      object.setTimeout = makeFakeTimer([]);
+
+      spy.mockRestore();
+      expect(object.setTimeout).toBe(fake);
+    });
+
+    it.each([
+      ['a function', () => 'original'],
+      ['a function with another `clock`', Object.assign(() => {}, {clock: {}})],
+    ])('restores %s that is not a fake timer', (_, original: () => unknown) => {
+      const object = {method: original};
+      const spy = moduleMocker.spyOn(object, 'method');
+      object.method = () => 'assigned';
+
+      spy.mockRestore();
+      expect(object.method).toBe(original);
+    });
+
+    it('restores a removed fake timer if the spy is still there', () => {
+      const fake = makeFakeTimer([]);
+      const object = {saved: fake};
+      const spy = moduleMocker.spyOn(object, 'saved');
+
+      spy.mockRestore();
+      expect(object.saved).toBe(fake);
+    });
+  });
+
   describe('replaceProperty', () => {
     it('should work', () => {
       const obj = {
@@ -2485,6 +2836,19 @@ describe('moduleMocker', () => {
     });
 
     describe('with restoreAllMocks', () => {
+      it('restores the value from the first successful replacement', () => {
+        const obj = {property: 1};
+        Object.defineProperty(obj, 'property', {writable: false});
+        expect(() => moduleMocker.replaceProperty(obj, 'property', 2)).toThrow(
+          TypeError,
+        );
+
+        Object.defineProperty(obj, 'property', {value: 3, writable: true});
+        moduleMocker.replaceProperty(obj, 'property', 4);
+        moduleMocker.restoreAllMocks();
+        expect(obj.property).toBe(3);
+      });
+
       it('should work', () => {
         const obj = {
           property: 1,
@@ -2598,6 +2962,41 @@ describe('moduleMocker.clearMocksOnScope', () => {
   it('skips forged values that set _isMockFunction but lack mockClear', () => {
     const forged = {_isMockFunction: true};
     expect(() => moduleMocker.clearMocksOnScope({forged})).not.toThrow();
+  });
+
+  it('does not run the getters of accessor properties', () => {
+    const getter = jest.fn(() => 'loaded');
+    const scope = {};
+    Object.defineProperty(scope, 'lazy', {
+      configurable: true,
+      enumerable: true,
+      get: getter,
+    });
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('clears a mock assigned over a lazy global', () => {
+    const scope = {
+      get URL() {
+        return 'lazy URL';
+      },
+      get fetch(): unknown {
+        return 'lazy fetch';
+      },
+      set fetch(value: unknown) {
+        Object.defineProperty(this, 'fetch', {enumerable: true, value});
+      },
+    };
+    const fetchMock = moduleMocker.fn();
+    scope.fetch = fetchMock;
+    fetchMock('https://jestjs.io');
+
+    moduleMocker.clearMocksOnScope(scope);
+
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
