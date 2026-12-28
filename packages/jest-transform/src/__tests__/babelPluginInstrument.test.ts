@@ -54,7 +54,7 @@ test('throws if another plugin already counts', () => {
 });
 
 test('allows other plugins to add calls', () => {
-  const addCall: PluginItem = ({types}): PluginObj => ({
+  const callPlugin: PluginItem = ({types}): PluginObj => ({
     visitor: {
       Program: {
         enter(path) {
@@ -68,7 +68,7 @@ test('allows other plugins to add calls', () => {
     },
   });
 
-  const {code} = instrument('call();', addCall, babelPluginInstrument);
+  const {code} = instrument('call();', callPlugin, babelPluginInstrument);
 
   expect(code).toContain('added()');
   expect(code).toContain('cov_');
