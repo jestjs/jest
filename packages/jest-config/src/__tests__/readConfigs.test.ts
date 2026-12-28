@@ -4,19 +4,184 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
+import {tmpdir} from 'os';
+import * as path from 'path';
+import * as fs from 'graceful-fs';
+import type {Config} from '@jest/types';
 import {readConfigs} from '../';
 
-jest.mock('graceful-fs', () => ({
-  ...jest.requireActual<typeof import('fs')>('fs'),
-  existsSync: jest.fn(() => true),
-  lstatSync: jest.fn(() => ({
-    isDirectory: () => false,
-  })),
-}));
+let root: string;
+let configPath: string;
+let cwd: jest.Spied<typeof process.cwd>;
+
+const reads = globalThis as unknown as {configReads: Array<string>};
+
+const writeConfig = (file: string, options: Config.InitialOptions = {}) => {
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  fs.writeFileSync(
+    file,
+    `module.exports = () => {
+      globalThis.configReads.push(${JSON.stringify(file)});
+      return {...${JSON.stringify(options)}, bail: globalThis.configReads.length};
+    };`,
+  );
+};
+
+const read = (argv: Partial<Config.Argv>, projects: Array<string>) =>
+  readConfigs({$0: '', _: [], ...argv} as Config.Argv, projects);
+
+beforeEach(() => {
+  // The native version also expands short Windows names, as Jest does.
+  root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'jest-config-once-')),
+  );
+  configPath = path.join(root, 'jest.config.js');
+  reads.configReads = [];
+  cwd = jest.spyOn(process, 'cwd').mockReturnValue(root);
+});
+
+afterEach(() => {
+  cwd.mockRestore();
+  fs.rmSync(root, {force: true, recursive: true});
+});
 
 test('readConfigs() throws when called without project paths', async () => {
   await expect(
     // @ts-expect-error
     readConfigs(null /* argv */, [] /* projectPaths */),
   ).rejects.toThrow('jest: No configuration found for any project.');
+});
+
+test('reads the config of the current directory once', async () => {
+  writeConfig(configPath);
+
+  const {configs, globalConfig} = await read({}, [root]);
+
+  expect(reads.configReads).toEqual([configPath]);
+  expect(globalConfig.bail).toBe(1);
+  expect(configs.map(config => config.rootDir)).toEqual([root]);
+});
+
+test('reads the config from `--config` once', async () => {
+  const otherPath = path.join(root, 'other.config.js');
+  writeConfig(configPath);
+  writeConfig(otherPath);
+
+  await read({config: otherPath}, [root]);
+
+  expect(reads.configReads).toEqual([otherPath]);
+});
+
+test('reads the config of another directory once', async () => {
+  const directory = path.join(root, 'project');
+  const projectConfig = path.join(directory, 'jest.config.js');
+  writeConfig(projectConfig);
+
+  const {configs} = await read({}, [directory]);
+
+  expect(reads.configReads).toEqual([projectConfig]);
+  expect(configs.map(config => config.rootDir)).toEqual([directory]);
+});
+
+test.each([
+  ['an absolute path', (directory: string) => directory],
+  ['a relative path', (directory: string) => path.relative(root, directory)],
+  // Jest lists it without the dot.
+  [
+    'a dot in the path',
+    (directory: string) => `${root}/./${path.basename(directory)}`,
+  ],
+])('reads the config of `--projects` with %s once', async (_, toPath) => {
+  const directory = path.join(root, 'project');
+  const projectConfig = path.join(directory, 'jest.config.js');
+  writeConfig(projectConfig);
+  // The CLI passes the same list twice.
+  const projects = [toPath(directory)];
+
+  const {configs, globalConfig} = await read({projects}, projects);
+
+  expect(reads.configReads).toEqual([projectConfig]);
+  expect(globalConfig.projects).toHaveLength(1);
+  expect(configs.map(config => config.rootDir)).toEqual([directory]);
+});
+
+test('reads the config of `--projects` with `--config`', async () => {
+  const directory = path.join(root, 'project');
+  const projectConfig = path.join(directory, 'jest.config.js');
+  writeConfig(configPath);
+  writeConfig(projectConfig);
+
+  const {configs} = await read({config: configPath, projects: [directory]}, [
+    directory,
+  ]);
+
+  expect(reads.configReads).toEqual([configPath, projectConfig]);
+  expect(configs.map(config => config.rootDir)).toEqual([directory]);
+});
+
+test('reads a project that the config lists as an object', async () => {
+  writeConfig(configPath, {projects: [{displayName: 'inline'}]});
+
+  const {configs} = await read({}, [root]);
+
+  expect(reads.configReads).toEqual([configPath]);
+  expect(configs.map(config => config.displayName?.name)).toEqual(['inline']);
+});
+
+test('prints a warning about the config once', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  writeConfig(configPath, {unknownOption: true} as Config.InitialOptions);
+
+  await read({}, [root]);
+
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknownOption'));
+  warn.mockRestore();
+});
+
+test('uses `--config` only for the global options of another directory', async () => {
+  const directory = path.join(root, 'project');
+  const projectConfig = path.join(directory, 'jest.config.js');
+  writeConfig(configPath);
+  writeConfig(projectConfig);
+
+  const {configs, globalConfig} = await read({config: configPath}, [directory]);
+
+  expect(reads.configReads).toEqual([configPath, projectConfig]);
+  expect(globalConfig.bail).toBe(1);
+  expect(configs.map(config => config.rootDir)).toEqual([directory]);
+});
+
+test('reads each project of the config', async () => {
+  const directory = path.join(root, 'project');
+  const projectConfig = path.join(directory, 'jest.config.js');
+  writeConfig(configPath, {projects: [directory]});
+  writeConfig(projectConfig);
+
+  const {configs} = await read({}, [root]);
+
+  expect(reads.configReads).toEqual([configPath, projectConfig]);
+  expect(configs.map(config => config.rootDir)).toEqual([directory]);
+});
+
+test('keeps the id of the project, which names its cache', async () => {
+  const directory = path.join(root, 'project');
+  writeConfig(configPath);
+  writeConfig(path.join(directory, 'jest.config.js'));
+
+  const {configs} = await read({}, [root]);
+  const {configs: several} = await read({}, [root, directory]);
+
+  expect(configs[0].id).toBe(several[0].id);
+});
+
+test('reads every project if the config lists itself first', async () => {
+  const directory = path.join(root, 'project');
+  writeConfig(configPath, {projects: [root, directory]});
+  writeConfig(path.join(directory, 'jest.config.js'));
+
+  const {configs} = await read({}, [root]);
+
+  expect(configs.map(config => config.rootDir)).toEqual([root, directory]);
 });

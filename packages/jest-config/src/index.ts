@@ -409,13 +409,18 @@ export async function readConfigs(
     process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
 
   if (projectPaths.length === 1) {
+    const projectPath = projects[0];
+    const skipArgvConfigOption = false;
+    const parentConfigDirname = null;
+    // Becomes part of the project's `id`, so it has to be the index that the
+    // project would get below.
+    const projectIndex = 0;
     const parsedConfig = await readConfig(
       argv,
-      projects[0],
-      undefined,
-      undefined,
-      // The first project, unless the config has `projects`.
-      0,
+      projectPath,
+      skipArgvConfigOption,
+      parentConfigDirname,
+      projectIndex,
     );
     configPath = parsedConfig.configPath;
 
@@ -428,11 +433,15 @@ export async function readConfigs(
       // In other words, if this was a single project,
       // and its config has `projects` settings, use that value instead.
       projects = globalConfig.projects;
-    } else {
-      // `--config` is not used for a project in another directory, which has
-      // its own config.
-      isAlreadyRead = !argv.config || projects[0] === cwd;
     }
+    // `--projects` ends up in the config too, so the only project listed there
+    // can be the one that was just read. A project in another directory has a
+    // config of its own, which was not read if there is a `--config`.
+    isAlreadyRead =
+      projects.length === 1 &&
+      typeof projects[0] === 'string' &&
+      path.resolve(projects[0]) === path.resolve(projectPath) &&
+      (!argv.config || projects[0] === cwd);
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
     // only place `--config` is read for the global scope.
