@@ -6,7 +6,7 @@
  */
 
 import * as path from 'node:path';
-import {glob} from 'glob';
+import * as fs from 'graceful-fs';
 import slash from 'slash';
 import type {Config} from '@jest/types';
 
@@ -38,10 +38,14 @@ export const findSiblingsWithFileExtension = (
     try {
       const slashedDirname = slash(dirname);
 
-      const matches = glob
-        .sync(`${pathToModule}.*`, {windowsPathsNoEscape: true})
-        .map(match => {
-          const slashedMap = slash(match);
+      const directory = path.dirname(pathToModule);
+      const prefix = `${path.basename(pathToModule)}.`;
+
+      const matches = fs
+        .readdirSync(directory)
+        .filter(name => name.startsWith(prefix))
+        .map(name => {
+          const slashedMap = slash(path.join(directory, name));
           const relativePath = path.posix.relative(slashedDirname, slashedMap);
 
           const slashedPath =
