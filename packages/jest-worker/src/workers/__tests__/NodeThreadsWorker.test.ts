@@ -11,12 +11,14 @@ import getStream from 'get-stream';
 import {
   CHILD_MESSAGE_CALL,
   CHILD_MESSAGE_INITIALIZE,
+  CHILD_MESSAGE_MEM_USAGE,
   type ChildMessageCall,
   PARENT_MESSAGE_CLIENT_ERROR,
   PARENT_MESSAGE_CUSTOM,
   PARENT_MESSAGE_MEM_USAGE,
   PARENT_MESSAGE_OK,
   type WorkerOptions,
+  WorkerStates,
 } from '../../types';
 
 let Worker: typeof import('../NodeThreadsWorker').default;
@@ -461,10 +463,10 @@ describe('sending the next call during an idle memory check', () => {
   const firstCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'foo', []];
   const nextCall: ChildMessageCall = [CHILD_MESSAGE_CALL, false, 'bar', []];
 
-  const createWorker = (maxRetries = 3) =>
+  const createWorker = (maxRetries = 3, idleMemoryLimit = 1000) =>
     new Worker({
       forkOptions: {},
-      idleMemoryLimit: 1000,
+      idleMemoryLimit,
       maxRetries,
       workerPath: '/tmp/foo',
     } as WorkerOptions);
@@ -504,6 +506,41 @@ describe('sending the next call during an idle memory check', () => {
     expect(currentThread()).not.toBe(oldThread);
     expect(callsSentTo(oldThread)).toEqual([firstCall]);
     expect(callsSentTo(currentThread())).toEqual([nextCall]);
+  });
+
+  it('sends the call only to a new thread if the limit is 0', () => {
+    const worker = createWorker(3, 0);
+    const oldThread = currentThread();
+    oldThread.emit('online');
+    worker.send(firstCall, noop, noop, noop);
+    oldThread.emit('message', [PARENT_MESSAGE_OK]);
+
+    expect(worker.state).toBe(WorkerStates.RESTARTING);
+    expect(oldThread.terminate).toHaveBeenCalledTimes(1);
+
+    worker.send(nextCall, noop, noop, noop);
+    oldThread.emit('exit', 1);
+
+    expect(currentThread()).not.toBe(oldThread);
+    expect(callsSentTo(oldThread)).toEqual([firstCall]);
+    expect(callsSentTo(currentThread())).toEqual([nextCall]);
+    // It asks no thread for its memory usage.
+    expect(oldThread.postMessage).not.toHaveBeenCalledWith([
+      CHILD_MESSAGE_MEM_USAGE,
+    ]);
+  });
+
+  it('does not start a new thread after `forceExit` if the limit is 0', () => {
+    const worker = createWorker(3, 0);
+    const thread = currentThread();
+    thread.emit('online');
+    worker.send(firstCall, noop, noop, noop);
+    worker.forceExit();
+    thread.emit('message', [PARENT_MESSAGE_OK]);
+    thread.emit('exit', 1);
+
+    expect(worker.state).toBe(WorkerStates.SHUT_DOWN);
+    expect(workerThreads).toHaveBeenCalledTimes(1);
   });
 
   it('does not count the restart as a retry of the call', () => {

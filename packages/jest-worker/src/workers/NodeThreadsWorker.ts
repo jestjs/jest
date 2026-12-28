@@ -67,7 +67,7 @@ export default class ExperimentalWorker
       options.childWorkerPath || require.resolve('./threadChild');
 
     this._childIdleMemoryUsage = null;
-    this._childIdleMemoryUsageLimit = options.idleMemoryLimit || null;
+    this._childIdleMemoryUsageLimit = options.idleMemoryLimit ?? null;
 
     this.initialize();
   }
@@ -305,8 +305,13 @@ export default class ExperimentalWorker
       // while waiting for a new request (timers, unhandled rejections...)
       this._request = null;
 
-      if (hasRequest && this._childIdleMemoryUsageLimit) {
-        this.checkMemoryUsage();
+      if (hasRequest && this._childIdleMemoryUsageLimit !== null) {
+        if (this._childIdleMemoryUsageLimit !== 0) {
+          this.checkMemoryUsage();
+        } else if (this.state === WorkerStates.OK) {
+          // Special case: `idleMemoryLimit` of `0` means always restart.
+          this._restart();
+        }
       }
 
       const res = onProcessEnd?.(...args);
@@ -381,6 +386,10 @@ export default class ExperimentalWorker
       return;
     }
 
+    this._restart();
+  }
+
+  private _restart(): void {
     this.state = WorkerStates.RESTARTING;
 
     this._worker.terminate();
@@ -429,13 +438,13 @@ export default class ExperimentalWorker
    * Gets updated memory usage and restarts if required
    */
   checkMemoryUsage(): void {
-    if (this._childIdleMemoryUsageLimit) {
-      this._memoryUsageCheck = true;
-      this._worker.postMessage([CHILD_MESSAGE_MEM_USAGE]);
-    } else {
+    if (this._childIdleMemoryUsageLimit === null) {
       console.warn(
         'Memory usage of workers can only be checked if a limit is set',
       );
+    } else {
+      this._memoryUsageCheck = true;
+      this._worker.postMessage([CHILD_MESSAGE_MEM_USAGE]);
     }
   }
 
