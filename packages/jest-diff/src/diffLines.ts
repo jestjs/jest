@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import diff from '@jest/diff-sequences';
 import {DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT, Diff} from './cleanupSemantic';
+import {diffIds} from './diffIds';
 import {escapeControlCharacters} from './escapeControlCharacters';
 import {
   joinAlignedDiffsExpand,
@@ -162,6 +162,47 @@ export const diffLinesUnified2 = (
   return printDiffLines(diffs, normalizeDiffOptions(options));
 };
 
+// Equal lines have the same id.
+const getLineIds = (
+  lines: Array<string>,
+  lineIds: Map<string, number>,
+): Uint32Array => {
+  const ids = new Uint32Array(lines.length);
+  let index = 0;
+  for (const line of lines) {
+    let id = lineIds.get(line);
+    if (id === undefined) {
+      id = lineIds.size;
+      lineIds.set(line, id);
+    }
+    ids[index] = id;
+    index += 1;
+  }
+  return ids;
+};
+
+// Return the indexes of the ids that also occur in the other sequence.
+const getSharedIndexes = (
+  ids: Uint32Array,
+  otherIds: Uint32Array,
+  idCount: number,
+): Array<number> => {
+  const isInOther = new Uint8Array(idCount);
+  for (const id of otherIds) {
+    isInOther[id] = 1;
+  }
+
+  const indexes: Array<number> = [];
+  let index = 0;
+  for (const id of ids) {
+    if (isInOther[id] === 1) {
+      indexes.push(index);
+    }
+    index += 1;
+  }
+  return indexes;
+};
+
 // Compare two arrays of strings line-by-line.
 export const diffLinesRaw = (
   aLines: Array<string>,
@@ -169,9 +210,6 @@ export const diffLinesRaw = (
 ): Array<Diff> => {
   const aLength = aLines.length;
   const bLength = bLines.length;
-
-  const isCommon = (aIndex: number, bIndex: number) =>
-    aLines[aIndex] === bLines[bIndex];
 
   const diffs: Array<Diff> = [];
   let aIndex = 0;
@@ -193,15 +231,49 @@ export const diffLinesRaw = (
     }
   };
 
-  diff(aLength, bLength, isCommon, foundSubsequence);
+  let start = 0;
+  let aEnd = aLength;
+  let bEnd = bLength;
+  while (start < aEnd && start < bEnd && aLines[start] === bLines[start]) {
+    start += 1;
+  }
+  while (
+    start < aEnd &&
+    start < bEnd &&
+    aLines[aEnd - 1] === bLines[bEnd - 1]
+  ) {
+    aEnd -= 1;
+    bEnd -= 1;
+  }
 
-  // After the last common subsequence, push remaining change items.
-  for (; aIndex !== aLength; aIndex += 1) {
-    diffs.push(new Diff(DIFF_DELETE, aLines[aIndex]));
+  const lineIds = new Map<string, number>();
+  const aIds = getLineIds(aLines.slice(start, aEnd), lineIds);
+  const bIds = getLineIds(bLines.slice(start, bEnd), lineIds);
+  const aShared = getSharedIndexes(aIds, bIds, lineIds.size);
+  const bShared = getSharedIndexes(bIds, aIds, lineIds.size);
+
+  const foundMiddleSubsequence = (
+    nCommon: number,
+    aCommon: number,
+    bCommon: number,
+  ) => {
+    foundSubsequence(nCommon, start + aCommon, start + bCommon);
+  };
+
+  foundSubsequence(start, 0, 0);
+  if (
+    aShared.length === bShared.length &&
+    aShared.every((sharedIndex, i) => aIds[sharedIndex] === bIds[bShared[i]])
+  ) {
+    // All shared lines are in the same order, so they are the only longest
+    // common subsequence. `diffIds` finds the same one, but in quadratic time.
+    for (const [i, sharedIndex] of aShared.entries()) {
+      foundMiddleSubsequence(1, sharedIndex, bShared[i]);
+    }
+  } else {
+    diffIds(aIds, bIds, foundMiddleSubsequence);
   }
-  for (; bIndex !== bLength; bIndex += 1) {
-    diffs.push(new Diff(DIFF_INSERT, bLines[bIndex]));
-  }
+  foundSubsequence(aLength - aEnd, aEnd, bEnd);
 
   return diffs;
 };

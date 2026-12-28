@@ -5,12 +5,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import diffSequences from '@jest/diff-sequences';
 import {DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT, Diff} from './cleanupSemantic';
+import {diffIds} from './diffIds';
+
+const getCharCodes = (string: string): Uint32Array => {
+  const charCodes = new Uint32Array(string.length);
+  for (let i = 0; i < string.length; i += 1) {
+    // eslint-disable-next-line unicorn/prefer-code-point
+    charCodes[i] = string.charCodeAt(i);
+  }
+  return charCodes;
+};
 
 const diffStrings = (a: string, b: string): Array<Diff> => {
-  const isCommon = (aIndex: number, bIndex: number) => a[aIndex] === b[bIndex];
-
   let aIndex = 0;
   let bIndex = 0;
   const diffs: Array<Diff> = [];
@@ -32,7 +39,7 @@ const diffStrings = (a: string, b: string): Array<Diff> => {
     diffs.push(new Diff(DIFF_EQUAL, b.slice(bCommon, bIndex)));
   };
 
-  diffSequences(a.length, b.length, isCommon, foundSubsequence);
+  diffIds(getCharCodes(a), getCharCodes(b), foundSubsequence);
 
   // After the last common subsequence, push remaining change items.
   if (aIndex !== a.length) {

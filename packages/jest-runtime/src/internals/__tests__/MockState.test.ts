@@ -28,6 +28,7 @@ type ResolutionStub = {
       | 'getFixedMapping'
       | 'getModulePath'
       | 'isCoreModule'
+      | 'isResolvedForCjs'
   ]: jest.MockedFunction<Resolution[K]>;
 };
 
@@ -51,6 +52,7 @@ function makeResolution(): {
     getFixedMapping: jest.fn(() => null),
     getModulePath: jest.fn((from, name) => `${from}/${name}`),
     isCoreModule: jest.fn(() => false),
+    isResolvedForCjs: jest.fn(() => false),
     resolveCjs: jest.fn((_from, name) => `/resolved/cjs/${name}`),
     resolveCjsStub: jest.fn(() => null),
     resolveEsm: jest.fn((_from, name) => `/resolved/esm/${name}`),
