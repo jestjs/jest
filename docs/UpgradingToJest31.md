@@ -32,6 +32,10 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Invalid `coverageThreshold` values
+
+Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -51,6 +55,12 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+
+### `expect.assertions` in concurrent tests
+
+With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.
+
+An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
 
 ### `testTimeout` in a project config
 
@@ -73,6 +83,10 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 - Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
+### Unknown `jest.useFakeTimers` options
+
+`jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
 
 ## Matcher Changes
 
@@ -111,6 +125,17 @@ If a test now fails, check that it expects the right contents. The comparison co
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
 
 This affects tests that check these assertion errors, such as tests of custom matchers. `toThrow(new Error(message))` no longer matches, because it also compares `cause`. Pass the message as a string instead. Snapshots from `toThrowErrorMatchingSnapshot` and `toThrowErrorMatchingInlineSnapshot` gain a `Cause:` line.
+
+### `.rejects.toThrow` accepts rejections that are not errors
+
+`.rejects.toThrow` checks any value that a promise rejects with, as `toThrow` does for thrown values. In Jest 30 a rejection that wasn't an `Error` counted as if nothing was thrown, so `.rejects.not.toThrow()` passed.
+
+```js
+// Passed in Jest 30, fails in Jest 31
+await expect(Promise.reject('apple')).rejects.not.toThrow();
+```
+
+If a test now fails, check whether the promise should reject with that value.
 
 ### `Blob` and `File` objects are compared by their metadata
 
@@ -156,6 +181,18 @@ Without Watchman, Jest finds files with the Node `fs` APIs, also when the config
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
 
+### CommonJS dependencies run first in an ESM graph with top-level `await`
+
+On Node 24.9 and later, Jest links a native ESM graph with top-level `await` completely before it runs the ES modules. The CommonJS dependencies run before all the ES modules, as they already do in a graph without top-level `await`. A test file that uses `await import()` at the top level is such a graph.
+
+In Jest 30, an ES module could run before a CommonJS module that a later `import` loads. If the CommonJS module needs that setup, move the setup to [`setupFiles`](/docs/configuration#setupfiles-array), or import the CommonJS module dynamically:
+
+```js
+import './set-env.mjs';
+
+const {default: config} = await import('./config.cjs');
+```
+
 ### A CommonJS module that throws on `import` runs once
 
 When native ESM imports a CommonJS module that throws, Jest keeps the error and later imports of the module throw it again, as in Node. Jest 30 ran the module again on every import.
@@ -191,8 +228,43 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
 
+### Mocks of paths that `moduleNameMapper` sends to one file
+
+When a [`moduleNameMapper`](/docs/configuration#modulenamemapper-objectstring-string--arraystring) entry without backreferences maps several relative or absolute paths to one file, a mock of one path applies only to that path. In Jest 30 it applied to everything mapped to the file, and the last mock replaced the others.
+
+```js
+// moduleNameMapper: {'\\.png$': '<rootDir>/fileMock.js'}
+jest.mock('./one.png', () => 'one');
+
+require('./one.png'); // 'one'
+require('./two.png'); // the content of `fileMock.js`, was 'one' in Jest 30
+```
+
+If a mock no longer applies, use the same name in `jest.mock` as the code under test:
+
+- A mock of `./one.png` does not apply to an alias such as `@/one.png`. Jest prints a warning if both names have the same file name and are mapped to the same file.
+- `./config` and `./config.js` have separate mocks, unless they are the mapped file.
+- To remove a mock of `./one.png`, unmock that path. Unmocking `@/one.png` or the mapped file no longer removes it.
+
+To mock everything that is mapped to the file, mock the file itself, here `fileMock.js`.
+
+### `require()` in jsdom resolves the `browser` export condition
+
+`require()` used to add the `node` export condition in every environment. A package that lists `node` before `browser` in its `exports` therefore loaded its Node build under `jest-environment-jsdom`, and `testEnvironmentOptions.customExportConditions` could not change that. Jest now adds `node` only when the test environment doesn't declare export conditions of its own. By default, `jest-environment-node` still provides `node`, and jsdom provides `browser`. If you set `customExportConditions` without `node`, `require()` no longer uses `node` in either environment.
+
+If a dependency ships different builds for the two conditions, `require()` in a jsdom test can now load its browser build. To use `node` for `require()` again, add it to the environment options. It then also applies to `import`, which did not use it before:
+
+```js
+module.exports = {
+  testEnvironmentOptions: {
+    customExportConditions: ['browser', 'node'],
+  },
+};
+```
+
 ## Package API Changes
 
+- `buildSnapshotResolver` from `jest-snapshot` no longer accepts a custom loader. Replace `buildSnapshotResolver(config, localRequire)` with `buildSnapshotResolver(config)`. Jest now loads the resolver outside the test sandbox, so `jest.mock()` and `moduleNameMapper` no longer apply to its imports.
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
 - `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.

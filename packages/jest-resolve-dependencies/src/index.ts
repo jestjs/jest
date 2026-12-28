@@ -160,6 +160,9 @@ export class DependencyResolver {
         relatedPaths.add(modulePath);
       }
     }
+    if (changed.size === 0) {
+      return [];
+    }
     const modules: Array<ResolvedModule> = Array.from(
       this._hasteFS.getAbsoluteFileIterator(),
       file => ({

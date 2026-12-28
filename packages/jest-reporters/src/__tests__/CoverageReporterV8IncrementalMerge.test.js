@@ -6,8 +6,11 @@
  */
 
 // Regression tests for https://github.com/jestjs/jest/issues/14287: the
-// reporter must merge V8 coverage incrementally so the main process does not
-// retain every test file's raw V8 coverage output until the end of the run.
+// reporter must not retain every test file's raw V8 coverage output until
+// the end of the run. Results are grouped by URL and compiled code as they
+// arrive, each distinct `functions` value is kept once with a count, and
+// `mergeProcessCovs` runs once per script at the end, since merging in
+// stages is not associative and can change branch coverage.
 
 jest.mock('@bcoe/v8-coverage', () => {
   const actual = jest.requireActual('@bcoe/v8-coverage');
@@ -66,44 +69,21 @@ beforeEach(() => {
   );
 });
 
-function makeV8CoverageResult(url, seed) {
+function makeResult(url, ranges, transform) {
   return [
     {
-      codeTransformResult: {
+      codeTransformResult: transform ?? {
         code: 'transformed',
         originalCode: 'original',
         sourceMapPath,
       },
       result: {
-        functions: [
-          {
-            functionName: '',
-            isBlockCoverage: true,
-            // Overlapping ranges so merging actually combines the chunks.
-            ranges: [
-              {count: seed % 3, endOffset: 100, startOffset: 0},
-              {count: 1 + (seed % 2), endOffset: 50, startOffset: 10},
-            ],
-          },
-        ],
-        scriptId: String(seed),
+        functions: [{functionName: '', isBlockCoverage: true, ranges}],
+        scriptId: '1',
         url,
       },
     },
   ];
-}
-
-const TOTAL_RESULTS = 25_000;
-const MERGE_THRESHOLD = 10_000; // must match V8_COVERAGE_MERGE_THRESHOLD
-const FILE_COUNT = 50;
-const MERGE_ROUNDS = Math.floor(TOTAL_RESULTS / MERGE_THRESHOLD);
-
-function makeChunks() {
-  const chunks = [];
-  for (let i = 0; i < TOTAL_RESULTS; i++) {
-    chunks.push(makeV8CoverageResult(`/src/file-${i % FILE_COUNT}.js`, i));
-  }
-  return chunks;
 }
 
 function feedResults(reporter, chunks) {
@@ -112,49 +92,129 @@ function feedResults(reporter, chunks) {
   }
 }
 
-test('merges V8 coverage incrementally once pending results cross the threshold', () => {
+function appliedCoverage() {
+  return v8toIstanbul.mock.results.map(
+    ({value}) => value.applyCoverage.mock.calls[0][0],
+  );
+}
+
+function singleMerge(chunks, url) {
+  return realMergeProcessCovs(
+    structuredClone(chunks)
+      .flat()
+      .filter(({result}) => result.url === url)
+      .map(({result}) => ({result: [result]})),
+  ).result[0].functions;
+}
+
+test('keeps each distinct result once and merges once per script at the end', async () => {
   const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
+  const chunks = [];
 
-  feedResults(reporter, makeChunks());
+  for (let i = 0; i < 25_000; i++) {
+    chunks.push(
+      makeResult(`/src/file-${i % 50}.js`, [
+        {count: i % 3, endOffset: 100, startOffset: 0},
+        {count: 1 + (i % 2), endOffset: 50, startOffset: 10},
+      ]),
+    );
+  }
 
-  // Merges happened during the run, not only at the end of it. Each round
-  // merges once per grouped script.
-  expect(mergeProcessCovs).toHaveBeenCalledTimes(MERGE_ROUNDS * FILE_COUNT);
+  feedResults(reporter, chunks);
 
-  // The pending queue stays bounded instead of holding every raw chunk.
-  const remaining = TOTAL_RESULTS % MERGE_THRESHOLD;
-  expect(reporter._v8CoverageResults).toHaveLength(remaining);
-  expect(reporter._v8UnmergedScriptCoverageCount).toBe(remaining);
-  expect(reporter._v8MergedScripts).toHaveLength(FILE_COUNT);
-  for (const script of reporter._v8MergedScripts) {
-    expect(script.coverages).toHaveLength(1);
+  // Nothing is merged while results arrive.
+  expect(mergeProcessCovs).not.toHaveBeenCalled();
+
+  await reporter._getCoverageResult();
+
+  // One merge per grouped script, however many duplicates were seen, and
+  // the result equals merging every chunk in one go.
+  expect(mergeProcessCovs).toHaveBeenCalledTimes(50);
+  const applied = appliedCoverage();
+  expect(applied).toHaveLength(50);
+
+  for (let file = 0; file < 50; file++) {
+    expect(applied[file]).toEqual(singleMerge(chunks, `/src/file-${file}.js`));
   }
 });
 
-test('incremental merging produces the same result as a single end-of-run merge', async () => {
+test('neighbouring blocks merge exactly as in a single merge', async () => {
   const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
-  const chunks = makeChunks();
-  // `mergeProcessCovs` may mutate its inputs, so keep a pristine copy.
-  const pristine = structuredClone(chunks);
+  const getRanges = (first, second) => [
+    {count: 1, endOffset: 90, startOffset: 0},
+    {count: first, endOffset: 30, startOffset: 10},
+    {count: second, endOffset: 50, startOffset: 30},
+  ];
+  const chunks = [
+    makeResult('/src/file.js', getRanges(1, 0)),
+    makeResult('/src/file.js', getRanges(0, 1)),
+    makeResult('/src/file.js', getRanges(0, 1)),
+  ];
 
   feedResults(reporter, chunks);
   await reporter._getCoverageResult();
 
-  // One converter per grouped script, in first-seen url order. The coverage
-  // applied to each must equal merging that file's chunks in one go.
-  const applied = v8toIstanbul.mock.results.map(
-    ({value}) => value.applyCoverage.mock.calls[0][0],
-  );
-  expect(applied).toHaveLength(FILE_COUNT);
+  const applied = appliedCoverage();
+  expect(applied).toHaveLength(1);
+  expect(applied[0]).toEqual(singleMerge(chunks, '/src/file.js'));
+  // A staged merge would produce a fourth range here.
+  expect(applied[0][0].ranges).toHaveLength(3);
+});
 
-  for (let file = 0; file < FILE_COUNT; file++) {
-    const url = `/src/file-${file}.js`;
-    const expected = realMergeProcessCovs(
-      pristine
-        .flat()
-        .filter(({result}) => result.url === url)
-        .map(({result}) => ({result: [result]})),
+test('prefers the transform with a source map for the same compiled code', async () => {
+  const withoutMap = {code: 'transformed', originalCode: 'original'};
+  const withMap = {
+    code: 'transformed',
+    originalCode: 'original',
+    sourceMapPath,
+  };
+  const ranges = [{count: 1, endOffset: 100, startOffset: 0}];
+
+  for (const transforms of [
+    [withoutMap, withMap],
+    [withMap, withoutMap],
+  ]) {
+    jest.clearAllMocks();
+    const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
+
+    feedResults(
+      reporter,
+      transforms.map(transform =>
+        makeResult('/src/file.js', ranges, transform),
+      ),
     );
-    expect(applied[file]).toEqual(expected.result[0].functions);
+    await reporter._getCoverageResult();
+
+    // Same URL and compiled code, so one script, converted with the map.
+    expect(v8toIstanbul).toHaveBeenCalledTimes(1);
+    expect(v8toIstanbul.mock.calls[0][2]).toEqual(
+      expect.objectContaining({
+        sourceMap: {
+          sourcemap: expect.objectContaining({file: '/src/file.js'}),
+        },
+      }),
+    );
   }
+});
+
+test('keeps different compiled code for the same URL apart', async () => {
+  const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
+  const ranges = [{count: 1, endOffset: 100, startOffset: 0}];
+
+  feedResults(reporter, [
+    makeResult('/src/file.js', ranges, {
+      code: 'transformed',
+      originalCode: 'original',
+      sourceMapPath,
+    }),
+    makeResult('/src/file.js', ranges, {
+      code: 'transformed differently',
+      originalCode: 'original',
+      sourceMapPath,
+    }),
+  ]);
+  await reporter._getCoverageResult();
+
+  expect(mergeProcessCovs).toHaveBeenCalledTimes(2);
+  expect(appliedCoverage()).toHaveLength(2);
 });

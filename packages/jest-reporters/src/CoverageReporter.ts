@@ -30,25 +30,27 @@ import type {Config} from '@jest/types';
 import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
+import CoverageMerger from './CoverageMerger';
 import getWatermarks from './getWatermarks';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
 
 type V8Script = {
-  coverages: Array<V8CoverageResult[number]['result']>;
+  // One entry per distinct `functions` value, keyed by its JSON, with how
+  // often it was seen. Identical results from many test files are kept once,
+  // and `mergeProcessCovs` only runs once per script at the end, since
+  // merging in stages is not associative and can change branch coverage.
+  coverages: Map<
+    string,
+    {count: number; result: V8CoverageResult[number]['result']}
+  >;
   transform: RuntimeTransformResult | undefined;
   url: string;
 };
 
 const FAIL_COLOR = chalk.bold.red;
 const RUNNING_TEST_COLOR = chalk.bold.dim;
-
-// Maximum number of unmerged V8 script coverages kept in memory before they
-// are merged into the running total. Without this, every test file's raw V8
-// coverage output is retained until the end of the run, growing the main
-// process memory without bound on large codebases (see #14287).
-const V8_COVERAGE_MERGE_THRESHOLD = 10_000;
 
 function getMaxCols(): number {
   if (process.stdout.columns) {
@@ -139,12 +141,11 @@ async function loadV8Converter(
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
+  private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
-  private readonly _v8CoverageResults: Array<V8CoverageResult>;
-  private _v8MergedScripts: Array<V8Script>;
-  private _v8UnmergedScriptCoverageCount: number;
+  private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
   static readonly filename = __filename;
 
@@ -152,50 +153,67 @@ export default class CoverageReporter extends BaseReporter {
     super();
     this._context = context;
     this._coverageMap = istanbulCoverage.createCoverageMap({});
+    this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
-    this._v8CoverageResults = [];
-    this._v8MergedScripts = [];
-    this._v8UnmergedScriptCoverageCount = 0;
+    this._v8ScriptsByUrl = new Map();
   }
 
   override onTestResult(_test: Test, testResult: TestResult): void {
     if (testResult.v8Coverage) {
-      this._addV8CoverageResult(testResult.v8Coverage);
+      for (const {codeTransformResult, result} of testResult.v8Coverage) {
+        this._addV8Coverage(codeTransformResult, result);
+      }
       return;
     }
 
     if (testResult.coverage) {
-      this._coverageMap.merge(testResult.coverage);
+      this._coverageMerger.merge(testResult.coverage);
     }
   }
 
-  // Once the pending results grow past the threshold, they are merged into
-  // the running total and the raw chunks are dropped, so main process memory
-  // stays bounded instead of accumulating every test file's raw output.
-  private _addV8CoverageResult(v8Coverage: V8CoverageResult): void {
-    this._v8CoverageResults.push(v8Coverage);
-    this._v8UnmergedScriptCoverageCount += v8Coverage.length;
+  // V8 reports offsets into the compiled code, so results for the same file
+  // only line up if every project compiled it to the same code. Group by URL
+  // and compiled code as results arrive, keeping each distinct `functions`
+  // value once with a count, so duplicated sources and results are dropped
+  // instead of being retained until the end of the run.
+  private _addV8Coverage(
+    codeTransformResult: RuntimeTransformResult | undefined,
+    result: V8CoverageResult[number]['result'],
+  ): void {
+    const scripts = this._v8ScriptsByUrl.get(result.url) ?? [];
+    this._v8ScriptsByUrl.set(result.url, scripts);
 
-    if (this._v8UnmergedScriptCoverageCount >= V8_COVERAGE_MERGE_THRESHOLD) {
-      this._mergeV8CoverageResults();
+    let script = scripts.find(
+      ({transform}) => transform?.code === codeTransformResult?.code,
+    );
+
+    if (script) {
+      // Projects can compile a file to the same code, but not all with a map
+      if (
+        script.transform?.sourceMapPath !==
+          codeTransformResult?.sourceMapPath &&
+        !findSourceMapPath(script.transform)
+      ) {
+        script.transform = codeTransformResult;
+      }
+    } else {
+      script = {
+        coverages: new Map(),
+        transform: codeTransformResult,
+        url: result.url,
+      };
+      scripts.push(script);
     }
-  }
 
-  private _mergeV8CoverageResults(): void {
-    // Grouping keeps scripts compiled to different code apart, same as the
-    // end-of-run conversion, so merged offsets still line up per transform.
-    this._v8MergedScripts = this._groupV8Scripts().map(script => ({
-      coverages: [
-        mergeProcessCovs(
-          script.coverages.map(coverage => ({result: [coverage]})),
-        ).result[0],
-      ],
-      transform: script.transform,
-      url: script.url,
-    }));
-    this._v8CoverageResults.length = 0;
-    this._v8UnmergedScriptCoverageCount = 0;
+    const key = JSON.stringify(result.functions);
+    const existing = script.coverages.get(key);
+
+    if (existing) {
+      existing.count++;
+    } else {
+      script.coverages.set(key, {count: 1, result});
+    }
   }
 
   async getCoverageMap(
@@ -296,6 +314,20 @@ export default class CoverageReporter extends BaseReporter {
       return;
     }
 
+    const filesWithV8Coverage = new Set(this._v8ScriptsByUrl.keys());
+    for (const filename of candidateConfigsByPath.keys()) {
+      if (
+        filesWithV8Coverage.has(filename) ||
+        this._coverageMap.data?.[filename]
+      ) {
+        candidateConfigsByPath.delete(filename);
+      }
+    }
+
+    if (candidateConfigsByPath.size === 0) {
+      return;
+    }
+
     if (isInteractive) {
       process.stderr.write(
         RUNNING_TEST_COLOR('Running coverage on untested files...'),
@@ -313,22 +345,16 @@ export default class CoverageReporter extends BaseReporter {
         exposedMethods: ['worker'],
         forkOptions: {serialization: 'json'},
         maxRetries: 2,
-        numWorkers: this._globalConfig.maxWorkers,
+        numWorkers: Math.min(
+          this._globalConfig.maxWorkers,
+          candidateConfigsByPath.size,
+        ),
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
-    const filesWithV8Coverage = new Set([
-      ...this._v8MergedScripts.map(script => script.url),
-      ...this._v8CoverageResults.flat().map(({result}) => result.url),
-    ]);
-
     const instrumentation = [...candidateConfigsByPath].map(
       async ([filename, configs]) => {
-        if (
-          !filesWithV8Coverage.has(filename) &&
-          (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
-          'worker' in worker
-        ) {
+        if ('worker' in worker) {
           for (const config of configs) {
             try {
               const result = await worker.worker({
@@ -348,9 +374,7 @@ export default class CoverageReporter extends BaseReporter {
 
               if (result) {
                 if (result.kind === 'V8Coverage') {
-                  this._addV8CoverageResult([
-                    {codeTransformResult: undefined, result: result.result},
-                  ]);
+                  this._addV8Coverage(undefined, result.result);
                 } else {
                   this._coverageMap.addFileCoverage(result.coverage);
                 }
@@ -427,7 +451,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob: {[index: string]: Array<string>} = {};
+    const filesByGlob = new Map<string, Set<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -439,38 +463,42 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          // Preserve trailing slash, but not required if root dir
-          // See https://github.com/jestjs/jest/issues/12703
           const resolvedThresholdGroup = path.resolve(thresholdGroup);
-          const suffix =
-            (thresholdGroup.endsWith(path.sep) ||
-              (process.platform === 'win32' && thresholdGroup.endsWith('/'))) &&
-            !resolvedThresholdGroup.endsWith(path.sep)
-              ? path.sep
-              : '';
-          const absoluteThresholdGroup = `${resolvedThresholdGroup}${suffix}`;
+          const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
+            ? resolvedThresholdGroup
+            : resolvedThresholdGroup + path.sep;
+          // A trailing separator makes the threshold directory-only, so
+          // "foo/" cannot match a file named "foo" (see #12703).
+          const absoluteThresholdGroup =
+            thresholdGroup.endsWith(path.sep) ||
+            (process.platform === 'win32' && thresholdGroup.endsWith('/'))
+              ? directoryPrefix
+              : resolvedThresholdGroup;
 
-          // The threshold group might be a path:
-
-          if (file.indexOf(absoluteThresholdGroup) === 0) {
+          if (
+            file === absoluteThresholdGroup ||
+            file.startsWith(directoryPrefix)
+          ) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.PATH;
             agg.push([file, thresholdGroup]);
             return agg;
           }
 
-          // If the threshold group is not a path it might be a glob:
-
-          // Note: glob.sync is slow. By memoizing the files matching each glob
-          // (rather than recalculating it for each covered file) we save a tonne
-          // of execution time.
-          if (filesByGlob[absoluteThresholdGroup] === undefined) {
-            filesByGlob[absoluteThresholdGroup] = glob
-              .sync(absoluteThresholdGroup, {windowsPathsNoEscape: true})
-              .map(filePath => path.resolve(filePath));
+          // Resolving the pattern first would treat brackets in the working
+          // directory as part of the glob.
+          let matches = filesByGlob.get(thresholdGroup);
+          if (!matches) {
+            matches = new Set(
+              glob.sync(thresholdGroup, {
+                absolute: true,
+                windowsPathsNoEscape: true,
+              }),
+            );
+            filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (filesByGlob[absoluteThresholdGroup].includes(file)) {
+          if (matches.has(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);
@@ -610,52 +638,6 @@ export default class CoverageReporter extends BaseReporter {
     this._setError(new Error(errors.join('\n')));
   }
 
-  // V8 reports offsets into the compiled code, so results for the same file only
-  // line up if every project compiled it to the same code.
-  private _groupV8Scripts(): Array<V8Script> {
-    const scriptsByUrl = new Map<string, Array<V8Script>>();
-
-    const mergedResults = this._v8MergedScripts.flatMap(script =>
-      script.coverages.map(result => ({
-        codeTransformResult: script.transform,
-        result,
-      })),
-    );
-
-    for (const {codeTransformResult, result} of [
-      ...mergedResults,
-      ...this._v8CoverageResults.flat(),
-    ]) {
-      const scripts = scriptsByUrl.get(result.url) ?? [];
-      scriptsByUrl.set(result.url, scripts);
-
-      const script = scripts.find(
-        ({transform}) => transform?.code === codeTransformResult?.code,
-      );
-
-      if (script) {
-        script.coverages.push(result);
-
-        // Projects can compile a file to the same code, but not all with a map
-        if (
-          script.transform?.sourceMapPath !==
-            codeTransformResult?.sourceMapPath &&
-          !findSourceMapPath(script.transform)
-        ) {
-          script.transform = codeTransformResult;
-        }
-      } else {
-        scripts.push({
-          coverages: [result],
-          transform: codeTransformResult,
-          url: result.url,
-        });
-      }
-    }
-
-    return scriptsByUrl.values().toArray().flat();
-  }
-
   private async _convertV8Script(
     script: V8Script,
     sourcesNotOnDisk: Map<string, string>,
@@ -665,8 +647,24 @@ export default class CoverageReporter extends BaseReporter {
     try {
       const sourceMap = readSourceMap(transform);
       const converter = await loadV8Converter(script, sourceMap);
+      // `mergeProcessCovs` can change its input, so clone each distinct
+      // result and multiply its range counts by how often it was seen
+      // instead of expanding the counts into copies.
       const merged = mergeProcessCovs(
-        coverages.map(coverage => ({result: [coverage]})),
+        [...coverages.values()].map(({count, result}) => ({
+          result: [
+            {
+              ...result,
+              functions: result.functions.map(fn => ({
+                ...fn,
+                ranges: fn.ranges.map(range => ({
+                  ...range,
+                  count: range.count * count,
+                })),
+              })),
+            },
+          ],
+        })),
       );
       converter.applyCoverage(merged.result[0].functions);
       const coverageData = converter.toIstanbul();
@@ -698,9 +696,9 @@ export default class CoverageReporter extends BaseReporter {
       const sourcesNotOnDisk = new Map<string, string>();
 
       const convertedScripts = await Promise.all(
-        this._groupV8Scripts().map(script =>
-          this._convertV8Script(script, sourcesNotOnDisk),
-        ),
+        [...this._v8ScriptsByUrl.values()]
+          .flat()
+          .map(script => this._convertV8Script(script, sourcesNotOnDisk)),
       );
 
       for (const coverage of convertedScripts) {

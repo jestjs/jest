@@ -11,6 +11,7 @@
 
 import {
   type FunctionParameters,
+  type FunctionSignatures,
   equals,
   iterableEquality,
 } from '@jest/expect-utils';
@@ -106,7 +107,7 @@ export type SpiedClass<T extends ClassLike = UnknownClass> = MockInstance<
 >;
 
 export type SpiedFunction<T extends FunctionLike = UnknownFunction> =
-  MockInstance<(...args: Parameters<T>) => ReturnType<T>>;
+  MockInstance<(...args: Parameters<T>) => ReturnType<T>, T>;
 
 export type SpiedGetter<T> = MockInstance<() => T>;
 
@@ -132,33 +133,16 @@ export interface Mock<T extends FunctionLike = UnknownFunction>
   (...args: Parameters<T>): ReturnType<T>;
 }
 
-// `ReturnType<T>` picks the LAST overload signature of `T`, so for a function
-// like `pg.Client['end']` whose overloads are `(): Promise<void>` and
-// `(cb): void`, `ReturnType` collapses to `void` and the Promise-shaped
-// overload disappears — `mockResolvedValue` / `mockRejectedValue` then infer
-// `never` and reject any value. Walk up to four overloads and union their
-// return types so the Promise-shaped overload (if any) survives.
-type OverloadedReturnType<T> = T extends {
-  (...args: Array<any>): infer R1;
-  (...args: Array<any>): infer R2;
-  (...args: Array<any>): infer R3;
-  (...args: Array<any>): infer R4;
-}
-  ? R1 | R2 | R3 | R4
-  : T extends {
-        (...args: Array<any>): infer R1;
-        (...args: Array<any>): infer R2;
-        (...args: Array<any>): infer R3;
-      }
-    ? R1 | R2 | R3
-    : T extends {
-          (...args: Array<any>): infer R1;
-          (...args: Array<any>): infer R2;
-        }
-      ? R1 | R2
-      : T extends (...args: Array<any>) => infer R
-        ? R
-        : never;
+/**
+ * Like the built-in `ReturnType<T>`, but for overloaded functions yields a
+ * union of up to 15 overloads' return types instead of only the last one.
+ */
+type OverloadedReturnType<T extends FunctionLike> =
+  FunctionSignatures<T> extends infer S
+    ? S extends FunctionLike
+      ? ReturnType<S>
+      : never
+    : never;
 
 type ResolveType<T extends FunctionLike> = [
   Extract<OverloadedReturnType<T>, PromiseLike<any>>,
@@ -170,6 +154,10 @@ type ResolveType<T extends FunctionLike> = [
     ? U
     : never;
 
+type LastResolveType<T extends FunctionLike> = ResolveType<
+  (...args: Parameters<T>) => ReturnType<T>
+>;
+
 type RejectType<T extends FunctionLike> = [
   Extract<OverloadedReturnType<T>, PromiseLike<any>>,
 ] extends [never]
@@ -178,6 +166,7 @@ type RejectType<T extends FunctionLike> = [
 
 export interface MockInstance<
   T extends FunctionLike = UnknownFunction,
+  Overloads extends FunctionLike = T,
 > extends Disposable {
   _isMockFunction: true;
   _protoImpl: Function;
@@ -193,12 +182,21 @@ export interface MockInstance<
   withImplementation(fn: T, callback: () => void): void;
   mockName(name: string): this;
   mockReturnThis(): this;
+  // The signature for the last overload of `T` comes first in each pair:
+  // TypeScript takes the types of callback parameters from it. `NoInfer` keeps
+  // the other overloads out of a return type inferred from the mock.
+  /* eslint-disable @typescript-eslint/unified-signatures */
   mockReturnValue(value: ReturnType<T>): this;
+  mockReturnValue(value: NoInfer<OverloadedReturnType<Overloads>>): this;
   mockReturnValueOnce(value: ReturnType<T>): this;
-  mockResolvedValue(value: ResolveType<T>): this;
-  mockResolvedValueOnce(value: ResolveType<T>): this;
-  mockRejectedValue(value: RejectType<T>): this;
-  mockRejectedValueOnce(value: RejectType<T>): this;
+  mockReturnValueOnce(value: NoInfer<OverloadedReturnType<Overloads>>): this;
+  mockResolvedValue(value: LastResolveType<T>): this;
+  mockResolvedValue(value: NoInfer<ResolveType<Overloads>>): this;
+  mockResolvedValueOnce(value: LastResolveType<T>): this;
+  mockResolvedValueOnce(value: NoInfer<ResolveType<Overloads>>): this;
+  /* eslint-enable @typescript-eslint/unified-signatures */
+  mockRejectedValue(value: RejectType<Overloads>): this;
+  mockRejectedValueOnce(value: RejectType<Overloads>): this;
   whenCalledWith(...args: FunctionParameters<T>): Mock<T>;
 }
 
@@ -218,6 +216,12 @@ type AccessorSpyState = {
   isPropertyOwner: boolean;
   object: object;
   property: PropertyKey;
+};
+
+type SpyRestorer = {
+  (): void;
+  object?: object;
+  property?: PropertyKey;
 };
 
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
@@ -290,15 +294,30 @@ type WhenCalledWithRegistration = {
   subMock: Mock;
 };
 
-type MockFunctionConfig = {
+type MockImplementation = {
   fallbackImpl: Function | undefined;
   mockImpl: Function | undefined;
-  mockName: string;
   specificMockImpls: Array<Function>;
+};
+
+type MockFunctionConfig = MockImplementation & {
+  implementationStack?: Array<MockImplementation>;
+  mockName: string;
   whenCalledWithRegistrations: Array<WhenCalledWithRegistration>;
 };
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
+
+// Bound once, so a spy on `WeakMap.prototype.set` or on `call` doesn't call
+// itself to create its state.
+const setWeakMapEntry = Function.prototype.call.bind(WeakMap.prototype.set) as <
+  K extends WeakKey,
+  V,
+>(
+  map: WeakMap<K, V>,
+  key: K,
+  value: V,
+) => void;
 
 const FUNCTION_NAME_RESERVED_PATTERN =
   /[\s!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
@@ -495,7 +514,7 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+  if (['Number', 'String', 'Boolean', 'Symbol', 'BigInt'].includes(typeName)) {
     return 'constant';
   }
   if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
@@ -531,6 +550,10 @@ function isReadonlyProp(object: unknown, prop: string): boolean {
   return false;
 }
 
+// Sinon empties the `methods` of a clock when it removes the fake timers.
+const isRemovedFakeTimer = (original: any): boolean =>
+  original.clock?.methods?.length === 0;
+
 export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
   private _mockState: WeakMap<Mock, MockFunctionState>;
@@ -539,7 +562,7 @@ export class ModuleMocker {
     FunctionLike,
     AccessorSpyState
   >();
-  private _spyState: Set<() => void>;
+  private _spyState: Set<SpyRestorer>;
   private _invocationCallCounter: number;
 
   /**
@@ -668,7 +691,7 @@ export class ModuleMocker {
     let config = this._mockConfigRegistry.get(f);
     if (!config) {
       config = this._defaultMockConfig();
-      this._mockConfigRegistry.set(f, config);
+      setWeakMapEntry(this._mockConfigRegistry, f, config);
     }
     return config;
   }
@@ -679,7 +702,7 @@ export class ModuleMocker {
     let state = this._mockState.get(f);
     if (!state) {
       state = this._defaultMockState();
-      this._mockState.set(f, state);
+      setWeakMapEntry(this._mockState, f, state);
     }
     if (state.calls.length > 0) {
       state.lastCall = state.calls.at(-1);
@@ -852,11 +875,9 @@ export class ModuleMocker {
 
       const f = this._createMockFunction(metadata, mockConstructor) as Mock;
       f._isMockFunction = true;
-      // One dispatcher per mock, captured in closure. We compare it against
-      // mockConfig.mockImpl by identity to detect whether the dispatcher is
-      // currently installed or whether some other call (e.g. mockImplementation)
-      // replaced it.
-      const dispatcherImpl = this._makeWhenDispatcherImpl(f);
+      // Only mocks with a whenCalledWith branch need a dispatcher. Keep its
+      // identity across resets so we can distinguish it from a user implementation.
+      let dispatcherImpl: Function | undefined;
       f.getMockImplementation = () => {
         const mockConfig = this._ensureMockConfig(f);
         // The dispatcher is internal — surface the user's underlying impl.
@@ -865,13 +886,6 @@ export class ModuleMocker {
         }
         return mockConfig.mockImpl as T;
       };
-
-      if (typeof restore === 'function') {
-        this._spyState.add(restore);
-      }
-
-      this._mockState.set(f, this._defaultMockState());
-      this._mockConfigRegistry.set(f, this._defaultMockConfig());
 
       Object.defineProperty(f, 'mock', {
         configurable: false,
@@ -894,7 +908,12 @@ export class ModuleMocker {
 
       f.mockRestore = () => {
         f.mockReset();
-        return restore ? restore() : undefined;
+        if (!restore || this._hasNewerSpy(restore)) {
+          return;
+        }
+
+        restore();
+        this._spyState.delete(restore);
       };
 
       f.mockReturnValueOnce = (value: ReturnType<T>) =>
@@ -948,18 +967,35 @@ export class ModuleMocker {
         fn: T,
         callback: (() => void) | (() => Promise<unknown>),
       ): void | Promise<void> {
-        // Remember previous mock implementation, then set new one
         const mockConfig = this._ensureMockConfig(f);
-        const previousImplementation = mockConfig.mockImpl;
-        const previousSpecificImplementations = mockConfig.specificMockImpls;
-        const previousFallbackImpl = mockConfig.fallbackImpl;
-        const restore = () => {
-          mockConfig.mockImpl = previousImplementation;
-          mockConfig.specificMockImpls = previousSpecificImplementations;
-          mockConfig.fallbackImpl = previousFallbackImpl;
+        const stack = (mockConfig.implementationStack ??= []);
+        const previous = {
+          fallbackImpl: mockConfig.fallbackImpl,
+          mockImpl: mockConfig.mockImpl,
+          specificMockImpls: mockConfig.specificMockImpls,
         };
+        stack.push(previous);
         mockConfig.mockImpl = fn;
         mockConfig.specificMockImpls = [];
+
+        const restore = () => {
+          const index = stack.lastIndexOf(previous);
+          // If a later override is active, update what it will restore.
+          const target = stack[index + 1] ?? mockConfig;
+          stack.splice(index, 1);
+          target.specificMockImpls = previous.specificMockImpls;
+          if (
+            dispatcherImpl &&
+            previous.mockImpl !== dispatcherImpl &&
+            target.mockImpl === dispatcherImpl
+          ) {
+            // A new branch stays active with the enclosing implementation as fallback.
+            target.fallbackImpl = previous.mockImpl;
+          } else {
+            target.mockImpl = previous.mockImpl;
+            target.fallbackImpl = previous.fallbackImpl;
+          }
+        };
 
         try {
           const returnedValue = callback();
@@ -987,7 +1023,7 @@ export class ModuleMocker {
         // next function call will use mock implementation return value;
         // when whenCalledWith routing is active, set the fall-through instead
         const mockConfig = this._ensureMockConfig(f);
-        if (mockConfig.mockImpl === dispatcherImpl) {
+        if (dispatcherImpl && mockConfig.mockImpl === dispatcherImpl) {
           mockConfig.fallbackImpl = fn;
         } else {
           mockConfig.mockImpl = fn;
@@ -996,6 +1032,7 @@ export class ModuleMocker {
       };
 
       f.whenCalledWith = (...args: FunctionParameters<T>) => {
+        dispatcherImpl ??= this._makeWhenDispatcherImpl(f);
         const mockConfig = this._ensureMockConfig(f);
 
         // If the user replaced our dispatcher (e.g. via mockImplementation),
@@ -1140,8 +1177,7 @@ export class ModuleMocker {
   ): ReplacedPropertyRestorer<T, K> | undefined {
     for (const spyState of this._spyState) {
       if (
-        'object' in spyState &&
-        'property' in spyState &&
+        'replaced' in spyState &&
         spyState.object === object &&
         spyState.property === propertyKey
       ) {
@@ -1150,6 +1186,26 @@ export class ModuleMocker {
     }
 
     return;
+  }
+
+  /**
+   * Whether a spy or a replaced property has been restored, and the property
+   * has another one since then that restoring it again would remove.
+   */
+  private _hasNewerSpy(restore: SpyRestorer): boolean {
+    let hasNewerSpy = false;
+    for (const other of this._spyState) {
+      if (other === restore) {
+        return false;
+      }
+      if (
+        other.object === restore.object &&
+        other.property === restore.property
+      ) {
+        hasNewerSpy = true;
+      }
+    }
+    return hasNewerSpy;
   }
 
   /**
@@ -1345,31 +1401,34 @@ export class ModuleMocker {
         proto = Object.getPrototypeOf(proto);
       }
 
-      let mock: Mock;
+      const restore = () => {
+        // `jest.useRealTimers()` has already put the real timer back.
+        if (object[methodKey] !== mock && isRemovedFakeTimer(original)) {
+          return;
+        }
 
-      if (descriptor && descriptor.get) {
-        const originalGet = descriptor.get;
-        mock = this._makeComponent({type: 'function'}, () => {
-          if (isMethodOwner) {
-            descriptor!.get = originalGet;
-            Object.defineProperty(object, methodKey, descriptor!);
-          } else {
-            delete object[methodKey];
-          }
+        if (!isMethodOwner) {
+          delete object[methodKey];
+        } else if (descriptor?.get) {
+          Object.defineProperty(object, methodKey, descriptor);
+        } else {
+          object[methodKey] = original;
+        }
+      };
+      restore.object = object;
+      restore.property = methodKey;
+      const mock = this._makeComponent({type: 'function'}, restore);
+
+      if (descriptor?.get) {
+        Object.defineProperty(object, methodKey, {
+          ...descriptor,
+          get: () => mock,
         });
-        descriptor.get = () => mock;
-        Object.defineProperty(object, methodKey, descriptor);
       } else {
-        mock = this._makeComponent({type: 'function'}, () => {
-          if (isMethodOwner) {
-            object[methodKey] = original;
-          } else {
-            delete object[methodKey];
-          }
-        });
         // @ts-expect-error overriding original method with a Mock
         object[methodKey] = mock;
       }
+      this._spyState.add(restore);
 
       mock.mockImplementation(function (this: unknown) {
         return original.apply(this, arguments);
@@ -1471,9 +1530,11 @@ export class ModuleMocker {
         // @ts-expect-error - wrong context
         return original.apply(this, arguments);
       });
-      state.descriptor[accessType] = spy;
-      Object.defineProperty(object, propertyKey, state.descriptor);
+      const spied = {...state.descriptor, [accessType]: spy};
+      Object.defineProperty(object, propertyKey, spied);
+      state.descriptor = spied;
       this._accessorSpies.set(spy, state);
+      this._spyState.add(restore);
       return spy;
     }
 
@@ -1577,6 +1638,10 @@ export class ModuleMocker {
       },
 
       restore: () => {
+        if (this._hasNewerSpy(restore)) {
+          return;
+        }
+
         restore();
 
         this._spyState.delete(restore);
@@ -1587,9 +1652,10 @@ export class ModuleMocker {
     restore.property = propertyKey;
     restore.replaced = replaced;
 
+    replaced.replaceValue(value);
     this._spyState.add(restore);
 
-    return replaced.replaceValue(value);
+    return replaced;
   }
 
   clearAllMocks(): void {
@@ -1600,12 +1666,20 @@ export class ModuleMocker {
    * Walks the own keys of `scope` and calls `.mockClear()` on each value that
    * is a Jest mock function. Used by `resetModules` to clear mocks that user
    * code installed directly on the test environment's global object (where
-   * the mock-fn registry doesn't see them).
+   * the mock-fn registry doesn't see them). Accessor properties are skipped:
+   * reading one runs its getter, which can load a module after the test file
+   * has finished. A mock assigned to the global is a data property.
    */
   clearMocksOnScope(scope: object): void {
-    for (const value of Object.values(scope) as Array<unknown>) {
+    for (const key of Object.keys(scope)) {
+      const descriptor = Object.getOwnPropertyDescriptor(scope, key);
+      if (descriptor === undefined || !('value' in descriptor)) {
+        continue;
+      }
+      const value: unknown = descriptor.value;
       // Gate on `'_isMockFunction' in value` first: that uses the `has` trap
-      // and won't fire a throwing getter (e.g. a user Proxy on `globalThis`).
+      // and won't fire a throwing getter on the value (e.g. a user Proxy on
+      // `globalThis`).
       // `isMockFunction` reads `._isMockFunction` directly, so we only call
       // it once we know the property exists. The extra `typeof mockClear`
       // guard rejects forged values that set the marker but aren't real Jest

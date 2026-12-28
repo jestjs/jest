@@ -277,6 +277,8 @@ const banana = require('../banana'); // banana will be explicitly mocked.
 banana(); // will return 'undefined' because the function is auto-mocked.
 ```
 
+`moduleName` is resolved from the calling file. Each installed copy is treated as a separate module, so mocking one copy does not affect other copies of the same package. See [Mocking multiple copies of a module](ManualMocks.md#mocking-multiple-copies-of-a-module).
+
 The second argument can be used to specify an explicit module factory that is being run instead of using Jest's automocking feature:
 
 ```js tab
@@ -618,6 +620,8 @@ jest.isolateModules(() => {
 
 const otherCopyOfMyModule = require('myModule');
 ```
+
+Mocks are not isolated in the same way. A mock that was already loaded outside the callback is reused inside it: one registered with `jest.mock()`, or the manual mock of a node module that is picked up from a `__mocks__` directory next to `node_modules` without calling `jest.mock()`. So calls made to such a mock by modules required inside the callback show up on the instance the test file holds. A mock first loaded inside the callback belongs to the sandbox and is dropped when the callback returns.
 
 ### `jest.isolateModulesAsync(fn)`
 

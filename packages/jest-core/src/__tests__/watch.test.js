@@ -947,6 +947,45 @@ describe('Watch mode flows', () => {
       );
     });
 
+    it('runs the tests once when several projects report the same change', async () => {
+      const changeListeners = [];
+      const hasteMapInstance = {
+        on: (event, listener) => {
+          if (event === 'change') {
+            changeListeners.push(listener);
+          }
+        },
+      };
+      const change = {
+        eventsQueue: [{filePath: path.join(__dirname, 'file1-test.js')}],
+        hasteFS: {},
+        moduleMap: {},
+      };
+      await watch(
+        globalConfig,
+        [contexts[0], contexts[0]],
+        pipe,
+        [hasteMapInstance, hasteMapInstance],
+        stdin,
+      );
+      finishRun();
+      await waitForRuns();
+      runJestMock.mockClear();
+
+      jest.useFakeTimers({doNotFake: ['nextTick']});
+      try {
+        changeListeners[0](change);
+        jest.advanceTimersByTime(30);
+        changeListeners[1](change);
+        jest.runAllTimers();
+        await waitForRuns();
+      } finally {
+        jest.useRealTimers();
+      }
+
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+    });
+
     it('does not rerun the tests when nothing changed during that run', async () => {
       await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
       finishRun();
