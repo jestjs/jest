@@ -25,7 +25,12 @@ describe('async jasmine', () => {
     expect(message).toMatch('done - with error thrown');
     expect(message).toMatch('done - with error called back');
     expect(message).toMatch(/at .*beforeAll .*promiseBeforeAll\.test\.js/);
-    expect(stderr).toMatch(/after failed setup: cleanup\s/);
+    // `jest-circus` also skips the `afterEach` hooks.
+    expect(stderr).toMatch(
+      isJestJasmineRun()
+        ? /after failed setup: cleanup\s/
+        : /after failed setup:\s+at /,
+    );
   });
 
   it('works with beforeEach', () => {
