@@ -37,14 +37,8 @@ import type {ReporterContext} from './types';
 type CoverageWorker = typeof import('./CoverageWorker');
 
 type V8Script = {
-  // One entry per distinct `functions` value, keyed by its JSON, with how
-  // often it was seen. Identical results from many test files are kept once,
-  // and `mergeProcessCovs` only runs once per script at the end, since
-  // merging in stages is not associative and can change branch coverage.
-  coverages: Map<
-    string,
-    {count: number; result: V8CoverageResult[number]['result']}
-  >;
+  // Serialized function coverage and its occurrence count.
+  coverages: Map<string, number>;
   transform: RuntimeTransformResult | undefined;
   url: string;
 };
@@ -172,11 +166,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  // V8 reports offsets into the compiled code, so results for the same file
-  // only line up if every project compiled it to the same code. Group by URL
-  // and compiled code as results arrive, keeping each distinct `functions`
-  // value once with a count, so duplicated sources and results are dropped
-  // instead of being retained until the end of the run.
+  // V8 offsets only line up when projects compile a file to the same code.
   private _addV8Coverage(
     codeTransformResult: RuntimeTransformResult | undefined,
     result: V8CoverageResult[number]['result'],
@@ -207,13 +197,7 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     const key = JSON.stringify(result.functions);
-    const existing = script.coverages.get(key);
-
-    if (existing) {
-      existing.count++;
-    } else {
-      script.coverages.set(key, {count: 1, result});
-    }
+    script.coverages.set(key, (script.coverages.get(key) ?? 0) + 1);
   }
 
   async getCoverageMap(
@@ -647,31 +631,31 @@ export default class CoverageReporter extends BaseReporter {
     try {
       const sourceMap = readSourceMap(transform);
       const converter = await loadV8Converter(script, sourceMap);
-      // `mergeProcessCovs` can change its input, so clone the results.
-      // Keep at most two copies of each distinct result: the merge handles
-      // single and repeated function coverages differently (in particular,
-      // it recomputes isBlockCoverage for repeated functions). Multiply one
-      // copy's counts by the remaining occurrences to preserve that behavior
-      // without expanding all the counts back into copies.
+      // Merge once: staged merges can alter branch coverage. Two weighted
+      // copies preserve the merge's single-vs-repeated function behavior.
       const merged = mergeProcessCovs(
         coverages
-          .values()
-          .flatMap(({count, result}) =>
-            (count === 1 ? [1] : [1, count - 1]).map(multiplier => ({
+          .entries()
+          .flatMap(([key, count]) => {
+            const functions: V8CoverageResult[number]['result']['functions'] =
+              JSON.parse(key);
+
+            return (count === 1 ? [1] : [1, count - 1]).map(multiplier => ({
               result: [
                 {
-                  ...result,
-                  functions: result.functions.map(fn => ({
+                  functions: functions.map(fn => ({
                     ...fn,
                     ranges: fn.ranges.map(range => ({
                       ...range,
                       count: range.count * multiplier,
                     })),
                   })),
+                  scriptId: '0',
+                  url,
                 },
               ],
-            })),
-          )
+            }));
+          })
           .toArray(),
       );
       converter.applyCoverage(merged.result[0].functions);
