@@ -253,3 +253,51 @@ test('a late done callback does not affect a later invocation', async () => {
 
   await expect(secondInvocation).resolves.toBeUndefined();
 });
+
+test.each([
+  ['a path', String.raw`C:\temp\new`, String.raw`"C:\\temp\\new"`],
+  ['an invalid escape', String.raw`\u{110000}`, String.raw`"\\u{110000}"`],
+  [
+    'several lines',
+    {a: {b: 1}},
+    'Object {\n  "a": Object {\n    "b": 1,\n  },\n}',
+  ],
+])(
+  'shows the returned value of a test as it is: %s',
+  async (_, value, shown) => {
+    const run = (fn: Circus.TestFn) =>
+      callAsyncCircusFn(
+        makeTest(
+          fn,
+          undefined,
+          false,
+          'returns a value',
+          makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+          undefined,
+          new Error('async error'),
+          false,
+        ),
+        {},
+        {isHook: false, timeout: 1000},
+      );
+
+    await expect(
+      run((() => value) as unknown as Circus.TestFn),
+    ).rejects.toThrow(
+      new Error(
+        `test functions can only return Promise or undefined.\nReturned value: ${shown}`,
+      ),
+    );
+    await expect(
+      run(((done: () => void) => {
+        done();
+        return value;
+      }) as unknown as Circus.TestFn),
+    ).rejects.toThrow(
+      new Error(
+        "Test functions cannot both take a 'done' callback and return something. Either use a 'done' callback, or return a promise.\n" +
+          `Returned value: ${shown}`,
+      ),
+    );
+  },
+);
