@@ -48,11 +48,28 @@ test('blames only the test that made the assertion', () => {
     ['settles its promise', 'passed'],
     ['starts an assertion that fails', 'failed'],
     ['lets it fail', 'passed'],
+    [
+      'starts assertions that pass, and one that fails without throwing',
+      'failed',
+    ],
+    ['does not count them', 'passed'],
+    ['starts an async matcher', 'failed'],
+    ['does not count the async matcher', 'passed'],
     ['async matcher after resolves, awaited', 'passed'],
     ['async matcher after rejects fails', 'failed'],
     ['failures that the test handles', 'passed'],
     ['async matcher after resolves, not awaited, but finished', 'passed'],
   ]);
+});
+
+test('does not count an assertion of an earlier attempt for a retry', () => {
+  const {json} = runWithJson('pending-assertions-retry');
+  const [{failureMessages, invocations, status}] =
+    json.testResults[0].assertionResults;
+
+  expect(status).toBe('failed');
+  expect(invocations).toBe(2);
+  expect(failureMessages[0]).toContain('expect.hasAssertions()');
 });
 
 test('works when a setup file loaded an older version of `expect`', () => {

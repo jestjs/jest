@@ -444,7 +444,9 @@ const _addSuppressedErrors = (test: Circus.TestEntry) => {
 const _addPendingAssertionErrors = (test: Circus.TestEntry) => {
   const {pendingAssertions = new Set()} = jestExpect.getState();
   jestExpect.setState({pendingAssertions: new Set()});
-  for (const {error, promise} of pendingAssertions) {
+  for (const pending of pendingAssertions) {
+    const {error, promise} = pending;
+    pending.abandoned = true;
     // The test already fails, so a later failure must not end the process.
     Promise.resolve(promise).catch(() => undefined);
     error.message =

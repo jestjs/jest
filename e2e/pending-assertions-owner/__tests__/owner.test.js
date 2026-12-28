@@ -23,6 +23,14 @@ expect.extend({
     await later();
     return {message: () => 'failed later', pass: false};
   },
+  toFailSoftly() {
+    this.dontThrow();
+    return {message: () => 'failed softly', pass: false};
+  },
+  async toPassAfter(_, promise) {
+    await promise;
+    return {message: () => '', pass: true};
+  },
   async toPassLater() {
     await later();
     return {message: () => '', pass: true};
@@ -46,6 +54,30 @@ test('starts an assertion that fails', () => {
 test('lets it fail', async () => {
   settle(1);
   await later();
+  await later();
+});
+
+test('starts assertions that pass, and one that fails without throwing', () => {
+  const promise = settledLater();
+  expect(promise).resolves.toBe(1);
+  expect(promise).resolves.toPassLater();
+  expect(promise).resolves.toFailSoftly();
+});
+
+test('does not count them', async () => {
+  expect.assertions(0);
+  settle(1);
+  await later();
+  await later();
+});
+
+test('starts an async matcher', () => {
+  expect(1).toPassAfter(settledLater());
+});
+
+test('does not count the async matcher', async () => {
+  expect.assertions(0);
+  settle();
   await later();
 });
 

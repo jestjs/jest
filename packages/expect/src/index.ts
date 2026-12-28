@@ -180,20 +180,23 @@ const isErrorLike = (value: unknown): value is Error =>
 const waitForPromise = (
   promise: Promise<any>,
   error: JestAssertionError,
-  onResolved: (value: any) => unknown,
-  onRejected: (error: any) => unknown,
+  onResolved: (value: any, pending?: PendingAssertion) => unknown,
+  onRejected: (error: any, pending?: PendingAssertion) => unknown,
 ) => {
   const {pendingAssertions} = getState();
   if (!pendingAssertions) {
-    return promise.then(onResolved, onRejected);
+    return promise.then(
+      value => onResolved(value),
+      error_ => onRejected(error_),
+    );
   }
 
   const pending: PendingAssertion = {error};
   const finish = () => pendingAssertions.delete(pending);
-  const finishAfter = (handler: (value: any) => unknown) => (value: any) => {
+  const finishAfter = (handler: typeof onResolved) => (value: any) => {
     let result: unknown;
     try {
-      result = handler(value);
+      result = handler(value, pending);
     } catch (error_) {
       finish();
       throw error_;
@@ -267,11 +270,15 @@ const makeResolveMatcher =
     return waitForPromise(
       actualWrapper,
       outerErr,
-      result =>
-        makeThrowingMatcher(matcher, isNot, 'resolves', result, innerErr).apply(
-          null,
-          args,
-        ),
+      (result, pending) =>
+        makeThrowingMatcher(
+          matcher,
+          isNot,
+          'resolves',
+          result,
+          innerErr,
+          pending,
+        ).apply(null, args),
       error => {
         outerErr.message =
           `${matcherUtils.matcherHint(
@@ -343,11 +350,15 @@ const makeRejectMatcher =
         }
         throw outerErr;
       },
-      error =>
-        makeThrowingMatcher(matcher, isNot, 'rejects', error, innerErr).apply(
-          null,
-          args,
-        ),
+      (error, pending) =>
+        makeThrowingMatcher(
+          matcher,
+          isNot,
+          'rejects',
+          error,
+          innerErr,
+          pending,
+        ).apply(null, args),
     );
   };
 
@@ -357,6 +368,7 @@ const makeThrowingMatcher = (
   promise: string,
   actual: any,
   err?: JestAssertionError,
+  promiseAssertion?: PendingAssertion,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     let throws = true;
@@ -384,10 +396,18 @@ const makeThrowingMatcher = (
     const processResult = (
       result: SyncExpectationResult,
       asyncError?: JestAssertionError,
+      pending = promiseAssertion,
     ) => {
       _validateResult(result);
 
-      getState().assertionCalls++;
+      // After its test ended, an assertion must not count for another test.
+      const state: Pick<
+        MatcherState,
+        'assertionCalls' | 'numPassingAsserts' | 'suppressedErrors'
+      > = pending?.abandoned
+        ? {assertionCalls: 0, numPassingAsserts: 0, suppressedErrors: []}
+        : getState();
+      state.assertionCalls++;
 
       if ((isNot && result.pass) || (!isNot && !result.pass)) {
         // XOR
@@ -417,9 +437,9 @@ const makeThrowingMatcher = (
         if (throws) {
           throw error;
         }
-        getState().suppressedErrors.push(error);
+        state.suppressedErrors.push(error);
       } else {
-        getState().numPassingAsserts++;
+        state.numPassingAsserts++;
       }
     };
 
@@ -454,16 +474,19 @@ const makeThrowingMatcher = (
           Error.captureStackTrace(asyncError, throwingMatcher);
         }
 
-        const onResult = (aResult: SyncExpectationResult) => {
+        const onResult = (
+          aResult: SyncExpectationResult,
+          pending?: PendingAssertion,
+        ) => {
           try {
-            return processResult(aResult, asyncError);
+            return processResult(aResult, asyncError, pending);
           } catch (error: any) {
             return handleError(error);
           }
         };
         // With `err`, this is part of a `.resolves` or `.rejects` assertion.
         return err
-          ? potentialResult.then(onResult, handleError)
+          ? potentialResult.then(aResult => onResult(aResult), handleError)
           : waitForPromise(potentialResult, asyncError, onResult, handleError);
       }
       return processResult(potentialResult);
