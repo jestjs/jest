@@ -40,6 +40,14 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
+
+These values now stop the run with an error:
+
+- `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
+- A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
+- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles

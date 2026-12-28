@@ -37,8 +37,15 @@ function stringToBytes(
         input.match(/(.*?)([^\d.-]+)$/) || [];
 
       if (trailingChars && numericString) {
-        const numericValue = Number.parseFloat(numericString);
+        const numericValue = Number(numericString);
         trailingChars = trailingChars.toLowerCase();
+
+        if (
+          !(numericValue >= 0) ||
+          (trailingChars === '%' && numericValue > 100)
+        ) {
+          throw new Error('Unexpected input');
+        }
 
         switch (trailingChars) {
           case '%':
@@ -64,7 +71,7 @@ function stringToBytes(
 
       // It ends in some kind of char so we need to do some parsing
     } else {
-      input = Number.parseFloat(input);
+      input = Number(input);
     }
   }
 
@@ -80,8 +87,8 @@ function stringToBytes(
         'For a percentage based memory limit a percentageReference must be supplied',
       );
     }
-    if (input > 1) {
-      return Math.floor(input);
+    if (Number.isSafeInteger(input) && input > 1) {
+      return input;
     }
     throw new Error('Unexpected numerical input');
   }
