@@ -33,7 +33,7 @@ import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
-import {RETRY_TIMES_SETTER} from '../types';
+import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
 
@@ -129,6 +129,19 @@ export const initialize = async ({
       );
     }
     state.describeRetryOptions.set(state.currentDescribeBlock, retryOptions);
+  };
+  environment.global[TEST_TIMEOUT_SETTER] = (timeout: number) => {
+    if (!timeout) {
+      return;
+    }
+
+    const context = getTestExecutionContext();
+    if (context?.test) {
+      context.testTimeout = timeout;
+    } else {
+      getRunnerState().testTimeout = timeout;
+    }
+    context?.onTimeoutChange?.();
   };
 
   if (config.injectGlobals) {
