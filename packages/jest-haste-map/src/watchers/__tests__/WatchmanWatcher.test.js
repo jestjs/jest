@@ -139,4 +139,29 @@ describe('WatchmanWatcher', () => {
 
     expect(onError).not.toHaveBeenCalled();
   });
+
+  it('marks the events of a restarted watchman server', () => {
+    const stat = {isDirectory: () => false};
+    mockLstat.mockImplementation((_path, callback) => {
+      callback(null, stat);
+    });
+    const watcher = makeWatcher();
+    const onAll = jest.fn();
+    watcher.on('all', onAll);
+
+    watcher.handleChangeEvent({
+      files: [{exists: true, name: 'listed.js', new: true}],
+      is_fresh_instance: true,
+      subscription: 'jest-haste-map',
+    });
+    watcher.handleChangeEvent({
+      files: [{exists: true, name: 'created.js', new: true}],
+      subscription: 'jest-haste-map',
+    });
+
+    expect(onAll.mock.calls).toEqual([
+      ['add', 'listed.js', ROOT, stat, true],
+      ['add', 'created.js', ROOT, stat, false],
+    ]);
+  });
 });

@@ -31,6 +31,7 @@ export type Callbacks = {
   emit: (event: ChangeEvent) => void;
   hasListeners: () => boolean;
   ignore: (filePath: string) => boolean;
+  ignoreInCrawl: (filePath: string) => boolean;
   mocksPattern: RegExp | null;
   onError: (error: Error) => void;
   platforms: Array<string>;
@@ -47,9 +48,11 @@ export type Callbacks = {
 };
 
 // Watchman truncates an mtime to the millisecond, and `Stats.mtime` rounds it.
+// `Stats.mtimeMs` is a double, too coarse to truncate the same way.
 function hasSameMtime(metadata: FileMetaData, stat: Stats): boolean {
   const mtime = metadata[H.MTIME];
-  return mtime === stat.mtime.getTime() || mtime === Math.trunc(stat.mtimeMs);
+  const roundedMtime = stat.mtime.getTime();
+  return mtime === roundedMtime || mtime === roundedMtime - 1;
 }
 
 export class ChangeQueue {
@@ -89,8 +92,14 @@ export class ChangeQueue {
     }
   }
 
-  onChange(type: string, filePath: string, root: string, stat?: Stats): void {
-    const {ignore, rootDir} = this._callbacks;
+  onChange(
+    type: string,
+    filePath: string,
+    root: string,
+    stat?: Stats,
+    isFreshInstance = false,
+  ): void {
+    const {ignore, ignoreInCrawl, rootDir} = this._callbacks;
 
     filePath = path.join(root, normalizePathSep(filePath));
     if (ignore(filePath)) {
@@ -111,6 +120,11 @@ export class ChangeQueue {
 
     const relativeFilePath = fastPath.relative(rootDir, filePath);
     const fileMetadata = this._hasteMap.files.get(relativeFilePath);
+
+    // A restarted watchman server lists every file, also those the crawl skips.
+    if (isFreshInstance && !fileMetadata && ignoreInCrawl(filePath)) {
+      return;
+    }
 
     // The file has been accessed, not modified.
     if (

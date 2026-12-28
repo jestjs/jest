@@ -247,11 +247,12 @@ WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
   if (resp.clock !== undefined) {
     this._clock = resp.clock;
   }
-  if (resp.is_fresh_instance) {
+  const isFreshInstance = Boolean(resp.is_fresh_instance);
+  if (isFreshInstance) {
     this.emit('fresh_instance');
   }
   if (Array.isArray(resp.files)) {
-    for (const file of resp.files) this.handleFileChange(file);
+    for (const file of resp.files) this.handleFileChange(file, isFreshInstance);
   }
 };
 
@@ -262,7 +263,10 @@ WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
  * @private
  */
 
-WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
+WatchmanWatcher.prototype.handleFileChange = function (
+  changeDescriptor,
+  isFreshInstance = false,
+) {
   const self = this;
   let absPath;
   let relativePath;
@@ -302,7 +306,13 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
 
       // Change event on dirs are mostly useless.
       if (!(eventType === CHANGE_EVENT && stat.isDirectory())) {
-        self.emitEvent(eventType, relativePath, self.root, stat);
+        self.emitEvent(
+          eventType,
+          relativePath,
+          self.root,
+          stat,
+          isFreshInstance,
+        );
       }
     });
   } else {
@@ -317,6 +327,7 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
  * @param {string} filepath
  * @param {string} root
  * @param {fs.Stat} stat
+ * @param {boolean} isFreshInstance
  * @private
  */
 
@@ -325,14 +336,15 @@ WatchmanWatcher.prototype.emitEvent = function (
   filepath,
   root,
   stat,
+  isFreshInstance = false,
 ) {
   // An `lstat` started before close() can still complete after it. Delivering
   // that event would feed the already-stopped ChangeQueue.
   if (this._closed) {
     return;
   }
-  this.emit(eventType, filepath, root, stat);
-  this.emit(ALL_EVENT, eventType, filepath, root, stat);
+  this.emit(eventType, filepath, root, stat, isFreshInstance);
+  this.emit(ALL_EVENT, eventType, filepath, root, stat, isFreshInstance);
 };
 
 /**

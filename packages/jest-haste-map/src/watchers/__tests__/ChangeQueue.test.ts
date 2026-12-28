@@ -23,6 +23,7 @@ function makeCallbacks(overrides: Partial<Callbacks> = {}): Callbacks {
     emit: jest.fn<(event: ChangeEvent) => void>(),
     hasListeners: () => true,
     ignore: jest.fn((_filePath: string) => false),
+    ignoreInCrawl: (filePath: string) => filePath.includes('node_modules'),
     mocksPattern: null,
     onError: jest.fn(),
     platforms: [],
@@ -94,7 +95,6 @@ describe('ChangeQueue', () => {
     const stat = {
       isDirectory: () => false,
       mtime: {getTime: () => 1001} as Date,
-      mtimeMs: 1000.7,
       size: 42,
     } as unknown as Stats;
 
@@ -106,6 +106,47 @@ describe('ChangeQueue', () => {
     jest.advanceTimersByTime(INTERVAL);
 
     expect(callbacks.emit).not.toHaveBeenCalled();
+    queue.stop();
+  });
+
+  it('drops an add event from a restarted watchman server for a file the crawl skips', async () => {
+    const callbacks = makeCallbacks();
+    const queue = new ChangeQueue(createEmptyMap(), ['js'], callbacks);
+    queue.start();
+
+    queue.onChange(
+      'add',
+      path.join('node_modules', 'dep.js'),
+      ROOT,
+      STAT,
+      true,
+    );
+    queue.onChange('add', path.join('src', 'Apple.js'), ROOT, STAT, true);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    const event = jest.mocked(callbacks.emit).mock.calls[0][0];
+    expect(event.eventsQueue.map(change => change.filePath)).toEqual([
+      path.join(ROOT, 'src', 'Apple.js'),
+    ]);
+    queue.stop();
+  });
+
+  it('keeps an add event for a file the crawl skips', async () => {
+    const callbacks = makeCallbacks();
+    const queue = new ChangeQueue(createEmptyMap(), ['js'], callbacks);
+    queue.start();
+
+    queue.onChange('add', path.join('node_modules', 'dep.js'), ROOT, STAT);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    const event = jest.mocked(callbacks.emit).mock.calls[0][0];
+    expect(event.eventsQueue.map(change => change.filePath)).toEqual([
+      path.join(ROOT, 'node_modules', 'dep.js'),
+    ]);
     queue.stop();
   });
 
