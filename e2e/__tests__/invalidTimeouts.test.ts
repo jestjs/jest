@@ -24,6 +24,7 @@ test.each([
   ["test.concurrent('a', async () => {}, '5s');"],
   ["test.failing('a', () => {}, '5s');"],
   ["test.each([[1]])('a', () => {}, '5s');"],
+  ["test.failing.each([[1]])('a %i', () => {}, '5s');"],
   ["beforeEach(() => {}, '5s');"],
   ["afterAll(() => {}, '5s');"],
 ])('%s fails and points to the call', code => {

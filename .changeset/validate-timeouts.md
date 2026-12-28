@@ -1,6 +1,7 @@
 ---
 jest-circus: major
 jest-config: major
+jest-each: patch
 jest-runtime: major
 jest-util: minor
 ---
