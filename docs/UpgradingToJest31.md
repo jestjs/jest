@@ -208,7 +208,11 @@ Run Jest with `-u` to update snapshots that contain these objects.
 
 ### Inline snapshots need Prettier 3
 
-Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string) to write inline snapshots without it.
+Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string) to write inline snapshots without it. Snapshots with several lines are then not indented.
+
+The Jest 29 docs suggested to install Prettier 2 as `prettier-2` for projects that use Prettier 3, and to set `prettierPath` to it. Remove that option and the package.
+
+If your Prettier config has no `tabWidth`, new inline snapshots are indented by 2 spaces inside the matcher call. Jest 30 indented them by 1. Existing snapshots still pass and keep their indentation until they are updated.
 
 ## Module & Runtime Changes
 
