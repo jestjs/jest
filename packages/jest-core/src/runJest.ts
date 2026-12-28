@@ -162,6 +162,30 @@ const getTestPaths = async (
   return {...data, allTests: filteredTests.length, tests: filteredTests};
 };
 
+type Write = (text: string) => void;
+
+// Tests, workers and reporters can all write to stdout, where any extra text
+// would make the JSON unreadable.
+const reserveStdoutForJSON = async (
+  run: (writeJSON: Write) => Promise<void>,
+): Promise<void> => {
+  const {stderr, stdout} = process;
+  const originalWrite = stdout.write;
+  stdout.write = (...args: Array<any>) => {
+    stderr.write(...(args as Parameters<typeof stderr.write>));
+    // A stream piped to stdout waits for its `drain` event after `false`, and
+    // only stderr would emit that.
+    return true;
+  };
+  try {
+    await run(text => {
+      originalWrite.call(stdout, text);
+    });
+  } finally {
+    stdout.write = originalWrite;
+  }
+};
+
 type ProcessResultOptions = Pick<
   Config.GlobalConfig,
   'json' | 'outputFile' | 'testResultsProcessor'
@@ -169,6 +193,7 @@ type ProcessResultOptions = Pick<
   collectHandles?: HandleCollectionResult;
   onComplete?: (result: AggregatedResult) => void;
   outputStream: WriteStream;
+  writeJSON?: Write;
 };
 
 const processResults = async (
@@ -182,6 +207,7 @@ const processResults = async (
     outputStream,
     testResultsProcessor,
     collectHandles,
+    writeJSON,
   } = options;
 
   if (collectHandles) {
@@ -206,7 +232,7 @@ const processResults = async (
         `Test results written to: ${path.relative(cwd, filePath)}\n`,
       );
     } else {
-      process.stdout.write(`${jsonString}\n`);
+      writeJSON?.(`${jsonString}\n`);
     }
   }
 
@@ -218,18 +244,7 @@ const testSchedulerContext: TestSchedulerContext = {
   previousSuccess: true,
 };
 
-export default async function runJest({
-  contexts,
-  globalConfig,
-  outputStream,
-  testWatcher,
-  jestHooks = new JestHook().getEmitter(),
-  startRun,
-  changedFilesPromise,
-  onComplete,
-  failedTestsCache,
-  filter,
-}: {
+type RunJestOptions = {
   globalConfig: Config.GlobalConfig;
   contexts: Array<TestContext>;
   outputStream: WriteStream;
@@ -240,7 +255,30 @@ export default async function runJest({
   onComplete: (testResults: AggregatedResult) => void;
   failedTestsCache?: FailedTestsCache;
   filter?: Filter;
-}): Promise<void> {
+};
+
+export default async function runJest(options: RunJestOptions): Promise<void> {
+  const {json, listTests} = options.globalConfig;
+  await (json && !listTests
+    ? reserveStdoutForJSON(writeJSON => findAndRunTests(options, writeJSON))
+    : findAndRunTests(options));
+}
+
+async function findAndRunTests(
+  {
+    contexts,
+    globalConfig,
+    outputStream,
+    testWatcher,
+    jestHooks = new JestHook().getEmitter(),
+    startRun,
+    changedFilesPromise,
+    onComplete,
+    failedTestsCache,
+    filter,
+  }: RunJestOptions,
+  writeJSON?: Write,
+): Promise<void> {
   // Clear cache for required modules - there might be different resolutions
   // from Jest's config loading to running the tests
   Resolver.clearDefaultResolverCache();
@@ -367,6 +405,7 @@ export default async function runJest({
       outputFile: globalConfig.outputFile,
       outputStream,
       testResultsProcessor: globalConfig.testResultsProcessor,
+      writeJSON,
     });
     return;
   }
@@ -454,6 +493,7 @@ export default async function runJest({
     outputFile: globalConfig.outputFile,
     outputStream,
     testResultsProcessor: globalConfig.testResultsProcessor,
+    writeJSON,
   });
   performance.mark('jest/processResults:end');
 }

@@ -1,0 +1,10 @@
+{
+  "jest": {
+    "testEnvironment": "node",
+    "globalSetup": "<rootDir>/globalSetup.js",
+    "reporters": [
+      "default",
+      "<rootDir>/reporter.js"
+    ]
+  }
+}

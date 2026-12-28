@@ -48,6 +48,67 @@ describe('runJest', () => {
   });
 });
 
+describe('runJest with json', () => {
+  const run = (globalConfig, onComplete) =>
+    runJest({
+      contexts: [],
+      globalConfig: {
+        collectTests: true,
+        rootDir: '',
+        testPathPatterns: new TestPathPatterns([]),
+        testSequencer: require.resolve('@jest/test-sequencer'),
+        ...globalConfig,
+      },
+      onComplete,
+      outputStream: {write: jest.fn()},
+      startRun: jest.fn(),
+      testWatcher: {isInterrupted: () => false},
+    });
+  let stderrWrite;
+  let stdoutWrite;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    stderrWrite = jest
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => false);
+    stdoutWrite = jest
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => false);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('sends other output to stderr until the run ends', async () => {
+    const {write} = process.stdout;
+    let result;
+
+    await run({json: true}, () => {
+      result = process.stdout.write('text');
+    });
+
+    expect(stderrWrite).toHaveBeenCalledWith('text');
+    expect(stdoutWrite).not.toHaveBeenCalled();
+    // `false` would pause a stream that is piped to stdout.
+    expect(result).toBe(true);
+    expect(process.stdout.write).toBe(write);
+  });
+
+  test('restores stdout after an error', async () => {
+    const {write} = process.stdout;
+
+    await expect(
+      run({json: true}, () => {
+        throw new Error('failed');
+      }),
+    ).rejects.toThrow('failed');
+
+    expect(process.stdout.write).toBe(write);
+  });
+});
+
 describe('runJest with collectTests', () => {
   test('handles no tests found', async () => {
     const onComplete = jest.fn();
