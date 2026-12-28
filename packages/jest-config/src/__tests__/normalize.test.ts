@@ -940,15 +940,19 @@ describe('jest-jasmine2', () => {
     Resolver.findNodeModule = jest.fn((name: string) => name);
   });
 
-  test.each(['jasmine2', 'jest-jasmine2'])(
+  test.each([
+    ['jasmine2', require.resolve('jest-jasmine2')],
+    // Resolved from the project, like any other package.
+    ['jest-jasmine2', 'jest-jasmine2'],
+  ])(
     'warns that `testRunner: %j` is deprecated',
-    async testRunner => {
+    async (testRunner, resolved) => {
       const {options} = await normalize(
         {rootDir: '/root/path/foo', testRunner},
         {} as Config.Argv,
       );
 
-      expect(options.testRunner).toBe(require.resolve('jest-jasmine2'));
+      expect(options.testRunner).toBe(resolved);
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0][0]).toContain('Deprecation Warning');
       expect(warn.mock.calls[0][0]).toContain('"jest-jasmine2"');

@@ -697,16 +697,19 @@ export default async function normalize(
       `  Test runner ${chalk.bold('"jest-jasmine2"')} is deprecated and will be removed in Jest 32.\n` +
         `  Remove the ${chalk.bold('"testRunner"')} option to use the default runner, ${chalk.bold('"jest-circus"')}.`,
     );
-    try {
-      options.testRunner = require.resolve('jest-jasmine2');
-    } catch (error: any) {
-      if (error.code === 'MODULE_NOT_FOUND') {
-        throw createConfigError(
-          'jest-jasmine is no longer shipped by default with Jest, you need to install it explicitly or provide an absolute path to Jest',
-        );
-      }
+    // The package name is resolved from the project, like any other runner.
+    if (options.testRunner === 'jasmine2') {
+      try {
+        options.testRunner = require.resolve('jest-jasmine2');
+      } catch (error: any) {
+        if (error.code === 'MODULE_NOT_FOUND') {
+          throw createConfigError(
+            'jest-jasmine is no longer shipped by default with Jest, you need to install it explicitly or provide an absolute path to Jest',
+          );
+        }
 
-      throw error;
+        throw error;
+      }
     }
   }
 
