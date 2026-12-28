@@ -38,13 +38,17 @@ Otherwise, write a [config loader](/docs/configuration#config-loaders). This one
 const {register} = require('ts-node');
 
 module.exports = (configPath, options) => {
-  register({
+  const service = register({
     compilerOptions: {module: 'CommonJS'},
     moduleTypes: {'**': 'cjs'},
     ...options,
   });
-  const config = require(configPath);
-  return config.default ?? config;
+  try {
+    const config = require(configPath);
+    return config.default ?? config;
+  } finally {
+    service.enabled(false);
+  }
 };
 ```
 
@@ -60,9 +64,13 @@ For `esbuild-register`, use this loader. The options are then those of esbuild.
 const {register} = require('esbuild-register/dist/node');
 
 module.exports = (configPath, options) => {
-  register(options);
-  const config = require(configPath);
-  return config.default ?? config;
+  const {unregister} = register(options);
+  try {
+    const config = require(configPath);
+    return config.default ?? config;
+  } finally {
+    unregister();
+  }
 };
 ```
 
