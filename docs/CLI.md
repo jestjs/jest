@@ -382,7 +382,7 @@ Alias: `-i`. Run all tests serially in the current process, rather than creating
 
 ### `--runTestsByPath`
 
-Run only the tests that were specified with their exact paths. This avoids converting them into a regular expression and matching it against every single file.
+Run only the tests that were specified with their exact paths. This avoids converting them into a regular expression and matching it against every single file. At least one path is required.
 
 For example, given the following file structure:
 

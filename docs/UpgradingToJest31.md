@@ -48,6 +48,10 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
 
+### `--runTestsByPath` without paths
+
+[`--runTestsByPath`](/docs/cli#--runtestsbypath) now fails if no path follows it. Jest 30 ran every test. If a script builds the list of paths, don't run Jest when that list is empty.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles

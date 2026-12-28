@@ -237,9 +237,10 @@ export default class SearchSource {
     return {
       tests: toTests(
         this._context,
-        paths
-          .map(p => path.resolve(this._context.config.cwd, p))
-          .filter(this.isTestFilePath.bind(this)),
+        // A file runs once, even if its path is given twice.
+        [
+          ...new Set(paths.map(p => path.resolve(this._context.config.cwd, p))),
+        ].filter(this.isTestFilePath.bind(this)),
       ),
     };
   }

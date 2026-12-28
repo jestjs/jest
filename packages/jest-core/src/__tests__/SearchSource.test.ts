@@ -548,6 +548,17 @@ describe('SearchSource', () => {
       const data = searchSource.findTestsByPaths(input);
       expect(data.tests).toEqual([]);
     });
+
+    it('returns a file once if its path is given twice', async () => {
+      const {searchSource} = await initSearchSource({id, rootDir, testMatch});
+      const file = path.join(rootDir, '__testtests__', 'test.js');
+
+      const {tests} = searchSource.findTestsByPaths([
+        file,
+        path.relative(process.cwd(), file),
+      ]);
+      expect(toPaths(tests)).toEqual([file]);
+    });
   });
 
   describe('findRelatedSourcesFromTestsInChangedFiles', () => {
