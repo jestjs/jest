@@ -3,4 +3,4 @@
 jest-matcher-utils: patch
 ---
 
-Show the non-index properties of arrays when they are the only difference between the expected and received values, instead of `serializes to the same string`
+Show the non-index properties of arrays when they are the only difference in a failed `toBe`, `toEqual`, `toStrictEqual`, `toMatchObject` or `toHaveProperty` assertion, instead of printing the same text for both values
