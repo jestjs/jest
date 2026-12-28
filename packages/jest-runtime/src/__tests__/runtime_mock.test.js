@@ -114,6 +114,21 @@ describe('Runtime', () => {
         ),
       ).toEqual(mockReference);
     });
+
+    it('mocks a core module on every require', async () => {
+      const runtime = await createRuntime(__filename);
+      const root = runtime.requireModule(runtime.__mockRootPath, rootJsPath);
+
+      root.jest.mock('path');
+      const first = runtime.requireModuleOrMock(runtime.__mockRootPath, 'path');
+      const second = runtime.requireModuleOrMock(
+        runtime.__mockRootPath,
+        'path',
+      );
+
+      expect(first.join._isMockFunction).toBe(true);
+      expect(second).toBe(first);
+    });
   });
 
   describe('jest.setMock', () => {
