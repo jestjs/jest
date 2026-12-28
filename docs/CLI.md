@@ -102,7 +102,7 @@ When you run `jest` with an argument, that argument is treated as a regular expr
 
 ### `--bail[=<n>]`
 
-Alias: `-b`. Exit the test suite immediately upon `n` number of failing test suite. Defaults to `1`.
+Alias: `-b`. Stop the run once `n` tests have failed. Defaults to `1`. Jest checks this after each test file, so all tests of a file still run.
 
 ### `--cache`
 

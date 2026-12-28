@@ -24,7 +24,7 @@ export default function takeBailCount(rawArgv: Array<string>): {
     const isBail = arg === '--bail' || arg === '-b';
     const value = isBail
       ? rawArgv[i + 1]
-      : /^(?:--bail=|-b=?)(.*)$/.exec(arg)?.[1];
+      : /^(?:--bail=|-b=|-b(?=\d))(.*)$/.exec(arg)?.[1];
     if (value !== undefined && /^\d+$/.test(value)) {
       bail = Number(value);
       // With a value, so that `yargs` doesn't use the next argument as one.
@@ -33,7 +33,13 @@ export default function takeBailCount(rawArgv: Array<string>): {
         i++;
       }
     } else {
-      if (isBail || value !== undefined) {
+      if (!isBail && value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
+        throw new Error(
+          `The --bail option must be a number, true or false, but received "${value}".`,
+        );
+      }
+      // The aliases without a value can be in a group, such as `-ib`.
+      if (isBail || value !== undefined || /^-[efiou]*b/.test(arg)) {
         // The last one counts, and this one has no number.
         bail = undefined;
       }

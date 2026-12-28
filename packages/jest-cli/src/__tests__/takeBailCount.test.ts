@@ -34,8 +34,10 @@ test.each([
   [['--bail', 'foo', '2']],
   [['--bail', '--', '2']],
   [['--bail=true']],
-  [['--bail=2.5']],
+  [['--bail=']],
+  [["--bail='false'"]],
   [['--bails=2']],
+  [['-ib']],
   [['2']],
 ])('leaves %j as it is', rawArgv => {
   expect(takeBailCount(rawArgv)).toEqual({args: rawArgv, bail: undefined});
@@ -45,9 +47,28 @@ test.each([
   [['--bail=2', '--bail']],
   [['--bail=2', '--bail', 'foo']],
   [['--bail=2', '-b=false']],
+  [['--bail=0', '-ib']],
+  [['--bail=0', '-bi']],
 ])('ignores the number if a later option has none: %j', rawArgv => {
   expect(takeBailCount(rawArgv)).toEqual({
     args: ['--bail=true', ...rawArgv.slice(1)],
     bail: undefined,
   });
+});
+
+test('keeps the number before options that only look similar', () => {
+  expect(takeBailCount(['--bail=2', '-i', '-tb', '--verbose', 'b']).bail).toBe(
+    2,
+  );
+});
+
+test.each([
+  ['--bail=oops', 'oops'],
+  ['--bail=2.5', '2.5'],
+  ['--bail=-1', '-1'],
+  ['-b=2x', '2x'],
+])('rejects %s', (arg, value) => {
+  expect(() => takeBailCount([arg])).toThrow(
+    `The --bail option must be a number, true or false, but received "${value}".`,
+  );
 });

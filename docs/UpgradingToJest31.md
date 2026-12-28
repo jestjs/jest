@@ -38,7 +38,7 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ### `--bail` with a number
 
-`--bail=<n>` now stops the run after `n` test files failed, as documented. In Jest 30 the number turned `--bail` off. `--bail <n>` works too; Jest 30 used that number as a test path pattern. If you want the pattern, put it before `--bail`.
+`--bail=<n>` now stops the run once `n` tests have failed, like the [`bail`](/docs/configuration#bail-number--boolean) option. In Jest 30 the number turned `--bail` off. `--bail <n>` works too; Jest 30 used that number as a test path pattern. If you want the pattern, put it before `--bail`. Other values, such as `--bail=oops`, are an error.
 
 ### Invalid `coverageThreshold` values
 
