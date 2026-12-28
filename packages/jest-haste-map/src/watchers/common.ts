@@ -6,6 +6,7 @@
  */
 
 import picomatch from 'picomatch';
+import type {HasteRegExp} from '../types';
 
 export const CHANGE_EVENT = 'change';
 export const DELETE_EVENT = 'delete';
@@ -22,6 +23,21 @@ function getMatcher(glob: string, dot: boolean): picomatch.Matcher {
     matcherCache.set(key, matcher);
   }
   return matcher;
+}
+
+// Patterns match paths with forward slashes on every platform.
+export function createIgnoreMatcher(
+  ignored: HasteRegExp | undefined,
+): (path: string) => boolean {
+  if (!ignored) {
+    return () => false;
+  }
+  const isIgnored =
+    typeof ignored === 'function'
+      ? ignored
+      : (path: string) => ignored.test(path);
+
+  return path => isIgnored(path.replaceAll(/[/\\]+/g, '/'));
 }
 
 export function isFileIncluded(

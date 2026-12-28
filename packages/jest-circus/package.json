@@ -26,7 +26,6 @@
     "@jest/types": "workspace:*",
     "@types/node": "*",
     "chalk": "^4.1.2",
-    "dedent": "^1.6.0",
     "jest-each": "workspace:*",
     "jest-matcher-utils": "workspace:*",
     "jest-message-util": "workspace:*",
