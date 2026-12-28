@@ -43,7 +43,8 @@ module.exports = (configPath, options) => {
     moduleTypes: {'**': 'cjs'},
     ...options,
   });
-  return require(configPath).default;
+  const config = require(configPath);
+  return config.default ?? config;
 };
 ```
 
@@ -53,7 +54,17 @@ Then set it in the first comment of the config. Options for `ts-node` can stay i
 /** @jest-config-loader ./jest-config-loader.cjs */
 ```
 
-With `esbuild-register`, call `register` from `esbuild-register/dist/node` instead.
+For `esbuild-register`, use this loader. The options are then those of esbuild.
+
+```js title="jest-config-loader.cjs"
+const {register} = require('esbuild-register/dist/node');
+
+module.exports = (configPath, options) => {
+  register(options);
+  const config = require(configPath);
+  return config.default ?? config;
+};
+```
 
 ### `ci` in the config file
 

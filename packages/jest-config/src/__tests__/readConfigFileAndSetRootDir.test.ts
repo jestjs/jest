@@ -276,6 +276,14 @@ describe('TypeScript file', () => {
     ).rejects.toThrow(/must export a function that returns the config/);
   });
 
+  test('throws if the loader returns nothing', async () => {
+    jest.mocked(requireOrImportModule).mockResolvedValueOnce(async () => {});
+
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).rejects.toThrow(/did not return a config/);
+  });
+
   test('throws if the docblock names two loaders', async () => {
     await expect(
       readWithLoader(' * @jest-config-loader one\n * @jest-config-loader two'),

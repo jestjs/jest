@@ -131,8 +131,16 @@ async function loadTSConfigFile(configPath: string): Promise<any> {
     );
   }
 
-  return loader(
+  const config = await loader(
     configPath,
     typeof loaderOptions === 'string' ? JSON.parse(loaderOptions) : {},
   );
+
+  if (!config) {
+    throw new TypeError(
+      `Jest: The config loader '${loaderName}' did not return a config.`,
+    );
+  }
+
+  return config;
 }

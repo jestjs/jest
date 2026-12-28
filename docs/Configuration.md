@@ -172,7 +172,10 @@ To load a config that Node.js cannot run, name a config loader in the first comm
 ```js title="jest-config-loader.cjs"
 const tsx = require('tsx/cjs/api');
 
-module.exports = configPath => tsx.require(configPath, __filename).default;
+module.exports = configPath => {
+  const config = tsx.require(configPath, __filename);
+  return config.default ?? config;
+};
 ```
 
 ```ts title="jest.config.ts"
