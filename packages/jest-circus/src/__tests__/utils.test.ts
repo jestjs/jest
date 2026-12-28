@@ -275,7 +275,7 @@ test.each([
           false,
         ),
         {},
-        {isHook: false, timeout: 1000},
+        {isHook: false},
       );
 
     await expect(
