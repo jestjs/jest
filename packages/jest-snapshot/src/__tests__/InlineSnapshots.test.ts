@@ -10,9 +10,7 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import type {Frame} from 'jest-message-util';
 import {saveInlineSnapshots} from '../InlineSnapshots';
-import formatWithPrettier from '../formatWithPrettier';
 import type {InlineSnapshot} from '../types';
-import {processInlineSnapshotsWithBabel} from '../utils';
 
 type FormatFunction = (input: unknown, options: object) => unknown;
 
@@ -62,23 +60,8 @@ afterEach(() => {
   fs.rmSync(dir, {recursive: true});
 });
 
-// Does the work of `saveInlineSnapshots` for one file without a worker, which
-// cannot load the source of this package.
-const saveWithPrettier = async (snapshots: Array<InlineSnapshot>) => {
-  const {file} = snapshots[0].frame;
-  const {snapshotMatcherNames, sourceFileWithSnapshots} =
-    processInlineSnapshotsWithBabel(snapshots, file, dir);
-
-  fs.writeFileSync(
-    file,
-    await formatWithPrettier(
-      'prettier',
-      file,
-      sourceFileWithSnapshots,
-      snapshotMatcherNames,
-    ),
-  );
-};
+const saveWithPrettier = (snapshots: Array<InlineSnapshot>) =>
+  saveInlineSnapshots(snapshots, dir, 'prettier');
 
 test('saveInlineSnapshots() replaces empty function call with a template literal', async () => {
   const filename = path.join(dir, 'my.test.js');
@@ -96,7 +79,7 @@ test('saveInlineSnapshots() replaces empty function call with a template literal
   );
 });
 
-test('saveInlineSnapshots() without prettier leaves formatting outside of snapshots alone', () => {
+test('saveInlineSnapshots() without prettier leaves formatting outside of snapshots alone', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -109,7 +92,7 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
 `.trim()}\n`,
   );
 
-  saveInlineSnapshots(
+  await saveInlineSnapshots(
     [2, 4, 5].map(line => ({
       frame: {column: 11, file: filename, line} as Frame,
       snapshot: '[1, 2]',
@@ -127,7 +110,7 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
   );
 });
 
-test('saveInlineSnapshots() with bad prettier path leaves formatting outside of snapshots alone', () => {
+test('saveInlineSnapshots() with bad prettier path leaves formatting outside of snapshots alone', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -140,7 +123,7 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
 `.trim()}\n`,
   );
 
-  saveInlineSnapshots(
+  await saveInlineSnapshots(
     [2, 4, 5].map(line => ({
       frame: {column: 11, file: filename, line} as Frame,
       snapshot: '[1, 2]',
@@ -160,7 +143,7 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
 
 test.each([['ts'], ['cts'], ['mts']])(
   'saveInlineSnapshots() can handle typescript without prettier - %s extension',
-  extension => {
+  async extension => {
     const filename = path.join(dir, `my.test.${extension}`);
     fs.writeFileSync(
       filename,
@@ -173,7 +156,7 @@ expect(a).toMatchInlineSnapshot();
 `.trim()}\n`,
     );
 
-    saveInlineSnapshots(
+    await saveInlineSnapshots(
       [
         {
           frame: {column: 11, file: filename, line: 5} as Frame,
@@ -196,7 +179,7 @@ expect(a).toMatchInlineSnapshot(\`[{ foo: 'one' }, { foo: 'two' }]\`);
   },
 );
 
-test('saveInlineSnapshots() can handle tsx without prettier', () => {
+test('saveInlineSnapshots() can handle tsx without prettier', async () => {
   const filename = path.join(dir, 'my.test.tsx');
   fs.writeFileSync(
     filename,
@@ -209,7 +192,7 @@ it('foos', async () => {
 `.trim()}\n`,
   );
 
-  saveInlineSnapshots(
+  await saveInlineSnapshots(
     [
       {
         frame: {column: 13, file: filename, line: 4} as Frame,
@@ -231,7 +214,7 @@ it('foos', async () => {
   );
 });
 
-test('saveInlineSnapshots() can handle flow and jsx without prettier', () => {
+test('saveInlineSnapshots() can handle flow and jsx without prettier', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -251,7 +234,7 @@ expect(a).toMatchInlineSnapshot();
     }),
   );
 
-  saveInlineSnapshots(
+  await saveInlineSnapshots(
     [
       {
         frame: {column: 11, file: filename, line: 3} as Frame,
@@ -353,7 +336,7 @@ test.each([true, false])(
     if (withPrettier) {
       await saveWithPrettier(snapshots);
     } else {
-      saveInlineSnapshots(snapshots, dir, null);
+      await saveInlineSnapshots(snapshots, dir, null);
     }
 
     expect(fs.readFileSync(filename, 'utf8')).toBe(
@@ -362,7 +345,7 @@ test.each([true, false])(
   },
 );
 
-test('saveInlineSnapshots() throws if frame does not match', () => {
+test('saveInlineSnapshots() throws if frame does not match', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
 
@@ -382,10 +365,10 @@ test('saveInlineSnapshots() throws if frame does not match', () => {
       null,
     );
 
-  expect(save).toThrow(/Couldn't locate all inline snapshots./);
+  await expect(save()).rejects.toThrow(/Couldn't locate all inline snapshots./);
 });
 
-test('saveInlineSnapshots() throws if multiple calls to to the same location', () => {
+test('saveInlineSnapshots() throws if multiple calls to to the same location', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
 
@@ -400,7 +383,7 @@ test('saveInlineSnapshots() throws if multiple calls to to the same location', (
       null,
     );
 
-  expect(save).toThrow(
+  await expect(save()).rejects.toThrow(
     /Multiple inline snapshots for the same call are not supported./,
   );
 });
@@ -731,14 +714,14 @@ test('saveInlineSnapshots() replaces string literal, not just template literal',
   );
 });
 
-test('saveInlineSnapshots() throws if the installed prettier is too old', () => {
+test('saveInlineSnapshots() throws if the installed prettier is too old', async () => {
   const filename = path.join(dir, 'my.test.js');
   const source = 'expect(1).toMatchInlineSnapshot();\n';
   const oldPrettier = path.join(dir, 'old-prettier.js');
   fs.writeFileSync(filename, source);
   fs.writeFileSync(oldPrettier, "module.exports = {version: '2.8.8'};\n");
 
-  expect(() =>
+  await expect(
     saveInlineSnapshots(
       [
         {
@@ -749,28 +732,40 @@ test('saveInlineSnapshots() throws if the installed prettier is too old', () => 
       dir,
       oldPrettier,
     ),
-  ).toThrow('needs Prettier 3 or later, but found 2.8.8');
+  ).rejects.toThrow('needs Prettier 3 or later, but found 2.8.8');
   expect(fs.readFileSync(filename, 'utf8')).toBe(source);
 });
 
-test('saveInlineSnapshots() passes on an error that prettier throws', () => {
+test('saveInlineSnapshots() passes on an error that prettier throws', async () => {
   const brokenPrettier = path.join(dir, 'broken-prettier.js');
   fs.writeFileSync(brokenPrettier, "throw new Error('broken');\n");
 
-  expect(() => saveInlineSnapshots([], dir, brokenPrettier)).toThrow('broken');
+  await expect(saveInlineSnapshots([], dir, brokenPrettier)).rejects.toThrow(
+    'broken',
+  );
 });
 
-test('formatWithPrettier() throws if prettier has no parser for the file', async () => {
+test('saveInlineSnapshots() throws if prettier has no parser for the file', async () => {
+  const filename = path.join(dir, 'my.test.js');
+  const source = 'expect(1).toMatchInlineSnapshot();\n';
+  fs.writeFileSync(filename, source);
   jest
     .mocked(prettier.getFileInfo)
     .mockResolvedValue({ignored: false, inferredParser: null});
 
   await expect(
-    formatWithPrettier('prettier', path.join(dir, 'my.unknown'), '', []),
+    saveWithPrettier([
+      {
+        frame: {column: 11, file: filename, line: 1} as Frame,
+        snapshot: '1',
+      },
+    ]),
   ).rejects.toThrow('Could not infer Prettier parser');
+  expect(fs.readFileSync(filename, 'utf8')).toBe(source);
 });
 
-test('formatWithPrettier() uses the prettier of each project', async () => {
+test('saveInlineSnapshots() uses the prettier of each project', async () => {
+  const filename = path.join(dir, 'my.test.js');
   const createPrettier = (name: string) => {
     const prettierPath = path.join(dir, `${name}.js`);
     fs.writeFileSync(
@@ -782,16 +777,29 @@ test('formatWithPrettier() uses the prettier of each project', async () => {
         },
         format: async text => text,
         resolveConfig: async () => ({parser: 'babel'}),
+        version: '3.0.0',
       };`,
     );
     return prettierPath;
   };
-  const format = (prettierPath: string) =>
-    formatWithPrettier(prettierPath, path.join(dir, 'my.test.js'), '', []);
+  const format = async (prettierPath: string) => {
+    fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
+    await saveInlineSnapshots(
+      [
+        {
+          frame: {column: 11, file: filename, line: 1} as Frame,
+          snapshot: '1',
+        },
+      ],
+      dir,
+      prettierPath,
+    );
+    return fs.readFileSync(filename, 'utf8');
+  };
   const first = createPrettier('first');
   const second = createPrettier('second');
 
-  await expect(format(first)).resolves.toBe('first');
-  await expect(format(second)).resolves.toBe('second');
-  await expect(format(first)).resolves.toBe('first');
+  expect(await format(first)).toBe('first');
+  expect(await format(second)).toBe('second');
+  expect(await format(first)).toBe('first');
 });

@@ -37,8 +37,7 @@
     "jest-matcher-utils": "workspace:*",
     "jest-message-util": "workspace:*",
     "jest-util": "workspace:*",
-    "pretty-format": "workspace:*",
-    "synckit": "^0.12.3"
+    "pretty-format": "workspace:*"
   },
   "devDependencies": {
     "@babel/preset-flow": "^7.27.1",

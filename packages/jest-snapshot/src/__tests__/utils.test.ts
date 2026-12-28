@@ -342,7 +342,7 @@ describe('DeepMerge with property matchers', () => {
   });
 });
 
-test('requiring the package does not load babel, semver or synckit', () => {
+test('requiring the package does not load babel, prettier or semver', () => {
   const {status, stdout, stderr} = spawnSync(
     process.execPath,
     [
@@ -359,7 +359,7 @@ test('requiring the package does not load babel, semver or synckit', () => {
                 key.includes('@babel/core') ||
                 key.includes('@babel/generator') ||
                 key.includes('/semver/') ||
-                key.includes('synckit'),
+                key.includes('/prettier/'),
             ),
           ),
         );

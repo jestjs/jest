@@ -191,7 +191,7 @@ export function createBuildConfigs() {
               './src/workers/threadChild.ts',
             ),
           }
-        : pkg.name === 'jest-haste-map' || pkg.name === 'jest-snapshot'
+        : pkg.name === 'jest-haste-map'
           ? {worker: path.resolve(packageDir, './src/worker.ts')}
           : pkg.name === '@jest/reporters'
             ? {

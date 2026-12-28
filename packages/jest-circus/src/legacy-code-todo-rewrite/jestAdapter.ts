@@ -157,7 +157,7 @@ const runTestFile = async (
     testPath,
   });
 
-  _addSnapshotData(results, snapshotState);
+  await _addSnapshotData(results, snapshotState);
 
   // We need to copy the results object to ensure we don't leaks the prototypes
   // from the VM. Jasmine creates the result objects in the parent process, we
@@ -165,7 +165,7 @@ const runTestFile = async (
   return copyTestResult(results);
 };
 
-const _addSnapshotData = (
+const _addSnapshotData = async (
   results: TestResult,
   snapshotState: SnapshotState,
 ) => {
@@ -189,7 +189,7 @@ const _addSnapshotData = (
     snapshotState.removeUncheckedKeys();
   }
 
-  const status = snapshotState.save();
+  const status = await snapshotState.save();
   results.snapshot.fileDeleted = status.deleted;
   results.snapshot.added = snapshotState.added;
   results.snapshot.matched = snapshotState.matched;
