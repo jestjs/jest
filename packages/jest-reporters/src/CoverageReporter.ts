@@ -131,6 +131,22 @@ async function loadV8Converter(
   }
 }
 
+const isInThresholdPath = (file: string, thresholdGroup: string) => {
+  const resolvedThresholdGroup = path.resolve(thresholdGroup);
+  const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
+    ? resolvedThresholdGroup
+    : resolvedThresholdGroup + path.sep;
+  // A trailing separator makes the threshold directory-only, so
+  // "foo/" cannot match a file named "foo" (see #12703).
+  const absoluteThresholdGroup =
+    thresholdGroup.endsWith(path.sep) ||
+    (process.platform === 'win32' && thresholdGroup.endsWith('/'))
+      ? directoryPrefix
+      : resolvedThresholdGroup;
+
+  return file === absoluteThresholdGroup || file.startsWith(directoryPrefix);
+};
+
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
@@ -401,6 +417,13 @@ export default class CoverageReporter extends BaseReporter {
     };
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
+    // The path of a file such as "[id].js" is also a glob that matches other
+    // files, so a threshold with a matching path is never used as a glob.
+    const pathThresholdGroups = new Set(
+      thresholdGroups.filter(thresholdGroup =>
+        coveredFiles.some(file => isInThresholdPath(file, thresholdGroup)),
+      ),
+    );
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
     const filesByGlob = new Map<string, Set<string>>();
 
@@ -414,25 +437,12 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          const resolvedThresholdGroup = path.resolve(thresholdGroup);
-          const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
-            ? resolvedThresholdGroup
-            : resolvedThresholdGroup + path.sep;
-          // A trailing separator makes the threshold directory-only, so
-          // "foo/" cannot match a file named "foo" (see #12703).
-          const absoluteThresholdGroup =
-            thresholdGroup.endsWith(path.sep) ||
-            (process.platform === 'win32' && thresholdGroup.endsWith('/'))
-              ? directoryPrefix
-              : resolvedThresholdGroup;
-
-          if (
-            file === absoluteThresholdGroup ||
-            file.startsWith(directoryPrefix)
-          ) {
-            groupTypeByThresholdGroup[thresholdGroup] =
-              THRESHOLD_GROUP_TYPES.PATH;
-            agg.push([file, thresholdGroup]);
+          if (pathThresholdGroups.has(thresholdGroup)) {
+            if (isInThresholdPath(file, thresholdGroup)) {
+              groupTypeByThresholdGroup[thresholdGroup] =
+                THRESHOLD_GROUP_TYPES.PATH;
+              agg.push([file, thresholdGroup]);
+            }
             return agg;
           }
 

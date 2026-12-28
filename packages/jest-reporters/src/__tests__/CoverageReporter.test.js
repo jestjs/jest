@@ -425,6 +425,48 @@ describe('onRunComplete', () => {
     expect(testReporter.getLastError()).toBeUndefined();
   });
 
+  describe('a path that is also a glob', () => {
+    // As a glob, this path matches "i.js", and not "[id].js".
+    const threshold = fixturePath('brackets/[id].js');
+    const literal = path.resolve(threshold);
+    const globMatch = path.resolve(fixturePath('brackets/i.js'));
+
+    test.each([
+      ['first', [literal, globMatch]],
+      ['last', [globMatch, literal]],
+    ])('checks only that file if it is covered %s', async (_, files) => {
+      const {createCoverageMap} = libCoverage;
+      const statements = {
+        [globMatch]: {covered: 10, pct: 100, skipped: 0, total: 10},
+        [literal]: {covered: 5, pct: 50, skipped: 0, total: 10},
+      };
+      libCoverage.createCoverageMap = jest.fn(() => ({
+        ...createCoverageMap(),
+        fileCoverageFor: file => ({
+          toSummary: () =>
+            libCoverage.createCoverageSummary({
+              branches: {covered: 0, pct: 0, skipped: 0, total: 0},
+              functions: {covered: 0, pct: 0, skipped: 0, total: 0},
+              lines: {covered: 0, pct: 0, skipped: 0, total: 0},
+              statements: statements[file],
+            }),
+        }),
+        files: () => files,
+      }));
+      const testReporter = new CoverageReporter({
+        collectCoverage: true,
+        coverageThreshold: {[threshold]: {statements: 60}},
+      });
+      testReporter.log = jest.fn();
+
+      await testReporter.onRunComplete(new Set(), mockAggResults);
+
+      expect(testReporter.getLastError()?.message).toBe(
+        `Jest: Coverage for statements (50%) does not meet "${threshold}" threshold (60%)`,
+      );
+    });
+  });
+
   test('counts path-test-files toward global coverage instead of path-test', async () => {
     const testReporter = new CoverageReporter({
       collectCoverage: true,
