@@ -748,7 +748,9 @@ type ModernFakeTimersConfig = {
 };
 ```
 
-:::info Legacy Fake Timers
+:::warning Legacy Fake Timers
+
+Legacy fake timers are deprecated and will be removed in Jest 32.
 
 For some reason you might have to use legacy implementation of fake timers. Here is how to enable it globally (additional options are not supported):
 

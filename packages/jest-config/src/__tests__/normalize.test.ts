@@ -930,6 +930,39 @@ describe('testRunner', () => {
   });
 });
 
+describe('legacyFakeTimers', () => {
+  let warn: jest.Spied<typeof console.warn>;
+
+  beforeEach(() => {
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('warns that it is deprecated', async () => {
+    const {options} = await normalize(
+      {
+        fakeTimers: {enableGlobally: true, legacyFakeTimers: true},
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.fakeTimers.legacyFakeTimers).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('Deprecation Warning');
+    expect(warn.mock.calls[0][0]).toContain('"fakeTimers.legacyFakeTimers"');
+  });
+
+  test.each([
+    undefined,
+    {enableGlobally: true},
+    {legacyFakeTimers: false as const},
+  ])('does not warn about `fakeTimers: %j`', async fakeTimers => {
+    await normalize({fakeTimers, rootDir: '/root/path/foo'}, {} as Config.Argv);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('coverageDirectory', () => {
   it('defaults to <rootDir>/coverage', async () => {
     const {options} = await normalize(

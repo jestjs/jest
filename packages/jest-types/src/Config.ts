@@ -94,6 +94,8 @@ export type LegacyFakeTimersConfig = {
    *
    * @defaultValue
    * The default is `false`.
+   *
+   * @deprecated Will be removed in Jest 32.
    */
   legacyFakeTimers?: true;
 };

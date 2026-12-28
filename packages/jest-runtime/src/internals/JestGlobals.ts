@@ -67,6 +67,20 @@ type ModuleIndependentMembers = ReturnType<
   JestGlobals['buildModuleIndependentMembers']
 >;
 
+// Outside the test files, so that each process warns once.
+let hasWarnedAboutLegacyFakeTimers = false;
+
+function warnAboutLegacyFakeTimers() {
+  if (hasWarnedAboutLegacyFakeTimers) {
+    return;
+  }
+  hasWarnedAboutLegacyFakeTimers = true;
+  process.emitWarning(
+    '`jest.useFakeTimers({legacyFakeTimers: true})` is deprecated and will be removed in Jest 32. Use `jest.useFakeTimers()`.',
+    {code: 'JEST-02', type: 'DeprecationWarning'},
+  );
+}
+
 export class JestGlobals {
   private readonly config: Config.ProjectConfig;
   private readonly globalConfig: Config.GlobalConfig;
@@ -388,6 +402,10 @@ export class JestGlobals {
             ...FAKE_TIMERS_OPTIONS,
           ].join(', ')}.`,
         );
+      }
+
+      if (fakeTimersConfig?.legacyFakeTimers) {
+        warnAboutLegacyFakeTimers();
       }
 
       fakeTimersConfig = {

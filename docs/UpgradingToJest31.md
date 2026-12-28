@@ -48,6 +48,14 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
 
+### Legacy fake timers are deprecated
+
+Jest now warns when a config or a test sets `legacyFakeTimers: true`, and Jest 32 will remove the option. Remove it to use the default fake timers. These are the differences you may notice:
+
+- `Date`, `performance`, `queueMicrotask` and a few other APIs are mocked too. List the ones to keep in [`doNotFake`](Configuration.md#faketimers-object).
+- Timer functions are no longer mock functions. To check that code called one, use `jest.spyOn(globalThis, 'setTimeout')` after `jest.useFakeTimers()`.
+- `jest.runAllImmediates()` is not available. Use `jest.runAllTimers()`.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles

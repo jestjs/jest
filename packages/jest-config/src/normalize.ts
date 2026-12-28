@@ -110,6 +110,14 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+const logDeprecation = (message: string) => {
+  logValidationWarning(
+    `${BULLET}Deprecation Warning`,
+    message,
+    DOCUMENTATION_NOTE,
+  );
+};
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -656,6 +664,13 @@ export default async function normalize(
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
+  }
+
+  if (options.fakeTimers?.legacyFakeTimers) {
+    logDeprecation(
+      `  Option ${chalk.bold('"fakeTimers.legacyFakeTimers"')} is deprecated and will be removed in Jest 32.\n` +
+        '  Remove it to use the default fake timers.',
+    );
   }
 
   if (!options.setupFilesAfterEnv) {
