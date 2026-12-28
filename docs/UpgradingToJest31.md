@@ -85,12 +85,6 @@ Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-proj
 
 A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
-### `testTimeout` in a project config
-
-Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
-
-If tests now time out, raise the project's `testTimeout` or remove it.
-
 ### Hooks after a failed `beforeAll`
 
 When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
@@ -100,6 +94,12 @@ When a `beforeAll` hook fails, Jest marks the tests it applies to as failed with
 - the `afterEach` hooks
 
 `afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
+### `testTimeout` in a project config
+
+Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
+
+If tests now time out, raise the project's `testTimeout` or remove it.
 
 ### `jest.setTimeout` inside tests and hooks
 
