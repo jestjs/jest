@@ -121,6 +121,24 @@ describe('readConfigFileAndSetRootDir', () => {
 
       expect(config).toEqual({bail: true, rootDir});
     });
+
+    test('names the file and the position if the JSON is invalid', async () => {
+      jest
+        .mocked(fs.readFileSync)
+        .mockReturnValueOnce('{\n  // test comment\n  "bail": true,\n}');
+      const configPath = path.resolve('some', 'jest.config.json');
+
+      const error = await readConfigFileAndSetRootDir(configPath).catch(
+        error => error,
+      );
+
+      expect(error.message).toBe(
+        `Jest: Failed to parse the JSON config file ${configPath}\n` +
+          `  ${error.cause}`,
+      );
+      expect(error.cause).toBeInstanceOf(SyntaxError);
+      expect(error.message).toContain('(line 4 column 1)');
+    });
   });
 
   describe('package.json file', () => {
