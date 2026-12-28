@@ -243,13 +243,15 @@ export class CoreModuleProvider {
     // through the globals fake timers replace. Hand out the faked module
     // instead, unless the test explicitly asked for the real one.
     if (moduleWithoutNodePrefix === 'timers/promises' && !isRequireActual) {
-      const fakeTimers = this.environment.fakeTimersModern;
+      // Environments can lack modern fake timers, or bring an
+      // `@jest/fake-timers` version without `timersPromises`.
+      const timersPromises = this.environment.fakeTimersModern?.timersPromises;
 
-      if (fakeTimers !== null) {
+      if (timersPromises !== undefined) {
         // The real module is protected below, so the faked one is too: tests
         // are free to assign it to a global.
-        protectProperties(fakeTimers.timersPromises);
-        return fakeTimers.timersPromises;
+        protectProperties(timersPromises);
+        return timersPromises;
       }
     }
 

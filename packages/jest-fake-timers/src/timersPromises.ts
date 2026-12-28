@@ -13,10 +13,8 @@ import type {
 } from '@sinonjs/fake-timers';
 
 /**
- * `timers/promises` APIs that fake timers can drive. `scheduler.yield` is
- * deliberately absent: it does not schedule a timer at all, it hands control
- * back to the event loop with an internal immediate that fake timers cannot
- * intercept.
+ * `timers/promises` APIs that fake timers can drive. `scheduler.yield` stays
+ * real: it only hands control back to the event loop.
  */
 export type FakeableTimersPromisesAPI =
   'setImmediate' | 'setInterval' | 'setTimeout';
@@ -43,8 +41,9 @@ const abortError = (signal: AbortSignal): Error => {
   return error;
 };
 
+// Timers are numbers without `unref` when the global object is a browser window.
 const unrefTimer = (timer: TimerId): void => {
-  (timer as unknown as {unref: () => void}).unref();
+  (timer as unknown as {unref?: () => void}).unref?.();
 };
 
 const createFakeTimer = <T>(
@@ -88,78 +87,56 @@ const createFakeTimer = <T>(
     }
   });
 
-const createFakeInterval = <T>(
+// Like in Node, the timer starts with the first `next()` call, and ticks that
+// nobody waited for are kept and yielded later.
+async function* createFakeInterval<T>(
   clock: InstalledClock,
   delay: number,
   value: T,
   options: AbortableOptions,
-): NodeJS.AsyncIterator<T> => {
-  const {signal} = options;
-  const isAborted = signal?.aborted === true;
-  let resolveConsumer: (() => void) | undefined;
-  let rejectConsumer: ((error: Error) => void) | undefined;
+): NodeJS.AsyncIterator<T> {
+  const {ref, signal} = options;
 
-  // Ticks nobody is waiting for are dropped, like the real API: the iterator
-  // only ever produces the tick the current `next()` call is waiting for.
-  const onTick = () => {
-    if (resolveConsumer === undefined) {
-      return;
-    }
-
-    const resolve = resolveConsumer;
-    resolveConsumer = undefined;
-    rejectConsumer = undefined;
-    resolve();
-  };
-
-  const onAbort = () => {
-    // The real API stops ticking as soon as the signal is aborted, whether or
-    // not anyone is waiting for the next tick.
-    if (timer !== undefined) {
-      clock.clearInterval(timer);
-    }
-
-    if (rejectConsumer === undefined) {
-      return;
-    }
-
-    const reject = rejectConsumer;
-    resolveConsumer = undefined;
-    rejectConsumer = undefined;
-    reject(abortError(signal!));
-  };
-
-  const timer = isAborted ? undefined : clock.setInterval(onTick, delay);
-
-  if (timer !== undefined) {
-    if (options.ref === false) {
-      unrefTimer(timer);
-    }
-    signal?.addEventListener('abort', onAbort, {once: true});
+  if (signal?.aborted === true) {
+    throw abortError(signal);
   }
 
-  return (async function* fakeInterval() {
-    try {
-      for (;;) {
-        if (signal?.aborted === true) {
-          throw abortError(signal);
-        }
+  let pendingTicks = 0;
+  let wakeConsumer: (() => void) | undefined;
 
-        await new Promise<void>((resolve, reject) => {
-          resolveConsumer = resolve;
-          rejectConsumer = reject;
-        });
+  const timer = clock.setInterval(() => {
+    pendingTicks++;
+    wakeConsumer?.();
+  }, delay);
 
+  const onAbort = () => {
+    clock.clearInterval(timer);
+    wakeConsumer?.();
+  };
+
+  signal?.addEventListener('abort', onAbort, {once: true});
+
+  if (ref === false) {
+    unrefTimer(timer);
+  }
+
+  try {
+    while (!signal?.aborted) {
+      if (pendingTicks === 0) {
+        const {promise, resolve} = Promise.withResolvers<void>();
+        wakeConsumer = resolve;
+        await promise;
+      }
+      for (; pendingTicks > 0; pendingTicks--) {
         yield value;
       }
-    } finally {
-      if (timer !== undefined) {
-        clock.clearInterval(timer);
-      }
-      signal?.removeEventListener('abort', onAbort);
     }
-  })();
-};
+    throw abortError(signal);
+  } finally {
+    clock.clearInterval(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
 
 /**
  * Builds a `timers/promises` module whose functions resolve on the fake clock

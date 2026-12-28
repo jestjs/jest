@@ -101,9 +101,9 @@ test('setInterval produces one tick per fake interval', async () => {
 
   const iterator = timersPromises.setInterval(100, 'tick');
 
+  let pending = iterator.next();
   expect(jest.getTimerCount()).toBe(1);
 
-  let pending = iterator.next();
   await jest.advanceTimersByTimeAsync(100);
   await expect(pending).resolves.toEqual({done: false, value: 'tick'});
 

@@ -1,6 +1,6 @@
 ---
-'@jest/fake-timers': minor
-jest-runtime: minor
+'@jest/fake-timers': major
+jest-runtime: major
 _:
   pr: 16460
 ---

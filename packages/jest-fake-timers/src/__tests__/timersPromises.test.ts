@@ -8,7 +8,7 @@
 import {makeProjectConfig} from '@jest/test-utils';
 import FakeTimers from '../modernFakeTimers';
 
-const createTimers = (config = makeProjectConfig()) => {
+const createTimers = (config = makeProjectConfig(), globals = {}) => {
   const global = {
     Date,
     Promise,
@@ -19,6 +19,7 @@ const createTimers = (config = makeProjectConfig()) => {
     setImmediate,
     setInterval,
     setTimeout,
+    ...globals,
   } as unknown as typeof globalThis;
 
   return new FakeTimers({config, global});
@@ -100,6 +101,36 @@ describe('timersPromises', () => {
     await expect(promise).resolves.toBe('value');
   });
 
+  it('accepts `ref: false` when timers are numbers, as in jsdom', async () => {
+    const toNumber = () => 1;
+    timers = createTimers(makeProjectConfig(), {
+      setInterval: toNumber,
+      setTimeout: toNumber,
+    });
+    timers.useFakeTimers();
+
+    const {setInterval, setTimeout} = timers.timersPromises;
+    const timeout = setTimeout(100, 'timeout', {ref: false});
+    const interval = setInterval(100, 'interval', {ref: false}).next();
+
+    await timers.advanceTimersByTimeAsync(100);
+    await expect(timeout).resolves.toBe('timeout');
+    await expect(interval).resolves.toEqual({done: false, value: 'interval'});
+  });
+
+  it('resolves in the same microtask as a promise around the global `setTimeout`', async () => {
+    timers.useFakeTimers();
+
+    let isResolved = false;
+    void timers.timersPromises.setTimeout(100).then(() => {
+      isResolved = true;
+    });
+
+    timers.advanceTimersByTime(100);
+    await Promise.resolve();
+    expect(isResolved).toBe(true);
+  });
+
   it('rejects an already aborted signal without scheduling a timer', async () => {
     timers.useFakeTimers();
 
@@ -136,9 +167,9 @@ describe('timersPromises', () => {
 
     const iterator = timers.timersPromises.setInterval(100, 'tick');
 
+    const firstTick = iterator.next();
     expect(timers.getTimerCount()).toBe(1);
 
-    const firstTick = iterator.next();
     await timers.advanceTimersByTimeAsync(100);
     await expect(firstTick).resolves.toEqual({done: false, value: 'tick'});
 
@@ -153,28 +184,31 @@ describe('timersPromises', () => {
     expect(timers.getTimerCount()).toBe(0);
   });
 
-  it('drops interval ticks that nobody is waiting for', async () => {
+  it('keeps interval ticks that nobody is waiting for', async () => {
     timers.useFakeTimers();
 
-    const iterator = timers.timersPromises.setInterval(100, 'tick');
+    let ticks = 0;
+    const consume = async () => {
+      for await (const _ of timers.timersPromises.setInterval(100)) {
+        ticks++;
+      }
+    };
+    void consume();
 
-    // Ticks that happen while no `next()` call is pending are dropped.
-    await timers.advanceTimersByTimeAsync(200);
+    timers.advanceTimersByTime(300);
+    await timers.advanceTimersByTimeAsync(0);
 
-    let resolutions = 0;
-    const tick = iterator.next().then(result => {
-      resolutions++;
-      return result;
-    });
+    expect(ticks).toBe(3);
+  });
 
-    await timers.advanceTimersByTimeAsync(50);
-    await Promise.resolve();
-    expect(resolutions).toBe(0);
+  it('starts an interval with the first `next()` call', async () => {
+    timers.useFakeTimers();
 
-    await timers.advanceTimersByTimeAsync(50);
-    await expect(tick).resolves.toEqual({done: false, value: 'tick'});
+    const iterator = timers.timersPromises.setInterval(100);
+    expect(timers.getTimerCount()).toBe(0);
 
-    await iterator.return();
+    await iterator.return!();
+    expect(timers.getTimerCount()).toBe(0);
   });
 
   it('stops an interval and rejects the pending tick when aborted', async () => {

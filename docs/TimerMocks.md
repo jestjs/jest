@@ -212,7 +212,7 @@ test('allows mocking `performance.mark()`', () => {
 
 ## `node:timers/promises`
 
-The timers of [`node:timers/promises`](https://nodejs.org/api/timers.html#timerspromisessettimeoutdelay-value-options) are built on Node's internal timers, so they never go through the timer globals that fake timers replace. Jest therefore replaces the module itself while fake timers are installed, so its timers run on the fake clock:
+The timers of [`node:timers/promises`](https://nodejs.org/api/timers.html#timerspromisessettimeoutdelay-value-options) are built on Node's internal timers, so they never go through the timer globals that fake timers replace. Jest therefore replaces the module itself, so its timers run on the fake clock while fake timers are on:
 
 ```js
 const timersPromises = require('node:timers/promises');
@@ -228,6 +228,22 @@ test('resolves once the fake clock has advanced', async () => {
 });
 ```
 
-`setTimeout`, `setImmediate`, `setInterval` and `scheduler.wait` are driven by the fake clock, including their `signal` and `ref` options, and `jest.getTimerCount()` counts the timers they create. `scheduler.yield()` is not faked, because it does not schedule a Node timer.
+`setTimeout`, `setImmediate`, `setInterval` and `scheduler.wait` are driven by the fake clock, including their `signal` and `ref` options, and `jest.getTimerCount()` counts the timers they create. `scheduler.yield()` is not faked. `require('timers').promises` and legacy fake timers keep the real timers, and so does `setImmediate` in jsdom, which has no global `setImmediate`.
 
-While fake timers are installed the object returned by `require('timers/promises')` is not the same object as the built-in module; `jest.requireActual('timers/promises')` returns the real one. With fake timers uninstalled the built-in module is handed out unchanged.
+`require('timers/promises')` returns a Jest object that uses the real timers when fake timers are off. `jest.requireActual('timers/promises')` returns the built-in module. To keep the real timers in a test file, mock the module with the built-in one:
+
+```js
+jest.mock('timers/promises', () => jest.requireActual('timers/promises'));
+```
+
+This covers dependencies and works with `fakeTimers.enableGlobally`. To keep the real timers in every test file, put the line in a [`setupFiles`](Configuration.md#setupfiles-array) module.
+
+With [native ESM](ECMAScriptModules.md), `jest.mock` only covers modules that call `require()`. For `import`, also add this in a `setupFiles` module:
+
+```js
+import {jest} from '@jest/globals';
+
+jest.unstable_mockModule('timers/promises', () =>
+  jest.requireActual('timers/promises'),
+);
+```

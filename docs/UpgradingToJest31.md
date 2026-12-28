@@ -120,6 +120,18 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
+### Fake timers cover `node:timers/promises`
+
+With fake timers on, `setTimeout`, `setImmediate`, `setInterval` and `scheduler.wait` from `node:timers/promises` wait for the fake clock. In Jest 30 they used real timers. A test that awaits one of them without advancing the clock, directly or in a dependency, now times out.
+
+Advance the clock, for example with `jest.advanceTimersByTimeAsync()`. To keep the real timers in a test file, mock the module with the built-in one:
+
+```js
+jest.mock('timers/promises', () => jest.requireActual('timers/promises'));
+```
+
+This covers dependencies and works with `fakeTimers.enableGlobally`. With native ESM, `import` needs one more line. See [Timer Mocks](/docs/timer-mocks#nodetimerspromises).
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions
