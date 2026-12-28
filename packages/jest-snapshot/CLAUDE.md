@@ -9,7 +9,7 @@ The non-obvious files:
 - `State.ts` — `SnapshotState`: one instance per test file. `match()` is called per assertion; `save()` is called at teardown and triggers all on-disk writes.
 - `InlineSnapshots.ts` — `saveInlineSnapshots(snapshots, rootDir, prettierPath)`. **Synchronous from the caller's perspective** even though it can call into prettier via a `synckit` worker.
 - `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds `toMatchInlineSnapshot(`...`)` template literals and patches them. The hairiest code in the package.
-- `worker.ts` — `synckit`-worker entry. Runs prettier in a child process so prettier 2 vs 3 differences are isolated from the main thread.
+- `worker.ts` — `synckit`-worker entry. Runs `formatWithPrettier.ts` in a worker thread.
 - `SnapshotResolver.ts` — maps test path → snapshot file path. Supports user-supplied `snapshotResolver` via `createTranspilingRequire`.
 
 Snapshot file I/O (`getSnapshotData`, `saveSnapshotFile`, `keyToTestName`, `testNameToKey`, `escapeBacktickString`, `normalizeNewlines`) lives in the sibling `@jest/snapshot-utils`.
@@ -18,13 +18,13 @@ Snapshot file I/O (`getSnapshotData`, `saveSnapshotFile`, `keyToTestName`, `test
 
 ### Inline snapshot patching is synchronous — but prettier is async
 
-`saveInlineSnapshots` is called synchronously at test teardown. Babel parsing and AST patching are sync. But prettier (user-supplied via `prettierPath`) is async in v3, so the worker proxy uses `synckit` to call into a worker thread and block until it returns. The blocking sync wrapper is `createSyncFn(require.resolve('./worker'))`.
+`saveInlineSnapshots` is called synchronously at test teardown. Babel parsing and AST patching are sync. But prettier (user-supplied via `prettierPath`) is async, so the worker proxy uses `synckit` to call into a worker thread and block until it returns. The blocking sync wrapper is `createSyncFn(require.resolve('./worker'))`.
 
 Three implications:
 
 1. **Don't `await` inside `saveInlineSnapshots`**. The whole function must complete before the test runner exits the file.
-2. **The worker is per-prettier-path-cached** (`cachedPrettier` map). Don't re-instantiate it per call.
-3. **Prettier 2 vs 3**: prettier 2 was sync; prettier 3 is async-only. The legacy sync path is preserved via `prettier-v2` types when the user's prettier resolves to v2. New code shouldn't reach for `prettier-v2` — it exists only to type the legacy code path.
+2. **The worker is per-prettier-path-cached** (`cachedWorkers` map). Don't re-instantiate it per call.
+3. **Prettier 3 or later only**: an older version throws when inline snapshots are written.
 
 ### Snapshot file format invariants
 

@@ -592,6 +592,58 @@ test('saveInlineSnapshots() indents multi-line snapshots with tabs', async () =>
   );
 });
 
+test('saveInlineSnapshots() leaves a snapshot that Jest 30 indented by 1 space', async () => {
+  const filename = path.join(dir, 'my.test.js');
+  const oldSnapshot =
+    "  expect({a: 'a'}).toMatchInlineSnapshot(`\n" +
+    '   {\n' +
+    '     "a": "a",\n' +
+    '   }\n' +
+    '  `);\n';
+  fs.writeFileSync(
+    filename,
+    `it('is a test', () => {\n${oldSnapshot}  expect('b').toMatchInlineSnapshot();\n  expect('c').toMatchInlineSnapshot();\n});\nexpect('d').toMatchInlineSnapshot();\n`,
+  );
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
+    bracketSpacing: false,
+    singleQuote: true,
+  });
+
+  await saveWithPrettier([
+    {
+      frame: {column: 15, file: filename, line: 7} as Frame,
+      snapshot: '\n{\n  "b": "b",\n}\n',
+    },
+    {
+      // Only looks like an old one, because its text starts with spaces.
+      frame: {column: 15, file: filename, line: 8} as Frame,
+      snapshot: '\n   c\nc\n',
+    },
+    {
+      frame: {column: 13, file: filename, line: 10} as Frame,
+      snapshot: '\n d\nd\n',
+    },
+  ]);
+
+  expect(fs.readFileSync(filename, 'utf8')).toBe(
+    `it('is a test', () => {\n${oldSnapshot}` +
+      "  expect('b').toMatchInlineSnapshot(`\n" +
+      '    {\n' +
+      '      "b": "b",\n' +
+      '    }\n' +
+      '  `);\n' +
+      "  expect('c').toMatchInlineSnapshot(`\n" +
+      '       c\n' +
+      '    c\n' +
+      '  `);\n' +
+      '});\n' +
+      "expect('d').toMatchInlineSnapshot(`\n" +
+      '   d\n' +
+      '  d\n' +
+      '`);\n',
+  );
+});
+
 test('saveInlineSnapshots() indents snapshots after prettier reformats', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
@@ -688,7 +740,7 @@ test('saveInlineSnapshots() prioritize parser from project/editor configuration'
     'const foo = {\n' +
       '  "1": "Some value",\n' +
       '};\n' +
-      'test("something", async () => {\n' +
+      'test("something", () => {\n' +
       '  expect("a").toMatchInlineSnapshot();\n' +
       '});\n',
   );
@@ -709,7 +761,7 @@ test('saveInlineSnapshots() prioritize parser from project/editor configuration'
     'const foo = {\n' +
       '  "1": "Some value",\n' +
       '};\n' +
-      'test("something", async () => {\n' +
+      'test("something", () => {\n' +
       '  expect("a").toMatchInlineSnapshot(`a`);\n' +
       '});\n',
   );

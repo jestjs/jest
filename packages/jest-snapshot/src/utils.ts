@@ -170,6 +170,11 @@ const indent = (
     .join('\n');
 };
 
+// The last line of a new snapshot is empty. Jest 30 indented snapshots by 1 space
+// if the Prettier config had no `tabWidth`, which `indent` doesn't recognize.
+const isIndented = (snapshot: string, startColumn: number) =>
+  startColumn > 0 && snapshot.endsWith(`\n${' '.repeat(startColumn)}`);
+
 // Loading babel costs well over a hundred modules, and only writing inline
 // snapshots needs it, so defer it until the first snapshot is processed.
 function loadBabel() {
@@ -310,7 +315,7 @@ export const processInlineSnapshotsWithBabel = (
 
 export const processPrettierAst = (
   ast: File,
-  options: Record<string, any> | null,
+  options: {tabWidth: number; useTabs?: boolean},
   snapshotMatcherNames: Array<string>,
 ): void => {
   const {isAwaitExpression, traverse} = getBabel();
@@ -348,17 +353,16 @@ export const processPrettierAst = (
         ? parent.loc.start.column
         : callee.loc.start.column;
 
-    const useSpaces = !options?.useTabs;
+    if (isIndented(snapshot, startColumn)) {
+      return;
+    }
+
+    const useSpaces = !options.useTabs;
     snapshot = indent(
       snapshot,
-      Math.ceil(
-        startColumn /
-          (useSpaces
-            ? (options?.tabWidth ?? 1)
-            : // Each tab is 2 characters.
-              2),
-      ),
-      useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
+      // Each tab is 2 characters.
+      Math.ceil(startColumn / (useSpaces ? options.tabWidth : 2)),
+      useSpaces ? ' '.repeat(options.tabWidth) : '\t',
     );
 
     (args[snapshotIndex!] as TemplateLiteral).quasis[0].value.raw = snapshot;
