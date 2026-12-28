@@ -18,13 +18,20 @@ import {
 
 jest.mock('graceful-fs', () => ({
   readFileSync: jest.fn(),
-  realpathSync: Object.assign(jest.fn(), {native: jest.fn()}),
   statSync: jest.fn(),
+}));
+
+// `jest-util` looks up real paths with `fs`.
+jest.mock('fs', () => ({
+  ...jest.requireActual<typeof import('fs')>('fs'),
+  realpathSync: Object.assign(jest.fn(), {native: jest.fn()}),
 }));
 
 const mockStatSync = jest.mocked(fs.statSync);
 const mockReadFileSync = jest.mocked(fs.readFileSync);
-const mockRealpathNative = jest.mocked(fs.realpathSync.native);
+const mockRealpathNative = jest.mocked(
+  jest.requireMock<typeof import('fs')>('fs').realpathSync.native,
+);
 
 const fileStats = {
   isDirectory: () => false,
