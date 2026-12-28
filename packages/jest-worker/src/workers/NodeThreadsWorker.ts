@@ -9,6 +9,7 @@ import {totalmem} from 'node:os';
 import {Worker} from 'node:worker_threads';
 import mergeStream from 'merge-stream';
 import {
+  CHILD_MESSAGE_CALL,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
   type ChildMessage,
@@ -299,13 +300,13 @@ export default class ExperimentalWorker
   ): void {
     onProcessStart(this);
     this._onProcessEnd = (...args) => {
-      const hasRequest = !!this._request;
+      const ranTask = this._request?.[0] === CHILD_MESSAGE_CALL;
 
       // Clean the request to avoid sending past requests to workers that fail
       // while waiting for a new request (timers, unhandled rejections...)
       this._request = null;
 
-      if (hasRequest && this._childIdleMemoryUsageLimit !== null) {
+      if (ranTask && this._childIdleMemoryUsageLimit !== null) {
         if (this._childIdleMemoryUsageLimit !== 0) {
           this.checkMemoryUsage();
         } else if (this.state === WorkerStates.OK) {

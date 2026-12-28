@@ -10,6 +10,7 @@ import {PassThrough, type Stream} from 'stream';
 import getStream from 'get-stream';
 import {
   CHILD_MESSAGE_CALL,
+  CHILD_MESSAGE_CALL_SETUP,
   CHILD_MESSAGE_END,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
@@ -900,6 +901,20 @@ describe('sending the next call during an idle memory check', () => {
     expect(forkInterface).not.toBe(oldChild);
     expect(callsSentTo(oldChild)).toEqual([firstCall]);
     expect(callsSentTo(forkInterface)).toEqual([nextCall]);
+  });
+
+  it('does not restart after an explicit setup', () => {
+    const worker = createWorker(0);
+
+    worker.send([CHILD_MESSAGE_CALL_SETUP], noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+
+    expect(childProcess.fork).toHaveBeenCalledTimes(1);
+    expect(worker.state).toBe(WorkerStates.OK);
+
+    worker.send(firstCall, noop, noop, noop);
+    forkInterface.emit('message', [PARENT_MESSAGE_OK]);
+    expect(worker.state).toBe(WorkerStates.RESTARTING);
   });
 
   it('does not count the restart as a retry of the call', () => {

@@ -10,6 +10,7 @@ import {totalmem} from 'node:os';
 import mergeStream from 'merge-stream';
 import {stdout as stdoutSupportsColor} from 'supports-color';
 import {
+  CHILD_MESSAGE_CALL,
   CHILD_MESSAGE_END,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
@@ -485,14 +486,14 @@ export default class ChildProcessWorker
     onProcessStart(this);
 
     this._onProcessEnd = (...args) => {
-      const hasRequest = !!this._request;
+      const ranTask = this._request?.[0] === CHILD_MESSAGE_CALL;
 
       // Clean the request to avoid sending past requests to workers that fail
       // while waiting for a new request (timers, unhandled rejections...)
       this._request = null;
 
       if (
-        hasRequest &&
+        ranTask &&
         this._childIdleMemoryUsageLimit !== null &&
         this._child.connected
       ) {

@@ -10,6 +10,7 @@ import {PassThrough, type Stream} from 'stream';
 import getStream from 'get-stream';
 import {
   CHILD_MESSAGE_CALL,
+  CHILD_MESSAGE_CALL_SETUP,
   CHILD_MESSAGE_INITIALIZE,
   CHILD_MESSAGE_MEM_USAGE,
   type ChildMessageCall,
@@ -541,6 +542,20 @@ describe('sending the next call during an idle memory check', () => {
 
     expect(worker.state).toBe(WorkerStates.SHUT_DOWN);
     expect(workerThreads).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restart after an explicit setup', () => {
+    const worker = createWorker(3, 0);
+    currentThread().emit('online');
+    worker.send([CHILD_MESSAGE_CALL_SETUP], noop, noop, noop);
+    currentThread().emit('message', [PARENT_MESSAGE_OK]);
+
+    expect(workerThreads).toHaveBeenCalledTimes(1);
+    expect(worker.state).toBe(WorkerStates.OK);
+
+    worker.send(firstCall, noop, noop, noop);
+    currentThread().emit('message', [PARENT_MESSAGE_OK]);
+    expect(worker.state).toBe(WorkerStates.RESTARTING);
   });
 
   it('does not count the restart as a retry of the call', () => {
