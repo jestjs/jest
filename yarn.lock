@@ -4716,7 +4716,7 @@ __metadata:
     tempy: "npm:^1.0.1"
     ts-node: "npm:^10.5.0"
     tstyche: "npm:^8.0.0"
-    typescript: "npm:^5.8.3"
+    typescript: "npm:^6.0.3"
     typescript-eslint: "npm:^8.38.0"
     webpack: "npm:^5.68.0"
     webpack-node-externals: "npm:^3.0.0"
@@ -11841,7 +11841,7 @@ __metadata:
     jsdom: "npm:^26.1.0"
     rxjs: "npm:^7.8.2"
     tslib: "npm:^2.0.0"
-    typescript: "npm:^5.8.3"
+    typescript: "npm:^6.0.3"
     zone.js: "npm:~0.16.0"
   languageName: unknown
   linkType: soft
@@ -11879,7 +11879,7 @@ __metadata:
     babel-jest: "workspace:*"
     expect: "workspace:*"
     jest: "workspace:*"
-    typescript: "npm:^5.8.3"
+    typescript: "npm:^6.0.3"
   languageName: unknown
   linkType: soft
 
@@ -12021,7 +12021,7 @@ __metadata:
     jest-environment-jsdom: "workspace:*"
     react: "npm:^19.2.3"
     react-dom: "npm:^19.2.3"
-    typescript: "npm:^5.8.3"
+    typescript: "npm:^6.0.3"
   languageName: unknown
   linkType: soft
 
@@ -14518,7 +14518,7 @@ __metadata:
     slash: "npm:^3.0.0"
     strip-json-comments: "npm:^3.1.1"
     ts-node: "npm:^10.5.0"
-    typescript: "npm:^5.8.3"
+    typescript: "npm:^6.0.3"
   peerDependencies:
     "@types/node": "*"
     esbuild-register: ">=3.4.0"
@@ -21866,7 +21866,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript@npm:6.0.3":
+"typescript@npm:6.0.3, typescript@npm:^6.0.3":
   version: 6.0.3
   resolution: "typescript@npm:6.0.3"
   bin:
@@ -21886,7 +21886,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript@patch:typescript@npm%3A6.0.3#optional!builtin<compat/typescript>":
+"typescript@patch:typescript@npm%3A6.0.3#optional!builtin<compat/typescript>, typescript@patch:typescript@npm%3A^6.0.3#optional!builtin<compat/typescript>":
   version: 6.0.3
   resolution: "typescript@patch:typescript@npm%3A6.0.3#optional!builtin<compat/typescript>::version=6.0.3&hash=5786d5"
   bin:

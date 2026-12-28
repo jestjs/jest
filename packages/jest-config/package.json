@@ -67,7 +67,7 @@
     "esbuild-register": "^3.6.0",
     "semver": "^7.7.2",
     "ts-node": "^10.5.0",
-    "typescript": "^5.8.3"
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

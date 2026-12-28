@@ -3,7 +3,9 @@
     "target": "ESNext",
     "noEmit": true,
     "module": "commonjs",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "strict": false,
+    "types": ["node"]
   },
   "include": ["./**/*"]
 }
