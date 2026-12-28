@@ -651,7 +651,7 @@ export default class CoverageReporter extends BaseReporter {
       // result and multiply its range counts by how often it was seen
       // instead of expanding the counts into copies.
       const merged = mergeProcessCovs(
-        [...coverages.values()].map(({count, result}) => ({
+        coverages.values().toArray().map(({count, result}) => ({
           result: [
             {
               ...result,
@@ -696,7 +696,9 @@ export default class CoverageReporter extends BaseReporter {
       const sourcesNotOnDisk = new Map<string, string>();
 
       const convertedScripts = await Promise.all(
-        [...this._v8ScriptsByUrl.values()]
+        this._v8ScriptsByUrl
+          .values()
+          .toArray()
           .flat()
           .map(script => this._convertV8Script(script, sourcesNotOnDisk)),
       );

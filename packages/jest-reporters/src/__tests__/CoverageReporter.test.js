@@ -731,9 +731,15 @@ describe('onRunComplete', () => {
       const Worker = await run({
         maxWorkers: 8,
         setUp: testReporter => {
-          testReporter._v8CoverageResults = [
-            files.map(url => ({result: {functions: [], url}})),
-          ];
+          testReporter.onTestResult(
+            {},
+            {
+              v8Coverage: files.map(url => ({
+                codeTransformResult: undefined,
+                result: {functions: [], scriptId: '1', url},
+              })),
+            },
+          );
         },
       });
 
@@ -780,17 +786,17 @@ describe('onRunComplete', () => {
     });
 
     test('does not go through V8 results when there are no candidates', async () => {
-      const flat = jest.fn(() => []);
+      const keys = jest.fn(() => []);
       await run({
         candidates: [],
         maxWorkers: 8,
         setUp: testReporter => {
-          testReporter._v8CoverageResults = {flat};
+          testReporter._v8ScriptsByUrl = {keys};
           testReporter._getCoverageResult = () => ({map: {}});
         },
       });
 
-      expect(flat).not.toHaveBeenCalled();
+      expect(keys).not.toHaveBeenCalled();
     });
 
     // Guards against using only the number of untested files.
