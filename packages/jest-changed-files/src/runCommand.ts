@@ -3,38 +3,32 @@
  *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
- *
  */
 
-import {
-  type ChildProcess,
-  type ExecFileOptions,
-  execFile,
-} from 'node:child_process';
-import {promisify} from 'node:util';
-
-const execFileAsync = promisify(execFile);
-
-const MAX_OUTPUT_BYTES = 100_000_000;
+import type {ChildProcess} from 'node:child_process';
+import {x} from 'tinyexec';
 
 /**
  * Runs a command and returns its output without the last line break. Rejects if
- * the command is missing or fails. `child` is the running process.
+ * the command is missing or fails. `onStart` gets the running process.
  */
-export default function runCommand(
+export default async function runCommand(
   command: string,
   args: Array<string>,
-  options: Pick<ExecFileOptions, 'cwd' | 'env'>,
-): Promise<string> & {child: ChildProcess} {
-  const running = execFileAsync(command, args, {
-    ...options,
-    encoding: 'utf8',
-    maxBuffer: MAX_OUTPUT_BYTES,
-    windowsHide: true,
-  });
+  nodeOptions: {cwd: string; env?: NodeJS.ProcessEnv},
+  onStart?: (child: ChildProcess) => void,
+): Promise<string> {
+  // `nodePath` would also look for the command in `node_modules/.bin`.
+  const running = x(command, args, {nodeOptions, nodePath: false});
+  if (running.process) {
+    onStart?.(running.process);
+  }
 
-  return Object.assign(
-    running.then(({stdout}) => stdout.replace(/\r?\n$/, '')),
-    {child: running.child},
-  );
+  const {exitCode, stderr, stdout} = await running;
+  if (exitCode !== 0) {
+    throw new Error(
+      `Command failed: ${[command, ...args].join(' ')}\n${stderr || stdout}`,
+    );
+  }
+  return stdout.replace(/\r?\n$/, '');
 }

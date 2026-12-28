@@ -4,6 +4,9 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
+
+import type {ChildProcess} from 'node:child_process';
+import {PassThrough} from 'node:stream';
 import type {SCMAdapter} from '../types';
 
 const mockRunCommand = jest.fn<typeof import('../runCommand').default>();
@@ -12,44 +15,53 @@ jest.mock('../runCommand', () => ({
   default: mockRunCommand,
 }));
 
+const kill = jest.fn();
 let sl: SCMAdapter;
 
-// Runs a script in place of `sl`.
-const useScript = (script: string) => {
-  const {default: runCommand} =
-    jest.requireActual<typeof import('../runCommand')>('../runCommand');
-  mockRunCommand.mockImplementation((_command, _args, options) =>
-    runCommand(process.execPath, ['-e', script], options),
+// Prints the output, and ends with it even if the process was stopped.
+const mockOutput = (output: string) => {
+  mockRunCommand.mockImplementation(
+    async (_command, _args, _options, onStart) => {
+      const stdout = new PassThrough();
+      onStart!({kill, stdout} as unknown as ChildProcess);
+      stdout.end(output);
+      await new Promise(resolve => stdout.once('end', resolve));
+      return output;
+    },
   );
 };
 
 beforeEach(() => {
   jest.resetModules();
   mockRunCommand.mockReset();
+  kill.mockReset();
   sl = (require('../sl') as typeof import('../sl')).default;
 });
 
 test('returns the root that Sapling prints', async () => {
-  useScript('console.log("/repo")');
+  mockOutput('/repo');
 
   await expect(sl.getRoot(__dirname)).resolves.toBe('/repo');
   expect(mockRunCommand).toHaveBeenCalledWith(
     'sl',
     ['root'],
-    expect.objectContaining({cwd: __dirname}),
+    {cwd: __dirname, env: expect.objectContaining({HGPLAIN: '1'})},
+    expect.any(Function),
   );
+  expect(kill).not.toHaveBeenCalled();
 });
 
-test('returns null outside of a repository', async () => {
-  useScript('process.exitCode = 255');
+test('returns null if the command fails', async () => {
+  mockRunCommand.mockRejectedValue(new Error('Command failed'));
 
   await expect(sl.getRoot(__dirname)).resolves.toBeNull();
 });
 
 test('stops the steam locomotive and does not start it again', async () => {
-  useScript('process.stdout.write("\\u001B[1m"); setInterval(() => {}, 1000)');
+  mockOutput('\u001B[1m');
 
   await expect(sl.getRoot(__dirname)).resolves.toBeNull();
   await expect(sl.getRoot(__dirname)).resolves.toBeNull();
+  expect(kill).toHaveBeenCalledWith('SIGKILL');
   expect(mockRunCommand).toHaveBeenCalledTimes(1);
 });

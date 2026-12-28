@@ -50,20 +50,21 @@ const adapter: SCMAdapter = {
     }
 
     try {
-      const command = runCommand('sl', ['root'], {cwd, env});
+      const root = await runCommand('sl', ['root'], {cwd, env}, child => {
+        // Check if we're calling sl (steam locomotive) instead of sl (sapling)
+        // by looking for the escape character in the first chunk of data.
+        child.stdout?.once('data', (data: Buffer) => {
+          if (data[0] !== 27) {
+            return;
+          }
 
-      // Check if we're calling sl (steam locomotive) instead of sl (sapling)
-      // by looking for the escape character in the first chunk of data.
-      command.child.stdout?.once('data', (data: string) => {
-        if (data.codePointAt(0) !== 27) {
-          return;
-        }
-
-        isSteamLocomotive = true;
-        command.child.kill();
+          isSteamLocomotive = true;
+          // It can ignore other signals.
+          child.kill('SIGKILL');
+        });
       });
 
-      return await command;
+      return isSteamLocomotive ? null : root;
     } catch {
       return null;
     }

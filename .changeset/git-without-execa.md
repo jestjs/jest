@@ -2,4 +2,4 @@
 jest-changed-files: patch
 ---
 
-Replace the `execa` dependency with `child_process` from Node
+Replace the `execa` dependency with `tinyexec`, which has no dependencies
