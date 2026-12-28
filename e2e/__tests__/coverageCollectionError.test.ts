@@ -46,7 +46,7 @@ test('fails if the source map of a tested file cannot be read', () => {
       jest: {
         coverageProvider: 'v8',
         testEnvironment: 'node',
-        transform: {'src/one\\.js$': '<rootDir>/transformer.js'},
+        transform: {'one\\.js$': '<rootDir>/transformer.js'},
       },
     }),
     'src/one.js': 'module.exports = 1;',
