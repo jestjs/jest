@@ -40,6 +40,15 @@ describe('Runtime', () => {
       expect(module.getModuleStateValue()).toBe(origModuleStateValue);
     });
 
+    it('retries loading a module that threw during mock generation', async () => {
+      const runtime = await createRuntime(__filename);
+      const root = runtime.requireModule(runtime.__mockRootPath);
+      const createMock = () => root.jest.createMockFromModule('./throwing.js');
+
+      expect(createMock).toThrow(/^throwing$/);
+      expect(createMock).toThrow(/^throwing$/);
+    });
+
     it('resolves mapped modules correctly', async () => {
       const runtime = await createRuntime(__filename, {moduleNameMapper});
       const root = runtime.requireModule(runtime.__mockRootPath);

@@ -793,26 +793,27 @@ export function generateMock<T>(
     resolution.resolveCjs(from, moduleName);
 
   if (!mockState.hasMockMetadata(modulePath)) {
-    // This allows us to handle circular dependencies while generating an
-    // automock
+    // Circular dependencies need a placeholder, but a retry must not reuse it.
     mockState.setMockMetadata(modulePath, moduleMocker.getMetadata({}) || {});
 
-    // In order to avoid it being possible for automocking to potentially
-    // cause side-effects within the module environment, we need to execute
-    // the module in isolation. This could cause issues if the module being
-    // mocked has calls into side-effectful APIs on another module.
-    const moduleExports = registries.withScratchRegistries(() =>
-      requireModule(from, moduleName),
-    );
-
-    const mockMetadata = moduleMocker.getMetadata(moduleExports);
-    if (mockMetadata == null) {
-      throw new Error(
-        `Failed to get mock metadata: ${modulePath}\n\n` +
-          'See: https://jestjs.io/docs/manual-mocks#content',
+    try {
+      // Isolate the load so automocking does not affect the real module cache.
+      const moduleExports = registries.withScratchRegistries(() =>
+        requireModule(from, moduleName),
       );
+
+      const mockMetadata = moduleMocker.getMetadata(moduleExports);
+      if (mockMetadata == null) {
+        throw new Error(
+          `Failed to get mock metadata: ${modulePath}\n\n` +
+            'See: https://jestjs.io/docs/manual-mocks#content',
+        );
+      }
+      mockState.setMockMetadata(modulePath, mockMetadata);
+    } catch (error) {
+      mockState.deleteMockMetadata(modulePath);
+      throw error;
     }
-    mockState.setMockMetadata(modulePath, mockMetadata);
   }
 
   const moduleMock = moduleMocker.generateFromMetadata<T>(
