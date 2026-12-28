@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {createContext} from 'node:vm';
+import nodeVm, {createContext} from 'node:vm';
 import type {Jest, JestEnvironment} from '@jest/environment';
 import {makeProjectConfig, testWithVmEsm} from '@jest/test-utils';
 import type {RequireBuilder} from '../cjsRequire';
@@ -242,9 +242,119 @@ describe('ModuleExecutor', () => {
     });
   });
 
-  // Without vm modules nothing can load the file as an ES module.
   const testWithoutVmModules = runtimeSupportsVmModules ? test.skip : test;
 
+  describe('dynamic import in a CommonJS file', () => {
+    const testEachWithVmEsm = runtimeSupportsVmModules
+      ? test.each
+      : test.skip.each;
+
+    function execWithDynamicImport(source: string, isInternalModule?: boolean) {
+      const dynamicImport = jest.fn<ModuleExecutorOptions['dynamicImport']>();
+      const executor = makeCompilingExecutor({
+        dynamicImport,
+        transformCache: {transform: () => source} as unknown as TransformCache,
+      });
+      const localModule = {
+        children: [],
+        exports: {} as unknown,
+        filename: '/m.js',
+        id: '/m.js',
+        isPreloading: false,
+        loaded: false,
+        path: '/',
+      };
+      executor.exec(
+        localModule,
+        isInternalModule === undefined
+          ? undefined
+          : {
+              isInternalModule,
+              supportsDynamicImport: true,
+              supportsExportNamespaceFrom: false,
+              supportsStaticESM: false,
+              supportsTopLevelAwait: false,
+            },
+        new Map(),
+        null,
+        undefined,
+      );
+      return {dynamicImport, exports: localModule.exports};
+    }
+
+    testEachWithVmEsm([
+      ['a call', "import('a')", false],
+      ['a call in an internal module', "import('a')", true],
+      [
+        'a string',
+        "Function.apply(null, ['return imp' + 'ort(\"a\")'])()",
+        false,
+      ],
+    ])('goes through Jest for %s', async (_name, expression, isInternal) => {
+      const {dynamicImport, exports} = execWithDynamicImport(
+        `module.exports = ${expression};`,
+        isInternal,
+      );
+      // The import fails because the mock does not return a module.
+      await expect(exports).rejects.toMatchObject({
+        code: 'ERR_VM_MODULE_NOT_MODULE',
+      });
+
+      expect(dynamicImport).toHaveBeenCalledTimes(1);
+      expect(dynamicImport.mock.calls[0][0]).toBe('a');
+      expect(dynamicImport.mock.calls[0][1]).toBe('/m.js');
+    });
+
+    function getImportCallbacks(isInternalModule?: boolean) {
+      const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+      try {
+        execWithDynamicImport('module.exports = 1;', isInternalModule);
+        return compileFunction.mock.calls.map(
+          call => call[2]?.importModuleDynamically,
+        );
+      } finally {
+        compileFunction.mockRestore();
+      }
+    }
+
+    testWithVmEsm('has no callback in an internal module without one', () => {
+      expect(getImportCallbacks(true)).toEqual([undefined]);
+    });
+
+    test.each([false, undefined])(
+      'always has a callback in user code (isInternalModule: %s)',
+      isInternalModule => {
+        expect(getImportCallbacks(isInternalModule)).toEqual([
+          expect.any(Function),
+        ]);
+      },
+    );
+
+    test('has a callback in a file that is checked for ESM syntax first', () => {
+      const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+      try {
+        makeCompilingExecutor().containsModuleSyntax(
+          'module.exports = 1;',
+          '/m.js',
+        );
+        expect(compileFunction).toHaveBeenCalledWith(
+          'module.exports = 1;',
+          expect.anything(),
+          expect.objectContaining({
+            importModuleDynamically: expect.any(Function),
+          }),
+        );
+      } finally {
+        compileFunction.mockRestore();
+      }
+    });
+
+    testWithoutVmModules('always has a callback without vm modules', () => {
+      expect(getImportCallbacks(true)).toEqual([expect.any(Function)]);
+    });
+  });
+
+  // Without vm modules nothing can load the file as an ES module.
   describe('exec of an untransformed ES module without vm modules', () => {
     const requireEsmError = expect.objectContaining({code: 'ERR_REQUIRE_ESM'});
 
