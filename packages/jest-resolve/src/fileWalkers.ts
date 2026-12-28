@@ -150,7 +150,7 @@ export function findClosestPackageJson(start: string): string | undefined {
   }
 
   while (true) {
-    // A package without a `package.json` doesn't get the type of the project.
+    // Like Node, don't look outside of the package.
     if (basename(dir) === 'node_modules') {
       return undefined;
     }
