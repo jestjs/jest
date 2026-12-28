@@ -48,9 +48,13 @@ export function initializeGarbageCollectionUtils(
  * unless the value was protected via {@link #protectProperties}.
  *
  * @param value the given value.
+ * @param mode the deletion mode, by default the one that was initialized last.
  */
-export function deleteProperties(value: unknown): void {
-  if (getDeletionMode() === 'off' || !canDeleteProperties(value)) {
+export function deleteProperties(
+  value: unknown,
+  mode: DeletionMode = getDeletionMode(),
+): void {
+  if (mode === 'off' || !canDeleteProperties(value)) {
     return;
   }
 
@@ -62,7 +66,7 @@ export function deleteProperties(value: unknown): void {
   const protectedKeys = getProtectedKeys(value, protectedProperties);
   for (const key of Reflect.ownKeys(value)) {
     if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
-      deleteProperty(value, key);
+      deleteProperty(value, key, mode);
     }
   }
 }
@@ -142,13 +146,17 @@ export function canDeleteProperties(value: unknown): value is object {
  *
  * @returns whether the deletion was successful or not.
  */
-function deleteProperty(obj: object, key: string | symbol): boolean {
+function deleteProperty(
+  obj: object,
+  key: string | symbol,
+  mode: DeletionMode,
+): boolean {
   const descriptor = Reflect.getOwnPropertyDescriptor(obj, key);
   if (!descriptor?.configurable) {
     return false;
   }
 
-  if (getDeletionMode() === 'on') {
+  if (mode === 'on') {
     return Reflect.deleteProperty(obj, key);
   }
 

@@ -160,6 +160,38 @@ describe('globals cleanup', () => {
   );
 });
 
+describe('globals cleanup of environments that exist at the same time', () => {
+  it.each([
+    ['off', 'on', 1, 0],
+    ['on', 'off', 0, 1],
+  ])(
+    'uses the mode of each: %s and %s',
+    async (firstMode, secondMode, ...remaining) => {
+      const environments = [firstMode, secondMode].map(
+        globalsCleanup =>
+          new NodeEnvironment(
+            {
+              globalConfig: makeGlobalConfig(),
+              projectConfig: makeProjectConfig({
+                testEnvironmentOptions: {globalsCleanup},
+              }),
+            },
+            context,
+          ),
+      );
+      const values = environments.map(env =>
+        runInContext('globalThis.probe = {foo: 1}', env.getVmContext()!),
+      );
+
+      for (const env of environments) {
+        await env.teardown();
+      }
+
+      expect(values.map(value => Object.keys(value).length)).toEqual(remaining);
+    },
+  );
+});
+
 describe('globals cleanup in on mode', () => {
   const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
   let previousMode: unknown;

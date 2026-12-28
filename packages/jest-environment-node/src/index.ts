@@ -132,7 +132,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       readGlobalsCleanupConfig(projectConfig) ?? 'soft',
     );
 
-    this._globalProxy = new GlobalProxy();
+    this._globalProxy = new GlobalProxy(globalsCleanupMode);
     this.context = createContext(this._globalProxy.proxy());
     // V8 lazily initializes Temporal in the host realm if global cleanup protection
     // inspects its descriptor first. This breaks instanceof checks in the test realm:
@@ -319,7 +319,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
   private propertyToValue = new Map<string | symbol, unknown>();
   private leftovers: Array<{property: string | symbol; value: unknown}> = [];
 
-  constructor() {
+  constructor(private readonly deletionMode: DeletionMode) {
     this.register = this.register.bind(this);
   }
 
@@ -348,7 +348,7 @@ class GlobalProxy implements ProxyHandler<typeof globalThis> {
       })),
       ...this.leftovers,
     ]) {
-      deleteProperties(value);
+      deleteProperties(value, this.deletionMode);
     }
     this.propertyToValue.clear();
     this.leftovers = [];
