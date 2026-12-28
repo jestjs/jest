@@ -70,6 +70,12 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 [`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
 
+### Unknown names in `--selectProjects`
+
+Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-project1--projectn) has a name that no project has. Jest 30 ran the projects that did match and ignored the other names, so a typo could leave tests out of a run that passed.
+
+A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
