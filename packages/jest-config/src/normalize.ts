@@ -151,17 +151,6 @@ const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
 function validateCoverageThreshold(
   coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
 ) {
-  // A preset is not checked with the other options.
-  if (
-    typeof coverageThreshold !== 'object' ||
-    Array.isArray(coverageThreshold)
-  ) {
-    throw createConfigError(
-      `  Option ${chalk.bold('coverageThreshold')} must be an object, for example:\n\n` +
-        `    ${JSON.stringify({coverageThreshold: {global: {lines: 80}}})}`,
-    );
-  }
-
   for (const [group, thresholds] of Object.entries(coverageThreshold)) {
     const groupName = chalk.bold(`coverageThreshold["${group}"]`);
 
@@ -236,6 +225,45 @@ const mergeGlobalsWithPreset = (
   }
 };
 
+const RECURSIVE_DENYLIST = [
+  'globals',
+  'moduleNameMapper',
+  'testEnvironmentOptions',
+  'transform',
+];
+
+// These add to the preset's value instead of replacing it.
+const OPTIONS_MERGED_WITH_PRESET = new Set([
+  'globals',
+  'moduleNameMapper',
+  'modulePathIgnorePatterns',
+  'setupFiles',
+  'setupFilesAfterEnv',
+  'transform',
+]);
+
+// The options that the config replaces don't matter, and only the author of the
+// preset can do something about unknown ones.
+const validatePreset = (
+  preset: Config.InitialOptions,
+  presetPath: string,
+  options: Config.InitialOptions,
+) => {
+  const usedOptions = Object.fromEntries(
+    Object.entries(omitUndefinedValues(preset)).filter(
+      ([key]) =>
+        OPTIONS_MERGED_WITH_PRESET.has(key) ||
+        options[key as keyof Config.InitialOptions] === undefined,
+    ),
+  );
+  validate(usedOptions, {
+    comment: `  This option is set by the preset ${chalk.bold(presetPath)}.\n\n${DOCUMENTATION_NOTE}`,
+    exampleConfig: VALID_CONFIG,
+    recursiveDenylist: ['coverageThreshold', ...RECURSIVE_DENYLIST],
+    unknown: () => undefined,
+  });
+};
+
 const setupPreset = async (
   options: Config.InitialOptionsWithRootDir,
   optionsPreset: string,
@@ -304,6 +332,8 @@ const setupPreset = async (
       }\n  ${error.stack}`,
     );
   }
+
+  validatePreset(preset, presetPath, options);
 
   if (options.setupFiles) {
     options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
@@ -627,10 +657,6 @@ export default async function normalize(
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
-  // TODO: This runs before `setupPreset`, so options a preset contributes are
-  // never validated - a preset used from a project config can carry global-only
-  // options without a warning. Validating after the merge needs a way to not
-  // warn twice about the options the user spelled out here.
   const {hasDeprecationWarnings} = validate(initialOptions, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
@@ -640,10 +666,7 @@ export default async function normalize(
       // level, there's currently no way we can deal with such config. Denying
       // it in a project config would swallow the global-only warning instead.
       ...(isProjectOptions ? [] : ['coverageThreshold']),
-      'globals',
-      'moduleNameMapper',
-      'testEnvironmentOptions',
-      'transform',
+      ...RECURSIVE_DENYLIST,
     ],
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });

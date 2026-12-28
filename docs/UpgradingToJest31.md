@@ -40,6 +40,12 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid options in a preset
+
+Jest stops with an error if an option from a [`preset`](/docs/configuration#preset-string) has the wrong type, as it does for your own config. Jest 30 used the value anyway, so `clearMocks: 'false'` in a preset turned `clearMocks` on.
+
+The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces.
+
 ### Invalid `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
 
 These values now stop the run with an error:
