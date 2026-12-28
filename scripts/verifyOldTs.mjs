@@ -35,10 +35,11 @@ const baseTsConfig = JSON.parse(
 const tsConfig = {
   extends: baseTsConfig.extends,
   compilerOptions: {
-    esModuleInterop: false,
     module: 'commonjs',
     moduleResolution: 'node',
     noEmit: true,
+    // so that our types are checked too, not only the import of them
+    skipLibCheck: false,
   },
 };
 /* eslint-enable sort-keys */
