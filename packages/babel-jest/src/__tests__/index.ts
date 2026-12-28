@@ -11,7 +11,11 @@ import type {
   TransformOptions as BabelTransformOptions,
 } from '@babel/core';
 import {makeProjectConfig} from '@jest/test-utils';
-import type {SyncTransformer, TransformOptions} from '@jest/transform';
+import {
+  type SyncTransformer,
+  type TransformOptions,
+  babelPluginInstrument,
+} from '@jest/transform';
 import babelJest, {createTransformer} from '../index';
 
 // We need to use the Node.js implementation of `require` to load Babel 8
@@ -249,7 +253,7 @@ function defineTests({
   });
 
   describe('instrument', () => {
-    test('adds the babel istanbul plugin', async () => {
+    test('adds the instrumentation plugin', async () => {
       defaultBabelJestTransformer.process(sourceString, 'dummy_path.mjs', {
         cacheFS: new Map<string, string>(),
         config: makeProjectConfig(),
@@ -264,15 +268,7 @@ function defineTests({
         expect.any(Object),
       );
       expect(mockedBabel.transformSync.mock.calls[0][1]?.plugins).toEqual([
-        [
-          require.resolve('babel-plugin-istanbul'),
-          {
-            cwd: path.parse(process.cwd()).root,
-            exclude: [],
-            excludeNodeModules: false,
-            extension: ['.mjs'],
-          },
-        ],
+        babelPluginInstrument,
       ]);
     });
 

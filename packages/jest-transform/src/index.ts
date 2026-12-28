@@ -10,6 +10,7 @@ export {
   createTranspilingRequire,
 } from './ScriptTransformer';
 export type {TransformerType as ScriptTransformer} from './ScriptTransformer';
+export {default as babelPluginInstrument} from './babelPluginInstrument';
 export {default as shouldInstrument} from './shouldInstrument';
 export type {
   CallerTransformOptions,

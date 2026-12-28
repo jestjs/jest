@@ -37,7 +37,7 @@ export const createTransformer = (
 
 ## Non-obvious details
 
-**`canInstrument: true`** tells Jest your transformer already injected Istanbul counters. Without it, Jest re-runs the output through `babel-plugin-istanbul`. Set it only if you're actually instrumenting.
+**`canInstrument: true`** tells Jest your transformer already injected Istanbul counters. Without it, Jest re-runs the output through `babelPluginInstrument`. Set it only if you're actually instrumenting.
 
 **`processAsync` vs `process`**: if a file is `import()`-ed, `processAsync` is preferred when available. If only `processAsync` is exported (`AsyncTransformer`), `require()` will throw.
 

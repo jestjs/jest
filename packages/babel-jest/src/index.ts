@@ -14,10 +14,11 @@ import type {
 import chalk from 'chalk';
 import * as fs from 'graceful-fs';
 import slash from 'slash';
-import type {
-  TransformOptions as JestTransformOptions,
-  SyncTransformer,
-  TransformerCreator,
+import {
+  type TransformOptions as JestTransformOptions,
+  type SyncTransformer,
+  type TransformerCreator,
+  babelPluginInstrument,
 } from '@jest/transform';
 import {
   transformSync as babelTransform,
@@ -32,7 +33,6 @@ export interface TransformerConfig extends BabelTransformOptions {
 
 const THIS_FILE = fs.readFileSync(__filename);
 const jestPresetPath = require.resolve('babel-preset-jest');
-const babelIstanbulPlugin = require.resolve('babel-plugin-istanbul');
 
 function assertLoadedBabelConfig(
   babelConfig: Readonly<PartialConfig> | null,
@@ -51,7 +51,6 @@ function assertLoadedBabelConfig(
 }
 
 function addIstanbulInstrumentation(
-  filename: string,
   babelOptions: BabelTransformOptions,
   transformOptions: JestTransformOptions,
 ): BabelTransformOptions {
@@ -63,17 +62,7 @@ function addIstanbulInstrumentation(
     // Copied from jest-runtime transform.js
     copiedBabelOptions.plugins = [
       ...(copiedBabelOptions.plugins ?? []),
-      [
-        babelIstanbulPlugin,
-        {
-          // Jest has already decided that this file is covered. The plugin
-          // skips files outside `cwd` and files below a `node_modules` folder.
-          cwd: path.parse(path.resolve(filename)).root,
-          exclude: [],
-          excludeNodeModules: false,
-          extension: [path.extname(filename)],
-        },
-      ],
+      babelPluginInstrument,
     ];
 
     return copiedBabelOptions;
@@ -148,7 +137,7 @@ function loadBabelOptions(
 ): BabelTransformOptions {
   const {options} = loadBabelConfig(cwd, filename, transformOptions);
 
-  return addIstanbulInstrumentation(filename, options, jestTransformOptions);
+  return addIstanbulInstrumentation(options, jestTransformOptions);
 }
 
 async function loadBabelOptionsAsync(
@@ -159,7 +148,7 @@ async function loadBabelOptionsAsync(
 ): Promise<BabelTransformOptions> {
   const {options} = await loadBabelConfigAsync(cwd, filename, transformOptions);
 
-  return addIstanbulInstrumentation(filename, options, jestTransformOptions);
+  return addIstanbulInstrumentation(options, jestTransformOptions);
 }
 
 export const createTransformer: TransformerCreator<

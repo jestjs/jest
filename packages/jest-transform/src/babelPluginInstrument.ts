@@ -1,0 +1,58 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type {NodePath, PluginObj, PluginPass, types} from '@babel/core';
+import {programVisitor} from 'istanbul-lib-instrument';
+
+// The published types describe an older version of `programVisitor`.
+type ProgramVisitor = (
+  babelTypes: typeof types,
+  filename: string | undefined,
+  options: {inputSourceMap?: object | null},
+) => {
+  enter: (path: NodePath<types.Program>) => void;
+  exit: (path: NodePath<types.Program>) => void;
+};
+
+type State = PluginPass & {
+  instrumenter: ReturnType<ProgramVisitor>;
+  opts: {inputSourceMap?: object | null};
+};
+
+/**
+ * Adds Istanbul's counters to every file it gets, so only use it for files that
+ * `shouldInstrument` selected. It takes the source map that Babel read from the
+ * file, unless `inputSourceMap` is set.
+ */
+export default function babelPluginInstrument(babel: {
+  types: typeof types;
+}): PluginObj<State> {
+  return {
+    visitor: {
+      Program: {
+        enter(path, state) {
+          const {file, filename, opts} = state;
+          const inputSourceMap =
+            'inputSourceMap' in opts
+              ? opts.inputSourceMap
+              : (file.inputMap as {sourcemap: object} | null)?.sourcemap;
+
+          state.instrumenter = (programVisitor as unknown as ProgramVisitor)(
+            babel.types,
+            filename,
+            {inputSourceMap},
+          );
+          state.instrumenter.enter(path);
+          path.scope.crawl();
+        },
+        exit(path, state) {
+          state.instrumenter.exit(path);
+        },
+      },
+    },
+  };
+}

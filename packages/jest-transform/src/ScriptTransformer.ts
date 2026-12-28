@@ -8,8 +8,6 @@
 import {createHash} from 'node:crypto';
 import * as path from 'node:path';
 import {transformSync as babelTransform} from '@babel/core';
-// @ts-expect-error: should just be `require.resolve`, but the tests mess that up
-import babelPluginIstanbul from 'babel-plugin-istanbul';
 import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
@@ -24,6 +22,7 @@ import {
   tryRealpath,
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
+import babelPluginInstrument from './babelPluginInstrument';
 import handlePotentialSyntaxError from './enhanceUnexpectedTokenMessage';
 import {
   makeInvalidReturnValueError,
@@ -439,22 +438,7 @@ class ScriptTransformer {
       },
       configFile: false,
       filename,
-      plugins: [
-        [
-          babelPluginIstanbul,
-          {
-            compact: false,
-            // `shouldInstrument` has already selected this file. The plugin
-            // skips files outside `cwd` and files below a `node_modules` folder.
-            cwd: path.parse(path.resolve(filename)).root,
-            exclude: [],
-            excludeNodeModules: false,
-            extension: false,
-            inputSourceMap: inputMap,
-            useInlineSourceMaps: false,
-          },
-        ],
-      ],
+      plugins: [[babelPluginInstrument, {inputSourceMap: inputMap}]],
       sourceMaps: canMapToInput ? 'both' : false,
     });
 
