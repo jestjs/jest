@@ -512,6 +512,14 @@ describe('subsetEquality()', () => {
     expect(subsetEquality({a: received}, {a: expected})).toBe(false);
   });
 
+  test.each([new Date(0), new Error('test'), new Set(), new Map()])(
+    'does not treat a proxy around %p as an empty subset',
+    value => {
+      const expected = new Proxy(value, {});
+      expect(subsetEquality({a: null}, {a: expected})).toBe(false);
+    },
+  );
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });

@@ -143,7 +143,7 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (isDate(object)) {
+  } else if (object instanceof Date || isDate(object)) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -394,13 +394,19 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
+// The native checks work across realms. Keep instanceof for proxies, which
+// don't have the internal slots of the built-ins they wrap.
 const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
+  !(a instanceof Error) &&
   !isNativeOrRealmError(a) &&
   !Array.isArray(a) &&
+  !(a instanceof Date) &&
   !isDate(a) &&
   !isA('RegExp', a) &&
+  !(a instanceof Set) &&
   !isSet(a) &&
+  !(a instanceof Map) &&
   !isMap(a);
 
 // URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
