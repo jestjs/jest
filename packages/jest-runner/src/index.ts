@@ -53,6 +53,55 @@ export type {
 
 type TestWorker = typeof import('./testWorker');
 
+const isObjectOrArray = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  // The config can come from another realm.
+  return (
+    Array.isArray(value) ||
+    prototype === null ||
+    Object.getPrototypeOf(prototype) === null
+  );
+};
+
+/** Returns the path of the first function in the options. */
+const findFunction = (
+  value: unknown,
+  path: string,
+  seen = new Set<unknown>(),
+): string | undefined => {
+  if (typeof value === 'function') {
+    return path;
+  }
+  if (!isObjectOrArray(value) || seen.has(value)) {
+    return undefined;
+  }
+  seen.add(value);
+  for (const [key, child] of Object.entries(value)) {
+    const found = findFunction(child, `${path}.${key}`, seen);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+// Workers get the config as a message, which can't contain functions. The test
+// environment would get `undefined` instead.
+const ensureOptionsCanBeSent = ({
+  testEnvironmentOptions,
+}: Test['context']['config']) => {
+  const path = findFunction(testEnvironmentOptions, 'testEnvironmentOptions');
+  if (path) {
+    throw new Error(
+      `The \`${path}\` option is a function, which can't be sent to a worker. ` +
+        'Move it to a module, for example a custom `testEnvironment`, or run Jest with `--runInBand`.',
+    );
+  }
+};
+
 export default class TestRunner extends EmittingTestRunner {
   readonly #eventEmitter = new Emittery<TestEvents>();
 
@@ -103,12 +152,15 @@ export default class TestRunner extends EmittingTestRunner {
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
     const resolvers = new Map<string, SerializableResolver>();
     for (const test of tests) {
-      if (!resolvers.has(test.context.config.id)) {
-        resolvers.set(test.context.config.id, {
-          config: test.context.config,
-          serializableModuleMap: test.context.moduleMap.toJSON(),
-        });
+      if (resolvers.has(test.context.config.id)) {
+        continue;
       }
+
+      ensureOptionsCanBeSent(test.context.config);
+      resolvers.set(test.context.config.id, {
+        config: test.context.config,
+        serializableModuleMap: test.context.moduleMap.toJSON(),
+      });
     }
 
     const worker = new Worker(require.resolve('./testWorker'), {

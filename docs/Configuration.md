@@ -2132,7 +2132,7 @@ Jest also exposes `builtinEnvironments` through `jest-environment-node` and `jes
 
 Default: `{}`
 
-Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used.
+Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used. Functions only work with [`--runInBand`](CLI.md#--runinband), because workers get the options as a message.
 
 #### Node Environment Options
 

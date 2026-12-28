@@ -106,3 +106,48 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
 
   expect(process.env.JEST_WORKER_ID).toBe('1');
 });
+
+describe('functions in `testEnvironmentOptions`', () => {
+  const runWith = (testEnvironmentOptions: Record<string, unknown>) => {
+    const context = {
+      config: makeProjectConfig({testEnvironmentOptions}),
+      moduleMap: {toJSON: jest.fn()},
+    } as unknown as TestContext;
+    return new TestRunner(makeGlobalConfig({maxWorkers: 2}), {}).runTests(
+      [{context, path: './file.test.js'}],
+      new TestWatcher({isWatchMode: false}),
+      {serial: false},
+    );
+  };
+
+  beforeEach(() => {
+    jest.mocked(Worker).mockClear();
+  });
+
+  test.each([
+    [{hook() {}}, 'testEnvironmentOptions.hook'],
+    [{hooks: {check: () => 42}}, 'testEnvironmentOptions.hooks.check'],
+    [{hooks: ['a', () => 42]}, 'testEnvironmentOptions.hooks.1'],
+    [
+      {hooks: Object.assign(Object.create(null), {check: () => 42})},
+      'testEnvironmentOptions.hooks.check',
+    ],
+  ])('throws for %p before it starts workers', async (options, name) => {
+    await expect(runWith(options)).rejects.toThrow(
+      `The \`${name}\` option is a function, which can't be sent to a worker.`,
+    );
+    expect(Worker).not.toHaveBeenCalled();
+  });
+
+  test('accepts other values', async () => {
+    class Jar {
+      check = () => 42;
+    }
+    const cyclic: Record<string, unknown> = {url: 'http://localhost'};
+    cyclic.self = cyclic;
+
+    await runWith({cyclic, jar: new Jar(), list: [1, null, undefined]});
+
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
+});
