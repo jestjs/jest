@@ -63,6 +63,82 @@ describe('equals()', () => {
     expect(equals(proxy({a: {b: 1}}), {a: {b: 2}}, [], true)).toBe(false);
   });
 
+  test('compares every key while a test mocks `Object.keys`', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let results;
+    try {
+      results = [equals(a, b), subsetEquality(a, b)];
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(results).toEqual([false, false]);
+  });
+
+  test('compares every key when `Object.keys` was mocked before loading', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let isolatedEquals: typeof equals;
+    try {
+      jest.isolateModules(() => {
+        isolatedEquals = require('../jasmineUtils').equals;
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(isolatedEquals!(a, b)).toBe(false);
+    expect(isolatedEquals!(a, {a: 1})).toBe(true);
+  });
+
+  test('ignores a symbol that a proxy lists without a descriptor', () => {
+    const proxy = new Proxy(
+      {a: 1},
+      {ownKeys: () => ['a', Symbol('no descriptor')]},
+    );
+
+    expect(equals(proxy, {a: 1})).toBe(true);
+    expect(subsetEquality({a: 1}, proxy)).toBe(true);
+  });
+
+  test('ignores inherited keys', () => {
+    const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
+
+    expect(equals(inherits, {own: 1})).toBe(true);
+    expect(equals(inherits, {inherited: 1, own: 1})).toBe(false);
+  });
+
+  test('does not look for `asymmetricMatch` on falsy values', () => {
+    const {prototype} = Number;
+    const asymmetricMatch = jest.fn(() => true);
+    Object.defineProperty(prototype, 'asymmetricMatch', {
+      configurable: true,
+      value: asymmetricMatch,
+    });
+    let result;
+    try {
+      result = equals(0, false);
+    } finally {
+      Reflect.deleteProperty(prototype, 'asymmetricMatch');
+    }
+
+    expect(result).toBe(false);
+    expect(asymmetricMatch).not.toHaveBeenCalled();
+  });
+
   test('uses `asymmetricMatch` only when it is a function', () => {
     const matcher = {asymmetricMatch: (other: unknown) => other === 'match'};
 

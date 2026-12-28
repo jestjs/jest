@@ -7,7 +7,7 @@
 
 'use strict';
 
-jest.mock('graceful-fs').mock('../generateEmptyCoverage');
+jest.mock('exit-x').mock('graceful-fs').mock('../generateEmptyCoverage');
 
 const globalConfig = {collectCoverage: true};
 const config = {};
@@ -61,4 +61,36 @@ test('throws errors on invalid JavaScript', async () => {
   } catch (error) {
     expect(error).toBeInstanceOf(Error);
   }
+});
+
+describe('uncaught errors', () => {
+  const uncaught = () => process.listeners('uncaughtException');
+
+  test('are left to the main process without a worker', () => {
+    const before = uncaught();
+    jest.isolateModules(() => {
+      require('../CoverageWorker');
+    });
+
+    expect(uncaught()).toEqual(before);
+  });
+
+  test.each([
+    ['the stack', Object.assign(new Error('boom'), {stack: 'the stack'})],
+    ['no stack', 'no stack'],
+  ])('are logged by a worker before it exits: %s', (message, error) => {
+    const exit = require('exit-x').default ?? require('exit-x');
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const before = uncaught();
+    require('../CoverageWorker').setup();
+    const added = uncaught().filter(listener => !before.includes(listener));
+
+    expect(added).toHaveLength(1);
+    process.off('uncaughtException', added[0]);
+    added[0](error);
+
+    expect(console.error).toHaveBeenCalledWith(message);
+    expect(exit).toHaveBeenCalledWith(1);
+    console.error.mockRestore();
+  });
 });

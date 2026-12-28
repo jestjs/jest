@@ -10,18 +10,16 @@ export interface ShardPair {
 }
 
 export const parseShardPair = (pair: string): ShardPair => {
-  const shardPair = pair
-    .split('/')
-    .filter(d => /^\d+$/.test(d))
-    .map(d => Number.parseInt(d, 10));
+  const match = /^(\d+)\/(\d+)$/.exec(pair);
 
-  const [shardIndex, shardCount] = shardPair;
-
-  if (shardPair.length !== 2) {
+  if (!match) {
     throw new Error(
       'The shard option requires a string in the format of <n>/<m>.',
     );
   }
+
+  const shardIndex = Number(match[1]);
+  const shardCount = Number(match[2]);
 
   if (shardIndex === 0 || shardCount === 0) {
     throw new Error(

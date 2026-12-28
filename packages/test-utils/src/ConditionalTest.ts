@@ -5,12 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* eslint-disable jest/no-focused-tests */
-
 import {spawnSync} from 'node:child_process';
 import {SourceTextModule, SyntheticModule} from 'node:vm';
 import * as semver from 'semver';
-import {describe, test} from '@jest/globals';
+import type {Global} from '@jest/types';
+
+// `@jest/globals` depends on packages whose tests use this one, so importing from it is a cycle
+declare const describe: Global.TestFrameworkGlobals['describe'];
+declare const test: Global.TestFrameworkGlobals['test'];
 
 export function isJestJasmineRun(): boolean {
   return process.env.JEST_JASMINE === '1';
