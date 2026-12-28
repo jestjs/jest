@@ -32,6 +32,10 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Command-line values that cannot be read
+
+`--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
+
 ### Invalid `coverageThreshold` values
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
