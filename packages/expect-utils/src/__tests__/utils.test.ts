@@ -104,6 +104,16 @@ describe('equals()', () => {
     expect(isolatedEquals!(a, {a: 1})).toBe(true);
   });
 
+  test('ignores a symbol that a proxy lists without a descriptor', () => {
+    const proxy = new Proxy(
+      {a: 1},
+      {ownKeys: () => ['a', Symbol('no descriptor')]},
+    );
+
+    expect(equals(proxy, {a: 1})).toBe(true);
+    expect(subsetEquality({a: 1}, proxy)).toBe(true);
+  });
+
   test('ignores inherited keys', () => {
     const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
 

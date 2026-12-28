@@ -233,7 +233,8 @@ export function keys(obj: object): Array<string | symbol> {
     }
   }
   for (const symbol of Object.getOwnPropertySymbols(obj)) {
-    if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
+    // A proxy can list a symbol that it has no descriptor for.
+    if (Object.getOwnPropertyDescriptor(obj, symbol)?.enumerable) {
       keys.push(symbol);
     }
   }
