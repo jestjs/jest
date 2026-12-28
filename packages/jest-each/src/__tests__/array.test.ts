@@ -39,6 +39,29 @@ const getGlobalTestMocks = () => {
 };
 
 describe('jest-each', () => {
+  test('reads getters once and respects toJSON in %j titles', () => {
+    let reads = 0;
+    const row = {
+      get id() {
+        return ++reads;
+      },
+    };
+    const cyclic: Record<string, unknown> = {toJSON: () => 'ok'};
+    cyclic.self = cyclic;
+    const shared = {value: 1n};
+    const globals = getGlobalTestMocks();
+    each
+      .withGlobal(globals)([[row, cyclic, [shared, shared]]])
+      .test('%j %j %j', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      '{"id":1} "ok" [{"value":"1n"},{"value":"1n"}]',
+      expectFunction,
+      undefined,
+    );
+    expect(reads).toBe(1);
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],

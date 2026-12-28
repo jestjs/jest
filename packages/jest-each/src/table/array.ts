@@ -103,21 +103,23 @@ const interpolateTitleIndexAndNumber = (title: string, index: number) =>
 // render bigints the way a JavaScript literal reads. Cyclic values keep the
 // `[Circular]` output `util.format` gives them.
 function stringifyJson(value: unknown): string {
-  if (isCyclic(value)) {
-    return '[Circular]';
-  }
-  return `${JSON.stringify(value, (_, entry) =>
-    typeof entry === 'bigint' ? `${entry}n` : entry,
-  )}`;
-}
+  const ancestors: Array<object> = [];
+  let circular = false;
+  const json = JSON.stringify(value, function (_, entry) {
+    if (typeof entry === 'bigint') return `${entry}n`;
+    if (entry === null || typeof entry !== 'object') return entry;
 
-function isCyclic(value: unknown, ancestors: Array<unknown> = []): boolean {
-  if (value === null || typeof value !== 'object') {
-    return false;
-  }
-  if (ancestors.includes(value)) {
-    return true;
-  }
-  const nested = [...ancestors, value];
-  return Object.values(value).some(entry => isCyclic(entry, nested));
+    // The replacer sees the value after toJSON, with its parent as `this`.
+    // Keep only the current path so siblings can share a value.
+    while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+      ancestors.pop();
+    }
+    if (ancestors.includes(entry)) {
+      circular = true;
+      return undefined;
+    }
+    ancestors.push(entry);
+    return entry;
+  });
+  return circular ? '[Circular]' : String(json);
 }
