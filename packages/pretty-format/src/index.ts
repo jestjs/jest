@@ -283,11 +283,32 @@ function printBasicValue(
   return null;
 }
 
-const WEB_COLLECTIONS = new Set([
-  '[object FormData]',
-  '[object Headers]',
-  '[object URLSearchParams]',
-]);
+/**
+ * Gets the entries of objects such as `Headers` and `URLSearchParams`. They
+ * keep them in private fields, so they would print as empty otherwise.
+ *
+ * Web IDL gives every class that holds key-value pairs a name, and the same
+ * function for `entries` and `Symbol.iterator`:
+ * https://webidl.spec.whatwg.org/#js-iterator
+ */
+function getPairs(
+  val: any,
+  toStringed: string,
+): Iterator<[unknown, unknown]> | undefined {
+  if (
+    toStringed === '[object Object]' ||
+    typeof val.entries !== 'function' ||
+    val.entries !== val[Symbol.iterator]
+  ) {
+    return undefined;
+  }
+  try {
+    return val.entries();
+  } catch {
+    // A mock can inherit from the class without being an instance of it.
+    return undefined;
+  }
+}
 
 /**
  * Handles more complex objects (such as objects with circular references,
@@ -369,13 +390,13 @@ function printComplexValue(
         )}}`;
   }
 
-  // Their entries are in private fields, so without this they print as empty.
-  if (WEB_COLLECTIONS.has(toStringed) && typeof val.entries === 'function') {
+  const pairs = getPairs(val, toStringed);
+  if (pairs) {
     const name = toStringed.slice('[object '.length, -1);
     return hitMaxDepth
       ? `[${name}]`
       : `${name} {${printIteratorEntries(
-          val.entries(),
+          pairs,
           config,
           indentation,
           depth,

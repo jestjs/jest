@@ -202,7 +202,7 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 ### `FormData`, `Headers` and `URLSearchParams` snapshots contain the entries
 
-Snapshots and diffs now show what these objects contain. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
+Snapshots and diffs now show what these objects contain, and so do other web API classes that hold key-value pairs. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
 
 ```diff
 -URLSearchParams {}

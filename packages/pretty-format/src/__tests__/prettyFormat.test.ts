@@ -274,6 +274,62 @@ describe('prettyFormat()', () => {
       ).toBe('Object {\n  "query": [URLSearchParams],\n}');
     });
 
+    it('prints other classes that hold pairs', () => {
+      class Pairs {
+        *entries() {
+          yield ['a', 1];
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+        get [Symbol.toStringTag]() {
+          return 'Pairs';
+        }
+      }
+      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a" => 1,\n}');
+    });
+
+    it('prints the properties of classes that do not follow the standard', () => {
+      class Unnamed {
+        a = 1;
+        *entries() {
+          yield ['b', 2];
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+      }
+      class OtherIterator {
+        a = 1;
+        *entries() {
+          yield ['b', 2];
+        }
+        *[Symbol.iterator]() {
+          yield 2;
+        }
+        get [Symbol.toStringTag]() {
+          return 'OtherIterator';
+        }
+      }
+      expect(prettyFormat(new Unnamed())).toBe('Unnamed {\n  "a": 1,\n}');
+      expect(prettyFormat(new OtherIterator())).toBe(
+        'OtherIterator {\n  "a": 1,\n}',
+      );
+    });
+
+    it('prints mocks that only inherit from the class', () => {
+      expect(prettyFormat(Object.create(URLSearchParams.prototype))).toBe(
+        'URLSearchParams {}',
+      );
+
+      const entries = () => undefined;
+      const mock = Object.create(Headers.prototype, {
+        [Symbol.iterator]: {value: entries},
+        entries: {value: entries},
+      });
+      expect(prettyFormat(mock)).toBe('Headers {}');
+    });
+
     it('prints the properties of an object that only looks like Headers', () => {
       const val = {a: 1, [Symbol.toStringTag]: 'Headers'};
       expect(prettyFormat(val)).toBe(
