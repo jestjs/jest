@@ -509,6 +509,65 @@ describe('subsetEquality()', () => {
     expect(subsetEquality(undefined, {foo: 'bar'})).not.toBeTruthy();
   });
 
+  describe('arrays', () => {
+    const symbol = Symbol('extra');
+    const withProperties = (array: Array<unknown>, properties: object) =>
+      Object.assign(array, properties);
+
+    test('ignores non-index properties that the subset does not have', () => {
+      const received = withProperties([1], {extra: 1, [symbol]: 1});
+
+      expect(subsetEquality(received, [1])).toBe(true);
+      expect(subsetEquality([received], [[1]])).toBe(true);
+      expect(subsetEquality({a: received}, {a: [1]})).toBe(true);
+      expect(subsetEquality({a: /a/.exec('ab')}, {a: ['a']})).toBe(true);
+    });
+
+    test('compares non-index properties that the subset has', () => {
+      const subset = withProperties([1], {foo: 1});
+
+      expect(
+        subsetEquality(withProperties([1], {bar: 2, foo: 1}), subset),
+      ).toBe(true);
+      expect(subsetEquality(withProperties([1], {foo: 2}), subset)).toBe(false);
+      expect(subsetEquality([1], subset)).toBe(false);
+    });
+
+    test('compares every item', () => {
+      expect(subsetEquality([1, 2], [1])).toBe(false);
+      expect(subsetEquality([1], [1, 2])).toBe(false);
+      expect(subsetEquality([1, 2], [2, 1])).toBe(false);
+      expect(subsetEquality([{a: 1, b: 2}], [{a: 1}])).toBe(true);
+    });
+
+    test('treats a missing item as undefined', () => {
+      const sparse: Array<unknown> = [];
+      sparse[2 ** 32 - 2] = 1;
+
+      expect(subsetEquality([1, undefined], [1])).toBe(true);
+      expect(subsetEquality([1], [1, undefined])).toBe(true);
+      expect(subsetEquality(sparse, [])).toBe(false);
+      expect(subsetEquality([], [{}])).toBe(false);
+    });
+
+    test('supports circular references', () => {
+      const circular = (item: unknown) => {
+        const array = [item];
+        array.push(array);
+        return array;
+      };
+
+      expect(subsetEquality(circular(1), circular(1))).toBe(true);
+      expect(subsetEquality(circular(1), circular(2))).toBe(false);
+      expect(
+        subsetEquality(withProperties(circular(1), {extra: 1}), circular(1)),
+      ).toBe(true);
+      expect(
+        subsetEquality(withProperties(circular(1), {extra: 1}), circular(2)),
+      ).toBe(false);
+    });
+  });
+
   describe('matching subsets with circular references', () => {
     test('simple circular references', () => {
       type CircularObj = {a?: string; ref?: unknown};
