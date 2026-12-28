@@ -1229,6 +1229,16 @@ export default async function normalize(
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 
+  // Neither provider would collect coverage, so a threshold would always pass.
+  if (
+    newOptions.coverageProvider !== 'babel' &&
+    newOptions.coverageProvider !== 'v8'
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageProvider')} must be ${chalk.bold('babel')} or ${chalk.bold('v8')}, but received: ${chalk.bold(prettyFormat(newOptions.coverageProvider))}`,
+    );
+  }
+
   // Other values can become 0, the exit code of a run that passed.
   const testFailureExitCode = String(newOptions.testFailureExitCode);
   if (!/^\d+$/.test(testFailureExitCode) || Number(testFailureExitCode) > 255) {
