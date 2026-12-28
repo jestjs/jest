@@ -175,6 +175,12 @@ In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from
 
 ## Snapshots and Output Changes
 
+### Broken snapshot files
+
+A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
+
+Fix the file, or run Jest with `--updateSnapshot` to write it again.
+
 ### Boxed primitives in `pretty-format`
 
 `Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
