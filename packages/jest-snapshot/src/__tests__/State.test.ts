@@ -226,6 +226,13 @@ test('still saves when another test wrote between the rolled-back writes', () =>
   expect(snapshotFile).not.toContain('written on retry');
 });
 
+test('clear throws without a test identity', () => {
+  const snapshotState = makeSnapshotState(rootDir, 'new');
+
+  // @ts-expect-error -- The parameter was optional before.
+  expect(() => snapshotState.clear()).toThrow('needs the `testIdentity`');
+});
+
 describe('markSnapshotsAsCheckedForTest', () => {
   // Only a key the test never reached is still unchecked by the time the
   // runner asks — `match` claims the rest as it goes.

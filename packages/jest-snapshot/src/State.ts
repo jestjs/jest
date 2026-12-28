@@ -264,6 +264,12 @@ export default class SnapshotState {
   }
 
   clear(testIdentity: object): void {
+    if (testIdentity === undefined) {
+      throw new TypeError(
+        '`clear` needs the `testIdentity` that the test passed to `match`',
+      );
+    }
+
     const record = this._attemptRecordsByTest.get(testIdentity);
     if (record === undefined) {
       return;
