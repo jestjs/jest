@@ -8,7 +8,7 @@
 
 import type {Config} from '@jest/types';
 import {constants} from 'jest-config';
-import {check} from '../args';
+import {check, useLastValues} from '../args';
 
 const argv = (input: Partial<Config.Argv>): Config.Argv => input as Config.Argv;
 
@@ -117,5 +117,28 @@ describe('number options', () => {
     );
     expect(check(argv({[key]: 0}))).toBe(true);
     expect(check(argv({[key]: [1, 2]}))).toBe(true);
+  });
+});
+
+describe('useLastValues', () => {
+  it('uses the last value of an option that takes one', () => {
+    const args = {
+      coverageProvider: ['v8', 'babel'],
+      seed: [1, 2],
+      testNamePattern: ['a', 'b'],
+    } as unknown as Config.Argv;
+    useLastValues(args);
+    expect(args).toMatchObject({
+      coverageProvider: 'babel',
+      seed: 2,
+      testNamePattern: 'b',
+    });
+  });
+
+  it('keeps every value of a list', () => {
+    const lists = {collectCoverageFrom: ['a', 'b'], testMatch: ['a', 'b']};
+    const args = {...lists} as unknown as Config.Argv;
+    useLastValues(args);
+    expect(args).toMatchObject(lists);
   });
 });

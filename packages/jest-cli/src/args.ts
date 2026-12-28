@@ -99,6 +99,20 @@ export function check(argv: Config.Argv): true {
   return true;
 }
 
+// A repeated option is an array. Those that take one value use the last.
+export function useLastValues(argv: Config.Argv): void {
+  for (const [name, {type}] of Object.entries(options)) {
+    const value = argv[name];
+    if (
+      type !== 'array' &&
+      name !== 'collectCoverageFrom' &&
+      Array.isArray(value)
+    ) {
+      argv[name] = value.at(-1);
+    }
+  }
+}
+
 export const usage =
   'Usage: $0 [--config=<pathToConfigFile>] [TestPathPatterns]';
 export const docs = 'Documentation: https://jestjs.io/docs/cli';

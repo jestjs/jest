@@ -69,10 +69,7 @@ export async function buildArgv(
   const argv: Config.Argv =
     parseValidArgv(rawArgv) ?? (await parseWithYargs(rawArgv));
 
-  // maxWorkers is a scalar option, so repeated values should use the last one.
-  if (Array.isArray(argv.maxWorkers)) {
-    argv.maxWorkers = argv.maxWorkers.at(-1) as string;
-  }
+  args.useLastValues(argv);
 
   validateCLIOptions(
     argv,

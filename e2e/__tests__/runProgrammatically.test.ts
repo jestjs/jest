@@ -39,6 +39,11 @@ describe('buildArgv', () => {
     expect(argv.maxWorkers).toBe('7');
   });
 
+  test('uses the last value of other options that take one', () => {
+    const argv = buildArgv('-t a --testNamePattern=b --seed=1 --seed=2');
+    expect(argv).toMatchObject({seed: 2, testNamePattern: 'b'});
+  });
+
   test('returns only camelcased args', () => {
     const argv = buildArgv('--clear-mocks');
     expect(argv).not.toHaveProperty('clear-mocks');
