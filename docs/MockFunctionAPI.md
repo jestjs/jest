@@ -140,7 +140,7 @@ For example: A mock function `f` that has been called twice, with the arguments 
 
 ### `mockFn.mock.invocationCallOrder`
 
-An array containing the call order indexes of the mock, accounting for all mocks called. Call order is 1-indexed.
+An array containing the call order indexes of the mock. Jest indexes the orders of mock calls throughout a test file (1-indexed), so while the array will be emptied when the mock is cleared, reset or restored, the count will not restart from `1`.
 
 ```js
 const mockFnA = jest.fn();
@@ -153,6 +153,16 @@ mockFnA();
 
 mockFnA.mock.invocationCallOrder; // [1, 3]
 mockFnB.mock.invocationCallOrder; // [2]
+mockFnC.mock.invocationCallOrder; // []
+
+jest.clearAllMocks();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [4, 6]
+mockFnB.mock.invocationCallOrder; // [5]
 mockFnC.mock.invocationCallOrder; // []
 ```
 
