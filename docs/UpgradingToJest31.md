@@ -116,6 +116,10 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
 
+### More than one of `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor`
+
+These options each choose which changes to test, and passing two of them now fails. In Jest 30 one of them was ignored, so `--changedSince=main --lastCommit` could skip tests that `--changedSince=main` runs. Keep the one you need.
+
 ### `--onlyChanged` without a repository
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.

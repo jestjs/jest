@@ -118,11 +118,11 @@ If you want to inspect the cache, use `--showConfig` and look at the `cacheDirec
 
 ### `--changedFilesWithAncestor`
 
-Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`.
+Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedSince` or `--lastCommit`.
 
 ### `--changedSince`
 
-Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`.
+Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--lastCommit`.
 
 ### `--ci`
 
@@ -284,7 +284,7 @@ Prints the test results in JSON. This mode will send all other test output and u
 
 ### `--lastCommit`
 
-Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`.
+Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--changedSince`.
 
 ### `--listTests`
 

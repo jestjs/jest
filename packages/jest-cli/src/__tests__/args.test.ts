@@ -41,6 +41,33 @@ describe('check', () => {
     );
   });
 
+  test.each([
+    ['lastCommit', 'changedFilesWithAncestor'],
+    ['lastCommit', 'changedSince'],
+    ['changedFilesWithAncestor', 'changedSince'],
+  ])('raises an exception if %s and %s are both specified', (first, second) => {
+    const values = {
+      changedFilesWithAncestor: true,
+      changedSince: 'main',
+      lastCommit: true,
+    };
+    const argv = {
+      [first]: values[first as keyof typeof values],
+      [second]: values[second as keyof typeof values],
+    } as unknown as Config.Argv;
+    expect(() => check(argv)).toThrow(
+      `Both --${first} and --${second} were specified, only one is allowed.`,
+    );
+  });
+
+  test.each([
+    {changedSince: 'main', onlyChanged: true},
+    {changedSince: 'main', lastCommit: false},
+    {changedFilesWithAncestor: false, lastCommit: true},
+  ])('allows one way to choose the changed files: %j', options => {
+    expect(check(options as unknown as Config.Argv)).toBe(true);
+  });
+
   it('raises an exception if findRelatedTests is specified with no file paths', () => {
     expect(() =>
       check(

@@ -34,6 +34,17 @@ export function check(argv: Config.Argv): true {
     }
   }
 
+  const revisionOptions = [
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ].filter(key => argv[key]);
+  if (revisionOptions.length > 1) {
+    throw new Error(
+      `Both --${revisionOptions[0]} and --${revisionOptions[1]} were specified, only one is allowed.`,
+    );
+  }
+
   if (argv.onlyFailures && argv.watchAll) {
     throw new Error(
       'Both --onlyFailures and --watchAll were specified, only one is allowed.',
