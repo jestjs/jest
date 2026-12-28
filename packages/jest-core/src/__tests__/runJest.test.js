@@ -22,6 +22,7 @@ describe('runJest', () => {
       changedFilesPromise: Promise.resolve({repos: {git: {size: 0}}}),
       contexts: [],
       globalConfig: {
+        passWithNoTests: true,
         rootDir: '',
         testPathPatterns: new TestPathPatterns([]),
         testSequencer: require.resolve('@jest/test-sequencer'),
@@ -39,6 +40,7 @@ describe('runJest', () => {
   });
 
   test('requests exit code 1 without a repository in watch mode', () => {
+    expect(exit).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(1);
   });
 
