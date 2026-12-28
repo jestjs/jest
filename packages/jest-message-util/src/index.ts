@@ -362,8 +362,14 @@ const matchesTestMatch = (
   testMatch: StackTraceConfig['testMatch'],
   filePath: string,
 ): boolean => {
-  if (cachedTestMatcher?.testMatch !== testMatch) {
-    cachedTestMatcher = {isMatch: picomatch(testMatch), testMatch};
+  if (
+    cachedTestMatcher?.testMatch.length !== testMatch.length ||
+    cachedTestMatcher.testMatch.some((glob, i) => glob !== testMatch[i])
+  ) {
+    cachedTestMatcher = {
+      isMatch: picomatch(testMatch),
+      testMatch: [...testMatch],
+    };
   }
   return cachedTestMatcher.isMatch(filePath);
 };

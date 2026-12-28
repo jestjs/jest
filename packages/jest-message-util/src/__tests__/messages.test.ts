@@ -1091,6 +1091,16 @@ it('highlights the path of a test file by the `testMatch` of each config', () =>
   expect(formatPath(line, matching)).toContain(highlightedPath);
 });
 
+it('uses the current globs if `testMatch` changes in place', () => {
+  const line = `    at fn (${path.join(rootDir, 'file.js')}:1:1)`;
+  const highlightedPath = chalk.reset.cyan('file.js');
+  const config = {rootDir, testMatch: ['**/*.js']};
+
+  expect(formatPath(line, config)).toContain(highlightedPath);
+  config.testMatch[0] = '**/*.ts';
+  expect(formatPath(line, config)).not.toContain(highlightedPath);
+});
+
 it('removes the lines of all Node.js core modules from a stack', () => {
   const stack = [...builtinModules, 'internal/process/task_queues']
     .map(name => name.replace(/^node:/, ''))
