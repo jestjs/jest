@@ -90,6 +90,26 @@ async function capabilityCheck(
   });
 }
 
+// Watch roots can nest, so a file belongs to the deepest root that contains it.
+function findWatchRoot(
+  watchRoots: Array<string>,
+  filePath: string,
+): string | undefined {
+  let deepest: string | undefined;
+  for (const watchRoot of watchRoots) {
+    const isInside = filePath.startsWith(
+      normalizePathSep(watchRoot) + path.sep,
+    );
+    if (
+      isInside &&
+      (deepest === undefined || watchRoot.length > deepest.length)
+    ) {
+      deepest = watchRoot;
+    }
+  }
+  return deepest;
+}
+
 export async function watchmanCrawl(options: CrawlerOptions): Promise<{
   changedFiles?: FileData;
   removedFiles: FileData;
@@ -172,7 +192,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
   async function queryWatchmanForDirs(rootProjectDirMappings: WatchmanRoots) {
     const results = new Map<string, WatchmanQueryResponse>();
-    let isFresh = false;
+    const freshRoots = new Set<string>();
     await Promise.all(
       [...rootProjectDirMappings].map(async ([root, directoryFilters]) => {
         const expression = [...defaultWatchExpression];
@@ -224,8 +244,8 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
         const isSourceControlQuery =
           typeof since !== 'string' &&
           since?.scm?.['mergebase-with'] !== undefined;
-        if (!isSourceControlQuery) {
-          isFresh ||= response.is_fresh_instance;
+        if (!isSourceControlQuery && response.is_fresh_instance) {
+          freshRoots.add(root);
         }
 
         results.set(root, response);
@@ -233,16 +253,14 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     );
 
     return {
-      isFresh,
+      freshRoots,
       results,
     };
   }
 
-  let files = data.files;
-  let removedFiles = new Map();
   const changedFiles = new Map();
   let results: Map<string, WatchmanQueryResponse>;
-  let isFresh = false;
+  let freshRoots: Set<string>;
   try {
     // https://facebook.github.io/watchman/docs/capabilities.html
     // Check adds about ~28ms
@@ -278,14 +296,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     const watchmanRoots = await getWatchmanRoots(roots);
     const watchmanFileResults = await queryWatchmanForDirs(watchmanRoots);
 
-    // Reset the file map if watchman was restarted and sends us a list of
-    // files.
-    if (watchmanFileResults.isFresh) {
-      files = new Map();
-      removedFiles = new Map(data.files);
-      isFresh = true;
-    }
-
+    freshRoots = watchmanFileResults.freshRoots;
     results = watchmanFileResults.results;
   } finally {
     client.end();
@@ -295,7 +306,26 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
     throw clientError;
   }
 
+  // A fresh root lists all of its files, so its tracked files are dropped and
+  // added back from that list. Other roots send deltas and keep their files.
+  const files = freshRoots.size > 0 ? new Map(data.files) : data.files;
+  const removedFiles = new Map<string, FileMetaData>();
+  if (freshRoots.size > 0) {
+    const watchRoots = results.keys().toArray();
+    for (const [relativeFilePath, fileData] of data.files) {
+      const filePath = fastPath.resolve(rootDir, relativeFilePath);
+      const watchRoot = findWatchRoot(watchRoots, filePath);
+      if (watchRoot === undefined || !freshRoots.has(watchRoot)) {
+        continue;
+      }
+
+      files.delete(relativeFilePath);
+      removedFiles.set(relativeFilePath, fileData);
+    }
+  }
+
   for (const [watchRoot, response] of results) {
+    const isFresh = freshRoots.has(watchRoot);
     const fsRoot = normalizePathSep(watchRoot);
     const relativeFsRoot = fastPath.relative(rootDir, fsRoot);
     clocks.set(
@@ -370,7 +400,7 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
   data.files = files;
   return {
-    changedFiles: isFresh ? undefined : changedFiles,
+    changedFiles: freshRoots.size > 0 ? undefined : changedFiles,
     hasteMap: data,
     removedFiles,
   };

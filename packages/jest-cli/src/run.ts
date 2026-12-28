@@ -8,14 +8,13 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
-import yargs from 'yargs';
-import {getVersion, runCLI} from '@jest/core';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
+import parseValidArgv from './parseValidArgv';
 
 export async function run(
   maybeArgv?: Array<string>,
@@ -25,6 +24,7 @@ export async function run(
     const argv = await buildArgv(maybeArgv);
     const projects = getProjectListFromCLIArgs(argv, project);
 
+    const {runCLI} = require('@jest/core') as typeof import('@jest/core');
     const {results, globalConfig} = await runCLI(argv, projects);
     readResultsAndExit(results, globalConfig);
   } catch (error: any) {
@@ -41,21 +41,38 @@ export async function run(
   }
 }
 
-export async function buildArgv(
-  maybeArgv?: Array<string>,
-): Promise<Config.Argv> {
+// Prints the help, the version, or what is wrong with the arguments.
+async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
+  // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
+  const {version: coreVersion} = require('@jest/core/package.json') as {
+    version: string;
+  };
   const version =
-    getVersion() +
+    coreVersion +
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
+  const {default: yargs} = await import('yargs');
 
-  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const argv: Config.Argv = await yargs(rawArgv)
+  return yargs(rawArgv)
     .usage(args.usage)
     .version(version)
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check).argv;
+    .check(args.check)
+    .parse();
+}
+
+export async function buildArgv(
+  maybeArgv?: Array<string>,
+): Promise<Config.Argv> {
+  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
+  const argv: Config.Argv =
+    parseValidArgv(rawArgv) ?? (await parseWithYargs(rawArgv));
+
+  // maxWorkers is a scalar option, so repeated values should use the last one.
+  if (Array.isArray(argv.maxWorkers)) {
+    argv.maxWorkers = argv.maxWorkers.at(-1) as string;
+  }
 
   validateCLIOptions(
     argv,

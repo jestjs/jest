@@ -478,6 +478,24 @@ describe('jest-each', () => {
         );
       });
 
+      test('keeps a `.` that is not part of a $key.path in the title', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)`
+          a                 | b
+          ${{foo: {bar: 1}}} | ${2}
+        `;
+        const testFunction = get(eachObject, keyPath);
+        testFunction('v$a.foo.bar.$b is above $b.', noop);
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'v1.2 is above 2.',
+          expectFunction,
+          undefined,
+        );
+      });
+
       test('calls global with cb function with object built from table headings and values', () => {
         const globalTestMocks = getGlobalTestMocks();
         const testCallBack = jest.fn();

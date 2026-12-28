@@ -21,6 +21,137 @@ import {
   typeEquality,
 } from '../utils';
 
+describe('equals()', () => {
+  test('ignores inherited properties', () => {
+    const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
+
+    expect(equals(inherits, {own: 1})).toBe(true);
+    expect(equals(inherits, {inherited: 1, own: 1})).toBe(false);
+  });
+
+  test('ignores non-enumerable properties', () => {
+    const symbol = Symbol('hidden');
+    const object = Object.defineProperties(
+      {shown: 1},
+      {hidden: {value: 1}, [symbol]: {value: 1}},
+    );
+
+    expect(equals(object, {shown: 1}, [], true)).toBe(true);
+    expect(equals({shown: 1}, object, [], true)).toBe(true);
+  });
+
+  test('compares enumerable symbol properties', () => {
+    const symbol = Symbol('shown');
+
+    expect(equals({[symbol]: 1}, {[symbol]: 1}, [], true)).toBe(true);
+    expect(equals({[symbol]: 1}, {[symbol]: 2}, [], true)).toBe(false);
+    expect(equals({[symbol]: 1}, {}, [], true)).toBe(false);
+  });
+
+  test('compares objects that have no `hasOwnProperty` method', () => {
+    const withoutPrototype = Object.assign(Object.create(null), {a: 1});
+
+    expect(equals(withoutPrototype, {a: 1})).toBe(true);
+    expect(equals({hasOwnProperty: 1}, {hasOwnProperty: 1})).toBe(true);
+    expect(equals({hasOwnProperty: 1}, {hasOwnProperty: 2})).toBe(false);
+  });
+
+  test('compares the keys of proxies', () => {
+    const proxy = (target: object) => new Proxy(target, {});
+
+    expect(equals(proxy({a: {b: 1}}), {a: {b: 1}}, [], true)).toBe(true);
+    expect(equals(proxy({a: {b: 1}}), {a: {b: 2}}, [], true)).toBe(false);
+  });
+
+  test('compares every key while a test mocks `Object.keys`', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let results;
+    try {
+      results = [equals(a, b), subsetEquality(a, b)];
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(results).toEqual([false, false]);
+  });
+
+  test('compares every key when `Object.keys` was mocked before loading', () => {
+    const {keys} = Object;
+    const a = {a: 1};
+    const b = {a: 2};
+    const spy = jest
+      .spyOn(Object, 'keys')
+      .mockImplementation(value =>
+        value === a || value === b ? [] : keys(value),
+      );
+    let isolatedEquals: typeof equals;
+    try {
+      jest.isolateModules(() => {
+        isolatedEquals = require('../jasmineUtils').equals;
+      });
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(isolatedEquals!(a, b)).toBe(false);
+    expect(isolatedEquals!(a, {a: 1})).toBe(true);
+  });
+
+  test('ignores a symbol that a proxy lists without a descriptor', () => {
+    const proxy = new Proxy(
+      {a: 1},
+      {ownKeys: () => ['a', Symbol('no descriptor')]},
+    );
+
+    expect(equals(proxy, {a: 1})).toBe(true);
+    expect(subsetEquality({a: 1}, proxy)).toBe(true);
+  });
+
+  test('ignores inherited keys', () => {
+    const inherits = Object.assign(Object.create({inherited: 1}), {own: 1});
+
+    expect(equals(inherits, {own: 1})).toBe(true);
+    expect(equals(inherits, {inherited: 1, own: 1})).toBe(false);
+  });
+
+  test('does not look for `asymmetricMatch` on falsy values', () => {
+    const {prototype} = Number;
+    const asymmetricMatch = jest.fn(() => true);
+    Object.defineProperty(prototype, 'asymmetricMatch', {
+      configurable: true,
+      value: asymmetricMatch,
+    });
+    let result;
+    try {
+      result = equals(0, false);
+    } finally {
+      Reflect.deleteProperty(prototype, 'asymmetricMatch');
+    }
+
+    expect(result).toBe(false);
+    expect(asymmetricMatch).not.toHaveBeenCalled();
+  });
+
+  test('uses `asymmetricMatch` only when it is a function', () => {
+    const matcher = {asymmetricMatch: (other: unknown) => other === 'match'};
+
+    expect(equals('match', matcher)).toBe(true);
+    expect(equals(matcher, 'match')).toBe(true);
+    expect(equals('other', matcher)).toBe(false);
+    for (const asymmetricMatch of [true, null, undefined, {}]) {
+      expect(equals('match', {asymmetricMatch})).toBe(false);
+      expect(equals({asymmetricMatch}, {asymmetricMatch})).toBe(true);
+    }
+  });
+});
+
 describe('getPath()', () => {
   test('property exists', () => {
     expect(getPath({a: {b: {c: 5}}}, 'a.b.c')).toEqual({
@@ -249,6 +380,76 @@ describe('getObjectSubset', () => {
         nestedObj: {otherProp: {}},
       });
     });
+
+    test('circular references inside arrays', () => {
+      type TreeNode = {
+        children: Array<TreeNode>;
+        name: string;
+        parent?: TreeNode;
+      };
+      const createTree = (childName: string) => {
+        const root: TreeNode = {children: [], name: 'root'};
+        root.children.push({children: [], name: childName, parent: root});
+        return root;
+      };
+      const tree = createTree('received');
+
+      expect(getObjectSubset(tree, createTree('expected'))).toEqual(tree);
+    });
+
+    test('an object that is an item of its own array', () => {
+      type CircularObj = {a: string; refs: Array<unknown>};
+      const createCircularObj = (a: string) => {
+        const object: CircularObj = {a, refs: []};
+        object.refs.push(object);
+        return object;
+      };
+      const object = createCircularObj('hello');
+
+      expect(getObjectSubset(object, createCircularObj('world'))).toEqual(
+        object,
+      );
+    });
+
+    test('an array that contains itself', () => {
+      const createCircularArray = (name: string) => {
+        const array: Array<unknown> = [{name}];
+        array.push(array);
+        return array;
+      };
+      const array = createCircularArray('received');
+
+      expect(getObjectSubset(array, createCircularArray('expected'))).toEqual(
+        array,
+      );
+    });
+
+    test('a circular reference compared with another subset', () => {
+      type Node = {children?: Array<Node>; name: string; parent?: Node};
+      const root: Node = {name: 'root'};
+      root.children = [{name: 'received', parent: root}];
+
+      expect(
+        getObjectSubset(root, {
+          children: [{name: 'expected', parent: {name: 'root'}}],
+        }),
+      ).toEqual({children: [{name: 'received', parent: {name: 'root'}}]});
+    });
+
+    test('an object repeated on the same level is not a circular reference', () => {
+      const object = {a: 1, b: 2};
+
+      expect(getObjectSubset([object, object], [{a: 0}, {b: 0}])).toEqual([
+        {a: 1},
+        {b: 2},
+      ]);
+      expect(
+        getObjectSubset(
+          {first: object, second: object},
+          {first: {a: 0}, second: {b: 0}},
+        ),
+      ).toEqual({first: {a: 1}, second: {b: 2}});
+    });
   });
 });
 
@@ -279,6 +480,25 @@ describe('subsetEquality()', () => {
   test('objects to not match', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'baz'})).toBe(false);
     expect(subsetEquality('foo', {foo: 'baz'})).toBe(false);
+  });
+
+  test('a regular expression is not an object with keys', () => {
+    expect(subsetEquality(/a/, /b/)).toBeUndefined();
+    expect(subsetEquality({foo: /a/}, {foo: /b/})).toBe(false);
+    expect(subsetEquality({foo: /a/}, {foo: /a/i})).toBe(false);
+    expect(subsetEquality({foo: 'a'}, {foo: /a/})).toBe(false);
+    expect(subsetEquality({foo: 5}, {foo: /5/})).toBe(false);
+    expect(subsetEquality({bar: 1, foo: /a/i}, {foo: /a/i})).toBe(true);
+  });
+
+  test('a regular expression from another realm is not an object with keys', () => {
+    const context = createContext({});
+    expect(
+      subsetEquality({foo: /a/}, {foo: runInContext('/b/', context)}),
+    ).toBe(false);
+    expect(
+      subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
+    ).toBe(true);
   });
 
   test('null does not return errors', () => {
@@ -437,6 +657,37 @@ describe('subsetEquality()', () => {
 });
 
 describe('iterableEquality', () => {
+  test('does not consume an iterator when comparing it with itself', () => {
+    const iterator = [1, 2].values();
+
+    expect(iterableEquality(iterator, iterator)).toBe(true);
+    expect(iterator.next().value).toBe(1);
+  });
+
+  test('does not consume a stored iterator when comparing its iterable with itself', () => {
+    const iterator = [1, 2].values();
+    const iterable = {[Symbol.iterator]: () => iterator};
+
+    expect(iterableEquality(iterable, iterable)).toBe(true);
+    expect(iterator.next().value).toBe(1);
+  });
+
+  test('compares both traversals when the same iterable creates fresh iterators', () => {
+    let value = 0;
+    const iterable = {
+      *[Symbol.iterator]() {
+        yield ++value;
+      },
+    };
+
+    expect(iterableEquality(iterable, iterable)).toBe(false);
+  });
+
+  test('compares distinct iterators by their values', () => {
+    expect(iterableEquality([1, 2].values(), [1, 2].values())).toBe(true);
+    expect(iterableEquality([1, 2].values(), [1, 3].values())).toBe(false);
+  });
+
   test('returns true when given circular iterators', () => {
     class Iter {
       *[Symbol.iterator]() {
@@ -863,4 +1114,21 @@ describe('jasmineUtils primitives comparison', () => {
       expect(equals(value, value)).toBe(true);
     });
   }
+});
+
+describe('jasmineUtils boxed primitives comparison', () => {
+  /* eslint-disable unicorn/new-for-builtins */
+  test('compares boxed bigints by value', () => {
+    expect(equals(Object(BigInt(1)), Object(BigInt(1)))).toBe(true);
+    expect(equals(Object(BigInt(1)), Object(BigInt(2)))).toBe(false);
+    expect(equals(Object(BigInt(1)), BigInt(1))).toBe(false);
+  });
+
+  test('compares boxed symbols by identity', () => {
+    const symbol = Symbol('a');
+    expect(equals(Object(symbol), Object(symbol))).toBe(true);
+    expect(equals(Object(symbol), Object(Symbol('a')))).toBe(false);
+    expect(equals(Object(symbol), symbol)).toBe(false);
+  });
+  /* eslint-enable */
 });

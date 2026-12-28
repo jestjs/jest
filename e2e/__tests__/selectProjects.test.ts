@@ -105,10 +105,23 @@ describe('Given a config with two named projects, first-project and second-proje
     it('fails', () => {
       expect(result).toHaveProperty('failed', true);
     });
-    it('prints that no project was found', () => {
-      expect(result.stdout).toMatch(
-        /^You provided values for --selectProjects but no projects were found matching the selection/,
+    it('prints the names of the projects', () => {
+      expect(result.stderr).toContain(
+        '--selectProjects has a name that no project has: "third-project". The projects are named "first-project", "second-project".',
       );
+    });
+  });
+
+  describe('when Jest is started with `--selectProjects first-project third-project`', () => {
+    it('fails without running any tests', () => {
+      const result = run('select-projects', [
+        '--selectProjects',
+        'first-project',
+        'third-project',
+      ]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('no project has: "third-project"');
+      expect(result.stderr).not.toContain('PASS');
     });
   });
 
@@ -298,15 +311,9 @@ describe('Given a config with two projects, first-project and an unnamed project
     it('fails', () => {
       expect(result).toHaveProperty('failed', true);
     });
-    it('prints that a project does not have a name', () => {
-      expect(result.stdout).toMatch(
-        /^You provided values for --selectProjects but a project does not have a name/,
-      );
-    });
-    it('prints that no project was found', () => {
-      const stdoutThirdLine = result.stdout.split('\n', 3)[2];
-      expect(stdoutThirdLine).toMatch(
-        /^You provided values for --selectProjects but no projects were found matching the selection/,
+    it('prints the names of the projects', () => {
+      expect(result.stderr).toContain(
+        '--selectProjects has a name that no project has: "third-project". The projects are named "first-project".',
       );
     });
   });

@@ -110,7 +110,7 @@ async function runTestInternal(
     });
   }
 
-  const cacheFS = new Map([[path, testSource]]);
+  const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
   const TestEnvironment: typeof JestEnvironment =
@@ -205,6 +205,8 @@ async function runTestInternal(
     path,
     globalConfig,
   );
+  // The runtime's constructor empties `cacheFS`.
+  cacheFS.set(path, testSource);
 
   let isTornDown = false;
 
@@ -225,17 +227,26 @@ async function runTestInternal(
   const start = Date.now();
 
   const setupFilesStart = Date.now();
-  for (const path of projectConfig.setupFiles) {
-    const esm = runtime.unstable_shouldLoadAsEsm(path);
+  try {
+    for (const path of projectConfig.setupFiles) {
+      const esm = runtime.unstable_shouldLoadAsEsm(path);
 
-    if (esm) {
-      await runtime.unstable_importModule(path);
-    } else {
-      const setupFile = runtime.requireModule(path);
-      if (typeof setupFile === 'function') {
-        await setupFile();
+      if (esm) {
+        await runtime.unstable_importModule(path);
+      } else {
+        const setupFile = runtime.requireModule(path);
+        if (typeof setupFile === 'function') {
+          await setupFile();
+        }
       }
     }
+  } catch (error) {
+    try {
+      await tearDownEnv();
+    } catch {
+      // The setup file's error is the one to report.
+    }
+    throw error;
   }
   const setupFilesEnd = Date.now();
 
@@ -296,8 +307,15 @@ async function runTestInternal(
       );
     } catch (error: any) {
       // Access all stacks before uninstalling sourcemaps
+      const visitedErrors = new Set<unknown>();
       let e = error;
-      while (typeof e === 'object' && e !== null && 'stack' in e) {
+      while (
+        typeof e === 'object' &&
+        e !== null &&
+        'stack' in e &&
+        !visitedErrors.has(e)
+      ) {
+        visitedErrors.add(e);
         void e.stack;
         e = e?.cause;
       }

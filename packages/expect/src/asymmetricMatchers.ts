@@ -6,16 +6,10 @@
  *
  */
 
-import {
-  equals,
-  getObjectKeys,
-  isA,
-  iterableEquality,
-  subsetEquality,
-} from '@jest/expect-utils';
-import * as matcherUtils from 'jest-matcher-utils';
+import {equals, getObjectKeys, isA, iterableEquality} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
+import {matcherUtils} from './matcherUtils';
 import type {
   AsymmetricMatcher as AsymmetricMatcherInterface,
   MatcherContext,
@@ -34,12 +28,6 @@ function fnNameFor(func: () => unknown) {
     .match(/^(?:async)?\s*function\s*(?:\*\s*)?([\w$]+)\s*\(/);
   return matches ? matches[1] : '<anonymous>';
 }
-
-const utils = Object.freeze({
-  ...matcherUtils,
-  iterableEquality,
-  subsetEquality,
-});
 
 export function hasProperty(
   obj: object | null,
@@ -76,7 +64,7 @@ export abstract class AsymmetricMatcher<
       ...getState<MatcherState>(),
       equals,
       isNot: this.inverse,
-      utils,
+      utils: matcherUtils,
     };
   }
 
@@ -86,13 +74,22 @@ export abstract class AsymmetricMatcher<
   toAsymmetricMatcher?(): string;
 }
 
+// The build keeps `Object` and `Array` pointing at the originals. A setup file
+// or a custom environment can replace the global ones that tests pass to `any`.
+const isObjectConstructor = (sample: unknown): boolean =>
+  sample === Object || sample === globalThis.Object;
+
+const isArrayConstructor = (sample: unknown): boolean =>
+  sample === Array || sample === globalThis.Array;
+
+const ANY_EXPECTS_CONSTRUCTOR =
+  'any() expects to be passed a constructor function. ' +
+  'Please pass one or use anything() to match any object.';
+
 class Any extends AsymmetricMatcher<any> {
   constructor(sample: unknown) {
     if (sample === undefined) {
-      throw new TypeError(
-        'any() expects to be passed a constructor function. ' +
-          'Please pass one or use anything() to match any object.',
-      );
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR);
     }
     super(sample);
   }
@@ -128,15 +125,27 @@ class Any extends AsymmetricMatcher<any> {
       return typeof other === 'symbol' || other instanceof Symbol;
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return typeof other === 'object';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return Array.isArray(other);
     }
 
-    return other instanceof this.sample;
+    try {
+      return other instanceof this.sample;
+    } catch (error) {
+      // An arrow function, a method or a non-function has no prototype to
+      // check against.
+      if (
+        typeof this.sample?.prototype === 'object' &&
+        this.sample.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR, {cause: error});
+    }
   }
 
   toString() {
@@ -156,7 +165,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'function';
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return 'object';
     }
 
@@ -164,7 +173,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'boolean';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return 'array';
     }
 
@@ -211,7 +220,10 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
       (Array.isArray(other) &&
         this.sample.every(item =>
           other.some(another =>
-            equals(item, another, matcherContext.customTesters),
+            equals(item, another, [
+              ...matcherContext.customTesters,
+              iterableEquality,
+            ]),
           ),
         ));
 
@@ -233,7 +245,10 @@ class ArrayOf extends AsymmetricMatcher<unknown> {
     const result =
       Array.isArray(other) &&
       other.every(item =>
-        equals(this.sample, item, matcherContext.customTesters),
+        equals(this.sample, item, [
+          ...matcherContext.customTesters,
+          iterableEquality,
+        ]),
       );
 
     return this.inverse ? !result : result;
@@ -280,7 +295,10 @@ class ObjectContaining extends AsymmetricMatcher<
     for (const key of objectKeys) {
       if (
         !hasProperty(other, key) ||
-        !equals(this.sample[key], other[key], matcherContext.customTesters)
+        !equals(this.sample[key], other[key], [
+          ...matcherContext.customTesters,
+          iterableEquality,
+        ])
       ) {
         result = false;
         break;

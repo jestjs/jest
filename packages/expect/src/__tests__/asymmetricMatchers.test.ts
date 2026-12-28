@@ -113,6 +113,24 @@ test('Any throws when called with empty constructor', () => {
   );
 });
 
+test('Any throws a clear error for a function without a prototype', () => {
+  const message =
+    'any() expects to be passed a constructor function. Please pass one or use anything() to match any object.';
+  const arrow = () => {};
+  const method = {method() {}}.method;
+  for (const sample of [arrow, method, arrow.bind(null), 42]) {
+    jestExpect(() => any(sample).asymmetricMatch({})).toThrow(message);
+    jestExpect(() => jestExpect({}).toEqual(any(sample))).toThrow(message);
+  }
+});
+
+test('Any still matches instances of a bound class', () => {
+  class Foo {}
+  const BoundFoo = Foo.bind(null);
+  jestExpect(any(BoundFoo).asymmetricMatch(new Foo())).toBe(true);
+  jestExpect(any(BoundFoo).asymmetricMatch({})).toBe(false);
+});
+
 test('Anything matches any type', () => {
   for (const test of [
     anything().asymmetricMatch('jest'),
@@ -584,3 +602,41 @@ test('NotArrayOf does not match', () => {
     jestExpect(test).toEqual(false);
   }
 });
+
+test.each([
+  ['Set', new Set([1]), new Set([1]), new Set([2])],
+  ['Map', new Map([['a', 1]]), new Map([['a', 1]]), new Map([['a', 2]])],
+  [
+    'URLSearchParams',
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=1'),
+    new URLSearchParams('a=2'),
+  ],
+])(
+  'ArrayContaining, ArrayOf and ObjectContaining compare the contents of a %s',
+  (_name, received, equal, different) => {
+    jestExpect(arrayContaining([equal]).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayContaining([different]).asymmetricMatch([received])).toBe(
+      false,
+    );
+    jestExpect(
+      arrayNotContaining([different]).asymmetricMatch([received]),
+    ).toBe(true);
+
+    jestExpect(arrayOf(equal).asymmetricMatch([received])).toBe(true);
+    jestExpect(arrayOf(different).asymmetricMatch([received])).toBe(false);
+    jestExpect(notArrayOf(different).asymmetricMatch([received])).toBe(true);
+
+    jestExpect(
+      objectContaining({a: {b: equal}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(true);
+    jestExpect(
+      objectContaining({a: {b: different}}).asymmetricMatch({a: {b: received}}),
+    ).toBe(false);
+    jestExpect(
+      objectNotContaining({a: {b: different}}).asymmetricMatch({
+        a: {b: received},
+      }),
+    ).toBe(true);
+  },
+);

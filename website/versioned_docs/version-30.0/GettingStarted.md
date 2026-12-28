@@ -71,7 +71,7 @@ Based on your project, Jest will ask you a few questions and will create a basic
 npm init jest@latest
 ```
 
-### Using Babel
+### Using Babel {#using-babel}
 
 To use [Babel](https://babeljs.io/), install required dependencies:
 
@@ -139,7 +139,7 @@ One alternative is [Vitest](https://vitest.dev/) which has an API compatible Jes
 
 Jest can be used in projects that use [parcel-bundler](https://parceljs.org/) to manage assets, styles, and compilation similar to webpack. Parcel requires zero configuration. Refer to the official [docs](https://parceljs.org/docs/) to get started.
 
-### Using TypeScript
+### Using TypeScript {#using-typescript}
 
 #### Via `babel`
 

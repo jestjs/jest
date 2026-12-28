@@ -6,6 +6,7 @@
  *
  */
 
+import {runInNewContext} from 'node:vm';
 import {
   AgentReporter,
   CoverageReporter,
@@ -457,6 +458,90 @@ test('schedule tests run in serial if the runner flags them', async () => {
 
   expect(mockSerialRunner.runTests).toHaveBeenCalled();
   expect(mockSerialRunner.runTests.mock.calls[0][5].serial).toBeTruthy();
+});
+
+test('reports a failed test file with a plain copy of an error from another realm', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const reporter = {onTestFileResult: jest.fn()};
+  scheduler.addReporter(reporter);
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+  const error = runInNewContext(
+    `Object.assign(
+      new AggregateError([new Error('nested')], 'thrown while loading', {
+        cause: new Error('missing dependency'),
+      }),
+      {code: 'ERR_LOAD'},
+    )`,
+  );
+
+  await scheduler.scheduleTests([test], {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState: jest.fn(),
+  });
+  await mockSerialRunner.runTests.mock.calls[0][4](test, error);
+
+  const [, testResult] = reporter.onTestFileResult.mock.calls[0];
+  const {cause, errors, ...testExecError} = testResult.testExecError;
+  expect(cause).toBeInstanceOf(Error);
+  expect(cause.message).toBe('missing dependency');
+  expect(errors[0].message).toBe('nested');
+  expect(testExecError).toStrictEqual({
+    code: 'ERR_LOAD',
+    message: 'thrown while loading',
+    stack: error.stack,
+    type: 'Error',
+  });
+  expect(testResult.failureMessage).toContain('thrown while loading');
+});
+
+test('reports a failed test file with an object for a thrown string', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const reporter = {onTestFileResult: jest.fn()};
+  scheduler.addReporter(reporter);
+  const test = {
+    context: {
+      config: makeProjectConfig({
+        moduleFileExtensions: ['.js'],
+        rootDir: './',
+        runner: 'jest-runner-serial',
+        transform: [],
+      }),
+      hasteFS: {
+        matchFiles: jest.fn(() => []),
+      },
+    },
+    path: './test/path.js',
+  };
+  await scheduler.scheduleTests([test], {
+    isInterrupted: jest.fn(),
+    isWatchMode: () => true,
+    setState: jest.fn(),
+  });
+  await mockSerialRunner.runTests.mock.calls[0][4](
+    test,
+    'thrown while loading',
+  );
+
+  const [, testResult] = reporter.onTestFileResult.mock.calls[0];
+  expect(testResult.testExecError).toStrictEqual({
+    message: 'thrown while loading',
+    stack: '',
+    type: 'Error',
+  });
 });
 
 test('should bail after `n` failures', async () => {

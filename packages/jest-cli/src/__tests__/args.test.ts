@@ -9,7 +9,6 @@
 import type {Config} from '@jest/types';
 import {constants} from 'jest-config';
 import {check} from '../args';
-import {buildArgv} from '../run';
 
 const argv = (input: Partial<Config.Argv>): Config.Argv => input as Config.Argv;
 
@@ -102,15 +101,21 @@ describe('check', () => {
   });
 });
 
-describe('buildArgv', () => {
-  it('should return only camelcased args ', async () => {
-    const mockProcessArgv = jest
-      .spyOn(process.argv, 'slice')
-      .mockImplementation(() => ['--clear-mocks']);
-
-    const actual = await buildArgv();
-    expect(actual).not.toHaveProperty('clear-mocks');
-    expect(actual).toHaveProperty('clearMocks', true);
-    mockProcessArgv.mockRestore();
+describe('number options', () => {
+  it.each([
+    'maxConcurrency',
+    'openHandlesTimeout',
+    'seed',
+    'testTimeout',
+    'workerGracefulExitTimeout',
+  ])('rejects --%s if it is not a number', key => {
+    expect(() => check(argv({[key]: NaN}))).toThrow(
+      `The --${key} option requires a number.`,
+    );
+    expect(() => check(argv({[key]: [1, NaN]}))).toThrow(
+      `The --${key} option requires a number.`,
+    );
+    expect(check(argv({[key]: 0}))).toBe(true);
+    expect(check(argv({[key]: [1, 2]}))).toBe(true);
   });
 });

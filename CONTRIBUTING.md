@@ -139,6 +139,21 @@ Time:        0.232 s, estimated 1 s
 Ran all test suites.
 ```
 
+#### Benchmarks
+
+Some packages have a benchmark in `__benchmarks__/test.mts`. Most of them use [`bench-node`](https://github.com/RafaelGSS/bench-node), which needs the `--allow-natives-syntax` flag. Build Jest first, then run the file with Node:
+
+```bash
+$ yarn build:js
+$ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
+```
+
+The comment at the top of each file shows the exact command and any arguments.
+
+If your change is meant to improve performance, include numbers from before and after it in the pull request. Run `yarn build:js` each time you switch between the two versions, and alternate between them a few times, since the results vary from run to run. Do not run anything else at the same time.
+
+Run `yarn typecheck:benchmarks` after you change a benchmark. It needs the type declarations from `yarn build`.
+
 ## Checking Constraints
 
 We use [Yarn Constraints](https://yarnpkg.com/features/constraints) to enforce various rules across the repository. They are declared inside the [`yarn.config.cjs` file](https://github.com/jestjs/jest/blob/main/yarn.config.cjs) and their purposes are documented with comments.

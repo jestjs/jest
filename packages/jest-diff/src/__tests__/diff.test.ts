@@ -114,6 +114,51 @@ describe('no visual difference', () => {
   });
 });
 
+describe('values which cannot be coerced to a string', () => {
+  test('Set containing a symbol', () => {
+    const difference = stripped(
+      new Set([Symbol('a'), 1]),
+      new Set([Symbol('a'), 2]),
+    );
+
+    expect(difference).toContain('Symbol(a),');
+    expect(difference).toContain('-   1,');
+    expect(difference).toContain('+   2,');
+  });
+
+  test('Map with a symbol key', () => {
+    const difference = stripped(
+      new Map<unknown, unknown>([
+        [Symbol('a'), 1],
+        ['b', 2],
+      ]),
+      new Map<unknown, unknown>([
+        [Symbol('a'), 1],
+        ['b', 3],
+      ]),
+    );
+
+    expect(difference).toContain('Symbol(a) => 1,');
+    expect(difference).toContain('-   "b" => 2,');
+    expect(difference).toContain('+   "b" => 3,');
+  });
+
+  test('Set containing an object with a throwing toString', () => {
+    const throwing = {
+      toString() {
+        throw new Error('toString should not be called');
+      },
+    };
+    const difference = stripped(
+      new Set<unknown>([throwing, 1]),
+      new Set<unknown>([throwing, 2]),
+    );
+
+    expect(difference).toContain('-   1,');
+    expect(difference).toContain('+   2,');
+  });
+});
+
 test('oneline strings', () => {
   expect(diff('ab', 'aa', optionsCounts)).toMatchSnapshot();
   expect(diff('123456789', '234567890', optionsCounts)).toMatchSnapshot();
@@ -152,6 +197,21 @@ describe('falls back to not call toJSON', () => {
       const a = {line: 2, toJSON};
       const b = {line: 2, toJSON};
       expect(stripped(a, b)).toBe(NO_DIFF_MESSAGE);
+    });
+    test('and then a getter throws', () => {
+      const error = new TypeError('catch me if you can');
+      const a = {
+        get line() {
+          throw error;
+        },
+      };
+      let thrown: unknown;
+      try {
+        diff(a, {line: 1});
+      } catch (error_) {
+        thrown = error_;
+      }
+      expect(thrown).toBe(error);
     });
   });
 });
@@ -697,6 +757,22 @@ test('collapses big diffs to patch format', () => {
   );
 
   expect(result).toMatchSnapshot();
+});
+
+test('ignores indentation but keeps spaces that are part of a string', () => {
+  const a = {text: 'line 1\n  line 2'};
+  const b = {nested: {text: 'line 1\nline 2'}};
+  expect(diff(a, b, unexpandedBe)).toBe(
+    [
+      '  Object {',
+      '+   "nested": Object {',
+      '      "text": "line 1',
+      '-   line 2",',
+      '+ line 2",',
+      '+   },',
+      '  }',
+    ].join('\n'),
+  );
 });
 
 describe('context', () => {

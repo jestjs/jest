@@ -8,7 +8,6 @@
 import {strict as assert} from 'node:assert';
 import {EventEmitter} from 'node:events';
 import * as path from 'node:path';
-import anymatch from 'anymatch';
 import watchman from 'fb-watchman';
 import fs from 'graceful-fs';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
@@ -60,10 +59,11 @@ export default function WatchmanWatcher(dir, opts) {
   this.globs = opts.glob;
   this.dot = opts.dot;
   this.hasIgnore = Boolean(opts.ignored);
-  this.doIgnore = opts.ignored ? anymatch(opts.ignored) : () => false;
+  this.doIgnore = common.createIgnoreMatcher(opts.ignored);
   this.root = path.resolve(dir);
   this._console = opts.console || globalThis.console;
   this._closed = false;
+  this._getInitialClock = opts.getInitialClock;
   this.init();
 }
 
@@ -131,7 +131,15 @@ WatchmanWatcher.prototype.init = function () {
       root: resp.watch,
     };
 
-    self.client.command(['clock', getWatchRoot()], onClock);
+    // The subscription then also reports what changed between the crawl and
+    // now. A reconnect has no such clock, and starts from the current one.
+    const initialClock = self._getInitialClock?.(resp.watch);
+    self._getInitialClock = undefined;
+    if (initialClock === undefined) {
+      self.client.command(['clock', getWatchRoot()], onClock);
+    } else {
+      subscribe(initialClock);
+    }
   }
 
   function onWatch(error, resp) {
@@ -151,9 +159,13 @@ WatchmanWatcher.prototype.init = function () {
 
     handleWarning(self, resp);
 
+    subscribe(resp.clock);
+  }
+
+  function subscribe(since) {
     const options = {
       fields: ['name', 'exists', 'new'],
-      since: resp.clock,
+      since,
     };
 
     // If the server has the wildmatch capability available it supports

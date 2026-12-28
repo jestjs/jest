@@ -1,0 +1,10 @@
+{
+  "name": "sourcemap-without-sources-content",
+  "version": "1.0.0",
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {
+      "module\\.js$": "<rootDir>/transformer.js"
+    }
+  }
+}

@@ -201,3 +201,43 @@ test('globalSetup works with ESM modules', () => {
 
   expect(exitCode).toBe(0);
 });
+
+test('globalSetup can be transformed to CommonJS in a `type: module` package', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setup.js',
+  ]);
+
+  expect(stdout).toContain('setup.js transformed');
+  expect(exitCode).toBe(0);
+});
+
+test('CommonJS imported by an ESM globalSetup is transformed', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setup.mjs',
+  ]);
+
+  expect(stdout).toContain('setup.mjs transformed');
+  expect(exitCode).toBe(0);
+});
+
+test('CommonJS globalSetup can require TypeScript without an extension', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupExtensionless.cjs',
+  ]);
+
+  expect(stdout).toContain('extensionless.ts transformed');
+  expect(exitCode).toBe(0);
+});
+
+test('a `require` hook that a globalSetup adds runs once per file', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupOwnRequireHook.cjs',
+  ]);
+
+  expect(stdout).toContain('own require hook calls: 1');
+  expect(exitCode).toBe(0);
+});

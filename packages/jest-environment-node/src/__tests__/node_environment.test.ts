@@ -85,6 +85,18 @@ describe('NodeEnvironment', () => {
     expect(env.fakeTimersModern).toBeDefined();
   });
 
+  it.each(['FormData', 'Headers', 'Request', 'Response', 'WebSocket'] as const)(
+    'exposes the host `%s`',
+    name => {
+      const env = new NodeEnvironment(
+        {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+        context,
+      );
+
+      expect(runInContext(name, env.context!)).toBe(globalThis[name]);
+    },
+  );
+
   test('TextEncoder references the same global Uint8Array constructor', () => {
     expect(new TextEncoder().encode('abc')).toBeInstanceOf(Uint8Array);
   });
@@ -218,4 +230,67 @@ describe('lazy globals', () => {
     expect(env.global[property]).toEqual({module: property});
     expect(resolutions).toBe(1);
   });
+});
+
+describe('native Temporal', () => {
+  const testWithNativeTemporal =
+    'Temporal' in globalThis && 'toTemporalInstant' in Date.prototype
+      ? test
+      : test.skip;
+
+  testWithNativeTemporal(
+    'Date.prototype.toTemporalInstant returns the sandbox Temporal.Instant',
+    async () => {
+      // Given a Node environment with native Temporal available
+      const env = new NodeEnvironment(
+        {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+        context,
+      );
+
+      try {
+        // When a native Date is converted to an Instant inside the sandbox
+        const isSandboxInstant = runInContext(
+          'new Date().toTemporalInstant() instanceof Temporal.Instant',
+          env.getVmContext()!,
+        );
+
+        // Then the result uses the Temporal constructor visible in that sandbox
+        expect(isSandboxInstant).toBe(true);
+      } finally {
+        await env.teardown();
+      }
+    },
+  );
+
+  testWithNativeTemporal(
+    'keeps Temporal.Instant constructors isolated between environments',
+    async () => {
+      // Given two Node environments with native Temporal available
+      const config = {
+        globalConfig: makeGlobalConfig(),
+        projectConfig: makeProjectConfig(),
+      };
+      const firstEnvironment = new NodeEnvironment(config, context);
+      // And a separate sandbox for another test file
+      const secondEnvironment = new NodeEnvironment(config, context);
+
+      try {
+        // When each sandbox exposes its native Instant constructor
+        const firstInstant = runInContext(
+          'Temporal.Instant',
+          firstEnvironment.getVmContext()!,
+        );
+        const secondInstant = runInContext(
+          'Temporal.Instant',
+          secondEnvironment.getVmContext()!,
+        );
+
+        // Then test files do not share the same mutable constructor
+        expect(firstInstant).not.toBe(secondInstant);
+      } finally {
+        await firstEnvironment.teardown();
+        await secondEnvironment.teardown();
+      }
+    },
+  );
 });
