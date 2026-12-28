@@ -14,7 +14,6 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@jest/globals": "workspace:*",
     "@jest/pattern": "workspace:*",
     "@jest/types": "workspace:*",
     "@types/node": "*",
