@@ -62,6 +62,28 @@ describe('jest-each', () => {
     expect(reads).toBe(1);
   });
 
+  test('stops at a cycle in %j but reports errors from toJSON', () => {
+    const invalid = {
+      toJSON() {
+        throw new TypeError('Converting circular structure to JSON');
+      },
+    };
+    const cyclic: Array<unknown> = [];
+    cyclic.push(cyclic, invalid);
+    const globals = getGlobalTestMocks();
+    const register = each.withGlobal(globals);
+
+    register([[cyclic], [{toJSON: () => cyclic}]]).test('%j', noop);
+    expect(globals.test).toHaveBeenCalledTimes(2);
+    expect(globals.test.mock.calls[0][0]).toBe('[Circular]');
+    expect(globals.test.mock.calls[1][0]).toBe('[Circular]');
+
+    register([[invalid]]).test('%j', noop);
+    expect(globals.test.mock.calls[2][1]).toThrow(
+      'Converting circular structure to JSON',
+    );
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],
