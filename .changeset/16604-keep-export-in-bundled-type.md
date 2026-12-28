@@ -32,7 +32,6 @@ jest-leak-detector: none
 jest-matcher-utils: major
 jest-message-util: none
 jest-mock: major
-jest-phabricator: none
 jest-resolve: none
 jest-resolve-dependencies: none
 jest-runner: none

@@ -48,7 +48,6 @@ const packagesNotToTest = [
   'jest-message-util',
   'jest-mock',
   'jest-pattern',
-  'jest-phabricator',
   'jest-regex-util',
   'jest-reporters',
   'jest-resolve',

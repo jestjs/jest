@@ -40,7 +40,6 @@ jest-leak-detector: patch
 jest-matcher-utils: patch
 jest-message-util: patch
 jest-mock: patch
-jest-phabricator: patch
 jest-regex-util: patch
 jest-resolve: patch
 jest-resolve-dependencies: patch

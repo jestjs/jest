@@ -40,7 +40,6 @@ jest-leak-detector: major
 jest-matcher-utils: major
 jest-message-util: major
 jest-mock: major
-jest-phabricator: major
 jest-regex-util: major
 jest-resolve: major
 jest-resolve-dependencies: major
