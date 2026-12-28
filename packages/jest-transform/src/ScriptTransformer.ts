@@ -93,7 +93,11 @@ class ScriptTransformer {
   private readonly _cache: ProjectCache;
   private readonly _transformCache = new Map<
     string,
-    {transformer: Transformer; transformerConfig: unknown}
+    {
+      transformer: Transformer;
+      transformerConfig: unknown;
+      transformerFileKey: string;
+    }
   >();
   private _transformsAreLoaded = false;
 
@@ -124,6 +128,7 @@ class ScriptTransformer {
     transformOptions: TransformOptions,
     transformerCacheKey: string | undefined,
     willStripTypes: boolean,
+    transformerFileKey = '',
   ): string {
     if (transformerCacheKey != null) {
       return createHash('sha1')
@@ -155,6 +160,10 @@ class ScriptTransformer {
         // babel-jest's own cache key.
         .update(willStripTypes ? process.version : '')
         .update('\0', 'utf8')
+        // A transformer without its own getCacheKey: editing the transformer
+        // file must invalidate previously transformed output.
+        .update(transformerFileKey)
+        .update('\0', 'utf8')
         .update(CACHE_VERSION)
         .digest('hex')
         .slice(0, 32)
@@ -165,14 +174,43 @@ class ScriptTransformer {
     return pattern + filepath;
   }
 
+  // Hash of the transformer module file itself, for transformers that do not
+  // implement getCacheKey. Without this, editing a local transformer (the
+  // common case for project-local transformers) leaves the transform cache
+  // serving output produced by the previous implementation. Transformers
+  // with their own getCacheKey (such as babel-jest) are responsible for
+  // their own invalidation and never reach this. Returns '' when the
+  // transform path is not a readable file.
+  //
+  // This is read once, when the transformer is loaded, rather than on every
+  // transform: `require` keeps the first version of the transformer it
+  // loaded, so re-reading the file in watch mode would put output from the
+  // old implementation under the new file's cache key.
+  private _getTransformerFileKey(transformPath: string): string {
+    try {
+      if (!fs.statSync(transformPath).isFile()) {
+        return '';
+      }
+
+      return createHash('sha1')
+        .update(fs.readFileSync(transformPath, 'utf8'))
+        .digest('hex');
+    } catch {
+      return '';
+    }
+  }
+
   private _getCacheKey(
     fileData: string,
     filename: string,
     options: ReducedTransformOptions,
   ): string {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -197,6 +235,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? transformerFileKey
+        : '',
     );
   }
 
@@ -206,8 +247,11 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
   ): Promise<string> {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -237,6 +281,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? transformerFileKey
+        : '',
     );
   }
 
@@ -321,7 +368,12 @@ class ScriptTransformer {
           ) {
             throw new TypeError(makeInvalidTransformerError(transformPath));
           }
-          const res = {transformer, transformerConfig};
+          const res = {
+            transformer,
+            transformerConfig,
+            // Only used when the transformer has no getCacheKey of its own.
+            transformerFileKey: this._getTransformerFileKey(transformPath),
+          };
           const transformCacheKey = this._buildTransformCacheKey(
             this._cache.transformRegExp?.[i]?.[0].source ??
               new RegExp(transformPattern).source,

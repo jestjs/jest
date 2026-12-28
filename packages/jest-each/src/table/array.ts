@@ -12,7 +12,7 @@ import {format as pretty} from 'pretty-format';
 import type {EachTests} from '../bind';
 import {type Templates, interpolateVariables} from './interpolation';
 
-const SUPPORTED_PLACEHOLDERS = /%[#Odfijops]/;
+const SUPPORTED_PLACEHOLDERS = /%[#$Odfijops]/;
 const VALUE_PLACEHOLDER = /%[Odfijops]/;
 const PRETTY_PLACEHOLDER = '%p';
 const JSON_PLACEHOLDER = '%j';
