@@ -39,6 +39,8 @@ const tsConfig = {
     module: 'commonjs',
     moduleResolution: 'node',
     noEmit: true,
+    // so that our types are checked too, not only the import of them
+    skipLibCheck: false,
   },
 };
 /* eslint-enable sort-keys */

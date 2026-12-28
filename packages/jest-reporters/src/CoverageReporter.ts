@@ -12,7 +12,13 @@ import chalk from 'chalk';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
 /* eslint-disable import-x/default */
-import istanbulCoverage from 'istanbul-lib-coverage';
+import istanbulCoverage, {
+  type CoverageMap,
+  type CoverageMapData,
+  type CoverageSummary,
+  type CoverageSummaryData,
+  type FileCoverage,
+} from 'istanbul-lib-coverage';
 import istanbulReport from 'istanbul-lib-report';
 import libSourceMaps from 'istanbul-lib-source-maps';
 import istanbulReports from 'istanbul-reports';
@@ -66,7 +72,7 @@ function getMaxCols(): number {
 }
 
 type CoverageResult = {
-  map: istanbulCoverage.CoverageMap;
+  map: CoverageMap;
   reportContext: istanbulReport.Context;
 };
 
@@ -133,7 +139,7 @@ async function loadV8Converter(
 
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
-  private readonly _coverageMap: istanbulCoverage.CoverageMap;
+  private readonly _coverageMap: CoverageMap;
   private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
@@ -163,9 +169,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  async getCoverageMap(
-    testContexts: Set<TestContext>,
-  ): Promise<istanbulCoverage.CoverageMap> {
+  async getCoverageMap(testContexts: Set<TestContext>): Promise<CoverageMap> {
     const {map} = await this._prepareCoverage(testContexts);
     return map;
   }
@@ -355,7 +359,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  private _checkThreshold(map: istanbulCoverage.CoverageMap) {
+  private _checkThreshold(map: CoverageMap) {
     const {coverageThreshold} = this._globalConfig;
 
     if (!coverageThreshold) {
@@ -365,11 +369,11 @@ export default class CoverageReporter extends BaseReporter {
     function check(
       name: string,
       thresholds: Config.CoverageThresholdValue,
-      actuals: istanbulCoverage.CoverageSummaryData,
+      actuals: CoverageSummaryData,
     ) {
       return (
         ['statements', 'branches', 'lines', 'functions'] as Array<
-          keyof istanbulCoverage.CoverageSummaryData
+          keyof CoverageSummaryData
         >
       ).reduce<Array<string>>((errors, key) => {
         const actual = actuals[key].pct;
@@ -496,9 +500,8 @@ export default class CoverageReporter extends BaseReporter {
         .map(filePath => map.fileCoverageFor(filePath))
         .reduce(
           (
-            combinedCoverage:
-              istanbulCoverage.CoverageSummary | null | undefined,
-            nextFileCoverage: istanbulCoverage.FileCoverage,
+            combinedCoverage: CoverageSummary | null | undefined,
+            nextFileCoverage: FileCoverage,
           ) => {
             if (combinedCoverage === undefined || combinedCoverage === null) {
               return nextFileCoverage.toSummary();
@@ -631,7 +634,7 @@ export default class CoverageReporter extends BaseReporter {
   private async _convertV8Script(
     script: V8Script,
     sourcesNotOnDisk: Map<string, string>,
-  ): Promise<istanbulCoverage.CoverageMapData> {
+  ): Promise<CoverageMapData> {
     const {coverages, transform, url} = script;
 
     try {
