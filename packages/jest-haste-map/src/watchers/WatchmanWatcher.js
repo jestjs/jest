@@ -243,16 +243,19 @@ WatchmanWatcher.prototype.init = function () {
 
 WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
   assert.equal(resp.subscription, SUB_NAME, 'Invalid subscription event.');
-  if (resp.clock !== undefined) {
-    this._clock = resp.clock;
-  }
   const isFreshInstance = Boolean(resp.is_fresh_instance);
   if (isFreshInstance) {
     this.emit('fresh_instance');
   }
-  if (Array.isArray(resp.files)) {
-    for (const file of resp.files) this.handleFileChange(file, isFreshInstance);
+  // A `state-enter` message has no files, and its clock can be ahead of the
+  // changes that watchman has not sent yet.
+  if (!Array.isArray(resp.files)) {
+    return;
   }
+  if (resp.clock !== undefined) {
+    this._clock = resp.clock;
+  }
+  for (const file of resp.files) this.handleFileChange(file, isFreshInstance);
 };
 
 /**
