@@ -49,15 +49,6 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
 
-### `jest-jasmine2` is deprecated
-
-Jest now warns when a config sets `testRunner` to `jasmine2` or `jest-jasmine2`, and Jest 32 will remove that runner. Remove the option to use `jest-circus`, which has been the default since Jest 27, and replace what only `jest-jasmine2` has:
-
-- Use `jest.fn()` and `jest.spyOn()` instead of `jasmine.createSpy()` and `spyOn()`.
-- Use `expect.any()`, `expect.objectContaining()` and so on instead of their `jasmine` versions.
-- Throw an error instead of calling `fail()`.
-- `after*` hooks run in the order they are defined, not in reverse.
-
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -77,6 +68,15 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+
+### `jest-jasmine2` is deprecated
+
+Jest now warns when a config sets `testRunner` to `jasmine2` or `jest-jasmine2`, and Jest 32 will remove that runner. Remove the option to use `jest-circus`, which has been the default since Jest 27, and replace what only `jest-jasmine2` has:
+
+- Use `jest.fn()` and `jest.spyOn()` instead of `jasmine.createSpy()` and `spyOn()`.
+- Use `expect.any()`, `expect.objectContaining()` and so on instead of their `jasmine` versions.
+- Throw an error instead of calling `fail()`.
+- `after*` hooks run in the order they are defined, not in reverse.
 
 ### `expect.assertions` in concurrent tests
 
