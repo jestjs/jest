@@ -687,8 +687,12 @@ export class MockState {
   }
 
   getCjsModuleId(from: string, moduleName?: string): string {
+    const requestedPathID =
+      moduleName && this.resolution.isResolvedForCjs(from, moduleName)
+        ? null
+        : this.findRequestedPathMock(this.explicitCjsMock, from, moduleName);
     return (
-      this.findRequestedPathMock(this.explicitCjsMock, from, moduleName) ??
+      requestedPathID ??
       this.resolution.getCjsModuleId(this.virtualCjsMocks, from, moduleName)
     );
   }
