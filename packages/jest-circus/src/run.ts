@@ -473,11 +473,16 @@ const _callCircusHook = async ({
     errors.push(...takePendingAssertionErrors('hook'));
   }
 
+  if (errors.length === 0) {
+    try {
+      await dispatch({describeBlock, hook, name: 'hook_success', test});
+    } catch (error) {
+      // An event handler of the environment can throw.
+      errors.push(error);
+    }
+  }
   for (const error of errors) {
     await dispatch({describeBlock, error, hook, name: 'hook_failure', test});
-  }
-  if (errors.length === 0) {
-    await dispatch({describeBlock, hook, name: 'hook_success', test});
   }
 };
 

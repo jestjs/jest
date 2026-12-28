@@ -142,3 +142,15 @@ test('does not keep assertions when `expect` runs without Jest', () => {
 
   expect(stdout).toBe('undefined');
 });
+
+test('reports an error that the environment throws after a hook as a failure of the hook', () => {
+  const {exitCode, json, stderr} = runWithJson(
+    'pending-assertions-throwing-environment',
+  );
+
+  expect(json).toMatchObject({numFailedTests: 1, numPassedTests: 1});
+  expect(json.testResults[0].message).toContain('environment check failed');
+  expect(stderr).toContain('cleaned up the block');
+  expect(stderr).toContain('cleaned up the file');
+  expect(exitCode).toBe(1);
+});
