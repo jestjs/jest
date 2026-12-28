@@ -138,6 +138,24 @@ For example: A mock function `f` that has been called twice, with the arguments 
 ['arg3', 'arg4'];
 ```
 
+### `mockFn.mock.invocationCallOrder`
+
+An array containing the call order indexes of the mock, accounting for all mocks called. Call order is 1-indexed.
+
+```js
+const mockFnA = jest.fn();
+const mockFnB = jest.fn();
+const mockFnC = jest.fn();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [1, 3]
+mockFnB.mock.invocationCallOrder; // [2]
+mockFnC.mock.invocationCallOrder; // []
+```
+
 ### `mockFn.mockClear()`
 
 Clears all information stored in the [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts) and [`mockFn.mock.results`](#mockfnmockresults) arrays. Often this is useful when you want to clean up a mocks usage data between two assertions.
