@@ -45,9 +45,8 @@ export default async function runGlobalHook({
         : // Fallback to first config
           allTests[0].context.config;
 
-      const transformer = await createScriptTransformer(projectConfig);
-
       try {
+        const transformer = await createScriptTransformer(projectConfig);
         await transformer.requireAndTranspileModule(
           modulePath,
           async globalModule => {
@@ -88,14 +87,15 @@ function describeError(
   moduleName: string,
   modulePath: string,
 ): Error {
+  // The message of some errors is read-only.
   if (
     isError(error) &&
-    (Object.getOwnPropertyDescriptor(error, 'message')?.writable ||
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(error), 'message')
-        ?.writable)
+    Reflect.set(
+      error,
+      'message',
+      `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`,
+    )
   ) {
-    error.message = `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`;
-
     return error;
   }
 

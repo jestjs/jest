@@ -182,6 +182,62 @@ describe('after an error', () => {
     expect(exitCode).toBe(1);
   });
 
+  test('it runs once if it throws after `--bail` stopped the run', () => {
+    writeFiles(errorDir, {
+      'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
+      'package.json': JSON.stringify({
+        jest: {globalTeardown: '<rootDir>/teardown.js'},
+      }),
+      'teardown.js': teardown('ran', 'teardown failed'),
+    });
+
+    const {exitCode, stderr, stdout} = runJest(errorDir, ['--bail']);
+
+    expect(stdout).toBe('teardown ran');
+    expect(stderr.match(/reason: teardown failed/g)).toHaveLength(1);
+    expect(exitCode).toBe(1);
+  });
+
+  test.each([
+    {
+      name: 'throws a frozen error',
+      teardownCode:
+        "module.exports = () => { throw Object.freeze(new Error('one failed')); };",
+      transformCode: '',
+    },
+    {
+      name: 'has a transformer that cannot be loaded',
+      teardownCode: 'module.exports = () => {};',
+      transformCode: "throw new Error('one failed');",
+    },
+  ])('the others run if one $name', ({teardownCode, transformCode}) => {
+    writeFiles(errorDir, {
+      'one/a.test.js': "test('passes', () => {});",
+      'one/package.json': JSON.stringify({
+        jest: {
+          globalTeardown: '<rootDir>/teardown.js',
+          transform: transformCode ? {js$: '<rootDir>/transform.js'} : {},
+        },
+      }),
+      'one/teardown.js': teardownCode,
+      'one/transform.js': transformCode,
+      'package.json': JSON.stringify({
+        jest: {projects: ['<rootDir>/one', '<rootDir>/two']},
+      }),
+      'two/a.test.js': "test('passes', () => {});",
+      'two/package.json': JSON.stringify({
+        jest: {globalTeardown: '<rootDir>/teardown.js'},
+      }),
+      'two/teardown.js': teardown('two'),
+    });
+
+    const {exitCode, stderr, stdout} = runJest(errorDir);
+
+    expect(stdout).toBe('teardown two');
+    expect(stderr).toMatch(/globalTeardown - .*reason: .*one failed/);
+    expect(exitCode).toBe(1);
+  });
+
   test.each([
     ['', undefined],
     [' and reports both errors', 'teardown failed'],

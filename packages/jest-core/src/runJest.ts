@@ -415,6 +415,7 @@ export default async function runJest({
   };
 
   let results: AggregatedResult;
+  let scheduler: Awaited<ReturnType<typeof createTestScheduler>> | undefined;
   try {
     if (changedFilesPromise) {
       const changedFilesInfo = await changedFilesPromise;
@@ -436,7 +437,7 @@ export default async function runJest({
       }
     }
 
-    const scheduler = await createTestScheduler(globalConfig, {
+    scheduler = await createTestScheduler(globalConfig, {
       startRun,
       ...testSchedulerContext,
     });
@@ -451,6 +452,9 @@ export default async function runJest({
     sequencer.cacheResults(allTests, results);
     performance.mark('jest/cacheResults:end');
   } catch (error) {
+    if (scheduler?.didRunGlobalTeardown) {
+      throw error;
+    }
     // For example, a reporter threw. What `globalSetup` started still has to be
     // stopped.
     try {

@@ -91,6 +91,7 @@ export async function createTestScheduler(
 }
 
 class TestScheduler {
+  didRunGlobalTeardown = false;
   private readonly _context: TestSchedulerContext;
   private readonly _dispatcher: ReporterDispatcher;
   private readonly _globalConfig: Config.GlobalConfig;
@@ -490,6 +491,7 @@ class TestScheduler {
     } finally {
       // Perform global teardown if client configures `bail`
       if (allTests.length > 0) {
+        this.didRunGlobalTeardown = true;
         performance.mark('jest/globalTeardown:start');
         await runGlobalHook({
           allTests,
