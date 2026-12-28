@@ -9,7 +9,7 @@ import {tmpdir} from 'os';
 import * as path from 'path';
 import * as fs from 'graceful-fs';
 import {createDirectory} from 'jest-util';
-import {cleanup, runYarnInstall} from '../Utils';
+import {cleanup, runYarnInstall, writeFiles} from '../Utils';
 import runJest, {json as runWithJson} from '../runJest';
 
 const DIR = path.join(tmpdir(), 'jest-global-teardown');
@@ -17,6 +17,7 @@ const project1DIR = path.join(tmpdir(), 'jest-global-teardown-project-1');
 const project2DIR = path.join(tmpdir(), 'jest-global-teardown-project-2');
 const e2eDir = path.resolve(__dirname, '../global-teardown');
 const esmTmpDir = path.join(tmpdir(), 'jest-global-teardown-esm');
+const errorDir = path.join(tmpdir(), 'jest-global-teardown-error');
 
 beforeAll(() => {
   runYarnInstall(e2eDir);
@@ -27,12 +28,14 @@ beforeEach(() => {
   cleanup(project1DIR);
   cleanup(project2DIR);
   cleanup(esmTmpDir);
+  cleanup(errorDir);
 });
 afterAll(() => {
   cleanup(DIR);
   cleanup(project1DIR);
   cleanup(project2DIR);
   cleanup(esmTmpDir);
+  cleanup(errorDir);
 });
 
 test('globalTeardown is triggered once after all test suites', () => {
@@ -139,4 +142,73 @@ test('globalTeardown works with ESM modules', () => {
   });
 
   expect(exitCode).toBe(0);
+});
+
+describe('after an error', () => {
+  const teardown = (name: string, error?: string) =>
+    `module.exports = () => {
+      console.log('teardown ${name}');
+      ${error ? `throw new Error('${error}');` : ''}
+    };`;
+
+  test('every globalTeardown runs, and every error is reported', () => {
+    const project = (name: string, error?: string) => ({
+      [`${name}/a.test.js`]: "test('passes', () => {});",
+      [`${name}/package.json`]: JSON.stringify({
+        jest: {globalTeardown: '<rootDir>/teardown.js'},
+      }),
+      [`${name}/teardown.js`]: teardown(name, error),
+    });
+    writeFiles(errorDir, {
+      ...project('one', 'one failed'),
+      ...project('two'),
+      ...project('three', 'three failed'),
+      'package.json': JSON.stringify({
+        jest: {
+          projects: ['<rootDir>/one', '<rootDir>/two', '<rootDir>/three'],
+        },
+      }),
+    });
+
+    const {exitCode, stderr, stdout} = runJest(errorDir);
+
+    expect(stdout.split('\n').sort()).toEqual([
+      'teardown one',
+      'teardown three',
+      'teardown two',
+    ]);
+    expect(stderr).toMatch(/globalTeardown - .*reason: one failed/);
+    expect(stderr).toMatch(/globalTeardown - .*reason: three failed/);
+    expect(exitCode).toBe(1);
+  });
+
+  test.each([
+    ['', undefined],
+    [' and reports both errors', 'teardown failed'],
+  ])('it runs if a reporter throws%s', (_, teardownError) => {
+    writeFiles(errorDir, {
+      'a.test.js': "test('passes', () => {});",
+      'package.json': JSON.stringify({
+        jest: {
+          globalTeardown: '<rootDir>/teardown.js',
+          reporters: ['<rootDir>/reporter.js'],
+        },
+      }),
+      'reporter.js': `module.exports = class {
+        onRunComplete() {
+          throw new Error('reporter failed');
+        }
+      };`,
+      'teardown.js': teardown('ran', teardownError),
+    });
+
+    const {exitCode, stderr, stdout} = runJest(errorDir);
+
+    expect(stdout).toBe('teardown ran');
+    expect(stderr).toContain('reporter failed');
+    if (teardownError) {
+      expect(stderr).toContain(`reason: ${teardownError}`);
+    }
+    expect(exitCode).toBe(1);
+  });
 });

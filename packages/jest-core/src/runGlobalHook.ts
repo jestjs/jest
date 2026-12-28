@@ -28,6 +28,8 @@ export default async function runGlobalHook({
     globalModulePaths.add(globalConfig[moduleName]);
   }
 
+  const teardownErrors: Array<Error> = [];
+
   if (globalModulePaths.size > 0) {
     for (const modulePath of globalModulePaths) {
       if (!modulePath) {
@@ -59,27 +61,49 @@ export default async function runGlobalHook({
           },
         );
       } catch (error) {
-        if (
-          isError(error) &&
-          (Object.getOwnPropertyDescriptor(error, 'message')?.writable ||
-            Object.getOwnPropertyDescriptor(
-              Object.getPrototypeOf(error),
-              'message',
-            )?.writable)
-        ) {
-          error.message = `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`;
+        const hookError = describeError(error, moduleName, modulePath);
 
-          throw error;
+        // A failed teardown must not keep the others from cleaning up.
+        if (moduleName === 'globalSetup') {
+          throw hookError;
         }
-
-        throw new Error(
-          `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${prettyFormat(
-            error,
-            {maxDepth: 3},
-          )}`,
-          {cause: error},
-        );
+        teardownErrors.push(hookError);
       }
     }
   }
+
+  if (teardownErrors.length > 1) {
+    throw new AggregateError(
+      teardownErrors,
+      teardownErrors.map(error => error.message).join('\n'),
+    );
+  }
+  if (teardownErrors.length === 1) {
+    throw teardownErrors[0];
+  }
+}
+
+function describeError(
+  error: unknown,
+  moduleName: string,
+  modulePath: string,
+): Error {
+  if (
+    isError(error) &&
+    (Object.getOwnPropertyDescriptor(error, 'message')?.writable ||
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(error), 'message')
+        ?.writable)
+  ) {
+    error.message = `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`;
+
+    return error;
+  }
+
+  return new Error(
+    `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${prettyFormat(
+      error,
+      {maxDepth: 3},
+    )}`,
+    {cause: error},
+  );
 }
