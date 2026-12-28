@@ -759,6 +759,20 @@ test('plays video', () => {
 });
 ```
 
+The property can also hold a class. `new` then creates a real instance, which the spy records in [`mock.instances`](MockFunctionAPI.md#mockfnmockinstances). Static members of the class are not available on the spy.
+
+```js
+const api = {Client: class Client {}};
+
+test('creates a client', () => {
+  const spy = jest.spyOn(api, 'Client');
+  const client = new api.Client();
+
+  expect(client).toBeInstanceOf(api.Client);
+  expect(spy.mock.instances).toEqual([client]);
+});
+```
+
 #### Spied methods and the `using` keyword
 
 If your codebase is set up to transpile the ["explicit resource management"](https://github.com/tc39/proposal-explicit-resource-management) (e.g. if you are using TypeScript >= 5.2 or the `@babel/plugin-proposal-explicit-resource-management` plugin), you can use `spyOn` in combination with the `using` keyword:

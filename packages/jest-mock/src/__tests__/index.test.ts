@@ -1980,6 +1980,156 @@ describe('moduleMocker', () => {
     });
   });
 
+  describe('a class as the implementation', () => {
+    class Client {
+      #secret = 'secret';
+      static defaultUrl = '/';
+      name = 'client';
+      target: unknown;
+
+      constructor(readonly url: string) {
+        this.target = new.target;
+      }
+
+      getSecret() {
+        return this.#secret;
+      }
+    }
+    const fnWithClass = (implementation: unknown): jest.Mock<any> =>
+      moduleMocker.fn(implementation as () => unknown) as any;
+
+    it('is constructed by a spy, which records the instance', () => {
+      const lib = {Client};
+      const spy = moduleMocker.spyOn(lib, 'Client');
+
+      const client = new lib.Client('/users');
+
+      expect(client).toBeInstanceOf(Client);
+      expect(client).toBeInstanceOf(lib.Client);
+      expect(client.url).toBe('/users');
+      expect(client.name).toBe('client');
+      expect(client.getSecret()).toBe('secret');
+      expect(client.constructor).toBe(Client);
+      expect(spy.mock.calls).toEqual([['/users']]);
+      expect(spy.mock.instances).toHaveLength(1);
+      expect(spy.mock.instances[0]).toBe(client);
+      expect(spy.mock.contexts[0]).toBe(client);
+      expect(spy.mock.results).toEqual([{type: 'return', value: client}]);
+
+      spy.mockRestore();
+      expect(lib.Client).toBe(Client);
+    });
+
+    it('is constructed by `fn()`', () => {
+      const Mock = fnWithClass(Client);
+
+      const client = new (Mock as any)('/users');
+
+      expect(client).toBeInstanceOf(Client);
+      expect(client).toBeInstanceOf(Mock);
+      expect(client.getSecret()).toBe('secret');
+      expect(Mock.mock.instances[0]).toBe(client);
+    });
+
+    it('is constructed by `mockImplementation()` and `mockImplementationOnce()`', () => {
+      class Other {
+        other = true;
+      }
+      const Mock = moduleMocker.fn() as any;
+      Mock.mockImplementation(Client).mockImplementationOnce(Other);
+
+      expect(new Mock()).toBeInstanceOf(Other);
+      expect(new Mock('/users').getSecret()).toBe('secret');
+      expect(Mock.mock.instances[0]).toBeInstanceOf(Other);
+      expect(Mock.mock.instances[1]).toBeInstanceOf(Client);
+    });
+
+    it('is constructed for a subclass of the mock', () => {
+      const lib = {Client};
+      const spy = moduleMocker.spyOn(lib, 'Client');
+      class SubClient extends lib.Client {
+        extra = `${this.name} extra`;
+        shout() {
+          return this.getSecret().toUpperCase();
+        }
+      }
+
+      const client = new SubClient('/users');
+
+      expect(client).toBeInstanceOf(SubClient);
+      expect(client).toBeInstanceOf(Client);
+      expect(client.extra).toBe('client extra');
+      expect(client.shout()).toBe('SECRET');
+      expect(spy.mock.instances[0]).toBe(client);
+    });
+
+    it('can be a built-in', () => {
+      const lib = {Date, Map};
+      moduleMocker.spyOn(lib, 'Map');
+      moduleMocker.spyOn(lib, 'Date');
+
+      expect(new lib.Map([['key', 1]]).get('key')).toBe(1);
+      expect(new lib.Date(0).getTime()).toBe(0);
+      expect((lib.Date as unknown as () => unknown)()).toEqual(
+        expect.any(String),
+      );
+    });
+
+    it('records what the constructor throws', () => {
+      const error = new Error('failed');
+      const Mock = fnWithClass(
+        class {
+          constructor() {
+            throw error;
+          }
+        },
+      );
+
+      expect(() => new (Mock as any)()).toThrow(error);
+      expect(Mock.mock.results).toEqual([{type: 'throw', value: error}]);
+    });
+
+    it('still throws without `new`', () => {
+      expect(() => fnWithClass(Client)()).toThrow(
+        "Class constructor Client cannot be invoked without 'new'",
+      );
+    });
+
+    it('records the instance after a recursive call', () => {
+      const lib: {Node: any} = {
+        Node: class {
+          child: unknown;
+          constructor(readonly depth: number) {
+            if (depth > 0) {
+              this.child = new lib.Node(depth - 1);
+            }
+          }
+        },
+      };
+      const spy = moduleMocker.spyOn(lib, 'Node');
+
+      const node = new lib.Node(1);
+
+      expect(spy.mock.instances).toHaveLength(2);
+      expect(spy.mock.instances[0]).toBe(node);
+      expect(spy.mock.instances[1]).toBe(node.child);
+    });
+
+    it('leaves function constructors as they were', () => {
+      function Legacy(this: any, url: string) {
+        this.url = url;
+      }
+      const Mock = fnWithClass(Legacy);
+
+      const legacy = new (Mock as any)('/users');
+
+      expect(legacy.url).toBe('/users');
+      expect(legacy).toBeInstanceOf(Mock);
+      expect(Mock.mock.instances[0]).toBe(legacy);
+      expect(Mock.mock.results).toEqual([{type: 'return', value: undefined}]);
+    });
+  });
+
   describe('restoring a spy again', () => {
     const makeObject = () => ({method: () => 'real', value: 'real'});
 

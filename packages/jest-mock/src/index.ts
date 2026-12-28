@@ -377,6 +377,23 @@ const RESERVED_KEYWORDS = new Set([
   'yield',
 ]);
 
+// Classes and built-ins like `Map` have a read-only `prototype`, and most of them
+// throw when they are called without `new`.
+const isClass = (fn: Function): boolean =>
+  Object.getOwnPropertyDescriptor(fn, 'prototype')?.writable === false;
+
+const construct = (
+  implementation: Function,
+  args: ArrayLike<unknown>,
+  prototype: object | null,
+): object => {
+  // Not an arrow function, since those cannot be a constructor.
+  // eslint-disable-next-line unicorn/consistent-function-scoping, @typescript-eslint/no-empty-function
+  const newTarget = function () {};
+  newTarget.prototype = prototype;
+  return Reflect.construct(implementation, args, newTarget);
+};
+
 function matchArity(fn: Function, length: number): Function {
   let mockConstructor;
 
@@ -784,7 +801,7 @@ export class ModuleMocker {
       ) {
         const mockState = mocker._ensureMockState(f);
         const mockConfig = mocker._ensureMockConfig(f);
-        mockState.instances.push(this);
+        const callIndex = mockState.instances.push(this) - 1;
         mockState.contexts.push(this);
         mockState.calls.push(args);
         // Create and record an "incomplete" mock result immediately upon
@@ -836,7 +853,23 @@ export class ModuleMocker {
                 mockConfig.specificMockImpls.length > 0
                   ? mockConfig.specificMockImpls.shift()
                   : mockConfig.mockImpl;
-              return mockImpl && mockImpl.apply(this, arguments);
+              if (!mockImpl || !isClass(mockImpl)) {
+                return mockImpl && mockImpl.apply(this, arguments);
+              }
+
+              // A class creates its own instance, which replaces `this`. Only a
+              // subclass of the mock has another prototype than the mock.
+              const ownPrototype = Object.getPrototypeOf(this);
+              const instance = construct(
+                mockImpl,
+                arguments,
+                ownPrototype === f.prototype
+                  ? mockImpl.prototype
+                  : ownPrototype,
+              ) as ReturnType<T>;
+              mockState.instances[callIndex] = instance;
+              mockState.contexts[callIndex] = instance;
+              return instance;
             }
 
             // If mockImplementationOnce()/mockImplementation() is last set,
@@ -1311,6 +1344,9 @@ export class ModuleMocker {
     });
     if (implementation) {
       fn.mockImplementation(implementation);
+      if (isClass(implementation)) {
+        fn.prototype = implementation.prototype;
+      }
     }
     return fn;
   }
@@ -1430,9 +1466,14 @@ export class ModuleMocker {
       }
       this._spyState.add(restore);
 
-      mock.mockImplementation(function (this: unknown) {
-        return original.apply(this, arguments);
-      });
+      if (isClass(original)) {
+        mock.mockImplementation(original as unknown as UnknownFunction);
+        mock.prototype = original.prototype;
+      } else {
+        mock.mockImplementation(function (this: unknown) {
+          return original.apply(this, arguments);
+        });
+      }
     }
 
     return object[methodKey] as Mock;
