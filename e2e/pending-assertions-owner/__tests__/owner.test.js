@@ -35,6 +35,10 @@ expect.extend({
     await later();
     return {message: () => '', pass: true};
   },
+  toPassWithCheck(value) {
+    expect(value).toBe(1);
+    return {message: () => '', pass: true};
+  },
   toStayPending: () => new Promise(() => {}),
 });
 
@@ -61,6 +65,7 @@ test('starts assertions that pass, and one that fails without throwing', () => {
   const promise = settledLater();
   expect(promise).resolves.toBe(1);
   expect(promise).resolves.toPassLater();
+  expect(promise).resolves.toPassWithCheck();
   expect(promise).resolves.toFailSoftly();
 });
 
@@ -76,6 +81,17 @@ test('starts an async matcher', () => {
 });
 
 test('does not count the async matcher', async () => {
+  expect.assertions(0);
+  settle();
+  await later();
+});
+
+test('starts an async matcher after resolves', async () => {
+  expect(Promise.resolve(1)).resolves.toPassAfter(settledLater());
+  await later();
+});
+
+test('does not count the async matcher after resolves', async () => {
   expect.assertions(0);
   settle();
   await later();

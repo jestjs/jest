@@ -196,7 +196,9 @@ const waitForPromise = (
   const finishAfter = (handler: typeof onResolved) => (value: any) => {
     let result: unknown;
     try {
-      result = handler(value, pending);
+      // After its test ended, an assertion must not count for another test, and
+      // neither may those that a custom matcher makes.
+      result = pending.abandoned ? undefined : handler(value, pending);
     } catch (error_) {
       finish();
       throw error_;
@@ -396,18 +398,10 @@ const makeThrowingMatcher = (
     const processResult = (
       result: SyncExpectationResult,
       asyncError?: JestAssertionError,
-      pending = promiseAssertion,
     ) => {
       _validateResult(result);
 
-      // After its test ended, an assertion must not count for another test.
-      const state: Pick<
-        MatcherState,
-        'assertionCalls' | 'numPassingAsserts' | 'suppressedErrors'
-      > = pending?.abandoned
-        ? {assertionCalls: 0, numPassingAsserts: 0, suppressedErrors: []}
-        : getState();
-      state.assertionCalls++;
+      getState().assertionCalls++;
 
       if ((isNot && result.pass) || (!isNot && !result.pass)) {
         // XOR
@@ -437,9 +431,9 @@ const makeThrowingMatcher = (
         if (throws) {
           throw error;
         }
-        state.suppressedErrors.push(error);
+        getState().suppressedErrors.push(error);
       } else {
-        state.numPassingAsserts++;
+        getState().numPassingAsserts++;
       }
     };
 
@@ -474,19 +468,20 @@ const makeThrowingMatcher = (
           Error.captureStackTrace(asyncError, throwingMatcher);
         }
 
-        const onResult = (
-          aResult: SyncExpectationResult,
-          pending?: PendingAssertion,
-        ) => {
+        const onResult = (aResult: SyncExpectationResult) => {
           try {
-            return processResult(aResult, asyncError, pending);
+            return processResult(aResult, asyncError);
           } catch (error: any) {
             return handleError(error);
           }
         };
         // With `err`, this is part of a `.resolves` or `.rejects` assertion.
         return err
-          ? potentialResult.then(aResult => onResult(aResult), handleError)
+          ? potentialResult.then(
+              aResult =>
+                promiseAssertion?.abandoned ? undefined : onResult(aResult),
+              handleError,
+            )
           : waitForPromise(potentialResult, asyncError, onResult, handleError);
       }
       return processResult(potentialResult);

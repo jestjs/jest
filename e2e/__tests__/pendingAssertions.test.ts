@@ -55,6 +55,8 @@ test('blames only the test that made the assertion', () => {
     ['does not count them', 'passed'],
     ['starts an async matcher', 'failed'],
     ['does not count the async matcher', 'passed'],
+    ['starts an async matcher after resolves', 'failed'],
+    ['does not count the async matcher after resolves', 'passed'],
     ['async matcher after resolves, awaited', 'passed'],
     ['async matcher after rejects fails', 'failed'],
     ['failures that the test handles', 'passed'],
