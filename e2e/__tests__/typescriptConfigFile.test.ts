@@ -109,6 +109,73 @@ test('works with multiple typescript configs that import something', () => {
   expect(stdout).toBe('');
 });
 
+describe('config loader', () => {
+  const config = `/** @jest-config-loader LOADER */
+    enum Name { Config = 'from the loader' }
+    export default {displayName: Name.Config};`;
+
+  test('can be an installed package', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', 'my-loader'),
+      'node_modules/my-loader/index.js': `
+        module.exports = () => async () => ({displayName: 'from the package'});`,
+      'node_modules/my-loader/package.json': '{"name": "my-loader"}',
+      'package.json': '{}',
+    });
+
+    expect(getConfig(DIR).configs[0].displayName).toMatchObject({
+      name: 'from the package',
+    });
+  });
+
+  test('can be an ES module that returns an ES module', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', './loader.mjs'),
+      'loader.mjs': `
+        export default () => import('./other.mjs');`,
+      'other.mjs': "export default {displayName: 'from the module'};",
+      'package.json': '{}',
+    });
+
+    expect(getConfig(DIR).configs[0].displayName).toMatchObject({
+      name: 'from the module',
+    });
+  });
+
+  test('has to be installed', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', 'missing-loader'),
+      'package.json': '{}',
+    });
+
+    const {exitCode, stderr} = runJest(DIR, ['--showConfig']);
+
+    expect(stderr).toContain(
+      "Jest: Could not find the config loader 'missing-loader'",
+    );
+    expect(stderr).toContain("Cannot find module 'missing-loader'");
+    expect(stderr).not.toContain('Require stack');
+    expect(exitCode).toBe(1);
+  });
+
+  test('shows where a loader failed', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', './loader.js'),
+      'loader.js': `
+        module.exports = function load() {
+          throw new Error('cannot load');
+        };`,
+      'package.json': '{}',
+    });
+
+    const {exitCode, stderr} = runJest(DIR, ['--showConfig']);
+
+    expect(stderr).toContain("Jest: The config loader './loader.js' failed");
+    expect(stderr).toMatch(/Error: cannot load\n\s+at .*load.*loader\.js:2:/);
+    expect(exitCode).toBe(1);
+  });
+});
+
 test('needs `jest.config.mts` for ESM syntax in a CommonJS package', () => {
   const config = "export default {displayName: 'esm'};";
   writeFiles(DIR, {

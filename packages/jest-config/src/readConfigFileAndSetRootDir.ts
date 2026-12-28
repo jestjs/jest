@@ -19,10 +19,19 @@ import {
   PACKAGE_JSON,
 } from './constants';
 
-type ConfigLoader = (
+type ConfigFromLoader =
+  | Config.InitialOptions
+  | (() => Config.InitialOptions | Promise<Config.InitialOptions>);
+
+/**
+ * The default export of a file or package that `@jest-config-loader` names.
+ */
+export type ConfigLoader = (
   configPath: string,
   options: Record<string, unknown>,
-) => unknown;
+) => ConfigFromLoader | Promise<ConfigFromLoader>;
+
+const LOADER_DOCS = '  See https://jestjs.io/docs/configuration#config-loaders';
 
 function parseJsonConfig(fileContent: string, configPath: string) {
   try {
@@ -51,26 +60,13 @@ export default async function readConfigFileAndSetRootDir(
   const isJSON = configPath.endsWith(JEST_CONFIG_EXT_JSON);
   let configObject;
 
-  try {
-    if (isTS) {
-      configObject = await loadTSConfigFile(configPath);
-    } else if (isJSON) {
-      const fileContent = fs.readFileSync(configPath, 'utf8');
-      configObject = parseJsonConfig(fileContent, configPath);
-    } else {
-      configObject = await requireOrImportModule<any>(configPath);
-    }
-  } catch (error) {
-    if (isTS) {
-      throw new Error(
-        `Jest: Failed to parse the TypeScript config file ${configPath}\n` +
-          `  ${error}\n\n` +
-          '  If Node.js cannot run this file, see https://jestjs.io/docs/configuration#typescript-config-files',
-        {cause: error},
-      );
-    }
-
-    throw error;
+  if (isTS) {
+    configObject = await loadTSConfigFile(configPath);
+  } else if (isJSON) {
+    const fileContent = fs.readFileSync(configPath, 'utf8');
+    configObject = parseJsonConfig(fileContent, configPath);
+  } else {
+    configObject = await requireOrImportModule<any>(configPath);
   }
 
   if (configPath.endsWith(PACKAGE_JSON)) {
@@ -109,10 +105,33 @@ async function loadTSConfigFile(configPath: string): Promise<any> {
     'jest-config-loader-options': loaderOptions,
   } = parse(extract(fs.readFileSync(configPath, 'utf8')));
 
-  if (!loaderName) {
-    return requireOrImportModule<any>(configPath);
+  if (loaderName) {
+    return loadWithConfigLoader(configPath, loaderName, loaderOptions);
   }
 
+  if (loaderOptions !== undefined) {
+    throw new Error(
+      `Jest: ${configPath} has \`@jest-config-loader-options\`, but no \`@jest-config-loader\`.\n${LOADER_DOCS}`,
+    );
+  }
+
+  try {
+    return await requireOrImportModule<any>(configPath);
+  } catch (error) {
+    throw new Error(
+      `Jest: Failed to parse the TypeScript config file ${configPath}\n` +
+        `  ${error}\n\n` +
+        '  If Node.js cannot run this file, see https://jestjs.io/docs/configuration#typescript-config-files',
+      {cause: error},
+    );
+  }
+}
+
+async function loadWithConfigLoader(
+  configPath: string,
+  loaderName: string | Array<string>,
+  loaderOptions: string | Array<string> | undefined,
+): Promise<any> {
   if (Array.isArray(loaderName)) {
     throw new TypeError(
       `Jest: You can only define a single loader through docblocks, got "${loaderName.join(
@@ -121,26 +140,71 @@ async function loadTSConfigFile(configPath: string): Promise<any> {
     );
   }
 
+  const options = parseLoaderOptions(configPath, loaderOptions);
   const loader = await requireOrImportModule<ConfigLoader>(
-    require.resolve(loaderName, {paths: [path.dirname(configPath)]}),
+    resolveLoader(configPath, loaderName),
   );
 
   if (typeof loader !== 'function') {
     throw new TypeError(
-      `Jest: The config loader '${loaderName}' must export a function that returns the config as its default export.`,
+      `Jest: The config loader '${loaderName}' must export a function that returns the config as its default export.\n${LOADER_DOCS}`,
     );
   }
 
-  const config = await loader(
-    configPath,
-    typeof loaderOptions === 'string' ? JSON.parse(loaderOptions) : {},
-  );
+  let config: any;
+  try {
+    config = await loader(configPath, options);
+  } catch (error: any) {
+    throw new Error(
+      `Jest: The config loader '${loaderName}' failed to load ${configPath}\n${
+        // The CLI doesn't print the `cause`.
+        error?.stack ?? error
+      }`,
+      {cause: error},
+    );
+  }
+
+  // A loader can return what `require` or `import` gave it.
+  if (config?.__esModule || config?.[Symbol.toStringTag] === 'Module') {
+    config = config.default;
+  }
 
   if (!config) {
     throw new TypeError(
-      `Jest: The config loader '${loaderName}' did not return a config.`,
+      `Jest: The config loader '${loaderName}' did not return a config.\n${LOADER_DOCS}`,
     );
   }
 
   return config;
+}
+
+function resolveLoader(configPath: string, loaderName: string) {
+  try {
+    return require.resolve(loaderName, {paths: [path.dirname(configPath)]});
+  } catch (error) {
+    // The other lines are the `require` stack.
+    const [reason] = (error as Error).message.split('\n', 1);
+    throw new Error(
+      `Jest: Could not find the config loader '${loaderName}' of ${configPath}. Make sure it is installed.\n  ${reason}`,
+      {cause: error},
+    );
+  }
+}
+
+function parseLoaderOptions(
+  configPath: string,
+  loaderOptions: string | Array<string> | undefined,
+): Record<string, unknown> {
+  if (loaderOptions === undefined) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(String(loaderOptions));
+  } catch (error) {
+    throw new Error(
+      `Jest: \`@jest-config-loader-options\` in ${configPath} must be JSON.\n  ${error}`,
+      {cause: error},
+    );
+  }
 }

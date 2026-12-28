@@ -293,6 +293,88 @@ describe('TypeScript file', () => {
   test('throws if the loader is not installed', async () => {
     await expect(
       readWithLoader(' * @jest-config-loader missing-loader'),
-    ).rejects.toThrow(/Cannot (?:find|resolve) module 'missing-loader'/);
+    ).rejects.toThrow(
+      /^Jest: Could not find the config loader 'missing-loader' of .*jest\.config\.ts\. Make sure it is installed\.\n {2}Cannot (?:find|resolve) module 'missing-loader'[^\n]*$/,
+    );
+  });
+
+  test.each([
+    [
+      'an error',
+      new Error('from the loader'),
+      /\nError: from the loader\n\s+at /,
+    ],
+    ['something else', 'from the loader', /\nfrom the loader$/],
+    ['nothing', undefined, /\nundefined$/],
+  ])(
+    'shows where the loader failed if it throws %s',
+    async (_, thrown, message) => {
+      jest.mocked(requireOrImportModule).mockResolvedValueOnce(() => {
+        throw thrown;
+      });
+
+      const error: Error = await readWithLoader(
+        ` * @jest-config-loader ${loaderPath}`,
+      ).catch(error => error);
+
+      expect(error.message).toMatch(
+        /^Jest: The config loader '.*' failed to load .*jest\.config\.ts\n/,
+      );
+      expect(error.message).toMatch(message);
+      expect(error.cause).toBe(thrown);
+    },
+  );
+
+  test.each([
+    [
+      'ESM',
+      async () => ({
+        default: {testTimeout: 1000},
+        [Symbol.toStringTag]: 'Module',
+      }),
+    ],
+    [
+      'transpiled',
+      async () => ({__esModule: true, default: {testTimeout: 1000}}),
+    ],
+  ])(
+    'uses the default export if the loader returns the %s module',
+    async (_, load) => {
+      jest.mocked(requireOrImportModule).mockResolvedValueOnce(load);
+
+      await expect(
+        readWithLoader(` * @jest-config-loader ${loaderPath}`),
+      ).resolves.toEqual({rootDir, testTimeout: 1000});
+    },
+  );
+
+  test('throws if the module that the loader returns has no default export', async () => {
+    jest
+      .mocked(requireOrImportModule)
+      .mockResolvedValueOnce(() => ({__esModule: true, testTimeout: 1000}));
+
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).rejects.toThrow(/did not return a config/);
+  });
+
+  test('throws if the options are not JSON', async () => {
+    await expect(
+      readWithLoader(
+        ` * @jest-config-loader ${loaderPath}\n * @jest-config-loader-options {fast: true}`,
+      ),
+    ).rejects.toThrow(
+      /^Jest: `@jest-config-loader-options` in .*jest\.config\.ts must be JSON\.\n {2}SyntaxError: /,
+    );
+    expect(requireOrImportModule).not.toHaveBeenCalled();
+  });
+
+  test('throws if there are options but no loader', async () => {
+    await expect(
+      readWithLoader(' * @jest-config-loader-options {"fast": true}'),
+    ).rejects.toThrow(
+      /has `@jest-config-loader-options`, but no `@jest-config-loader`/,
+    );
+    expect(requireOrImportModule).not.toHaveBeenCalled();
   });
 });

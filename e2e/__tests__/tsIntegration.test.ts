@@ -9,7 +9,7 @@ import * as path from 'path';
 import {cleanup, writeFiles} from '../Utils';
 import runJest, {getConfig} from '../runJest';
 
-const DIR = path.resolve(__dirname, '../ts-node-integration');
+const DIR = path.resolve(__dirname, '../typescript-config-integration');
 
 beforeEach(() => cleanup(DIR));
 afterAll(() => cleanup(DIR));

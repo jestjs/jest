@@ -7,7 +7,7 @@
 The three load-bearing files:
 
 - `normalize.ts` — one large `normalize()` function with a switch over every option, plus preset merging, deprecation routing, and `<rootDir>` resolution.
-- `readConfigFileAndSetRootDir.ts` — multi-format loader (`.js`/`.ts`/`.mts`/`.cts`/`.mjs`/`.cjs`/`.json`). See ".mts is always ESM" below.
+- `readConfigFileAndSetRootDir.ts` — multi-format loader (`.js`/`.ts`/`.mts`/`.cts`/`.mjs`/`.cjs`/`.json`). See "Node or a config loader loads TypeScript configs" below.
 - `ValidConfig.ts` — example shape consumed by `jest-validate`. `initialOptions` (full) and `initialProjectOptions` (project subset). The diff between them is what determines which options are global-only.
 
 `index.ts` is the public API (`readConfig`, `readConfigs`, `defineConfig`, `mergeConfig`) plus the global/project split. `Defaults.ts`, `Deprecated.ts`, `Descriptions.ts` are option-keyed tables. `utils.ts` carries `replaceRootDirInPath` / `replaceRootDirTags`.
@@ -29,11 +29,11 @@ Skipping step 5 is the most common mistake: the option lives in the type, valida
 
 ## Hard rules
 
-### `.mts` is always ESM, full stop
+### Node or a config loader loads TypeScript configs
 
-Node loads `.ts`, `.cts` and `.mts` configs itself, so `.mts` is ESM and `.cts` is CommonJS. Don't add a fallback to another tool: it would run the config twice.
+Node loads `.ts`, `.cts` and `.mts` configs itself, so `.mts` is always ESM, `.cts` is always CommonJS, and `.ts` follows the package's `type`. Don't add a fallback to another tool: it would run the config twice.
 
-A `@jest-config-loader` docblock pragma names a package or file that loads the config instead of Node. The pragma also accepts `@jest-config-loader-options` as a JSON string.
+A `@jest-config-loader` docblock pragma names a package or file that loads the config instead of Node. It must export a function (the `ConfigLoader` type) that gets the config's path and the JSON from `@jest-config-loader-options`, and returns the config. Jest has no built-in loaders.
 
 ### Project-only config can't carry global-only options
 
@@ -75,4 +75,4 @@ readConfig(argv, packageRoot)
 
 ## Tests
 
-The TypeScript-config integration tests run through their own config and aren't part of the default `yarn jest` run — invoke `yarn test-ts` for `jest.config.ts.mjs`. `e2e/read-initial-options/` carries one fixture per supported extension (including `mts-config/`); `e2e/__tests__/configFile.test.ts` exercises the `@jest-config-loader` docblock pragma.
+The TypeScript-config integration tests run through their own config and aren't part of the default `yarn jest` run — invoke `yarn test-ts` for `jest.config.ts.mjs`. `e2e/read-initial-options/` carries one fixture per supported extension (including `mts-config/`); `e2e/__tests__/readInitialOptions.test.ts` and `typescriptConfigFile.test.ts` exercise the `@jest-config-loader` docblock pragma.

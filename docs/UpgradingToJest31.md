@@ -30,22 +30,32 @@ Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer 
 
 - For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
 - Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- Use `import type` for types, such as `import type {Config} from 'jest'`.
 - Replace enums and other TypeScript features that generate code.
+
+If Node.js can run the config, delete `@jest-config-loader ts-node` or `@jest-config-loader esbuild-register` and its options from the first comment of the file.
 
 Otherwise, write a [config loader](/docs/configuration#config-loaders). This one uses `ts-node`:
 
 ```js title="jest-config-loader.cjs"
 const {register} = require('ts-node');
 
-module.exports = (configPath, options) => {
+module.exports = async (configPath, options) => {
   const service = register({
-    compilerOptions: {module: 'CommonJS'},
-    moduleTypes: {'**': 'cjs'},
     ...options,
+    compilerOptions: {
+      ...options.compilerOptions,
+      module: 'CommonJS',
+      // Ignores the value in `tsconfig.json`, which may not work with CommonJS.
+      moduleResolution: null,
+    },
+    moduleTypes: {'**': 'cjs'},
   });
   try {
-    const config = require(configPath);
-    return config.default ?? config;
+    const module = require(configPath);
+    const config = module.default ?? module;
+    // Call the function here, since it may load more TypeScript files.
+    return typeof config === 'function' ? await config() : config;
   } finally {
     service.enabled(false);
   }
@@ -63,11 +73,12 @@ For `esbuild-register`, use this loader. The options are then those of esbuild.
 ```js title="jest-config-loader.cjs"
 const {register} = require('esbuild-register/dist/node');
 
-module.exports = (configPath, options) => {
+module.exports = async (configPath, options) => {
   const {unregister} = register(options);
   try {
-    const config = require(configPath);
-    return config.default ?? config;
+    const module = require(configPath);
+    const config = module.default ?? module;
+    return typeof config === 'function' ? await config() : config;
   } finally {
     unregister();
   }

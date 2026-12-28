@@ -167,11 +167,12 @@ module.exports = defineConfig({
 
 ### Config loaders
 
-To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON, and returns the config or a promise of it. For example, to use [`tsx`](https://npmjs.com/package/tsx):
+To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON. It returns the config, a function that returns the config, or a promise of either. For example, to use [`tsx`](https://npmjs.com/package/tsx):
 
 ```js title="jest-config-loader.cjs"
 const tsx = require('tsx/cjs/api');
 
+/** @type {import('jest').ConfigLoader} */
 module.exports = configPath => {
   const config = tsx.require(configPath, __filename);
   return config.default ?? config;
@@ -187,6 +188,8 @@ export default defineConfig({
   verbose: true,
 });
 ```
+
+Jest finds a package with `require.resolve()`, so a package that only has an `import` export needs a loader file that imports it.
 
 :::note
 
