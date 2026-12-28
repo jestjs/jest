@@ -40,6 +40,14 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
+
+These values now stop the run with an error:
+
+- `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
+- A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
+- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
+
 ## Test Runner Behavior Changes
 
 ### Dots after a `$variable` in `.each` titles
@@ -70,13 +78,11 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 [`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
 
-### Invalid `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
+### Unknown names in `--selectProjects`
 
-These values now stop the run with an error:
+Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-project1--projectn) has a name that no project has. Jest 30 ran the projects that did match and ignored the other names, so a typo could leave tests out of a run that passed.
 
-- `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
-- A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
-- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, a fraction of a byte or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
+A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
 ### `testTimeout` in a project config
 
@@ -109,6 +115,10 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 ### Unknown `jest.useFakeTimers` options
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
+
+### `--onlyChanged` without a repository
+
+`--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
 ## Matcher Changes
 
@@ -182,6 +192,12 @@ If a test now fails, pass the number of assertions that it makes. If that number
 In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from a `beforeEach` hook. Call `expect.assertions` with the right number in that test instead, or move the call from the hook to the tests that need it.
 
 ## Snapshots and Output Changes
+
+### Broken snapshot files
+
+A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
+
+Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 ### Boxed primitives in `pretty-format`
 
