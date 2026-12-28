@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "labels": ["full-ci"],
   "minimumReleaseAge": "3 days",
   "lockFileMaintenance": {
     "enabled": true,
@@ -43,7 +44,6 @@
         "is-generator-fn",
         "leven",
         "p-limit",
-        "parse-json",
         "slash",
         "string-length",
         "strip-bom",

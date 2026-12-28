@@ -16,7 +16,14 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {blobKeys, equals, isA, readProperty, unreadable} from './jasmineUtils';
+import {
+  blobKeys,
+  equals,
+  isA,
+  keys,
+  readProperty,
+  unreadable,
+} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -44,18 +51,10 @@ const hasPropertyInObject = (object: object, key: string | symbol): boolean => {
   );
 };
 
-// Retrieves an object's keys for evaluation by getObjectSubset.  This evaluates
-// the prototype chain for string keys but not for non-enumerable symbols.
-// (Otherwise, it could find values such as a Set or Map's Symbol.toStringTag,
-// with unexpected results.)
-export const getObjectKeys = (object: object): Array<string | symbol> => {
-  return [
-    ...Object.keys(object),
-    ...Object.getOwnPropertySymbols(object).filter(
-      s => Object.getOwnPropertyDescriptor(object, s)?.enumerable,
-    ),
-  ];
-};
+// Retrieves an object's keys for evaluation by getObjectSubset. Leaves out
+// non-enumerable symbols, such as the `Symbol.toStringTag` of a Set or Map.
+export const getObjectKeys = (object: object): Array<string | symbol> =>
+  keys(object);
 
 export const getPath = (
   object: Record<string, any>,
@@ -333,6 +332,12 @@ export const iterableEquality = (
   try {
     aIterator = a[IteratorSymbol]();
     bIterator = b[IteratorSymbol]();
+    // Calling next() twice on the same iterator would compare consecutive values.
+    if (a === b && aIterator === bIterator) {
+      aStack.pop();
+      bStack.pop();
+      return true;
+    }
   } catch {
     // If the iterator factory itself throws (e.g. a TypedArray method used as
     // [Symbol.iterator] on a plain object), we cannot compare as iterables.

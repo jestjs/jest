@@ -10,7 +10,6 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import * as semver from 'semver';
 import slash from 'slash';
-import {findRepos, getChangedFilesForRoots} from 'jest-changed-files';
 import {
   cleanup,
   run,
@@ -19,6 +18,7 @@ import {
   testIfSlAndHg,
   writeFiles,
 } from '../Utils';
+import {findRepos, getChangedFilesForRoots} from '../changedFiles';
 import runJest from '../runJest';
 
 const DIR = path.resolve(tmpdir(), 'jest-changed-files-test-dir');
@@ -82,7 +82,7 @@ testIfHg('gets hg SCM roots and dedupes them', async () => {
     'second-repo/nested-dir/second-nested-dir',
   ].map(filename => path.resolve(DIR, filename));
 
-  const repos = await findRepos(roots);
+  const repos = findRepos(roots);
   expect(repos.git.size).toBe(0);
 
   const hgRepos = [...repos.hg];
@@ -121,7 +121,7 @@ test('gets git SCM roots and dedupes them', async () => {
     'second-repo/nested-dir/second-nested-dir',
   ].map(filename => path.resolve(DIR, filename));
 
-  const repos = await findRepos(roots);
+  const repos = findRepos(roots);
   expect(repos.hg.size).toBe(0);
   const gitRepos = [...repos.git];
 
@@ -167,7 +167,7 @@ testIfSlAndHg(
       'third-repo/nested-dir/second-nested-dir',
     ].map(filename => path.resolve(DIR, filename));
 
-    const repos = await findRepos(roots);
+    const repos = findRepos(roots);
     const hgRepos = [...repos.hg];
     const gitRepos = [...repos.git];
     const slRepos = [...repos.sl];
@@ -206,7 +206,7 @@ test('gets changed files for git', async () => {
     '',
   ].map(filename => path.resolve(DIR, filename));
 
-  let {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  let {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
     'file2.txt',
@@ -222,10 +222,10 @@ test('gets changed files for git', async () => {
 
   gitCreateBranch('nested-dir', DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files]).toEqual([]);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     lastCommit: true,
   }));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
@@ -238,7 +238,7 @@ test('gets changed files for git', async () => {
     'file1.txt': 'modified file1',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
   ]);
@@ -246,7 +246,7 @@ test('gets changed files for git', async () => {
   run(`${GIT} add -A`, DIR);
 
   // staged files should be included
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
   ]);
@@ -257,7 +257,7 @@ test('gets changed files for git', async () => {
     'file4.txt': 'file4',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     withAncestor: true,
   }));
   // Returns files from current uncommitted state + the last commit
@@ -269,7 +269,7 @@ test('gets changed files for git', async () => {
   run(`${GIT} add file4.txt`, DIR);
   run(`${GIT} commit --no-gpg-sign -m "test3"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: 'HEAD^^',
   }));
   // Returns files from the last 2 commits
@@ -286,7 +286,7 @@ test('gets changed files for git', async () => {
   run(`${GIT} add file5.txt`, DIR);
   run(`${GIT} commit --no-gpg-sign -m "test5"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: mainBranchName,
   }));
   // Returns files from this branch but not ones that only exist on mainBranchName
@@ -306,7 +306,7 @@ test('monitors only root paths for git', async () => {
 
   const roots = [path.resolve(DIR, 'nested-dir')];
 
-  const {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  const {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file2.txt',
     'file3.txt',
@@ -341,11 +341,11 @@ it('does not find changes in files with no diff, for git', async () => {
   run(`${GIT} commit --no-gpg-sign -m "removemod"`, DIR);
 
   // check that passing in no changedSince arg doesn't return any unstaged / other changes
-  const {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  const {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files]).toEqual([]);
 
   // check that in diff from `jestChangedFilesSpecBase` branch, no changed files are reported
-  const {changedFiles: filesExplicitBaseBranch} = await getChangedFilesForRoots(
+  const {changedFiles: filesExplicitBaseBranch} = getChangedFilesForRoots(
     roots,
     {
       changedSince: 'jestChangedFilesSpecBase',
@@ -390,7 +390,7 @@ testIfHg('gets changed files for hg', async () => {
     filename => path.resolve(DIR, filename),
   );
 
-  let {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  let {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
     'file2.txt',
@@ -400,10 +400,10 @@ testIfHg('gets changed files for hg', async () => {
   run(`${HG} add .`, DIR);
   run(`${HG} commit -l file1.txt`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files]).toEqual([]);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     lastCommit: true,
   }));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
@@ -416,7 +416,7 @@ testIfHg('gets changed files for hg', async () => {
     'file1.txt': 'modified file1',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
   ]);
@@ -427,7 +427,7 @@ testIfHg('gets changed files for hg', async () => {
     'file4.txt': 'file4',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     withAncestor: true,
   }));
   // Returns files from current uncommitted state + the last commit
@@ -439,7 +439,7 @@ testIfHg('gets changed files for hg', async () => {
   run(`${HG} add file4.txt`, DIR);
   run(`${HG} commit -m "test3"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: '-3',
   }));
   // Returns files from the last 2 commits
@@ -458,7 +458,7 @@ testIfHg('gets changed files for hg', async () => {
   run(`${HG} add file5.txt`, DIR);
   run(`${HG} commit -m "test4"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: 'main',
   }));
   // Returns files from this branch but not ones that only exist on main
@@ -478,7 +478,7 @@ testIfHg('monitors only root paths for hg', async () => {
 
   const roots = [path.resolve(DIR, 'nested-dir')];
 
-  const {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  const {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file2.txt',
     'file3.txt',
@@ -526,7 +526,7 @@ testIfSl('gets sl SCM roots and dedupes them', async () => {
     'second-repo/nested-dir/second-nested-dir',
   ].map(filename => path.resolve(DIR, filename));
 
-  const repos = await findRepos(roots);
+  const repos = findRepos(roots);
   expect(repos.git.size).toBe(0);
   expect(repos.hg.size).toBe(0);
 
@@ -562,7 +562,7 @@ testIfSl('gets changed files for sl', async () => {
     filename => path.resolve(DIR, filename),
   );
 
-  let {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  let {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
     'file2.txt',
@@ -572,10 +572,10 @@ testIfSl('gets changed files for sl', async () => {
   run(`${SL} add .`, DIR);
   run(`${SL} commit -l file1.txt`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files]).toEqual([]);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     lastCommit: true,
   }));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
@@ -588,7 +588,7 @@ testIfSl('gets changed files for sl', async () => {
     'file1.txt': 'modified file1',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {}));
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {}));
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file1.txt',
   ]);
@@ -599,7 +599,7 @@ testIfSl('gets changed files for sl', async () => {
     'file4.txt': 'file4',
   });
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     withAncestor: true,
   }));
   // Returns files from current uncommitted state + the last commit
@@ -611,7 +611,7 @@ testIfSl('gets changed files for sl', async () => {
   run(`${SL} add file4.txt`, DIR);
   run(`${SL} commit -m "test3"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: '.~2',
   }));
   // Returns files from the last 2 commits
@@ -631,7 +631,7 @@ testIfSl('gets changed files for sl', async () => {
   run(`${SL} add file5.txt`, DIR);
   run(`${SL} commit -m "test4"`, DIR);
 
-  ({changedFiles: files} = await getChangedFilesForRoots(roots, {
+  ({changedFiles: files} = getChangedFilesForRoots(roots, {
     changedSince: 'main_branch',
   }));
   // Returns files from this branch but not ones that only exist on main
@@ -651,7 +651,7 @@ testIfSl('monitors only root paths for sl', async () => {
 
   const roots = [path.resolve(DIR, 'nested-dir')];
 
-  const {changedFiles: files} = await getChangedFilesForRoots(roots, {});
+  const {changedFiles: files} = getChangedFilesForRoots(roots, {});
   expect([...files].map(filePath => path.basename(filePath)).sort()).toEqual([
     'file2.txt',
     'file3.txt',

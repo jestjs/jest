@@ -13,7 +13,6 @@ import type {
   Event as ParcelEvent,
   Options as ParcelOptions,
 } from '@parcel/watcher';
-import anymatch from 'anymatch';
 import * as fs from 'graceful-fs';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
 import {walk} from '../lib/walk';
@@ -22,6 +21,7 @@ import {
   ALL_EVENT,
   CHANGE_EVENT,
   DELETE_EVENT,
+  createIgnoreMatcher,
   isFileIncluded,
 } from './common';
 import type {IWatcher, WatcherOptions} from './types';
@@ -85,7 +85,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     this._glob = opts.glob;
     // Fallback for patterns parcel's native matcher can't take: flagged
     // regexes, and sources std::regex rejects or matches differently.
-    this._doIgnore = opts.ignored ? anymatch(opts.ignored) : () => false;
+    this._doIgnore = createIgnoreMatcher(opts.ignored);
     this._backend = pickBackend(opts.useWatchman);
     // Parcel matches the pattern against the path relative to the watched
     // root, same as isFileIncluded does — but flags are unsupported. The VCS

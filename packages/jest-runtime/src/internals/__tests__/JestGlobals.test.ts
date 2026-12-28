@@ -22,6 +22,8 @@ import type {EnvironmentGlobals} from '../types';
 
 const retryTimesSetterSymbol = Symbol.for('RETRY_TIMES_SETTER');
 const retryTimesSymbol = Symbol.for('RETRY_TIMES');
+const testTimeoutSetterSymbol = Symbol.for('TEST_TIMEOUT_SETTER');
+const testTimeoutSymbol = Symbol.for('TEST_TIMEOUT_SYMBOL');
 
 type Stubs = {
   mockState: jest.Mocked<MockState>;
@@ -172,6 +174,27 @@ describe('JestGlobals.retryTimes', () => {
 
     expect(retryTimesSetter).not.toHaveBeenCalled();
     expect(stubs.environment.global[retryTimesSymbol]).toBe(2);
+  });
+});
+
+describe('JestGlobals.setTimeout', () => {
+  test('passes the timeout to the test framework', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+    const testTimeoutSetter = jest.fn();
+    stubs.environment.global[testTimeoutSetterSymbol] = testTimeoutSetter;
+
+    jestGlobals.jestObjectFor('/file.js').setTimeout(100);
+
+    expect(testTimeoutSetter).toHaveBeenCalledWith(100);
+    expect(stubs.environment.global[testTimeoutSymbol]).toBe(100);
+  });
+
+  test('works when the test framework has no setter', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+
+    jestGlobals.jestObjectFor('/file.js').setTimeout(100);
+
+    expect(stubs.environment.global[testTimeoutSymbol]).toBe(100);
   });
 });
 
