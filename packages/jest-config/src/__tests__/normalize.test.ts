@@ -2537,6 +2537,31 @@ it.each(['50MB2', '-1GB', '150%', '1.5'])(
   },
 );
 
+describe('coverageProvider', () => {
+  it.each([
+    [undefined, 'babel'],
+    ['babel', 'babel'],
+    ['v8', 'v8'],
+  ] as const)('accepts %p', async (coverageProvider, expected) => {
+    const {options} = await normalize(
+      {coverageProvider, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.coverageProvider).toBe(expected);
+  });
+
+  it('throws for any other value', async () => {
+    await expect(
+      normalize(
+        // @ts-expect-error: Testing runtime errors
+        {coverageProvider: 'V8', rootDir: '/root/'},
+        {} as Config.Argv,
+      ),
+    ).rejects.toThrow(/coverageProvider.*must be .*v8.*received: .*"V8"/);
+  });
+});
+
 describe('testFailureExitCode', () => {
   it.each([
     [undefined, 1],
