@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {isMap} from 'util/types';
 import {plugins} from 'pretty-format';
 
 const builtInObject: Array<unknown> = [
@@ -84,12 +85,13 @@ export const SERIALIZABLE_PROPERTIES = Symbol.for(
 const isBuiltInObject = (object: any) =>
   builtInObject.includes(object.constructor);
 
-const isMap = (value: any): value is Map<unknown, unknown> =>
-  value.constructor === Map;
-
 /** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
 export const isKeptByReference = (value: unknown): boolean => {
   const tag = Object.prototype.toString.call(value);
+  // Copying descriptors loses the internal slots of built-ins from other realms.
+  if (['[object Date]', '[object Error]', '[object Set]'].includes(tag)) {
+    return true;
+  }
   if (tag === '[object Blob]' || tag === '[object File]') {
     // Copy real files so the diff can replace values that satisfy asymmetric matchers.
     // A mock can supply all the printed fields but still throw on lastModified.
@@ -221,7 +223,7 @@ function deepCyclicCopyArray<T>(
 }
 
 function deepCyclicCopyMap<T>(
-  map: Map<unknown, unknown>,
+  map: ReadonlyMap<unknown, unknown>,
   cycles: WeakMap<any, unknown>,
 ): T {
   const newMap = new Map();

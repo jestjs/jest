@@ -501,6 +501,17 @@ describe('subsetEquality()', () => {
     ).toBe(true);
   });
 
+  test.each([
+    ['new Date(1)', new Date(2)],
+    ['new Error("expected")', new Error('received')],
+    ['new Set([1])', {}],
+    ['new Map([[1, 2]])', {}],
+  ])('compares %s from another realm by value', (expression, received) => {
+    const expected = runInContext(expression, createContext({}));
+    expect(subsetEquality(received, expected)).toBeUndefined();
+    expect(subsetEquality({a: received}, {a: expected})).toBe(false);
+  });
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });

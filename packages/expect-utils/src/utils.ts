@@ -6,6 +6,7 @@
  *
  */
 
+import {isDate, isMap, isSet} from 'util/types';
 import {isPrimitive} from '@jest/get-type';
 import {isError as isNativeOrRealmError} from 'jest-util';
 import {
@@ -142,7 +143,7 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (object instanceof Date) {
+  } else if (isDate(object)) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -395,12 +396,12 @@ const isObject = (a: any) => a !== null && typeof a === 'object';
 
 const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
-  !(a instanceof Error) &&
+  !isNativeOrRealmError(a) &&
   !Array.isArray(a) &&
-  !(a instanceof Date) &&
+  !isDate(a) &&
   !isA('RegExp', a) &&
-  !(a instanceof Set) &&
-  !(a instanceof Map);
+  !isSet(a) &&
+  !isMap(a);
 
 // URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
 const getSubsetKeys = (subset: object): Array<string | symbol> => {

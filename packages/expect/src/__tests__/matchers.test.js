@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+const {runInNewContext} = require('vm');
 const chalk = require('chalk');
 const Immutable = require('immutable');
 const {alignedAnsiStyleSerializer} = require('@jest/test-utils');
@@ -2153,6 +2154,16 @@ describe('.toHaveProperty()', () => {
 });
 
 describe('toMatchObject()', () => {
+  it.each([
+    ['new Date(0)', '1970-01-01'],
+    ['new Error("other realm")', 'other realm'],
+    ['new Set(["entry"])', 'entry'],
+    ['new Map([["key", "value"]])', 'value'],
+  ])('prints %s from another realm in a diff', (expression, text) => {
+    const expected = {a: runInNewContext(expression)};
+    expect(() => jestExpect({a: {}}).toMatchObject(expected)).toThrow(text);
+  });
+
   class Foo {
     get a() {
       return undefined;
