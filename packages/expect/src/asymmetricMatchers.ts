@@ -74,13 +74,22 @@ export abstract class AsymmetricMatcher<
   toAsymmetricMatcher?(): string;
 }
 
+// The build keeps `Object` and `Array` pointing at the originals. A setup file
+// or a custom environment can replace the global ones that tests pass to `any`.
+const isObjectConstructor = (sample: unknown): boolean =>
+  sample === Object || sample === globalThis.Object;
+
+const isArrayConstructor = (sample: unknown): boolean =>
+  sample === Array || sample === globalThis.Array;
+
+const ANY_EXPECTS_CONSTRUCTOR =
+  'any() expects to be passed a constructor function. ' +
+  'Please pass one or use anything() to match any object.';
+
 class Any extends AsymmetricMatcher<any> {
   constructor(sample: unknown) {
     if (sample === undefined) {
-      throw new TypeError(
-        'any() expects to be passed a constructor function. ' +
-          'Please pass one or use anything() to match any object.',
-      );
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR);
     }
     super(sample);
   }
@@ -116,15 +125,27 @@ class Any extends AsymmetricMatcher<any> {
       return typeof other === 'symbol' || other instanceof Symbol;
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return typeof other === 'object';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return Array.isArray(other);
     }
 
-    return other instanceof this.sample;
+    try {
+      return other instanceof this.sample;
+    } catch (error) {
+      // An arrow function, a method or a non-function has no prototype to
+      // check against.
+      if (
+        typeof this.sample?.prototype === 'object' &&
+        this.sample.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR, {cause: error});
+    }
   }
 
   toString() {
@@ -144,7 +165,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'function';
     }
 
-    if (this.sample === Object) {
+    if (isObjectConstructor(this.sample)) {
       return 'object';
     }
 
@@ -152,7 +173,7 @@ class Any extends AsymmetricMatcher<any> {
       return 'boolean';
     }
 
-    if (this.sample === Array) {
+    if (isArrayConstructor(this.sample)) {
       return 'array';
     }
 

@@ -18,33 +18,6 @@ import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
 import type {ReporterOnStartOptions} from './types';
 
-const NPM_EVENTS = new Set([
-  'prepublish',
-  'publish',
-  'postpublish',
-  'preinstall',
-  'install',
-  'postinstall',
-  'preuninstall',
-  'uninstall',
-  'postuninstall',
-  'preversion',
-  'version',
-  'postversion',
-  'pretest',
-  'test',
-  'posttest',
-  'prestop',
-  'stop',
-  'poststop',
-  'prestart',
-  'start',
-  'poststart',
-  'prerestart',
-  'restart',
-  'postrestart',
-]);
-
 const {npm_config_user_agent, npm_lifecycle_event, npm_lifecycle_script} =
   process.env;
 
@@ -76,17 +49,6 @@ export default class SummaryReporter extends BaseReporter {
       typeof options.summaryThreshold !== 'number'
     ) {
       throw new TypeError('The option summaryThreshold should be a number');
-    }
-  }
-
-  // If we write more than one character at a time it is possible that
-  // Node.js exits in the middle of printing the result. This was first observed
-  // in Node.js 0.10 and still persists in Node.js 6.7+.
-  // Let's print the test failure summary character by character which is safer
-  // when hundreds of tests are failing.
-  private _write(string: string) {
-    for (let i = 0; i < string.length; i++) {
-      process.stderr.write(string.charAt(i));
     }
   }
 
@@ -154,21 +116,21 @@ export default class SummaryReporter extends BaseReporter {
 
     let updateCommand;
     const event = npm_lifecycle_event || '';
-    const prefix = NPM_EVENTS.has(event) ? '' : 'run ';
     const isYarn =
       typeof npm_config_user_agent === 'string' &&
       npm_config_user_agent.includes('yarn');
-    const client = isYarn ? 'yarn' : 'npm';
     const scriptUsesJest =
       typeof npm_lifecycle_script === 'string' &&
       npm_lifecycle_script.includes('jest');
 
     if (globalConfig.watch || globalConfig.watchAll) {
       updateCommand = 'press `u`';
-    } else if (event && scriptUsesJest) {
-      updateCommand = `run \`${`${client} ${prefix}${event}${
-        isYarn ? '' : ' --'
-      }`} -u\``;
+    } else if (event && event !== 'npx' && scriptUsesJest) {
+      // npx sets the lifecycle event to "npx". That is not a package script,
+      // so `npm run npx -- -u` can never update the snapshots.
+      updateCommand = isYarn
+        ? `run \`yarn run ${event} -u\``
+        : `run \`npm run ${event} -- -u\``;
     } else {
       updateCommand = 're-run jest with `-u`';
     }
@@ -202,7 +164,7 @@ export default class SummaryReporter extends BaseReporter {
     for (const testResult of aggregatedResults.testResults) {
       const {failureMessage} = testResult;
       if (failureMessage) {
-        this._write(
+        process.stderr.write(
           `${getResultHeader(testResult, globalConfig)}\n${failureMessage}\n`,
         );
       }

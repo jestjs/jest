@@ -8,7 +8,6 @@
 import {strict as assert} from 'node:assert';
 import {EventEmitter} from 'node:events';
 import * as path from 'node:path';
-import anymatch from 'anymatch';
 import watchman from 'fb-watchman';
 import fs from 'graceful-fs';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
@@ -60,7 +59,7 @@ export default function WatchmanWatcher(dir, opts) {
   this.globs = opts.glob;
   this.dot = opts.dot;
   this.hasIgnore = Boolean(opts.ignored);
-  this.doIgnore = opts.ignored ? anymatch(opts.ignored) : () => false;
+  this.doIgnore = common.createIgnoreMatcher(opts.ignored);
   this.root = path.resolve(dir);
   this._console = opts.console || globalThis.console;
   this._closed = false;

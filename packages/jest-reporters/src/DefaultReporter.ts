@@ -73,6 +73,10 @@ export default class DefaultReporter extends BaseReporter {
     const flushBufferedOutput = () => {
       const string = buffer.join('');
       buffer = [];
+      if (timeout) {
+        clearTimeout(timeout);
+        timeout = null;
+      }
 
       // This is to avoid conflicts between random output and status text
       this.__beginSynchronizedUpdate(
@@ -90,8 +94,6 @@ export default class DefaultReporter extends BaseReporter {
       this._bufferedOutput.delete(flushBufferedOutput);
     };
 
-    this._bufferedOutput.add(flushBufferedOutput);
-
     const debouncedFlush = () => {
       // If the process blows up no errors would be printed.
       // There should be a smart way to buffer stderr, but for now
@@ -100,16 +102,14 @@ export default class DefaultReporter extends BaseReporter {
         flushBufferedOutput();
       } else {
         if (!timeout) {
-          timeout = setTimeout(() => {
-            flushBufferedOutput();
-            timeout = null;
-          }, 100);
+          timeout = setTimeout(flushBufferedOutput, 100);
         }
       }
     };
 
     stream.write = (chunk: string) => {
       buffer.push(chunk);
+      this._bufferedOutput.add(flushBufferedOutput);
       debouncedFlush();
       return true;
     };

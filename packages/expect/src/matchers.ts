@@ -311,7 +311,30 @@ const matchers: MatchersObject = {
       );
     }
 
-    const pass = received instanceof expected;
+    let pass: boolean;
+    try {
+      pass = received instanceof expected;
+    } catch (error) {
+      // An arrow function or a method has no prototype to check against.
+      if (
+        typeof expected.prototype === 'object' &&
+        expected.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new TypeError(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, undefined, options),
+          `${this.utils.EXPECTED_COLOR('expected')} value must be a class or a constructor function`,
+          this.utils.printWithType(
+            'Expected',
+            expected,
+            this.utils.printExpected,
+          ),
+        ),
+        {cause: error},
+      );
+    }
 
     const message = pass
       ? () =>

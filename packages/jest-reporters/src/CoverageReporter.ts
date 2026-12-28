@@ -30,6 +30,7 @@ import type {Config} from '@jest/types';
 import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
+import CoverageMerger from './CoverageMerger';
 import getWatermarks from './getWatermarks';
 import type {ReporterContext} from './types';
 
@@ -133,6 +134,7 @@ async function loadV8Converter(
 export default class CoverageReporter extends BaseReporter {
   private readonly _context: ReporterContext;
   private readonly _coverageMap: istanbulCoverage.CoverageMap;
+  private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
@@ -144,6 +146,7 @@ export default class CoverageReporter extends BaseReporter {
     super();
     this._context = context;
     this._coverageMap = istanbulCoverage.createCoverageMap({});
+    this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._v8CoverageResults = [];
@@ -156,7 +159,7 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     if (testResult.coverage) {
-      this._coverageMap.merge(testResult.coverage);
+      this._coverageMerger.merge(testResult.coverage);
     }
   }
 
@@ -258,6 +261,22 @@ export default class CoverageReporter extends BaseReporter {
       return;
     }
 
+    const filesWithV8Coverage = new Set(
+      this._v8CoverageResults.flat().map(({result}) => result.url),
+    );
+    for (const filename of candidateConfigsByPath.keys()) {
+      if (
+        filesWithV8Coverage.has(filename) ||
+        this._coverageMap.data?.[filename]
+      ) {
+        candidateConfigsByPath.delete(filename);
+      }
+    }
+
+    if (candidateConfigsByPath.size === 0) {
+      return;
+    }
+
     if (isInteractive) {
       process.stderr.write(
         RUNNING_TEST_COLOR('Running coverage on untested files...'),
@@ -275,21 +294,16 @@ export default class CoverageReporter extends BaseReporter {
         exposedMethods: ['worker'],
         forkOptions: {serialization: 'json'},
         maxRetries: 2,
-        numWorkers: this._globalConfig.maxWorkers,
+        numWorkers: Math.min(
+          this._globalConfig.maxWorkers,
+          candidateConfigsByPath.size,
+        ),
       }) as JestWorkerFarm<CoverageWorker>;
     }
 
-    const filesWithV8Coverage = new Set(
-      this._v8CoverageResults.flat().map(({result}) => result.url),
-    );
-
     const instrumentation = [...candidateConfigsByPath].map(
       async ([filename, configs]) => {
-        if (
-          !filesWithV8Coverage.has(filename) &&
-          (!this._coverageMap.data || !this._coverageMap.data[filename]) &&
-          'worker' in worker
-        ) {
+        if ('worker' in worker) {
           for (const config of configs) {
             try {
               const result = await worker.worker({
@@ -388,7 +402,7 @@ export default class CoverageReporter extends BaseReporter {
     const coveredFiles = map.files();
     const thresholdGroups = Object.keys(coverageThreshold);
     const groupTypeByThresholdGroup: {[index: string]: string} = {};
-    const filesByGlob: {[index: string]: Array<string>} = {};
+    const filesByGlob = new Map<string, Set<string>>();
 
     const coveredFilesSortedIntoThresholdGroup = coveredFiles.reduce<
       Array<[string, string | undefined]>
@@ -400,38 +414,42 @@ export default class CoverageReporter extends BaseReporter {
             return agg;
           }
 
-          // Preserve trailing slash, but not required if root dir
-          // See https://github.com/jestjs/jest/issues/12703
           const resolvedThresholdGroup = path.resolve(thresholdGroup);
-          const suffix =
-            (thresholdGroup.endsWith(path.sep) ||
-              (process.platform === 'win32' && thresholdGroup.endsWith('/'))) &&
-            !resolvedThresholdGroup.endsWith(path.sep)
-              ? path.sep
-              : '';
-          const absoluteThresholdGroup = `${resolvedThresholdGroup}${suffix}`;
+          const directoryPrefix = resolvedThresholdGroup.endsWith(path.sep)
+            ? resolvedThresholdGroup
+            : resolvedThresholdGroup + path.sep;
+          // A trailing separator makes the threshold directory-only, so
+          // "foo/" cannot match a file named "foo" (see #12703).
+          const absoluteThresholdGroup =
+            thresholdGroup.endsWith(path.sep) ||
+            (process.platform === 'win32' && thresholdGroup.endsWith('/'))
+              ? directoryPrefix
+              : resolvedThresholdGroup;
 
-          // The threshold group might be a path:
-
-          if (file.indexOf(absoluteThresholdGroup) === 0) {
+          if (
+            file === absoluteThresholdGroup ||
+            file.startsWith(directoryPrefix)
+          ) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.PATH;
             agg.push([file, thresholdGroup]);
             return agg;
           }
 
-          // If the threshold group is not a path it might be a glob:
-
-          // Note: glob.sync is slow. By memoizing the files matching each glob
-          // (rather than recalculating it for each covered file) we save a tonne
-          // of execution time.
-          if (filesByGlob[absoluteThresholdGroup] === undefined) {
-            filesByGlob[absoluteThresholdGroup] = glob
-              .sync(absoluteThresholdGroup, {windowsPathsNoEscape: true})
-              .map(filePath => path.resolve(filePath));
+          // Resolving the pattern first would treat brackets in the working
+          // directory as part of the glob.
+          let matches = filesByGlob.get(thresholdGroup);
+          if (!matches) {
+            matches = new Set(
+              glob.sync(thresholdGroup, {
+                absolute: true,
+                windowsPathsNoEscape: true,
+              }),
+            );
+            filesByGlob.set(thresholdGroup, matches);
           }
 
-          if (filesByGlob[absoluteThresholdGroup].includes(file)) {
+          if (matches.has(file)) {
             groupTypeByThresholdGroup[thresholdGroup] =
               THRESHOLD_GROUP_TYPES.GLOB;
             agg.push([file, thresholdGroup]);

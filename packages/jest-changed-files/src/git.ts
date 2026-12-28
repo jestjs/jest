@@ -7,16 +7,16 @@
  */
 
 import * as path from 'node:path';
-import execa from 'execa';
+import runCommand from './runCommand';
 import type {SCMAdapter} from './types';
 
 const findChangedFilesUsingCommand = async (
   args: Array<string>,
   cwd: string,
 ): Promise<Array<string>> => {
-  const result = await execa('git', args, {cwd});
+  const stdout = await runCommand('git', args, {cwd});
 
-  return result.stdout
+  return stdout
     .split('\n')
     .filter(s => s !== '')
     .map(changedPath => path.resolve(cwd, changedPath));
@@ -98,9 +98,9 @@ const adapter: SCMAdapter = {
     const options = ['rev-parse', '--show-cdup'];
 
     try {
-      const result = await execa('git', options, {cwd});
+      const stdout = await runCommand('git', options, {cwd});
 
-      return path.resolve(cwd, result.stdout);
+      return path.resolve(cwd, stdout);
     } catch {
       return null;
     }

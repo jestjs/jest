@@ -51,14 +51,39 @@ type GlobalProperties = Array<keyof typeof globalThis>;
 // inspected by deleteProperties at teardown.
 const storageGlobals = new Set(['localStorage', 'sessionStorage']);
 
+// Reading the property descriptor of any of these makes Node load undici.
+const undiciGlobals = new Set([
+  'CloseEvent',
+  'ErrorEvent',
+  'EventSource',
+  'FormData',
+  'Headers',
+  'MessageEvent',
+  'Request',
+  'Response',
+  'WebSocket',
+]);
+
+function getGlobalDescriptor(
+  property: keyof typeof globalThis,
+): PropertyDescriptor | undefined {
+  if (undiciGlobals.has(property)) {
+    return {
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(
+        globalThis,
+        property,
+      ),
+    };
+  }
+  return Object.getOwnPropertyDescriptor(globalThis, property);
+}
+
 const nodeGlobals = new Map(
   (Object.getOwnPropertyNames(globalThis) as GlobalProperties)
     .filter(global => !denyList.has(global as string))
     .map(nodeGlobalsKey => {
-      const descriptor = Object.getOwnPropertyDescriptor(
-        globalThis,
-        nodeGlobalsKey,
-      );
+      const descriptor = getGlobalDescriptor(nodeGlobalsKey);
 
       if (!descriptor) {
         throw new Error(
@@ -107,8 +132,12 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
 
     this._globalProxy = new GlobalProxy();
     this.context = createContext(this._globalProxy.proxy());
+    // V8 lazily initializes Temporal in the host realm if global cleanup protection
+    // inspects its descriptor first. This breaks instanceof checks in the test realm:
+    // Date.prototype.toTemporalInstant() returns a test-realm Instant, but Temporal.Instant
+    // is a host-realm constructor. Initialize Temporal inside the sandbox to keep them aligned.
     const global = runInContext(
-      'this',
+      'typeof Temporal; this',
       Object.assign(this.context, projectConfig.testEnvironmentOptions),
     ) as Global.Global;
     this.global = global;

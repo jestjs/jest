@@ -1,0 +1,49 @@
+name: Test jest-runtime with --experimental-vm-modules
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+      node-versions:
+        description: JSON array of Node versions to test
+        default: '["22.x", "24.x", "26.x", "27.x"]'
+        type: string
+
+permissions:
+  contents: read # to fetch code (actions/checkout)
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ${{ fromJSON(inputs.node-versions) }}
+    name: Node v${{ matrix.node-version }}
+    runs-on: ${{ inputs.os }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          allow-alpha: true
+          cache: yarn
+      - name: install
+        run: yarn --immutable
+      - name: build
+        run: yarn build:js
+      - name: Get number of CPU cores
+        id: cpu-cores
+        uses: SimenB/github-actions-cpu-cores@97330871fe1b7d3529392ea000e3d2c4b357e403 # v3
+      - name: run jest-runtime tests with --experimental-vm-modules
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_on: error
+          command: yarn jest-runtime-vm-modules --color --config jest.config.ci.mjs --max-workers ${{ steps.cpu-cores.outputs.count }}

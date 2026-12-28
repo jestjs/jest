@@ -38,7 +38,7 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
-      node-versions: '["22.x", "24.x"]'
+      node-versions: '["22.x", "24.x", "27.x"]'
 
   test-windows:
     uses: $/.github/workflows/test.yml
@@ -51,4 +51,20 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
-      node-versions: '["22.x", "24.x"]'
+      node-versions: '["22.x", "24.x", "27.x"]'
+
+  test-runtime-vm-modules-macos:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-macos
+    name: macOS with --experimental-vm-modules (jest-runtime)
+    with:
+      os: macos-latest
+      node-versions: '["22.x", "24.x", "27.x"]'
+
+  test-runtime-vm-modules-windows:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-windows
+    name: Windows with --experimental-vm-modules (jest-runtime)
+    with:
+      os: windows-latest
+      node-versions: '["22.x", "24.x", "27.x"]'
