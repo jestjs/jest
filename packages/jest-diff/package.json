@@ -25,6 +25,7 @@
     "pretty-format": "workspace:*"
   },
   "devDependencies": {
+    "@fast-check/jest": "^2.1.1",
     "@jest/test-utils": "workspace:*"
   },
   "engines": {
