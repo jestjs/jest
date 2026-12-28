@@ -218,6 +218,21 @@ jobs:
           label: jest-runtime-vm-modules/node-${{ matrix.node-version }}
           language: TypeScript
 
+  test-runtime-vm-modules-macos:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-macos
+    name: macOS with --experimental-vm-modules (jest-runtime)
+    with:
+      os: macos-latest
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
+  test-runtime-vm-modules-windows:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-windows
+    name: Windows with --experimental-vm-modules (jest-runtime)
+    with:
+      os: windows-latest
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
+
   test-watchman:
     name: Node LTS on Ubuntu with watchman
     runs-on: ubuntu-latest
