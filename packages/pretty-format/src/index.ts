@@ -283,6 +283,12 @@ function printBasicValue(
   return null;
 }
 
+const WEB_COLLECTIONS = new Set([
+  '[object FormData]',
+  '[object Headers]',
+  '[object URLSearchParams]',
+]);
+
 /**
  * Handles more complex objects (such as objects with circular references,
  * maps and sets etc.)
@@ -360,6 +366,22 @@ function printComplexValue(
           depth,
           refs,
           printer,
+        )}}`;
+  }
+
+  // Their entries are in private fields, so without this they print as empty.
+  if (WEB_COLLECTIONS.has(toStringed) && typeof val.entries === 'function') {
+    const name = toStringed.slice('[object '.length, -1);
+    return hitMaxDepth
+      ? `[${name}]`
+      : `${name} {${printIteratorEntries(
+          val.entries(),
+          config,
+          indentation,
+          depth,
+          refs,
+          printer,
+          ' => ',
         )}}`;
   }
 

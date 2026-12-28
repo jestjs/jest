@@ -230,6 +230,58 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('-Infinity');
   });
 
+  describe('web collections', () => {
+    const formData = (...entries: Array<[string, string]>) => {
+      const data = new FormData();
+      for (const [name, value] of entries) {
+        data.append(name, value);
+      }
+      return data;
+    };
+
+    it.each([
+      ['FormData', formData()],
+      ['Headers', new Headers()],
+      ['URLSearchParams', new URLSearchParams()],
+    ])('prints an empty %s', (name, val) => {
+      expect(prettyFormat(val)).toBe(`${name} {}`);
+    });
+
+    it.each([
+      ['FormData', formData(['b', '1'], ['a', '2'], ['b', '3'])],
+      ['URLSearchParams', new URLSearchParams('b=1&a=2&b=3')],
+    ])('prints repeated keys of %s in order', (name, val) => {
+      expect(prettyFormat(val)).toBe(
+        `${name} {\n  "b" => "1",\n  "a" => "2",\n  "b" => "3",\n}`,
+      );
+    });
+
+    it('prints Headers', () => {
+      expect(prettyFormat(new Headers({Accept: '*/*', 'X-B': '1'}))).toBe(
+        'Headers {\n  "accept" => "*/*",\n  "x-b" => "1",\n}',
+      );
+    });
+
+    it('prints a nested URLSearchParams with min', () => {
+      expect(
+        prettyFormat({query: new URLSearchParams('a=1')}, {min: true}),
+      ).toBe('{"query": URLSearchParams {"a" => "1"}}');
+    });
+
+    it('stops at maxDepth', () => {
+      expect(
+        prettyFormat({query: new URLSearchParams('a=1')}, {maxDepth: 1}),
+      ).toBe('Object {\n  "query": [URLSearchParams],\n}');
+    });
+
+    it('prints the properties of an object that only looks like Headers', () => {
+      const val = {a: 1, [Symbol.toStringTag]: 'Headers'};
+      expect(prettyFormat(val)).toBe(
+        'Object {\n  "a": 1,\n  Symbol(Symbol.toStringTag): "Headers",\n}',
+      );
+    });
+  });
+
   it('prints an empty map', () => {
     const val = new Map();
     expect(prettyFormat(val)).toBe('Map {}');

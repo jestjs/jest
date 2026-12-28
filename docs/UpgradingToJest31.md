@@ -199,6 +199,19 @@ A test file now fails if its snapshot file cannot be read, for example because o
 
 Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
+### `FormData`, `Headers` and `URLSearchParams` snapshots contain the entries
+
+Snapshots and diffs now show what these objects contain. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
+
+```diff
+-URLSearchParams {}
++URLSearchParams {
++  "page" => "2",
++}
+```
+
+Run `jest -u` to update your snapshots. `Headers` can contain secrets such as `Authorization`, so check the new snapshots before you commit them.
+
 ### Boxed primitives in `pretty-format`
 
 `Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
