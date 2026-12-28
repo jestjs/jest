@@ -402,10 +402,21 @@ export async function readConfigs(
   let hasDeprecationWarnings;
   let configs: Array<Config.ProjectConfig> = [];
   let projects = projectPaths;
+  let isAlreadyRead = false;
   let configPath: string | null | undefined;
 
+  const cwd =
+    process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
+
   if (projectPaths.length === 1) {
-    const parsedConfig = await readConfig(argv, projects[0]);
+    const parsedConfig = await readConfig(
+      argv,
+      projects[0],
+      undefined,
+      undefined,
+      // The first project, unless the config has `projects`.
+      0,
+    );
     configPath = parsedConfig.configPath;
 
     hasDeprecationWarnings = parsedConfig.hasDeprecationWarnings;
@@ -417,6 +428,10 @@ export async function readConfigs(
       // In other words, if this was a single project,
       // and its config has `projects` settings, use that value instead.
       projects = globalConfig.projects;
+    } else {
+      // `--config` is not used for a project in another directory, which has
+      // its own config.
+      isAlreadyRead = !argv.config || projects[0] === cwd;
     }
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
@@ -427,9 +442,7 @@ export async function readConfigs(
     globalConfig = parsedConfig.globalConfig;
   }
 
-  if (projects.length > 0) {
-    const cwd =
-      process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
+  if (!isAlreadyRead && projects.length > 0) {
     const projectIsCwd = projects[0] === cwd;
 
     const parsedConfigs = await Promise.all(
