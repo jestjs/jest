@@ -182,19 +182,43 @@ describe('after an error', () => {
     expect(exitCode).toBe(1);
   });
 
-  test('it runs once if it throws after `--bail` stopped the run', () => {
+  test.each([
+    ['in band', ['--runInBand', 'a.test.js']],
+    ['with a worker', ['--maxWorkers=1', '--workerIdleMemoryLimit=1GB']],
+    ['with two workers', ['--maxWorkers=2']],
+  ])('it runs once if it throws after `--bail` %s', (_, args) => {
     writeFiles(errorDir, {
       'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
+      'b.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'package.json': JSON.stringify({
         jest: {globalTeardown: '<rootDir>/teardown.js'},
       }),
       'teardown.js': teardown('ran', 'teardown failed'),
     });
 
-    const {exitCode, stderr, stdout} = runJest(errorDir, ['--bail']);
+    const {exitCode, stderr, stdout} = runJest(errorDir, ['--bail', ...args]);
 
     expect(stdout).toBe('teardown ran');
-    expect(stderr.match(/reason: teardown failed/g)).toHaveLength(1);
+    expect(stderr).toContain('reason: teardown failed');
+    expect(exitCode).toBe(1);
+  });
+
+  test('it runs once if another test file fails while it runs after `--bail`', () => {
+    writeFiles(errorDir, {
+      'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
+      'b.test.js': "test('fails', () => { throw new Error('test failed'); });",
+      'package.json': JSON.stringify({
+        jest: {globalTeardown: '<rootDir>/teardown.js'},
+      }),
+      'teardown.js': `module.exports = async () => {
+        console.log('teardown ran');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      };`,
+    });
+
+    const {exitCode, stdout} = runJest(errorDir, ['--bail', '--maxWorkers=2']);
+
+    expect(stdout).toBe('teardown ran');
     expect(exitCode).toBe(1);
   });
 

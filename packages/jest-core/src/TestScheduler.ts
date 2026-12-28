@@ -92,6 +92,7 @@ export async function createTestScheduler(
 
 class TestScheduler {
   didRunGlobalTeardown = false;
+  private _bailing?: Promise<void>;
   private readonly _context: TestSchedulerContext;
   private readonly _dispatcher: ReporterDispatcher;
   private readonly _globalConfig: Config.GlobalConfig;
@@ -340,6 +341,9 @@ class TestScheduler {
                 testRunnerOptions,
               );
             }
+
+            // The parallel runner ignores errors of its listeners.
+            await this._bailing;
           }
         } catch (error) {
           if (!watcher.isInterrupted()) {
@@ -486,6 +490,16 @@ class TestScheduler {
       return;
     }
 
+    // Other workers can still report a result while Jest bails.
+    this._bailing ??= this._bail(testContexts, aggregatedResults, allTests);
+    return this._bailing;
+  }
+
+  private async _bail(
+    testContexts: Set<TestContext>,
+    aggregatedResults: AggregatedResult,
+    allTests: Array<Test>,
+  ): Promise<void> {
     try {
       await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
     } finally {
