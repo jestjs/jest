@@ -34,6 +34,14 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ## Test Runner Behavior Changes
 
+### Unhandled rejections at the end of a test file
+
+`jest-circus` now waits one turn of the event loop at the end of every test file, after any `afterAll` hooks. Jest reports unhandled promise rejections and uncaught exceptions from that turn alongside any failed assertions. A suite that passed in Jest 30 can now fail. With `--collectTests`, Jest reports a rejection left unhandled while loading a file as a load error.
+
+Jest waits at the end of the file even when [`waitForUnhandledRejections`](/docs/configuration#waitforunhandledrejections-boolean) is disabled. Enabling that option also makes Jest wait after individual tests and hooks.
+
+Await or return promises from your tests and hooks. If you expect a rejection, use `await expect(task).rejects.toThrow()`. Cancel timers that should not run after the test ends.
+
 ### Dots after a `$variable` in `.each` titles
 
 A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.

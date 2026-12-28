@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import * as timers from 'node:timers/promises';
 import co from 'co';
 import dedent from 'dedent';
 import isGeneratorFn from 'is-generator-fn';
@@ -29,6 +30,15 @@ import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
 const jestEachBuildDir = slash(path.dirname(require.resolve('jest-each')));
+
+// Capture the host timers before tests can mock them. A jsdom window may
+// already be closed, in which case its timers never fire.
+const {setImmediate, setTimeout: delay} = timers;
+
+export const untilNextEventLoopTurn = async (): Promise<void> => {
+  // Either phase can run first. Keep the error listeners for both.
+  await Promise.all([setImmediate(), delay(0)]);
+};
 
 function takesDoneCallback(fn: Circus.AsyncFn): fn is Global.DoneTakingTestFn {
   return fn.length > 0;
@@ -319,18 +329,24 @@ export const getTestDuration = (test: Circus.TestEntry): number | null => {
   return typeof startedAt === 'number' ? Date.now() - startedAt : null;
 };
 
-export const makeRunResult = (
-  describeBlock: Circus.DescribeBlock,
+export const formatUnhandledErrors = (
   unhandledErrors: Circus.State['unhandledErrors'],
-): Circus.RunResult => {
+): Pick<Circus.RunResult, 'unhandledErrors' | 'unhandledErrorsDetailed'> => {
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
   return {
-    testResults: makeTestResults(describeBlock),
     unhandledErrors: unhandledErrorsDetailed.map(flattenErrorStack),
     unhandledErrorsDetailed,
   };
 };
+
+export const makeRunResult = (
+  describeBlock: Circus.DescribeBlock,
+  unhandledErrors: Circus.State['unhandledErrors'],
+): Circus.RunResult => ({
+  ...formatUnhandledErrors(unhandledErrors),
+  testResults: makeTestResults(describeBlock),
+});
 
 const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
   const titles = [];

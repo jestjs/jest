@@ -35,7 +35,12 @@ import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
-import {getTestID, parseSingleTestResult} from '../utils';
+import {
+  formatUnhandledErrors,
+  getTestID,
+  parseSingleTestResult,
+  untilNextEventLoopTurn,
+} from '../utils';
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
@@ -55,11 +60,16 @@ const makeRetryErrorFormatter =
 
 let isSetUp = false;
 
-export const teardown = async (): Promise<void> => {
+export const teardown = async ({runFinished = false} = {}): Promise<void> => {
   if (!isSetUp) {
     return;
   }
   isSetUp = false;
+  // Collection and files that throw while loading skip the final describe
+  // block. Let Node report rejections before we remove the process listeners.
+  if (!runFinished) {
+    await untilNextEventLoopTurn();
+  }
   await dispatch({name: 'teardown'});
 };
 
@@ -258,6 +268,14 @@ export const collectTestsWithoutRunning = async ({
 
   await teardown();
 
+  const {unhandledErrors} = formatUnhandledErrors(
+    getRunnerState().unhandledErrors,
+  );
+  if (unhandledErrors.length > 0) {
+    // Workers only send the message and stack of a load error to the parent.
+    throw new Error(unhandledErrors.join('\n'));
+  }
+
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
     testFilePath: testPath,
@@ -330,7 +348,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await teardown();
+  await teardown({runFinished: true});
 
   const emptyTestResult = createEmptyTestResult();
 

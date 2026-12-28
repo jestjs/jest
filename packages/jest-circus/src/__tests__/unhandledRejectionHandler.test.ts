@@ -7,8 +7,10 @@
 
 import type {Circus, Global} from '@jest/types';
 import type Runtime from 'jest-runtime';
+import eventHandler from '../eventHandler';
 import {getState, resetState} from '../state';
-import {RETRY_TIMES} from '../types';
+import {runInTestExecutionContext} from '../testExecutionContext';
+import {LOG_ERRORS_BEFORE_RETRY} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {makeDescribe, makeTest} from '../utils';
 
@@ -152,7 +154,7 @@ test('does not enter test code on test_fn_start when test already has hook error
   expect(runtime.enterTestCode).not.toHaveBeenCalled();
 });
 
-const makeFailedTest = (parent: Circus.DescribeBlock) => {
+const addTest = (parent: Circus.DescribeBlock) => {
   const circusTest = makeTest(
     () => {},
     undefined,
@@ -165,82 +167,127 @@ const makeFailedTest = (parent: Circus.DescribeBlock) => {
   );
   parent.children.push(circusTest);
   parent.tests.push(circusTest);
-  const failure = new Error('assertion failed');
-  circusTest.errors.push(failure);
-
-  // Simulate Node reporting a rejection on the next turn without creating
-  // a real unhandled rejection in the test runner.
-  const reason = new Error('task failed');
-  setImmediate(() => {
-    circusTest.unhandledRejectionErrorByPromise.set(Promise.resolve(), reason);
-  });
-  return {circusTest, failure, reason};
+  return circusTest;
 };
 
-test('does not delay a passing file to check for rejections', async () => {
+test('uses the original Node timer even when a test mocks timers/promises', async () => {
   resetState();
   const state = getState();
   const handler = unhandledRejectionHandler({} as Runtime, false);
-  const nextTurn = jest.fn();
-  const immediate = setImmediate(nextTurn);
+  const timers = jest.requireActual<typeof import('node:timers/promises')>(
+    'node:timers/promises',
+  );
+  const mock = jest
+    .spyOn(timers, 'setTimeout')
+    .mockRejectedValue(new Error('mocked timer'));
   try {
-    await handler(
-      {describeBlock: state.rootDescribeBlock, name: 'run_describe_finish'},
-      state,
-    );
-    expect(nextTurn).not.toHaveBeenCalled();
+    await handler({name: 'run_finish'}, state);
+    expect(mock).not.toHaveBeenCalled();
   } finally {
-    clearImmediate(immediate);
+    mock.mockRestore();
   }
 });
 
-test.each(['file', 'describe retry'])(
-  'collects a late rejection after cleanup at the end of a %s',
+test.each(['passing file', 'failing file', 'describe retry'])(
+  'collects a late rejection after cleanup for a %s',
   async boundary => {
     resetState();
     const state = getState();
     const describeBlock =
-      boundary === 'file'
-        ? state.rootDescribeBlock
-        : makeDescribe('nested', state.rootDescribeBlock);
+      boundary === 'describe retry'
+        ? makeDescribe('nested', state.rootDescribeBlock)
+        : state.rootDescribeBlock;
     if (boundary === 'describe retry') {
       state.describeRetryOptions.set(describeBlock, {numRetries: 1});
     }
     const handler = unhandledRejectionHandler({} as Runtime, false);
-    const {circusTest, failure, reason} = makeFailedTest(describeBlock);
+    const circusTest = addTest(describeBlock);
+    const failures =
+      boundary === 'failing file' ? [new Error('assertion failed')] : [];
+    circusTest.errors.push(...failures);
+    const reason = new Error('task failed');
+    // Simulate Node reporting a rejection without rejecting a real promise.
+    process.nextTick(() => {
+      circusTest.unhandledRejectionErrorByPromise.set(
+        Promise.resolve(),
+        reason,
+      );
+    });
 
     await handler({name: 'test_done', test: circusTest}, state);
-    expect(circusTest.errors).toEqual([failure]);
-    await handler({describeBlock, name: 'run_describe_finish'}, state);
+    expect(circusTest.errors).toEqual(failures);
+    if (boundary === 'describe retry') {
+      await handler({describeBlock, name: 'run_describe_finish'}, state);
+    } else {
+      await handler({name: 'run_finish'}, state);
+    }
 
     expect(circusTest.errors).toMatchObject([
-      failure,
+      ...failures,
       [{cause: reason}, circusTest.asyncError],
     ]);
   },
 );
 
-test('collects a late rejection before a test retry reuses the entry', async () => {
-  resetState();
-  const state = getState();
-  const handler = unhandledRejectionHandler({} as Runtime, false);
-  const {circusTest, failure, reason} = makeFailedTest(state.rootDescribeBlock);
-  const globals = globalThis as Global.Global;
-  const previous = globals[RETRY_TIMES];
-  globals[RETRY_TIMES] = '1';
-  try {
-    await handler({name: 'test_done', test: circusTest}, state);
-  } finally {
-    if (previous === undefined) {
-      Reflect.deleteProperty(globals, RETRY_TIMES);
-    } else {
-      globals[RETRY_TIMES] = previous;
+test.each([false, true])(
+  'attributes late rejections to the original attempt with logErrorsBeforeRetry=%s',
+  async logErrors => {
+    resetState();
+    const state = getState();
+    const handler = unhandledRejectionHandler({} as Runtime, false);
+    const test = addTest(state.rootDescribeBlock);
+    const globals = globalThis as Global.Global;
+    const previous = globals[LOG_ERRORS_BEFORE_RETRY];
+    globals[LOG_ERRORS_BEFORE_RETRY] = logErrors;
+    const failure = new Error('assertion failed');
+    const reason = new Error('task failed');
+    const handled = Promise.resolve();
+    const timerError = new Error('left by the first attempt');
+    try {
+      test.errors.push(failure);
+      runInTestExecutionContext({test}, () => {
+        process.nextTick(() => {
+          eventHandler({error: timerError, name: 'error'}, state);
+          eventHandler(
+            {error: reason, name: 'error', promise: Promise.resolve()},
+            state,
+          );
+          eventHandler(
+            {
+              error: new Error('handled in afterAll'),
+              name: 'error',
+              promise: handled,
+            },
+            state,
+          );
+        });
+      });
+      const retry = {name: 'test_retry', test} as const;
+      await eventHandler(retry, state);
+      await handler(retry, state);
+      await new Promise(resolve => process.nextTick(resolve));
+      await eventHandler({name: 'error_handled', promise: handled}, state);
+      await handler(
+        {describeBlock: state.rootDescribeBlock, name: 'run_describe_finish'},
+        state,
+      );
+      await handler({name: 'run_finish'}, state);
+    } finally {
+      if (previous === undefined) {
+        Reflect.deleteProperty(globals, LOG_ERRORS_BEFORE_RETRY);
+      } else {
+        globals[LOG_ERRORS_BEFORE_RETRY] = previous;
+      }
     }
-  }
 
-  expect(circusTest.errors).toMatchObject([
-    failure,
-    [{cause: reason}, circusTest.asyncError],
-  ]);
-  expect(circusTest.unhandledRejectionErrorByPromise.size).toBe(0);
-});
+    expect(test.errors).toEqual([]);
+    expect(test.retryReasons).toMatchObject(
+      logErrors
+        ? [failure, [{cause: reason}, test.asyncError], timerError]
+        : [],
+    );
+    expect(state.unhandledRejectionErrorByPromiseTarget.has(handled)).toBe(
+      false,
+    );
+  },
+);

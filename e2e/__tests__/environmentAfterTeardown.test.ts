@@ -11,7 +11,9 @@ import runJest from '../runJest';
 skipSuiteOnJasmine();
 
 test('prints useful error for environment methods after test is done w/o `waitForUnhandledRejections`', () => {
-  const {stderr} = runJest('environment-after-teardown');
+  const {stderr} = runJest('environment-after-teardown', [], {
+    env: {AFTER_TEARDOWN: 'true'},
+  });
   const interestingLines = stderr.split('\n').slice(9, 18).join('\n');
 
   expect(interestingLines).toMatchSnapshot();

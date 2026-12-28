@@ -1,5 +1,5 @@
 ---
-jest-circus: patch
+jest-circus: major
 ---
 
-Report a failed assertion alongside an unhandled promise rejection instead of losing the assertion when Jest tears down the test environment
+Report unhandled promise rejections and uncaught exceptions before tearing down each test file, even when all tests passed

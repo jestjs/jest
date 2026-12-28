@@ -27,3 +27,12 @@ describe('afterAll', () => {
   afterAll(failBeforeHandlingRejection);
   test('passes', () => {});
 });
+
+test.failing('expected failure', failBeforeHandlingRejection);
+
+test('stray timer', () => {
+  setTimeout(() => {
+    throw new Error('Timer failed');
+  }, 0);
+  expect(3).toBe(2);
+});

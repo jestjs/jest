@@ -7,9 +7,9 @@
 'use strict';
 
 test('require after done', () => {
-  setTimeout(() => {
+  require('../../afterTest')(() => {
     const double = require('../');
 
     expect(double(5)).toBe(10);
-  }, 0);
+  });
 });

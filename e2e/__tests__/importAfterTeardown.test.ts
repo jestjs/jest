@@ -18,6 +18,7 @@ skipSuiteOnJasmine();
 
 test('prints useful error for imports after test is done w/o `waitForUnhandledRejections`', () => {
   const {exitCode, stderr} = runJest('import-after-teardown', [], {
+    env: {AFTER_TEARDOWN: 'true'},
     nodeOptions: '--experimental-vm-modules --no-warnings',
   });
 

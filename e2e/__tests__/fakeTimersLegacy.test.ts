@@ -38,26 +38,23 @@ describe('requestAnimationFrame', () => {
   });
 });
 
-describe('setImmediate', () => {
-  test('fakes setImmediate w/o `waitForUnhandledRejections`', () => {
-    const result = runJest('fake-timers-legacy/set-immediate');
-
-    expect(result.stderr).toMatch('setImmediate test');
-    expect(result.exitCode).toBe(0);
-  });
-
-  test('fakes setImmediate w/ `waitForUnhandledRejections`', () => {
-    // Jasmine runner does not handle unhandled promise rejections that are causing the test to fail in Jest circus
-    const expectedExitCode = isJestJasmineRun() ? 0 : 1;
-
+test.each([false, true])(
+  'handles errors from legacy setImmediate with waitForUnhandledRejections=%s',
+  wait => {
     const result = runJest('fake-timers-legacy/set-immediate', [
-      '--waitForUnhandledRejections',
+      `--waitForUnhandledRejections=${wait}`,
     ]);
 
-    expect(result.stderr).toMatch('setImmediate test');
-    expect(result.exitCode).toBe(expectedExitCode);
-  });
-});
+    expect(result.stderr).toContain('setImmediate test');
+    if (isJestJasmineRun()) {
+      expect(result.exitCode).toBe(0);
+    } else {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain('Scheduled Error');
+      expect(result.stderr).toContain('Test Suites: 1 failed');
+    }
+  },
+);
 
 describe('useRealTimers', () => {
   test('restores timers to the native implementation', () => {

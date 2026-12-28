@@ -8,6 +8,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {makeProjectConfig} from '@jest/test-utils';
 import type {Circus} from '@jest/types';
+import {UnhandledPromiseRejection} from '../../UnhandledPromiseRejection';
 import {getState as getRunnerState, resetState} from '../../state';
 import {makeDescribe, makeTest} from '../../utils';
 import {collectTestsWithoutRunning} from '../jestAdapterInit';
@@ -45,6 +46,14 @@ const collect = (testPath = '/test.js') =>
   collectTestsWithoutRunning({config: makeProjectConfig(), testPath});
 
 describe('collectTestsWithoutRunning', () => {
+  it('includes the cause of an unhandled rejection in the load error', async () => {
+    getRunnerState().unhandledErrors.push(
+      new UnhandledPromiseRejection(new Error('rejected while loading')),
+    );
+
+    await expect(collect()).rejects.toThrow('rejected while loading');
+  });
+
   it('resolves status and counts per test mode to match a real run', async () => {
     const root = getRunnerState().rootDescribeBlock;
     addTest('runnable', root);
