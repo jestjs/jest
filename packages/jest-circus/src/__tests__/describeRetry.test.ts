@@ -134,17 +134,16 @@ test('dispatches describe_retry before the next describe attempt', async () => {
 });
 
 test('does not retry errors that existed before entering the describe', async () => {
-  let beforeAllCalls = 0;
+  let attempts = 0;
 
   const result = await runIsolated(() => {
     circusBeforeAll(() => {
       throw new Error('ancestor setup failed');
     });
     circusDescribe('inner describe', () => {
-      circusBeforeAll(() => {
-        beforeAllCalls++;
+      circusTest('test', () => {
+        attempts++;
       });
-      circusTest('test', () => {});
     });
 
     getState().describeRetryOptions.set(getDescribeBlock('inner describe'), {
@@ -152,7 +151,7 @@ test('does not retry errors that existed before entering the describe', async ()
     });
   });
 
-  expect(beforeAllCalls).toBe(1);
+  expect(attempts).toBe(0);
   expect(result.testResults[0].errors[0]).toContain('ancestor setup failed');
   expect(result.testResults[0].invocations).toBe(1);
 });

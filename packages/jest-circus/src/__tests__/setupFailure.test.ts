@@ -1,0 +1,186 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {jestExpect} from '@jest/expect';
+import type {Circus} from '@jest/types';
+import {
+  afterAll as circusAfterAll,
+  afterEach as circusAfterEach,
+  beforeAll as circusBeforeAll,
+  beforeEach as circusBeforeEach,
+  describe as circusDescribe,
+  test as circusTest,
+  getState,
+  resetState,
+  run,
+} from '../';
+
+const runIsolated = async (
+  defineTests: () => void,
+): Promise<Circus.RunResult> => {
+  const expectState = {...jestExpect.getState()};
+  resetState();
+
+  try {
+    defineTests();
+    return await run();
+  } finally {
+    resetState();
+    jestExpect.setState(expectState);
+  }
+};
+
+const defineHooks = (name: string, calls: Array<string>, fails = false) => {
+  circusBeforeAll(() => {
+    calls.push(`${name} beforeAll 1`);
+    if (fails) {
+      throw new Error(`${name} failed`);
+    }
+  });
+  circusBeforeAll(() => {
+    calls.push(`${name} beforeAll 2`);
+  });
+  circusBeforeEach(() => {
+    calls.push(`${name} beforeEach`);
+  });
+  circusAfterEach(() => {
+    calls.push(`${name} afterEach`);
+  });
+  circusAfterAll(() => {
+    calls.push(`${name} afterAll`);
+  });
+};
+
+const getErrors = (result: Circus.RunResult) =>
+  Object.fromEntries(
+    result.testResults.map(({errors, testPath}) => [
+      testPath.at(-1),
+      errors.map(error => error.split('\n', 1)[0]),
+    ]),
+  );
+
+test('a failed `beforeAll` skips the rest of the setup, but not its own cleanup', async () => {
+  const calls: Array<string> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('outer', () => {
+      defineHooks('outer', calls, true);
+      circusTest('first', () => {
+        calls.push('first');
+      });
+      circusDescribe('inner', () => {
+        defineHooks('inner', calls);
+        circusTest('second', () => {
+          calls.push('second');
+        });
+      });
+    });
+  });
+
+  expect(calls).toEqual(['outer beforeAll 1', 'outer afterAll']);
+  expect(getErrors(result)).toEqual({
+    first: ['Error: outer failed'],
+    second: ['Error: outer failed'],
+  });
+  expect(result.unhandledErrors).toEqual([]);
+});
+
+test('a failed `beforeAll` does not affect the enclosing block or its other blocks', async () => {
+  const calls: Array<string> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('outer', () => {
+      defineHooks('outer', calls);
+      circusDescribe('fails', () => {
+        defineHooks('fails', calls, true);
+        circusTest('first', () => {
+          calls.push('first');
+        });
+      });
+      circusDescribe('passes', () => {
+        defineHooks('passes', calls);
+        circusTest('second', () => {
+          calls.push('second');
+        });
+      });
+    });
+  });
+
+  expect(calls).toEqual([
+    'outer beforeAll 1',
+    'outer beforeAll 2',
+    'fails beforeAll 1',
+    'fails afterAll',
+    'passes beforeAll 1',
+    'passes beforeAll 2',
+    'outer beforeEach',
+    'passes beforeEach',
+    'second',
+    'passes afterEach',
+    'outer afterEach',
+    'passes afterAll',
+    'outer afterAll',
+  ]);
+  expect(getErrors(result)).toEqual({
+    first: ['Error: fails failed'],
+    second: [],
+  });
+});
+
+test('a failed `beforeEach` still runs the `afterEach` hooks', async () => {
+  const calls: Array<string> = [];
+
+  await runIsolated(() => {
+    circusBeforeEach(() => {
+      throw new Error('failed');
+    });
+    circusAfterEach(() => {
+      calls.push('afterEach');
+    });
+    circusTest('test', () => {
+      calls.push('test');
+    });
+  });
+
+  expect(calls).toEqual(['afterEach']);
+});
+
+test('each describe retry starts with a new setup', async () => {
+  const calls: Array<string> = [];
+  let attempt = 0;
+
+  const result = await runIsolated(() => {
+    circusDescribe('retried', () => {
+      getState().describeRetryOptions.set(getState().currentDescribeBlock, {
+        numRetries: 1,
+      });
+      circusBeforeAll(() => {
+        attempt++;
+        calls.push(`beforeAll ${attempt}`);
+        if (attempt === 1) {
+          throw new Error('failed');
+        }
+      });
+      circusDescribe('inner', () => {
+        circusBeforeAll(() => {
+          calls.push('inner beforeAll');
+        });
+        circusTest('test', () => {
+          calls.push('test');
+        });
+      });
+    });
+  });
+
+  expect(calls).toEqual([
+    'beforeAll 1',
+    'beforeAll 2',
+    'inner beforeAll',
+    'test',
+  ]);
+  expect(getErrors(result)).toEqual({test: []});
+});

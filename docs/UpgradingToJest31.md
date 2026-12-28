@@ -90,6 +90,16 @@ Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a proj
 
 If tests now time out, raise the project's `testTimeout` or remove it.
 
+### Hooks after a failed `beforeAll`
+
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+
+- the `beforeAll` hooks after it, in the same block
+- the `beforeAll` and `afterAll` hooks of nested blocks
+- the `afterEach` hooks
+
+`afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
 ### `jest.setTimeout` inside tests and hooks
 
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
