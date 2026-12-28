@@ -56,6 +56,10 @@ Two other titles change. `%c` stays in the title and does not use up a value, an
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### Invalid test path patterns
+
+`jest 'a('` and `--testPathPatterns 'a('` now fail, because the pattern is not a valid regular expression. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
@@ -70,9 +74,11 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 [`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
 
-### Invalid test path patterns
+### Unknown names in `--selectProjects`
 
-`jest 'a('` and `--testPathPatterns 'a('` now fail, because the pattern is not a valid regular expression. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-project1--projectn) has a name that no project has. Jest 30 ran the projects that did match and ignored the other names, so a typo could leave tests out of a run that passed.
+
+A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
 ### `testTimeout` in a project config
 
@@ -105,6 +111,10 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 ### Unknown `jest.useFakeTimers` options
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
+
+### `--onlyChanged` without a repository
+
+`--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
 ## Matcher Changes
 
@@ -178,6 +188,12 @@ If a test now fails, pass the number of assertions that it makes. If that number
 In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from a `beforeEach` hook. Call `expect.assertions` with the right number in that test instead, or move the call from the hook to the tests that need it.
 
 ## Snapshots and Output Changes
+
+### Broken snapshot files
+
+A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
+
+Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 ### Boxed primitives in `pretty-format`
 
