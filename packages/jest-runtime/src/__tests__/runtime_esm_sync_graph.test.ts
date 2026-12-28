@@ -213,7 +213,7 @@ describe('Runtime sync ESM graph', () => {
       './import-meta.mjs',
     )) as any;
     expect(m.namespace.url).toBe(
-      `file://${path.join(ROOT_DIR, 'import-meta.mjs')}`,
+      pathToFileURL(path.join(ROOT_DIR, 'import-meta.mjs')).href,
     );
   });
 
