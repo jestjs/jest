@@ -135,3 +135,22 @@ describe('checkBooleanValues', () => {
     expect(() => checkBooleanValues(['--', '--ci=1'])).not.toThrow();
   });
 });
+
+describe('number options', () => {
+  it.each([
+    'maxConcurrency',
+    'openHandlesTimeout',
+    'seed',
+    'testTimeout',
+    'workerGracefulExitTimeout',
+  ])('rejects --%s if it is not a number', key => {
+    expect(() => check(argv({[key]: NaN}))).toThrow(
+      `The --${key} option requires a number.`,
+    );
+    expect(() => check(argv({[key]: [1, NaN]}))).toThrow(
+      `The --${key} option requires a number.`,
+    );
+    expect(check(argv({[key]: 0}))).toBe(true);
+    expect(check(argv({[key]: [1, 2]}))).toBe(true);
+  });
+});
