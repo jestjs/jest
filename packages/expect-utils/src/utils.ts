@@ -328,13 +328,13 @@ export const iterableEquality = (
   let bIterator: Iterator<unknown>;
   try {
     aIterator = a[IteratorSymbol]();
+    bIterator = b[IteratorSymbol]();
     // Calling next() twice on the same iterator would compare consecutive values.
-    if (a === b && aIterator === a) {
+    if (a === b && aIterator === bIterator) {
       aStack.pop();
       bStack.pop();
       return true;
     }
-    bIterator = b[IteratorSymbol]();
   } catch {
     // If the iterator factory itself throws (e.g. a TypedArray method used as
     // [Symbol.iterator] on a plain object), we cannot compare as iterables.
