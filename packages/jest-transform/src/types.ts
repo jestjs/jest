@@ -40,6 +40,14 @@ export type ReducedTransformOptions = TransformTypes.ReducedTransformOptions;
 
 export interface RequireAndTranspileModuleOptions extends ReducedTransformOptions {
   applyInteropRequireDefault: boolean;
+  /** Applies `moduleNameMapper` to what files outside `node_modules` load. */
+  resolver?: {
+    resolveStubModuleName(
+      from: string,
+      moduleName: string,
+      options?: {conditions?: ReadonlyArray<string>},
+    ): string | null;
+  };
 }
 
 export type StringMap = Map<string, string>;

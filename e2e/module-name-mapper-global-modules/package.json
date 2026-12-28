@@ -1,0 +1,9 @@
+{
+  "jest": {
+    "moduleNameMapper": {
+      "^@app/(.*)$": "<rootDir>/src/$1",
+      "^dependency$": "<rootDir>/src/stub"
+    },
+    "testEnvironment": "node"
+  }
+}

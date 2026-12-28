@@ -1032,6 +1032,8 @@ Use `<rootDir>` string token to refer to [`rootDir`](#rootdir-string) value if y
 
 Additionally, you can substitute captured regex groups using numbered backreferences.
 
+The mapping also applies to what [`globalSetup`](#globalsetup-string), [`globalTeardown`](#globalteardown-string) and [`testEnvironment`](#testenvironment-node--jsdom--string) modules load, but not to what packages in `node_modules` load for them.
+
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
 
