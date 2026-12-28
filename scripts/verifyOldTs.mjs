@@ -35,6 +35,8 @@ const baseTsConfig = JSON.parse(
 const tsConfig = {
   extends: baseTsConfig.extends,
   compilerOptions: {
+    // our types have default imports of CommonJS modules
+    allowSyntheticDefaultImports: true,
     esModuleInterop: false,
     module: 'commonjs',
     moduleResolution: 'node',

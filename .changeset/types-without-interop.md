@@ -1,6 +1,5 @@
 ---
 '@jest/reporters': none
-jest-watcher: patch
 ---
 
-Fix the types of `TestWatcher` for CommonJS projects without `esModuleInterop`
+Import the coverage types by name
