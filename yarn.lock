@@ -14438,7 +14438,6 @@ __metadata:
     "@types/stack-utils": "npm:^2.0.3"
     chalk: "npm:^4.1.2"
     co: "npm:^4.6.0"
-    dedent: "npm:^1.6.0"
     execa: "npm:^5.1.1"
     graceful-fs: "npm:^4.2.11"
     is-generator-fn: "npm:^2.1.0"
