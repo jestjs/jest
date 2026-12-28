@@ -40,6 +40,13 @@ export function check(argv: Config.Argv): true {
     );
   }
 
+  if (argv.outputFile && !argv.json && !argv.listTests) {
+    throw new Error(
+      'The --outputFile option only works together with --json or --listTests.\n' +
+        'Example usage: jest --json --outputFile=results.json',
+    );
+  }
+
   if (argv.findRelatedTests && argv._.length === 0) {
     throw new Error(
       'The --findRelatedTests option requires file paths to be specified.\n' +

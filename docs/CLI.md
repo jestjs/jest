@@ -326,7 +326,7 @@ When `--detectOpenHandles` and `--forceExit` are _disabled_, Jest will print a w
 
 ### `--outputFile=<filename>`
 
-Write test results to a file when the `--json` option is also specified. The returned JSON structure is documented in [testResultsProcessor](Configuration.md#testresultsprocessor-string).
+Write test results to a file. Needs `--json`, or `--listTests` to write the list of test files. The returned JSON structure is documented in [testResultsProcessor](Configuration.md#testresultsprocessor-string).
 
 ### `--passWithNoTests`
 

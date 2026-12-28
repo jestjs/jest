@@ -35,6 +35,26 @@ describe('check', () => {
     );
   });
 
+  test.each([{}, {json: false}, {collectTests: true}])(
+    'raises an exception if outputFile is specified with only %j',
+    options => {
+      const argv = {...options, outputFile: 'results.json'} as Config.Argv;
+      expect(() => check(argv)).toThrow(
+        'The --outputFile option only works together with --json or --listTests.',
+      );
+    },
+  );
+
+  test.each([
+    {json: true},
+    {listTests: true},
+    {json: true, listTests: true},
+    {collectTests: true, json: true},
+  ])('allows outputFile together with %j', options => {
+    const argv = {...options, outputFile: 'results.json'} as Config.Argv;
+    expect(check(argv)).toBe(true);
+  });
+
   it('raises an exception when lastCommit and watchAll are both specified', () => {
     expect(() => check(argv({lastCommit: true, watchAll: true}))).toThrow(
       'Both --lastCommit and --watchAll were specified',
