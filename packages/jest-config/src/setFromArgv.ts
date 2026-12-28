@@ -5,10 +5,28 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import chalk from 'chalk';
 import type {Config} from '@jest/types';
-import {isJSONString} from './utils';
+import {ValidationError} from 'jest-validate';
+import {BULLET, isJSONString} from './utils';
 
 const specialArgs = new Set(['_', '$0', 'h', 'help', 'config']);
+
+const parseJSONObject = (key: string, text: string): unknown => {
+  let reason = '';
+  try {
+    const value = JSON.parse(text);
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return value;
+    }
+  } catch (error) {
+    reason = `: ${(error as Error).message}`;
+  }
+  throw new ValidationError(
+    `${BULLET}Validation Error`,
+    `  Option ${chalk.bold(`--${key}`)} must be a JSON object${reason}`,
+  );
+};
 
 export default function setFromArgv(
   options: Config.InitialOptions,
@@ -42,10 +60,7 @@ export default function setFromArgv(
         case 'moduleNameMapper':
         case 'testEnvironmentOptions':
         case 'transform':
-          const str = argv[key];
-          if (isJSONString(str)) {
-            options[key] = JSON.parse(str);
-          }
+          options[key] = parseJSONObject(key, argv[key] as string);
           break;
         default:
           options[key] = argv[key];

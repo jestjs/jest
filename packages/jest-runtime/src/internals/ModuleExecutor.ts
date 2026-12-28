@@ -45,21 +45,16 @@ const ESM_SYNTAX_ERROR_MESSAGES = [
   "Unexpected token 'export'",
   "Cannot use 'import.meta' outside a module",
 ];
-const AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE =
-  'await is only valid in async functions and the top level bodies of modules';
 // Errors of code that may be valid as a module: a redeclared CommonJS
-// variable or top-level `await`.
-const THROWS_ONLY_IN_CJS_ERROR_MESSAGES = [
+// variable, or top-level `await` in one of its forms. Other syntax errors
+// have these messages too.
+const MAYBE_ESM_SYNTAX_ERROR_MESSAGES = [
   "Identifier 'module' has already been declared",
   "Identifier 'exports' has already been declared",
   "Identifier 'require' has already been declared",
   "Identifier '__filename' has already been declared",
   "Identifier '__dirname' has already been declared",
-  AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE,
-];
-// What top-level `await` can also report. Most errors with these messages
-// are plain syntax errors.
-const MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES = [
+  'await is only valid in async functions and the top level bodies of modules',
   'missing ) after argument list',
   'SyntaxError: Unexpected',
 ];
@@ -72,11 +67,25 @@ const NODE_MODULE_PARAMETERS = [
   '__filename',
 ];
 
-// V8 reports an `await` in a function that is not async with the message of
-// top-level `await`. Only the top-level one compiles in an async function.
-function hasTopLevelAwait(scriptSource: string, context: VMContext): boolean {
+function compilesAsModule(scriptSource: string, context: VMContext): boolean {
   try {
-    compileFunction(`(async () => {${scriptSource}\n})`, [], {
+    // eslint-disable-next-line no-new
+    new SourceTextModule(scriptSource, {context});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Stands in for `compilesAsModule` where vm modules are missing. Unlike a
+// module, the function accepts `return`, `new.target`, `<!--` comments and
+// duplicate function declarations.
+function compilesAsModuleBody(
+  scriptSource: string,
+  context: VMContext,
+): boolean {
+  try {
+    compileFunction(`"use strict";(async () => {${scriptSource}\n})`, [], {
       parsingContext: context,
     });
     return true;
@@ -103,28 +112,12 @@ function isEsmSyntaxError(
   if (ESM_SYNTAX_ERROR_MESSAGES.some(isInMessage)) {
     return true;
   }
-  const throwsOnlyInCjs = THROWS_ONLY_IN_CJS_ERROR_MESSAGES.some(isInMessage);
-  if (!runtimeSupportsVmModules) {
-    // Nothing can compile the source as a module to confirm it.
-    return (
-      throwsOnlyInCjs &&
-      (!isInMessage(AWAIT_OUTSIDE_ASYNC_ERROR_MESSAGE) ||
-        hasTopLevelAwait(scriptSource, context))
-    );
-  }
-  if (
-    !throwsOnlyInCjs &&
-    !MAYBE_TOP_LEVEL_AWAIT_ERROR_MESSAGES.some(isInMessage)
-  ) {
+  if (!MAYBE_ESM_SYNTAX_ERROR_MESSAGES.some(isInMessage)) {
     return false;
   }
-  try {
-    // eslint-disable-next-line no-new
-    new SourceTextModule(scriptSource, {context});
-    return true;
-  } catch {
-    return false;
-  }
+  return runtimeSupportsVmModules
+    ? compilesAsModule(scriptSource, context)
+    : compilesAsModuleBody(scriptSource, context);
 }
 
 export function createRequireEsmError(
