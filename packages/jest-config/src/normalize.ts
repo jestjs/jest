@@ -290,7 +290,10 @@ const setupPreset = async (
       delete require.cache[require.resolve(presetModule)];
     } catch {}
 
-    preset = await requireOrImportModule(presetModule);
+    // A copy, so that a getter can't return another value after the validation.
+    preset = {
+      ...(await requireOrImportModule<Config.InitialOptions>(presetModule)),
+    };
   } catch (error: any) {
     if (error instanceof SyntaxError || error instanceof TypeError) {
       throw createConfigError(

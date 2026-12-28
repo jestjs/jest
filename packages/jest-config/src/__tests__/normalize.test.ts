@@ -1370,6 +1370,18 @@ describe('preset', () => {
       );
     });
 
+    test('uses the value that it checked', async () => {
+      let reads = 0;
+      const {options} = await normalizeWithPreset('getter', {
+        get clearMocks() {
+          reads++;
+          return reads === 1 ? false : 'false';
+        },
+      });
+
+      expect(options.clearMocks).toBe(false);
+    });
+
     test('ignores unknown and undefined options', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
