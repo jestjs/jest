@@ -647,26 +647,31 @@ export default class CoverageReporter extends BaseReporter {
     try {
       const sourceMap = readSourceMap(transform);
       const converter = await loadV8Converter(script, sourceMap);
-      // `mergeProcessCovs` can change its input, so clone each distinct
-      // result and multiply its range counts by how often it was seen
-      // instead of expanding the counts into copies.
+      // `mergeProcessCovs` can change its input, so clone the results.
+      // Keep at most two copies of each distinct result: the merge handles
+      // single and repeated function coverages differently (in particular,
+      // it recomputes isBlockCoverage for repeated functions). Multiply one
+      // copy's counts by the remaining occurrences to preserve that behavior
+      // without expanding all the counts back into copies.
       const merged = mergeProcessCovs(
         coverages
           .values()
-          .map(({count, result}) => ({
-            result: [
-              {
-                ...result,
-                functions: result.functions.map(fn => ({
-                  ...fn,
-                  ranges: fn.ranges.map(range => ({
-                    ...range,
-                    count: range.count * count,
+          .flatMap(({count, result}) =>
+            (count === 1 ? [1] : [1, count - 1]).map(multiplier => ({
+              result: [
+                {
+                  ...result,
+                  functions: result.functions.map(fn => ({
+                    ...fn,
+                    ranges: fn.ranges.map(range => ({
+                      ...range,
+                      count: range.count * multiplier,
+                    })),
                   })),
-                })),
-              },
-            ],
-          }))
+                },
+              ],
+            })),
+          )
           .toArray(),
       );
       converter.applyCoverage(merged.result[0].functions);

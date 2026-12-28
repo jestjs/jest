@@ -161,6 +161,50 @@ test('neighbouring blocks merge exactly as in a single merge', async () => {
   expect(applied[0][0].ranges).toHaveLength(3);
 });
 
+test.each([
+  [false, 1],
+  [true, 0],
+])(
+  'preserves block coverage classification when identical results are repeated (%s, %i)',
+  async (isBlockCoverage, count) => {
+    const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
+    const url = '/src/file.js';
+    const chunk = makeResult(url, [{count, endOffset: 100, startOffset: 0}]);
+    chunk[0].result.functions[0].isBlockCoverage = isBlockCoverage;
+    const chunks = Array.from({length: 5}, () => structuredClone(chunk));
+
+    feedResults(reporter, chunks);
+    await reporter._getCoverageResult();
+
+    expect(mergeProcessCovs).toHaveBeenCalledTimes(1);
+    expect(appliedCoverage()).toEqual([singleMerge(chunks, url)]);
+    expect(appliedCoverage()[0][0].isBlockCoverage).toBe(!isBlockCoverage);
+    // Duplicate counts are represented by two weighted copies, not five.
+    expect(mergeProcessCovs.mock.calls[0][0]).toHaveLength(2);
+  },
+);
+
+test('preserves repeated function coverage even when another result has different functions', async () => {
+  const reporter = new CoverageReporter({coverageProvider: 'v8'}, {});
+  const url = '/src/file.js';
+  const repeated = makeResult(url, [
+    {count: 1, endOffset: 100, startOffset: 0},
+  ]);
+  repeated[0].result.functions[0].isBlockCoverage = false;
+  const chunks = [
+    ...Array.from({length: 5}, () => structuredClone(repeated)),
+    makeResult(url, [{count: 1, endOffset: 200, startOffset: 100}]),
+  ];
+
+  feedResults(reporter, chunks);
+  await reporter._getCoverageResult();
+
+  expect(mergeProcessCovs).toHaveBeenCalledTimes(1);
+  expect(appliedCoverage()).toEqual([singleMerge(chunks, url)]);
+  expect(appliedCoverage()[0][0].isBlockCoverage).toBe(true);
+  expect(mergeProcessCovs.mock.calls[0][0]).toHaveLength(3);
+});
+
 test('prefers the transform with a source map for the same compiled code', async () => {
   const withoutMap = {code: 'transformed', originalCode: 'original'};
   const withMap = {
