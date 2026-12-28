@@ -103,7 +103,7 @@ describe('NodeEnvironment', () => {
 });
 
 describe('globals cleanup', () => {
-  const makeEnvironment = (globalsCleanup: string) =>
+  const makeEnvironment = (globalsCleanup?: string) =>
     new NodeEnvironment(
       {
         globalConfig: makeGlobalConfig(),
@@ -127,6 +127,37 @@ describe('globals cleanup', () => {
       expect(typeof Reflect.get).toBe('function');
     },
   );
+
+  it.each([
+    ['off', 'on', 0],
+    ['on', 'off', 1],
+    // `soft` keeps the property, but reading it warns.
+    ['on', undefined, 1],
+    ['off', undefined, 1],
+  ])(
+    'after a file in %s mode, uses the %s mode of the next file',
+    async (first, second, remaining) => {
+      const emitWarning = jest
+        .spyOn(process, 'emitWarning')
+        .mockImplementation(() => {});
+      try {
+        await makeEnvironment(first).teardown();
+
+        const env = makeEnvironment(second);
+        const value = runInContext(
+          'globalThis.probe = {foo: 1}',
+          env.getVmContext()!,
+        );
+        await env.teardown();
+
+        expect(Object.keys(value)).toHaveLength(remaining);
+        void value.foo;
+        expect(emitWarning).toHaveBeenCalledTimes(second === undefined ? 1 : 0);
+      } finally {
+        emitWarning.mockRestore();
+      }
+    },
+  );
 });
 
 describe('globals cleanup in on mode', () => {
@@ -136,9 +167,13 @@ describe('globals cleanup in on mode', () => {
 
   beforeEach(() => {
     previousMode = Reflect.get(globalThis, deletionModeSymbol);
-    Reflect.set(globalThis, deletionModeSymbol, 'on');
     env = new NodeEnvironment(
-      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      {
+        globalConfig: makeGlobalConfig(),
+        projectConfig: makeProjectConfig({
+          testEnvironmentOptions: {globalsCleanup: 'on'},
+        }),
+      },
       context,
     );
   });

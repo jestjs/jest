@@ -63,44 +63,26 @@ describe('protectProperties', () => {
 
 describe('initializeGarbageCollectionUtils', () => {
   let globalObject: typeof globalThis;
-  let warn: jest.Spied<typeof console.warn>;
 
   beforeEach(() => {
     globalObject = {} as typeof globalThis;
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    warn.mockRestore();
   });
 
   it('defaults to soft when no mode is given', () => {
     expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
-    expect(warn).not.toHaveBeenCalled();
   });
 
   it('keeps the initialized mode when no mode is given', () => {
     initializeGarbageCollectionUtils(globalObject, 'on');
 
     expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
-    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('does not warn when the same mode is given again', () => {
+  it('replaces the initialized mode when a different mode is given', () => {
     initializeGarbageCollectionUtils(globalObject, 'on');
 
-    expect(initializeGarbageCollectionUtils(globalObject, 'on')).toBe('on');
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('warns and keeps the initialized mode when a different mode is given', () => {
-    initializeGarbageCollectionUtils(globalObject, 'on');
-
-    expect(initializeGarbageCollectionUtils(globalObject, 'soft')).toBe('on');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
-      'garbage collection deletion mode already initialized',
-    );
+    expect(initializeGarbageCollectionUtils(globalObject, 'off')).toBe('off');
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('off');
   });
 });
 

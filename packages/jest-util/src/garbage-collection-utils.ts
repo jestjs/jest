@@ -4,8 +4,6 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import chalk from 'chalk';
-
 /**
  * The symbol that is set on the global object to store the deletion mode.
  */
@@ -30,33 +28,17 @@ export type DeletionMode = 'soft' | 'off' | 'on';
  * Initializes the garbage collection utils with the given deletion mode.
  *
  * @param globalObject the global object on which to store the deletion mode.
- * @param deletionMode the deletion mode to use, or `undefined` when none was configured.
+ * @param deletionMode the deletion mode to use, or `undefined` to keep the
+ * already initialized one, or `'soft'` if there is none.
  *
- * @returns the mode that is in effect, which is the already initialized one if there is one.
+ * @returns the mode that is in effect.
  */
 export function initializeGarbageCollectionUtils(
   globalObject: typeof globalThis,
   deletionMode?: DeletionMode,
 ): DeletionMode {
-  const currentMode: DeletionMode | undefined = Reflect.get(
-    globalObject,
-    DELETION_MODE_SYMBOL,
-  );
-  if (currentMode) {
-    if (deletionMode !== undefined && currentMode !== deletionMode) {
-      console.warn(
-        chalk.yellow(
-          [
-            '[jest-util] garbage collection deletion mode already initialized, ignoring new mode',
-            `  Current: '${currentMode}'`,
-            `  Given: '${deletionMode}'`,
-          ].join('\n'),
-        ),
-      );
-    }
-    return currentMode;
-  }
-  const modeToUse = deletionMode ?? 'soft';
+  const modeToUse: DeletionMode =
+    deletionMode ?? Reflect.get(globalObject, DELETION_MODE_SYMBOL) ?? 'soft';
   Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
   return modeToUse;
 }
