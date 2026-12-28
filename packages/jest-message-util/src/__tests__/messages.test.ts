@@ -1044,3 +1044,58 @@ it('getTopFrame should skip wasm files', () => {
 
   expect(frame!.file).toBe('/Users/user/project/add.test.mjs');
 });
+
+it('prints a thrown object whose `error` is not an error', () => {
+  const message = formatResultsErrors(
+    [
+      {
+        ancestorTitles: [],
+        duration: undefined,
+        failureDetails: [{error: 'E_DOWN', message: 'SERVICE_ERROR'}],
+        failureMessages: ['SERVICE_ERROR'],
+        fullName: 'full name',
+        invocations: undefined,
+        location: null,
+        numPassingAsserts: 0,
+        retryReasons: undefined,
+        status: 'failed',
+        title: 'app error',
+      },
+    ],
+    {rootDir: '', testMatch: []},
+    {noStackTrace: false},
+  );
+
+  expect(message).toContain('SERVICE_ERROR');
+});
+
+it('prints the error in a thrown object, with its cause', () => {
+  const message = formatResultsErrors(
+    [
+      {
+        ancestorTitles: [],
+        duration: undefined,
+        failureDetails: [
+          {
+            error: new Error('database down', {cause: new Error('timeout')}),
+            message: 'SERVICE_ERROR',
+          },
+        ],
+        failureMessages: ['SERVICE_ERROR'],
+        fullName: 'full name',
+        invocations: undefined,
+        location: null,
+        numPassingAsserts: 0,
+        retryReasons: undefined,
+        status: 'failed',
+        title: 'app error',
+      },
+    ],
+    {rootDir: '', testMatch: []},
+    {noStackTrace: false},
+  );
+
+  expect(message).toContain('database down');
+  expect(message).toContain('Cause:');
+  expect(message).toContain('timeout');
+});

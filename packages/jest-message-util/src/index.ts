@@ -627,6 +627,14 @@ function failureDetailsToErrorOrStack(
   if (isErrorLike(failureDetails)) {
     return failureDetails; // receiving raw errors for jest-circus
   }
+  // A test can throw an object that has the actual error in a property.
+  if (
+    typeof failureDetails === 'object' &&
+    'error' in failureDetails &&
+    isErrorLike(failureDetails.error)
+  ) {
+    return failureDetails.error;
+  }
   return content;
 }
 
