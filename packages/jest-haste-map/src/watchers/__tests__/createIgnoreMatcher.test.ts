@@ -30,3 +30,7 @@ test('matches Windows paths with forward slashes', () => {
     true,
   );
 });
+
+test('matches a path with a repeated separator', () => {
+  expect(createIgnoreMatcher(/^src\/a/)('src//a.js')).toBe(true);
+});
