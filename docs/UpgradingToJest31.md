@@ -70,6 +70,12 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 [`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
 
+### Unknown names in `--selectProjects`
+
+Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-project1--projectn) has a name that no project has. Jest 30 ran the projects that did match and ignored the other names, so a typo could leave tests out of a run that passed.
+
+A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -81,6 +87,21 @@ If tests now time out, raise the project's `testTimeout` or remove it.
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+
+### Generator functions as tests and hooks
+
+A test or hook can no longer be a generator function. It now fails instead of running through [`co`](https://github.com/tj/co). Use an `async` function, and replace `yield` with `await`:
+
+```diff
+-test('loads the user', function* () {
+-  const user = yield fetchUser();
++test('loads the user', async () => {
++  const user = await fetchUser();
+   expect(user.name).toBe('Ada');
+ });
+```
+
+`yield` also accepted an array of promises or another generator. Use `await Promise.all([…])` for an array, and turn the other generator into an `async` function.
 
 ### `coverageMap` in custom reporters
 
@@ -102,20 +123,9 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
 
-### Generator functions as tests and hooks
+### `--onlyChanged` without a repository
 
-A test or hook can no longer be a generator function. It now fails instead of running through [`co`](https://github.com/tj/co). Use an `async` function, and replace `yield` with `await`:
-
-```diff
--test('loads the user', function* () {
--  const user = yield fetchUser();
-+test('loads the user', async () => {
-+  const user = await fetchUser();
-   expect(user.name).toBe('Ada');
- });
-```
-
-`yield` also accepted an array of promises or another generator. Use `await Promise.all([…])` for an array, and turn the other generator into an `async` function.
+`--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
 ## Matcher Changes
 
@@ -189,6 +199,12 @@ If a test now fails, pass the number of assertions that it makes. If that number
 In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from a `beforeEach` hook. Call `expect.assertions` with the right number in that test instead, or move the call from the hook to the tests that need it.
 
 ## Snapshots and Output Changes
+
+### Broken snapshot files
+
+A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
+
+Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 ### Boxed primitives in `pretty-format`
 
