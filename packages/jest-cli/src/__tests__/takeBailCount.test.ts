@@ -13,6 +13,8 @@ test.each([
   [['-b', '2'], 2, ['--bail=true']],
   [['-b2'], 2, ['--bail=true']],
   [['-b=2'], 2, ['--bail=true']],
+  [['-ib', '2'], 2, ['--bail=true', '-i']],
+  [['-iob', '2', 'foo'], 2, ['--bail=true', '-io', 'foo']],
   [['--bail=0'], 0, ['--bail=true']],
   [['--bail=2', '--bail=3'], 3, ['--bail=true', '--bail=true']],
   [['--bail', '2', 'foo'], 2, ['--bail=true', 'foo']],
@@ -38,6 +40,8 @@ test.each([
   [["--bail='false'"]],
   [['--bails=2']],
   [['-ib']],
+  [['-ib', 'foo']],
+  [['-bi', '2']],
   [['2']],
 ])('leaves %j as it is', rawArgv => {
   expect(takeBailCount(rawArgv)).toEqual({args: rawArgv, bail: undefined});

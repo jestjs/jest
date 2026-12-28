@@ -21,7 +21,8 @@ export default function takeBailCount(rawArgv: Array<string>): {
       break;
     }
 
-    const isBail = arg === '--bail' || arg === '-b';
+    // `-ib 2` is short for `-i -b 2`.
+    const isBail = arg === '--bail' || /^-[efiou]*b$/.test(arg);
     const value = isBail
       ? rawArgv[i + 1]
       : /^(?:--bail=|-b=|-b(?=\d))(.*)$/.exec(arg)?.[1];
@@ -31,6 +32,9 @@ export default function takeBailCount(rawArgv: Array<string>): {
       args.push('--bail=true');
       if (isBail) {
         i++;
+        if (arg !== '--bail' && arg.length > 2) {
+          args.push(arg.slice(0, -1));
+        }
       }
     } else {
       if (!isBail && value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
@@ -38,7 +42,7 @@ export default function takeBailCount(rawArgv: Array<string>): {
           `The --bail option must be a number, true or false, but received "${value}".`,
         );
       }
-      // The aliases without a value can be in a group, such as `-ib`.
+      // `-bi` is a group too, but `b` can only take a value at the end of one.
       if (isBail || value !== undefined || /^-[efiou]*b/.test(arg)) {
         // The last one counts, and this one has no number.
         bail = undefined;
