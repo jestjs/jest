@@ -29,8 +29,6 @@ const descriptions: {[key in keyof Config.InitialOptions]: string} = {
   coverageThreshold:
     'An object that configures minimum threshold enforcement for coverage results',
   dependencyExtractor: 'A path to a custom dependency extractor',
-  errorOnDeprecated:
-    'Make calling deprecated APIs throw helpful error messages',
   fakeTimers: 'The default configuration for fake timers',
   forceCoverageMatch:
     'Force coverage collection from ignored files using an array of glob patterns',

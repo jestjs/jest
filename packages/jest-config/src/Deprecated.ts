@@ -31,6 +31,11 @@ const deprecatedOptions: DeprecatedOptions = {
 
     Please update your configuration.`,
 
+  errorOnDeprecated: () =>
+    formatDeprecation(
+      'Option *errorOnDeprecated* was removed. It only worked with the *jest-jasmine2* test runner.',
+    ),
+
   extraGlobals: (_options: {extraGlobals?: string}) => `  Option ${chalk.bold(
     '"extraGlobals"',
   )} was replaced by ${chalk.bold('"sandboxInjectedGlobals"')}.

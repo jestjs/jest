@@ -18,7 +18,6 @@ exports[`prints the config object 1`] = `
     "cwd": "/test_root_dir/",
     "detectLeaks": false,
     "detectOpenHandles": false,
-    "errorOnDeprecated": false,
     "extensionsToTreatAsEsm": [],
     "fakeTimers": {
       "enableGlobally": false
@@ -86,7 +85,6 @@ exports[`prints the config object 1`] = `
     },
     "detectLeaks": false,
     "detectOpenHandles": false,
-    "errorOnDeprecated": false,
     "expand": false,
     "findRelatedTests": false,
     "forceExit": false,

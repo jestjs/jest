@@ -602,12 +602,6 @@ export default defineConfig({
 });
 ```
 
-### `errorOnDeprecated` \[boolean]
-
-Default: `false`
-
-Make calling deprecated APIs throw helpful error messages. Useful for easing the upgrade process.
-
 ### `extensionsToTreatAsEsm` \[array&lt;string&gt;] {#extensionstotreatasesm-arraystring}
 
 Default: `[]`

@@ -323,7 +323,6 @@ export const InitialOptions = Type.Partial(
     snapshotResolver: Type.String(),
     snapshotSerializers: Type.Array(Type.String()),
     snapshotFormat: SnapshotFormat,
-    errorOnDeprecated: Type.Boolean(),
     testEnvironment: Type.String(),
     testEnvironmentOptions: Type.Record(Type.String(), Type.Unknown()),
     testFailureExitCode: Type.Integer(),

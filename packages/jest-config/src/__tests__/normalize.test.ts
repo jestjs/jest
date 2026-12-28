@@ -2371,6 +2371,19 @@ describe('logs a deprecation warning', () => {
     expect(console.warn).toMatchSnapshot();
   });
 
+  test("when 'errorOnDeprecated' option is passed", async () => {
+    await normalize(
+      {
+        errorOnDeprecated: true,
+        rootDir: '/root/',
+      } as Config.InitialOptions,
+      {} as Config.Argv,
+    );
+
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(console.warn).mock.calls[0][0]).toMatchSnapshot();
+  });
+
   test("when 'extraGlobals' option is passed", async () => {
     await normalize(
       {

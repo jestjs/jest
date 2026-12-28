@@ -44,7 +44,6 @@ export const initialOptions: Required<Config.InitialOptions> = {
     color: 'blue',
     name: 'test-config',
   } as const),
-  errorOnDeprecated: false,
   expand: false,
   extensionsToTreatAsEsm: [],
   fakeTimers: {
@@ -228,7 +227,6 @@ export const initialProjectOptions: Required<Config.InitialProjectOptions> = {
     color: 'blue',
     name: 'test-config',
   } as const),
-  errorOnDeprecated: false,
   extensionsToTreatAsEsm: [],
   fakeTimers: {
     advanceTimers: multipleValidOptions(40, true),

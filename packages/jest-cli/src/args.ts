@@ -262,10 +262,6 @@ export const options: {[key: string]: Options} = {
       'end of a test run. Implies `runInBand`.',
     type: 'boolean',
   },
-  errorOnDeprecated: {
-    description: 'Make calling deprecated APIs throw helpful error messages.',
-    type: 'boolean',
-  },
   expand: {
     alias: 'e',
     description: 'Use this flag to show full diffs instead of a patch.',

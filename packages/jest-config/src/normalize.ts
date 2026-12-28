@@ -1080,7 +1080,6 @@ export default async function normalize(
       case 'coverageReporters':
       case 'detectLeaks':
       case 'detectOpenHandles':
-      case 'errorOnDeprecated':
       case 'expand':
       case 'extensionsToTreatAsEsm':
       case 'globals':

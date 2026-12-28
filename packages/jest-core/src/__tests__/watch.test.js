@@ -650,7 +650,6 @@ describe('Watch mode flows', () => {
     ${'✖︎'} | ${'coverageThreshold'}
     ${'✖︎'} | ${'detectLeaks'}
     ${'✖︎'} | ${'detectOpenHandles'}
-    ${'✖︎'} | ${'errorOnDeprecated'}
     ${'✖︎'} | ${'expand'}
     ${'✖︎'} | ${'filter'}
     ${'✔︎'} | ${'findRelatedTests'}

@@ -168,7 +168,6 @@ export type DefaultOptions = {
   coverageProvider: CoverageProvider;
   detectLeaks: boolean;
   detectOpenHandles: boolean;
-  errorOnDeprecated: boolean;
   expand: boolean;
   extensionsToTreatAsEsm: Array<string>;
   fakeTimers: FakeTimers;
@@ -310,7 +309,6 @@ export type GlobalConfig = {
   silent?: boolean;
   skipFilter: boolean;
   snapshotFormat: SnapshotFormat;
-  errorOnDeprecated: boolean;
   testFailureExitCode: number;
   testNamePattern?: string;
   testPathPatterns: TestPathPatterns;
@@ -349,7 +347,6 @@ export type ProjectConfig = {
   detectLeaks: boolean;
   detectOpenHandles: boolean;
   displayName?: DisplayName;
-  errorOnDeprecated: boolean;
   extensionsToTreatAsEsm: Array<string>;
   fakeTimers: FakeTimers;
   filter?: string;

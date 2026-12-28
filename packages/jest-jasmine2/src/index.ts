@@ -20,7 +20,6 @@ import type Runtime from 'jest-runtime';
 import type {SnapshotState} from 'jest-snapshot';
 import {ErrorWithStack} from 'jest-util';
 import installEach from './each';
-import {installErrorOnPrivate} from './errorOnPrivate';
 import type Spec from './jasmine/Spec';
 import jasmineAsyncInstall from './jasmineAsyncInstall';
 import JasmineReporter from './reporter';
@@ -277,20 +276,16 @@ export default async function jasmine2(
 
   jasmine.Spec.expand = globalConfig.expand;
 
-  if (globalConfig.errorOnDeprecated) {
-    installErrorOnPrivate(environment.global);
-  } else {
-    Object.defineProperty(jasmine, 'DEFAULT_TIMEOUT_INTERVAL', {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return this._DEFAULT_TIMEOUT_INTERVAL;
-      },
-      set(value) {
-        this._DEFAULT_TIMEOUT_INTERVAL = value;
-      },
-    });
-  }
+  Object.defineProperty(jasmine, 'DEFAULT_TIMEOUT_INTERVAL', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      return this._DEFAULT_TIMEOUT_INTERVAL;
+    },
+    set(value) {
+      this._DEFAULT_TIMEOUT_INTERVAL = value;
+    },
+  });
 
   const snapshotState: SnapshotState = await runtime
     .requireInternalModule<typeof import('./setup_jest_globals')>(
