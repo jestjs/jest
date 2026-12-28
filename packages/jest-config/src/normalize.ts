@@ -1135,7 +1135,7 @@ export default async function normalize(
           value = stringToBytes(oldOptions[key], totalmem());
         } catch {
           throw createConfigError(
-            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes (at least ${chalk.bold('2')}), a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
           );
         }
         break;

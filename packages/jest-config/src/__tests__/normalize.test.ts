@@ -2494,7 +2494,9 @@ it.each(['50MB2', '-1GB', '150%', '1.5'])(
     await expect(
       normalize({rootDir: '/root/', workerIdleMemoryLimit}, {} as Config.Argv),
     ).rejects.toThrow(
-      new RegExp(`workerIdleMemoryLimit.*"${workerIdleMemoryLimit}"`),
+      new RegExp(
+        `workerIdleMemoryLimit.*at least .*2.*"${workerIdleMemoryLimit}"`,
+      ),
     );
   },
 );

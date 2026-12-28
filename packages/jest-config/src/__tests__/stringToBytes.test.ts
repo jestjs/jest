@@ -17,6 +17,7 @@ describe('numeric input', () => {
   });
 
   test.each([
+    [2.5, 2],
     [50.8, 50],
     ['1024.5', 1024],
     [68_719_476_736 / 3, 22_906_492_245],
@@ -24,7 +25,7 @@ describe('numeric input', () => {
     expect(stringToBytes(input)).toBe(expected);
   });
 
-  test.each([1.1, 1.5, '1.5', -5, Infinity])(
+  test.each([1.1, 1.5, '1.5', 1.9, -5, Infinity])(
     'should throw for %p, which is neither a share nor at least 2 bytes',
     input => {
       expect(() => stringToBytes(input, 54)).toThrow(
