@@ -10,31 +10,15 @@ import {createHash} from 'node:crypto';
 // eslint-disable-next-line no-restricted-imports
 import {readFileSync} from 'node:fs';
 import {relative} from 'node:path';
-import type {Config, TransformTypes} from '@jest/types';
-
-type OldCacheKeyOptions = {
-  config: Config.ProjectConfig;
-  instrument: boolean;
-};
-
-type NewCacheKeyOptions = TransformTypes.CacheKeyOptions;
-
-type OldGetCacheKeyFunction = (
-  fileData: string,
-  filePath: string,
-  configStr: string,
-  options: OldCacheKeyOptions,
-) => string;
+import type {TransformTypes} from '@jest/types';
 
 // Narrower than `Transformer['getCacheKey']`, which gets the full
 // `TransformOptions`, and so stays assignable to it.
-type NewGetCacheKeyFunction = (
+type GetCacheKeyFunction = (
   sourceText: string,
   sourcePath: string,
-  options: NewCacheKeyOptions,
+  options: TransformTypes.CacheKeyOptions,
 ) => string;
-
-type GetCacheKeyFunction = OldGetCacheKeyFunction & NewGetCacheKeyFunction;
 
 const {NODE_ENV, BABEL_ENV} = process.env;
 
@@ -57,42 +41,26 @@ function getGlobalCacheKey(
     .slice(0, length);
 }
 
-// Missing before 27, which behaved as all-false.
-function callerSupport(
-  options: OldCacheKeyOptions | NewCacheKeyOptions,
-): string {
-  const support: Partial<TransformTypes.CallerTransformOptions> =
-    'supportsStaticESM' in options ? options : {};
-  const flags: Record<keyof TransformTypes.CallerTransformOptions, boolean> = {
-    supportsDynamicImport: support.supportsDynamicImport === true,
-    supportsExportNamespaceFrom: support.supportsExportNamespaceFrom === true,
-    supportsStaticESM: support.supportsStaticESM === true,
-    supportsTopLevelAwait: support.supportsTopLevelAwait === true,
-  };
-
-  return JSON.stringify(flags);
-}
-
-// Before 27 it is a separate argument rather than part of the bag.
-function configStringOf(
-  options: OldCacheKeyOptions | NewCacheKeyOptions,
-): string {
-  return 'configString' in options ? options.configString : '';
+function callerSupport({
+  supportsDynamicImport,
+  supportsExportNamespaceFrom,
+  supportsStaticESM,
+  supportsTopLevelAwait,
+}: TransformTypes.CallerTransformOptions): string {
+  return JSON.stringify({
+    supportsDynamicImport,
+    supportsExportNamespaceFrom,
+    supportsStaticESM,
+    supportsTopLevelAwait,
+  });
 }
 
 function getCacheKeyFunction(
   globalCacheKey: string,
   length: number,
 ): GetCacheKeyFunction {
-  return ((sourceText, sourcePath, configString, options) => {
-    // Jest 27 passes a single options bag which contains `configString` rather than as a separate argument.
-    // We can hide that API difference, though, so this module is usable for both jest@<27 and jest@>=27
-    const inferredOptions = options || configString;
-    const {config, instrument} = inferredOptions;
-    const inferredConfigString =
-      typeof configString === 'string'
-        ? configString
-        : configStringOf(inferredOptions);
+  return (sourceText, sourcePath, options) => {
+    const {config, configString, instrument} = options;
 
     return createHash('sha1')
       .update(globalCacheKey)
@@ -103,12 +71,12 @@ function getCacheKeyFunction(
       .update('\0', 'utf8')
       .update(instrument ? 'instrument' : '')
       .update('\0', 'utf8')
-      .update(inferredConfigString)
+      .update(configString)
       .update('\0', 'utf8')
-      .update(callerSupport(inferredOptions))
+      .update(callerSupport(options))
       .digest('hex')
       .slice(0, length);
-  }) as GetCacheKeyFunction;
+  };
 }
 
 /**

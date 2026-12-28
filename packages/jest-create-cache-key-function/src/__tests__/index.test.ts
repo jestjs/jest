@@ -5,7 +5,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import {interopRequireDefault} from 'jest-util';
+
+const defaultOptions = {
+  config: {},
+  configString: '{}',
+  instrument: false,
+  supportsDynamicImport: false,
+  supportsExportNamespaceFrom: false,
+  supportsStaticESM: false,
+  supportsTopLevelAwait: false,
+};
 
 let NODE_ENV: string;
 let BABEL_ENV: string;
@@ -30,16 +41,10 @@ test('creation of a cache key', () => {
     require('../index'),
   ).default;
   const createCacheKey = createCacheKeyFunction([], ['value']);
-  const hashA = createCacheKey('test', 'test.js', null, {
-    config: {},
-    instrument: false,
-  });
-  const hashB = createCacheKey('test code;', 'test.js', null, {
-    config: {},
-    instrument: false,
-  });
-  const hashC = createCacheKey('test', 'test.js', null, {
-    config: {},
+  const hashA = createCacheKey('test', 'test.js', defaultOptions);
+  const hashB = createCacheKey('test code;', 'test.js', defaultOptions);
+  const hashC = createCacheKey('test', 'test.js', {
+    ...defaultOptions,
     instrument: true,
   });
 
@@ -48,45 +53,23 @@ test('creation of a cache key', () => {
   expect(hashA).not.toEqual(hashC);
 });
 
-test('a caller support flag changes the key', () => {
+test.each([
+  'supportsDynamicImport',
+  'supportsExportNamespaceFrom',
+  'supportsStaticESM',
+  'supportsTopLevelAwait',
+])('%s changes the key', flag => {
   const createCacheKeyFunction = interopRequireDefault(
     require('../index'),
   ).default;
   const createCacheKey = createCacheKeyFunction([], ['value']);
-  const asCjs = createCacheKey('test', 'test.js', {
-    config: {},
-    instrument: false,
-    supportsStaticESM: false,
-  });
-  const asEsm = createCacheKey('test', 'test.js', {
-    config: {},
-    instrument: false,
-    supportsStaticESM: true,
+  const without = createCacheKey('test', 'test.js', defaultOptions);
+  const withFlag = createCacheKey('test', 'test.js', {
+    ...defaultOptions,
+    [flag]: true,
   });
 
-  expect(asCjs).not.toEqual(asEsm);
-});
-
-// Jest before 27 did not pass them, and behaved as all-false.
-test('a missing caller support flag hashes as false', () => {
-  const createCacheKeyFunction = interopRequireDefault(
-    require('../index'),
-  ).default;
-  const createCacheKey = createCacheKeyFunction([], ['value']);
-  const absent = createCacheKey('test', 'test.js', {
-    config: {},
-    instrument: false,
-  });
-  const explicitlyFalse = createCacheKey('test', 'test.js', {
-    config: {},
-    instrument: false,
-    supportsDynamicImport: false,
-    supportsExportNamespaceFrom: false,
-    supportsStaticESM: false,
-    supportsTopLevelAwait: false,
-  });
-
-  expect(absent).toEqual(explicitlyFalse);
+  expect(without).not.toEqual(withFlag);
 });
 
 test('the project config changes the key', () => {
@@ -95,35 +78,30 @@ test('the project config changes the key', () => {
   ).default;
   const createCacheKey = createCacheKeyFunction([], ['value']);
   const before = createCacheKey('test', 'test.js', {
-    config: {},
+    ...defaultOptions,
     configString: JSON.stringify({transform: [['x', 't', {target: 'es5'}]]}),
-    instrument: false,
   });
   const after = createCacheKey('test', 'test.js', {
-    config: {},
+    ...defaultOptions,
     configString: JSON.stringify({transform: [['x', 't', {target: 'es2020'}]]}),
-    instrument: false,
   });
 
   expect(before).not.toEqual(after);
 });
 
-// The pre-27 signature passes it as its own argument rather than in the bag.
-test('the project config changes the key on the old signature', () => {
+test('the path inside `rootDir` changes the key', () => {
   const createCacheKeyFunction = interopRequireDefault(
     require('../index'),
   ).default;
   const createCacheKey = createCacheKeyFunction([], ['value']);
-  const before = createCacheKey('test', 'test.js', 'config-a', {
-    config: {},
-    instrument: false,
-  });
-  const after = createCacheKey('test', 'test.js', 'config-b', {
-    config: {},
-    instrument: false,
-  });
+  const keyOf = (rootDir: string, file: string) =>
+    createCacheKey('test', path.join(rootDir, file), {
+      ...defaultOptions,
+      config: {rootDir},
+    });
 
-  expect(before).not.toEqual(after);
+  expect(keyOf('/a', 'test.js')).toEqual(keyOf('/b', 'test.js'));
+  expect(keyOf('/a', 'test.js')).not.toEqual(keyOf('/a', 'other.js'));
 });
 
 test('creation of a cache key on win32', () => {
@@ -134,10 +112,7 @@ test('creation of a cache key on win32', () => {
     require('../index'),
   ).default;
   const createCacheKey = createCacheKeyFunction([], ['value']);
-  const hashA = createCacheKey('test', 'test.js', null, {
-    config: {},
-    instrument: false,
-  });
+  const hashA = createCacheKey('test', 'test.js', defaultOptions);
 
   expect(hashA).toHaveLength(16);
 });

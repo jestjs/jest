@@ -40,7 +40,7 @@ const filesToAccountFor = [
 const valuesToAccountFor = [process.env.SOME_LOCAL_ENV, 'Some_Other_Value'];
 
 module.exports = {
-  process(src, filename, config, options) {},
+  process(src, filename, options) {},
   getCacheKey: createCacheKeyFunction(filesToAccountFor, valuesToAccountFor),
 };
 ```
