@@ -5,11 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {realpathSync} from 'graceful-fs';
+import * as fs from 'fs';
 
 export default function tryRealpath(path: string): string {
   try {
-    path = realpathSync.native(path);
+    path = fs.realpathSync.native(path);
   } catch (error: any) {
     if (error.code !== 'ENOENT' && error.code !== 'EISDIR') {
       throw error;

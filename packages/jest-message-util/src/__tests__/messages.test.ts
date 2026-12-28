@@ -8,7 +8,7 @@
 
 import * as path from 'path';
 import {stripVTControlCharacters} from 'util';
-import {readFileSync} from 'graceful-fs';
+import {readFileSync} from 'fs';
 import slash from 'slash';
 import tempy from 'tempy';
 import {
@@ -23,7 +23,7 @@ import {
 
 const rootDir = tempy.directory();
 
-jest.mock('graceful-fs', () => ({
+jest.mock('fs', () => ({
   ...jest.requireActual<typeof import('fs')>('fs'),
   readFileSync: jest.fn(),
 }));

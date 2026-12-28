@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-jest.mock('graceful-fs', () => ({
+jest.mock('fs', () => ({
   ...jest.createMockFromModule<typeof import('fs')>('fs'),
   existsSync: jest.fn().mockReturnValue(true),
 }));

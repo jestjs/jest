@@ -5,11 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
 import {fileURLToPath} from 'url';
 import {codeFrameColumns} from '@babel/code-frame';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
 import picomatch from 'picomatch';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
