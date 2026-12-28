@@ -113,6 +113,24 @@ test('Any throws when called with empty constructor', () => {
   );
 });
 
+test('Any throws a clear error for a function without a prototype', () => {
+  const message =
+    'any() expects to be passed a constructor function. Please pass one or use anything() to match any object.';
+  const arrow = () => {};
+  const method = {method() {}}.method;
+  for (const sample of [arrow, method, arrow.bind(null), 42]) {
+    jestExpect(() => any(sample).asymmetricMatch({})).toThrow(message);
+    jestExpect(() => jestExpect({}).toEqual(any(sample))).toThrow(message);
+  }
+});
+
+test('Any still matches instances of a bound class', () => {
+  class Foo {}
+  const BoundFoo = Foo.bind(null);
+  jestExpect(any(BoundFoo).asymmetricMatch(new Foo())).toBe(true);
+  jestExpect(any(BoundFoo).asymmetricMatch({})).toBe(false);
+});
+
 test('Anything matches any type', () => {
   for (const test of [
     anything().asymmetricMatch('jest'),

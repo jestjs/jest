@@ -82,13 +82,14 @@ const isObjectConstructor = (sample: unknown): boolean =>
 const isArrayConstructor = (sample: unknown): boolean =>
   sample === Array || sample === globalThis.Array;
 
+const ANY_EXPECTS_CONSTRUCTOR =
+  'any() expects to be passed a constructor function. ' +
+  'Please pass one or use anything() to match any object.';
+
 class Any extends AsymmetricMatcher<any> {
   constructor(sample: unknown) {
     if (sample === undefined) {
-      throw new TypeError(
-        'any() expects to be passed a constructor function. ' +
-          'Please pass one or use anything() to match any object.',
-      );
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR);
     }
     super(sample);
   }
@@ -132,7 +133,19 @@ class Any extends AsymmetricMatcher<any> {
       return Array.isArray(other);
     }
 
-    return other instanceof this.sample;
+    try {
+      return other instanceof this.sample;
+    } catch (error) {
+      // An arrow function, a method or a non-function has no prototype to
+      // check against.
+      if (
+        typeof this.sample?.prototype === 'object' &&
+        this.sample.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new TypeError(ANY_EXPECTS_CONSTRUCTOR, {cause: error});
+    }
   }
 
   toString() {

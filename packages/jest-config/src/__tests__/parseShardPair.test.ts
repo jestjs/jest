@@ -18,6 +18,15 @@ it('raises an exception if shard pair has to many items', () => {
   );
 });
 
+it.each(['2//2', '1/2/', '/1/2', '2/oops/2'])(
+  'raises an exception for %s',
+  pair => {
+    expect(() => parseShardPair(pair)).toThrow(
+      'string in the format of <n>/<m>',
+    );
+  },
+);
+
 it('raises an exception if shard has floating points', () => {
   expect(() => parseShardPair('1.0/1')).toThrow(
     'string in the format of <n>/<m>',
@@ -55,5 +64,5 @@ it('raises an exception if shard index is larger than shard count', () => {
 });
 
 it('allows valid shard format', () => {
-  expect(() => parseShardPair('1/2')).not.toThrow();
+  expect(parseShardPair('1/2')).toEqual({shardCount: 2, shardIndex: 1});
 });
