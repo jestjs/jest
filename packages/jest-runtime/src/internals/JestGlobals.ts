@@ -404,15 +404,16 @@ export class JestGlobals {
         );
       }
 
-      if (fakeTimersConfig?.legacyFakeTimers) {
-        warnAboutLegacyFakeTimers();
-      }
-
       fakeTimersConfig = {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+      const {legacyFakeTimers} = fakeTimersConfig;
+      // `jest-config` already warns about the option in the config.
+      if (legacyFakeTimers && !this.config.fakeTimers.legacyFakeTimers) {
+        warnAboutLegacyFakeTimers();
+      }
+      const fakeTimersImpl = legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;
       fakeTimersImpl!.useFakeTimers(fakeTimersConfig);

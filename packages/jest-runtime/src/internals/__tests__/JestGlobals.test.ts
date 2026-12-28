@@ -268,7 +268,20 @@ describe('JestGlobals - fake-timers state', () => {
         jestObj.useFakeTimers({legacyFakeTimers: false});
         expect(emitWarning).not.toHaveBeenCalled();
 
-        jestObj.useFakeTimers({legacyFakeTimers: true});
+        // The config already warned about this one.
+        options.config.fakeTimers = {legacyFakeTimers: true};
+        jestObj.useFakeTimers();
+        expect(emitWarning).not.toHaveBeenCalled();
+        options.config.fakeTimers = {};
+
+        let reads = 0;
+        jestObj.useFakeTimers({
+          get legacyFakeTimers() {
+            reads++;
+            return true as const;
+          },
+        });
+        expect(reads).toBe(1);
         jestObj.useFakeTimers({legacyFakeTimers: true});
         expect(emitWarning).toHaveBeenCalledTimes(1);
         expect(emitWarning).toHaveBeenCalledWith(
