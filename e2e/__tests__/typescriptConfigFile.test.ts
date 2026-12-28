@@ -7,7 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
-import {onNodeVersions} from '@jest/test-utils';
+import * as fs from 'graceful-fs';
 import {cleanup, writeFiles} from '../Utils';
 import runJest, {getConfig} from '../runJest';
 
@@ -109,20 +109,23 @@ test('works with multiple typescript configs that import something', () => {
   expect(stdout).toBe('');
 });
 
-onNodeVersions('<23.6', () => {
-  test("works with single typescript config that does not import anything with project's moduleResolution set to Node16", () => {
-    const {configs} = getConfig(
-      'typescript-config/modern-module-resolution',
-      [],
-      {
-        skipPkgJsonCheck: true,
-      },
-    );
-
-    expect(configs).toHaveLength(1);
-    expect(configs[0].displayName).toEqual({
-      color: 'white',
-      name: 'Config from modern ts file',
-    });
+test('needs `jest.config.mts` for ESM syntax in a CommonJS package', () => {
+  const config = "export default {displayName: 'esm'};";
+  writeFiles(DIR, {
+    'jest.config.ts': config,
+    'package.json': '{"type": "commonjs"}',
   });
+
+  const {exitCode, stderr} = runJest(DIR, ['--showConfig']);
+
+  expect(stderr).toContain('Jest: Failed to parse the TypeScript config file');
+  expect(stderr).toContain("Unexpected token 'export'");
+  expect(exitCode).toBe(1);
+
+  fs.renameSync(
+    path.join(DIR, 'jest.config.ts'),
+    path.join(DIR, 'jest.config.mts'),
+  );
+
+  expect(getConfig(DIR).configs[0].displayName).toMatchObject({name: 'esm'});
 });
