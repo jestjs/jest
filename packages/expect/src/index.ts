@@ -518,6 +518,23 @@ const _validateResult = (result: any) => {
 function assertions(expected: number): void {
   const error = new ErrorWithStack(undefined, assertions);
 
+  if (!Number.isSafeInteger(expected) || expected < 0) {
+    error.message = matcherUtils.matcherErrorMessage(
+      matcherUtils.matcherHint('.assertions', 'expect', 'expected', {
+        isDirectExpectCall: true,
+      }),
+      `${matcherUtils.EXPECTED_COLOR(
+        'expected',
+      )} value must be a non-negative integer`,
+      matcherUtils.printWithType(
+        'Expected',
+        expected,
+        matcherUtils.printExpected,
+      ),
+    );
+    throw error;
+  }
+
   setState({
     expectedAssertionsNumber: expected,
     expectedAssertionsNumberError: error,
