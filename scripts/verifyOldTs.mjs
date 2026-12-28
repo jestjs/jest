@@ -5,15 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {strict as assert} from 'node:assert';
 import {createRequire} from 'node:module';
 import * as path from 'node:path';
-import {fileURLToPath} from 'node:url';
 import chalk from 'chalk';
 import execa from 'execa';
 import fs from 'graceful-fs';
 import stripJsonComments from 'strip-json-comments';
 /* eslint-disable import-x/order */
 import tempy from 'tempy';
+import {getPackagesWithTsConfig} from './buildUtils.mjs';
 const require = createRequire(import.meta.url);
 
 const rootPackageJson = require('../package.json');
@@ -38,7 +39,6 @@ const tsConfig = {
     module: 'commonjs',
     moduleResolution: 'node',
     noEmit: true,
-    // so that our types are checked too, not only the import of them
     skipLibCheck: false,
   },
 };
@@ -46,12 +46,58 @@ const tsConfig = {
 
 const tsVersion = '5.7';
 
-function smoketest() {
-  const jestDirectory = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../packages/jest',
-  );
+const publishedPackages = getPackagesWithTsConfig().filter(
+  ({pkg}) => !pkg.private && pkg.types,
+);
 
+function verifyTypes(ts, cwd, esModuleInterop) {
+  const indexFile = path.join(cwd, 'index.ts');
+  const {config, error} = ts.readConfigFile(
+    path.join(cwd, 'tsconfig.json'),
+    ts.sys.readFile,
+  );
+  const {errors, options} = ts.parseJsonConfigFileContent(config, ts.sys, cwd, {
+    esModuleInterop,
+  });
+  const program = ts.createProgram([indexFile], options);
+
+  // Only our own files, as errors inside third-party types are not ours to fix
+  const filesToCheck = [
+    indexFile,
+    ...publishedPackages.map(({packageDir, pkg}) =>
+      path.join(packageDir, pkg.types),
+    ),
+  ];
+  const diagnostics = [
+    ...(error ? [error] : []),
+    ...errors,
+    ...program.getOptionsDiagnostics(),
+    ...program.getGlobalDiagnostics(),
+    ...filesToCheck.flatMap(fileName => {
+      const sourceFile = program.getSourceFile(fileName);
+      assert.ok(sourceFile, `TypeScript did not load ${fileName}`);
+
+      return [
+        ...program.getSyntacticDiagnostics(sourceFile),
+        ...program.getSemanticDiagnostics(sourceFile),
+      ];
+    }),
+  ];
+
+  if (diagnostics.length > 0) {
+    console.error(
+      ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCanonicalFileName: fileName => fileName,
+        getCurrentDirectory: () => process.cwd(),
+        getNewLine: () => '\n',
+      }),
+    );
+  }
+
+  return diagnostics.length === 0;
+}
+
+function smoketest() {
   const cwd = tempy.directory();
 
   try {
@@ -84,15 +130,28 @@ function smoketest() {
     );
     fs.writeFileSync(
       path.join(cwd, 'index.ts'),
-      `import jest = require('${jestDirectory}');`,
+      publishedPackages
+        .map(
+          ({packageDir}, index) =>
+            `import package${index} = require('${packageDir}');`,
+        )
+        .join('\n'),
     );
-    execa.sync('yarn', ['tsc', '--project', '.'], {cwd, stdio: 'inherit'});
 
-    console.log(
-      chalk.inverse.green(
-        ` Successfully compiled Jest with TypeScript ${tsVersion} `,
-      ),
-    );
+    const ts = createRequire(path.join(cwd, 'index.ts'))('typescript');
+
+    for (const esModuleInterop of [true, false]) {
+      const description = `the types of ${publishedPackages.length} packages with TypeScript ${ts.version} and \`esModuleInterop: ${esModuleInterop}\``;
+
+      if (verifyTypes(ts, cwd, esModuleInterop)) {
+        console.log(
+          chalk.inverse.green(` Successfully checked ${description} `),
+        );
+      } else {
+        console.error(chalk.inverse.red(` Found errors in ${description} `));
+        process.exitCode = 1;
+      }
+    }
   } finally {
     fs.rmSync(cwd, {force: true, recursive: true});
   }
@@ -100,4 +159,3 @@ function smoketest() {
 
 console.log(chalk.inverse(` Running smoketest using TypeScript@${tsVersion} `));
 smoketest();
-console.log(chalk.inverse.green(' Successfully ran smoketest '));

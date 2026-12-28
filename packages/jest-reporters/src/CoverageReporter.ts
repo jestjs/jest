@@ -11,7 +11,7 @@ import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
 import chalk from 'chalk';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
-import istanbulCoverage from 'istanbul-lib-coverage';
+import istanbulCoverage, {type CoverageMap} from 'istanbul-lib-coverage';
 import istanbulReport from 'istanbul-lib-report';
 import libSourceMaps from 'istanbul-lib-source-maps';
 import istanbulReports from 'istanbul-reports';
@@ -161,9 +161,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  async getCoverageMap(
-    testContexts: Set<TestContext>,
-  ): Promise<istanbulCoverage.CoverageMap> {
+  async getCoverageMap(testContexts: Set<TestContext>): Promise<CoverageMap> {
     const {map} = await this._prepareCoverage(testContexts);
     return map;
   }

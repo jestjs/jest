@@ -305,3 +305,18 @@ test('keeps characters outside the BMP intact in the failure summary', () => {
   const output = Buffer.concat(results.map(chunk => Buffer.from(chunk)));
   expect(output.toString()).toContain('expected 😀');
 });
+
+test('snapshots needs update from a script that npm runs on publish', () => {
+  process.env.npm_config_user_agent = 'npm';
+  process.env.npm_lifecycle_event = 'prepublish';
+  requireReporter();
+  new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+    numTotalTestSuites: 1,
+    snapshot: {filesUnmatched: 1, uncheckedKeysByFile: [], unmatched: 1},
+    startTime: 0,
+    testResults: [],
+  });
+
+  // `npm prepublish` is not a command.
+  expect(results.join('')).toContain('run `npm run prepublish -- -u`');
+});
