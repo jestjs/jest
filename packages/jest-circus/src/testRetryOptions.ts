@@ -14,9 +14,10 @@ import {
   WAIT_BEFORE_RETRY,
 } from './types';
 
+// `Infinity` must not retry forever. The conversion to a string is left to
+// `parseInt`, because a test can mock the global `String`.
 const toInteger = (value: unknown): number =>
-  // eslint-disable-next-line unicorn/prefer-math-trunc -- `Infinity` must not retry forever
-  Number.parseInt(String(value), 10) || 0;
+  Number.parseInt(value as string, 10) || 0;
 
 const findOptions = (
   describeBlock: Circus.DescribeBlock,
