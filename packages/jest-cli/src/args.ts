@@ -107,13 +107,24 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
       return;
     }
 
-    const [, name, value] = /^--?([^=]+)=(.+)$/.exec(arg) ?? [];
+    const [, name, property, value] =
+      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/.exec(arg) ?? [];
     if (
-      name &&
-      // `yargs` removes quotes around a value.
-      !/^(['"]?)(?:true|false)\1$/.test(value) &&
-      booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()))
+      !name ||
+      !booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()))
     ) {
+      continue;
+    }
+
+    // `yargs` reads `--coverage.enabled=false` as an object, which is truthy.
+    if (property) {
+      throw new Error(
+        `The --${name} option must be true or false, but received "${arg}".`,
+      );
+    }
+
+    // `yargs` removes quotes around a value.
+    if (value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
       throw new Error(
         `The --${name} option must be true or false, but received "${value}".`,
       );

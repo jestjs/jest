@@ -34,7 +34,7 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ### Values of boolean options
 
-Boolean options such as `--ci` and `--coverage` now fail for a value other than `true` or `false`. Jest 30 read every other value as `false`, so `--ci=1` turned `ci` off.
+Boolean options such as `--ci` and `--coverage` now fail for a value other than `true` or `false`. Jest 30 read every other value as `false`, so `--ci=1` turned `ci` off. A property, such as `--coverage.enabled=false`, is an error too.
 
 ### Command-line values that cannot be read
 

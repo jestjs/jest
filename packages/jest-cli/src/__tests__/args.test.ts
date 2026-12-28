@@ -110,6 +110,11 @@ describe('checkBooleanValues', () => {
     ['--coverage=1', '--coverage'],
     ['--pass-with-no-tests=yes', '--pass-with-no-tests'],
     ['-i=1', '-i'],
+    [
+      '--coverage.enabled=false',
+      'The --coverage option must be true or false, but received "--coverage.enabled=false".',
+    ],
+    ['--updateSnapshot.enabled', '--updateSnapshot'],
   ])('rejects %s', (arg, message) => {
     expect(() => checkBooleanValues(['foo', arg])).toThrow(message);
   });
@@ -126,6 +131,8 @@ describe('checkBooleanValues', () => {
     ['--color=always'],
     ['--testTimeout=1'],
     ['--testNamePattern=--ci=1'],
+    ['--testNamePattern=a.b'],
+    ['--globals.a.b=1'],
     ['a--ci=1'],
   ])('accepts %s', arg => {
     expect(() => checkBooleanValues([arg])).not.toThrow();
