@@ -179,11 +179,10 @@ function defineTests({
       jest.doMock('../babel', () => {
         return {
           ...babel,
-          loadPartialConfig: (
-            options: Parameters<typeof babel.loadPartialConfig>[0],
+          loadPartialConfigSync: (
+            options: Parameters<typeof babel.loadPartialConfigSync>[0],
           ) => ({
-            // @ts-expect-error typed as void
-            ...babel.loadPartialConfig(options),
+            ...babel.loadPartialConfigSync(options),
             babelrc: 'new-babelrc',
           }),
         };
