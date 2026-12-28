@@ -1198,6 +1198,39 @@ describe('Watch mode flows', () => {
     });
   });
 
+  it('replaces the line above with the usage on the w key', async () => {
+    await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+    // The usage is only hidden from the second run on.
+    stdin.emit('a');
+    await nextTick();
+    pipe.write.mockClear();
+
+    stdin.emit('w');
+
+    expect(pipe.write.mock.calls).toEqual([
+      ['\u001B[1A'],
+      ['\u001B[J'],
+      [expect.stringContaining('Watch Usage')],
+    ]);
+  });
+
+  it('erases the rest of a prompt when the process exits', async () => {
+    process.on.mockClear();
+    await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+    const [, onExit] = process.on.mock.calls.find(
+      ([event]) => event === 'exit',
+    );
+
+    pipe.write.mockClear();
+    onExit();
+    expect(pipe.write).not.toHaveBeenCalled();
+
+    stdin.emit('t');
+    pipe.write.mockClear();
+    onExit();
+    expect(pipe.write.mock.calls).toEqual([['\u001B[1B'], ['\u001B[J']]);
+  });
+
   it('shows the correct usage for the f key in "only failed tests" mode', async () => {
     await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
 
