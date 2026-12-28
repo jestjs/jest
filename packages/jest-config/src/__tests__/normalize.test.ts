@@ -2494,6 +2494,43 @@ it('parses workerIdleMemoryLimit', async () => {
   expect(options.workerIdleMemoryLimit).toBe(47_185_920);
 });
 
+it.each(['50MB2', '-1GB', '150%', '1.5'])(
+  'throws if workerIdleMemoryLimit is %p',
+  async workerIdleMemoryLimit => {
+    await expect(
+      normalize({rootDir: '/root/', workerIdleMemoryLimit}, {} as Config.Argv),
+    ).rejects.toThrow(
+      new RegExp(`workerIdleMemoryLimit.*"${workerIdleMemoryLimit}"`),
+    );
+  },
+);
+
+describe('testFailureExitCode', () => {
+  it.each([
+    [undefined, 1],
+    [0, 0],
+    ['77', 77],
+    [255, 255],
+  ])('accepts %p', async (value, expected) => {
+    const {options} = await normalize({rootDir: '/root/'}, {
+      testFailureExitCode: value,
+    } as Config.Argv);
+
+    expect(options.testFailureExitCode).toBe(expected);
+  });
+
+  it.each(['', '256', '-256', '1.5', 'abc', 256])(
+    'throws for %p',
+    async value => {
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          testFailureExitCode: value,
+        } as Config.Argv),
+      ).rejects.toThrow('must be a whole number from 0 to 255');
+    },
+  );
+});
+
 describe('seed', () => {
   it('generates seed when not specified', async () => {
     const {options} = await normalize({rootDir: '/root/'}, {} as Config.Argv);
