@@ -90,7 +90,7 @@ If tests now time out, raise the project's `testTimeout` or remove it.
 
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
 
-If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+If tests now time out, look for a call with a low value. Raise the value or remove the call.
 
 ### `coverageMap` in custom reporters
 
