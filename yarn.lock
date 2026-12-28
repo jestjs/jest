@@ -4845,6 +4845,7 @@ __metadata:
   dependencies:
     "@jest/test-result": "workspace:*"
     "@jest/test-utils": "workspace:*"
+    "@jest/types": "workspace:*"
     "@types/graceful-fs": "npm:^4.1.9"
     graceful-fs: "npm:^4.2.11"
     jest-haste-map: "workspace:*"
@@ -4856,7 +4857,6 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@jest/test-utils@workspace:packages/test-utils"
   dependencies:
-    "@jest/globals": "workspace:*"
     "@jest/pattern": "workspace:*"
     "@jest/types": "workspace:*"
     "@types/node": "npm:*"
@@ -14996,6 +14996,7 @@ __metadata:
     "@jest/types": "workspace:*"
     import-local: "npm:^3.2.0"
     jest-cli: "workspace:*"
+    jest-config: "workspace:*"
   peerDependencies:
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
