@@ -16,6 +16,8 @@ function __setCpus(newCpus) {
 
 os.__setCpus = __setCpus;
 os.cpus = jest.fn(() => cpus);
+// `chalk` needs it on Windows.
+os.release = jest.requireActual('os').release;
 os.availableParallelism = jest.fn(() => cpus?.length ?? 0);
 
 module.exports = os;
