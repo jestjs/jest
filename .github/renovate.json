@@ -43,7 +43,6 @@
         "is-generator-fn",
         "leven",
         "p-limit",
-        "parse-json",
         "slash",
         "string-length",
         "strip-bom",

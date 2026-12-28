@@ -14511,7 +14511,6 @@ __metadata:
     jest-runner: "workspace:*"
     jest-util: "workspace:*"
     jest-validate: "workspace:*"
-    parse-json: "npm:^5.2.0"
     pretty-format: "workspace:*"
     semver: "npm:^7.7.2"
     slash: "npm:^3.0.0"
