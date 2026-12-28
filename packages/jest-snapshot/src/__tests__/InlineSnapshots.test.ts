@@ -769,3 +769,29 @@ test('formatWithPrettier() throws if prettier has no parser for the file', async
     formatWithPrettier('prettier', path.join(dir, 'my.unknown'), '', []),
   ).rejects.toThrow('Could not infer Prettier parser');
 });
+
+test('formatWithPrettier() uses the prettier of each project', async () => {
+  const createPrettier = (name: string) => {
+    const prettierPath = path.join(dir, `${name}.js`);
+    fs.writeFileSync(
+      prettierPath,
+      `module.exports = {
+        __debug: {
+          formatAST: async () => ({formatted: '${name}'}),
+          parse: async text => ({ast: {type: 'File'}, text}),
+        },
+        format: async text => text,
+        resolveConfig: async () => ({parser: 'babel'}),
+      };`,
+    );
+    return prettierPath;
+  };
+  const format = (prettierPath: string) =>
+    formatWithPrettier(prettierPath, path.join(dir, 'my.test.js'), '', []);
+  const first = createPrettier('first');
+  const second = createPrettier('second');
+
+  await expect(format(first)).resolves.toBe('first');
+  await expect(format(second)).resolves.toBe('second');
+  await expect(format(first)).resolves.toBe('first');
+});

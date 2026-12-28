@@ -7,9 +7,9 @@
 
 import {processPrettierAst} from './utils';
 
-let prettier: typeof import('prettier');
+type Prettier = typeof import('prettier');
 
-async function getInferredParser(filepath: string) {
+async function getInferredParser(prettier: Prettier, filepath: string) {
   const fileInfo = await prettier.getFileInfo(filepath);
 
   return fileInfo.inferredParser;
@@ -21,7 +21,8 @@ export default async function formatWithPrettier(
   sourceFileWithSnapshots: string,
   snapshotMatcherNames: Array<string>,
 ): Promise<string> {
-  prettier ??= require(
+  // One worker formats for every project, and each can have its own Prettier.
+  const prettier: Prettier = require(
     /*webpackIgnore: true*/
     require.resolve(prettierPath, {
       [Symbol.for('jest-resolve-outside-vm-option')]: true,
@@ -35,7 +36,7 @@ export default async function formatWithPrettier(
   const inferredParser: string | null =
     typeof config?.parser === 'string'
       ? config.parser
-      : await getInferredParser(filepath);
+      : await getInferredParser(prettier, filepath);
 
   if (!inferredParser) {
     throw new Error(`Could not infer Prettier parser for file ${filepath}`);
