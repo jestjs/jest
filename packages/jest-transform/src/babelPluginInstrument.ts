@@ -24,6 +24,26 @@ type State = PluginPass & {
   opts: {inputSourceMap?: object | null};
 };
 
+// `programVisitor` skips a file that already had counters, but not if another
+// plugin adds them while Babel handles the file. Only those have no location.
+function assertNotCounted(
+  {traverseFast}: typeof types,
+  program: types.Program,
+) {
+  traverseFast(program, node => {
+    if (
+      node.type === 'CallExpression' &&
+      !node.loc &&
+      node.callee.type === 'Identifier' &&
+      node.callee.name.startsWith('cov_')
+    ) {
+      throw new Error(
+        'The Babel config uses `babel-plugin-istanbul`, but Jest already adds the same counters to collect coverage, so everything would be counted twice. Remove the plugin from the Babel config that Jest uses.',
+      );
+    }
+  });
+}
+
 /**
  * Adds Istanbul's counters to every file it gets, so only use it for files that
  * `shouldInstrument` selected. It takes the source map that Babel read from the
@@ -36,6 +56,8 @@ export default function babelPluginInstrument(babel: {
     visitor: {
       Program: {
         enter(path, state) {
+          assertNotCounted(babel.types, path.node);
+
           const {file, filename, opts} = state;
           const inputSourceMap =
             'inputSourceMap' in opts

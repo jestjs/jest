@@ -301,10 +301,9 @@ function defineTests({
     });
 
     describe('with `babel-plugin-istanbul` in the Babel config', () => {
-      const istanbulPlugin = path.join(
-        __dirname,
-        '__fixtures__/babel-plugin-istanbul/index.js',
-      );
+      // Another copy of the plugin, as Babel only rejects the same one twice.
+      const istanbulPlugin = (babel: typeof import('@babel/core')) =>
+        babelPluginInstrument(babel);
       const processWith = (
         plugins: BabelTransformOptions['plugins'],
         instrument: boolean,
@@ -336,7 +335,7 @@ function defineTests({
       test('works without coverage', () => {
         const {code} = processWith([istanbulPlugin], false);
 
-        expect(code).not.toContain('cov_');
+        expect(code).toContain('cov_');
       });
     });
   });

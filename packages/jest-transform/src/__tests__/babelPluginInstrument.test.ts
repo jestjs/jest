@@ -43,6 +43,45 @@ test('adds counters to the file', () => {
   expect(coverage).not.toHaveProperty('inputSourceMap');
 });
 
+test('throws if another plugin already counts', () => {
+  expect(() =>
+    instrument(
+      'const add = (a, b) => a + b;',
+      babel => babelPluginInstrument(babel),
+      babelPluginInstrument,
+    ),
+  ).toThrow('everything would be counted twice');
+});
+
+test('allows other plugins to add calls', () => {
+  const addCall: PluginItem = ({types}): PluginObj => ({
+    visitor: {
+      Program: {
+        enter(path) {
+          path.node.body.push(
+            types.expressionStatement(
+              types.callExpression(types.identifier('added'), []),
+            ),
+          );
+        },
+      },
+    },
+  });
+
+  const {code} = instrument('call();', addCall, babelPluginInstrument);
+
+  expect(code).toContain('added()');
+  expect(code).toContain('cov_');
+});
+
+test('keeps the counters of a file that has them already', () => {
+  const first = instrument('add(1, 2);', babelPluginInstrument);
+  const second = instrument(first.code!, babelPluginInstrument);
+
+  expect(second.code!.match(/\(\)\.s\[0\]\+\+/g)).toHaveLength(1);
+  expect(second.coverage).toEqual(first.coverage);
+});
+
 test('reports the coverage of a linked file for the real one', () => {
   const directory = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), 'jest-instrument-')),

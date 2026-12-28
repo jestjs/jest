@@ -9,7 +9,6 @@ import {createHash} from 'node:crypto';
 import * as path from 'node:path';
 import type {
   TransformOptions as BabelTransformOptions,
-  ConfigItem,
   PartialConfig,
 } from '@babel/core';
 import chalk from 'chalk';
@@ -51,32 +50,11 @@ function assertLoadedBabelConfig(
   }
 }
 
-function assertNoIstanbulPlugin({plugins}: BabelTransformOptions): void {
-  const hasIstanbulPlugin = plugins?.some(plugin => {
-    const {file, options} = plugin as Partial<ConfigItem>;
-    // `false` turns a plugin off.
-    return (
-      options !== false &&
-      /[/\\]babel-plugin-istanbul[/\\]/.test(file?.resolved ?? '')
-    );
-  });
-
-  if (hasIstanbulPlugin) {
-    throw new Error(
-      `babel-jest: The Babel config uses ${chalk.bold(
-        'babel-plugin-istanbul',
-      )}, but Jest already adds the same counters to collect coverage, so everything would be counted twice. Remove the plugin from the Babel config that Jest uses.`,
-    );
-  }
-}
-
 function addIstanbulInstrumentation(
   babelOptions: BabelTransformOptions,
   transformOptions: JestTransformOptions,
 ): BabelTransformOptions {
   if (transformOptions.instrument) {
-    assertNoIstanbulPlugin(babelOptions);
-
     const copiedBabelOptions: BabelTransformOptions = {
       ...babelOptions,
       auxiliaryCommentBefore: ' istanbul ignore next ',
