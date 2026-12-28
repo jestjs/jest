@@ -653,7 +653,6 @@ export default class CoverageReporter extends BaseReporter {
       const merged = mergeProcessCovs(
         coverages
           .values()
-          .toArray()
           .map(({count, result}) => ({
             result: [
               {
@@ -667,7 +666,8 @@ export default class CoverageReporter extends BaseReporter {
                 })),
               },
             ],
-          })),
+          }))
+          .toArray(),
       );
       converter.applyCoverage(merged.result[0].functions);
       const coverageData = converter.toIstanbul();
