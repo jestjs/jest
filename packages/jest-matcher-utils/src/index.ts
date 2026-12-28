@@ -14,6 +14,7 @@ import {
   type Diff,
   type DiffOptions as ImportDiffOptions,
   diff as diffDefault,
+  diffLinesUnified,
   diffStringsRaw,
   diffStringsUnified,
 } from 'jest-diff';
@@ -21,6 +22,7 @@ import {
   format as prettyFormat,
   plugins as prettyFormatPlugins,
 } from 'pretty-format';
+import * as ArrayWithProperties from './ArrayWithProperties';
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
@@ -329,6 +331,13 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
+const formatWithArrayProperties = (value: unknown): string =>
+  prettyFormat(value, {
+    callToJSON: false,
+    maxDepth: 10,
+    plugins: [ArrayWithProperties, ...PLUGINS],
+  });
+
 export const printDiffOrStringify = (
   expected: unknown,
   received: unknown,
@@ -394,13 +403,30 @@ export const printDiffOrStringify = (
     }
   }
 
+  const isSameString = stringify(expected) === stringify(received);
+  if (isSameString) {
+    const expectedText = formatWithArrayProperties(expected);
+    const receivedText = formatWithArrayProperties(received);
+
+    if (expectedText !== receivedText) {
+      return diffLinesUnified(
+        expectedText.split('\n'),
+        receivedText.split('\n'),
+        {
+          aAnnotation: expectedLabel,
+          bAnnotation: receivedLabel,
+          expand,
+          includeChangeCounts: true,
+        },
+      );
+    }
+  }
+
   const printLabel = getLabelPrinter(expectedLabel, receivedLabel);
   const expectedLine = printLabel(expectedLabel) + printExpected(expected);
   const receivedLine =
     printLabel(receivedLabel) +
-    (stringify(expected) === stringify(received)
-      ? 'serializes to the same string'
-      : printReceived(received));
+    (isSameString ? 'serializes to the same string' : printReceived(received));
 
   return `${expectedLine}\n${receivedLine}`;
 };

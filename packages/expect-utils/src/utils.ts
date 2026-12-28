@@ -140,6 +140,20 @@ export const getObjectSubset = (
           );
         }
       }
+      for (const key of getObjectKeys(subset)) {
+        if (!isIndex(key) && hasPropertyInObject(object, key)) {
+          Reflect.set(
+            trimmed,
+            key,
+            getObjectSubset(
+              Reflect.get(object, key),
+              Reflect.get(subset, key),
+              customTesters,
+              seenReferences,
+            ),
+          );
+        }
+      }
       return trimmed;
     }
   } else if (object instanceof Date) {

@@ -2112,8 +2112,13 @@ Received: serializes to the same string
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 2`] = `
 <d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
 
-Expected: <g>[]</>
-Received: serializes to the same string
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Array [</>
+<g>-   "b": 1,</>
+<r>+   "a": 1,</>
+<d>  ]</>
 `;
 
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 3`] = `

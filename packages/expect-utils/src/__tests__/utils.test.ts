@@ -468,6 +468,22 @@ describe('emptyObject()', () => {
   });
 });
 
+describe('getObjectSubset() with array properties', () => {
+  test('keeps only the non-index properties that the subset has', () => {
+    const received = Object.assign([1], {extra: 1, foo: 2});
+    const subset = Object.assign([1], {foo: 1});
+
+    expect(
+      equals(
+        getObjectSubset(received, subset),
+        Object.assign([1], {foo: 2}),
+        [],
+        true,
+      ),
+    ).toBe(true);
+  });
+});
+
 describe('subsetEquality()', () => {
   test('matching object returns true', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'bar'})).toBe(true);
