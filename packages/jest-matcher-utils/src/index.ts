@@ -472,8 +472,8 @@ export function replaceMatchedToAsymmetricMatcher(
   return _replaceMatchedToAsymmetricMatcher(
     expectedCopy,
     receivedCopy,
-    [],
-    [],
+    new Set(),
+    new Set(),
     originals,
   );
 }
@@ -493,8 +493,8 @@ function matchOriginals(
 function _replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
-  expectedCycles: Array<unknown>,
-  receivedCycles: Array<unknown>,
+  expectedCycles: Set<unknown>,
+  receivedCycles: Set<unknown>,
   originals: Map<unknown, unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
@@ -510,14 +510,14 @@ function _replaceMatchedToAsymmetricMatcher(
   }
 
   if (
-    expectedCycles.includes(replacedExpected) ||
-    receivedCycles.includes(replacedReceived)
+    expectedCycles.has(replacedExpected) ||
+    receivedCycles.has(replacedReceived)
   ) {
     return {replacedExpected, replacedReceived};
   }
 
-  expectedCycles.push(replacedExpected);
-  receivedCycles.push(replacedReceived);
+  expectedCycles.add(replacedExpected);
+  receivedCycles.add(replacedReceived);
 
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
