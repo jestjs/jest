@@ -1316,20 +1316,18 @@ describe('getModuleID', () => {
   });
 });
 
-describe('default resolver factory', () => {
-  const {ResolverFactory} = require('unrs-resolver') as {
-    ResolverFactory: typeof import('unrs-resolver').ResolverFactory;
-  };
+test('both lookups propagate failures loading the resolver factory', async () => {
+  const error = new Error('Cannot find native binding');
+  // The build loads unrs-resolver lazily when it first reads ResolverFactory.
+  jest.doMock('unrs-resolver', () => ({
+    get ResolverFactory() {
+      throw error;
+    },
+  }));
 
-  test('propagates resolver failures instead of reporting a missing module', async () => {
-    const error = new Error('Failed to load native binding');
-    const resolve = jest
-      .spyOn(ResolverFactory.prototype, 'sync')
-      .mockImplementation(() => {
-        throw error;
-      });
-
-    try {
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const Resolver = require('../resolver').default;
       const options = {basedir: __dirname};
       expect(() => Resolver.findNodeModule('jest-util', options)).toThrow(
         error,
@@ -1337,10 +1335,16 @@ describe('default resolver factory', () => {
       await expect(
         Resolver.findNodeModuleAsync('jest-util', options),
       ).rejects.toBe(error);
-    } finally {
-      resolve.mockRestore();
-    }
-  });
+    });
+  } finally {
+    jest.dontMock('unrs-resolver');
+  }
+});
+
+describe('default resolver factory reuse', () => {
+  const {ResolverFactory} = require('unrs-resolver') as {
+    ResolverFactory: typeof import('unrs-resolver').ResolverFactory;
+  };
 
   test('reuses one factory per options shape instead of cloning per call', () => {
     const cloneWithOptions = jest.spyOn(

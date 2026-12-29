@@ -1,5 +1,6 @@
 ---
+jest-cli: patch
 jest-resolve: patch
 ---
 
-Show the original error when the default resolver fails to load its native binding instead of reporting that a module is missing.
+Show the underlying load errors when the default resolver cannot load its native binding. The CLI now prints nested error causes, including any error codes.

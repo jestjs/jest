@@ -11,7 +11,7 @@ import exit from 'exit-x';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
-import {clearLine, tryRealpath} from 'jest-util';
+import {clearLine, isError, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
 import parseValidArgv from './parseValidArgv';
@@ -30,10 +30,26 @@ export async function run(
   } catch (error: any) {
     clearLine(process.stderr);
     clearLine(process.stdout);
-    if (error?.stack) {
-      console.error(chalk.red(error.stack));
-    } else {
-      console.error(chalk.red(error));
+    console.error(chalk.red(error?.stack || error));
+
+    // Native loaders chain their errors. Read data properties so a getter
+    // on an error from a config file can't throw while we report it.
+    const seen = new Set<Error>();
+    let current: unknown = error;
+    while (isError(current)) {
+      seen.add(current);
+      const cause: unknown = Object.getOwnPropertyDescriptor(
+        current,
+        'cause',
+      )?.value;
+      if (!isError(cause) || seen.has(cause)) {
+        break;
+      }
+
+      const code = Object.getOwnPropertyDescriptor(cause, 'code')?.value;
+      const prefix = typeof code === 'string' ? `[${code}] ` : '';
+      console.error(chalk.red(`\n[cause]: ${prefix}${cause.stack || cause}`));
+      current = cause;
     }
 
     exit(1);

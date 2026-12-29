@@ -171,8 +171,8 @@ export default class Resolver {
       rootDir: options.rootDir,
     };
 
-    // The default resolver returns misses. Exceptions (e.g. a missing native
-    // binding) mean the resolver itself failed.
+    // Use baseResolver directly so a miss doesn't allocate an Error.
+    // Exceptions mean the resolver itself failed and must propagate.
     if (resolver === defaultResolver && !throwOnMiss) {
       return baseResolver(path, resolverOptions).path ?? null;
     }
@@ -230,6 +230,8 @@ export default class Resolver {
       rootDir: options.rootDir,
     };
 
+    // As in findNodeModule, avoid allocating an Error for a miss while
+    // letting failures of the resolver itself propagate.
     if (isDefaultResolver && !throwOnMiss) {
       return baseResolver(path, resolverOptions).path ?? null;
     }
