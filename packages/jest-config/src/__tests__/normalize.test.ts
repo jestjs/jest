@@ -1321,7 +1321,7 @@ describe('preset', () => {
   describe('with invalid options', () => {
     const normalizeWithPreset = (
       name: string,
-      preset: Record<string, unknown>,
+      preset: unknown,
       options: Config.InitialOptions = {},
     ) => {
       jest.doMock(`/node_modules/${name}/jest-preset`, () => preset, {
@@ -1370,16 +1370,18 @@ describe('preset', () => {
       );
     });
 
-    test('uses the value that it checked', async () => {
-      let reads = 0;
-      const {options} = await normalizeWithPreset('getter', {
-        get clearMocks() {
-          reads++;
-          return reads === 1 ? false : 'false';
-        },
-      });
+    test.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['function', () => ({clearMocks: true})],
+    ])('throws if the preset exports %s', async (type, preset) => {
+      const error = await normalizeWithPreset(`exports-${type}`, preset).catch(
+        error => error,
+      );
 
-      expect(options.clearMocks).toBe(false);
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Preset exports-${type} must export an object with options.`,
+      );
     });
 
     test('ignores unknown and undefined options', async () => {

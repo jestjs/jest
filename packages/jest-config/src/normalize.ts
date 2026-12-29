@@ -290,10 +290,7 @@ const setupPreset = async (
       delete require.cache[require.resolve(presetModule)];
     } catch {}
 
-    // A copy, so that a getter can't return another value after the validation.
-    preset = {
-      ...(await requireOrImportModule<Config.InitialOptions>(presetModule)),
-    };
+    preset = await requireOrImportModule(presetModule);
   } catch (error: any) {
     if (error instanceof SyntaxError || error instanceof TypeError) {
       throw createConfigError(
@@ -336,6 +333,11 @@ const setupPreset = async (
     );
   }
 
+  if (typeof preset !== 'object' || preset === null) {
+    throw createConfigError(
+      `  Preset ${chalk.bold(presetPath)} must export an object with options.`,
+    );
+  }
   validatePreset(preset, presetPath, options);
 
   if (options.setupFiles) {
