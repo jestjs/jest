@@ -185,12 +185,19 @@ const runForAssertion = <T>(
     return run();
   }
   const {assertionCalls, numPassingAsserts, suppressedErrors} = getState();
-  setState({suppressedErrors: []});
+  const errors: Array<Error> = [];
+  setState({suppressedErrors: errors});
+  let result: T;
   try {
-    return run();
+    result = run();
   } finally {
     setState({assertionCalls, numPassingAsserts, suppressedErrors});
   }
+  if (errors.length > 0) {
+    // No test reports this error any more, but a retry can await the assertion.
+    throw errors[0];
+  }
+  return result;
 };
 
 // Runs an assertion that waits for a promise. The test that made the assertion

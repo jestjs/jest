@@ -123,6 +123,19 @@ test('fails a retry that awaits a wrong assertion of an earlier attempt', () => 
   expect(failureMessages[0]).toContain('Expected: "right"');
 });
 
+test('fails a retry that awaits a soft failure of an earlier attempt', () => {
+  const {json} = runWithJson('pending-assertions-retry', [
+    'retainedSoftFailure.test.js',
+  ]);
+  const results = json.testResults[0].assertionResults;
+
+  expect(results).toHaveLength(3);
+  for (const {failureMessages, invocations, status} of results) {
+    expect({invocations, status}).toEqual({invocations: 2, status: 'failed'});
+    expect(failureMessages).toEqual([expect.stringContaining('failed softly')]);
+  }
+});
+
 test('reports the unfinished assertions of a suite hook with the hook', () => {
   const {exitCode, json, stderr} = runWithJson('pending-assertions-hooks');
   const results = json.testResults[0].assertionResults;
