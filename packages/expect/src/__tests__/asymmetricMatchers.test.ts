@@ -172,7 +172,7 @@ test('ArrayContaining does not match', () => {
   jestExpect(arrayContaining(['foo']).asymmetricMatch(['bar'])).toBe(false);
 });
 
-test('ArrayContaining matches each expected item only once', () => {
+test('ArrayContaining uses each received item only once', () => {
   jestExpect(
     arrayContaining([{id: 1}, {id: 1}]).asymmetricMatch([{id: 1}]),
   ).toBe(false);
@@ -192,6 +192,23 @@ test('ArrayContaining matches each expected item only once', () => {
   jestExpect(
     arrayNotContaining([{id: 1}, {id: 1}]).asymmetricMatch([{id: 1}]),
   ).toBe(true);
+  // Two different matchers that both match the same received item still
+  // need two received items between them.
+  jestExpect(
+    arrayContaining([
+      stringContaining('foo'),
+      stringContaining('bar'),
+    ]).asymmetricMatch(['foo bar']),
+  ).toBe(false);
+  jestExpect(
+    arrayContaining([
+      stringContaining('foo'),
+      stringContaining('bar'),
+    ]).asymmetricMatch(['foo', 'bar']),
+  ).toBe(true);
+  // Holes in the expected array are ignored.
+  // eslint-disable-next-line no-sparse-arrays
+  jestExpect(arrayContaining([, 1]).asymmetricMatch([1])).toBe(true);
 });
 
 test('ArrayContaining throws for non-arrays', () => {
