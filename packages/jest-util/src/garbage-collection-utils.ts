@@ -10,6 +10,11 @@
 const DELETION_MODE_SYMBOL = Symbol.for('$$jest-deletion-mode');
 
 /**
+ * The symbol that is set on the global object once any mode deletes something.
+ */
+const HAS_DELETIONS_SYMBOL = Symbol.for('$$jest-has-deletions');
+
+/**
  * The symbol that is set on objects to protect them from deletion.
  *
  * If the value is an empty array, then all properties will be protected.
@@ -40,6 +45,9 @@ export function initializeGarbageCollectionUtils(
   const modeToUse: DeletionMode =
     deletionMode ?? Reflect.get(globalObject, DELETION_MODE_SYMBOL) ?? 'soft';
   Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
+  if (modeToUse !== 'off') {
+    Reflect.set(globalObject, HAS_DELETIONS_SYMBOL, true);
+  }
   return modeToUse;
 }
 
@@ -87,7 +95,12 @@ export function protectProperties<T>(
   properties: Array<keyof T> = [],
   depth = 2,
 ): boolean {
-  if (getDeletionMode() === 'off') {
+  // An environment with another mode can still use the value and delete its
+  // properties later.
+  if (
+    getDeletionMode() === 'off' &&
+    !Reflect.get(globalThis, HAS_DELETIONS_SYMBOL)
+  ) {
     return false;
   }
 

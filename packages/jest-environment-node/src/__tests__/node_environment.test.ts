@@ -247,14 +247,14 @@ describe('lazy globals', () => {
 
   // Node 26 exposes the builtin modules as lazy globals, which must not be
   // resolved just because an environment was constructed.
-  const loadEnvironmentWithLazyGlobal = () => {
+  const loadEnvironmentWithLazyGlobal = (value?: Record<string, unknown>) => {
     resolutions = 0;
     Object.defineProperty(globalThis, property, {
       configurable: true,
       enumerable: false,
       get() {
         resolutions++;
-        return {module: property};
+        return value ?? {module: property};
       },
     });
 
@@ -296,6 +296,29 @@ describe('lazy globals', () => {
     // @ts-expect-error: probe property
     expect(env.global[property]).toEqual({module: property});
     expect(resolutions).toBe(1);
+  });
+
+  it('keeps the properties of a lazy global if another environment has no cleanup', async () => {
+    const value = Object.assign(Object.create(null), {module: property});
+    const Environment = loadEnvironmentWithLazyGlobal(value);
+    const [env, otherEnv] = ['on', 'off'].map(
+      globalsCleanup =>
+        new Environment(
+          {
+            globalConfig: makeGlobalConfig(),
+            projectConfig: makeProjectConfig({
+              testEnvironmentOptions: {globalsCleanup},
+            }),
+          },
+          context,
+        ),
+    );
+
+    expect(runInContext(property, env.getVmContext()!)).toBe(value);
+    await env.teardown();
+    await otherEnv.teardown();
+
+    expect(Object.keys(value)).toEqual(['module']);
   });
 });
 

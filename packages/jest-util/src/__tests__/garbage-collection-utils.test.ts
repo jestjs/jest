@@ -61,6 +61,53 @@ describe('protectProperties', () => {
   });
 });
 
+describe('protectProperties in off mode', () => {
+  const symbols = [
+    Symbol.for('$$jest-deletion-mode'),
+    Symbol.for('$$jest-has-deletions'),
+  ];
+  let previousValues: Array<unknown>;
+
+  beforeEach(() => {
+    previousValues = symbols.map(symbol => Reflect.get(globalThis, symbol));
+    for (const symbol of symbols) {
+      Reflect.deleteProperty(globalThis, symbol);
+    }
+  });
+
+  afterEach(() => {
+    for (const [index, symbol] of symbols.entries()) {
+      Reflect.set(globalThis, symbol, previousValues[index]);
+    }
+  });
+
+  it('does nothing if no other mode was used', () => {
+    initializeGarbageCollectionUtils(globalThis, 'off');
+
+    expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(false);
+  });
+
+  it('protects the value if an older version of Jest only set the mode', () => {
+    Reflect.set(globalThis, symbols[0], 'on');
+
+    expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(true);
+  });
+
+  it.each(['on', 'soft'] as const)(
+    'protects the value from an environment in %s mode',
+    mode => {
+      initializeGarbageCollectionUtils(globalThis, mode);
+      initializeGarbageCollectionUtils(globalThis, 'off');
+      const value = makeUnprotectedObject({a: 1});
+
+      expect(protectProperties(value)).toBe(true);
+      deleteProperties(value, 'on');
+
+      expect(value.a).toBe(1);
+    },
+  );
+});
+
 describe('initializeGarbageCollectionUtils', () => {
   let globalObject: typeof globalThis;
 
