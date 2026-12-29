@@ -116,7 +116,7 @@ onNodeVersions('>=24', () => {
     expect(
       stderr
         // Remove the stack trace from the error message
-        .slice(0, Math.max(0, stderr.indexOf('at readConfigFileAndSetRootDir')))
+        .slice(0, stderr.search(/^ +at /m))
         .trim()
         // Replace the path to the config file with a placeholder
         .replace(
