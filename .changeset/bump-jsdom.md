@@ -1,5 +1,4 @@
 ---
-'@jest/environment-jsdom-abstract': patch
 jest-environment-jsdom: major
 ---
 
