@@ -138,8 +138,7 @@ export default function deepCyclicCopyReplaceable<T>(
 function getPlainObjectKeys(object: any): Array<string> | undefined {
   if (
     Object.getPrototypeOf(object) !== Object.prototype ||
-    object.constructor !== Object ||
-    object[SERIALIZABLE_PROPERTIES] !== undefined
+    object.constructor !== Object
   ) {
     return undefined;
   }
