@@ -1263,7 +1263,7 @@ When using multi-project runner, it's recommended to add a `displayName` for eac
 
 :::note
 
-With the `projects` option enabled, Jest will copy the root-level configuration options to each individual child configuration during the test run, resolving its values in the child's context. This means that string tokens like `<rootDir>` will point to the _child's root directory_ even if they are defined in the root-level configuration.
+Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options between projects, set the same [`preset`](#preset-string) in each project, or spread a common object into each project's config. In both cases, `<rootDir>` points to the root directory of the project.
 
 :::
 
