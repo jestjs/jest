@@ -309,7 +309,7 @@ export default async function jasmine2(
     xtest,
   } = environment.global;
 
-  // Must run before snapshot serializers and setup files load, as they can import `@jest/globals`.
+  // Must run before `snapshotSerializers` and `setupFilesAfterEnv` load, as they can import `@jest/globals`.
   runtime.setGlobalsForRuntime({
     afterAll,
     afterEach,

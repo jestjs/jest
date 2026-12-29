@@ -21,3 +21,13 @@ test.each(['jest-circus/runner', 'jest-jasmine2'])(
     expect(result.exitCode).toBe(0);
   },
 );
+
+test.each(['jest-circus/runner', 'jest-jasmine2'])(
+  'imported globals stay the same when a setup file replaces a global (%s)',
+  testRunner => {
+    const result = runJest('imported-globals-replaced-global', [
+      `--testRunner=${testRunner}`,
+    ]);
+    expect(result.exitCode).toBe(0);
+  },
+);
