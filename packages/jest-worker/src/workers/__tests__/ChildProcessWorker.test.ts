@@ -120,6 +120,32 @@ it('sets FORCE_COLOR in the child env when stdout supports color', () => {
   });
 });
 
+it.each([
+  ['0', '0'],
+  ['2', '2'],
+  ['3', '3'],
+  // Turns colors on for `chalk`, but not for `picocolors`.
+  ['', '1'],
+])(
+  'with FORCE_COLOR=%j in the parent, sets it to %j in the child env',
+  (level, expected) => {
+    mockSupportsColor.stdout = {level: 1};
+    process.env.FORCE_COLOR = level;
+
+    // eslint-disable-next-line no-new
+    new Worker({
+      forkOptions: {},
+      maxRetries: 3,
+      workerId: 0,
+      workerPath: '/tmp/foo',
+    } as WorkerOptions);
+
+    expect(jest.mocked(childProcess.fork).mock.calls[0][2]).toMatchObject({
+      env: {FORCE_COLOR: expected},
+    });
+  },
+);
+
 it('passes workerId to the child process and assign it to 1-indexed env.JEST_WORKER_ID', () => {
   // eslint-disable-next-line no-new
   new Worker({

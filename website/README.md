@@ -23,7 +23,7 @@ cd website
 Fetch the `backers.json` file by running:
 
 ```bash
-node fetchSupporters.js
+node fetchSupporters.mjs
 ```
 
 Then start the development server:
