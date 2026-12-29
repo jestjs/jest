@@ -21,13 +21,13 @@
   "dependencies": {
     "@jest/types": "workspace:*",
     "@types/node": "*",
+    "@types/picomatch": "^4.0.0",
     "chalk": "^4.1.2",
     "ci-info": "^4.2.0",
     "picomatch": "^4.0.3"
   },
   "devDependencies": {
     "@types/micromatch": "^4.0.10",
-    "@types/picomatch": "^4.0.0",
     "lodash": "^4.17.19",
     "micromatch": "^4.0.8"
   },

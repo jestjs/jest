@@ -18,33 +18,6 @@ import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
 import type {ReporterOnStartOptions} from './types';
 
-const NPM_EVENTS = new Set([
-  'prepublish',
-  'publish',
-  'postpublish',
-  'preinstall',
-  'install',
-  'postinstall',
-  'preuninstall',
-  'uninstall',
-  'postuninstall',
-  'preversion',
-  'version',
-  'postversion',
-  'pretest',
-  'test',
-  'posttest',
-  'prestop',
-  'stop',
-  'poststop',
-  'prestart',
-  'start',
-  'poststart',
-  'prerestart',
-  'restart',
-  'postrestart',
-]);
-
 const {npm_config_user_agent, npm_lifecycle_event, npm_lifecycle_script} =
   process.env;
 
@@ -143,11 +116,9 @@ export default class SummaryReporter extends BaseReporter {
 
     let updateCommand;
     const event = npm_lifecycle_event || '';
-    const prefix = NPM_EVENTS.has(event) ? '' : 'run ';
     const isYarn =
       typeof npm_config_user_agent === 'string' &&
       npm_config_user_agent.includes('yarn');
-    const client = isYarn ? 'yarn' : 'npm';
     const scriptUsesJest =
       typeof npm_lifecycle_script === 'string' &&
       npm_lifecycle_script.includes('jest');
@@ -157,9 +128,9 @@ export default class SummaryReporter extends BaseReporter {
     } else if (event && event !== 'npx' && scriptUsesJest) {
       // npx sets the lifecycle event to "npx". That is not a package script,
       // so `npm run npx -- -u` can never update the snapshots.
-      updateCommand = `run \`${`${client} ${prefix}${event}${
-        isYarn ? '' : ' --'
-      }`} -u\``;
+      updateCommand = isYarn
+        ? `run \`yarn run ${event} -u\``
+        : `run \`npm run ${event} -- -u\``;
     } else {
       updateCommand = 're-run jest with `-u`';
     }
