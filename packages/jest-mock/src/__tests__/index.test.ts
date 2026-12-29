@@ -1339,6 +1339,28 @@ describe('moduleMocker', () => {
     },
   );
 
+  test('a spy on WeakMap.prototype.get records only the requested lookups', () => {
+    const key = {};
+    const map = new WeakMap([[key, 42]]);
+    const mocker = new ModuleMocker(globalThis);
+    const otherMock = mocker.fn();
+    let calls: Array<unknown>;
+    let value: number | undefined;
+    try {
+      const spy = mocker.spyOn(WeakMap.prototype, 'get');
+      map.get({});
+      spy.mockClear();
+      otherMock.mockReset();
+      value = map.get(key);
+      calls = spy.mock.calls;
+    } finally {
+      mocker.restoreAllMocks();
+    }
+
+    expect(calls).toEqual([[key]]);
+    expect(value).toBe(42);
+  });
+
   test('a spy on Function.prototype.call can be called', () => {
     const map = new WeakMap<object, number>();
     const key = {};
