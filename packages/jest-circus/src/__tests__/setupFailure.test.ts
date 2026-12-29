@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {stripVTControlCharacters} from 'node:util';
 import {jestExpect} from '@jest/expect';
 import type {Circus} from '@jest/types';
 import {
@@ -59,7 +60,7 @@ const getErrors = (result: Circus.RunResult) =>
   Object.fromEntries(
     result.testResults.map(({errors, testPath}) => [
       testPath.at(-1),
-      errors.map(error => error.split('\n', 1)[0]),
+      errors.map(error => stripVTControlCharacters(error).split('\n', 1)[0]),
     ]),
   );
 
@@ -87,6 +88,25 @@ test('a failed `beforeAll` skips the rest of the setup, but not its own cleanup'
     second: ['Error: outer failed'],
   });
   expect(result.unhandledErrors).toEqual([]);
+});
+
+test('a `beforeAll` with too few assertions skips the rest of the setup', async () => {
+  const calls: Array<string> = [];
+
+  const result = await runIsolated(() => {
+    circusBeforeAll(() => {
+      jestExpect.assertions(1);
+    });
+    defineHooks('next', calls);
+    circusTest('first', () => {
+      calls.push('first');
+    });
+  });
+
+  expect(calls).toEqual(['next afterAll']);
+  expect(getErrors(result)).toEqual({
+    first: ['Error: expect.assertions(1)'],
+  });
 });
 
 test('a failed `beforeAll` does not affect the enclosing block or its other blocks', async () => {
