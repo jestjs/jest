@@ -175,11 +175,23 @@ const getMessage = (message?: () => string) =>
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
-// The promise of an assertion whose test ended. The test has already failed. A
-// result would let code that still waits for it go on during another test, and
-// an error could be an unhandled rejection there.
-// eslint-disable-next-line @typescript-eslint/no-empty-function
-const neverSettles = () => new Promise<never>(() => {});
+// Runs a part of an assertion that waited for a promise. If its test ended, it
+// doesn't count for the test that runs now.
+const runForAssertion = <T>(
+  pending: PendingAssertion | undefined,
+  run: () => T,
+): T => {
+  if (!pending?.abandoned) {
+    return run();
+  }
+  const {assertionCalls, numPassingAsserts, suppressedErrors} = getState();
+  setState({suppressedErrors: []});
+  try {
+    return run();
+  } finally {
+    setState({assertionCalls, numPassingAsserts, suppressedErrors});
+  }
+};
 
 // Runs an assertion that waits for a promise. The test that made the assertion
 // fails if it ends before the assertion does.
@@ -203,12 +215,9 @@ const waitForPromise = (
     pendingAssertions[index] = undefined;
   };
   const finishAfter = (handler: typeof onResolved) => (value: any) => {
-    if (pending.abandoned) {
-      return neverSettles();
-    }
     let result: unknown;
     try {
-      result = handler(value, pending);
+      result = runForAssertion(pending, () => handler(value, pending));
     } catch (error_) {
       finish();
       throw error_;
@@ -224,9 +233,6 @@ const waitForPromise = (
         return value;
       },
       error_ => {
-        if (pending.abandoned) {
-          return neverSettles();
-        }
         finish();
         throw error_;
       },
@@ -493,9 +499,7 @@ const makeThrowingMatcher = (
         return err
           ? potentialResult.then(
               aResult =>
-                promiseAssertion?.abandoned
-                  ? neverSettles()
-                  : onResult(aResult),
+                runForAssertion(promiseAssertion, () => onResult(aResult)),
               handleError,
             )
           : waitForPromise(potentialResult, asyncError, onResult, handleError);

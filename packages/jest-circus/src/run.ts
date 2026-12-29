@@ -470,7 +470,7 @@ const _callCircusHook = async ({
   }
   if (!test) {
     // Unfinished assertions of a `beforeEach` or `afterEach` belong to the test.
-    errors.push(...takePendingAssertionErrors('hook'));
+    errors.push(...takePendingAssertionErrors('hook', errors.length > 0));
   }
 
   if (errors.length === 0) {

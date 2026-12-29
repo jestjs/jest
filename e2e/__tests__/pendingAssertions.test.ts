@@ -59,20 +59,48 @@ test('blames only the test that made the assertion', () => {
     ['does not count the async matcher', 'passed'],
     ['starts an async matcher after resolves', 'failed'],
     ['does not count the async matcher after resolves', 'passed'],
-    ['does not wait for helpers', 'failed'],
-    ['is not affected by the helpers', 'passed'],
-    ['does not wait for helpers whose matchers run', 'failed'],
-    ['is not affected by the matchers', 'passed'],
+    ['fails softly before it ends too early', 'failed'],
+    ['keeps only its own soft failure', 'failed'],
     ['async matcher after resolves, awaited', 'passed'],
     ['async matcher after rejects fails', 'failed'],
     ['failures that the test handles', 'passed'],
     ['async matcher after resolves, not awaited, but finished', 'passed'],
   ]);
   // One for each assertion, and none for what happens to it later.
-  expect(
-    results.find(({title}) => title.includes('whose matchers run'))
-      ?.failureMessages,
-  ).toHaveLength(2);
+  const errorCounts = Object.fromEntries(
+    results.map(({failureMessages, title}) => [title, failureMessages?.length]),
+  );
+  expect(errorCounts).toMatchObject({
+    'fails softly before it ends too early': 2,
+    'keeps only its own soft failure': 1,
+    'starts an async matcher after resolves': 2,
+  });
+});
+
+test('lets a test that timed out clean up when its assertion finishes', () => {
+  const {json} = runWithJson('pending-assertions-timeout', ['timeout.test.js']);
+  const results = json.testResults[0].assertionResults;
+
+  expect(results.map(({status, title}) => [title, status])).toEqual([
+    ['awaits an assertion for too long', 'failed'],
+    ['cleaned up after it', 'passed'],
+    ['awaits several assertions for too long', 'failed'],
+    ['cleaned up after them', 'passed'],
+  ]);
+  // It awaits the assertion, so it isn't told to.
+  for (const {failureMessages, status} of results) {
+    expect(failureMessages).toEqual(
+      status === 'failed' ? [expect.stringContaining('Exceeded timeout')] : [],
+    );
+  }
+});
+
+test('lets an attempt that timed out clean up during the retry', () => {
+  const {json} = runWithJson('pending-assertions-timeout', ['retry.test.js']);
+
+  expect(json.testResults[0].assertionResults).toMatchObject([
+    {invocations: 2, status: 'passed'},
+  ]);
 });
 
 test('does not count an assertion of an earlier attempt for a retry', () => {
@@ -85,14 +113,14 @@ test('does not count an assertion of an earlier attempt for a retry', () => {
   expect(failureMessages[0]).toContain('expect.hasAssertions()');
 });
 
-test('does not pass when a retry waits for the assertion of an earlier attempt', () => {
+test('fails a retry that awaits a wrong assertion of an earlier attempt', () => {
   const {json} = runWithJson('pending-assertions-retry', ['retained.test.js']);
   const [{failureMessages, invocations, status}] =
     json.testResults[0].assertionResults;
 
   expect(status).toBe('failed');
   expect(invocations).toBe(2);
-  expect(failureMessages[0]).toContain('Exceeded timeout');
+  expect(failureMessages[0]).toContain('Expected: "right"');
 });
 
 test('reports the unfinished assertions of a suite hook with the hook', () => {
@@ -106,10 +134,7 @@ test('reports the unfinished assertions of a suite hook with the hook', () => {
     ['before the hook', []],
     ['is not blamed', []],
     ['needs the hook', [expect.stringContaining(error)]],
-    [
-      'gets both errors',
-      [expect.stringContaining('hook failed'), expect.stringContaining(error)],
-    ],
+    ['gets only that error', [expect.stringContaining('hook failed')]],
     ['can finish it', []],
   ]);
   // The one in `afterAll` fails the file.

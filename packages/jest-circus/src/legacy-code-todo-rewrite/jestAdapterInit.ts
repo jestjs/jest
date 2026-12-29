@@ -414,8 +414,9 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
+      const hasFailed = event.test.errors.length > 0;
       _addSuppressedErrors(event.test);
-      event.test.errors.push(...takePendingAssertionErrors('test'));
+      event.test.errors.push(...takePendingAssertionErrors('test', hasFailed));
       _addExpectedAssertionErrors(event.test);
       break;
     }

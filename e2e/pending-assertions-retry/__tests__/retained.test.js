@@ -6,7 +6,6 @@
  */
 
 jest.retryTimes(1, {retryImmediately: true});
-jest.setTimeout(200);
 
 let assertion;
 let settle;

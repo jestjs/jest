@@ -36,7 +36,7 @@ describe('beforeAll that throws', () => {
     throw new Error('hook failed');
   });
 
-  test('gets both errors', () => {});
+  test('gets only that error', () => {});
 });
 
 describe('beforeEach', () => {

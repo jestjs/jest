@@ -91,7 +91,9 @@ test('does not count the async matcher', async () => {
 });
 
 test('starts an async matcher after resolves', async () => {
-  expect(Promise.resolve(1)).resolves.toPassAfter(settledLater());
+  const promise = settledLater();
+  expect(Promise.resolve(1)).resolves.toPassAfter(promise);
+  expect(Promise.resolve(1)).resolves.toThrowAfter(promise);
   await later();
 });
 
@@ -101,42 +103,14 @@ test('does not count the async matcher after resolves', async () => {
   await later();
 });
 
-test('does not wait for helpers', () => {
-  const promise = settledLater();
-  const helpers = [
-    () => expect(promise).resolves.toBe(1),
-    () => expect(promise).resolves.toBe(2),
-    () => expect(1).toThrowAfter(promise),
-  ];
-  for (const helper of helpers) {
-    (async () => {
-      await helper();
-      expect(1).toBe(1);
-    })();
-  }
+test('fails softly before it ends too early', () => {
+  expect(1).toFailSoftly();
+  expect(settledLater()).resolves.toBe(1);
 });
 
-test('is not affected by the helpers', async () => {
-  expect.assertions(0);
+test('keeps only its own soft failure', async () => {
+  expect(1).toFailSoftly();
   settle(1);
-  await later();
-});
-
-test('does not wait for helpers whose matchers run', async () => {
-  const promise = settledLater();
-  (async () => {
-    await expect(Promise.resolve(1)).resolves.toThrowAfter(promise);
-  })();
-  (async () => {
-    await expect(Promise.resolve(1)).resolves.toPassAfter(promise);
-    expect(1).toBe(1);
-  })();
-  await later();
-});
-
-test('is not affected by the matchers', async () => {
-  expect.assertions(0);
-  settle();
   await later();
 });
 

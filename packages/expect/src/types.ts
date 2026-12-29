@@ -68,7 +68,7 @@ export type PendingAssertion = {
   /** Has the stack of the `expect` call. */
   error: Error;
   promise?: Promise<any>;
-  /** The test ended, and failed because of this assertion. */
+  /** The test ended before the assertion finished. */
   abandoned?: boolean;
 };
 
