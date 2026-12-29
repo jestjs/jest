@@ -12,7 +12,11 @@ import type {Circus} from '@jest/types';
 type TestExecutionContext = {
   hook?: Circus.Hook;
   matcherState?: MatcherState;
+  // Restarts the timer of the test or hook that is running.
+  onTimeoutChange?: () => void;
   test?: Circus.TestEntry;
+  // Set by `jest.setTimeout()`, for this test and its hooks only.
+  testTimeout?: number;
 };
 
 // A socket or timer keeps the store it was created in and can outlive the test

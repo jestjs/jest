@@ -1648,7 +1648,7 @@ describe('HasteMap', () => {
         if (options.mockFs) {
           mockFs = options.mockFs;
         }
-        const watchConfig = {...defaultConfig, watch: true};
+        const watchConfig = {...defaultConfig, ...options.config, watch: true};
         const hm = await HasteMap.create(watchConfig);
         await hm.build();
         try {
@@ -1874,6 +1874,49 @@ describe('HasteMap', () => {
         ]);
         expect(hasteFS.getModuleName(filePath)).toBeDefined();
       },
+    );
+
+    function emitListOfRestartedWatchman() {
+      const fruits = path.join('/', 'project', 'fruits');
+      mockFs[path.join(fruits, 'Tomato.js')] = `
+        // Tomato!
+      `;
+      const e = mockEmitters[fruits];
+      e.emit(
+        'all',
+        'add',
+        path.join('node_modules', 'apple.js'),
+        fruits,
+        MOCK_STAT_FILE,
+        true,
+      );
+      e.emit('all', 'add', 'Tomato.js', fruits, MOCK_STAT_FILE, true);
+    }
+
+    hm_it(
+      'drops a file in node_modules that a restarted watchman server lists',
+      async hm => {
+        emitListOfRestartedWatchman();
+
+        const {eventsQueue} = await waitForItToChange(hm);
+        expect(eventsQueue.map(event => event.filePath)).toEqual([
+          path.join('/', 'project', 'fruits', 'Tomato.js'),
+        ]);
+      },
+    );
+
+    hm_it(
+      'keeps a file in node_modules that a restarted watchman server lists with `retainAllFiles`',
+      async hm => {
+        emitListOfRestartedWatchman();
+
+        const {eventsQueue} = await waitForItToChange(hm);
+        expect(eventsQueue.map(event => event.filePath)).toEqual([
+          path.join('/', 'project', 'fruits', 'node_modules', 'apple.js'),
+          path.join('/', 'project', 'fruits', 'Tomato.js'),
+        ]);
+      },
+      {config: {retainAllFiles: true}},
     );
 
     hm_it(

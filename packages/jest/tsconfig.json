@@ -7,6 +7,7 @@
   "include": ["./src/**/*"],
   "references": [
     {"path": "../jest-cli"},
+    {"path": "../jest-config"},
     {"path": "../jest-core"},
     {"path": "../jest-types"}
   ]
