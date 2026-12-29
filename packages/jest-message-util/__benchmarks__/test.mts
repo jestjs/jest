@@ -12,10 +12,10 @@
  * Without colors, code frames are not highlighted.
  */
 
+import * as fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {type BenchNode, Suite} from 'bench-node';
-import fs from 'graceful-fs';
 import {
   formatErrorStack,
   getStackTraceLines,
