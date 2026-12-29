@@ -31,6 +31,7 @@ test('parses valid arguments', () => {
       ['--run-in-band', '--test-timeout', '100'],
       {i: true, runInBand: true, testTimeout: 100},
     ],
+    [['--clear-mocks', 'path'], {_: ['path'], clearMocks: true}],
     [['-w', '50%'], {maxWorkers: '50%', w: '50%'}],
     [['-ow2'], {maxWorkers: '2', o: true, onlyChanged: true, w: '2'}],
     [['-w=2', '--maxWorkers=3'], {maxWorkers: '3', w: ['2', '3']}],
@@ -112,6 +113,10 @@ test.each([
     args: ['--coverageProvider=v8', '--coverageProvider=other'],
     message:
       'The --coverageProvider option must be one of: babel, v8. Received: other',
+  },
+  {
+    args: ['--testTimeout=abc'],
+    message: 'The --testTimeout option requires a number.',
   },
   {
     args: ['--runInBand', '--maxWorkers=2'],
