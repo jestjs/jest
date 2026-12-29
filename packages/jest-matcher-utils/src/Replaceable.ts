@@ -37,16 +37,13 @@ export default class Replaceable {
 
   forEach(cb: ReplaceableForEachCallBack): void {
     if (this.type === 'object') {
-      const descriptors = Object.getOwnPropertyDescriptors(this.object);
-      for (const key of [
-        ...Object.keys(descriptors),
-        ...Object.getOwnPropertySymbols(descriptors),
-      ]) {
-        //@ts-expect-error because typescript do not support symbol key in object
-        //https://github.com/microsoft/TypeScript/issues/1863
-        if (descriptors[key].enumerable) {
-          cb(this.object[key], key, this.object);
-        }
+      const enumerableSymbols = Object.getOwnPropertySymbols(
+        this.object,
+      ).filter(symbol =>
+        Object.prototype.propertyIsEnumerable.call(this.object, symbol),
+      );
+      for (const key of [...Object.keys(this.object), ...enumerableSymbols]) {
+        cb(this.object[key], key, this.object);
       }
     } else {
       // eslint-disable-next-line unicorn/no-for-each
