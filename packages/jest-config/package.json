@@ -53,6 +53,7 @@
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
     "@types/graceful-fs": "^4.1.9",
+    "@types/node": "*",
     "@types/parse-json": "^4.0.2",
     "semver": "^7.7.2",
     "typescript": "^5.8.3"

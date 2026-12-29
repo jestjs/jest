@@ -71,3 +71,23 @@ test('beforeAll is executed correctly', () => {
 
   expect(stdout).toMatchSnapshot();
 });
+
+test('a hook that misses its expected assertions does not succeed', () => {
+  const jestExpectPath = require
+    .resolve('@jest/expect')
+    .replaceAll('\\', '\\\\');
+  const {stdout} = runTest(`
+    const {jestExpect} = require('${jestExpectPath}');
+    beforeAll(() => {
+      jestExpect.assertions(1);
+      jestExpect.hasAssertions();
+    });
+    test('one', () => {});
+  `);
+
+  expect(stdout.split('\n').filter(line => line.startsWith('hook_'))).toEqual([
+    'hook_start: beforeAll',
+    'hook_failure: beforeAll',
+    'hook_failure: beforeAll',
+  ]);
+});

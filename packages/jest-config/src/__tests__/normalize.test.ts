@@ -2488,13 +2488,15 @@ it('parses workerIdleMemoryLimit', async () => {
   expect(options.workerIdleMemoryLimit).toBe(47_185_920);
 });
 
-it.each(['50MB2', '-1GB', '150%', '1.5'])(
+it.each(['50MB2', '-1GB', '150%', '1.5', '0.001KB', '0.000000000001%'])(
   'throws if workerIdleMemoryLimit is %p',
   async workerIdleMemoryLimit => {
     await expect(
       normalize({rootDir: '/root/', workerIdleMemoryLimit}, {} as Config.Argv),
     ).rejects.toThrow(
-      new RegExp(`workerIdleMemoryLimit.*"${workerIdleMemoryLimit}"`),
+      new RegExp(
+        `workerIdleMemoryLimit.*at least .*2.*"${workerIdleMemoryLimit}"`,
+      ),
     );
   },
 );

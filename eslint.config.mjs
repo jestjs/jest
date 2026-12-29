@@ -604,12 +604,10 @@ const config = defineConfig(
 
   {
     files: [
-      'website/fetchSupporters.js',
       'website/src/prism/themeLight.js',
       'website/src/prism/themeDark.js',
       'website/babel.config.js',
       'website/i18n.js',
-      'website/fetchSupporters.js',
     ],
     languageOptions: {
       sourceType: 'commonjs',
