@@ -72,8 +72,8 @@ export default abstract class BaseJSDOMEnvironment implements JestEnvironment<nu
       'forwardTo' in virtualConsole &&
       typeof virtualConsole.forwardTo === 'function'
     ) {
-      // JSDOM 27+ uses `forwardTo`
-      virtualConsole.forwardTo(context.console);
+      // JSDOM 27+ uses `forwardTo`. The `jsdomError` listener below prints its errors
+      virtualConsole.forwardTo(context.console, {jsdomErrors: 'none'});
     } else if (
       'sendTo' in virtualConsole &&
       typeof virtualConsole.sendTo === 'function'
