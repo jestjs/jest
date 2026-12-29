@@ -82,15 +82,16 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
   const existingJestConfigExts = JEST_CONFIG_EXT_ORDER.filter(ext =>
     lstat(path.join(rootDir, getConfigFilename(ext))),
   );
-  if (existingJestConfigExts.length > 1) {
-    throw new MultipleConfigsError(
-      rootDir,
-      existingJestConfigExts.map(getConfigFilename),
-    );
+  const existingJestConfigs = existingJestConfigExts.map(getConfigFilename);
+  if (hasJestProperty) {
+    existingJestConfigs.unshift(`the "jest" key of ${PACKAGE_JSON}`);
+  }
+  if (existingJestConfigs.length > 1) {
+    throw new MultipleConfigsError(rootDir, existingJestConfigs);
   }
   const existingJestConfigExt = existingJestConfigExts.at(0);
 
-  if (hasJestProperty || existingJestConfigExt != null) {
+  if (existingJestConfigs.length > 0) {
     const result: {continue: boolean} = await prompts({
       initial: true,
       message:

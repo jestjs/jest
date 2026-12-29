@@ -45,7 +45,7 @@ const answer = (useTypescript: boolean) =>
   jest
     .mocked(prompts)
     .mockResolvedValueOnce({continue: true})
-    .mockResolvedValueOnce({useTypescript});
+    .mockResolvedValueOnce({scripts: true, useTypescript});
 
 test.each([
   [false, ['jest.config.js', 'package.json']],
@@ -111,7 +111,7 @@ test.each([
 ])(
   'keeps the old config and `package.json` if the new config cannot be %s with {useTypescript: %s}',
   async (step, useTypescript) => {
-    const packageJson = '{"jest": {"verbose": true}}';
+    const packageJson = '{"scripts": {"test": "other"}}';
     fs.writeFileSync(path.join(root, 'child/package.json'), packageJson);
     fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// child');
     answer(useTypescript);
@@ -139,15 +139,28 @@ test.each([
   },
 );
 
-test('throws before it changes anything if there is more than one config', async () => {
-  fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// js');
-  fs.writeFileSync(path.join(root, 'child/jest.config.ts'), '// ts');
+test.each([
+  [
+    'jest.config.js, jest.config.ts',
+    {'jest.config.js': '// js', 'jest.config.ts': '// ts'},
+  ],
+  [
+    'the "jest" key of package.json, jest.config.js',
+    {'jest.config.js': '// js', 'package.json': '{"jest": {"verbose": true}}'},
+  ],
+])(
+  'throws before it changes anything if there is more than one config: %s',
+  async (configs, files) => {
+    for (const [file, content] of Object.entries(files)) {
+      fs.writeFileSync(path.join(root, 'child', file), content);
+    }
 
-  await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
-    'Found more than one Jest config in ' +
-      `${path.join(root, 'child')}: jest.config.js, jest.config.ts.`,
-  );
-  expect(prompts).not.toHaveBeenCalled();
-  expect(read('child/jest.config.js')).toBe('// js');
-  expect(read('child/jest.config.ts')).toBe('// ts');
-});
+    await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
+      `Found more than one Jest config in ${path.join(root, 'child')}: ${configs}.`,
+    );
+    expect(prompts).not.toHaveBeenCalled();
+    for (const [file, content] of Object.entries(files)) {
+      expect(read(`child/${file}`)).toBe(content);
+    }
+  },
+);
