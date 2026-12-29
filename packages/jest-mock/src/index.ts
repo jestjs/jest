@@ -1176,13 +1176,14 @@ export class ModuleMocker {
    */
   private _findReplacedProperty<T extends object, K extends keyof T>(
     object: T,
-    propertyKey: string | symbol,
+    propertyKey: K,
   ): ReplacedPropertyRestorer<T, K> | undefined {
+    const property = normalizePropertyKey(propertyKey);
     for (const spyState of this._spyState) {
       if (
         'replaced' in spyState &&
         spyState.object === object &&
-        spyState.property === propertyKey
+        spyState.property === property
       ) {
         return spyState as ReplacedPropertyRestorer<T, K>;
       }
@@ -1612,8 +1613,7 @@ export class ModuleMocker {
       );
     }
 
-    const property = normalizePropertyKey(propertyKey);
-    const existingRestore = this._findReplacedProperty<T, K>(object, property);
+    const existingRestore = this._findReplacedProperty(object, propertyKey);
 
     if (existingRestore) {
       return existingRestore.replaced.replaceValue(value);
@@ -1652,7 +1652,7 @@ export class ModuleMocker {
     };
 
     restore.object = object;
-    restore.property = property;
+    restore.property = normalizePropertyKey(propertyKey);
     restore.replaced = replaced;
 
     replaced.replaceValue(value);
