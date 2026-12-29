@@ -274,10 +274,21 @@ describe('prettyFormat()', () => {
       ).toBe('Object {\n  "query": [URLSearchParams],\n}');
     });
 
-    it('prints other classes that hold pairs', () => {
+    // Follows the standard, and counts the entries that are read.
+    const makePairs = (values: Array<unknown>) => {
+      const read = jest.fn();
       class Pairs {
-        *entries() {
-          yield ['a', '1'];
+        a = 1;
+        entries() {
+          const iterator = (function* () {
+            for (const value of values) {
+              read();
+              yield value;
+            }
+          })();
+          return Object.defineProperty(iterator, Symbol.toStringTag, {
+            value: 'Pairs Iterator',
+          });
         }
         get [Symbol.iterator]() {
           return this.entries;
@@ -286,7 +297,48 @@ describe('prettyFormat()', () => {
           return 'Pairs';
         }
       }
-      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a" => "1",\n}');
+      return {pairs: new Pairs(), read};
+    };
+
+    it('prints other classes that hold pairs', () => {
+      expect(prettyFormat(makePairs([['a', '1']]).pairs)).toBe(
+        'Pairs {\n  "a" => "1",\n}',
+      );
+    });
+
+    it.each([
+      [{maxDepth: 0}, '[Pairs]', 0],
+      [{maxWidth: 0}, 'Pairs {\n  …\n}', 1],
+      [{maxWidth: 1}, 'Pairs {\n  "a" => "1",\n  …\n}', 2],
+      [
+        {maxWidth: 3},
+        'Pairs {\n  "a" => "1",\n  "a" => "1",\n  "a" => "1",\n}',
+        3,
+      ],
+    ])('reads only what it prints with %p', (options, expected, count) => {
+      const {pairs, read} = makePairs(
+        Array.from({length: count === 3 ? 3 : 100}, () => ['a', '1']),
+      );
+      expect(prettyFormat(pairs, options)).toBe(expected);
+      expect(read).toHaveBeenCalledTimes(count);
+    });
+
+    it('does not read other iterators', () => {
+      const rows = [['b', '2']].values();
+      class Rows {
+        a = 1;
+        entries() {
+          return rows;
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+        get [Symbol.toStringTag]() {
+          return 'Rows';
+        }
+      }
+      expect(prettyFormat(new Rows())).toBe('Rows {\n  "a": 1,\n}');
+      expect([...rows]).toEqual([['b', '2']]);
     });
 
     it('prints a FormData with a file the same every time', () => {
@@ -304,27 +356,19 @@ describe('prettyFormat()', () => {
       ['a value that is not a string', [['a', {b: 1}]]],
       ['an entry that is not a pair', [undefined]],
     ])('prints the properties of a class with %s', (_, values) => {
-      class Pairs {
-        a = 1;
-        *entries() {
-          yield ['b', '2'];
-          yield* values;
-        }
-        get [Symbol.iterator]() {
-          return this.entries;
-        }
-        get [Symbol.toStringTag]() {
-          return 'Pairs';
-        }
-      }
-      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a": 1,\n}');
+      const {pairs} = makePairs([['b', '2'], ...values]);
+      expect(prettyFormat(pairs)).toBe('Pairs {\n  "a": 1,\n}');
     });
 
     it('prints the properties of classes that do not follow the standard', () => {
+      const named = (name: string) =>
+        Object.defineProperty([['b', '2']].values(), Symbol.toStringTag, {
+          value: `${name} Iterator`,
+        });
       class Unnamed {
         a = 1;
-        *entries() {
-          yield ['b', '2'];
+        entries() {
+          return named('Object');
         }
         get [Symbol.iterator]() {
           return this.entries;
@@ -332,8 +376,8 @@ describe('prettyFormat()', () => {
       }
       class OtherIterator {
         a = 1;
-        *entries() {
-          yield ['b', '2'];
+        entries() {
+          return named('OtherIterator');
         }
         *[Symbol.iterator]() {
           yield 2;

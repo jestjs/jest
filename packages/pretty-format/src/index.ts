@@ -290,13 +290,15 @@ function printBasicValue(
  * Only if all of them are strings: a `File` in a `FormData` prints with the time
  * when it was created, so a snapshot of it would never pass again.
  *
- * Web IDL gives every class that holds key-value pairs a name, and the same
- * function for `entries` and `Symbol.iterator`:
+ * Web IDL gives every class that holds key-value pairs a name, the same function
+ * for `entries` and `Symbol.iterator`, and an iterator named after the class:
  * https://webidl.spec.whatwg.org/#js-iterator
+ * Any other iterator isn't read, because that could change the object.
  */
 function getPairs(
   val: any,
   toStringed: string,
+  maxWidth: number,
 ): Array<[string, string]> | undefined {
   if (toStringed === '[object Object]') {
     return undefined;
@@ -305,12 +307,20 @@ function getPairs(
     if (val.entries !== val[Symbol.iterator]) {
       return undefined;
     }
+    const iterator = val.entries();
+    if (toString.call(iterator) !== `${toStringed.slice(0, -1)} Iterator]`) {
+      return undefined;
+    }
     const pairs: Array<[string, string]> = [];
-    for (const [key, value] of val.entries()) {
+    for (const [key, value] of iterator) {
       if (typeof key !== 'string' || typeof value !== 'string') {
         return undefined;
       }
       pairs.push([key, value]);
+      if (pairs.length > maxWidth) {
+        // One more than is printed, which shows that there are more.
+        break;
+      }
     }
     return pairs;
   } catch {
@@ -400,20 +410,20 @@ function printComplexValue(
         )}}`;
   }
 
-  const pairs = getPairs(val, toStringed);
+  const pairs = hitMaxDepth
+    ? undefined
+    : getPairs(val, toStringed, config.maxWidth);
   if (pairs) {
     const name = toStringed.slice('[object '.length, -1);
-    return hitMaxDepth
-      ? `[${name}]`
-      : `${name} {${printIteratorEntries(
-          pairs.values(),
-          config,
-          indentation,
-          depth,
-          refs,
-          printer,
-          ' => ',
-        )}}`;
+    return `${name} {${printIteratorEntries(
+      pairs.values(),
+      config,
+      indentation,
+      depth,
+      refs,
+      printer,
+      ' => ',
+    )}}`;
   }
 
   // Avoid failure to serialize global window object in jsdom test environment.
