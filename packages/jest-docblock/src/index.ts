@@ -87,8 +87,6 @@ export function parseWithComments(docblock: string): {
   return {comments, pragmas: result};
 }
 
-// `multilineRe` skips lines that JSON can contain, such as a single bracket or
-// a URL, so join a JSON value here, up to the bracket that closes it.
 function joinJsonPragmaLines(docblock: string): string {
   const lines = docblock.split('\n');
   const joinedLines: Array<string> = [];
@@ -110,7 +108,6 @@ function joinJsonPragmaLines(docblock: string): string {
   return joinedLines.join('\n');
 }
 
-// Returns `firstIndex` if there is no JSON value to join.
 function findLastJsonLine(
   lines: ReadonlyArray<string>,
   firstIndex: number,
