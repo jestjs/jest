@@ -34,14 +34,17 @@ export function check(argv: Config.Argv): true {
     }
   }
 
-  const revisionOptions = [
+  const changedFilesOptions = [
     'lastCommit',
     'changedFilesWithAncestor',
     'changedSince',
+    'findRelatedTests',
   ].filter(key => argv[key]);
-  if (revisionOptions.length > 1) {
+  if (changedFilesOptions.length > 1) {
     throw new Error(
-      `Both --${revisionOptions[0]} and --${revisionOptions[1]} were specified, only one is allowed.`,
+      `${changedFilesOptions
+        .map(key => `--${key}`)
+        .join(' and ')} were specified, only one is allowed.`,
     );
   }
 

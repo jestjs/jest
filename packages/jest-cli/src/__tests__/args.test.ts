@@ -45,18 +45,19 @@ describe('check', () => {
     ['lastCommit', 'changedFilesWithAncestor'],
     ['lastCommit', 'changedSince'],
     ['changedFilesWithAncestor', 'changedSince'],
-  ])('raises an exception if %s and %s are both specified', (first, second) => {
-    const values = {
-      changedFilesWithAncestor: true,
-      changedSince: 'main',
-      lastCommit: true,
-    };
+    ['lastCommit', 'changedFilesWithAncestor', 'changedSince'],
+    ['lastCommit', 'findRelatedTests'],
+    ['changedFilesWithAncestor', 'findRelatedTests'],
+    ['changedSince', 'findRelatedTests'],
+  ])('raises an exception if %s and %s are specified', (...options) => {
     const argv = {
-      [first]: values[first as keyof typeof values],
-      [second]: values[second as keyof typeof values],
+      _: ['a.js'],
+      ...Object.fromEntries(
+        options.map(key => [key, key === 'changedSince' ? 'main' : true]),
+      ),
     } as unknown as Config.Argv;
     expect(() => check(argv)).toThrow(
-      `Both --${first} and --${second} were specified, only one is allowed.`,
+      `${options.map(key => `--${key}`).join(' and ')} were specified, only one is allowed.`,
     );
   });
 
@@ -64,6 +65,7 @@ describe('check', () => {
     {changedSince: 'main', onlyChanged: true},
     {changedSince: 'main', lastCommit: false},
     {changedFilesWithAncestor: false, lastCommit: true},
+    {_: ['a.js'], changedSince: '', findRelatedTests: true},
   ])('allows one way to choose the changed files: %j', options => {
     expect(check(options as unknown as Config.Argv)).toBe(true);
   });

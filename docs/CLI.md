@@ -118,11 +118,11 @@ If you want to inspect the cache, use `--showConfig` and look at the `cacheDirec
 
 ### `--changedFilesWithAncestor`
 
-Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedSince` or `--lastCommit`.
+Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedSince`, `--findRelatedTests` or `--lastCommit`.
 
 ### `--changedSince`
 
-Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--lastCommit`.
+Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor`, `--findRelatedTests` or `--lastCommit`.
 
 ### `--ci`
 
@@ -238,7 +238,7 @@ module.exports = testPaths => {
 
 ### `--findRelatedTests <spaceSeparatedListOfSourceFiles>`
 
-Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed.
+Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed. Can't be combined with `--changedFilesWithAncestor`, `--changedSince` or `--lastCommit`.
 
 ### `--forceExit`
 
@@ -284,7 +284,7 @@ Prints the test results in JSON. This mode will send all other test output and u
 
 ### `--lastCommit`
 
-Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--changedSince`.
+Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor`, `--changedSince` or `--findRelatedTests`.
 
 ### `--listTests`
 

@@ -2,4 +2,4 @@
 jest-cli: major
 ---
 
-Reject more than one of `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` instead of ignoring all but one
+Reject more than one of `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor` and `--findRelatedTests` instead of ignoring all but one
