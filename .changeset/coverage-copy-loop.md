@@ -1,5 +1,5 @@
 ---
-'jest-runtime': patch
+'jest-runtime': none
 ---
 
-Copy Babel coverage with fewer allocations after each test file
+Covered by the changeset `coverage-copy-hits`, which is not released yet

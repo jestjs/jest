@@ -17,11 +17,10 @@ export function copyCoverage<T>(value: T): T {
     return value;
   }
   if (Array.isArray(value)) {
-    // `for...of` would call the iterator of the test environment's array, and
-    // `Array.from` is several times slower.
+    // `Array.from` is much slower for the many small arrays of coverage.
     const items: Array<unknown> = [];
-    // eslint-disable-next-line unicorn/no-for-loop, @typescript-eslint/prefer-for-of
-    for (let index = 0; index < value.length; index++) {
+    const {length} = value;
+    for (let index = 0; index < length; index++) {
       items.push(copyCoverage(value[index]));
     }
     return items as T;
