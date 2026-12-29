@@ -172,6 +172,28 @@ test('ArrayContaining does not match', () => {
   jestExpect(arrayContaining(['foo']).asymmetricMatch(['bar'])).toBe(false);
 });
 
+test('ArrayContaining matches each expected item only once', () => {
+  jestExpect(
+    arrayContaining([{id: 1}, {id: 1}]).asymmetricMatch([{id: 1}]),
+  ).toBe(false);
+  jestExpect(
+    arrayContaining([{id: 1}, {id: 1}]).asymmetricMatch([{id: 1}, {id: 1}]),
+  ).toBe(true);
+  jestExpect(
+    arrayContaining([any(Number), any(Number)]).asymmetricMatch([1]),
+  ).toBe(false);
+  jestExpect(
+    arrayContaining([any(Number), any(Number)]).asymmetricMatch([1, 2]),
+  ).toBe(true);
+  // The first expected item must not take the only item the second can match.
+  jestExpect(arrayContaining([any(Number), 1]).asymmetricMatch([1, 2])).toBe(
+    true,
+  );
+  jestExpect(
+    arrayNotContaining([{id: 1}, {id: 1}]).asymmetricMatch([{id: 1}]),
+  ).toBe(true);
+});
+
 test('ArrayContaining throws for non-arrays', () => {
   jestExpect(() => {
     // @ts-expect-error: Testing runtime error
