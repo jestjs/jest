@@ -60,10 +60,14 @@ export async function buildArgv(
     process.exit(0);
   }
 
-  // `jest help` prints the help too.
-  if (argv.help || argv._.join(' ') === 'help') {
+  if (argv.help) {
     process.stdout.write(`${getHelp(process.stdout.columns)}\n`);
     process.exit(0);
+  }
+
+  // maxWorkers is a scalar option, so repeated values should use the last one.
+  if (Array.isArray(argv.maxWorkers)) {
+    argv.maxWorkers = argv.maxWorkers.at(-1) as string;
   }
 
   validateCLIOptions(

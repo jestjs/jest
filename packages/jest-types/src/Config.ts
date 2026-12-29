@@ -419,7 +419,7 @@ export type Argv = Partial<{
   clearCache: boolean;
   clearMocks: boolean;
   collectCoverage: boolean;
-  collectCoverageFrom: string | Array<string>;
+  collectCoverageFrom: string;
   collectTests: boolean;
   color: boolean;
   colors: boolean;

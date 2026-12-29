@@ -5,191 +5,92 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {parseArgs} from 'node:util';
+import parser from 'yargs-parser';
 import type {Config} from '@jest/types';
 import {ValidationError} from 'jest-validate';
 import {check, docs, options} from './args';
 
-const toDashed = (name: string) =>
-  name.replaceAll(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
-
-const isNegativeNumber = (value: string) => /^-\.?\d/.test(value);
+const optionsOfType = (type: string) =>
+  Object.keys(options).filter(name => options[name].type === type);
 
 const createError = (message: string) =>
   new ValidationError(
     'Invalid command line arguments',
-    `  ${message}`,
+    `  ${message.replaceAll('\n', '\n  ')}`,
     `  ${docs}`,
   );
 
-// All the names of each option: `testMatch`, `test-match` and long aliases.
-const optionNames = new Map<string, string>();
-const parserOptions: Record<
-  string,
-  {short?: string; type: 'boolean' | 'string'}
-> = {};
-
-for (const [name, {alias, type}] of [
-  ...Object.entries(options),
-  ['help', {alias: 'h', type: 'boolean'}] as const,
-  ['version', {alias: undefined, type: 'boolean'}] as const,
-]) {
-  const names = [name, toDashed(name)];
-  if (alias && alias.length > 1) {
-    names.push(alias);
-  }
-  for (const optionName of names) {
-    optionNames.set(optionName, name);
-    parserOptions[optionName] = {
-      type: type === 'boolean' ? 'boolean' : 'string',
-    };
-  }
-  if (alias?.length === 1) {
-    parserOptions[name].short = alias;
-  }
-}
-
-const shortNames = new Map(
-  Object.entries(parserOptions).flatMap(([name, {short}]) =>
-    short ? [[short, name] as const] : [],
-  ),
-);
-
-// Node doesn't support `=` after a short name, so `-iw=2` becomes
-// `-i --maxWorkers=2`.
-const expandShortNames = (rawArgv: Array<string>) => {
-  const end = rawArgv.indexOf('--');
-  return rawArgv.flatMap((arg, index) => {
-    const [, otherNames, shortName, value] =
-      /^-([a-z]*)([a-z])=(.*)$/s.exec(arg) ?? [];
-    const name = shortNames.get(shortName);
-    if (name === undefined || (end !== -1 && index > end)) {
-      return [arg];
-    }
-    return [...(otherNames ? [`-${otherNames}`] : []), `--${name}=${value}`];
-  });
-};
-
 /**
- * Parses the command line with the parser of Node, and adds what it doesn't
- * support: lists (`--testMatch a b`), dashed names (`--test-match`), numbers,
- * and booleans with a value (`--ci false`).
+ * Parses the arguments, and throws if one is wrong. The arguments are not
+ * checked if they ask for the help or the version.
  */
 export default function parseArgv(rawArgv: Array<string>): Config.Argv {
-  const argv: Config.Argv = {$0: 'jest', _: []};
-  const {tokens} = parseArgs({
-    allowPositionals: true,
-    args: expandShortNames(rawArgv),
-    options: parserOptions,
-    strict: false,
-    tokens: true,
+  const {argv, error} = parser.detailed(rawArgv, {
+    alias: {
+      // An option without an alias has to be here too. That makes the parser
+      // accept `--test-match` for `testMatch`.
+      ...Object.fromEntries(
+        Object.entries(options).map(([name, {alias = []}]) => [name, alias]),
+      ),
+      help: 'h',
+    },
+    array: optionsOfType('array').map(key => ({key, string: true})),
+    boolean: [...optionsOfType('boolean'), 'help', 'version'],
+    // `NaN` asks for at least one value.
+    narg: Object.fromEntries(
+      Object.keys(options)
+        .filter(name => options[name].requiresArg)
+        .map(name => [name, NaN]),
+    ),
+    number: optionsOfType('number'),
+    string: optionsOfType('string'),
   });
 
-  let currentList: Array<string> | undefined;
-  let currentBoolean: string | undefined;
+  const parsedArgv: Config.Argv = {
+    ...argv,
+    $0: 'jest',
+    // The parser leaves numbers after `--` as strings, unlike the ones before.
+    _: argv._.map(value =>
+      parser.looksLikeNumber(value) &&
+      Number.isSafeInteger(Math.floor(Number(value)))
+        ? Number(value)
+        : value,
+    ),
+  };
 
-  for (const token of tokens) {
-    if (token.kind === 'positional') {
-      if (currentList) {
-        currentList.push(token.value);
-      } else if (currentBoolean && /^(?:true|false)$/.test(token.value)) {
-        argv[currentBoolean] = token.value === 'true';
-      } else {
-        argv._.push(token.value);
-      }
-      currentBoolean = undefined;
-      continue;
-    }
-
-    currentList = undefined;
-    currentBoolean = undefined;
-    if (token.kind === 'option-terminator') {
-      continue;
-    }
-
-    const name = optionNames.get(token.name);
-
-    if (name === undefined) {
-      const negatedName =
-        token.value === undefined && token.name.startsWith('no-')
-          ? optionNames.get(token.name.slice(3))
-          : undefined;
-      const parentName = optionNames.get(token.name.split('.', 1)[0]);
-
-      if (negatedName) {
-        argv[negatedName] = false;
-      } else if (parentName) {
-        throw createError(
-          `${token.rawName} is not supported, because it has a dot. ` +
-            `Pass an object to --${parentName} as JSON instead.`,
-        );
-      } else {
-        // `validateCLIOptions` rejects it.
-        argv[token.name] = token.value ?? true;
-      }
-      continue;
-    }
-
-    // Only `help` and `version` are not in `options`.
-    const type = options[name]?.type ?? parserOptions[name].type;
-
-    if (type === 'boolean') {
-      argv[name] = token.value === undefined || token.value === 'true';
-      if (token.value === undefined) {
-        currentBoolean = name;
-      }
-      continue;
-    }
-
-    const {value} = token;
-    if (
-      value === undefined ||
-      (!token.inlineValue && value.startsWith('-') && !isNegativeNumber(value))
-    ) {
-      throw createError(`The --${name} option requires a value.`);
-    }
-
-    if (type === 'array') {
-      currentList = [...((argv[name] as Array<string>) ?? []), value];
-      argv[name] = currentList;
-    } else if (name === 'collectCoverageFrom' && name in argv) {
-      // Takes one value, so that a test pattern can follow it, but it can be
-      // repeated.
-      argv[name] = [argv[name] as string | Array<string>, value].flat();
-    } else {
-      argv[name] = type === 'number' ? Number(value) : value;
-    }
+  // `jest help` prints the help too.
+  if (parsedArgv._.at(-1) === 'help') {
+    parsedArgv.help = true;
   }
 
-  // The aliases are part of the result of `buildArgv`.
-  for (const [name, {alias}] of Object.entries(options)) {
-    if (alias && name in argv) {
-      argv[alias] = argv[name];
-    }
+  if (parsedArgv.help || parsedArgv.version) {
+    return parsedArgv;
   }
 
-  if (argv.help || argv.version) {
-    return argv;
+  if (error) {
+    throw createError(error.message);
   }
 
   for (const [name, {choices}] of Object.entries(options)) {
-    if (
-      choices &&
-      typeof argv[name] === 'string' &&
-      !choices.includes(argv[name])
-    ) {
-      throw createError(
-        `The --${name} option must be one of: ${choices.join(', ')}. ` +
-          `Received: ${argv[name]}`,
-      );
+    if (choices === undefined || argv[name] === undefined) {
+      continue;
+    }
+    // A repeated option is an array.
+    for (const value of [argv[name]].flat()) {
+      if (!choices.includes(value)) {
+        throw createError(
+          `The --${name} option must be one of: ${choices.join(', ')}. ` +
+            `Received: ${value}`,
+        );
+      }
     }
   }
 
   try {
-    check(argv);
+    check(parsedArgv);
   } catch (error) {
-    throw createError((error as Error).message.replaceAll('\n', '\n  '));
+    throw createError((error as Error).message);
   }
 
-  return argv;
+  return parsedArgv;
 }

@@ -7887,7 +7887,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/yargs-parser@npm:*":
+"@types/yargs-parser@npm:*, @types/yargs-parser@npm:^21.0.3":
   version: 21.0.3
   resolution: "@types/yargs-parser@npm:21.0.3"
   checksum: 10/a794eb750e8ebc6273a51b12a0002de41343ffe46befef460bdbb57262d187fdf608bc6615b7b11c462c63c3ceb70abe2564c8dd8ee0f7628f38a314f74a9b9b
@@ -14397,12 +14397,14 @@ __metadata:
     "@jest/core": "workspace:*"
     "@jest/test-result": "workspace:*"
     "@jest/types": "workspace:*"
+    "@types/yargs-parser": "npm:^21.0.3"
     chalk: "npm:^4.1.2"
     exit-x: "npm:^0.2.2"
     import-local: "npm:^3.2.0"
     jest-config: "workspace:*"
     jest-util: "workspace:*"
     jest-validate: "workspace:*"
+    yargs-parser: "npm:^22.0.0"
   peerDependencies:
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
