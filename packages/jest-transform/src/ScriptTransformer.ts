@@ -605,13 +605,21 @@ class ScriptTransformer {
 
       assertSyncTransformer(transformer, this._getTransformPath(filename));
 
-      processed = transformer.process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      // Test runs raise the limit to 100, and Babel reads a stack for every
+      // template it builds.
+      const {stackTraceLimit} = Error;
+      Error.stackTraceLimit = Math.min(stackTraceLimit, 10);
+      try {
+        processed = transformer.process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        });
+      } finally {
+        Error.stackTraceLimit = stackTraceLimit;
+      }
     }
 
     createDirectory(path.dirname(cacheFilePath));
