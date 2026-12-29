@@ -113,10 +113,7 @@ export const initialize = async ({
     addEventHandler(environment.handleTestEvent.bind(environment));
   }
 
-  jestExpect.setState({
-    expand: globalConfig.expand,
-    pendingAssertions: [],
-  });
+  jestExpect.setState({expand: globalConfig.expand});
 
   const runtimeGlobals: RuntimeGlobals = {
     ...globalsObject,
@@ -382,6 +379,11 @@ const handleSnapshotStateAfterRetry =
 // Exported for direct access from unit tests.
 export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
+    case 'run_start': {
+      // Not earlier, since assertions outside tests and hooks belong to no test.
+      jestExpect.setState({pendingAssertions: []});
+      break;
+    }
     case 'test_start': {
       jestExpect.setState({
         // Assertions made before the test, for example in `beforeAll`, don't

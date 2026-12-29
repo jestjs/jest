@@ -29,10 +29,12 @@ import {
 import extractExpectedAssertionsErrors from './extractExpectedAssertionsErrors';
 import {
   INTERNAL_MATCHER_FLAG,
+  TORN_DOWN_MESSAGE,
   addCustomEqualityTesters,
   getCustomEqualityTesters,
   getMatchers,
   getState,
+  isTornDown,
   setMatchers,
   setState,
 } from './jestMatchersObject';
@@ -397,6 +399,16 @@ const makeRejectMatcher =
     );
   };
 
+// Once a promise settles, the stack has none of the user's code. The error that
+// was created earlier does.
+const throwIfTornDown = (earlierError: JestAssertionError | undefined) => {
+  if (!earlierError || !isTornDown()) {
+    return;
+  }
+  earlierError.message = TORN_DOWN_MESSAGE;
+  throw earlierError;
+};
+
 const makeThrowingMatcher = (
   matcher: RawMatcherFn,
   isNot: boolean,
@@ -406,6 +418,8 @@ const makeThrowingMatcher = (
   promiseAssertion?: PendingAssertion,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
+    throwIfTornDown(err);
+
     let throws = true;
 
     const matcherUtilsThing: MatcherUtils = {
@@ -503,6 +517,8 @@ const makeThrowingMatcher = (
 
         const onResult = (aResult: SyncExpectationResult) => {
           try {
+            // After `.resolves` or `.rejects`, only `err` has the user's code.
+            throwIfTornDown(err ?? asyncError);
             return processResult(aResult, asyncError);
           } catch (error: any) {
             return handleError(error);
