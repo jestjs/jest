@@ -59,7 +59,11 @@ describe('Runtime statics', () => {
       options,
     );
     const {ignorePattern} = HasteMap.create.mock.lastCall[0];
+    expect(ignorePattern.test(cacheDirectory)).toBe(true);
     expect(ignorePattern.test(path.join(cacheDirectory, 'file.js'))).toBe(true);
+    expect(
+      ignorePattern.test(path.join(`${cacheDirectory}-utils`, 'a.js')),
+    ).toBe(false);
     expect(ignorePattern.test(path.join(rootDir, 'file.js'))).toBe(false);
   });
 
