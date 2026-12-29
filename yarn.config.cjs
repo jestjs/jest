@@ -157,5 +157,23 @@ module.exports = defineConfig({
       }
       workspace.error(`Circular dependency: ${cycle.join(' -> ')}`);
     }
+
+    // 9. Require packages to provide the peer dependencies of their dependencies
+    for (const workspace of Yarn.workspaces()) {
+      if (!workspace.cwd.startsWith('packages/')) {
+        continue;
+      }
+      const dependencies = Yarn.dependencies({workspace});
+      for (const {ident, resolution} of dependencies) {
+        const requiredPeers = resolution?.peerDependencies.keys() ?? [];
+        for (const peer of requiredPeers) {
+          if (!workspace.pkg.dependencies.has(peer)) {
+            workspace.error(
+              `Missing dependency \`${peer}\`, a peer dependency of \`${ident}\``,
+            );
+          }
+        }
+      }
+    }
   },
 });

@@ -9040,6 +9040,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "babel-preset-jest@workspace:packages/babel-preset-jest"
   dependencies:
+    "@babel/core": "npm:^7.27.4"
     babel-plugin-jest-hoist: "workspace:*"
     babel-preset-current-node-syntax: "npm:^1.2.0"
   peerDependencies:
@@ -14427,6 +14428,7 @@ __metadata:
     "@jest/test-utils": "workspace:*"
     "@jest/types": "workspace:*"
     "@types/graceful-fs": "npm:^4.1.9"
+    "@types/node": "npm:*"
     "@types/parse-json": "npm:^4.0.2"
     babel-jest: "workspace:*"
     chalk: "npm:^4.1.2"
