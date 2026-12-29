@@ -17,11 +17,13 @@ Key members every environment must provide:
 
 **Export conditions**: `['node', 'node-addons']` by default. Override via `testEnvironmentOptions.customExportConditions`.
 
-**`GlobalProxy`**: The `global` object is a `Proxy`. Before `envSetupCompleted()` (end of constructor), property writes are not tracked. After it, newly assigned globals are tracked and deleted at teardown. This is how `jest-runtime`'s own globals survive while user-created globals are cleaned up.
+**Global object**: The context is created with `vm.constants.DONT_CONTEXTIFY`, so `global` is an ordinary global object. Don't pass an object to `createContext()`: Node then intercepts every access to a global, which makes reading one about 100 times slower.
+
+**`GlobalsCleaner`**: Remembers the values that are on `global` at the end of the constructor. At teardown, it cleans up the values that aren't among them. This is how the built-ins and Jest's own globals survive while user-created globals are cleaned up. A value that a test overwrote or deleted before teardown isn't cleaned up.
 
 **`globalsCleanup`**: `testEnvironmentOptions.globalsCleanup: 'on' | 'soft' | 'off'`. `'on'` (default) deletes the properties of tracked globals at teardown, `'soft'` instead wraps them in accessors that emit a `JEST-01` deprecation warning, `'off'` disables cleanup. The mode lives on the worker's `globalThis` under `Symbol.for('$$jest-deletion-mode')` and is initialized once — the first environment created in a worker wins, and a conflicting later value only logs a warning.
 
-**Storage globals** (`localStorage`/`sessionStorage`): Installed as passthrough getters on Node 25+ to avoid warnings and prevent tracking by `GlobalProxy`.
+**Storage globals** (`localStorage`/`sessionStorage`): Installed as passthrough getters on Node 25+ to avoid warnings and keep `GlobalsCleaner` away from them.
 
 ## `jest-environment-jsdom` specifics
 

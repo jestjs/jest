@@ -30,8 +30,8 @@
     "./package.json": "./package.json"
   },
   "devDependencies": {
-    "@fast-check/jest": "^2.1.1",
-    "diff": "^10.0.0"
+    "diff": "^10.0.0",
+    "fast-check": "^4.11.1"
   },
   "publishConfig": {
     "access": "public"
