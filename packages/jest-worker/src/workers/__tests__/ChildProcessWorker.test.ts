@@ -120,9 +120,15 @@ it('sets FORCE_COLOR in the child env when stdout supports color', () => {
   });
 });
 
-it.each(['0', '2', '3', ''])(
-  'keeps FORCE_COLOR=%j of the parent in the child env',
-  level => {
+it.each([
+  ['0', '0'],
+  ['2', '2'],
+  ['3', '3'],
+  // Turns colors on for `chalk`, but not for `picocolors`.
+  ['', '1'],
+])(
+  'with FORCE_COLOR=%j in the parent, sets it to %j in the child env',
+  (level, expected) => {
     mockSupportsColor.stdout = {level: 1};
     process.env.FORCE_COLOR = level;
 
@@ -135,7 +141,7 @@ it.each(['0', '2', '3', ''])(
     } as WorkerOptions);
 
     expect(jest.mocked(childProcess.fork).mock.calls[0][2]).toMatchObject({
-      env: {FORCE_COLOR: level},
+      env: {FORCE_COLOR: expected},
     });
   },
 );
