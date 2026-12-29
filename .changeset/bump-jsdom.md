@@ -1,4 +1,5 @@
 ---
+'@jest/environment-jsdom-abstract': none
 jest-environment-jsdom: major
 ---
 
