@@ -5,6 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+function toWholeBytes(bytes: number): number {
+  const wholeBytes = Math.floor(bytes);
+  // `jest-worker` reads limits up to 1 as a share of the memory.
+  if (bytes !== 0 && wholeBytes < 2) {
+    throw new Error('Unexpected numerical input');
+  }
+  return wholeBytes;
+}
+
 function stringToBytes(
   input: undefined,
   percentageReference?: number,
@@ -53,19 +62,19 @@ function stringToBytes(
             break;
           case 'kb':
           case 'k':
-            return numericValue * 1000;
+            return toWholeBytes(numericValue * 1000);
           case 'kib':
-            return numericValue * 1024;
+            return toWholeBytes(numericValue * 1024);
           case 'mb':
           case 'm':
-            return numericValue * 1000 * 1000;
+            return toWholeBytes(numericValue * 1000 * 1000);
           case 'mib':
-            return numericValue * 1024 * 1024;
+            return toWholeBytes(numericValue * 1024 * 1024);
           case 'gb':
           case 'g':
-            return numericValue * 1000 * 1000 * 1000;
+            return toWholeBytes(numericValue * 1000 * 1000 * 1000);
           case 'gib':
-            return numericValue * 1024 * 1024 * 1024;
+            return toWholeBytes(numericValue * 1024 * 1024 * 1024);
         }
       }
 
@@ -81,14 +90,14 @@ function stringToBytes(
     }
     if (input <= 1 && input > 0) {
       if (percentageReference) {
-        return Math.floor(input * percentageReference);
+        return toWholeBytes(input * percentageReference);
       }
       throw new Error(
         'For a percentage based memory limit a percentageReference must be supplied',
       );
     }
-    if (Number.isSafeInteger(input) && input > 1) {
-      return input;
+    if (Number.isSafeInteger(Math.floor(input))) {
+      return toWholeBytes(input);
     }
     throw new Error('Unexpected numerical input');
   }

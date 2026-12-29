@@ -6,8 +6,11 @@
  *
  */
 
+import {builtinModules} from 'module';
 import * as path from 'path';
 import {stripVTControlCharacters} from 'util';
+import {codeFrameColumns} from '@babel/code-frame';
+import chalk from 'chalk';
 import {readFileSync} from 'graceful-fs';
 import slash from 'slash';
 import tempy from 'tempy';
@@ -15,10 +18,13 @@ import {
   flattenErrorStack,
   formatErrorStack,
   formatExecError,
+  formatPath,
   formatResultsErrors,
   formatStackTrace,
+  getStackTraceLines,
   getTopFrame,
   hasNestedErrors,
+  indentAllLines,
 } from '..';
 
 const rootDir = tempy.directory();
@@ -1043,4 +1049,66 @@ it('getTopFrame should skip wasm files', () => {
   ]);
 
   expect(frame!.file).toBe('/Users/user/project/add.test.mjs');
+});
+
+it.each([
+  ['a template literal', 'a;\nb;\n`text\n\n\n\n${c}`;\nd;'],
+  ['a comment', 'a;\nb;\n/* text\n\n\n\n*/ c;\nd;'],
+  ['a regular expression before a block', '\n\nb;\n\nc = /[/]/\n\n{\n}'],
+  ['Windows line endings', "a;\r\nb;\r\n'c';\r\n'd';\r\n'e';\r\n'f';\r\ng;"],
+])(
+  'highlights a code frame like the whole file: %s',
+  (_description, fileContent) => {
+    jest.mocked(readFileSync).mockReturnValue(fileContent);
+    const line = 2;
+
+    const formatted = formatStackTrace(
+      `    at fn (${path.join(rootDir, 'file.js')}:${line}:1)`,
+      {rootDir, testMatch: []},
+      {noStackTrace: false},
+    );
+
+    expect(formatted).toContain(
+      indentAllLines(
+        codeFrameColumns(
+          fileContent,
+          {start: {column: 1, line}},
+          {highlightCode: true},
+        ),
+      ),
+    );
+  },
+);
+
+it('highlights the path of a test file by the `testMatch` of each config', () => {
+  const line = `    at fn (${path.join(rootDir, 'file.js')}:1:1)`;
+  const highlightedPath = chalk.reset.cyan('file.js');
+  const matching = {rootDir, testMatch: ['**/*.js']};
+  const other = {rootDir, testMatch: ['**/*.ts']};
+
+  expect(formatPath(line, matching)).toContain(highlightedPath);
+  expect(formatPath(line, other)).not.toContain(highlightedPath);
+  expect(formatPath(line, matching)).toContain(highlightedPath);
+});
+
+it('uses the current globs if `testMatch` changes in place', () => {
+  const line = `    at fn (${path.join(rootDir, 'file.js')}:1:1)`;
+  const highlightedPath = chalk.reset.cyan('file.js');
+  const config = {rootDir, testMatch: ['**/*.js']};
+
+  expect(formatPath(line, config)).toContain(highlightedPath);
+  config.testMatch[0] = '**/*.ts';
+  expect(formatPath(line, config)).not.toContain(highlightedPath);
+});
+
+it('removes the lines of all Node.js core modules from a stack', () => {
+  const stack = [...builtinModules, 'internal/process/task_queues']
+    .map(name => name.replace(/^node:/, ''))
+    .flatMap(name => [
+      `    at node:${name}:1:2`,
+      `    at fn (node:${name}:1:2)`,
+    ])
+    .join('\n');
+
+  expect(getStackTraceLines(stack)).toEqual([]);
 });

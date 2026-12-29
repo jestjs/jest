@@ -61,6 +61,7 @@
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
     "@types/graceful-fs": "^4.1.9",
+    "@types/node": "*",
     "@types/parse-json": "^4.0.2",
     "esbuild": "^0.28.0",
     "esbuild-register": "^3.6.0",

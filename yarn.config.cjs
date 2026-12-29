@@ -46,6 +46,28 @@ function findShortestCycle(start, dependenciesByWorkspace) {
   return null;
 }
 
+/**
+ * Yarn leaves out the peer dependencies of a workspace that are also its
+ * `devDependencies`, so read those of workspaces from the manifest.
+ *
+ * @param {import('@yarnpkg/types').Yarn.Constraints.Package | null} resolution
+ * @returns {Array<string>}
+ */
+function getRequiredPeers(resolution) {
+  if (!resolution) {
+    return [];
+  }
+  if (!resolution.workspace) {
+    return resolution.peerDependencies.keys().toArray();
+  }
+
+  const {peerDependencies = {}, peerDependenciesMeta = {}} =
+    resolution.workspace.manifest;
+  return Object.keys(peerDependencies).filter(
+    peer => !peerDependenciesMeta[peer]?.optional,
+  );
+}
+
 module.exports = defineConfig({
   async constraints({Yarn}) {
     const allNonPeerDeps = Yarn.dependencies().filter(
@@ -156,6 +178,37 @@ module.exports = defineConfig({
         reportedWorkspaces.add(ident);
       }
       workspace.error(`Circular dependency: ${cycle.join(' -> ')}`);
+    }
+
+    // 9. Require packages to provide the peer dependencies of their dependencies
+    for (const workspace of Yarn.workspaces()) {
+      if (!workspace.cwd.startsWith('packages/')) {
+        continue;
+      }
+      const providedToUsers = {
+        ...workspace.manifest.dependencies,
+        ...workspace.manifest.peerDependencies,
+      };
+      const dependencies = Yarn.dependencies({workspace});
+      for (const {ident, resolution, type} of dependencies) {
+        const isInstalledByUsers =
+          type === 'dependencies' && !workspace.manifest.private;
+        const requiredPeers = getRequiredPeers(resolution);
+        for (const peer of requiredPeers) {
+          if (peer === workspace.ident) {
+            continue;
+          }
+          if (isInstalledByUsers && !(peer in providedToUsers)) {
+            workspace.error(
+              `\`${peer}\` must be in \`dependencies\` or \`peerDependencies\`, because it is a peer dependency of \`${ident}\``,
+            );
+          } else if (!workspace.pkg.dependencies.has(peer)) {
+            workspace.error(
+              `\`${peer}\` must be in \`dependencies\` or \`devDependencies\`, because it is a peer dependency of \`${ident}\`. Yarn does not count the \`peerDependencies\` of a workspace`,
+            );
+          }
+        }
+      }
     }
   },
 });

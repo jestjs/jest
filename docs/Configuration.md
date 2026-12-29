@@ -2274,7 +2274,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
+### `testMatch` \[string | array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2302,7 +2302,7 @@ These pattern strings match against the full path. Use the `<rootDir>` string to
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$`
 
-The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
+The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [string | array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
 
 The following is a visualization of the default regex:
 
@@ -2727,7 +2727,7 @@ Specifies the memory limit for workers before they are recycled and is primarily
 After the worker has executed a test the memory usage of it is checked. If it exceeds the value specified the worker is killed and restarted. The limit can be specified in a number of different ways:
 
 - `<= 1` - The value is assumed to be a percentage of system memory. So 0.5 sets the memory limit of the worker to half of the total system memory
-- `\> 1` - Assumed to be a fixed byte value, so it must be a whole number. To restart the worker after every test file, use a small value such as `2`, because `1` means all of the system memory
+- `\> 1` - Assumed to be a fixed byte value. To restart the worker after every test file, use a small value such as `2`, because `1` means all of the system memory
 - With units
   - `50%` - As above, a percentage of total system memory
   - `100KB`, `65MB`, etc - With units to denote a fixed memory limit.
@@ -2737,6 +2737,8 @@ After the worker has executed a test the memory usage of it is checked. If it ex
     - `MiB` - Mebibytes
     - `G` / `GB` - Gigabytes
     - `GiB` - Gibibytes
+
+The limit is rounded down to whole bytes. Except for `0`, it must be at least 2 bytes.
 
 :::caution
 
