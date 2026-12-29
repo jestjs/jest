@@ -5,8 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+/* global jest */
+
 import * as fc from 'fast-check';
-import {jest} from '@jest/globals';
 
 // Lets `--seed` reproduce a failure in a property test.
 fc.configureGlobal({seed: jest.getSeed()});
