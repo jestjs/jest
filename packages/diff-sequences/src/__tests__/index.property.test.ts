@@ -9,8 +9,6 @@
 import * as fc from 'fast-check';
 import diff from '../';
 
-fc.configureGlobal({seed: jest.getSeed()});
-
 const char = () =>
   fc.string({maxLength: 1, minLength: 1, unit: 'grapheme-ascii'});
 

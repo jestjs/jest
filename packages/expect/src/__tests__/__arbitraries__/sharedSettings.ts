@@ -21,4 +21,4 @@ export const anythingSettings = {
 };
 
 // assertion settings
-export const assertSettings = {seed: jest.getSeed()}; // eg.: {numRuns: 10000}
+export const assertSettings = {}; // eg.: {numRuns: 10000}

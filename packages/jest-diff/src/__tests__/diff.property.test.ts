@@ -16,8 +16,6 @@ import {
   diffStringsRaw,
 } from '../';
 
-fc.configureGlobal({seed: jest.getSeed()});
-
 const textsWithout = (diffs: Array<Diff>, op: number) =>
   diffs.filter(diff => diff[0] !== op).map(diff => diff[1]);
 

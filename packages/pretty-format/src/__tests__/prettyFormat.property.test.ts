@@ -8,8 +8,6 @@
 import * as fc from 'fast-check';
 import prettyFormat, {type NewPlugin, plugins} from '../';
 
-fc.configureGlobal({seed: jest.getSeed()});
-
 const builtInPlugins = Object.values(plugins);
 
 const anything = () =>

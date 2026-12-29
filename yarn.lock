@@ -4655,6 +4655,7 @@ __metadata:
     eslint-plugin-regexp: "npm:^3.3.3"
     eslint-plugin-unicorn: "npm:^81.0.2"
     execa: "npm:^5.1.1"
+    fast-check: "npm:^4.11.1"
     find-process: "npm:^2.0.0"
     glob: "npm:^15.0.9"
     globals: "npm:^17.0.0"
