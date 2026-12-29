@@ -81,7 +81,7 @@ An assertion counts for a concurrent test only if it runs in the async context o
 
 ### `--outputFile` without `--json`
 
-`--outputFile` now fails unless `--json` or `--listTests` is also set. In Jest 30 the run passed without writing the file. Add `--json`, or remove `--outputFile`.
+`--outputFile` now fails unless `--json` or `--listTests` is also set. In Jest 30 the run passed without writing the file. Add `--json`, or remove `--outputFile`. An empty name, for example from a variable that isn't set, is an error too.
 
 ### Unknown names in `--selectProjects`
 

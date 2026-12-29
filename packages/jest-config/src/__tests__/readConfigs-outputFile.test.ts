@@ -41,6 +41,15 @@ describe('--outputFile', () => {
     expect(globalConfig.outputFile).toBe('results.json');
   });
 
+  test.each([{}, {json: true}, {listTests: true}])(
+    'throws for an empty name with %j',
+    async argv => {
+      await expect(readWith({...argv, outputFile: ''})).rejects.toThrow(
+        'The --outputFile option needs the name of a file.',
+      );
+    },
+  );
+
   test('is ignored in the config', async () => {
     const {globalConfig} = await readWith(
       {outputFile: undefined},
