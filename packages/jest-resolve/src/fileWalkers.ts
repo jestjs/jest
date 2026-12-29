@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {dirname, resolve} from 'node:path';
+import {basename, dirname, resolve} from 'node:path';
 import * as fs from 'graceful-fs';
 import type {ResolverFactory} from 'unrs-resolver';
 import {tryRealpath} from 'jest-util';
@@ -150,6 +150,11 @@ export function findClosestPackageJson(start: string): string | undefined {
   }
 
   while (true) {
+    // Like Node, don't look outside of the package.
+    if (basename(dir) === 'node_modules') {
+      return undefined;
+    }
+
     const pkgJsonFile = resolve(dir, './package.json');
     const hasPackageJson = isFile(pkgJsonFile);
 

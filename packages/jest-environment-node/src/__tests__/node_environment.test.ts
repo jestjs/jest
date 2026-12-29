@@ -172,6 +172,93 @@ describe('globals cleanup in on mode', () => {
 
     expect(value).toEqual({foo: 1});
   });
+
+  it('keeps the built-ins that fake timers replaced', async () => {
+    const {Date: RealDate, Intl: RealIntl} = env.global;
+    env.fakeTimersModern!.useFakeTimers();
+    expect(env.global.Date).not.toBe(RealDate);
+
+    // Restores the real ones
+    await env.teardown();
+
+    expect(typeof RealDate.now).toBe('function');
+    expect(typeof RealIntl.DateTimeFormat).toBe('function');
+  });
+
+  it.each(['globalThis', 'process', 'Object'])(
+    'keeps the properties of `%s` when a test sets it as another global',
+    async name => {
+      const value = Reflect.get(env.global, name);
+      const keys = Reflect.ownKeys(value);
+      Reflect.set(env.global, 'probe', value);
+
+      await env.teardown();
+
+      expect(Reflect.ownKeys(value)).toEqual(expect.arrayContaining(keys));
+    },
+  );
+
+  it('keeps the built-ins when a test sets a proxy of the global object', async () => {
+    const {global} = env;
+    const keys = Reflect.ownKeys(global);
+    Reflect.set(global, 'probe', new Proxy(global, {}));
+
+    await env.teardown();
+
+    expect(Reflect.ownKeys(global)).toEqual(expect.arrayContaining(keys));
+  });
+
+  it('does not run getters that a test defined', async () => {
+    const getter = jest.fn();
+    Object.defineProperty(env.global, 'probe', {get: getter});
+
+    await env.teardown();
+
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('can be torn down twice', async () => {
+    const {proxy, revoke} = Proxy.revocable({}, {});
+    Reflect.set(env.global, 'probe', proxy);
+    await env.teardown();
+    revoke();
+
+    await expect(env.teardown()).resolves.toBeUndefined();
+  });
+});
+
+describe('global object', () => {
+  // Node intercepts all access to the global object of a contextified object,
+  // which is slow and differs from a real global object in these cases.
+  it.each([
+    [
+      'assigning to an undeclared variable in strict mode throws',
+      `(() => {
+        'use strict';
+        try {
+          undeclared = 1;
+        } catch (error) {
+          return error.message;
+        }
+      })()`,
+      'undeclared is not defined',
+    ],
+    [
+      'a getter runs on the global object',
+      `Object.defineProperty(globalThis, 'probe', {
+        get() { return this === globalThis; },
+      });
+      probe`,
+      true,
+    ],
+  ])('%s', (_, code, expected) => {
+    const env = new NodeEnvironment(
+      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
+      context,
+    );
+
+    expect(runInContext(code, env.getVmContext()!)).toBe(expected);
+  });
 });
 
 describe('lazy globals', () => {

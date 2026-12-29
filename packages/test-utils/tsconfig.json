@@ -6,7 +6,6 @@
   },
   "include": ["./src/**/*"],
   "references": [
-    {"path": "../jest-globals"},
     {"path": "../jest-pattern"},
     {"path": "../jest-types"},
     {"path": "../pretty-format"}
