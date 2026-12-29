@@ -63,7 +63,7 @@ export const validateTemplateTableArguments = (
         headings.join(' | '),
       )}\n\n` +
         `Received:\n${RECEIVED_COLOR(pretty(data))}\n\n` +
-        `Missing ${RECEIVED_COLOR(missingData.toString())} ${pluralize(
+        `Missing ${RECEIVED_COLOR(String(missingData))} ${pluralize(
           'argument',
           missingData,
         )}`,
@@ -76,7 +76,7 @@ const pluralize = (word: string, count: number) =>
 
 const START_OF_LINE = '^';
 const NEWLINE = '\\n';
-const HEADING = '\\s*[^\\s]+\\s*';
+const HEADING = '\\s*[^\\s|]+\\s*';
 const PIPE = '\\|';
 const REPEATABLE_HEADING = `(${PIPE}${HEADING})*`;
 const HEADINGS_FORMAT = new RegExp(

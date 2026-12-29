@@ -21,7 +21,6 @@ test('should not warn when a mock file changes', async () => {
     extensions: ['js', 'json', 'png'],
     forceNodeFilesystemAPI: false,
     id: `tmp_${Date.now()}`,
-    ignorePattern: / ^/,
     maxWorkers: 2,
     mocksPattern: '__mocks__',
     platforms: [],

@@ -79,6 +79,16 @@ describe('Runtime requireModule', () => {
     expect(exports.parent).toBeNull();
   });
 
+  it('keeps `module.parent` after the module registry is reset', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children[0].parent).toBe(parentModule);
+  });
+
   it('resolve module.parent.require correctly', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(
@@ -458,6 +468,36 @@ describe('Runtime requireModule module.children', () => {
       'ChildrenFailedChildModule',
     );
     expect(parentModule.children).toHaveLength(0);
+  });
+
+  it('keeps children while the test file runs and releases them on teardown', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children).toHaveLength(1);
+
+    const reloadedParentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    expect(reloadedParentModule.children).toHaveLength(1);
+
+    let isolatedParentModule;
+    runtime.isolateModules(() => {
+      isolatedParentModule = runtime.requireModule(
+        runtime.__mockRootPath,
+        'ChildrenParentModule',
+      );
+    });
+    expect(isolatedParentModule.children).toHaveLength(1);
+
+    runtime.teardown();
+    expect(parentModule.children).toHaveLength(0);
+    expect(reloadedParentModule.children).toHaveLength(0);
+    expect(isolatedParentModule.children).toHaveLength(0);
   });
 
   testWithSyncEsm('records a require()d ES module', async () => {

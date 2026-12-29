@@ -126,3 +126,74 @@ it.prop([fc.array(fc.array(char()))])(
     expect(commonItems.length).toBeGreaterThanOrEqual(partialData.length);
   },
 );
+
+// Few distinct items, so that sequences have many alternative alignments.
+const repetitiveItems = (maxLength: number) =>
+  fc.array(fc.constantFrom('a', 'b', 'c'), {maxLength});
+
+const longestCommonLength = (a: Array<string>, b: Array<string>): number => {
+  let previous = Array.from({length: b.length + 1}, () => 0);
+  for (const aItem of a) {
+    const current = [0];
+    for (const [bIndex, bItem] of b.entries()) {
+      current.push(
+        aItem === bItem
+          ? previous[bIndex] + 1
+          : Math.max(previous[bIndex + 1], current[bIndex]),
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length];
+};
+
+it.prop([repetitiveItems(40), repetitiveItems(40)])(
+  'should find a longest common subsequence',
+  (a, b) => {
+    expect(findCommonItems(a, b)).toHaveLength(longestCommonLength(a, b));
+  },
+);
+
+it.prop([repetitiveItems(60), repetitiveItems(15), fc.boolean()])(
+  'should report ordered common items at the indexes of each input',
+  (long, short, swap) => {
+    const [a, b] = swap ? [short, long] : [long, short];
+    let aEnd = 0;
+    let bEnd = 0;
+    diff(
+      a.length,
+      b.length,
+      (aIndex, bIndex) => a[aIndex] === b[bIndex],
+      (nCommon, aCommon, bCommon) => {
+        expect(nCommon).toBeGreaterThan(0);
+        expect(aCommon).toBeGreaterThanOrEqual(aEnd);
+        expect(bCommon).toBeGreaterThanOrEqual(bEnd);
+        aEnd = aCommon + nCommon;
+        bEnd = bCommon + nCommon;
+        expect(a.slice(aCommon, aEnd)).toEqual(b.slice(bCommon, bEnd));
+      },
+    );
+    expect(aEnd).toBeLessThanOrEqual(a.length);
+    expect(bEnd).toBeLessThanOrEqual(b.length);
+  },
+);
+
+it.prop([repetitiveItems(60), repetitiveItems(15), fc.boolean()])(
+  'should compare only indexes that are inside each input',
+  (long, short, swap) => {
+    const [a, b] = swap ? [short, long] : [long, short];
+    const outside: Array<[number, number]> = [];
+    diff(
+      a.length,
+      b.length,
+      (aIndex, bIndex) => {
+        if (!(aIndex in a) || !(bIndex in b)) {
+          outside.push([aIndex, bIndex]);
+        }
+        return a[aIndex] === b[bIndex];
+      },
+      () => {},
+    );
+    expect(outside).toEqual([]);
+  },
+);

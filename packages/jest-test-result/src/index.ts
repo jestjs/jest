@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+export {copyAssertionResult, copyTestResult} from './copyTestResult';
 export {default as formatTestResults} from './formatTestResults';
 export {
   addResult,
@@ -13,6 +14,12 @@ export {
   makeCollectedTestResult,
   makeEmptyAggregatedTestResult,
 } from './helpers';
+export {
+  type PackedValue,
+  copyAsUnpacked,
+  packValue,
+  unpackValue,
+} from './packedValue';
 export type {
   AggregatedResult,
   AssertionLocation,

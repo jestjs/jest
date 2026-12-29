@@ -6,70 +6,43 @@
  */
 
 import {type TraceMap, originalPositionFor} from '@jridgewell/trace-mapping';
-// TODO: replace with `util.getCallSites()`.
-import callsites from 'callsites';
-import {SourceMapCache, mapSourcePosition} from './SourceMapCache';
+import {
+  type MappedPosition,
+  SourceMapCache,
+  mapSourcePosition,
+} from './SourceMapCache';
+import {getNodeCallSite} from './nodeCallSite';
 import {nodeFileReader} from './nodeFileReader';
-import type {SourceMapRegistry} from './types';
+import type {CallSite, SourceMapRegistry} from './types';
 
 export interface SourceMapSupportInstallOptions {
   /** Turns off the once-per-map warning about maps that cannot be parsed. */
   suppressWarnings?: boolean;
 }
 
-// Copied from https://github.com/rexxars/sourcemap-decorate-callsites/blob/5b9735a156964973a75dc62fd2c7f0c1975458e8/lib/index.js#L113-L158
-export const addSourceMapConsumer = (
-  callsite: callsites.CallSite,
-  tracer: TraceMap,
-): void => {
-  const getLineNumber = callsite.getLineNumber.bind(callsite);
-  const getColumnNumber = callsite.getColumnNumber.bind(callsite);
-  let position: ReturnType<typeof originalPositionFor> | null = null;
+function mapCallSite(callSite: CallSite, tracer: TraceMap): CallSite {
+  // The needle is zero-based while V8 counts columns from one, so looking up
+  // V8's number directly finds the segment one column to the right.
+  const column = callSite.columnNumber - 1;
+  const line = callSite.lineNumber;
 
-  function getPosition() {
-    if (position != null) {
-      return position;
-    }
-
-    // The needle is zero-based while V8 counts columns from one, so looking up
-    // V8's number directly finds the segment one column to the right.
-    const line = getLineNumber();
-    const column = (getColumnNumber() ?? 1) - 1;
-
-    // The tracer throws on out-of-range needles.
-    position =
-      line == null || line < 1 || column < 0
-        ? {column: null, line: null, name: null, source: null}
-        : originalPositionFor(tracer, {column, line});
-
-    return position;
+  // The tracer throws on out-of-range needles.
+  if (line < 1 || column < 0) {
+    return callSite;
   }
 
-  Object.defineProperties(callsite, {
-    getColumnNumber: {
-      value() {
-        // TODO: return `column + 1` in Jest 31, so this matches V8 and
-        // jest-circus. Reported zero-based until then, which is what
-        // `--testLocationInResults` documents for jest-jasmine2, and changing
-        // it breaks anyone reading that field. An unmapped position falls back
-        // to V8's one-based column, as it always has — the Jest 31 change
-        // turns that fallback consistent instead of one off.
-        const {column} = getPosition();
+  const position = originalPositionFor(tracer, {column, line});
 
-        return column ?? getColumnNumber();
-      },
-      writable: false,
-    },
-    getLineNumber: {
-      value() {
-        const {line} = getPosition();
+  if (position.line == null) {
+    return callSite;
+  }
 
-        return line ?? getLineNumber();
-      },
-      writable: false,
-    },
-  });
-};
+  return {
+    ...callSite,
+    columnNumber: position.column + 1,
+    lineNumber: position.line,
+  };
+}
 
 // V8 treats an empty name as no name at all. Every fallback below has to keep
 // doing the same, which is why none of them can become `??`.
@@ -85,21 +58,98 @@ function frameToString(frame: NodeJS.CallSite): string {
   return (frame as unknown as {toString(): string}).toString();
 }
 
+// A frame as `callSiteToString` reads it: V8's own answers, apart from the
+// position or the eval origin that a source map moved.
+class MappedCallSite {
+  private readonly frame: NodeJS.CallSite;
+  private readonly position: MappedPosition | null;
+  private readonly evalOrigin: string | null;
+
+  constructor(
+    frame: NodeJS.CallSite,
+    position: MappedPosition | null,
+    evalOrigin: string | null,
+  ) {
+    this.frame = frame;
+    this.position = position;
+    this.evalOrigin = evalOrigin;
+  }
+
+  isNative(): boolean {
+    return this.frame.isNative();
+  }
+
+  isEval(): boolean {
+    return this.frame.isEval();
+  }
+
+  isConstructor(): boolean {
+    return this.frame.isConstructor();
+  }
+
+  isToplevel(): boolean {
+    return this.frame.isToplevel();
+  }
+
+  getTypeName(): string | null {
+    return this.frame.getTypeName();
+  }
+
+  getMethodName(): string | null {
+    return this.frame.getMethodName();
+  }
+
+  getEvalOrigin(): string | undefined {
+    return this.evalOrigin ?? this.frame.getEvalOrigin();
+  }
+
+  getScriptNameOrSourceURL(): string | null {
+    return this.position == null
+      ? this.frame.getScriptNameOrSourceURL()
+      : this.position.source;
+  }
+
+  getLineNumber(): number | null {
+    return this.position == null
+      ? this.frame.getLineNumber()
+      : this.position.line;
+  }
+
+  getColumnNumber(): number | null {
+    if (this.position == null) {
+      return this.frame.getColumnNumber();
+    }
+
+    return this.position.column == null ? null : this.position.column + 1;
+  }
+
+  // Deliberately the name at the frame's *own* mapped position, which is the
+  // identifier being called there rather than the enclosing function. It
+  // annotates each frame with the call on that line — `at Object.toBeTruthy
+  // (assertionCount.test.js:12:17)` — which is what makes a failing
+  // assertion's stack readable. Taking the caller's position instead would be
+  // the spec-correct reading and would collapse these to `Object.<anonymous>`.
+  getFunctionName(): string | null {
+    return isPresent(this.position?.name)
+      ? this.position.name
+      : this.frame.getFunctionName();
+  }
+}
+
 // Copied almost verbatim from the V8 source, by way of `source-map-support`.
 // Every non-native frame is rendered through this rather than through V8's own
 // `CallSite#toString`, so it decides the exact shape of every stack frame Jest
 // prints.
-function callSiteToString(this: NodeJS.CallSite): string {
+function callSiteToString(callSite: MappedCallSite): string {
   let fileLocation = '';
-  let fileName;
 
-  if (this.isNative()) {
+  if (callSite.isNative()) {
     fileLocation = 'native';
   } else {
-    fileName = this.getScriptNameOrSourceURL();
+    const fileName = callSite.getScriptNameOrSourceURL();
 
-    if (!isPresent(fileName) && this.isEval()) {
-      fileLocation = `${this.getEvalOrigin() ?? ''}, `;
+    if (!isPresent(fileName) && callSite.isEval()) {
+      fileLocation = `${callSite.getEvalOrigin() ?? ''}, `;
     }
 
     // Source code does not originate from a file and is not native, but we can
@@ -107,12 +157,12 @@ function callSiteToString(this: NodeJS.CallSite): string {
     // string.
     fileLocation += orAnonymous(fileName);
 
-    const lineNumber = this.getLineNumber();
+    const lineNumber = callSite.getLineNumber();
 
     if (lineNumber != null) {
       fileLocation += `:${lineNumber}`;
 
-      const columnNumber = this.getColumnNumber();
+      const columnNumber = callSite.getColumnNumber();
 
       if (columnNumber != null && columnNumber !== 0) {
         fileLocation += `:${columnNumber}`;
@@ -121,13 +171,13 @@ function callSiteToString(this: NodeJS.CallSite): string {
   }
 
   let line = '';
-  const functionName = this.getFunctionName();
-  const isConstructor = this.isConstructor();
-  const isMethodCall = !(this.isToplevel() || isConstructor);
+  const functionName = callSite.getFunctionName();
+  const isConstructor = callSite.isConstructor();
+  const isMethodCall = !(isConstructor || callSite.isToplevel());
 
   if (isMethodCall) {
-    const typeName = this.getTypeName();
-    const methodName = this.getMethodName();
+    const typeName = callSite.getTypeName();
+    const methodName = callSite.getMethodName();
 
     if (isPresent(functionName)) {
       if (isPresent(typeName) && !functionName.startsWith(typeName)) {
@@ -137,8 +187,8 @@ function callSiteToString(this: NodeJS.CallSite): string {
       line += functionName;
 
       if (
-        isPresent(methodName) &&
         functionName !== methodName &&
+        isPresent(methodName) &&
         !functionName.endsWith(`.${methodName}`)
       ) {
         line += ` [as ${methodName}]`;
@@ -155,23 +205,6 @@ function callSiteToString(this: NodeJS.CallSite): string {
   }
 
   return `${line} (${fileLocation})`;
-}
-
-function cloneCallSite(frame: NodeJS.CallSite): NodeJS.CallSite {
-  const clone: Record<string, unknown> = {};
-  const source = frame as unknown as Record<string, unknown>;
-
-  for (const name of Object.getOwnPropertyNames(Object.getPrototypeOf(frame))) {
-    // Resolved at call time rather than now, so that accessors on the
-    // prototype are not invoked here.
-    clone[name] = /^(?:is|get)/.test(name)
-      ? () => (source[name] as () => unknown).call(frame)
-      : source[name];
-  }
-
-  clone.toString = callSiteToString;
-
-  return clone as unknown as NodeJS.CallSite;
 }
 
 function mapEvalOrigin(cache: SourceMapCache, origin: string): string {
@@ -201,12 +234,9 @@ function mapEvalOrigin(cache: SourceMapCache, origin: string): string {
   return origin;
 }
 
-function wrapCallSite(
-  cache: SourceMapCache,
-  frame: NodeJS.CallSite,
-): NodeJS.CallSite {
+function formatFrame(cache: SourceMapCache, frame: NodeJS.CallSite): string {
   if (frame.isNative()) {
-    return frame;
+    return frameToString(frame);
   }
 
   // Most call sites will return the source file from `getFileName()`, but code
@@ -224,40 +254,21 @@ function wrapCallSite(
       line: frame.getLineNumber(),
       source,
     });
-    const mapped = cloneCallSite(frame);
-    const originalGetFunctionName = mapped.getFunctionName.bind(mapped);
 
-    // Deliberately the name at the frame's *own* mapped position, which is the
-    // identifier being called there rather than the enclosing function. It
-    // annotates each frame with the call on that line — `at Object.toBeTruthy
-    // (assertionCount.test.js:12:17)` — which is what makes a failing
-    // assertion's stack readable. Taking the caller's position instead would be
-    // the spec-correct reading and would collapse these to `Object.<anonymous>`.
-    mapped.getFunctionName = () =>
-      isPresent(position.name) ? position.name : originalGetFunctionName();
-    mapped.getFileName = () => position.source;
-    mapped.getLineNumber = () => position.line;
-    mapped.getColumnNumber = () =>
-      position.column == null ? null : position.column + 1;
-    mapped.getScriptNameOrSourceURL = () => position.source;
-
-    return mapped;
+    return callSiteToString(new MappedCallSite(frame, position, null));
   }
 
   // Code called using eval() needs special handling
   const origin = frame.isEval() ? frame.getEvalOrigin() : undefined;
 
   if (isPresent(origin)) {
-    const mapped = cloneCallSite(frame);
-    const mappedOrigin = mapEvalOrigin(cache, origin);
-
-    mapped.getEvalOrigin = () => mappedOrigin;
-
-    return mapped;
+    return callSiteToString(
+      new MappedCallSite(frame, null, mapEvalOrigin(cache, origin)),
+    );
   }
 
   // If we get here then we were unable to change the source position
-  return frame;
+  return frameToString(frame);
 }
 
 export class SourceMapSupport {
@@ -319,19 +330,11 @@ export class SourceMapSupport {
   }
 
   /** One remapped `CallSite`, `level` frames above the caller. */
-  getCallsite(
-    level: number,
-    sourceMaps?: SourceMapRegistry | null,
-  ): callsites.CallSite {
-    const levelAfterThisCall = level + 1;
-    const stack = callsites()[levelAfterThisCall];
-    const sourceMap = this.cacheFor(sourceMaps).get(stack.getFileName() ?? '');
+  getCallsite(level: number, sourceMaps?: SourceMapRegistry | null): CallSite {
+    const callSite = getNodeCallSite(level + 1);
+    const sourceMap = this.cacheFor(sourceMaps).get(callSite.scriptName);
 
-    if (sourceMap != null) {
-      addSourceMapConsumer(stack, sourceMap);
-    }
-
-    return stack;
+    return sourceMap == null ? callSite : mapCallSite(callSite, sourceMap);
   }
 
   // One cache per registry, so repeated lookups in a test file reuse it.
@@ -401,9 +404,7 @@ export class SourceMapSupport {
 
     return (
       errorString +
-      stack
-        .map(frame => `\n    at ${frameToString(wrapCallSite(cache, frame))}`)
-        .join('')
+      stack.map(frame => `\n    at ${formatFrame(cache, frame)}`).join('')
     );
   }
 }

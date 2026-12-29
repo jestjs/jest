@@ -12,12 +12,11 @@ function toCustomMatch(callback, expectation) {
 
   if (actual === expectation) {
     return {pass: true};
-  } else {
-    return {
-      message: () => `Expected "${expectation}" but got "${actual}"`,
-      pass: false,
-    };
   }
+  return {
+    message: () => `Expected "${expectation}" but got "${actual}"`,
+    pass: false,
+  };
 }
 
 expect.extend({

@@ -17,6 +17,39 @@ import {
 import type {Config} from '@jest/types';
 import {formatStackTrace} from 'jest-message-util';
 
+// Not every environment has all of these, so a name that is missing in the
+// current one is not a mistake.
+const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
+  'Date',
+  'Temporal',
+  'cancelAnimationFrame',
+  'cancelIdleCallback',
+  'clearImmediate',
+  'clearInterval',
+  'clearTimeout',
+  'hrtime',
+  'nextTick',
+  'performance',
+  'queueMicrotask',
+  'requestAnimationFrame',
+  'requestIdleCallback',
+  'setImmediate',
+  'setInterval',
+  'setTimeout',
+]);
+
+function assertFakeableNames({doNotFake = []}: Config.FakeTimersConfig): void {
+  for (const name of doNotFake) {
+    if (!FAKEABLE_APIS.has(name)) {
+      throw new TypeError(
+        `The \`doNotFake\` option of fake timers has an unknown name "${name}". The names are ${[
+          ...FAKEABLE_APIS,
+        ].join(', ')}.`,
+      );
+    }
+  }
+}
+
 export default class FakeTimers {
   private _clock!: InstalledClock;
   private readonly _config: Config.ProjectConfig;
@@ -137,13 +170,21 @@ export default class FakeTimers {
   }
 
   useRealTimers(): void {
-    if (this._fakingTime) {
-      this._clock.uninstall();
-      this._fakingTime = false;
+    if (!this._fakingTime) {
+      return;
     }
+
+    this._clock.uninstall();
+    this._fakingTime = false;
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
+    // Checked first, so an error doesn't remove the current clock.
+    assertFakeableNames({
+      ...this._config.fakeTimers,
+      ...fakeTimersConfig,
+    } as Config.FakeTimersConfig);
+
     if (this._fakingTime) {
       this._clock.uninstall();
     }
@@ -156,11 +197,13 @@ export default class FakeTimers {
   }
 
   reset(): void {
-    if (this._checkFakeTimers()) {
-      const {now} = this._clock;
-      this._clock.reset();
-      this._clock.setSystemTime(now);
+    if (!this._checkFakeTimers()) {
+      return;
     }
+
+    const {now} = this._clock;
+    this._clock.reset();
+    this._clock.setSystemTime(now);
   }
 
   setSystemTime(now?: number | Date | TemporalTimelike): void {

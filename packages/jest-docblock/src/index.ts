@@ -12,18 +12,19 @@ export type Pragmas = Record<string, string | Array<string>>;
 
 const commentEndRe = /\*\/$/;
 const commentStartRe = /^\/\*\*?/;
-const docblockRe = /^\s*(\/\*\*?(.|\r?\n)*?\*\/)/;
+const docblockRe = /^\s*\/\*\*?(?:.|\r?\n)*?\*\//;
 const leadingCommentRe = /^\s*(\/\/[^\n\r]*|\/\*\*?(?:.|\r?\n)*?\*\/)/;
-const lineCommentRe = /(^|\s+)\/\/([^\n\r]*)/g;
-const ltrimNewlineRe = /^(\r?\n)+/;
+const lineCommentRe = /(?:^|(?<!\s)\s+)\/\/[^\n\r]*/g;
+const ltrimNewlineRe = /^(?:\r?\n)+/;
 const multilineRe =
-  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/[^]*)([^\s@][^\n\r@]+?) *\r?\n/g;
+  // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
+  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]+?) *\r?\n/g;
 const propertyRe = /(?:^|\r?\n) *@(\S+) *([^\n\r]*)/g;
 const stringStartRe = /(\r?\n|^) *\* ?/g;
 const STRING_ARRAY: ReadonlyArray<string> = [];
 
 export function extract(contents: string): string {
-  const match = contents.match(docblockRe);
+  const match = docblockRe.exec(contents);
   return match ? match[0].trimStart() : '';
 }
 
@@ -32,7 +33,7 @@ export function extractAll(contents: string): Array<string> {
   let rest = contents;
   let match;
 
-  while ((match = rest.match(leadingCommentRe))) {
+  while ((match = leadingCommentRe.exec(rest))) {
     const comment = match[1];
     if (!comment.startsWith('//')) {
       docblocks.push(comment);
@@ -44,7 +45,7 @@ export function extractAll(contents: string): Array<string> {
 }
 
 export function strip(contents: string): string {
-  const matchResult = contents.match(docblockRe);
+  const matchResult = docblockRe.exec(contents);
   const match = matchResult?.[0];
   return match == null ? contents : contents.slice(match.length);
 }

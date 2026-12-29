@@ -16,6 +16,36 @@ const EXCEPTIONS = new Set([
   '@types/node',
 ]);
 
+/**
+ * Breadth-first, so the returned path is the shortest cycle through `start`.
+ *
+ * @param {string} start
+ * @param {Map<string, Array<string>>} dependenciesByWorkspace
+ * @returns {Array<string> | null}
+ */
+function findShortestCycle(start, dependenciesByWorkspace) {
+  const queue = [[start]];
+  const visited = new Set();
+
+  while (queue.length > 0) {
+    const path = queue.shift();
+    const dependencies = dependenciesByWorkspace.get(path.at(-1)) ?? [];
+    for (const dependency of dependencies) {
+      if (dependency === start) {
+        return [...path, start];
+      }
+      if (visited.has(dependency)) {
+        continue;
+      }
+
+      visited.add(dependency);
+      queue.push([...path, dependency]);
+    }
+  }
+
+  return null;
+}
+
 module.exports = defineConfig({
   async constraints({Yarn}) {
     const allNonPeerDeps = Yarn.dependencies().filter(
@@ -25,8 +55,7 @@ module.exports = defineConfig({
     // 1. Enforce same dependency version across workspaces (with exceptions)
     for (const dependency of Yarn.dependencies()) {
       const {ident, type} = dependency;
-      if (type === 'peerDependencies') continue;
-      if (EXCEPTIONS.has(ident)) continue;
+      if (type === 'peerDependencies' || EXCEPTIONS.has(ident)) continue;
       const allDeps = allNonPeerDeps.filter(d => d.ident === ident);
       const uniqueRanges = [...new Set(allDeps.map(d => d.range))];
       if (uniqueRanges.length > 1) {
@@ -101,6 +130,32 @@ module.exports = defineConfig({
           workspace.set(field, `./${value}`);
         }
       }
+    }
+
+    // 8. Prevent circular dependencies between workspaces, devDependencies included
+    const workspaceNames = new Set(Yarn.workspaces().map(w => w.ident));
+    const dependenciesByWorkspace = new Map(
+      Yarn.workspaces().map(workspace => [
+        workspace.ident,
+        Yarn.dependencies({workspace})
+          .map(d => d.ident)
+          .filter(ident => workspaceNames.has(ident)),
+      ]),
+    );
+    const reportedWorkspaces = new Set();
+    for (const workspace of Yarn.workspaces()) {
+      if (reportedWorkspaces.has(workspace.ident)) {
+        continue;
+      }
+      const cycle = findShortestCycle(workspace.ident, dependenciesByWorkspace);
+      if (!cycle) {
+        continue;
+      }
+
+      for (const ident of cycle) {
+        reportedWorkspaces.add(ident);
+      }
+      workspace.error(`Circular dependency: ${cycle.join(' -> ')}`);
     }
   },
 });

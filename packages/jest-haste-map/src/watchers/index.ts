@@ -38,6 +38,7 @@ const MAX_WAIT_TIME = 240_000;
 export class WatcherDriver {
   private readonly _console: Console;
   private readonly _extensions: Array<string>;
+  private readonly _getWatchmanClock: (watchRoot: string) => string | undefined;
   private readonly _ignorePattern: HasteRegExp | undefined;
   private readonly _onError: (error: Error) => void;
   private readonly _roots: Array<string>;
@@ -47,6 +48,7 @@ export class WatcherDriver {
   constructor(opts: {
     console: Console;
     extensions: Array<string>;
+    getWatchmanClock: (watchRoot: string) => string | undefined;
     ignorePattern: HasteRegExp | undefined;
     onError: (error: Error) => void;
     roots: Array<string>;
@@ -54,6 +56,7 @@ export class WatcherDriver {
   }) {
     this._console = opts.console;
     this._extensions = opts.extensions;
+    this._getWatchmanClock = opts.getWatchmanClock;
     this._ignorePattern = opts.ignorePattern;
     this._onError = opts.onError;
     this._roots = opts.roots;
@@ -94,6 +97,7 @@ export class WatcherDriver {
     const watcher = new Backend(root, {
       console: this._console,
       dot: true,
+      getInitialClock: this._getWatchmanClock,
       glob: this._extensions.map(ext => `**/*.${ext}`),
       ignored: this._ignorePattern,
       useWatchman: this._useWatchman,

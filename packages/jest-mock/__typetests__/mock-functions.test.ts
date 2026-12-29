@@ -333,13 +333,9 @@ describe('jest.fn()', () => {
 
     if (returnValue.type === 'incomplete') {
       expect(returnValue.value).type.toBe<undefined>();
-    }
-
-    if (returnValue.type === 'return') {
+    } else if (returnValue.type === 'return') {
       expect(returnValue.value).type.toBe<boolean>();
-    }
-
-    if (returnValue.type === 'throw') {
+    } else if (returnValue.type === 'throw') {
       expect(returnValue.value).type.toBe<unknown>();
     }
   });
@@ -550,6 +546,20 @@ describe('jest.fn()', () => {
     expect(overloaded.mockRejectedValueOnce).type.toBeCallableWith(
       new Error('boom'),
     );
+  });
+
+  test('.mockResolvedValue() / .mockRejectedValue() preserve Promise members of return unions', () => {
+    const mock = fn<() => string | PromiseLike<number>>();
+
+    expect(
+      mock
+        .mockResolvedValue(123)
+        .mockResolvedValueOnce(456)
+        .mockRejectedValue(new Error('boom'))
+        .mockRejectedValueOnce(new Error('boom')),
+    ).type.toBe<Mock<() => string | PromiseLike<number>>>();
+    expect(mock.mockResolvedValue).type.not.toBeCallableWith('test');
+    expect(mock.mockResolvedValueOnce).type.not.toBeCallableWith('test');
   });
 
   test('.withImplementation()', () => {

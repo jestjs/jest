@@ -36,7 +36,7 @@ test('Object with stack prop thrown during test', () => {
 
 test('Error during test', () => {
   // eslint-disable-next-line no-undef
-  doesNotExist.alsoThisNot;
+  doesNotExist.alsoThisNot();
 });
 
 test('done(Error)', done => {

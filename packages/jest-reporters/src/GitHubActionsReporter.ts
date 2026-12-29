@@ -164,13 +164,13 @@ export default class GitHubActionsReporter extends BaseReporter {
     const computedTotal = passedTestSuites + failedTestSuites;
     if (computedTotal < totalTestSuites) {
       return false;
-    } else if (computedTotal === totalTestSuites) {
-      return true;
-    } else {
-      throw new Error(
-        `Sum(${computedTotal}) of passed (${passedTestSuites}) and failed (${failedTestSuites}) test suites is greater than the total number of test suites (${totalTestSuites}). Please report the bug at https://github.com/jestjs/jest/issues`,
-      );
     }
+    if (computedTotal === totalTestSuites) {
+      return true;
+    }
+    throw new Error(
+      `Sum(${computedTotal}) of passed (${passedTestSuites}) and failed (${failedTestSuites}) test suites is greater than the total number of test suites (${totalTestSuites}). Please report the bug at https://github.com/jestjs/jest/issues`,
+    );
   }
 
   private printFullResult(context: TestContext, results: TestResult): void {
@@ -425,28 +425,30 @@ export default class GitHubActionsReporter extends BaseReporter {
       let testDir = result.testFilePath;
       testDir = testDir.replace(rootDir, '');
       testDir = testDir.slice(1);
-      if (result.failureMessage) {
-        if (!written) {
-          this.log('');
-          written = true;
-        }
-        this.startGroup(`Errors thrown in ${testDir}`);
-        if (
-          consoleLog &&
-          !this.options.silent &&
-          !(context.context.config.verbose ?? this.globalConfig.verbose)
-        ) {
-          this.log(
-            getConsoleOutput(
-              consoleLog,
-              context.context.config,
-              this.globalConfig,
-            ),
-          );
-        }
-        this.log(result.failureMessage);
-        this.endGroup();
+      if (!result.failureMessage) {
+        continue;
       }
+
+      if (!written) {
+        this.log('');
+        written = true;
+      }
+      this.startGroup(`Errors thrown in ${testDir}`);
+      if (
+        consoleLog &&
+        !this.options.silent &&
+        !(context.context.config.verbose ?? this.globalConfig.verbose)
+      ) {
+        this.log(
+          getConsoleOutput(
+            consoleLog,
+            context.context.config,
+            this.globalConfig,
+          ),
+        );
+      }
+      this.log(result.failureMessage);
+      this.endGroup();
     }
     return written;
   }

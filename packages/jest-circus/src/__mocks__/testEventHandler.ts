@@ -56,10 +56,12 @@ const testEventHandler: Circus.EventHandler = (event, state) => {
       console.log(event.name);
   }
 
-  if (event.name === 'run_finish') {
-    console.log('');
-    console.log(`unhandledErrors: ${String(state.unhandledErrors.length)}`);
+  if (event.name !== 'run_finish') {
+    return;
   }
+
+  console.log('');
+  console.log(`unhandledErrors: ${String(state.unhandledErrors.length)}`);
 };
 
 export default testEventHandler;

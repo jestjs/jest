@@ -64,7 +64,7 @@ function renderTime(runTime: number, estimatedTime: number, width: number) {
 
   // Only show a progress bar if the test run is actually going to take
   // some time.
-  if (estimatedTime > 2 && runTime < estimatedTime && width) {
+  if (width && estimatedTime > 2 && runTime < estimatedTime) {
     const availableWidth = Math.min(PROGRESS_BAR_WIDTH, width);
     const length = Math.min(
       Math.floor((runTime / estimatedTime) * availableWidth),

@@ -33,11 +33,19 @@ function stringToBytes(
     if (Number.isNaN(Number.parseFloat(input.slice(-1)))) {
       // eslint-disable-next-line prefer-const
       let [, numericString, trailingChars] =
-        input.match(/(.*?)([^\d.-]+)$/i) || [];
+        // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-super-linear-move -- config values are short
+        input.match(/(.*?)([^\d.-]+)$/) || [];
 
       if (trailingChars && numericString) {
-        const numericValue = Number.parseFloat(numericString);
+        const numericValue = Number(numericString);
         trailingChars = trailingChars.toLowerCase();
+
+        if (
+          !(numericValue >= 0) ||
+          (trailingChars === '%' && numericValue > 100)
+        ) {
+          throw new Error('Unexpected input');
+        }
 
         switch (trailingChars) {
           case '%':
@@ -63,26 +71,26 @@ function stringToBytes(
 
       // It ends in some kind of char so we need to do some parsing
     } else {
-      input = Number.parseFloat(input);
+      input = Number(input);
     }
   }
 
   if (typeof input === 'number') {
     if (input === 0) {
       return 0;
-    } else if (input <= 1 && input > 0) {
+    }
+    if (input <= 1 && input > 0) {
       if (percentageReference) {
         return Math.floor(input * percentageReference);
-      } else {
-        throw new Error(
-          'For a percentage based memory limit a percentageReference must be supplied',
-        );
       }
-    } else if (input > 1) {
-      return Math.floor(input);
-    } else {
-      throw new Error('Unexpected numerical input');
+      throw new Error(
+        'For a percentage based memory limit a percentageReference must be supplied',
+      );
     }
+    if (Number.isSafeInteger(input) && input > 1) {
+      return input;
+    }
+    throw new Error('Unexpected numerical input');
   }
 
   throw new Error('Unexpected input');

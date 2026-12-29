@@ -65,7 +65,8 @@ const WATCH_PROJECT_MOCK = {
   },
 };
 
-const createMap = obj => new Map(Object.keys(obj).map(key => [key, obj[key]]));
+const createMap = obj =>
+  new Map(Object.entries(obj).map(([key, value]) => [key, value]));
 
 describe('watchman watch', () => {
   beforeEach(() => {
@@ -354,7 +355,7 @@ describe('watchman watch', () => {
     );
   });
 
-  test('properly resets the file map when only one watcher is reset', async () => {
+  test('resets only the files of the watch root that is fresh', async () => {
     mockResponse = {
       'list-capabilities': {
         [undefined]: {
@@ -404,10 +405,13 @@ describe('watchman watch', () => {
       [VEGETABLES_RELATIVE]: 'c:fake-clock:2',
     });
 
+    const durian = path.join(VEGETABLES_RELATIVE, 'durian.json');
+    const files = new Map([...mockFiles, [durian, ['', 34, 44, 0, '', null]]]);
+
     const {changedFiles, hasteMap, removedFiles} = await watchmanCrawl({
       data: {
         clocks,
-        files: mockFiles,
+        files,
       },
       extensions: ['js', 'json'],
       ignore: pearMatcher,
@@ -424,13 +428,72 @@ describe('watchman watch', () => {
 
     expect(changedFiles).toBeUndefined();
 
+    // The delta for fruits lists only kiwi, so its other files are unchanged.
+    expect(hasteMap.files).toEqual(
+      createMap({
+        [KIWI_RELATIVE]: ['', 42, 52, 0, '', null],
+        [MELON_RELATIVE]: ['', 33, 43, 0, '', null],
+        [STRAWBERRY_RELATIVE]: ['', 30, 40, 0, '', null],
+        [TOMATO_RELATIVE]: ['', 31, 41, 0, '', null],
+      }),
+    );
+
+    expect(removedFiles).toEqual(
+      createMap({[durian]: ['', 34, 44, 0, '', null]}),
+    );
+  });
+
+  test('keeps the files of a watch root nested in a fresh one', async () => {
+    mockResponse = {
+      query: {
+        [ROOT_MOCK]: {
+          clock: 'c:fake-clock:3',
+          files: [
+            {
+              exists: true,
+              mtime_ms: {toNumber: () => 42},
+              name: 'fruits/kiwi.js',
+              size: 52,
+            },
+          ],
+          is_fresh_instance: true,
+          version: '4.5.0',
+        },
+        [VEGETABLES]: {
+          clock: 'c:fake-clock:4',
+          files: [],
+          is_fresh_instance: false,
+          version: '4.5.0',
+        },
+      },
+      'watch-project': {
+        [FRUITS]: WATCH_PROJECT_MOCK[FRUITS],
+        [VEGETABLES]: {
+          watch: forcePOSIXPaths(VEGETABLES),
+        },
+      },
+    };
+
+    const {hasteMap, removedFiles} = await watchmanCrawl({
+      data: {
+        clocks: createMap({
+          '': 'c:fake-clock:1',
+          [VEGETABLES_RELATIVE]: 'c:fake-clock:2',
+        }),
+        files: mockFiles,
+      },
+      extensions: ['js', 'json'],
+      ignore: pearMatcher,
+      rootDir: ROOT_MOCK,
+      roots: ROOTS,
+    });
+
     expect(hasteMap.files).toEqual(
       createMap({
         [KIWI_RELATIVE]: ['', 42, 52, 0, '', null],
         [MELON_RELATIVE]: ['', 33, 43, 0, '', null],
       }),
     );
-
     expect(removedFiles).toEqual(
       createMap({
         [STRAWBERRY_RELATIVE]: ['', 30, 40, 0, '', null],
@@ -725,5 +788,50 @@ describe('watchman watch', () => {
 
     const client = watchman.Client.mock.instances[0];
     expect(client.connect).not.toHaveBeenCalled();
+  });
+
+  describe('when the client fails without calling back', () => {
+    // fb-watchman emits `error` on the client (e.g. when `watchman
+    // get-sockname` fails) and never calls the queued command's callback.
+    const failClient = () => {
+      const [, onError] = watchman.Client.prototype.on.mock.calls.findLast(
+        ([event]) => event === 'error',
+      );
+      onError(new Error('get-sockname returned with exit code=1'));
+    };
+
+    const crawl = () =>
+      watchmanCrawl({
+        data: {
+          clocks: new Map(),
+          files: new Map(),
+        },
+        extensions: ['js', 'json'],
+        ignore: pearMatcher,
+        rootDir: ROOT_MOCK,
+        roots: ROOTS,
+      });
+
+    test('rejects a pending capability check', async () => {
+      watchman.Client.prototype.capabilityCheck.mockImplementationOnce(() =>
+        setImmediate(failClient),
+      );
+
+      await expect(crawl()).rejects.toThrow(
+        'Watchman error: get-sockname returned with exit code=1.',
+      );
+      expect(watchman.Client.mock.instances.at(-1).end).toHaveBeenCalled();
+    });
+
+    test('rejects a pending command', async () => {
+      watchman.Client.prototype.command.mockImplementationOnce(() =>
+        setImmediate(failClient),
+      );
+
+      await expect(crawl()).rejects.toThrow(
+        'Watchman error: get-sockname returned with exit code=1.',
+      );
+      expect(watchman.Client.mock.instances.at(-1).end).toHaveBeenCalled();
+    });
   });
 });

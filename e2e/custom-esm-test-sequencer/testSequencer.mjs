@@ -10,6 +10,8 @@ import Sequencer from '@jest/test-sequencer';
 export default class CustomSequencer extends Sequencer {
   sort(tests) {
     const copyTests = [...tests];
-    return copyTests.sort((testA, testB) => (testA.path > testB.path ? 1 : -1));
+    return copyTests.sort((testA, testB) =>
+      testA.path.localeCompare(testB.path),
+    );
   }
 }

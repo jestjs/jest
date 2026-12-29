@@ -126,8 +126,8 @@ describe('jest-each', () => {
             {foo: 'bar'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
           [
             'world',
@@ -138,8 +138,8 @@ describe('jest-each', () => {
             {baz: 'qux'},
             () => {},
             [],
-            Number.POSITIVE_INFINITY,
-            Number.NaN,
+            Infinity,
+            NaN,
           ],
         ]);
         const testFunction = get(eachObject, keyPath);
@@ -352,8 +352,8 @@ describe('jest-each', () => {
             f: {key: 'foo'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
           {
             a: 'world',
@@ -364,8 +364,8 @@ describe('jest-each', () => {
             f: {key: 'bar'},
             g: () => {},
             h: [],
-            i: Number.POSITIVE_INFINITY,
-            j: Number.NaN,
+            i: Infinity,
+            j: NaN,
           },
         ]);
         const testFunction = get(eachObject, keyPath);
@@ -511,6 +511,23 @@ describe('jest-each', () => {
         );
       });
 
+      test('keeps a `.` that is not part of a $variable.path in the title', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)([
+          {major: 1, minor: 2, next: {major: 3}},
+        ]);
+        const testFunction = get(eachObject, keyPath);
+        testFunction('v$major.$minor is below $next.major.', noop);
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'v1.2 is below 3.',
+          expectFunction,
+          undefined,
+        );
+      });
+
       test('does not treat a `.` in a key as a wildcard matching any variable', () => {
         const globalTestMocks = getGlobalTestMocks();
         const eachObject = each.withGlobal(globalTestMocks)([{'.': 'dot'}]);
@@ -606,6 +623,21 @@ describe('jest-each', () => {
       });
     });
   }
+
+  test('numbers object rows when %$ is the only placeholder', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([
+      {name: 'foo'},
+      {name: 'bar'},
+    ]);
+
+    eachObject.test('case %$', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['case 1', expectFunction, undefined],
+      ['case 2', expectFunction, undefined],
+    ]);
+  });
 
   describe('done callback', () => {
     test.each([
@@ -736,6 +768,23 @@ describe('jest-each', () => {
         );
         expect(globalMock).toHaveBeenCalledWith(
           'expected string: joe %d %d 10 %%s {"foo": "bar"}',
+          expectFunction,
+          undefined,
+        );
+      });
+
+      test('calls global with title without interpolating placeholders inside a printed value', () => {
+        const globalTestMocks = getGlobalTestMocks();
+        const eachObject = each.withGlobal(globalTestMocks)([
+          [{format: '%d/%m'}, ['%s'], {format: '%j'}, {format: '%p'}, 'done'],
+        ]);
+        const testFunction = get(eachObject, keyPath);
+        testFunction('expected string: %p %j %o %s %s', () => {});
+
+        const globalMock = get(globalTestMocks, keyPath);
+        expect(globalMock).toHaveBeenCalledTimes(1);
+        expect(globalMock).toHaveBeenCalledWith(
+          'expected string: {"format": "%d/%m"} ["%s"] { format: \'%j\' } { format: \'%p\' } done',
           expectFunction,
           undefined,
         );

@@ -92,17 +92,21 @@ describe('SearchSource', () => {
     });
 
     it('supports unix separators', () => {
-      if (process.platform !== 'win32') {
-        const path = '/path/to/__tests__/test.js';
-        expect(searchSource.isTestFilePath(path)).toBe(true);
+      if (process.platform === 'win32') {
+        return;
       }
+
+      const path = '/path/to/__tests__/test.js';
+      expect(searchSource.isTestFilePath(path)).toBe(true);
     });
 
     it('supports win32 separators', () => {
-      if (process.platform === 'win32') {
-        const path = '\\path\\to\\__tests__\\test.js';
-        expect(searchSource.isTestFilePath(path)).toBe(true);
+      if (process.platform !== 'win32') {
+        return;
       }
+
+      const path = '\\path\\to\\__tests__\\test.js';
+      expect(searchSource.isTestFilePath(path)).toBe(true);
     });
   });
 
@@ -384,9 +388,9 @@ describe('SearchSource', () => {
         path.resolve('packages/programs (x86)/my-program.ts'),
       ]);
     });
-    it('should allow no results found', () => {
+    it('should keep a path that is not in the haste map', () => {
       const result = searchSource.filterPathsWin32(['not/exists']);
-      expect(result).toHaveLength(0);
+      expect(result).toEqual([path.resolve('not/exists')]);
     });
   });
 
@@ -488,6 +492,18 @@ describe('SearchSource', () => {
       const input = ['non-existend.js'];
       const data = await searchSource.findRelatedTestsFromPattern(input, false);
       expect(data.tests).toEqual([]);
+    });
+
+    it('reports the input paths that are not in the haste map', async () => {
+      const input = [
+        'packages/jest-core/src/__tests__/test_root/module.jsx',
+        'non-existend.js',
+      ];
+      const data = await searchSource.findRelatedTestsFromPattern(input, false);
+      expect(toPaths(data.tests).length).toBeGreaterThan(0);
+      expect(data.skippedPaths).toEqual([
+        path.resolve(process.cwd(), 'non-existend.js'),
+      ]);
     });
 
     it('returns empty search result if no related tests were found', async () => {

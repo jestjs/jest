@@ -30,8 +30,10 @@ test('finishes each attempt before retrying', () => {
 });
 
 afterAll(() => {
-  if (attempt === 2) {
-    expect(invocations).toEqual([2, 2]);
-    expect(sequentialInvocations).toBe(2);
+  if (attempt !== 2) {
+    return;
   }
+
+  expect(invocations).toEqual([2, 2]);
+  expect(sequentialInvocations).toBe(2);
 });

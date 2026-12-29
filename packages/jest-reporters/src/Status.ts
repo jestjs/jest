@@ -79,7 +79,7 @@ export default class Status {
     testCaseResult: TestCaseResult;
   }>;
   private _done: boolean;
-  private _emitScheduled: boolean;
+  private _emitTimeout?: NodeJS.Timeout;
   private _estimatedTime: number;
   private _interval?: NodeJS.Timeout;
   private _aggregatedResults?: AggregatedResult;
@@ -89,7 +89,6 @@ export default class Status {
     this._currentTests = new CurrentTestList();
     this._currentTestCases = [];
     this._done = false;
-    this._emitScheduled = false;
     this._estimatedTime = 0;
     this._showStatus = false;
   }
@@ -112,6 +111,8 @@ export default class Status {
   runFinished(): void {
     this._done = true;
     if (this._interval) clearInterval(this._interval);
+    // A pending timer would keep the process from exiting.
+    clearTimeout(this._emitTimeout);
     this._emit();
   }
 
@@ -162,20 +163,22 @@ export default class Status {
     const width = process.stdout.columns;
     let content = '\n';
     for (const record of this._currentTests.get()) {
-      if (record) {
-        const {config, testPath} = record;
-
-        const projectDisplayName = config.displayName
-          ? `${printDisplayName(config)} `
-          : '';
-        const prefix = RUNNING + projectDisplayName;
-
-        content += `${wrapAnsiString(
-          prefix +
-            trimAndFormatPath(stringLength(prefix), config, testPath, width),
-          width,
-        )}\n`;
+      if (!record) {
+        continue;
       }
+
+      const {config, testPath} = record;
+
+      const projectDisplayName = config.displayName
+        ? `${printDisplayName(config)} `
+        : '';
+      const prefix = RUNNING + projectDisplayName;
+
+      content += `${wrapAnsiString(
+        prefix +
+          trimAndFormatPath(stringLength(prefix), config, testPath, width),
+        width,
+      )}\n`;
     }
 
     if (this._showStatus && this._aggregatedResults) {
@@ -207,15 +210,16 @@ export default class Status {
   }
 
   private _debouncedEmit() {
-    if (!this._emitScheduled) {
-      // Perf optimization to avoid two separate renders When
-      // one test finishes and another test starts executing.
-      this._emitScheduled = true;
-      setTimeout(() => {
-        this._emit();
-        this._emitScheduled = false;
-      }, 100);
+    if (this._emitTimeout) {
+      return;
     }
+
+    // Perf optimization to avoid two separate renders When
+    // one test finishes and another test starts executing.
+    this._emitTimeout = setTimeout(() => {
+      this._emit();
+      this._emitTimeout = undefined;
+    }, 100);
   }
 
   private _tick() {

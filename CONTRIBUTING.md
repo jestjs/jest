@@ -2,7 +2,7 @@
 
 ## Code of Conduct
 
-Jest has adopted the OpenJS Code of Conduct that we expect project participants to adhere to. See [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
+Jest has adopted the OpenJS Code of Conduct that we expect project participants to adhere to. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Open Development
 
@@ -40,7 +40,7 @@ _Before_ submitting a pull request, please make sure the following is done…
     python --version
     ```
 
-1.  Make sure you have a compatible version of `node` installed (As of November 15th, 2023, `v20.x` is recommended).
+1.  Make sure you have a compatible version of `node` installed (the latest LTS is recommended).
 
     ```sh
     node -v
@@ -67,11 +67,19 @@ _Before_ submitting a pull request, please make sure the following is done…
 
 1.  If you've changed APIs, update the documentation.
 
-1.  Ensure the test suite passes via `yarn jest`. To run the test suite you may need to install [Mercurial](https://www.mercurial-scm.org/) (`hg`). On macOS, this can be done using [homebrew](http://brew.sh/): `brew install hg`.
+1.  Ensure the test suite passes via `yarn jest`. To run the test suite you may need to install [Mercurial](https://www.mercurial-scm.org/) (`hg`). On macOS, this can be done using [homebrew](https://brew.sh/): `brew install hg`.
 
     ```sh-session
     $ brew install hg # maybe
     $ yarn test
+    ```
+
+1.  Run the lint checks. `yarn lint` does not run the ESLint rules that need type information, so CI runs `yarn lint-ts-files` as well.
+
+    ```sh
+    yarn lint
+    yarn lint-ts-files
+    yarn lint:prettier:ci
     ```
 
 #### Changesets
@@ -90,7 +98,7 @@ Describe the change in one paragraph, for people who use Jest
 ```
 
 - Use `patch` for fixes, cleanup, refactoring and dependency updates, `minor` for features and `major` for breaking changes.
-- Name every published package you changed. If one of them does not need a release, add it by hand with `none`, since `yarn changeset` does not offer that. At least one package must have another bump type.
+- Name every published package you changed. If one of them does not need a release, add it by hand with `none`, since `yarn changeset` does not offer that.
 - Write one paragraph, without headings, lists or code blocks.
 - The changelog links to the pull request that added the changeset. Set `pr` as shown below to link to another one.
 
@@ -130,6 +138,21 @@ Snapshots:   0 total
 Time:        0.232 s, estimated 1 s
 Ran all test suites.
 ```
+
+#### Benchmarks
+
+Some packages have a benchmark in `__benchmarks__/test.mts`. Most of them use [`bench-node`](https://github.com/RafaelGSS/bench-node), which needs the `--allow-natives-syntax` flag. Build Jest first, then run the file with Node:
+
+```bash
+$ yarn build:js
+$ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
+```
+
+The comment at the top of each file shows the exact command and any arguments.
+
+If your change is meant to improve performance, include numbers from before and after it in the pull request. Run `yarn build:js` each time you switch between the two versions, and alternate between them a few times, since the results vary from run to run. Do not run anything else at the same time.
+
+Run `yarn typecheck:benchmarks` after you change a benchmark. It needs the type declarations from `yarn build`.
 
 ## Checking Constraints
 
@@ -212,7 +235,7 @@ We get translations from Crowdin, see https://crowdin.com/project/jest-v2. Any a
 
 ### Security Bugs
 
-See [SECURITY.md](./SECURITY.md) for the safe disclosure of security bugs. With that in mind, please do not file public issues; go through the process outlined there.
+See [SECURITY.md](SECURITY.md) for the safe disclosure of security bugs. With that in mind, please do not file public issues; go through the process outlined there.
 
 ## How to Get in Touch
 
@@ -264,7 +287,7 @@ Only packages that changed, and those that depend on them, get a new version. `j
 
 If publishing fails halfway, use "Re-run failed jobs". Versions that are already on npm are skipped.
 
-GitHub does not let the workflow create a release for a commit whose workflow files differ from those on `main`. If only that step fails, an admin has to create the release by hand, with the tag on the published commit and the notes from [CHANGELOG.md](./CHANGELOG.md).
+GitHub does not let the workflow create a release for a commit whose workflow files differ from those on `main`. If only that step fails, an admin has to create the release by hand, with the tag on the published commit and the notes from [CHANGELOG.md](CHANGELOG.md).
 
 If a changeset was missing from the pull request, nothing is published, and the workflow opens a new pull request with the next version. To publish the version you merged instead, remove that changeset from `main`, wait until the release is published, and add it again with `pr` set to the original pull request. Otherwise, copy the notes of the unpublished version from the changelog to the GitHub release.
 

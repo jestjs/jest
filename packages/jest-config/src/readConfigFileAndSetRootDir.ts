@@ -7,7 +7,6 @@
 
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import parseJson from 'parse-json';
 import stripJsonComments from 'strip-json-comments';
 import type {Config} from '@jest/types';
 import {type Pragmas, extract, parse} from 'jest-docblock';
@@ -24,6 +23,18 @@ interface TsLoader {
   enabled: (bool: boolean) => void;
 }
 type TsLoaderModule = 'ts-node' | 'esbuild-register';
+
+function parseJsonConfig(fileContent: string, configPath: string) {
+  try {
+    return JSON.parse(stripJsonComments(fileContent));
+  } catch (error) {
+    throw new Error(
+      `Jest: Failed to parse the JSON config file ${configPath}\n  ${error}`,
+      {cause: error},
+    );
+  }
+}
+
 // Read the configuration and set its `rootDir`
 // 1. If it's a `package.json` file, we look into its "jest" property
 // 2. If it's a `jest.config.ts`/`jest.config.cts`/`jest.config.mts` file,
@@ -87,7 +98,7 @@ export default async function readConfigFileAndSetRootDir(
       }
     } else if (isJSON) {
       const fileContent = fs.readFileSync(configPath, 'utf8');
-      configObject = parseJson(stripJsonComments(fileContent), configPath);
+      configObject = parseJsonConfig(fileContent, configPath);
     } else {
       configObject = await requireOrImportModule<any>(configPath);
     }
@@ -187,8 +198,7 @@ let registeredCompilerPromise: Promise<TsLoader>;
 
 function getRegisteredCompiler(loader: TsLoaderModule) {
   // Cache the promise to avoid multiple registrations
-  registeredCompilerPromise =
-    registeredCompilerPromise ?? registerTsLoader(loader);
+  registeredCompilerPromise ??= registerTsLoader(loader);
   return registeredCompilerPromise;
 }
 
@@ -207,7 +217,8 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         },
         ...extraTSLoaderOptions,
       });
-    } else if (loader === 'esbuild-register') {
+    }
+    if (loader === 'esbuild-register') {
       const tsLoader = await import(
         /* webpackIgnore: true */ 'esbuild-register/dist/node'
       );

@@ -131,7 +131,7 @@ More information on Node debugging can be found [here](https://nodejs.org/api/de
 
 [WebStorm](https://www.jetbrains.com/webstorm/) has built-in support for Jest. Read [Testing With Jest in WebStorm](https://blog.jetbrains.com/webstorm/2018/10/testing-with-jest-in-webstorm/) to learn more.
 
-## Caching Issues
+## Caching Issues {#caching-issues}
 
 The transform script was changed or Babel was updated and the changes aren't being recognized by Jest?
 

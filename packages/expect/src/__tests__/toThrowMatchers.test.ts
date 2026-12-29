@@ -227,6 +227,15 @@ describe('toThrow', () => {
         }).not.toThrow(Err);
       }).toThrowErrorMatchingSnapshot();
     });
+
+    test('threw, but class is a function without a prototype', () => {
+      const arrow = () => {};
+      expect(() => {
+        jestExpect(() => {
+          throw new Err('apple');
+        }).toThrow(arrow);
+      }).toThrowErrorMatchingSnapshot();
+    });
   });
 
   describe('error-message', () => {
@@ -308,6 +317,49 @@ describe('toThrow', () => {
         }).not.toThrow(expected);
       });
 
+      test('matches an error that is its own cause', () => {
+        const error = new Error('outer');
+        error.cause = error;
+        const throwError = () => {
+          throw error;
+        };
+
+        jestExpect(throwError).toThrow(error);
+        jestExpect(throwError).not.toThrow(
+          new Error('outer', {cause: '[Circular cause]'}),
+        );
+        jestExpect(throwError).not.toThrow(
+          new Error('outer', {cause: ['[Circular cause]', 0]}),
+        );
+      });
+
+      test('compares the messages in circular cause chains', () => {
+        const makeError = (message: string) => {
+          const inner = new Error(message);
+          const outer = new Error('outer', {cause: inner});
+          inner.cause = outer;
+          return outer;
+        };
+        const throwError = () => {
+          throw makeError('inner');
+        };
+
+        jestExpect(throwError).toThrow(makeError('inner'));
+        jestExpect(throwError).not.toThrow(makeError('different'));
+      });
+
+      test('distinguishes which error a circular cause points to', () => {
+        const inner = new Error('inner');
+        const outer = new Error('outer', {cause: inner});
+        inner.cause = outer;
+        const other = new Error('inner');
+        other.cause = other;
+
+        jestExpect(() => {
+          throw outer;
+        }).not.toThrow(new Error('outer', {cause: other}));
+      });
+
       test('isNot false, compare Error with object', () => {
         jestExpect(() => {
           throw errorB;
@@ -358,6 +410,17 @@ describe('toThrow', () => {
         ).toThrow(
           /^(?=.*Expected message and cause: ).*Received message and cause: /s,
         );
+      });
+
+      test('prints the circular cause in the received error', () => {
+        const error = new Error('outer');
+        error.cause = error;
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('outer')),
+        ).toThrow(/Received message and cause: .*\[Circular cause\]/);
       });
 
       test('isNot true, incorrect cause', () => {
@@ -571,7 +634,7 @@ describe('toThrow', () => {
     });
   });
 
-  describe('promise/async throws if Error-like object is returned', () => {
+  describe('promise/async throws if rejects', () => {
     const asyncFn = async (shouldThrow?: boolean, resolve?: boolean) => {
       let err;
       if (shouldThrow) {
@@ -579,9 +642,8 @@ describe('toThrow', () => {
       }
       if (resolve) {
         return err || 'apple';
-      } else {
-        throw err || 'apple';
       }
+      throw err || 'apple';
     };
 
     test('passes', async () => {
@@ -607,10 +669,10 @@ describe('toThrow', () => {
       await jestExpect(asyncFn(false, true)).resolves.not.toThrow('banana');
       await jestExpect(asyncFn(false, true)).resolves.not.toThrow(/banana/);
 
-      await jestExpect(asyncFn()).rejects.not.toThrow();
+      await jestExpect(asyncFn()).rejects.toThrow();
       await jestExpect(asyncFn()).rejects.not.toThrow(Error);
-      await jestExpect(asyncFn()).rejects.not.toThrow('apple');
-      await jestExpect(asyncFn()).rejects.not.toThrow(/apple/);
+      await jestExpect(asyncFn()).rejects.toThrow('apple');
+      await jestExpect(asyncFn()).rejects.toThrow(/apple/);
       await jestExpect(asyncFn()).rejects.not.toThrow('banana');
       await jestExpect(asyncFn()).rejects.not.toThrow(/banana/);
 
@@ -625,7 +687,7 @@ describe('toThrow', () => {
 
     test('did not throw at all', async () => {
       await expect(
-        jestExpect(asyncFn()).rejects.toThrow(),
+        jestExpect(asyncFn(false, true)).rejects.toThrow(),
       ).rejects.toThrowErrorMatchingSnapshot();
     });
 
@@ -638,6 +700,12 @@ describe('toThrow', () => {
     test('threw, but should not have', async () => {
       await expect(
         jestExpect(asyncFn(true)).rejects.not.toThrow(),
+      ).rejects.toThrowErrorMatchingSnapshot();
+    });
+
+    test('rejects with non-Error value, expected substring does not match', async () => {
+      await expect(
+        jestExpect(Promise.reject('apple')).rejects.toThrow('banana'),
       ).rejects.toThrowErrorMatchingSnapshot();
     });
   });

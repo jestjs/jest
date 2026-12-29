@@ -59,9 +59,7 @@ describe('collectHandles', () => {
   it('should not collect the ZLIB open handle', async () => {
     const handleCollector = collectHandles();
 
-    const decompressed = zlib.inflateRawSync(
-      Buffer.from('cb2a2d2e5128492d2ec9cc4b0700', 'hex'),
-    );
+    zlib.inflateRawSync(Buffer.from('cb2a2d2e5128492d2ec9cc4b0700', 'hex'));
 
     const openHandles = await handleCollector();
 
@@ -145,6 +143,8 @@ describe('collectHandles', () => {
     const socket = new TLSSocket();
 
     const openHandles = await handleCollector();
+
+    socket.destroy();
 
     expect(openHandles).toHaveLength(0);
   });

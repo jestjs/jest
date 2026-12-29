@@ -75,6 +75,10 @@ class CustomCallbackRunner implements CallbackTestRunnerInterface {
   }
 }
 
+expect<CallbackTestRunnerInterface>().type.toBeAssignableFrom(
+  new CustomCallbackRunner(globalConfig),
+);
+
 // EmittingRunner
 
 class EmittingRunner extends EmittingTestRunner {
@@ -132,3 +136,7 @@ class CustomEmittingRunner implements EmittingTestRunnerInterface {
     return () => {};
   }
 }
+
+expect<EmittingTestRunnerInterface>().type.toBeAssignableFrom(
+  new CustomEmittingRunner(globalConfig),
+);
