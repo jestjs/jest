@@ -195,13 +195,16 @@ module.exports = defineConfig({
           type === 'dependencies' && !workspace.manifest.private;
         const requiredPeers = getRequiredPeers(resolution);
         for (const peer of requiredPeers) {
+          if (peer === workspace.ident) {
+            continue;
+          }
           if (isInstalledByUsers && !(peer in providedToUsers)) {
             workspace.error(
               `\`${peer}\` must be in \`dependencies\` or \`peerDependencies\`, because it is a peer dependency of \`${ident}\``,
             );
           } else if (!workspace.pkg.dependencies.has(peer)) {
             workspace.error(
-              `Missing dependency \`${peer}\`, a peer dependency of \`${ident}\``,
+              `\`${peer}\` must be in \`dependencies\` or \`devDependencies\`, because it is a peer dependency of \`${ident}\`. Yarn does not count the \`peerDependencies\` of a workspace`,
             );
           }
         }

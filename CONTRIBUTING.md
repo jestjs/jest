@@ -166,6 +166,8 @@ Constraints can be checked with `yarn constraints`, and fixed with `yarn constra
 
 - Workspaces must point our repository through the `repository` field.
 
+- Packages must provide the required peer dependencies of their dependencies. If a published package has the dependency in `dependencies`, the peer must be in `dependencies` or `peerDependencies`.
+
 ##### Using jest-jasmine2
 
 There may be cases where you want to run jest using `jest-jasmine2` instead of `jest-circus` (which is the default runner) for integration testing. In situations like this, set the environment variable `JEST_JASMINE` to 1. That will configure jest to use `jest-jasmine2`. So something like this.
