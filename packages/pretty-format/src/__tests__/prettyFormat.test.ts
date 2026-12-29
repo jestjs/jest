@@ -8,7 +8,11 @@
 /* eslint-disable local/prefer-rest-params-eventually */
 
 import {runInNewContext} from 'node:vm';
-import prettyFormat, {type PrettyFormatOptions} from '../';
+import prettyFormat, {
+  type NewPlugin,
+  type PrettyFormatOptions,
+  plugins as builtInPlugins,
+} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
   return arguments;
@@ -76,6 +80,29 @@ describe('prettyFormat()', () => {
   it('prints a typed array with items', () => {
     const val = new Uint32Array(3);
     expect(prettyFormat(val)).toBe('Uint32Array [\n  0,\n  0,\n  0,\n]');
+  });
+
+  it('prints bigint typed arrays with items', () => {
+    expect(prettyFormat(BigInt64Array.of(1n, -2n))).toBe(
+      'BigInt64Array [\n  1n,\n  -2n,\n]',
+    );
+    expect(prettyFormat(BigUint64Array.of(3n), {min: true})).toBe('[3n]');
+  });
+
+  // Float16Array is not available in Node 22.
+  const {Float16Array} = globalThis as {
+    Float16Array?: {of(...items: Array<number>): ArrayLike<number>};
+  };
+  (Float16Array ? it : it.skip)('prints a Float16Array with items', () => {
+    expect(prettyFormat(Float16Array?.of(1.5, -0))).toBe(
+      'Float16Array [\n  1.5,\n  -0,\n]',
+    );
+  });
+
+  it('prints a shared array buffer', () => {
+    const val = new SharedArrayBuffer(2);
+    new Uint8Array(val)[1] = 7;
+    expect(prettyFormat(val)).toBe('SharedArrayBuffer [\n  0,\n  7,\n]');
   });
 
   it('prints an array buffer', () => {
@@ -590,6 +617,18 @@ describe('prettyFormat()', () => {
     );
   });
 
+  it('prints a `window` defined after the module loads as its constructor name', () => {
+    const scope = globalThis as {window?: unknown};
+    scope.window = {location: {}};
+    try {
+      expect(prettyFormat({nested: scope.window})).toBe(
+        'Object {\n  "nested": [Object],\n}',
+      );
+    } finally {
+      delete scope.window;
+    }
+  });
+
   describe('indent option', () => {
     const val = [
       {
@@ -798,6 +837,48 @@ describe('prettyFormat()', () => {
       ],
     };
     expect(prettyFormat(val, options)).toBe('');
+  });
+
+  it('uses a plugin that is added to the same array between calls', () => {
+    const plugins: Array<NewPlugin> = [];
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('["a"]');
+
+    plugins.push({
+      serialize: val => `<${val}>`,
+      test: val => typeof val === 'string',
+    });
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('[<a>]');
+  });
+
+  it.each([
+    {$$typeof: Symbol.for('react.test.json'), type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true},
+    {'@@__IMMUTABLE_RECORD__@@': true},
+    {[Symbol.toStringTag]: 'Blob', size: 1, type: 'text/plain'},
+    {attributes: [], childNodes: [], nodeType: 1, tagName: 'custom-element'},
+    {$$typeof: Symbol.for('react.test.json'), __proto__: null, type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true, __proto__: null},
+    {'@@__IMMUTABLE_RECORD__@@': true, __proto__: null},
+    {
+      __proto__: null,
+      [Symbol.toStringTag]: 'Blob',
+      size: 1,
+      type: 'text/plain',
+    },
+  ])('finds the built-in plugin for a plain object: %j', val => {
+    const matchingPlugins = Object.values(builtInPlugins).filter(plugin =>
+      plugin.test(val),
+    );
+    expect(matchingPlugins).toHaveLength(1);
+
+    const serialize = jest
+      .spyOn(matchingPlugins[0] as NewPlugin, 'serialize')
+      .mockReturnValue('serialized');
+    try {
+      expect(prettyFormat(val, {plugins: matchingPlugins})).toBe('serialized');
+    } finally {
+      serialize.mockRestore();
+    }
   });
 
   it('throws if plugin does not return a string', () => {

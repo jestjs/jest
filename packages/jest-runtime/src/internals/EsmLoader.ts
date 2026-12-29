@@ -29,7 +29,6 @@ import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
 import {parseDataUri} from './dataUri';
 import {decodeRelativeSpecifier} from './decodeRelativeSpecifier';
-import {hasEsmSyntax} from './esmLexer';
 import {ImportAttributeValidator} from './importAttributes';
 import type {
   ESModule,
@@ -104,6 +103,9 @@ type PendingMockBuild = {
 
 type PendingBuilds = {
   cjs: Array<PendingCjsBuild>;
+  // Every key ever pushed to `cjs` in this walk. A file stays out of the
+  // scratch until it is built, so each import of it looks like the first one.
+  queuedCjsKeys: Set<string>;
   mocks: Array<PendingMockBuild>;
 };
 
@@ -310,6 +312,7 @@ export interface EsmLoaderOptions {
   coreModule: CoreModuleProvider;
   jestGlobals: JestGlobals;
   shouldLoadAsEsm: (modulePath: string) => boolean;
+  containsModuleSyntax: (source: string, filename: string) => boolean;
   requireModule: (from: string, moduleName: string) => unknown;
   requireModuleOrMock: (from: string, moduleName: string) => unknown;
   testState: TestState;
@@ -327,6 +330,10 @@ export class EsmLoader {
   private readonly coreModule: CoreModuleProvider;
   private readonly jestGlobals: JestGlobals;
   private readonly shouldLoadAsEsm: (modulePath: string) => boolean;
+  private readonly containsModuleSyntax: (
+    source: string,
+    filename: string,
+  ) => boolean;
   private readonly requireModule: (from: string, moduleName: string) => unknown;
   private readonly requireModuleOrMock: (
     from: string,
@@ -373,6 +380,7 @@ export class EsmLoader {
     this.coreModule = options.coreModule;
     this.jestGlobals = options.jestGlobals;
     this.shouldLoadAsEsm = options.shouldLoadAsEsm;
+    this.containsModuleSyntax = options.containsModuleSyntax;
     this.requireModule = options.requireModule;
     this.requireModuleOrMock = options.requireModuleOrMock;
     this.testState = options.testState;
@@ -387,6 +395,7 @@ export class EsmLoader {
     requiredFrom?: string,
     isRequireActual = false,
     moduleName?: string,
+    isManualMock = false,
   ): T {
     // The graph walk (and the mock decision below) resolves synchronously.
     // With an async-only configured resolver that silently falls back to the
@@ -408,7 +417,9 @@ export class EsmLoader {
       const from = requiredFrom ?? modulePath;
       const {shouldMock, moduleID} = this.mockState.shouldMockEsmSync(
         from,
-        modulePath,
+        moduleName && this.mockState.hasRequestedPathEsmMock(from, moduleName)
+          ? moduleName
+          : modulePath,
       );
       if (
         shouldMock &&
@@ -424,6 +435,19 @@ export class EsmLoader {
           this.requireMockedEsmModule(from, modulePath, moduleID),
         ) as T;
       }
+    }
+    // A node module manual mock picked up without `jest.mock()` reuses the
+    // instance loaded outside an isolation block, as `CjsLoader` does for a
+    // CJS manual mock. As for a cached root in `loadGraphSync`, a module with
+    // top-level await (loaded outside by `import`) still cannot be required.
+    const outer = isManualMock
+      ? this.registries.getOuterEsmModule(modulePath)
+      : undefined;
+    if (outer) {
+      if (moduleHasAsyncGraph(outer)) {
+        throw makeRequireAsyncError(outer.identifier, 'top-level await');
+      }
+      return this.requireResultFromModule(outer) as T;
     }
     const module = this.tryLoadGraphSync(
       modulePath,
@@ -476,24 +500,36 @@ export class EsmLoader {
   // the mock without re-consulting the ESM decision maps, which know nothing
   // about CJS registrations.
   requireEsmMock<T>(from: string, moduleName: string, modulePath: string): T {
+    return this.requireResultFromModule(
+      this.requireMockedEsmModule(
+        from,
+        moduleName,
+        this.mockState.findRequestedPathCjsMock(from, moduleName) ??
+          this.getRequiredEsmMockId(from, moduleName, modulePath),
+        modulePath,
+      ),
+    ) as T;
+  }
+
+  private getRequiredEsmMockId(
+    from: string,
+    moduleName: string,
+    modulePath: string,
+  ): string {
     // Prefer the ID an `import` of the same name produces - it also carries
     // any root manual-mock path, so require() and import share one mock
     // instance. The path-derived ID stays for conditional packages whose
     // condition sets diverge: those genuinely reference different files.
-    let moduleID: string;
     try {
-      moduleID = this.mockState.getEsmModuleId(
+      return this.mockState.getEsmModuleId(
         from,
         this.resolution.resolveEsm(from, moduleName) === modulePath
           ? moduleName
           : modulePath,
       );
     } catch {
-      moduleID = this.mockState.getEsmModuleId(from, modulePath);
+      return this.mockState.getEsmModuleId(from, modulePath);
     }
-    return this.requireResultFromModule(
-      this.requireMockedEsmModule(from, moduleName, moduleID, modulePath),
-    ) as T;
   }
 
   private requireMockedEsmModule(
@@ -603,7 +639,12 @@ export class EsmLoader {
       // module throws `ERR_VM_MODULE_STATUS`. So: reuse `'evaluated'`,
       // rethrow `'errored'`, evaluate `'linked'` (already instantiated, just
       // never evaluated), and bail on everything still being linked.
-      if (cached.status === 'evaluated') return cached as ESModule;
+      if (cached.status === 'evaluated') {
+        if (mode === 'sync-required' && moduleHasAsyncGraph(cached)) {
+          throw makeRequireAsyncError(cached.identifier, 'top-level await');
+        }
+        return cached as ESModule;
+      }
       if (cached.status === 'errored') throw cached.error;
       if (cached.status === 'linked') {
         return target === 'linked'
@@ -771,7 +812,11 @@ export class EsmLoader {
     // post-order; here they run before the ESM bodies, in the order that
     // traversal reaches them - see the divergences list in
     // docs/ECMAScriptModules.md.
-    const pendingBuilds: PendingBuilds = {cjs: [], mocks: []};
+    const pendingBuilds: PendingBuilds = {
+      cjs: [],
+      mocks: [],
+      queuedCjsKeys: new Set(),
+    };
     const confirmedCjsBuilds: Array<PendingCjsBuild> = [];
     let confirmedCjsBuildsAreSorted = true;
     while (
@@ -784,11 +829,11 @@ export class EsmLoader {
         // Classify without executing: a pending file that turns out to hold
         // unmarked ESM syntax re-enters the worklist, and its subgraph can
         // still fail to resolve - so no CJS body may run until every pending
-        // is confirmed. The probe lexes the same transformed source the
+        // is confirmed. The probe compiles the same transformed source the
         // build would; explicitly-CJS parse failures defer to the build so
         // the canonical compile error surfaces.
         const pending = pendingBuilds.cjs.shift()!;
-        if (this.pendingCjsBuildIsUnmarkedEsm(pending)) {
+        if (this.isUnmarkedEsm(pending.modulePath)) {
           worklist.push({
             cacheKey: pending.cacheKey,
             modulePath: pending.modulePath,
@@ -820,9 +865,8 @@ export class EsmLoader {
       }
       if (worklist.length === 0) {
         // Resolution is complete - executing the confirmed CJS bodies is
-        // safe. A build can still surface a CjsParseError the lexer missed
-        // (V8 sees ESM syntax the lexer tolerates); that file re-enters the
-        // worklist like any other unmarked-ESM fallback.
+        // safe. A build can still surface a CjsParseError; that file
+        // re-enters the worklist like any other unmarked-ESM fallback.
         if (!confirmedCjsBuildsAreSorted) {
           this.sortByEvaluationOrder(confirmedCjsBuilds, rootKey, scratch);
           confirmedCjsBuildsAreSorted = true;
@@ -1090,19 +1134,18 @@ export class EsmLoader {
     );
   }
 
-  // `hasEsmSyntax` is the discriminator every CjsParseError producer gates
-  // on, so probing it directly reproduces the build's ESM-fallback decision
-  // without running anything. Files it cannot classify (incomplete syntax
-  // both parsers reject) confirm as CJS, and the build surfaces the same
-  // canonical compile error it always has.
-  private pendingCjsBuildIsUnmarkedEsm(pending: PendingCjsBuild): boolean {
+  // An explicitly CommonJS file stays with the build, which surfaces its
+  // compile error.
+  private isUnmarkedEsm(modulePath: string): boolean {
     if (
-      path.extname(pending.modulePath) === '.node' ||
-      this.resolution.isExplicitlyCommonjs(pending.modulePath)
+      path.extname(modulePath) === '.node' ||
+      this.resolution.isExplicitlyCommonjs(modulePath) ||
+      !this.transformCache.canTransformSync(modulePath)
     )
       return false;
-    return hasEsmSyntax(
-      this.transformCache.transform(pending.modulePath, undefined),
+    return this.containsModuleSyntax(
+      this.transformCache.transform(modulePath, undefined),
+      modulePath,
     );
   }
 
@@ -1379,7 +1422,8 @@ export class EsmLoader {
     ) {
       const adoption = this.adoptRegistryEntry(cacheKey, registry, scratch);
       if (adoption === 'bail') return LOAD_ASYNC;
-      if (adoption === 'absent') {
+      if (adoption === 'absent' && !pendingBuilds.queuedCjsKeys.has(cacheKey)) {
+        pendingBuilds.queuedCjsKeys.add(cacheKey);
         pendingBuilds.cjs.push({
           cacheKey,
           modulePath: resolved,
@@ -1591,9 +1635,11 @@ export class EsmLoader {
     if (
       !modulePath.endsWith('.json') &&
       !isWasm(modulePath) &&
-      !this.shouldLoadAsEsm(modulePath)
+      !this.shouldLoadAsEsm(modulePath) &&
+      !this.isUnmarkedEsm(modulePath)
     ) {
       try {
+        this.resolution.markResolvedForCjs(from, modulePath);
         const synthetic = buildCjsAsEsmSyntheticModule(
           from,
           modulePath,
@@ -1894,6 +1940,7 @@ export class EsmLoader {
     modulePath: string,
     context: VMContext,
   ): SyntheticModule {
+    this.resolution.markResolvedForCjs(from, modulePath);
     return buildCjsAsEsmSyntheticModule(
       from,
       modulePath,
@@ -2352,6 +2399,10 @@ export class EsmLoader {
         throw cached.error;
       }
       return cached as SyntheticModule | Promise<VMModule>;
+    }
+
+    if (this.isUnmarkedEsm(modulePath)) {
+      return this.loadEsmModule(modulePath, suffix, target);
     }
 
     let synthetic: SyntheticModule;

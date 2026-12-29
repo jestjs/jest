@@ -33,7 +33,7 @@ import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
-import {RETRY_TIMES_SETTER} from '../types';
+import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
 
@@ -41,9 +41,8 @@ interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
 }
 
-// Retry errors are rendered here rather than by the reporter, because the
-// reporter only sees what survives worker serialization — which drops the
-// `errors` of an `AggregateError`.
+// Retry errors are rendered here rather than by the reporter, because
+// `retryReasons` only holds strings, without the `errors` of an `AggregateError`.
 const makeRetryErrorFormatter =
   (
     config: Config.ProjectConfig,
@@ -131,6 +130,19 @@ export const initialize = async ({
     }
     state.describeRetryOptions.set(state.currentDescribeBlock, retryOptions);
   };
+  environment.global[TEST_TIMEOUT_SETTER] = (timeout: number) => {
+    if (!timeout) {
+      return;
+    }
+
+    const context = getTestExecutionContext();
+    if (context?.test) {
+      context.testTimeout = timeout;
+    } else {
+      getRunnerState().testTimeout = timeout;
+    }
+    context?.onTimeoutChange?.();
+  };
 
   if (config.injectGlobals) {
     Object.assign(environment.global, runtimeGlobals);
@@ -153,7 +165,7 @@ export const initialize = async ({
   for (const path of [...config.snapshotSerializers].reverse())
     addSerializer(localRequire(path));
 
-  const snapshotResolver = await buildSnapshotResolver(config, localRequire);
+  const snapshotResolver = await buildSnapshotResolver(config);
   const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand: globalConfig.expand,
@@ -368,7 +380,13 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
     case 'test_start': {
       jestExpect.setState({
+        // Assertions made before the test, for example in `beforeAll`, don't
+        // count for it.
+        assertionCalls: 0,
         currentTestName: getTestID(event.test),
+        expectedAssertionsNumber: null,
+        isExpectingAssertions: false,
+        numPassingAsserts: 0,
         testFailing: event.test.failing,
       });
       break;
@@ -376,7 +394,6 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_started': {
       const context = event.test.concurrent && getTestExecutionContext();
       if (context) {
-        // The first runnable test consumes any assertions made in beforeAll.
         const matcherState = {
           ...jestExpect.getState(),
           currentTestName: getTestID(event.test),

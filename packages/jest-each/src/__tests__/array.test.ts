@@ -39,6 +39,51 @@ const getGlobalTestMocks = () => {
 };
 
 describe('jest-each', () => {
+  test('reads getters once and respects toJSON in %j titles', () => {
+    let reads = 0;
+    const row = {
+      get id() {
+        return ++reads;
+      },
+    };
+    const cyclic: Record<string, unknown> = {toJSON: () => 'ok'};
+    cyclic.self = cyclic;
+    const shared = {value: 1n};
+    const globals = getGlobalTestMocks();
+    each
+      .withGlobal(globals)([[row, cyclic, [shared, shared]]])
+      .test('%j %j %j', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      '{"id":1} "ok" [{"value":"1n"},{"value":"1n"}]',
+      expectFunction,
+      undefined,
+    );
+    expect(reads).toBe(1);
+  });
+
+  test('stops at a cycle in %j but reports errors from toJSON', () => {
+    const invalid = {
+      toJSON() {
+        throw new TypeError('Converting circular structure to JSON');
+      },
+    };
+    const cyclic: Array<unknown> = [];
+    cyclic.push(cyclic, invalid);
+    const globals = getGlobalTestMocks();
+    const register = each.withGlobal(globals);
+
+    register([[cyclic], [{toJSON: () => cyclic}]]).test('%j', noop);
+    expect(globals.test).toHaveBeenCalledTimes(2);
+    expect(globals.test.mock.calls[0][0]).toBe('[Circular]');
+    expect(globals.test.mock.calls[1][0]).toBe('[Circular]');
+
+    register([[invalid]]).test('%j', noop);
+    expect(globals.test.mock.calls[2][1]).toThrow(
+      'Converting circular structure to JSON',
+    );
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],
@@ -623,6 +668,21 @@ describe('jest-each', () => {
       });
     });
   }
+
+  test('numbers object rows when %$ is the only placeholder', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([
+      {name: 'foo'},
+      {name: 'bar'},
+    ]);
+
+    eachObject.test('case %$', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['case 1', expectFunction, undefined],
+      ['case 2', expectFunction, undefined],
+    ]);
+  });
 
   describe('done callback', () => {
     test.each([

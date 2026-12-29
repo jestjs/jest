@@ -22,7 +22,7 @@ Iterative: `yarn watch` (webpack), `yarn watch:ts` (declarations). Clean: `yarn 
 export FORCE_COLOR=1              # repeat in each new shell or tool call
 
 yarn jest <path>                  # specific file or directory
-yarn jest-runtime-vm-modules      # jest-runtime with --experimental-vm-modules (ESM tests)
+yarn jest-runtime-vm-modules      # jest-runtime and jsdom environments with --experimental-vm-modules
 yarn workspace <name> test        # one package
 yarn jest-coverage                # with coverage
 yarn jest-jasmine-ci              # CI mode with jasmine2 runner
@@ -49,7 +49,7 @@ cd e2e/<test-directory>
 node ../../packages/jest-cli/bin/jest.js --no-cache
 ```
 
-CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26/27. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24/27 and jasmine2 there. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
+CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retries on flake) across Ubuntu/macOS/Windows × Node 22/24/26/27. On PRs, macOS and Windows run only Node 26; the `full-ci` label adds Node 22/24/27 and jasmine2 there. The `jest-runtime` suite with `--experimental-vm-modules` follows the same split. If a test is consistently failing locally but green in CI, suspect a retry-masked flake.
 
 `codecov/patch` and `codecov/project` report before the four `Node LTS on Ubuntu with coverage (N/4)` shards have uploaded, so their numbers mean nothing until those jobs finish; both are advisory anyway (`require_ci_to_pass: false`, `target: auto`). Coverage is measured only in the process running the suite, so a line reachable only through an e2e fixture always reads as uncovered.
 
@@ -58,7 +58,7 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 - **Snapshot updates with ANSI colors**: update with `FORCE_COLOR=1 yarn jest <path> -u`. Without `FORCE_COLOR=1`, `-u` removes the escape sequences from the snapshots and writes wrong ones.
 - **Windows CI on path-shaped assertions**: when comparing against a value built via `path.join`/`path.dirname`/`path.basename`, build the expected value with `path.join` too. Hardcoded POSIX strings (`'/path/to/x'`) fail on Windows.
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
-- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`.
+- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`. The unit tests of the jsdom environments run only there, on Node 24.9+.
 
 ## Linting
 
@@ -246,5 +246,5 @@ Description of the change, in one paragraph
 
 ## When in doubt
 
-- Per-package `CLAUDE.md` files exist for: `expect`, `jest-circus`, `jest-config`, `jest-environment-node`, `jest-fake-timers`, `jest-haste-map`, `jest-mock`, `jest-reporters`, `jest-resolve`, `jest-runtime`, `jest-snapshot`, `jest-source-map`, `jest-transform`, `jest-worker`. Read the relevant one for package-specific gotchas.
+- Per-package `CLAUDE.md` files exist for: `expect`, `jest-circus`, `jest-config`, `jest-diff`, `jest-environment-node`, `jest-fake-timers`, `jest-haste-map`, `jest-mock`, `jest-reporters`, `jest-resolve`, `jest-runtime`, `jest-snapshot`, `jest-source-map`, `jest-transform`, `jest-worker`. Read the relevant one for package-specific gotchas.
 - Trust the code over this file. When something contradicts what you see, fix this file as part of your change.

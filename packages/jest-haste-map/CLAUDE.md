@@ -8,7 +8,7 @@ Key files to know:
 
 - `lib/FileProcessor.ts` — `processFile` (worker dispatch, haste-id extraction, duplicate tracking) and `buildHasteMap` (initial build loop).
 - `lib/CacheManager.ts` — v8 serialize/deserialize for the on-disk cache. **Sync I/O is intentional** — at haste-map's scale, async overhead adds no value and switching to `fs.promises` is not a free win.
-- `lib/walk.ts` — shared `fdir`-backed directory walker used by the node crawler (`crawlers/node.ts` `find`). Exports `walk(opts, done): void` (callback-based) and `WalkOptions`, `WalkEntryKind`. `WalkOptions.statCache` is an optional `Map<string, Stats>` shared across per-root walks to skip redundant `lstat` calls. **Do not persist `statCache` beyond startup** — stale entries would be returned for files changed during the run. The sole call site (`find()`) creates a fresh cache and discards it after.
+- `lib/walk.ts` — shared `fdir`-backed directory walker used by the node crawler (`crawlers/node.ts` `find`). Exports `walk(opts, done): void` (callback-based) and `WalkOptions`, `WalkEntryKind`. `WalkOptions.statCache` is an optional `Map<string, Stats>` shared across per-root walks to skip redundant `lstat` calls. **Do not persist `statCache` beyond startup** — stale entries would be returned for files changed during the run. The sole call site (`find()`) creates a fresh cache and discards it after. `WalkOptions.extensions` is an optional `Set` of extensions without the dot; files with any other extension are dropped before the `lstat` call, and directories are kept.
 - `watchers/ChangeQueue.ts` — 30 ms periodic flush (a `setInterval` that emits whatever has queued; it does not reset on activity the way a debounce would), copy-on-write for the live map, file-processing dispatch. Two separate guards drop repeats: a `Set<string>` of `type:path:mtime` keys discards duplicate events within a frame, and a direct comparison against the tracked `mtime` discards `change` events for files that were only accessed.
 - `ModuleMap.ts` — `toJSON`/`fromJSON` are not just a cache concern: `jest-runner` serialises the module map into every test worker and rebuilds it there, so this pair is on the hot path of any parallel run and a serialization bug surfaces as a worker-side failure.
 - `crawlers/watchman.ts` — fb-watchman with clock-based incremental updates. `crawlers/node.ts` — `findNative` (`find(1)` shell-out) + `find` (`fdir` via `lib/walk`); `forceNodeFilesystemAPI` gates shell-out vs `fdir`.
@@ -37,7 +37,7 @@ Key files to know:
 
 **`ChangeQueue` `stat` is required for add/change events.** The queue reads `stat.isDirectory()`, `stat.mtime.getTime()`, and `stat.size`. New watcher backends must supply `stat` (via `lstat` if the backend doesn't provide it). Delete events omit `stat` — that is correct.
 
-**`WatchmanWatcher` ≠ parcel-watcher.** They both may use watchman internally but are independent codepaths. The watchman crawler stores a clock per watch root in `InternalHasteMap.clocks`. `WatchmanWatcher` subscribes from that clock (`getInitialClock`), so the subscription also reports what changed between the crawl and the subscribe; after a reconnect it subscribes from a new `clock`. When the crawl falls back to the node crawler, the clocks are cleared. `ParcelWatcher` keeps no persistent state, so it starts before the crawl: `HasteMap` keeps the paths of its events until the build is done, then compares each path with the map and passes the difference to `ChangeQueue`.
+**`WatchmanWatcher` ≠ parcel-watcher.** They both may use watchman internally but are independent codepaths. The watchman crawler stores a clock per watch root in `InternalHasteMap.clocks`. `WatchmanWatcher` subscribes from that clock (`getInitialClock`), so the subscription also reports what changed between the crawl and the subscribe; after a reconnect it subscribes from the clock of the last file list it got. A message without `files` (`state-enter`, `state-leave`) does not move that clock, since watchman can send it before the changes its clock covers. A restarted watchman server does not know that clock and reports every file it has as new, without the deleted ones; `WatchmanWatcher` marks those events (`isFreshInstance`), and `ChangeQueue` drops the unchanged files and the untracked files that the crawl skips (`node_modules`, unless `retainAllFiles` is set). When the crawl falls back to the node crawler, the clocks are cleared. `ParcelWatcher` keeps no persistent state, so it starts before the crawl: `HasteMap` keeps the paths of its events until the build is done, then compares each path with the map and passes the difference to `ChangeQueue`.
 
 **`useWatchman`, `enableSymlinks`, `forceNodeFilesystemAPI` are flat fields on `InternalOptions`**, copied directly from the `Options` input in the constructor. Availability is decided by `lib/watchmanSockname.ts`'s `getWatchmanAvailability(cacheDirectory)` (memoized per process): it validates a cached socket path with a throwaway connect, else runs `watchman --no-pretty get-sockname` and caches the result next to the haste-map cache. Spawn failure (`ENOENT`) means "not installed" → silent node fallback; any other failure means "installed but broken" → the crawl still runs so the existing warn-and-retry path surfaces the error. The crawler skips fb-watchman's own `get-sockname` spawn via `connectClientToSockname`, which sets `WATCHMAN_SOCK` only for the synchronous `client.connect()` window. `_watch` still goes through `shouldUseWatchman(useWatchman, cacheDirectory)`.
 
@@ -50,3 +50,13 @@ Key files to know:
 ## Tests
 
 `src/__tests__/index.test.js` is the large integration suite — mocks `ParcelWatcher`/`WatchmanWatcher`, drives events via `mockEmitters[root].emit('all', ...)`. Per-module tests live in `src/lib/__tests__/`, `src/watchers/__tests__/`, `src/crawlers/__tests__/`.
+
+## Benchmark
+
+Run it when you change `buildHasteMap` or `processFile`:
+
+```bash
+node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000
+```
+
+The argument is the number of files. It loads `src` through Babel, so edits to this package need no build. Both cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.

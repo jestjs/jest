@@ -37,6 +37,7 @@ import {
   logValidationWarning,
   validate,
 } from 'jest-validate';
+import {format as prettyFormat} from 'pretty-format';
 import DEFAULT_CONFIG from './Defaults';
 import DEPRECATED_CONFIG from './Deprecated';
 import {validateReporters} from './ReporterValidationErrors';
@@ -142,6 +143,67 @@ function verifyDirectoryExists(path: string, key: string) {
         key,
       )} option.\n\n  Error was: ${error.message}`,
     );
+  }
+}
+
+const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
+
+function validateCoverageThreshold(
+  coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
+) {
+  // A preset is not checked with the other options.
+  if (
+    typeof coverageThreshold !== 'object' ||
+    Array.isArray(coverageThreshold)
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageThreshold')} must be an object, for example:\n\n` +
+        `    ${JSON.stringify({coverageThreshold: {global: {lines: 80}}})}`,
+    );
+  }
+
+  for (const [group, thresholds] of Object.entries(coverageThreshold)) {
+    const groupName = chalk.bold(`coverageThreshold["${group}"]`);
+
+    if (
+      typeof thresholds !== 'object' ||
+      thresholds === null ||
+      Array.isArray(thresholds)
+    ) {
+      const example = COVERAGE_METRICS.includes(group)
+        ? {global: {[group]: 80}}
+        : {[group]: {lines: 80}};
+      throw createConfigError(
+        `  Option ${groupName} must be an object, for example:\n\n` +
+          `    ${JSON.stringify({coverageThreshold: example})}`,
+      );
+    }
+
+    for (const [metric, threshold] of Object.entries(thresholds)) {
+      if (!COVERAGE_METRICS.includes(metric)) {
+        const didYouMean = createDidYouMeanMessage(metric, COVERAGE_METRICS);
+        throw createConfigError(
+          `  Option ${groupName} has an unknown metric ${chalk.bold(
+            `"${metric}"`,
+          )}.${didYouMean && ` ${didYouMean}`}\n` +
+            `  The metrics are ${COVERAGE_METRICS.join(', ')}.`,
+        );
+      }
+
+      // `!(threshold <= 100)` is also true for `NaN`.
+      if (
+        threshold !== undefined &&
+        (typeof threshold !== 'number' || !(threshold <= 100))
+      ) {
+        throw createConfigError(
+          `  Option ${groupName} must set ${chalk.bold(
+            metric,
+          )} to a percentage up to 100, or to a negative number for the most uncovered ${metric} to allow, but got ${chalk.bold(
+            format(threshold),
+          )}.`,
+        );
+      }
+    }
   }
 }
 
@@ -664,7 +726,7 @@ export default async function normalize(
 
   optionKeys.reduce((newOptions, key: keyof Config.InitialOptions) => {
     // The resolver has been resolved separately; skip it
-    if (key === 'resolver') {
+    if (key === 'resolver' || options[key] === undefined) {
       return newOptions;
     }
 
@@ -846,6 +908,11 @@ export default async function normalize(
         }
         break;
       case 'projects':
+        // Only the global config lists projects, and expanding their globs here
+        // would repeat that work for every project.
+        if (isProjectOptions) {
+          break;
+        }
         value = (oldOptions[key] || [])
           .map(project =>
             typeof project === 'string'
@@ -980,6 +1047,13 @@ export default async function normalize(
         }
         break;
       }
+      case 'coverageThreshold': {
+        value = oldOptions[key];
+        if (value) {
+          validateCoverageThreshold(value);
+        }
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1004,7 +1078,6 @@ export default async function normalize(
       case 'collectCoverage':
       case 'coverageProvider':
       case 'coverageReporters':
-      case 'coverageThreshold':
       case 'detectLeaks':
       case 'detectOpenHandles':
       case 'errorOnDeprecated':
@@ -1058,7 +1131,13 @@ export default async function normalize(
         value = oldOptions[key];
         break;
       case 'workerIdleMemoryLimit':
-        value = stringToBytes(oldOptions[key], totalmem());
+        try {
+          value = stringToBytes(oldOptions[key], totalmem());
+        } catch {
+          throw createConfigError(
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, and at least ${chalk.bold('2')} bytes unless it is ${chalk.bold('0')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+          );
+        }
         break;
       case 'watchPlugins':
         value = (oldOptions[key] || []).map(watchPlugin => {
@@ -1127,10 +1206,24 @@ export default async function normalize(
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 
-  newOptions.testFailureExitCode = Number.parseInt(
-    newOptions.testFailureExitCode as unknown as string,
-    10,
-  );
+  // Neither provider would collect coverage, so a threshold would always pass.
+  if (
+    newOptions.coverageProvider !== 'babel' &&
+    newOptions.coverageProvider !== 'v8'
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageProvider')} must be ${chalk.bold('babel')} or ${chalk.bold('v8')}, but received: ${chalk.bold(prettyFormat(newOptions.coverageProvider))}`,
+    );
+  }
+
+  // Other values can become 0, the exit code of a run that passed.
+  const testFailureExitCode = String(newOptions.testFailureExitCode);
+  if (!/^\d+$/.test(testFailureExitCode) || Number(testFailureExitCode) > 255) {
+    throw createConfigError(
+      `  Option ${chalk.bold('testFailureExitCode')} must be a whole number from 0 to 255, but received: ${chalk.bold(prettyFormat(newOptions.testFailureExitCode))}`,
+    );
+  }
+  newOptions.testFailureExitCode = Number(testFailureExitCode);
 
   if (
     newOptions.lastCommit ||
