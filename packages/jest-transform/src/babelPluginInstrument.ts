@@ -24,6 +24,17 @@ type State = PluginPass & {
   opts: {inputSourceMap?: object | null};
 };
 
+// Matches `cov_abc().s[0]++`, and `f` for functions.
+const isCounter = (node: types.Node) =>
+  node.type === 'UpdateExpression' &&
+  node.argument.type === 'MemberExpression' &&
+  node.argument.object.type === 'MemberExpression' &&
+  node.argument.object.property.type === 'Identifier' &&
+  /^[fs]$/.test(node.argument.object.property.name) &&
+  node.argument.object.object.type === 'CallExpression' &&
+  node.argument.object.object.callee.type === 'Identifier' &&
+  node.argument.object.object.callee.name.startsWith('cov_');
+
 // `programVisitor` skips a file that already had counters, but not if another
 // plugin adds them while Babel handles the file. Only those have no location.
 function assertNotCounted(
@@ -31,12 +42,7 @@ function assertNotCounted(
   program: types.Program,
 ) {
   traverseFast(program, node => {
-    if (
-      node.type === 'CallExpression' &&
-      !node.loc &&
-      node.callee.type === 'Identifier' &&
-      node.callee.name.startsWith('cov_')
-    ) {
+    if (!node.loc && isCounter(node)) {
       throw new Error(
         'The Babel config uses `babel-plugin-istanbul`, but Jest already adds the same counters to collect coverage, so everything would be counted twice. Remove the plugin from the Babel config that Jest uses.',
       );

@@ -53,25 +53,33 @@ test('throws if another plugin already counts', () => {
   ).toThrow('everything would be counted twice');
 });
 
-test('allows other plugins to add calls', () => {
-  const callPlugin: PluginItem = ({types}): PluginObj => ({
+test.each([
+  'added()',
+  'cov_average()',
+  'cov_average++',
+  'cov_average.s++',
+  'cov_average.s[0]++',
+  'cov_average().s++',
+  'cov_average().total[0]++',
+  'cov_average()["s"][0]++',
+  'cov.average().s[0]++',
+  'average().s[0]++',
+])('allows other plugins to add `%s`', added => {
+  const extraPlugin: PluginItem = ({template}): PluginObj => ({
     visitor: {
       Program: {
         enter(path) {
           path.node.body.push(
-            types.expressionStatement(
-              types.callExpression(types.identifier('added'), []),
-            ),
+            template.statement(added, {placeholderPattern: false})(),
           );
         },
       },
     },
   });
 
-  const {code} = instrument('call();', callPlugin, babelPluginInstrument);
+  const {coverage} = instrument('call();', extraPlugin, babelPluginInstrument);
 
-  expect(code).toContain('added()');
-  expect(code).toContain('cov_');
+  expect(coverage).toMatchObject({path: filename});
 });
 
 test('keeps the counters of a file that has them already', () => {
