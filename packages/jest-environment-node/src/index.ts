@@ -123,11 +123,9 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
   constructor(config: JestEnvironmentConfig, _context: EnvironmentContext) {
     const {projectConfig} = config;
 
-    // The host global is shared with the test files that ran before in this
-    // process, so without a mode of its own a file would use theirs.
     const globalsCleanupMode = initializeGarbageCollectionUtils(
       globalThis,
-      readGlobalsCleanupConfig(projectConfig) ?? 'soft',
+      readGlobalsCleanupConfig(projectConfig),
     );
 
     // Node intercepts every read of a global in a contextified object, even of

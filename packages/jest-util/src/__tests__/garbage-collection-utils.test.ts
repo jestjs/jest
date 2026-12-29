@@ -64,7 +64,7 @@ describe('protectProperties', () => {
 describe('protectProperties in off mode', () => {
   const symbols = [
     Symbol.for('$$jest-deletion-mode'),
-    Symbol.for('$$jest-has-deletions'),
+    Symbol.for('$$jest-had-deletions'),
   ];
   let previousValues: Array<unknown>;
 
@@ -87,8 +87,9 @@ describe('protectProperties in off mode', () => {
     expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(false);
   });
 
-  it('protects the value if an older version of Jest only set the mode', () => {
+  it('protects the value from an older version of Jest, which only sets the mode', () => {
     Reflect.set(globalThis, symbols[0], 'on');
+    initializeGarbageCollectionUtils(globalThis, 'off');
 
     expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(true);
   });
@@ -119,17 +120,15 @@ describe('initializeGarbageCollectionUtils', () => {
     expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
   });
 
-  it('keeps the initialized mode when no mode is given', () => {
-    initializeGarbageCollectionUtils(globalObject, 'on');
-
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
-  });
-
-  it('replaces the initialized mode when a different mode is given', () => {
+  it('replaces the initialized mode', () => {
+    const mode = Symbol.for('$$jest-deletion-mode');
     initializeGarbageCollectionUtils(globalObject, 'on');
 
     expect(initializeGarbageCollectionUtils(globalObject, 'off')).toBe('off');
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('off');
+    expect(Reflect.get(globalObject, mode)).toBe('off');
+
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
+    expect(Reflect.get(globalObject, mode)).toBe('soft');
   });
 });
 

@@ -102,22 +102,22 @@ describe('NodeEnvironment', () => {
   });
 });
 
-describe('globals cleanup', () => {
-  const makeEnvironment = (globalsCleanup?: string) =>
-    new NodeEnvironment(
-      {
-        globalConfig: makeGlobalConfig(),
-        projectConfig: makeProjectConfig({
-          testEnvironmentOptions: {globalsCleanup},
-        }),
-      },
-      context,
-    );
+const makeCleanupEnvironment = (globalsCleanup?: string) =>
+  new NodeEnvironment(
+    {
+      globalConfig: makeGlobalConfig(),
+      projectConfig: makeProjectConfig({
+        testEnvironmentOptions: {globalsCleanup},
+      }),
+    },
+    context,
+  );
 
+describe('globals cleanup', () => {
   it.each(['on', 'soft', 'off'])(
     'leaves host globals intact after teardown in %s mode',
     async globalsCleanup => {
-      const env = makeEnvironment(globalsCleanup);
+      const env = makeCleanupEnvironment(globalsCleanup);
 
       await env.teardown();
 
@@ -141,9 +141,9 @@ describe('globals cleanup', () => {
         .spyOn(process, 'emitWarning')
         .mockImplementation(() => {});
       try {
-        await makeEnvironment(first).teardown();
+        await makeCleanupEnvironment(first).teardown();
 
-        const env = makeEnvironment(second);
+        const env = makeCleanupEnvironment(second);
         const value = runInContext(
           'globalThis.probe = {foo: 1}',
           env.getVmContext()!,
@@ -158,26 +158,15 @@ describe('globals cleanup', () => {
       }
     },
   );
-});
 
-describe('globals cleanup of environments that exist at the same time', () => {
   it.each([
     ['off', 'on', 1, 0],
     ['on', 'off', 0, 1],
   ])(
-    'uses the mode of each: %s and %s',
+    'uses the mode of each environment that exists at the same time: %s and %s',
     async (firstMode, secondMode, ...remaining) => {
-      const environments = [firstMode, secondMode].map(
-        globalsCleanup =>
-          new NodeEnvironment(
-            {
-              globalConfig: makeGlobalConfig(),
-              projectConfig: makeProjectConfig({
-                testEnvironmentOptions: {globalsCleanup},
-              }),
-            },
-            context,
-          ),
+      const environments = [firstMode, secondMode].map(mode =>
+        makeCleanupEnvironment(mode),
       );
       const values = environments.map(env =>
         runInContext('globalThis.probe = {foo: 1}', env.getVmContext()!),
@@ -193,25 +182,10 @@ describe('globals cleanup of environments that exist at the same time', () => {
 });
 
 describe('globals cleanup in on mode', () => {
-  const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
-  let previousMode: unknown;
   let env: NodeEnvironment;
 
   beforeEach(() => {
-    previousMode = Reflect.get(globalThis, deletionModeSymbol);
-    env = new NodeEnvironment(
-      {
-        globalConfig: makeGlobalConfig(),
-        projectConfig: makeProjectConfig({
-          testEnvironmentOptions: {globalsCleanup: 'on'},
-        }),
-      },
-      context,
-    );
-  });
-
-  afterEach(() => {
-    Reflect.set(globalThis, deletionModeSymbol, previousMode);
+    env = makeCleanupEnvironment('on');
   });
 
   it.each([

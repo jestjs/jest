@@ -10,9 +10,10 @@
 const DELETION_MODE_SYMBOL = Symbol.for('$$jest-deletion-mode');
 
 /**
- * The symbol that is set on the global object once any mode deletes something.
+ * The symbol that is set on the global object if one of the previous modes was
+ * not `off`.
  */
-const HAS_DELETIONS_SYMBOL = Symbol.for('$$jest-has-deletions');
+const HAD_DELETIONS_SYMBOL = Symbol.for('$$jest-had-deletions');
 
 /**
  * The symbol that is set on objects to protect them from deletion.
@@ -33,22 +34,21 @@ export type DeletionMode = 'soft' | 'off' | 'on';
  * Initializes the garbage collection utils with the given deletion mode.
  *
  * @param globalObject the global object on which to store the deletion mode.
- * @param deletionMode the deletion mode to use, or `undefined` to keep the
- * already initialized one, or `'soft'` if there is none.
+ * @param deletionMode the deletion mode to use.
  *
  * @returns the mode that is in effect.
  */
 export function initializeGarbageCollectionUtils(
   globalObject: typeof globalThis,
-  deletionMode?: DeletionMode,
+  deletionMode: DeletionMode = 'soft',
 ): DeletionMode {
-  const modeToUse: DeletionMode =
-    deletionMode ?? Reflect.get(globalObject, DELETION_MODE_SYMBOL) ?? 'soft';
-  Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
-  if (modeToUse !== 'off') {
-    Reflect.set(globalObject, HAS_DELETIONS_SYMBOL, true);
+  const previousMode: DeletionMode =
+    Reflect.get(globalObject, DELETION_MODE_SYMBOL) ?? 'off';
+  if (previousMode !== 'off') {
+    Reflect.set(globalObject, HAD_DELETIONS_SYMBOL, true);
   }
-  return modeToUse;
+  Reflect.set(globalObject, DELETION_MODE_SYMBOL, deletionMode);
+  return deletionMode;
 }
 
 /**
@@ -99,7 +99,7 @@ export function protectProperties<T>(
   // properties later.
   if (
     getDeletionMode() === 'off' &&
-    !Reflect.get(globalThis, HAS_DELETIONS_SYMBOL)
+    !Reflect.get(globalThis, HAD_DELETIONS_SYMBOL)
   ) {
     return false;
   }
@@ -155,7 +155,7 @@ export function canDeleteProperties(value: unknown): value is object {
  * @param key the given key.
  * @param mode there are two possible modes of deletion:
  *  - <b>soft</b>: doesn't delete the object, but instead wraps its getter/setter with a deprecation warning.
- *  - <b>hard</b>: actually deletes the object (`delete`).
+ *  - <b>on</b>: actually deletes the object (`delete`).
  *
  * @returns whether the deletion was successful or not.
  */

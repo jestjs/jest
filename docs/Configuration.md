@@ -2164,7 +2164,7 @@ module.exports = defineConfig({
 });
 ```
 
-The mode is set once per worker process, by the first test environment that worker creates. A per-file `@jest-environment-options` docblock therefore only takes effect if that file is the first one the worker runs.
+Each test file uses its own mode, so you can also set it for a single file with a [`@jest-environment-options`](#testenvironmentoptions-object) docblock.
 
 #### JSDOM Environment Options
 
