@@ -99,7 +99,7 @@ If tests now time out, look for a call with a low value, or with `Infinity`, whi
 
 ### Functions in `testEnvironmentOptions`
 
-Workers can't receive functions, so in Jest 30 the test environment got `undefined` for a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object), unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
+Workers can't receive functions, so in Jest 30 a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object) was missing from the options that the test environment got, or `null` if it was in an array, unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
 
 ### `coverageMap` in custom reporters
 

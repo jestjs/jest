@@ -11,6 +11,7 @@ import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
 import {Worker} from 'jest-worker';
 import TestRunner from '../index';
+import runTest from '../runTest';
 
 let mockWorkerFarm;
 
@@ -27,6 +28,10 @@ jest.mock('jest-worker', () => ({
 }));
 
 jest.mock('../testWorker', () => {});
+jest.mock('../runTest', () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({})),
+}));
 
 test('injects the serializable module map into each worker in watch mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 2, watch: true});
@@ -110,7 +115,7 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
 describe('functions in `testEnvironmentOptions`', () => {
   const runWith = (
     testEnvironmentOptions: Record<string, unknown>,
-    workerThreads = false,
+    {serial = false, workerThreads = false} = {},
   ) => {
     const context = {
       config: makeProjectConfig({testEnvironmentOptions}),
@@ -122,12 +127,13 @@ describe('functions in `testEnvironmentOptions`', () => {
     ).runTests(
       [{context, path: './file.test.js'}],
       new TestWatcher({isWatchMode: false}),
-      {serial: false},
+      {serial},
     );
   };
 
   beforeEach(() => {
     jest.mocked(Worker).mockClear();
+    jest.mocked(runTest).mockClear();
   });
 
   test.each([
@@ -143,6 +149,23 @@ describe('functions in `testEnvironmentOptions`', () => {
       `The \`${name}\` option is a function, which can't be sent to a worker.`,
     );
     expect(Worker).not.toHaveBeenCalled();
+  });
+
+  test('passes them to the test with `runInBand`', async () => {
+    await runWith(
+      {check: () => 42, hooks: [() => 'in an array']},
+      {serial: true},
+    );
+
+    expect(Worker).not.toHaveBeenCalled();
+    expect(runTest).toHaveBeenCalledTimes(1);
+    const {testEnvironmentOptions} = jest.mocked(runTest).mock.calls[0][2];
+    const {check, hooks} = testEnvironmentOptions as {
+      check: () => number;
+      hooks: Array<() => string>;
+    };
+    expect(check()).toBe(42);
+    expect(hooks[0]()).toBe('in an array');
   });
 
   test('accepts other values', async () => {
@@ -168,7 +191,10 @@ describe('functions in `testEnvironmentOptions`', () => {
 
   test('throws for an object that has its own JSON with worker threads', async () => {
     await expect(
-      runWith({hooks: {check: () => 42, toJSON: () => ({})}}, true),
+      runWith(
+        {hooks: {check: () => 42, toJSON: () => ({})}},
+        {workerThreads: true},
+      ),
     ).rejects.toThrow(
       "The `testEnvironmentOptions.hooks.check` option is a function, which can't be sent to a worker.",
     );
