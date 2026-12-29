@@ -31,9 +31,14 @@ function isString(value: unknown): value is string {
 }
 
 function createResources(
-  jsdomModule: typeof jsdom,
+  jsdomModule: typeof jsdom & {
+    // JSDOM 27 and older, which `@types/jsdom` does not describe
+    ResourceLoader?: new (
+      options: jsdom.ResourcesOptions,
+    ) => jsdom.ResourcesOptions;
+  },
   userAgent: unknown,
-): jsdom.ResourceLoader | undefined {
+): jsdom.ResourcesOptions | undefined {
   if (typeof userAgent !== 'string') {
     return undefined;
   }
@@ -43,8 +48,8 @@ function createResources(
     return new jsdomModule.ResourceLoader({userAgent});
   }
 
-  // JSDOM 28+ takes the options themselves, which `@types/jsdom` does not describe
-  return {userAgent} as unknown as jsdom.ResourceLoader;
+  // JSDOM 28+ takes the options themselves
+  return {userAgent};
 }
 
 export default abstract class BaseJSDOMEnvironment implements JestEnvironment<number> {

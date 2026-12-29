@@ -22,7 +22,7 @@ Iterative: `yarn watch` (webpack), `yarn watch:ts` (declarations). Clean: `yarn 
 export FORCE_COLOR=1              # repeat in each new shell or tool call
 
 yarn jest <path>                  # specific file or directory
-yarn jest-runtime-vm-modules      # jest-runtime with --experimental-vm-modules (ESM tests)
+yarn jest-runtime-vm-modules      # jest-runtime and jsdom environments with --experimental-vm-modules
 yarn workspace <name> test        # one package
 yarn jest-coverage                # with coverage
 yarn jest-jasmine-ci              # CI mode with jasmine2 runner
@@ -58,7 +58,7 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 - **Snapshot updates with ANSI colors**: update with `FORCE_COLOR=1 yarn jest <path> -u`. Without `FORCE_COLOR=1`, `-u` removes the escape sequences from the snapshots and writes wrong ones.
 - **Windows CI on path-shaped assertions**: when comparing against a value built via `path.join`/`path.dirname`/`path.basename`, build the expected value with `path.join` too. Hardcoded POSIX strings (`'/path/to/x'`) fail on Windows.
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
-- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`.
+- **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`. The unit tests of the jsdom environments run only there, on Node 24.9+.
 
 ## Linting
 
