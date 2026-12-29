@@ -43,7 +43,9 @@ Jest now parses its arguments with Node's `parseArgs` instead of `yargs`:
 - Options can't be set with dots anymore. Replace `--coverageThreshold.global.lines=90` with `--coverageThreshold='{"global":{"lines":90}}'`.
 - If an option that takes one value is repeated, the last one is used.
 - Numbers in test path patterns stay as they are. Jest 30 read `1.0` as `1`.
-- `--help` is always in English, and errors in the arguments don't print the whole help anymore.
+- Errors in the arguments don't print the whole help anymore, and `buildArgv` throws them instead of exiting.
+- The few words of `--help` that were translated are now in English, like the rest.
+- A negative number such as `-1` can't be a test path pattern, unless it comes after `--`.
 - The script for shell completion that `yargs` generates doesn't work anymore.
 
 ### Invalid `coverageThreshold` values

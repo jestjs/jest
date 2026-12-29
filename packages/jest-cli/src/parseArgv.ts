@@ -157,6 +157,13 @@ export default function parseArgv(rawArgv: Array<string>): Config.Argv {
     }
   }
 
+  // The aliases are part of the result of `buildArgv`.
+  for (const [name, {alias}] of Object.entries(options)) {
+    if (alias && name in argv) {
+      argv[alias] = argv[name];
+    }
+  }
+
   if (argv.help || argv.version) {
     return argv;
   }

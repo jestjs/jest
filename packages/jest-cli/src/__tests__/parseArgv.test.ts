@@ -5,11 +5,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {options} from '../args';
 import parseArgv from '../parseArgv';
 
 const parse = (...args: Array<string>) => {
   const {$0, ...argv} = parseArgv(args);
   expect($0).toBe('jest');
+  // The names of the options are enough for the other tests.
+  for (const {alias} of Object.values(options)) {
+    if (alias) {
+      delete argv[alias];
+    }
+  }
   return argv;
 };
 
@@ -66,6 +73,19 @@ test.each([
   {args: ['--testMatch', 'a', 'b', '--', 'c'], expected: {_: ['c']}},
 ])('parses the list in $args', ({args, expected}) => {
   expect(parse(...args)).toEqual({_: [], testMatch: ['a', 'b'], ...expected});
+});
+
+test('adds the aliases of the options', () => {
+  expect(parseArgv(['--testEnvironment=jsdom', '-w=2', '--no-bail'])).toStrictEqual({
+    $0: 'jest',
+    _: [],
+    b: false,
+    bail: false,
+    env: 'jsdom',
+    maxWorkers: '2',
+    testEnvironment: 'jsdom',
+    w: '2',
+  });
 });
 
 test('does not parse anything after --', () => {

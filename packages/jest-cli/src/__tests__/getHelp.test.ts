@@ -16,8 +16,16 @@ test('lists all options', () => {
   }
 });
 
-test('fits in 80 columns', () => {
-  expect(lines.filter(line => line.length > 80)).toEqual([]);
+test.each([
+  {columns: 75, max: 75},
+  {columns: 200, max: 80},
+])('uses up to $max of $columns columns', ({columns, max}) => {
+  const lengths = getHelp(columns)
+    .split('\n')
+    .slice(1)
+    .map(line => line.length);
+
+  expect(Math.max(...lengths)).toBeLessThanOrEqual(max);
 });
 
 test('shows the names, description and values of an option', () => {

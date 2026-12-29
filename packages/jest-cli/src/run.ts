@@ -62,7 +62,7 @@ export async function buildArgv(
 
   // `jest help` prints the help too.
   if (argv.help || argv._.join(' ') === 'help') {
-    process.stdout.write(`${getHelp()}\n`);
+    process.stdout.write(`${getHelp(process.stdout.columns)}\n`);
     process.exit(0);
   }
 

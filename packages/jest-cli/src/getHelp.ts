@@ -24,7 +24,7 @@ const wrap = (text: string, width: number) => {
   return lines;
 };
 
-export default function getHelp(): string {
+export default function getHelp(columns = MAX_WIDTH): string {
   const allOptions: Record<string, Option> = {
     help: {alias: 'h', description: 'Show help', type: 'boolean'},
     version: {description: 'Show version number', type: 'boolean'},
@@ -39,6 +39,7 @@ export default function getHelp(): string {
     },
   );
 
+  const width = Math.min(columns, MAX_WIDTH);
   const indent = Math.max(...rows.map(([names]) => names.length));
 
   return [
@@ -48,7 +49,7 @@ export default function getHelp(): string {
     ...rows.map(
       ([names, text]) =>
         names.padEnd(indent) +
-        wrap(text, MAX_WIDTH - indent).join(`\n${' '.repeat(indent)}`),
+        wrap(text, width - indent).join(`\n${' '.repeat(indent)}`),
     ),
     '',
     docs,
