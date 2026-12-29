@@ -2,4 +2,4 @@
 '@jest/environment-jsdom-abstract': patch
 ---
 
-Print uncaught errors from jsdom 27 and newer once instead of twice
+Print each error that jsdom 27 and newer reports once instead of twice
