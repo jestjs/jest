@@ -6,7 +6,7 @@
  *
  */
 
-import {fc} from '@fast-check/jest';
+import * as fc from 'fast-check';
 
 // settings for anything arbitrary
 export const anythingSettings = {
@@ -21,4 +21,4 @@ export const anythingSettings = {
 };
 
 // assertion settings
-export const assertSettings = {}; // eg.: {numRuns: 10000}
+export const assertSettings = {seed: jest.getSeed()}; // eg.: {numRuns: 10000}
