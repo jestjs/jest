@@ -11,3 +11,13 @@ test('imported globals', () => {
   const result = runJest('imported-globals');
   expect(result.exitCode).toBe(0);
 });
+
+test('imported globals work when a setup file imports `@jest/globals`', () => {
+  const result = runJest('imported-globals-setup-files');
+  expect(result.exitCode).toBe(0);
+});
+
+test('imported globals stay the same when a setup file replaces a global', () => {
+  const result = runJest('imported-globals-replaced-global');
+  expect(result.exitCode).toBe(0);
+});

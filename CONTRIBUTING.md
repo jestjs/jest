@@ -166,6 +166,8 @@ Constraints can be checked with `yarn constraints`, and fixed with `yarn constra
 
 - Workspaces must point our repository through the `repository` field.
 
+- Packages must provide the required peer dependencies of their dependencies. If a published package has the dependency in `dependencies`, the peer must be in `dependencies` or `peerDependencies`.
+
 #### Additional Workflow for any changes made to website or docs
 
 If you are making changes to the website or documentation, test the website folder and run the server to check if your changes are being displayed accurately.
@@ -174,7 +176,7 @@ If you are making changes to the website or documentation, test the website fold
     ```sh-session
     $ cd website       # Only needed if you are not already in the website directory
     $ yarn
-    $ node fetchSupporters.js
+    $ node fetchSupporters.mjs
     $ yarn start
     ```
 1.  You can run a development server to check if the changes you made are being displayed accurately by running `yarn start` in the website directory.

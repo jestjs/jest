@@ -37,6 +37,11 @@ try {
   // node internals in the browser though, so no issue.
 }
 
+// Every pattern in `nodeInternals` needs one of these, and most lines of a stack
+// have neither: a location that is not an absolute path, or `node-spawn-wrap`.
+const MAYBE_NODE_INTERNALS =
+  /(?:\(|at )(?:node:)*(?:internal\/|\w[\w./-]*:\d)|\/\.node-spawn-wrap-/;
+
 export type StackTraceConfig = Pick<
   Config.ProjectConfig,
   'rootDir' | 'testMatch'
@@ -89,6 +94,11 @@ const colorStackLines = (stack: string): string =>
     .map(line => (line === '' ? line : STACK_TRACE_COLOR(line)))
     .join('\n');
 
+const isNodeInternalFrame = (line: string) =>
+  nodeInternals !== null &&
+  MAYBE_NODE_INTERNALS.test(line) &&
+  nodeInternals.test(line);
+
 const isJestInternalFrame = (line: string) =>
   JEST_INTERNALS_IGNORE.test(line) ||
   (PATH_JEST_PACKAGES !== null && line.includes(PATH_JEST_PACKAGES));
@@ -102,15 +112,36 @@ const trim = (string: string) => (string || '').trim();
 const trimPaths = (string: string) =>
   STACK_PATH_REGEXP.test(string) ? trim(string) : string;
 
+const CODE_FRAME_LINES_BELOW = 3;
+
+// Highlighting takes most of the time to render a code frame. The next line that
+// is not blank stays, as it decides whether a line that ends with `/` ends with a
+// regular expression.
+const removeLinesBelowCodeFrame = (
+  fileContent: string,
+  line: number,
+): string => {
+  const newlineRegExp = /\r\n|[\n\r\u2028\u2029]/g;
+  for (let i = 0; i < line + CODE_FRAME_LINES_BELOW; i += 1) {
+    if (!newlineRegExp.test(fileContent)) {
+      return fileContent;
+    }
+  }
+  const nextLineRegExp = /\s*.*/y;
+  nextLineRegExp.lastIndex = newlineRegExp.lastIndex;
+  nextLineRegExp.test(fileContent);
+  return fileContent.slice(0, nextLineRegExp.lastIndex);
+};
+
 const getRenderedCallsite = (
   fileContent: string,
   line: number,
   column?: number,
 ) => {
   let renderedCallsite = codeFrameColumns(
-    fileContent,
+    removeLinesBelowCodeFrame(fileContent, line),
     {start: {column, line}},
-    {highlightCode: true},
+    {highlightCode: true, linesBelow: CODE_FRAME_LINES_BELOW},
   );
 
   renderedCallsite = indentAllLines(renderedCallsite);
@@ -298,7 +329,7 @@ const removeInternalStackEntries = (
       ANONYMOUS_PROMISE_IGNORE.test(line) ||
       ANONYMOUS_GENERATOR_IGNORE.test(line) ||
       NATIVE_NEXT_IGNORE.test(line) ||
-      nodeInternals?.test(line)
+      isNodeInternalFrame(line)
     ) {
       return false;
     }
@@ -310,6 +341,29 @@ const removeInternalStackEntries = (
 
     return !(options.noStackTrace || isJestInternalFrame(line));
   });
+};
+
+type TestMatcher = {
+  isMatch: (filePath: string) => boolean;
+  testMatch: StackTraceConfig['testMatch'];
+};
+
+let cachedTestMatcher: TestMatcher | undefined;
+
+const matchesTestMatch = (
+  testMatch: StackTraceConfig['testMatch'],
+  filePath: string,
+): boolean => {
+  if (
+    cachedTestMatcher?.testMatch.length !== testMatch.length ||
+    cachedTestMatcher.testMatch.some((glob, i) => glob !== testMatch[i])
+  ) {
+    cachedTestMatcher = {
+      isMatch: picomatch(testMatch),
+      testMatch: [...testMatch],
+    };
+  }
+  return cachedTestMatcher.isMatch(filePath);
 };
 
 export const formatPath = (
@@ -329,7 +383,7 @@ export const formatPath = (
     filePath === relativeTestPath ||
     (config.testMatch &&
       config.testMatch.length > 0 &&
-      picomatch(config.testMatch)(filePath))
+      matchesTestMatch(config.testMatch, filePath))
   ) {
     filePath = chalk.reset.cyan(filePath);
   }

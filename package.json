@@ -47,6 +47,7 @@
     "eslint-plugin-regexp": "^3.3.3",
     "eslint-plugin-unicorn": "^81.0.2",
     "execa": "^5.1.1",
+    "fast-check": "^4.11.1",
     "find-process": "^2.0.0",
     "glob": "^15.0.9",
     "globals": "^17.0.0",

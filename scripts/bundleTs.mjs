@@ -19,6 +19,7 @@ import {glob} from 'glob';
 import fs from 'graceful-fs';
 import pkgDir from 'pkg-dir';
 import {rimraf} from 'rimraf';
+import ts from 'typescript';
 import {copyrightSnippet, getPackagesWithTsConfig} from './buildUtils.mjs';
 
 const require = createRequire(import.meta.url);
@@ -31,6 +32,28 @@ const excludedPackages = new Set(['@jest/globals', '@jest/test-globals']);
 const packagesToBundle = getPackagesWithTsConfig().filter(
   p => !excludedPackages.has(p.pkg.name),
 );
+
+function getMissingDependencies({packageDir, pkg}) {
+  const definitionFile = path.resolve(packageDir, pkg.types);
+  const {importedFiles} = ts.preProcessFile(
+    fs.readFileSync(definitionFile, 'utf8'),
+  );
+  const importedPackages = importedFiles
+    .map(
+      ({fileName}) =>
+        ts.resolveModuleName(
+          fileName,
+          definitionFile,
+          {moduleResolution: ts.ModuleResolutionKind.Bundler},
+          ts.sys,
+        ).resolvedModule?.packageId?.name,
+    )
+    .filter(name => name != null);
+
+  return [...new Set(importedPackages)].filter(
+    name => !pkg.dependencies?.[name] && !pkg.peerDependencies?.[name],
+  );
+}
 
 console.log(chalk.inverse(' Extracting TypeScript definition files '));
 
@@ -236,3 +259,17 @@ await Promise.all(
 console.log(
   chalk.inverse.green(' Successfully extracted TypeScript definition files '),
 );
+
+const missingDependencies = getPackagesWithTsConfig().flatMap(packageWithTs =>
+  getMissingDependencies(packageWithTs).map(
+    name =>
+      `Package \`${packageWithTs.pkg.name}\` is missing a dependency on \`${name}\`, which its published types use`,
+  ),
+);
+
+if (missingDependencies.length > 0) {
+  console.error(
+    chalk.inverse.red(' Unable to validate TypeScript definition files '),
+  );
+  throw new Error(missingDependencies.join('\n'));
+}
