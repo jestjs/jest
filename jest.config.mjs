@@ -41,6 +41,7 @@ export default {
     'e2e/node-url-manual-mocks/__mocks__',
   ],
   projects: ['<rootDir>', '<rootDir>/examples/*/'],
+  setupFiles: ['<rootDir>/testSetupFile.js'],
   snapshotFormat: {
     printBasicPrototype: true,
   },

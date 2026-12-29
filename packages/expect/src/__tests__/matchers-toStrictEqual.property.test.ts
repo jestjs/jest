@@ -7,7 +7,7 @@
  */
 
 import {strict as assert} from 'assert';
-import {fc, it} from '@fast-check/jest';
+import * as fc from 'fast-check';
 import expect from '../';
 import {
   anythingSettings,
@@ -32,28 +32,44 @@ describe('toStrictEqual', () => {
     }
   };
 
-  it.prop([fc.clone(fc.anything(anythingSettings), 2)], assertSettings)(
-    'should be reflexive',
-    ([a, b]) => {
-      // Given: a and b identical values
-      expect(a).toStrictEqual(b);
-    },
-  );
-
-  it.prop(
-    [fc.anything(anythingSettings), fc.anything(anythingSettings)],
-    assertSettings,
-  )('should be symmetric', (a, b) => {
-    // Given:  a and b values
-    // Assert: We expect `expect(a).toStrictEqual(b)`
-    //         to be equivalent to `expect(b).toStrictEqual(a)`
-    expect(safeExpectStrictEqual(a, b)).toBe(safeExpectStrictEqual(b, a));
+  it('should be reflexive', () => {
+    fc.assert(
+      fc.property(fc.clone(fc.anything(anythingSettings), 2), ([a, b]) => {
+        // Given: a and b identical values
+        expect(a).toStrictEqual(b);
+      }),
+      assertSettings,
+    );
   });
 
-  it.prop(
-    [fc.anything(anythingSettings), fc.anything(anythingSettings)],
-    assertSettings,
-  )('should be equivalent to Node deepStrictEqual', (a, b) => {
-    expect(safeExpectStrictEqual(a, b)).toBe(safeAssertDeepStrictEqual(a, b));
+  it('should be symmetric', () => {
+    fc.assert(
+      fc.property(
+        fc.anything(anythingSettings),
+        fc.anything(anythingSettings),
+        (a, b) => {
+          // Given:  a and b values
+          // Assert: We expect `expect(a).toStrictEqual(b)`
+          //         to be equivalent to `expect(b).toStrictEqual(a)`
+          expect(safeExpectStrictEqual(a, b)).toBe(safeExpectStrictEqual(b, a));
+        },
+      ),
+      assertSettings,
+    );
+  });
+
+  it('should be equivalent to Node deepStrictEqual', () => {
+    fc.assert(
+      fc.property(
+        fc.anything(anythingSettings),
+        fc.anything(anythingSettings),
+        (a, b) => {
+          expect(safeExpectStrictEqual(a, b)).toBe(
+            safeAssertDeepStrictEqual(a, b),
+          );
+        },
+      ),
+      assertSettings,
+    );
   });
 });

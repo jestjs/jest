@@ -31,6 +31,7 @@ type OnChangeCallback = (
   filePath: string,
   root: string,
   stat?: Stats,
+  isFreshInstance?: boolean,
 ) => void;
 
 const MAX_WAIT_TIME = 240_000;
