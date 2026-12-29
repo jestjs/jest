@@ -76,7 +76,9 @@ test.each([
 });
 
 test('adds the aliases of the options', () => {
-  expect(parseArgv(['--testEnvironment=jsdom', '-w=2', '--no-bail'])).toStrictEqual({
+  expect(
+    parseArgv(['--testEnvironment=jsdom', '-w=2', '--no-bail']),
+  ).toStrictEqual({
     $0: 'jest',
     _: [],
     b: false,
