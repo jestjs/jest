@@ -46,6 +46,28 @@ function findShortestCycle(start, dependenciesByWorkspace) {
   return null;
 }
 
+/**
+ * Yarn leaves out the peer dependencies of a workspace that are also its
+ * `devDependencies`, so read those of workspaces from the manifest.
+ *
+ * @param {import('@yarnpkg/types').Yarn.Constraints.Package | null} resolution
+ * @returns {Array<string>}
+ */
+function getRequiredPeers(resolution) {
+  if (!resolution) {
+    return [];
+  }
+  if (!resolution.workspace) {
+    return resolution.peerDependencies.keys().toArray();
+  }
+
+  const {peerDependencies = {}, peerDependenciesMeta = {}} =
+    resolution.workspace.manifest;
+  return Object.keys(peerDependencies).filter(
+    peer => !peerDependenciesMeta[peer]?.optional,
+  );
+}
+
 module.exports = defineConfig({
   async constraints({Yarn}) {
     const allNonPeerDeps = Yarn.dependencies().filter(
@@ -171,7 +193,7 @@ module.exports = defineConfig({
       for (const {ident, resolution, type} of dependencies) {
         const isInstalledByUsers =
           type === 'dependencies' && !workspace.manifest.private;
-        const requiredPeers = resolution?.peerDependencies.keys() ?? [];
+        const requiredPeers = getRequiredPeers(resolution);
         for (const peer of requiredPeers) {
           if (isInstalledByUsers && !(peer in providedToUsers)) {
             workspace.error(
