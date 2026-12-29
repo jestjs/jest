@@ -17,7 +17,11 @@ const lineCommentRe = /(?:^|(?<!\s)\s+)\/\/[^\n\r]*/g;
 const ltrimNewlineRe = /^(?:\r?\n)+/;
 const multilineRe =
   // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
-  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]+?) *\r?\n/g;
+  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]*?) *\r?\n/g;
+// Until its bracket closes, a JSON value can continue with a URL or an `@`.
+const multilineJsonRe =
+  // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
+  /(?:^|\r?\n) *(@\S+ +[[{](?:[^\n\r]*[^\s\]}])?) *\r?\n *(?!(?:[^\n\r]*\s)?\/\/)([^\s@][^\n\r]*?) *\r?\n/g;
 const propertyRe = /(?:^|\r?\n) *@(\S+) *([^\n\r]*)/g;
 const stringStartRe = /(\r?\n|^) *\* ?/g;
 const STRING_ARRAY: ReadonlyArray<string> = [];
@@ -52,7 +56,9 @@ export function parseWithComments(docblock: string): {
   let prev = '';
   while (prev !== docblock) {
     prev = docblock;
-    docblock = docblock.replaceAll(multilineRe, `${line}$1 $2${line}`);
+    docblock = docblock
+      .replaceAll(multilineRe, `${line}$1 $2${line}`)
+      .replaceAll(multilineJsonRe, `${line}$1 $2${line}`);
   }
   docblock = docblock.replace(ltrimNewlineRe, '').trimEnd();
 

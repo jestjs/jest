@@ -148,6 +148,61 @@ describe('docblock', () => {
     });
   });
 
+  it('parses a multiline directive with a single character on a line', () => {
+    const code =
+      `/**${EOL}` +
+      ` * @options {${EOL}` +
+      ` *   "foo": [${EOL}` +
+      ` *     1${EOL}` +
+      ` *   ]${EOL}` +
+      ` * }${EOL}` +
+      ` * @team foo${EOL}` +
+      ' */';
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: '',
+      pragmas: {options: '{ "foo": [ 1 ] }', team: 'foo'},
+    });
+  });
+
+  it('parses a multiline JSON directive with URLs and `@` in its values', () => {
+    const code =
+      `/**${EOL}` +
+      ` * @options {${EOL}` +
+      ` *   "url": "https://example.com/",${EOL}` +
+      ` *   "email": "jest@example.com"${EOL}` +
+      ` * }${EOL}` +
+      ' */';
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: '',
+      pragmas: {
+        options:
+          '{ "url": "https://example.com/", "email": "jest@example.com" }',
+      },
+    });
+  });
+
+  it('does not add a URL below a complete directive to its value', () => {
+    const code =
+      `/**${EOL}` +
+      ` * @options {"foo": 1}${EOL}` +
+      ` * https://example.com/options${EOL}` +
+      ` * @team foo${EOL}` +
+      ` * https://example.com/team${EOL}` +
+      ' */';
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: `https://example.com/options${EOL}https://example.com/team`,
+      pragmas: {options: '{"foo": 1}', team: 'foo'},
+    });
+  });
+
+  it('does not add a line with a linecomment to the directive above it', () => {
+    const code = `/**${EOL} * @team foo${EOL} * bar // TODO: test${EOL} */`;
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: 'bar // TODO: test',
+      pragmas: {team: 'foo'},
+    });
+  });
+
   it('supports slashes in @team directive', () => {
     const code = `/**${EOL} * @team apple/banana${EOL} */`;
     expect(docblock.parse(code)).toEqual({
