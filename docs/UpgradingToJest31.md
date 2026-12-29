@@ -41,7 +41,7 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 Jest now parses its arguments with Node's `parseArgs` instead of `yargs`:
 
 - Options can't be set with dots anymore. Replace `--coverageThreshold.global.lines=90` with `--coverageThreshold='{"global":{"lines":90}}'`.
-- If an option that takes one value is repeated, the last one is used.
+- If an option that takes one value is repeated, the last one is used. `--collectCoverageFrom` still uses all of them.
 - Numbers in test path patterns stay as they are. Jest 30 read `1.0` as `1`.
 - Errors in the arguments don't print the whole help anymore, and `buildArgv` throws them instead of exiting.
 - The few words of `--help` that were translated are now in English, like the rest.

@@ -152,6 +152,10 @@ export default function parseArgv(rawArgv: Array<string>): Config.Argv {
     if (type === 'array') {
       currentList = [...((argv[name] as Array<string>) ?? []), value];
       argv[name] = currentList;
+    } else if (name === 'collectCoverageFrom' && name in argv) {
+      // Takes one value, so that a test pattern can follow it, but it can be
+      // repeated.
+      argv[name] = [argv[name] as string | Array<string>, value].flat();
     } else {
       argv[name] = type === 'number' ? Number(value) : value;
     }

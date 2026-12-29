@@ -53,6 +53,19 @@ test.each([
   {args: ['--testNamePattern='], expected: {testNamePattern: ''}},
   {args: ['--testNamePattern=-a'], expected: {testNamePattern: '-a'}},
   {args: ['-t', 'a', '-t', 'b'], expected: {testNamePattern: 'b'}},
+  {
+    args: ['--collectCoverageFrom', 'a', 'b'],
+    expected: {_: ['b'], collectCoverageFrom: 'a'},
+  },
+  {
+    args: [
+      '--collectCoverageFrom',
+      'a',
+      '--collect-coverage-from=b',
+      '--collectCoverageFrom=c',
+    ],
+    expected: {collectCoverageFrom: ['a', 'b', 'c']},
+  },
   {args: ['--env', 'jsdom'], expected: {testEnvironment: 'jsdom'}},
   {args: ['-w2'], expected: {maxWorkers: '2'}},
   {args: ['-w', '50%'], expected: {maxWorkers: '50%'}},
