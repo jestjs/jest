@@ -18,7 +18,9 @@ const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
 beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
-  root = fs.mkdtempSync(path.join(fs.realpathSync(tmpdir()), 'create-jest-'));
+  root = fs.mkdtempSync(
+    path.join(fs.realpathSync.native(tmpdir()), 'create-jest-'),
+  );
   fs.mkdirSync(path.join(root, 'child'));
   fs.writeFileSync(path.join(root, 'child/package.json'), '{}');
   fs.writeFileSync(path.join(root, 'jest.config.js'), '// parent');
