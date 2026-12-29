@@ -559,7 +559,7 @@ const formatStack = (thrown: Thrown | null) => {
 };
 
 function createMessageAndCause(error: Error) {
-  if (error.cause) {
+  if (error.cause !== undefined) {
     const seen = new WeakSet();
     return JSON.stringify(buildSerializeError(error), (_, value) => {
       if (isObject(value)) {
