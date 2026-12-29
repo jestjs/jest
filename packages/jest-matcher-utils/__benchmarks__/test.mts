@@ -61,7 +61,7 @@ for (const n of [10, 200, 2000, 8000]) {
   const expected = getObjects(n, 'expected');
   const received = getObjects(n, 'received');
   suite.add(`replace matchers, ${n} objects`, () => {
-    replaceMatchedToAsymmetricMatcher(expected, received, [], []);
+    replaceMatchedToAsymmetricMatcher(expected, received);
   });
 }
 
@@ -69,7 +69,7 @@ for (const n of [10, 200, 2000, 8000]) {
   const expected = getInstances(200, 'expected');
   const received = getInstances(200, 'received');
   suite.add('replace matchers, 200 class instances', () => {
-    replaceMatchedToAsymmetricMatcher(expected, received, [], []);
+    replaceMatchedToAsymmetricMatcher(expected, received);
   });
 }
 

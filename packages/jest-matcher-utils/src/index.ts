@@ -377,7 +377,7 @@ export const printDiffOrStringify = (
 
   if (isLineDiffable(expected, received)) {
     const {replacedExpected, replacedReceived} =
-      replaceMatchedToAsymmetricMatcher(expected, received, [], []);
+      replaceMatchedToAsymmetricMatcher(expected, received);
     const difference = diffDefault(replacedExpected, replacedReceived, {
       aAnnotation: expectedLabel,
       bAnnotation: receivedLabel,
@@ -424,8 +424,6 @@ const shouldPrintDiff = (actual: unknown, expected: unknown) => {
 export function replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
-  expectedCycles: Array<unknown>,
-  receivedCycles: Array<unknown>,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
   const expectedCopies = new Map<unknown, unknown>();
   const receivedCopies = new Map<unknown, unknown>();
@@ -447,8 +445,8 @@ export function replaceMatchedToAsymmetricMatcher(
   return _replaceMatchedToAsymmetricMatcher(
     expectedCopy,
     receivedCopy,
-    new Set(expectedCycles),
-    new Set(receivedCycles),
+    new Set(),
+    new Set(),
     originals,
   );
 }

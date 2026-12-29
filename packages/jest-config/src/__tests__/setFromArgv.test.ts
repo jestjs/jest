@@ -72,3 +72,27 @@ test('explicit flags override those from --config', () => {
   } as Config.Argv;
   expect(setFromArgv(options, argv)).toMatchObject({watch: true});
 });
+
+test.each([
+  ['coverageThreshold'],
+  ['globals'],
+  ['haste'],
+  ['moduleNameMapper'],
+  ['testEnvironmentOptions'],
+  ['transform'],
+])('rejects --%s if it is not a JSON object', key => {
+  for (const value of [
+    'foo',
+    '{foo',
+    '{foo: 1}',
+    '',
+    '100',
+    '"a"',
+    'null',
+    '[]',
+  ]) {
+    expect(() =>
+      setFromArgv({} as Config.InitialOptions, {[key]: value} as Config.Argv),
+    ).toThrow(`--${key}`);
+  }
+});
