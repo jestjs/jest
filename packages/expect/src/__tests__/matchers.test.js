@@ -2442,6 +2442,11 @@ describe('toMatchObject()', () => {
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
   });
 
+  it('ignores extra non-index properties of arrays', () => {
+    jestExpect({a: /a/.exec('ab')}).toMatchObject({a: ['a']});
+    jestExpect({a: /a/.exec('ab')}).not.toMatchObject({a: ['b']});
+  });
+
   it('toMatchObject ignores symbol key properties', () => {
     // issue 13638
     const sym = Symbol('foo');
