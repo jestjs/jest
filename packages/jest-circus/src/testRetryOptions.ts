@@ -51,10 +51,11 @@ export const getTestRetryOptions = (
   describeBlock: Circus.DescribeBlock,
 ): Required<Circus.TestRetryOptions> => {
   const options = findOptions(describeBlock);
+  // Not `Boolean()`, which a test can mock too.
   return {
-    logErrorsBeforeRetry: Boolean(options.logErrorsBeforeRetry),
+    logErrorsBeforeRetry: !!options.logErrorsBeforeRetry,
     numRetries: toInteger(options.numRetries),
-    retryImmediately: Boolean(options.retryImmediately),
+    retryImmediately: !!options.retryImmediately,
     waitBeforeRetry: toInteger(options.waitBeforeRetry),
   };
 };

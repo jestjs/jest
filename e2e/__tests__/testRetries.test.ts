@@ -388,6 +388,12 @@ describe('Test Retries', () => {
     expect(extractSummary(result.stderr).rest).not.toContain('RETRY');
   });
 
+  it('keeps the options if a test mocks the global `Boolean`', () => {
+    const result = runJest('test-retries', ['mockedBoolean.test.js']);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(logErrorsBeforeRetryErrorMessage);
+  });
+
   it('logs the inner errors of an AggregateError before retry', () => {
     const result = runJest('test-retries', [
       'logAggregateErrorsBeforeRetries.test.js',
