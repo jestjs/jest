@@ -313,15 +313,17 @@ function getPairs(
       return undefined;
     }
     const pairs: Array<[string, string]> = [];
-    for (const [key, value] of iterator) {
+    for (const pair of iterator) {
+      if (pairs.length >= maxWidth) {
+        // Isn't printed, but shows that there are more.
+        pairs.push(['', '']);
+        break;
+      }
+      const [key, value] = pair;
       if (typeof key !== 'string' || typeof value !== 'string') {
         return undefined;
       }
       pairs.push([key, value]);
-      if (pairs.length > maxWidth) {
-        // One more than is printed, which shows that there are more.
-        break;
-      }
     }
     return pairs;
   } catch {
@@ -415,8 +417,7 @@ function printComplexValue(
     ? undefined
     : getPairs(val, toStringed, config.maxWidth);
   if (pairs) {
-    const name = toStringed.slice('[object '.length, -1);
-    return `${name} {${printIteratorEntries(
+    return `${getConstructorName(val)} {${printIteratorEntries(
       pairs.values(),
       config,
       indentation,

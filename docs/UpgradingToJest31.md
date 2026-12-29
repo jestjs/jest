@@ -202,7 +202,7 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 ### `FormData`, `Headers` and `URLSearchParams` snapshots contain the entries
 
-Snapshots and diffs now show what these objects contain, and so do other web API classes that hold key-value pairs. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
+Snapshots now show what these objects contain, and so do other web API classes that hold key-value pairs. Failure messages show it too, except when an assertion compares objects with such a value and another property also differs. The diff then lists the methods of the value and only marks the other property. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
 
 ```diff
 -URLSearchParams {}

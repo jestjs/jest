@@ -406,11 +406,33 @@ describe('prettyFormat()', () => {
       );
     });
 
-    it('prints mocks that only inherit from the class', () => {
-      expect(prettyFormat(Object.create(URLSearchParams.prototype))).toBe(
-        'URLSearchParams {}',
-      );
+    it('stops at maxWidth before a file', () => {
+      const data = formData(['name', 'photo']);
+      data.append('upload', new File(['x'], 'file.txt'));
 
+      expect(prettyFormat(data, {maxWidth: 1})).toBe(
+        'FormData {\n  "name" => "photo",\n  …\n}',
+      );
+    });
+
+    it('prints the name of a subclass', () => {
+      class Query extends URLSearchParams {}
+      const val = new Query('a=1');
+
+      expect(prettyFormat(val)).toBe('Query {\n  "a" => "1",\n}');
+      expect(prettyFormat(val, {maxDepth: 0})).toBe('[Query]');
+    });
+
+    // The iterator of some of these only throws when it is read.
+    it.each([
+      ['FormData', FormData],
+      ['Headers', Headers],
+      ['URLSearchParams', URLSearchParams],
+    ])('prints an object that only inherits from %s', (name, {prototype}) => {
+      expect(prettyFormat(Object.create(prototype))).toBe(`${name} {}`);
+    });
+
+    it('prints a mock that replaces the methods of the class', () => {
       const entries = () => undefined;
       const mock = Object.create(Headers.prototype, {
         [Symbol.iterator]: {value: entries},
