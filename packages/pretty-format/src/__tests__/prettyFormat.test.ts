@@ -323,6 +323,20 @@ describe('prettyFormat()', () => {
       expect(read).toHaveBeenCalledTimes(count);
     });
 
+    it('does not look for an iterator in a class without entries', () => {
+      const getIterator = jest.fn();
+      class Packet {
+        get [Symbol.iterator]() {
+          return getIterator();
+        }
+        get [Symbol.toStringTag]() {
+          return 'Packet';
+        }
+      }
+      expect(prettyFormat(new Packet())).toBe('Packet {}');
+      expect(getIterator).not.toHaveBeenCalled();
+    });
+
     it('does not read other iterators', () => {
       const rows = [['b', '2']].values();
       class Rows {

@@ -304,10 +304,11 @@ function getPairs(
     return undefined;
   }
   try {
-    if (val.entries !== val[Symbol.iterator]) {
+    const {entries} = val;
+    if (entries === undefined || entries !== val[Symbol.iterator]) {
       return undefined;
     }
-    const iterator = val.entries();
+    const iterator = entries.call(val);
     if (toString.call(iterator) !== `${toStringed.slice(0, -1)} Iterator]`) {
       return undefined;
     }
@@ -324,8 +325,8 @@ function getPairs(
     }
     return pairs;
   } catch {
-    // Most classes have no `entries`, a mock can inherit from the class without
-    // being an instance of it, and getters and iterators can throw.
+    // A mock can inherit from the class without being an instance of it, and
+    // getters and iterators can throw.
     return undefined;
   }
 }
