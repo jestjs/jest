@@ -241,7 +241,7 @@ describe('ModuleExecutor', () => {
       expect(localModule.exports).toBe('executed');
     });
 
-    describe('scriptFilename compilation', () => {
+    describe('internal module compilation isolation', () => {
       const internalTransformOptions: TransformOptions = {
         isInternalModule: true,
         supportsDynamicImport: false,
@@ -295,69 +295,93 @@ describe('ModuleExecutor', () => {
         return match?.[1] ?? match?.[2];
       }
 
-      test('compiles internal modules with distinct per-runtime script filenames while preserving __filename', () => {
+      test('compiles internal modules with distinct per-runtime sources while preserving stack filename and __filename', () => {
         const executor1 = makeExecutingExecutor();
         const executor2 = makeExecutingExecutor();
         const module1 = makeLocalModule('/internal.js');
         const module2 = makeLocalModule('/internal.js');
 
-        expect(
-          executor1.exec(
-            module1,
-            internalTransformOptions,
-            new Map(),
-            null,
-            undefined,
-          ),
-        ).toBe('loaded');
-        expect(
-          executor2.exec(
-            module2,
-            internalTransformOptions,
-            new Map(),
-            null,
-            undefined,
-          ),
-        ).toBe('loaded');
+        const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+        try {
+          expect(
+            executor1.exec(
+              module1,
+              internalTransformOptions,
+              new Map(),
+              null,
+              undefined,
+            ),
+          ).toBe('loaded');
+          expect(
+            executor2.exec(
+              module2,
+              internalTransformOptions,
+              new Map(),
+              null,
+              undefined,
+            ),
+          ).toBe('loaded');
 
-        const scriptFilename1 = extractCompiledFilename(module1.exports.stack);
-        const scriptFilename2 = extractCompiledFilename(module2.exports.stack);
+          expect(compileFunction).toHaveBeenCalledTimes(2);
+          const compiledSource1 = compileFunction.mock.calls[0][0];
+          const compiledSource2 = compileFunction.mock.calls[1][0];
 
-        expect(scriptFilename1).toMatch(
-          /^\/internal\.js#jest-internal-runtime-\d+$/,
+          expect(compiledSource1.startsWith(probeSource)).toBe(true);
+          expect(compiledSource1.slice(probeSource.length)).toMatch(
+            /^\n\/\/# jest-internal-runtime-\d+$/,
+          );
+          expect(compiledSource2.startsWith(probeSource)).toBe(true);
+          expect(compiledSource2.slice(probeSource.length)).toMatch(
+            /^\n\/\/# jest-internal-runtime-\d+$/,
+          );
+          expect(compiledSource1).not.toBe(compiledSource2);
+        } finally {
+          compileFunction.mockRestore();
+        }
+
+        expect(extractCompiledFilename(module1.exports.stack)).toBe(
+          '/internal.js',
         );
-        expect(scriptFilename2).toMatch(
-          /^\/internal\.js#jest-internal-runtime-\d+$/,
+        expect(extractCompiledFilename(module2.exports.stack)).toBe(
+          '/internal.js',
         );
-        expect(scriptFilename1).not.toBe(scriptFilename2);
-
         expect(module1.exports.__filename).toBe('/internal.js');
         expect(module1.exports.moduleFilename).toBe('/internal.js');
         expect(module2.exports.__filename).toBe('/internal.js');
         expect(module2.exports.moduleFilename).toBe('/internal.js');
       });
 
-      test('leaves compiled script filename unsuffixed for non-internal and core modules', () => {
+      test('leaves compiled source and script filename unaltered for non-internal and core modules', () => {
         const executor = makeExecutingExecutor();
         const regularModule = makeLocalModule('/regular.js');
         const defaultModule = makeLocalModule('/regular-default.js');
         const coreModule = makeLocalModule('fs');
 
-        expect(
-          executor.exec(
-            regularModule,
-            {...internalTransformOptions, isInternalModule: false},
-            new Map(),
-            null,
-            undefined,
-          ),
-        ).toBe('loaded');
-        expect(
-          executor.exec(defaultModule, undefined, new Map(), null, undefined),
-        ).toBe('loaded');
-        expect(
-          executor.exec(coreModule, undefined, new Map(), null, undefined),
-        ).toBe('loaded');
+        const compileFunction = jest.spyOn(nodeVm, 'compileFunction');
+        try {
+          expect(
+            executor.exec(
+              regularModule,
+              {...internalTransformOptions, isInternalModule: false},
+              new Map(),
+              null,
+              undefined,
+            ),
+          ).toBe('loaded');
+          expect(
+            executor.exec(defaultModule, undefined, new Map(), null, undefined),
+          ).toBe('loaded');
+          expect(
+            executor.exec(coreModule, undefined, new Map(), null, undefined),
+          ).toBe('loaded');
+
+          expect(compileFunction).toHaveBeenCalledTimes(3);
+          for (const call of compileFunction.mock.calls) {
+            expect(call[0]).toBe(probeSource);
+          }
+        } finally {
+          compileFunction.mockRestore();
+        }
 
         expect(extractCompiledFilename(regularModule.exports.stack)).toBe(
           '/regular.js',

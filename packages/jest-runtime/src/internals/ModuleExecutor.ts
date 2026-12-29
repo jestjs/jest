@@ -441,17 +441,18 @@ export class ModuleExecutor {
     vmContext: VMContext,
     isInternalModule: boolean,
   ): ModuleWrapper {
-    // Suffix internal module filenames per runtime instance so V8's isolate
-    // compilation cache does not share a single SharedFunctionInfo across test
-    // VM contexts (see https://github.com/jestjs/jest/issues/16523).
     const scriptFilename = this.resolution.isCoreModule(filename)
       ? `jest-nodejs-core-${filename}`
       : filename;
-    const compiledFilename = isInternalModule
-      ? `${scriptFilename}#jest-internal-runtime-${this.runtimeId}`
-      : scriptFilename;
-    return compileFunction(scriptSource, this.injectedModuleParameters, {
-      filename: compiledFilename,
+    // Append a per-runtime comment to internal module sources so V8's isolate
+    // compilation cache does not share a single SharedFunctionInfo across test
+    // VM contexts (see https://github.com/jestjs/jest/issues/16523), while
+    // keeping stack trace filenames unaltered.
+    const compiledSource = isInternalModule
+      ? `${scriptSource}\n//# jest-internal-runtime-${this.runtimeId}`
+      : scriptSource;
+    return compileFunction(compiledSource, this.injectedModuleParameters, {
+      filename: scriptFilename,
       importModuleDynamically: this.getDynamicImport(
         scriptSource,
         scriptFilename,
