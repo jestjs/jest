@@ -163,11 +163,21 @@ module.exports = defineConfig({
       if (!workspace.cwd.startsWith('packages/')) {
         continue;
       }
+      const providedToUsers = {
+        ...workspace.manifest.dependencies,
+        ...workspace.manifest.peerDependencies,
+      };
       const dependencies = Yarn.dependencies({workspace});
-      for (const {ident, resolution} of dependencies) {
+      for (const {ident, resolution, type} of dependencies) {
+        const isInstalledByUsers =
+          type === 'dependencies' && !workspace.manifest.private;
         const requiredPeers = resolution?.peerDependencies.keys() ?? [];
         for (const peer of requiredPeers) {
-          if (!workspace.pkg.dependencies.has(peer)) {
+          if (isInstalledByUsers && !(peer in providedToUsers)) {
+            workspace.error(
+              `\`${peer}\` must be in \`dependencies\` or \`peerDependencies\`, because it is a peer dependency of \`${ident}\``,
+            );
+          } else if (!workspace.pkg.dependencies.has(peer)) {
             workspace.error(
               `Missing dependency \`${peer}\`, a peer dependency of \`${ident}\``,
             );
