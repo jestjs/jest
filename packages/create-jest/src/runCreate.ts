@@ -163,11 +163,16 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
       ? undefined
       : path.join(rootDir, getConfigFilename(existingJestConfigExt));
 
-  // Writing to a symbolic link would change a config that other projects use
-  if (lstat(jestConfigPath)?.isSymbolicLink()) {
-    fs.unlinkSync(jestConfigPath);
+  // Renaming keeps the old config if the write fails, and replaces a symbolic
+  // link instead of the file it points to, which other projects may use
+  const temporaryPath = `${jestConfigPath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(temporaryPath, generatedConfig);
+    fs.renameSync(temporaryPath, jestConfigPath);
+  } catch (error) {
+    fs.rmSync(temporaryPath, {force: true});
+    throw error;
   }
-  fs.writeFileSync(jestConfigPath, generatedConfig);
 
   console.log('');
   console.log(

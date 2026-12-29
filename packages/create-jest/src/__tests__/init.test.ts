@@ -7,7 +7,7 @@
 
 /* eslint-disable no-eval */
 import * as path from 'path';
-import {unlinkSync, writeFileSync} from 'graceful-fs';
+import {renameSync, unlinkSync, writeFileSync} from 'graceful-fs';
 import * as prompts from 'prompts';
 import {constants} from 'jest-config';
 import {runCreate} from '../runCreate';
@@ -21,6 +21,7 @@ jest.mock('path', () => ({
 }));
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual<typeof import('graceful-fs')>('graceful-fs'),
+  renameSync: jest.fn(),
   unlinkSync: jest.fn(),
   writeFileSync: jest.fn(),
 }));
@@ -48,7 +49,7 @@ describe('init', () => {
         await runCreate(resolveFromFixture('only-package-json'));
 
         const writtenJestConfigFilename =
-          jest.mocked(writeFileSync).mock.calls[0][0];
+          jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(writtenJestConfigFilename as string)).toBe(
@@ -76,7 +77,7 @@ describe('init', () => {
         await runCreate(resolveFromFixture('type-module'));
 
         const writtenJestConfigFilename =
-          jest.mocked(writeFileSync).mock.calls[0][0];
+          jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(writtenJestConfigFilename as string)).toBe(
@@ -223,8 +224,7 @@ describe('init', () => {
 
           expect(jest.mocked(prompts).mock.calls[0][0]).toMatchSnapshot();
 
-          const jestConfigFileName =
-            jest.mocked(writeFileSync).mock.calls[0][0];
+          const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
           const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
           expect(path.dirname(jestConfigFileName as string)).toBe(
@@ -271,10 +271,10 @@ describe('init', () => {
       async (extension, useTypescript) => {
         const rootDir = await create(extension, useTypescript);
 
-        expect(writeFileSync).toHaveBeenCalledTimes(1);
-        expect(writeFileSync).toHaveBeenCalledWith(
-          path.join(rootDir, `jest.config.${extension}`),
+        expect(renameSync).toHaveBeenCalledTimes(1);
+        expect(renameSync).toHaveBeenCalledWith(
           expect.any(String),
+          path.join(rootDir, `jest.config.${extension}`),
         );
         expect(unlinkSync).not.toHaveBeenCalled();
       },
@@ -294,10 +294,10 @@ describe('init', () => {
       async (extension, useTypescript, newExtension) => {
         const rootDir = await create(extension, useTypescript);
 
-        expect(writeFileSync).toHaveBeenCalledTimes(1);
-        expect(writeFileSync).toHaveBeenCalledWith(
-          path.join(rootDir, `jest.config.${newExtension}`),
+        expect(renameSync).toHaveBeenCalledTimes(1);
+        expect(renameSync).toHaveBeenCalledWith(
           expect.any(String),
+          path.join(rootDir, `jest.config.${newExtension}`),
         );
         expect(unlinkSync).toHaveBeenCalledTimes(1);
         expect(unlinkSync).toHaveBeenCalledWith(
@@ -316,7 +316,7 @@ describe('init', () => {
 
         expect(jest.mocked(prompts).mock.calls[0][0]).toMatchSnapshot();
 
-        const jestConfigFileName = jest.mocked(writeFileSync).mock.calls[0][0];
+        const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(jestConfigFileName as string)).toBe(
@@ -335,7 +335,7 @@ describe('init', () => {
 
         await runCreate(resolveFromFixture('test-generated-jest-config-ts'));
 
-        const jestConfigFileName = jest.mocked(writeFileSync).mock.calls[0][0];
+        const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
 
         expect(path.basename(jestConfigFileName as string)).not.toBe(
           'jest.config.ts',
