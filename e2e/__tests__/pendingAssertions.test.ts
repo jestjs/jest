@@ -21,9 +21,11 @@ test('fails tests that end before an assertion finished', () => {
     'async matcher after resolves, never settles': 'failed',
     'async matcher, never settles': 'failed',
     awaited: 'passed',
+    'awaited, with mocked built-ins': 'passed',
     'concurrent, awaited': 'passed',
     'concurrent, not awaited': 'failed',
     'fails after the test': 'failed',
+    'never settles, with a mocked push': 'failed',
     'not awaited, but finished': 'passed',
     'rejects, never settles': 'failed',
     'resolves, never settles': 'failed',
@@ -34,9 +36,9 @@ test('fails tests that end before an assertion finished', () => {
   });
   expect(
     stderr.match(
-      /The test ended before this assertion finished\. Add `await` before `expect`, or return the promise\.\n\n.*?> \d+ \| {3}expect\(/gs,
+      /The test ended before this assertion finished\. Add `await` before `expect`, or return the promise\.\n\n.*?> \d+ \| {3,5}expect\(/gs,
     ),
-  ).toHaveLength(7);
+  ).toHaveLength(8);
 });
 
 test('blames only the test that made the assertion', () => {

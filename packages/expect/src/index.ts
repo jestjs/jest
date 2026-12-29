@@ -198,7 +198,10 @@ const waitForPromise = (
   }
 
   const pending: PendingAssertion = {error};
-  const finish = () => pendingAssertions.delete(pending);
+  const index = pendingAssertions.length;
+  const finish = () => {
+    pendingAssertions[index] = undefined;
+  };
   const finishAfter = (handler: typeof onResolved) => (value: any) => {
     if (pending.abandoned) {
       return neverSettles();
@@ -230,7 +233,8 @@ const waitForPromise = (
     );
   };
 
-  pendingAssertions.add(pending);
+  // Not `push`, since a test can mock the methods of built-ins.
+  pendingAssertions[index] = pending;
   try {
     pending.promise = promise.then(
       finishAfter(onResolved),

@@ -115,7 +115,7 @@ export const initialize = async ({
 
   jestExpect.setState({
     expand: globalConfig.expand,
-    pendingAssertions: new Set(),
+    pendingAssertions: [],
   });
 
   const runtimeGlobals: RuntimeGlobals = {
@@ -405,7 +405,7 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
           isExpectingAssertions: false,
           isExpectingAssertionsError: undefined,
           numPassingAsserts: 0,
-          pendingAssertions: new Set(),
+          pendingAssertions: [],
           suppressedErrors: [],
         });
         context.matcherState = matcherState;

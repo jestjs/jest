@@ -68,6 +68,30 @@ test('awaited', async () => {
   await expect(1).toSettle(later());
 });
 
+test('awaited, with mocked built-ins', async () => {
+  const spies = [
+    jest.spyOn(Set.prototype, 'add').mockReturnThis(),
+    jest.spyOn(Set.prototype, 'delete').mockReturnValue(false),
+    jest.spyOn(Array.prototype, 'push').mockReturnValue(0),
+  ];
+  try {
+    await expect(Promise.resolve(1)).resolves.toBe(1);
+  } finally {
+    for (const spy of spies) {
+      spy.mockRestore();
+    }
+  }
+});
+
+test('never settles, with a mocked push', () => {
+  const spy = jest.spyOn(Array.prototype, 'push').mockReturnValue(0);
+  try {
+    expect(new Promise(() => {})).resolves.toBe(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test('returned', () => expect(later(1)).resolves.toBe(1));
 
 test('not awaited, but finished', async () => {

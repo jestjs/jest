@@ -14,15 +14,20 @@ import {jestExpect} from '@jest/expect';
 export const takePendingAssertionErrors = (
   endedBlock: 'hook' | 'test',
 ): Array<Error> => {
-  const {pendingAssertions = new Set()} = jestExpect.getState();
-  jestExpect.setState({pendingAssertions: new Set()});
+  const {pendingAssertions = []} = jestExpect.getState();
+  jestExpect.setState({pendingAssertions: []});
 
-  return Array.from(pendingAssertions, pending => {
+  const errors: Array<Error> = [];
+  for (const pending of pendingAssertions) {
+    if (!pending) {
+      continue;
+    }
     const {error, promise} = pending;
     pending.abandoned = true;
     // The test already fails, so a later failure must not end the process.
     Promise.resolve(promise).catch(() => undefined);
     error.message = `The ${endedBlock} ended before this assertion finished. Add \`await\` before \`expect\`, or return the promise.`;
-    return error;
-  });
+    errors.push(error);
+  }
+  return errors;
 };

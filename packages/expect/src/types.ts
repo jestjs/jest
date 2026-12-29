@@ -93,9 +93,10 @@ export interface MatcherState {
   numPassingAsserts: number;
   /**
    * Assertions that wait for a promise. Only set by a test runner that checks
-   * them, because an assertion that never finishes would stay here forever.
+   * them, because an assertion that never finishes would stay here forever. One
+   * that finished leaves `undefined`.
    */
-  pendingAssertions?: Set<PendingAssertion>;
+  pendingAssertions?: Array<PendingAssertion | undefined>;
   promise?: string;
   suppressedErrors: Array<Error>;
   testPath?: string;
