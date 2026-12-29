@@ -23,3 +23,8 @@ it('should work with custom jsdom version', () => {
   expect(result.exitCode).toBe(0);
   expect(getLog(result)).toBe('WINDOW');
 });
+
+it('should report an uncaught error once', () => {
+  const result = runJest(dir, ['uncaughtError.test.js']);
+  expect(result.exitCode).toBe(0);
+});
