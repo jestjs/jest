@@ -29,11 +29,22 @@ export const interpolateVariables = (
     return title.replace('$#', `${index}`);
   }
 
-  const alternation = keys.map(escapeStrForRegex).join('|');
+  // A dotted column must not match inside a longer path segment.
+  const alternation = keys
+    .map(key =>
+      key.includes('.')
+        ? `${escapeStrForRegex(key)}(?!\\w)`
+        : escapeStrForRegex(key),
+    )
+    .join('|');
+
+  const variable = new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g');
 
   return title
-    .replaceAll(new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g'), match => {
-      const keyPath = match.slice(1).split('.');
+    .replaceAll(variable, (match, key: string) => {
+      // Only dots after the matched column name separate path segments.
+      const keyPath = match.slice(key.length + 1).split('.');
+      keyPath[0] = key + keyPath[0];
       const value = getPath(template, keyPath);
 
       return isPrimitive(value)
