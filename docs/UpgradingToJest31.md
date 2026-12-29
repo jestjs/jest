@@ -95,7 +95,7 @@ A path after the names counts as a name too, for example if you add one to a scr
 
 ### Hooks after a failed `beforeAll`
 
-When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+When a `beforeAll` hook fails, which includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, Jest marks the tests it applies to as failed without running them. With `jest-circus`, Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
 
 - the `beforeAll` hooks after it, in the same block
 - the `beforeAll` and `afterAll` hooks of nested blocks
