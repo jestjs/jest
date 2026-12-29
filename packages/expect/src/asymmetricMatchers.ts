@@ -217,9 +217,11 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     const matcherContext = this.getMatcherContext();
     // Holes are ignored, as they were by `every`/`some` before.
     const sample: Array<unknown> = [];
-    this.sample.forEach(item => {
-      sample.push(item);
-    });
+    for (let index = 0; index < this.sample.length; index++) {
+      if (index in this.sample) {
+        sample.push(this.sample[index]);
+      }
+    }
     const result =
       sample.length === 0 ||
       (Array.isArray(other) &&
@@ -236,9 +238,11 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     matcherContext: MatcherContext,
   ): boolean {
     const received: Array<unknown> = [];
-    other.forEach(item => {
-      received.push(item);
-    });
+    for (let index = 0; index < other.length; index++) {
+      if (index in other) {
+        received.push(other[index]);
+      }
+    }
     if (sample.length > received.length) {
       return false;
     }
@@ -262,7 +266,7 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     const matchedItemForOther: Array<number> = received.map(() => -1);
     const freeOtherIndexes = new Set(received.map((_, index) => index));
     const unmatchedItemIndexes: Array<number> = [];
-    sample.forEach((_, itemIndex) => {
+    for (let itemIndex = 0; itemIndex < sample.length; itemIndex++) {
       let matchedOtherIndex = -1;
       for (const otherIndex of freeOtherIndexes) {
         if (isMatch(itemIndex, otherIndex)) {
@@ -276,7 +280,7 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
         freeOtherIndexes.delete(matchedOtherIndex);
         matchedItemForOther[matchedOtherIndex] = itemIndex;
       }
-    });
+    }
     if (unmatchedItemIndexes.length === 0) {
       return true;
     }
