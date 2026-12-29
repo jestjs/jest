@@ -153,6 +153,23 @@ If a test now fails, check that it expects the right value.
 
 If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
 
+### `arrayContaining` uses each received item only once
+
+`expect.arrayContaining` (and `expect.not.arrayContaining`) now matches each expected item against a distinct received item. In Jest 30 one received item could satisfy several expected items, so this passed:
+
+```js
+expect(['foo bar']).toEqual(
+  expect.arrayContaining([
+    expect.stringContaining('foo'),
+    expect.stringContaining('bar'),
+  ]),
+);
+```
+
+In Jest 31 it fails, because both matchers would have to use the single received item `'foo bar'`. The same applies to duplicate expected items, such as `expect.arrayContaining([expect.any(Number), expect.any(Number)])` against `[1]`.
+
+If a test now fails, check that the received array really contains as many matching items as the expected array asks for, or relax the expected array.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
