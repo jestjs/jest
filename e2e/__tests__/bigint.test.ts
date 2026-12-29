@@ -22,7 +22,8 @@ it('reports bigint assertions without a serialization error', () => {
 it('interpolates bigints into an each title', () => {
   const {exitCode, stderr} = runJest('bigint', [
     '--verbose',
-    '--testPathPatterns=each',
+    '--runTestsByPath',
+    '__tests__/each.test.js',
   ]);
 
   expect(stderr).not.toContain('Do not know how to serialize a BigInt');
@@ -33,7 +34,8 @@ it('interpolates bigints into an each title', () => {
 it('serializes bigint assertions to JSON', () => {
   const {exitCode, stdout} = runJest('bigint', [
     '--json',
-    '--testPathPatterns=failing',
+    '--runTestsByPath',
+    '__tests__/failing.test.js',
   ]);
 
   expect(exitCode).toBe(1);
