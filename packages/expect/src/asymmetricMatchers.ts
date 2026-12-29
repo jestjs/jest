@@ -215,36 +215,78 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     }
 
     const matcherContext = this.getMatcherContext();
+    // Holes are ignored, as they were by `every`/`some` before.
+    const sample: Array<unknown> = [];
+    this.sample.forEach(item => {
+      sample.push(item);
+    });
     const result =
-      this.sample.length === 0 ||
+      sample.length === 0 ||
       (Array.isArray(other) &&
-        this.sample.length <= other.length &&
-        this.#matchesEachItemOnce(other, matcherContext));
+        this.#matchesEachReceivedItemOnce(sample, other, matcherContext));
 
     return this.inverse ? !result : result;
   }
 
   // Each expected item must match a distinct received item, so that
   // `arrayContaining([any(Number), any(Number)])` needs two numbers.
-  // Matching is not greedy: an item that matches several received items
-  // must not take the only one another expected item can match.
-  #matchesEachItemOnce(
+  #matchesEachReceivedItemOnce(
+    sample: Array<unknown>,
     other: Array<unknown>,
     matcherContext: MatcherContext,
   ): boolean {
-    const matches = this.sample.map(item =>
-      other.map(another =>
-        equals(item, another, [
-          ...matcherContext.customTesters,
-          iterableEquality,
-        ]),
-      ),
-    );
-    const matchedItemForOther: Array<number> = other.map(() => -1);
+    const received: Array<unknown> = [];
+    other.forEach(item => {
+      received.push(item);
+    });
+    if (sample.length > received.length) {
+      return false;
+    }
 
+    const testers = [...matcherContext.customTesters, iterableEquality];
+    // Comparisons are computed lazily and cached, so items after a match
+    // are not compared (a throwing getter or an iterator there is left
+    // alone) and no pair is ever compared twice.
+    const matches = sample.map(() => new Map<number, boolean>());
+    const isMatch = (itemIndex: number, otherIndex: number): boolean => {
+      let match = matches[itemIndex].get(otherIndex);
+      if (match === undefined) {
+        match = equals(sample[itemIndex], received[otherIndex], testers);
+        matches[itemIndex].set(otherIndex, match);
+      }
+      return match;
+    };
+
+    // Greedy pass first: in the common case each expected item stops at
+    // its first unused match, instead of comparing every pair.
+    const matchedItemForOther: Array<number> = received.map(() => -1);
+    const freeOtherIndexes = new Set(received.map((_, index) => index));
+    const unmatchedItemIndexes: Array<number> = [];
+    sample.forEach((_, itemIndex) => {
+      let matchedOtherIndex = -1;
+      for (const otherIndex of freeOtherIndexes) {
+        if (isMatch(itemIndex, otherIndex)) {
+          matchedOtherIndex = otherIndex;
+          break;
+        }
+      }
+      if (matchedOtherIndex === -1) {
+        unmatchedItemIndexes.push(itemIndex);
+      } else {
+        freeOtherIndexes.delete(matchedOtherIndex);
+        matchedItemForOther[matchedOtherIndex] = itemIndex;
+      }
+    });
+    if (unmatchedItemIndexes.length === 0) {
+      return true;
+    }
+
+    // Greedy matching can take the only received item another expected
+    // item can match, so try to reassign earlier matches (augmenting
+    // paths) for the items it left unmatched before giving up.
     const assign = (itemIndex: number, seen: Set<number>): boolean => {
-      for (let otherIndex = 0; otherIndex < other.length; otherIndex++) {
-        if (!matches[itemIndex][otherIndex] || seen.has(otherIndex)) {
+      for (let otherIndex = 0; otherIndex < received.length; otherIndex++) {
+        if (seen.has(otherIndex) || !isMatch(itemIndex, otherIndex)) {
           continue;
         }
         seen.add(otherIndex);
@@ -257,7 +299,9 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
       return false;
     };
 
-    return this.sample.every((_, itemIndex) => assign(itemIndex, new Set()));
+    return unmatchedItemIndexes.every(itemIndex =>
+      assign(itemIndex, new Set()),
+    );
   }
 
   toString() {
