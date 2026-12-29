@@ -308,12 +308,8 @@ export class Resolution {
       (mode === 'cjs'
         ? this.resolveCjs(from, moduleName)
         : this.resolveEsm(from, moduleName));
-    const sibling = path.join(
-      path.dirname(modulePath),
-      '__mocks__',
-      path.basename(modulePath),
-    );
-    return fs.existsSync(sibling) ? sibling : null;
+    const mockPath = this.resolver.getMockPath(modulePath);
+    return mockPath !== null && fs.existsSync(mockPath) ? mockPath : null;
   }
 
   resolveCjsStub(

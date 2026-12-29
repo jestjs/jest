@@ -21,6 +21,8 @@ When we require that module in our tests (meaning we want to use the manual mock
 
 :::
 
+To keep manual mocks in another place, use the [`mockResolver`](Configuration.md#mockresolver-string) option.
+
 ## Mocking Node modules {#mocking-node-modules}
 
 If the module you are mocking is a Node module (e.g.: `lodash`), the mock should be placed in the `__mocks__` directory adjacent to `node_modules` (unless you configured [`roots`](Configuration.md#roots-arraystring) to point to a folder other than the project root) and will be **automatically** mocked. There's no need to explicitly call `jest.mock('module_name')`.

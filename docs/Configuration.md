@@ -984,6 +984,41 @@ export default defineConfig({
 });
 ```
 
+### `mockResolver` \[string]
+
+Default: `undefined`
+
+The path to a module that can resolve module\<->[manual mock](ManualMocks.md) path. This config option lets you keep manual mocks somewhere other than in `__mocks__` directories. Jest then no longer treats files in `__mocks__` as mocks, unless your resolver does.
+
+```js title="mock-resolver.js"
+const path = require('node:path');
+
+const sources = path.join(__dirname, 'src', path.sep);
+const mocks = path.join(__dirname, 'tests', 'mocks', path.sep);
+const packageMocks = path.join(mocks, 'packages', path.sep);
+
+module.exports = {
+  // resolves from module to mock path, `src/user.js` to `tests/mocks/user.js`
+  resolveMockPath: modulePath => modulePath.replace(sources, mocks),
+
+  // resolves from mock to module path, or to the name of a Node module
+  resolveModulePath(mockPath) {
+    if (mockPath.startsWith(packageMocks)) {
+      return path.relative(packageMocks, mockPath).replace(/\.js$/, '');
+    }
+    // `null` means that the file is not a mock
+    return mockPath.startsWith(mocks) ? mockPath.replace(mocks, sources) : null;
+  },
+
+  // Example module path, used for preflight consistency check of the implementation above
+  modulePathForConsistencyCheck: path.join(sources, 'example.js'),
+};
+```
+
+With this resolver, `jest.mock('./user')` in `src/account.js` uses `tests/mocks/user.js`. The files `lodash.js` and `@scope/project-name.js` in `tests/mocks/packages` mock the packages with those names. As with `__mocks__`, mocks of Node modules have to be in one of the [`roots`](#roots-arraystring), and are used without a call to `jest.mock()`, except for built-in modules such as `fs`.
+
+`resolveMockPath` can return `null`, or the path it was given, for a module that has no mock. Jest passes absolute paths to both functions. Jest does not transform the resolver. It can be an ES module with a `default` export, but not one with a top-level `await`.
+
 ### `moduleDirectories` \[array&lt;string&gt;]
 
 Default: `["node_modules"]`

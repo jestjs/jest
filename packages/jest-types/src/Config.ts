@@ -360,6 +360,7 @@ export type ProjectConfig = {
   haste: HasteConfig;
   id: string;
   injectGlobals: boolean;
+  mockResolver?: string;
   moduleDirectories: Array<string>;
   moduleFileExtensions: Array<string>;
   moduleNameMapper: Array<[string, string]>;

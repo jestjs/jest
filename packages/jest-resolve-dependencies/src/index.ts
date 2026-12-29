@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
 import type {IHasteFS} from 'jest-haste-map';
 import type {ResolveModuleConfig, default as Resolver} from 'jest-resolve';
 import {type SnapshotResolver, isSnapshotPath} from 'jest-snapshot';
@@ -71,31 +70,25 @@ export class DependencyResolver {
 
       acc.push(resolvedDependency);
 
-      let resolvedMockDependency;
-      // If we resolve a dependency, then look for a mock dependency
-      // of the same name in that dependency's directory.
+      // Look for the manual mock like `jest-runtime` does: by name, then by path.
+      let mockPath: string | null = null;
       try {
-        resolvedMockDependency = this._resolver.getMockModule(
-          resolvedDependency,
-          path.basename(dependency),
+        mockPath = this._resolver.getMockModule(
+          file,
+          dependency,
           options ?? fallbackOptions,
         );
       } catch {
-        // leave resolvedMockDependency as undefined if nothing can be found
+        // leave mockPath as null if nothing can be found
       }
+      mockPath ??= this._resolver.getMockPath(resolvedDependency);
 
-      if (resolvedMockDependency != null) {
-        const dependencyMockDir = path.resolve(
-          path.dirname(resolvedDependency),
-          '__mocks__',
-        );
-
-        resolvedMockDependency = path.resolve(resolvedMockDependency);
-
-        // make sure mock is in the correct directory
-        if (dependencyMockDir === path.dirname(resolvedMockDependency)) {
-          acc.push(resolvedMockDependency);
-        }
+      if (
+        mockPath !== null &&
+        mockPath !== resolvedDependency &&
+        this._hasteFS.exists(mockPath)
+      ) {
+        acc.push(mockPath);
       }
 
       return acc;

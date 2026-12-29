@@ -45,6 +45,7 @@ function makeResolver(
     getGlobalPaths: jest.fn(() => ['/g']),
     getMockModule: jest.fn(() => '/mock'),
     getMockModuleAsync: jest.fn(async () => '/mock-async'),
+    getMockPath: lookupsOwner.getMockPath.bind(lookupsOwner),
     getModule: jest.fn(() => '/m'),
     getModuleID: jest.fn(() => 'id'),
     getModuleIDAsync: jest.fn(async () => 'id-async'),

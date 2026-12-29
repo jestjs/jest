@@ -782,6 +782,7 @@ export default async function normalize(
       case 'dependencyExtractor':
       case 'globalSetup':
       case 'globalTeardown':
+      case 'mockResolver':
       case 'runtime':
       case 'snapshotResolver':
       case 'testResultsProcessor':

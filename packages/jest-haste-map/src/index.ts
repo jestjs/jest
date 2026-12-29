@@ -12,7 +12,12 @@ import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {escapePathForRegex} from 'jest-regex-util';
-import {isError, requireOrImportModule} from 'jest-util';
+import {
+  type MockResolver,
+  isError,
+  loadMockResolver,
+  requireOrImportModule,
+} from 'jest-util';
 import HasteFS from './HasteFS';
 import HasteModuleMap from './ModuleMap';
 import H from './constants';
@@ -59,6 +64,7 @@ type Options = {
   id: string;
   ignorePattern?: HasteRegExp;
   maxWorkers: number;
+  mockResolver?: string;
   mocksPattern?: string;
   platforms: Array<string>;
   resetCache?: boolean;
@@ -84,6 +90,7 @@ type InternalOptions = {
   id: string;
   ignorePattern?: HasteRegExp;
   maxWorkers: number;
+  mockResolver?: MockResolver;
   mocksPattern: RegExp | null;
   platforms: Array<string>;
   resetCache?: boolean;
@@ -254,6 +261,9 @@ class HasteMap extends EventEmitter implements IHasteMap {
       hasteImplModulePath: options.hasteImplModulePath,
       id: options.id,
       maxWorkers: options.maxWorkers,
+      mockResolver: options.mockResolver
+        ? loadMockResolver(options.mockResolver)
+        : undefined,
       mocksPattern: options.mocksPattern
         ? new RegExp(options.mocksPattern)
         : null,
@@ -308,6 +318,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         computeSha1: this._options.computeSha1,
         dependencyExtractor: this._options.dependencyExtractor,
         hasteImplModulePath: this._options.hasteImplModulePath,
+        mockResolver: this._options.mockResolver,
         mocksPattern: this._options.mocksPattern,
         platforms: this._options.platforms,
         retainAllFiles: this._options.retainAllFiles,
@@ -327,6 +338,10 @@ class HasteMap extends EventEmitter implements IHasteMap {
       .slice(0, 32);
     let hasteImplHash = '';
     let dependencyExtractorHash = '';
+    // The cache holds the names of mocks, which the resolver decides.
+    const mockResolverSource = options.mockResolver
+      ? fs.readFileSync(options.mockResolver, 'utf8')
+      : '';
 
     if (options.hasteImplModulePath) {
       const hasteImpl = require(options.hasteImplModulePath);
@@ -358,6 +373,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       this._options.platforms.join(':'),
       this._options.computeSha1.toString(),
       options.mocksPattern || '',
+      mockResolverSource,
       (options.ignorePattern || '').toString(),
       hasteImplHash,
       dependencyExtractorHash,
@@ -542,6 +558,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         computeSha1: this._options.computeSha1,
         dependencyExtractor: this._options.dependencyExtractor,
         hasteImplModulePath: this._options.hasteImplModulePath,
+        mockResolver: this._options.mockResolver,
         mocksPattern: this._options.mocksPattern,
         platforms: this._options.platforms,
         retainAllFiles: true,
@@ -559,6 +576,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       hasListeners: () => this.listenerCount('change') > 0,
       ignore: filePath => this._ignore(filePath),
       ignoreInCrawl,
+      mockResolver: this._options.mockResolver,
       mocksPattern: this._options.mocksPattern,
       onError: error =>
         this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),

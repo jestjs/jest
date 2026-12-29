@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import chalk from 'chalk';
 import slash from 'slash';
 import type {IModuleMap} from 'jest-haste-map';
-import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {loadMockResolver, requireOrImportModule, tryRealpath} from 'jest-util';
 import {ModuleLookups, SpecifierMap} from './ModuleLookups';
 import ModuleNotFoundError from './ModuleNotFoundError';
 import defaultResolver, {
@@ -86,6 +86,7 @@ export default class Resolver {
       extensions: options.extensions,
       hasCoreModules:
         options.hasCoreModules === undefined ? true : options.hasCoreModules,
+      mockResolver: options.mockResolver,
       moduleDirectories: options.moduleDirectories || ['node_modules'],
       moduleNameMapper: options.moduleNameMapper,
       modulePaths: options.modulePaths,
@@ -681,6 +682,23 @@ export default class Resolver {
     }
 
     return this._moduleMap.getMockModule(normalized) ?? null;
+  }
+
+  /**
+   * The path where the manual mock of the module at `modulePath` belongs,
+   * whether or not that file exists.
+   */
+  getMockPath(modulePath: string): string | null {
+    if (this._options.mockResolver) {
+      return loadMockResolver(this._options.mockResolver).resolveMockPath(
+        modulePath,
+      );
+    }
+    return path.join(
+      path.dirname(modulePath),
+      '__mocks__',
+      path.basename(modulePath),
+    );
   }
 
   async getMockModuleAsync(

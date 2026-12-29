@@ -96,6 +96,7 @@ const DEFAULT_PROJECT_CONFIG: Config.ProjectConfig = {
   haste: {},
   id: 'test_name',
   injectGlobals: true,
+  mockResolver: undefined,
   moduleDirectories: [],
   moduleFileExtensions: ['js'],
   moduleNameMapper: [],

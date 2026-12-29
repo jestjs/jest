@@ -78,12 +78,13 @@ test('includes the mocks of dependencies as dependencies', () => {
   ]);
 });
 
-test('resolves dependencies for scoped packages', () => {
+test('resolves dependencies and mocks for scoped packages', () => {
   const resolved = dependencyResolver.resolve(
     path.resolve(__dirname, '__fixtures__', 'scoped.js'),
   );
   expect(resolved).toEqual([
-    expect.stringContaining(path.join('@myorg', 'pkg')),
+    expect.stringContaining(path.join('node_modules', '@myorg', 'pkg')),
+    expect.stringContaining(path.join('__mocks__', '@myorg', 'pkg.js')),
   ]);
 });
 

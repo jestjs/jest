@@ -273,6 +273,7 @@ export const InitialOptions = Type.Partial(
     listTests: Type.Boolean(),
     maxConcurrency: Type.Integer(),
     maxWorkers: Type.Union([Type.String(), Type.Integer()]),
+    mockResolver: Type.String(),
     moduleDirectories: Type.Array(Type.String()),
     moduleFileExtensions: Type.Array(Type.String()),
     moduleNameMapper: Type.Record(

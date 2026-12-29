@@ -27,6 +27,10 @@ export {default as pluralize} from './pluralize';
 export {default as formatTime} from './formatTime';
 export {default as tryRealpath} from './tryRealpath';
 export {default as requireOrImportModule} from './requireOrImportModule';
+export {
+  type MockResolver,
+  default as loadMockResolver,
+} from './loadMockResolver';
 export {default as invariant} from './invariant';
 export {default as isNonNullable} from './isNonNullable';
 export {
