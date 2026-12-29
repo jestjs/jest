@@ -7,10 +7,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
-const {promisify} = require('node:util');
-const {gql, request} = require('graphql-request');
+import {writeFile} from 'node:fs/promises';
 
 // These sponsors will be featured on the homepage.
 // These backers donate >100 USD per month, and are
@@ -24,7 +21,7 @@ const FEATURED_SPONSORS = new Set([
   'principal',
   'airbnb',
 ]);
-const graphqlQuery = gql`
+const graphqlQuery = `
   {
     account(slug: "jest") {
       orders(status: ACTIVE, limit: 1000) {
@@ -47,28 +44,29 @@ const graphqlQuery = gql`
   }
 `;
 
-const writeFile = promisify(fs.writeFile);
+const response = await fetch('https://api.opencollective.com/graphql/v2', {
+  body: JSON.stringify({query: graphqlQuery}),
+  headers: {'Content-Type': 'application/json'},
+  method: 'POST',
+});
+if (!response.ok) {
+  throw new Error(`Open Collective responded with ${response.status}`);
+}
 
-request('https://api.opencollective.com/graphql/v2', graphqlQuery)
-  .then(data => {
-    const backers = data.account.orders.nodes;
+const {data, errors} = await response.json();
+if (errors) {
+  throw new AggregateError(errors, 'Open Collective query failed');
+}
 
-    const backersWithFeatured = backers.map(backer => {
-      if (FEATURED_SPONSORS.has(backer.fromAccount.slug)) {
-        backer.featured = true;
-      }
-      return backer;
-    });
+const backersWithFeatured = data.account.orders.nodes.map(backer => {
+  if (FEATURED_SPONSORS.has(backer.fromAccount.slug)) {
+    backer.featured = true;
+  }
+  return backer;
+});
 
-    return writeFile(
-      path.resolve(__dirname, 'backers.json'),
-      JSON.stringify(backersWithFeatured)
-    );
-  })
-  .then(() => {
-    console.log('Fetched 1 file: backers.json');
-  })
-  .catch(error => {
-    console.error('Failed to write backers file:', error);
-    process.exitCode = 1;
-  });
+await writeFile(
+  new URL('backers.json', import.meta.url),
+  JSON.stringify(backersWithFeatured),
+);
+console.log('Fetched 1 file: backers.json');
