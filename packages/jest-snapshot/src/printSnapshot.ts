@@ -309,12 +309,28 @@ export const printSnapshotAndReceived = (
     const b0 = serialize(received, 0, snapshotFormat);
     if (b0 !== b) {
       const aLines0 = dedentLines(aLines2);
+      const bLines0 = b0.split('\n');
 
-      if (aLines0 !== null) {
-        // Compare lines without indentation.
-        const bLines0 = b0.split('\n');
+      if (aLines0 !== null && bLines0.length === bLines2.length) {
+        // Compare lines without indentation. `dedentLines` also removes leading
+        // spaces that are content, so prefer the serialized line if there is one.
+        const unindented = new Map(
+          bLines2.map((line, i) => [line, bLines0[i]]),
+        );
+        const aCompare = aLines2.map(
+          (line, i) => unindented.get(line) ?? aLines0[i],
+        );
+        const bCompare = bLines2.map(line => unindented.get(line)!);
 
-        return diffLinesUnified2(aLines2, bLines2, aLines0, bLines0, options);
+        if (aCompare.join('\n') !== bCompare.join('\n')) {
+          return diffLinesUnified2(
+            aLines2,
+            bLines2,
+            aCompare,
+            bCompare,
+            options,
+          );
+        }
       }
     }
 
@@ -322,6 +338,7 @@ export const printSnapshotAndReceived = (
     // * props include a multiline string
     // * text has more than one adjacent line
     // * markup does not close
+    // * only leading spaces changed
     return diffLinesUnified(aLines2, bLines2, options);
   }
 

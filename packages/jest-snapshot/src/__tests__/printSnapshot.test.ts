@@ -1362,6 +1362,32 @@ describe('printSnapshotAndReceived', () => {
       expect(testWithStringify(expected, received, false)).toMatchSnapshot();
     });
 
+    describe('leading spaces that are content', () => {
+      const message = 'first line\n    second line';
+
+      test('unchanged line is common', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {error: new Error(message), id: 2};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('unchanged line is common if it looks like an indented line', () => {
+        const error = new Error('{\n  },\n}');
+        const expected = [{id: 1}, error, {id: 2}];
+        const received = [{id: 1}, error, {id: 3}];
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('removed leading spaces are a change', () => {
+        const expected = {error: new Error(message)};
+        const received = {error: new Error('first line\nsecond line')};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+    });
+
     describe('object', () => {
       const text = 'Ignore indentation in snapshot';
       const time = '2019-11-11';
