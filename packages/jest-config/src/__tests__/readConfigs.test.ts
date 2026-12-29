@@ -13,7 +13,6 @@ import {readConfigs} from '../';
 
 let root: string;
 let configPath: string;
-let cwd: jest.Spied<typeof process.cwd>;
 
 const reads = globalThis as unknown as {configReads: Array<string>};
 
@@ -38,11 +37,11 @@ beforeEach(() => {
   );
   configPath = path.join(root, 'jest.config.js');
   reads.configReads = [];
-  cwd = jest.spyOn(process, 'cwd').mockReturnValue(root);
+  jest.spyOn(process, 'cwd').mockReturnValue(root);
 });
 
 afterEach(() => {
-  cwd.mockRestore();
+  jest.restoreAllMocks();
   fs.rmSync(root, {force: true, recursive: true});
 });
 
@@ -106,17 +105,59 @@ test.each([
   expect(configs.map(config => config.rootDir)).toEqual([directory]);
 });
 
-test('reads the config of `--projects` with `--config`', async () => {
-  const directory = path.join(root, 'project');
-  const projectConfig = path.join(directory, 'jest.config.js');
-  writeConfig(configPath);
+test('reads a config file from `--projects` once', async () => {
+  const projectConfig = path.join(root, 'project', 'some.config.js');
   writeConfig(projectConfig);
+  const projects = [path.relative(root, projectConfig)];
 
-  const {configs} = await read({config: configPath, projects: [directory]}, [
+  const {configs} = await read({projects}, projects);
+
+  expect(reads.configReads).toEqual([projectConfig]);
+  expect(configs.map(config => config.rootDir)).toEqual([
+    path.dirname(projectConfig),
+  ]);
+});
+
+test('reads a config that lists only its own directory once', async () => {
+  writeConfig(configPath, {projects: ['<rootDir>']});
+
+  const {configs, globalConfig} = await read({}, [root]);
+
+  expect(reads.configReads).toEqual([configPath]);
+  expect(globalConfig.projects).toEqual([root]);
+  expect(configs.map(config => config.rootDir)).toEqual([root]);
+});
+
+test.each([
+  ['the directory', 'project'],
+  ['the config file', 'project/jest.config.js'],
+])(
+  'reads the config once if `--config` is %s of the only project',
+  async (_, config) => {
+    const directory = path.join(root, 'project');
+    const projectConfig = path.join(directory, 'jest.config.js');
+    writeConfig(projectConfig);
+    const projects = [directory];
+
+    const {configs} = await read({config, projects}, projects);
+
+    expect(reads.configReads).toEqual([projectConfig]);
+    expect(configs.map(({rootDir}) => rootDir)).toEqual([directory]);
+  },
+);
+
+test('does not look for the config of the project if `--config` is JSON', async () => {
+  const directory = path.join(root, 'project');
+  writeConfig(path.join(directory, 'jest.config.js'));
+  // Two configs in one directory are an error if Jest looks for one.
+  writeConfig(path.join(directory, 'jest.config.cjs'));
+
+  const {configs} = await read({config: '{"displayName": "json"}'}, [
     directory,
   ]);
 
-  expect(reads.configReads).toEqual([configPath, projectConfig]);
+  expect(reads.configReads).toEqual([]);
+  expect(configs.map(config => config.displayName?.name)).toEqual(['json']);
   expect(configs.map(config => config.rootDir)).toEqual([directory]);
 });
 
@@ -137,21 +178,28 @@ test('prints a warning about the config once', async () => {
 
   expect(warn).toHaveBeenCalledTimes(1);
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknownOption'));
-  warn.mockRestore();
 });
 
-test('uses `--config` only for the global options of another directory', async () => {
-  const directory = path.join(root, 'project');
-  const projectConfig = path.join(directory, 'jest.config.js');
-  writeConfig(configPath);
-  writeConfig(projectConfig);
+test.each([
+  ['a path', undefined],
+  ['`--projects`', ['project']],
+])(
+  'uses `--config` only for the global options if %s names another directory',
+  async (_, projects) => {
+    const directory = path.join(root, 'project');
+    const projectConfig = path.join(directory, 'jest.config.js');
+    writeConfig(configPath);
+    writeConfig(projectConfig);
 
-  const {configs, globalConfig} = await read({config: configPath}, [directory]);
+    const {configs, globalConfig} = await read({config: configPath, projects}, [
+      directory,
+    ]);
 
-  expect(reads.configReads).toEqual([configPath, projectConfig]);
-  expect(globalConfig.bail).toBe(1);
-  expect(configs.map(config => config.rootDir)).toEqual([directory]);
-});
+    expect(reads.configReads).toEqual([configPath, projectConfig]);
+    expect(globalConfig.bail).toBe(1);
+    expect(configs.map(config => config.rootDir)).toEqual([directory]);
+  },
+);
 
 test('reads each project of the config', async () => {
   const directory = path.join(root, 'project');

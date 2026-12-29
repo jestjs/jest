@@ -435,13 +435,16 @@ export async function readConfigs(
       projects = globalConfig.projects;
     }
     // `--projects` ends up in the config too, so the only project listed there
-    // can be the one that was just read. A project in another directory has a
-    // config of its own, which was not read if there is a `--config`.
+    // can be the one that was just read. If there is a `--config`, a project in
+    // another directory can have a config of its own, which was not read. JSON
+    // in `--config` has no path, and is used instead of the project's config.
     isAlreadyRead =
       projects.length === 1 &&
       typeof projects[0] === 'string' &&
       path.resolve(projects[0]) === path.resolve(projectPath) &&
-      (!argv.config || projects[0] === cwd);
+      (projects[0] === cwd ||
+        configPath === null ||
+        resolveConfigPath(projects[0], cwd) === configPath);
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
     // only place `--config` is read for the global scope.
