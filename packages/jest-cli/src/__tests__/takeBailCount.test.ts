@@ -13,8 +13,10 @@ test.each([
   [['-b', '2'], 2, ['--bail=true']],
   [['-b2'], 2, ['--bail=true']],
   [['-b=2'], 2, ['--bail=true']],
-  [['-ib', '2'], 2, ['--bail=true', '-i']],
-  [['-iob', '2', 'foo'], 2, ['--bail=true', '-io', 'foo']],
+  [['-ib', '2'], 2, ['-i', '--bail=true']],
+  [['-ib2'], 2, ['-i', '--bail=true']],
+  [['-ib=2'], 2, ['-i', '--bail=true']],
+  [['-iob', '2', 'false'], 2, ['-io', '--bail=true', 'false']],
   [['--bail=0'], 0, ['--bail=true']],
   [['--bail=2', '--bail=3'], 3, ['--bail=true', '--bail=true']],
   [['--bail', '2', 'foo'], 2, ['--bail=true', 'foo']],
@@ -36,9 +38,10 @@ test.each([
   [['--bail', 'foo', '2']],
   [['--bail', '--', '2']],
   [['--bail=true']],
-  [['--bail=']],
   [["--bail='false'"]],
   [['--bails=2']],
+  [['--bail2']],
+  [['-ib=false']],
   [['-ib']],
   [['-ib', 'foo']],
   [['-bi', '2']],
@@ -51,6 +54,7 @@ test.each([
   [['--bail=2', '--bail']],
   [['--bail=2', '--bail', 'foo']],
   [['--bail=2', '-b=false']],
+  [['--bail=2', '-ib=false']],
   [['--bail=0', '-ib']],
   [['--bail=0', '-bi']],
 ])('ignores the number if a later option has none: %j', rawArgv => {
@@ -67,10 +71,13 @@ test('keeps the number before options that only look similar', () => {
 });
 
 test.each([
+  ['--bail=', ''],
   ['--bail=oops', 'oops'],
   ['--bail=2.5', '2.5'],
   ['--bail=-1', '-1'],
   ['-b=2x', '2x'],
+  ['-ib2x', '2x'],
+  ['-ib=', ''],
 ])('rejects %s', (arg, value) => {
   expect(() => takeBailCount([arg])).toThrow(
     `The --bail option must be a number, true or false, but received "${value}".`,

@@ -28,6 +28,7 @@ test.each([
   [['--bail'], 'Test Suites: 1 failed, 1 of 3 total'],
   [['--bail=2'], 'Test Suites: 2 failed, 2 of 3 total'],
   [['--bail', '2'], 'Test Suites: 2 failed, 2 of 3 total'],
+  [['-ib2'], 'Test Suites: 2 failed, 2 of 3 total'],
   [['--bail=2', '--bail'], 'Test Suites: 1 failed, 1 of 3 total'],
   [['--bail=0'], 'Test Suites: 3 failed, 3 total'],
   [['--bail=1', '--no-bail'], 'Test Suites: 3 failed, 3 total'],
