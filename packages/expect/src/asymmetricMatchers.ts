@@ -218,16 +218,46 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     const result =
       this.sample.length === 0 ||
       (Array.isArray(other) &&
-        this.sample.every(item =>
-          other.some(another =>
-            equals(item, another, [
-              ...matcherContext.customTesters,
-              iterableEquality,
-            ]),
-          ),
-        ));
+        this.sample.length <= other.length &&
+        this.#matchesEachItemOnce(other, matcherContext));
 
     return this.inverse ? !result : result;
+  }
+
+  // Each expected item must match a distinct received item, so that
+  // `arrayContaining([any(Number), any(Number)])` needs two numbers.
+  // Matching is not greedy: an item that matches several received items
+  // must not take the only one another expected item can match.
+  #matchesEachItemOnce(
+    other: Array<unknown>,
+    matcherContext: MatcherContext,
+  ): boolean {
+    const matches = this.sample.map(item =>
+      other.map(another =>
+        equals(item, another, [
+          ...matcherContext.customTesters,
+          iterableEquality,
+        ]),
+      ),
+    );
+    const matchedItemForOther: Array<number> = other.map(() => -1);
+
+    const assign = (itemIndex: number, seen: Set<number>): boolean => {
+      for (let otherIndex = 0; otherIndex < other.length; otherIndex++) {
+        if (!matches[itemIndex][otherIndex] || seen.has(otherIndex)) {
+          continue;
+        }
+        seen.add(otherIndex);
+        const matchedItem = matchedItemForOther[otherIndex];
+        if (matchedItem === -1 || assign(matchedItem, seen)) {
+          matchedItemForOther[otherIndex] = itemIndex;
+          return true;
+        }
+      }
+      return false;
+    };
+
+    return this.sample.every((_, itemIndex) => assign(itemIndex, new Set()));
   }
 
   toString() {
