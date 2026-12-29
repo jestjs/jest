@@ -182,7 +182,7 @@ describe('init', () => {
 
         await runCreate(resolveFromFixture('only-package-json'));
 
-        const writtenPackageJson = jest.mocked(writeFileSync).mock.calls[0][1];
+        const writtenPackageJson = jest.mocked(writeFileSync).mock.calls[1][1];
         const parsedPackageJson = JSON.parse(writtenPackageJson as string) as {
           scripts: {test: string};
         };
@@ -276,10 +276,7 @@ describe('init', () => {
           path.join(rootDir, `jest.config.${extension}`),
           expect.any(String),
         );
-        expect(unlinkSync).toHaveBeenCalledTimes(1);
-        expect(unlinkSync).toHaveBeenCalledWith(
-          path.join(rootDir, `jest.config.${extension}`),
-        );
+        expect(unlinkSync).not.toHaveBeenCalled();
       },
     );
 

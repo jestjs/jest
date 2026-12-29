@@ -33,6 +33,9 @@ const {
 
 const getConfigFilename = (ext: string) => JEST_CONFIG_BASE_NAME + ext;
 
+// Also finds a symbolic link whose target doesn't exist
+const lstat = (file: string) => fs.lstatSync(file, {throwIfNoEntry: false});
+
 export async function runCLI(): Promise<void> {
   try {
     const rootDir = process.argv[2];
@@ -77,7 +80,7 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
   }
 
   const existingJestConfigExts = JEST_CONFIG_EXT_ORDER.filter(ext =>
-    fs.existsSync(path.join(rootDir, getConfigFilename(ext))),
+    lstat(path.join(rootDir, getConfigFilename(ext))),
   );
   if (existingJestConfigExts.length > 1) {
     throw new MultipleConfigsError(
@@ -149,43 +152,47 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
 
   const shouldModifyScripts = results.scripts;
 
-  if (shouldModifyScripts || hasJestProperty) {
-    const modifiedPackageJson = modifyPackageJson({
-      projectPackageJson,
-      shouldModifyScripts,
-    });
-
-    fs.writeFileSync(projectPackageJsonPath, modifiedPackageJson);
-
-    console.log('');
-    console.log(`✏️  Modified ${chalk.cyan(projectPackageJsonPath)}`);
-  }
-
   const generatedConfig = generateConfigFile(
     results,
     projectPackageJson.type === 'module' ||
       jestConfigPath.endsWith(JEST_CONFIG_EXT_MJS),
   );
 
-  if (existingJestConfigExt != null) {
-    const oldJestConfigPath = path.join(
-      rootDir,
-      getConfigFilename(existingJestConfigExt),
-    );
-    // Before the new file is written, which would follow a symbolic link and
-    // change a config that other projects use
-    fs.unlinkSync(oldJestConfigPath);
+  const oldJestConfigPath =
+    existingJestConfigExt == null
+      ? undefined
+      : path.join(rootDir, getConfigFilename(existingJestConfigExt));
 
-    if (oldJestConfigPath !== jestConfigPath) {
-      console.log('');
-      console.log(`🗑️  Removed ${chalk.cyan(oldJestConfigPath)}`);
-    }
+  // Writing to a symbolic link would change a config that other projects use
+  if (lstat(jestConfigPath)?.isSymbolicLink()) {
+    fs.unlinkSync(jestConfigPath);
   }
-
   fs.writeFileSync(jestConfigPath, generatedConfig);
 
   console.log('');
   console.log(
     `📝  Configuration file created at ${chalk.cyan(jestConfigPath)}`,
   );
+
+  // The old config is only removed once the new one is there
+  if (oldJestConfigPath != null && oldJestConfigPath !== jestConfigPath) {
+    fs.unlinkSync(oldJestConfigPath);
+
+    console.log('');
+    console.log(`🗑️  Removed ${chalk.cyan(oldJestConfigPath)}`);
+  }
+
+  if (!shouldModifyScripts && !hasJestProperty) {
+    return;
+  }
+
+  const modifiedPackageJson = modifyPackageJson({
+    projectPackageJson,
+    shouldModifyScripts,
+  });
+
+  fs.writeFileSync(projectPackageJsonPath, modifiedPackageJson);
+
+  console.log('');
+  console.log(`✏️  Modified ${chalk.cyan(projectPackageJsonPath)}`);
 }

@@ -12,6 +12,11 @@ import * as prompts from 'prompts';
 import {runCreate} from '../runCreate';
 
 jest.mock('prompts');
+jest.mock('graceful-fs', () => {
+  const actual =
+    jest.requireActual<typeof import('graceful-fs')>('graceful-fs');
+  return {...actual, writeFileSync: jest.fn(actual.writeFileSync)};
+});
 
 let root: string;
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -60,7 +65,9 @@ test.each([
 );
 
 // Creating symbolic links needs extra rights on Windows.
-(process.platform === 'win32' ? test.skip : test)(
+const testWithLinks = process.platform === 'win32' ? test.skip : test;
+
+testWithLinks(
   'replaces a symbolic link and keeps the config it points to',
   async () => {
     const config = path.join(root, 'child/jest.config.js');
@@ -74,6 +81,40 @@ test.each([
     expect(read('jest.config.js')).toBe('// parent');
   },
 );
+
+testWithLinks.each([
+  [false, ['jest.config.js', 'package.json']],
+  [true, ['jest.config.ts', 'package.json']],
+])(
+  'replaces a symbolic link without a target with {useTypescript: %s}',
+  async (useTypescript, files) => {
+    fs.symlinkSync('../missing.js', path.join(root, 'child/jest.config.js'));
+    answer(useTypescript);
+
+    await runCreate(path.join(root, 'child'));
+
+    expect(fs.readdirSync(path.join(root, 'child')).sort()).toEqual(files);
+    expect(read(`child/${files[0]}`)).toContain('const config');
+    expect(fs.existsSync(path.join(root, 'missing.js'))).toBe(false);
+  },
+);
+
+test('keeps the old config and `package.json` if the new config cannot be written', async () => {
+  const packageJson = '{"jest": {"verbose": true}}';
+  fs.writeFileSync(path.join(root, 'child/package.json'), packageJson);
+  fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// child');
+  answer(true);
+  jest.mocked(fs.writeFileSync).mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+
+  await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
+    'disk full',
+  );
+
+  expect(read('child/jest.config.js')).toBe('// child');
+  expect(read('child/package.json')).toBe(packageJson);
+});
 
 test('throws before it changes anything if there is more than one config', async () => {
   fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// js');
