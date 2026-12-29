@@ -217,6 +217,8 @@ Run Jest with `-u` to update snapshots that contain these objects.
 - The `load` event of the page fires only on `window`. Listeners on `document` are no longer called.
 - Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
 - `window.matchMedia` exists, so a mock that is only installed when it is missing no longer applies.
+- In strict mode, assigning to a global that has only a getter, such as `navigator` or `localStorage`, throws a `TypeError`. Before, the assignment was ignored. To replace such a global, use `Object.defineProperty`.
+- In strict mode, assigning to a variable that was never declared creates a global. In Jest 30 it threw a `ReferenceError`. This is the opposite of the change in `jest-environment-node`.
 - The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
 
 To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.
