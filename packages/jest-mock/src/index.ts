@@ -215,19 +215,19 @@ type AccessorSpyState = {
   descriptor: PropertyDescriptor;
   isPropertyOwner: boolean;
   object: object;
-  property: PropertyKey;
+  property: string | symbol;
 };
 
 type SpyRestorer = {
   (): void;
   object?: object;
-  property?: PropertyKey;
+  property?: string | symbol;
 };
 
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
   (): void;
   object: T;
-  property: K;
+  property: string | symbol;
   replaced: Replaced<T[K]>;
 };
 
@@ -553,6 +553,9 @@ function isReadonlyProp(object: unknown, prop: string): boolean {
 // Sinon empties the `methods` of a clock when it removes the fake timers.
 const isRemovedFakeTimer = (original: any): boolean =>
   original.clock?.methods?.length === 0;
+
+const normalizePropertyKey = (key: PropertyKey) =>
+  typeof key === 'number' ? String(key) : key;
 
 export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
@@ -1175,11 +1178,12 @@ export class ModuleMocker {
     object: T,
     propertyKey: K,
   ): ReplacedPropertyRestorer<T, K> | undefined {
+    const property = normalizePropertyKey(propertyKey);
     for (const spyState of this._spyState) {
       if (
         'replaced' in spyState &&
         spyState.object === object &&
-        spyState.property === propertyKey
+        spyState.property === property
       ) {
         return spyState as ReplacedPropertyRestorer<T, K>;
       }
@@ -1416,7 +1420,7 @@ export class ModuleMocker {
         }
       };
       restore.object = object;
-      restore.property = methodKey;
+      restore.property = normalizePropertyKey(methodKey);
       const mock = this._makeComponent({type: 'function'}, restore);
 
       if (descriptor?.get) {
@@ -1495,8 +1499,7 @@ export class ModuleMocker {
 
       // Share a descriptor so restoring one accessor cannot reinstall a spy
       // already restored on the other side of the same property.
-      const property =
-        typeof propertyKey === 'number' ? String(propertyKey) : propertyKey;
+      const property = normalizePropertyKey(propertyKey);
       const otherAccessType = accessType === 'get' ? 'set' : 'get';
       const other = descriptor[otherAccessType];
       const otherState = other && this._accessorSpies.get(other);
@@ -1649,7 +1652,7 @@ export class ModuleMocker {
     };
 
     restore.object = object;
-    restore.property = propertyKey;
+    restore.property = normalizePropertyKey(propertyKey);
     restore.replaced = replaced;
 
     replaced.replaceValue(value);

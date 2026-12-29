@@ -2007,6 +2007,16 @@ describe('moduleMocker', () => {
       expect(object.method()).toBe('second');
     });
 
+    it('keeps a newer spy when the same index is passed as a string', () => {
+      const methods: [() => string] = [() => 'real'];
+      const first = moduleMocker.spyOn(methods, 0);
+      first.mockRestore();
+      moduleMocker.spyOn(methods, '0').mockReturnValue('second');
+
+      first.mockRestore();
+      expect(methods[0]()).toBe('second');
+    });
+
     it('still resets the spy', () => {
       const spy = moduleMocker.spyOn(makeObject(), 'method');
       spy.mockRestore();
@@ -2836,6 +2846,22 @@ describe('moduleMocker', () => {
     });
 
     describe('with restoreAllMocks', () => {
+      it.each([
+        [0, '0'],
+        ['0', 0],
+      ] as const)(
+        'restores an index replaced using %p then %p',
+        (first, next) => {
+          const values: [string] = ['real'];
+          moduleMocker.replaceProperty(values, first, 'first');
+          moduleMocker.replaceProperty(values, next, 'second');
+          expect(values[0]).toBe('second');
+
+          moduleMocker.restoreAllMocks();
+          expect(values[0]).toBe('real');
+        },
+      );
+
       it('restores the value from the first successful replacement', () => {
         const obj = {property: 1};
         Object.defineProperty(obj, 'property', {writable: false});
