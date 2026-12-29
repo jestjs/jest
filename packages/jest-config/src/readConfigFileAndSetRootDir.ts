@@ -33,6 +33,9 @@ export type ConfigLoader = (
 
 const LOADER_DOCS = '  See https://jestjs.io/docs/configuration#config-loaders';
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 function parseJsonConfig(fileContent: string, configPath: string) {
   try {
     return JSON.parse(stripJsonComments(fileContent));
@@ -169,9 +172,13 @@ async function loadWithConfigLoader(
     config = config.default;
   }
 
-  if (!config) {
+  if (typeof config === 'function') {
+    config = await config();
+  }
+
+  if (!isObject(config)) {
     throw new TypeError(
-      `Jest: The config loader '${loaderName}' did not return a config.\n${LOADER_DOCS}`,
+      `Jest: The config loader '${loaderName}' did not return a config object.\n${LOADER_DOCS}`,
     );
   }
 
@@ -199,12 +206,21 @@ function parseLoaderOptions(
     return {};
   }
 
+  let options: unknown;
   try {
-    return JSON.parse(String(loaderOptions));
+    options = JSON.parse(String(loaderOptions));
   } catch (error) {
     throw new Error(
       `Jest: \`@jest-config-loader-options\` in ${configPath} must be JSON.\n  ${error}`,
       {cause: error},
     );
   }
+
+  if (!isObject(options)) {
+    throw new TypeError(
+      `Jest: \`@jest-config-loader-options\` in ${configPath} must be a JSON object, got: ${loaderOptions}`,
+    );
+  }
+
+  return options;
 }

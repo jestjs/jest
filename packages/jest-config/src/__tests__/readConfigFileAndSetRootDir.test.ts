@@ -258,6 +258,16 @@ describe('TypeScript file', () => {
     ).resolves.toEqual({rootDir, testTimeout: 1000});
   });
 
+  test('calls a config function that the loader returns only once', async () => {
+    const config = jest.fn(() => () => ({testTimeout: 1000}));
+    jest.mocked(requireOrImportModule).mockResolvedValueOnce(() => config);
+
+    await expect(
+      readWithLoader(` * @jest-config-loader ${loaderPath}`),
+    ).rejects.toThrow(/did not return a config object/);
+    expect(config).toHaveBeenCalledTimes(1);
+  });
+
   test('passes the options in the docblock to the loader', async () => {
     const loader = jest.fn((_configPath: string, _options: object) => ({}));
     jest.mocked(requireOrImportModule).mockResolvedValueOnce(loader);
@@ -276,12 +286,24 @@ describe('TypeScript file', () => {
     ).rejects.toThrow(/must export a function that returns the config/);
   });
 
-  test('throws if the loader returns nothing', async () => {
-    jest.mocked(requireOrImportModule).mockResolvedValueOnce(async () => {});
+  describe.each([
+    ['the loader', (value: unknown) => async () => value],
+    ['its config function', (value: unknown) => () => async () => value],
+  ])('throws if %s returns', (_, getLoader) => {
+    test.each([undefined, null, true, 'config', [[{testTimeout: 1000}]]])(
+      '%j',
+      async value => {
+        jest
+          .mocked(requireOrImportModule)
+          .mockResolvedValueOnce(getLoader(value));
 
-    await expect(
-      readWithLoader(` * @jest-config-loader ${loaderPath}`),
-    ).rejects.toThrow(/did not return a config/);
+        await expect(
+          readWithLoader(` * @jest-config-loader ${loaderPath}`),
+        ).rejects.toThrow(
+          `Jest: The config loader '${loaderPath}' did not return a config object.`,
+        );
+      },
+    );
   });
 
   test('throws if the docblock names two loaders', async () => {
@@ -368,6 +390,20 @@ describe('TypeScript file', () => {
     );
     expect(requireOrImportModule).not.toHaveBeenCalled();
   });
+
+  test.each(['null', 'true', '1', '"fast"', '["fast"]'])(
+    'throws if the options are %s instead of an object',
+    async options => {
+      await expect(
+        readWithLoader(
+          ` * @jest-config-loader ${loaderPath}\n * @jest-config-loader-options ${options}`,
+        ),
+      ).rejects.toThrow(
+        `jest.config.ts must be a JSON object, got: ${options}`,
+      );
+      expect(requireOrImportModule).not.toHaveBeenCalled();
+    },
+  );
 
   test('throws if there are options but no loader', async () => {
     await expect(
