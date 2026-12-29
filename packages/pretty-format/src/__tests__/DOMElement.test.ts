@@ -612,12 +612,11 @@ Testing.`;
     expect(DOMElement.test(attributes)).toBe(false);
   });
 
-  it('does not throw internally for null or undefined', () => {
-    // A caught exception is invisible to the caller but costs a stack capture
-    // for every null value printed, so count them through the inspector.
+  // A caught exception is invisible to the caller but costs a stack capture for
+  // every value printed, so count them through the inspector.
+  const countCaughtExceptions = (callback: () => void) => {
     const session = new Session();
     let caughtExceptions = 0;
-    let results;
     session.connect();
     session.on('Debugger.paused', ({params}) => {
       if (params.reason === 'exception') {
@@ -628,6 +627,16 @@ Testing.`;
     session.post('Debugger.enable');
     session.post('Debugger.setPauseOnExceptions', {state: 'all'});
     try {
+      callback();
+    } finally {
+      session.disconnect();
+    }
+    return caughtExceptions;
+  };
+
+  it('does not throw internally for null or undefined', () => {
+    let results;
+    const caughtExceptions = countCaughtExceptions(() => {
       results = [
         DOMElement.test(null),
         DOMElement.test(undefined),
@@ -636,15 +645,24 @@ Testing.`;
           {plugins: [DOMElement]},
         ),
       ];
-    } finally {
-      session.disconnect();
-    }
+    });
 
     expect(results).toEqual([
       false,
       false,
       'Object {\n  "empty": null,\n  "missing": undefined,\n}',
     ]);
+    expect(caughtExceptions).toBe(0);
+  });
+
+  it('does not throw internally for an object without a prototype', () => {
+    const val = Object.assign(Object.create(null), {key: 'value'});
+    let result;
+    const caughtExceptions = countCaughtExceptions(() => {
+      result = prettyFormat(val, {plugins: [DOMElement]});
+    });
+
+    expect(result).toBe('Object {\n  "key": "value",\n}');
     expect(caughtExceptions).toBe(0);
   });
 });

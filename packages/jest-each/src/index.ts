@@ -9,9 +9,8 @@
 import type {Global} from '@jest/types';
 import bind from './bind';
 
-type Global = Global.Global;
 const install = (
-  g: Global,
+  g: Global.Global,
   table: Global.EachTable,
   ...data: Global.TemplateData
 ) => {
@@ -70,10 +69,10 @@ const each = (
   table: Global.EachTable,
   ...data: Global.TemplateData
 ): ReturnType<typeof install> =>
-  install(globalThis as unknown as Global, table, ...data);
+  install(globalThis as unknown as Global.Global, table, ...data);
 
 each.withGlobal =
-  (g: Global) =>
+  (g: Global.Global) =>
   (table: Global.EachTable, ...data: Global.TemplateData) =>
     install(g, table, ...data);
 

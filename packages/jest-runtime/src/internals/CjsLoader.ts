@@ -7,15 +7,17 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment, Module} from '@jest/environment';
-import {isError} from 'jest-util';
 import type {MockState} from './MockState';
-import {CjsParseError, type ModuleExecutor} from './ModuleExecutor';
+import {
+  CjsParseError,
+  type ModuleExecutor,
+  createRequireEsmError,
+} from './ModuleExecutor';
 import type {ModuleRegistries} from './ModuleRegistries';
 import type {Resolution} from './Resolution';
 import type {TestState} from './TestState';
 import type {TransformCache, TransformOptions} from './TransformCache';
 import type {CoreModuleProvider} from './cjsRequire';
-import {hasEsmSyntax} from './esmLexer';
 import {
   type InitialModule,
   type ModuleRegistry,
@@ -39,6 +41,7 @@ export interface CjsLoaderOptions {
     requiredFrom: string,
     isRequireActual: boolean,
     moduleName: string | undefined,
+    isManualMock: boolean,
   ) => T;
   testState: TestState;
   logFormattedReferenceError: (msg: string) => void;
@@ -57,6 +60,7 @@ export class CjsLoader {
     requiredFrom: string,
     isRequireActual: boolean,
     moduleName: string | undefined,
+    isManualMock: boolean,
   ) => T;
   private readonly testState: TestState;
   private readonly logFormattedReferenceError: (msg: string) => void;
@@ -86,6 +90,7 @@ export class CjsLoader {
 
     const isInternal = options?.isInternalModule ?? false;
     let modulePath: string | undefined;
+    let isManualMock = false;
 
     // Some old tests rely on this mocking behavior. Ideally we'll change this
     // to be more explicit.
@@ -104,6 +109,7 @@ export class CjsLoader {
         )
       ) {
         modulePath = manualMock;
+        isManualMock = true;
       }
     }
 
@@ -121,9 +127,10 @@ export class CjsLoader {
         from,
         isRequireActual,
         moduleName,
+        isManualMock,
       );
       if (!isInternal) {
-        this.recordEsmChildModule(from, modulePath);
+        this.recordEsmChildModule(from, modulePath, isManualMock);
       }
       return exports;
     }
@@ -132,7 +139,11 @@ export class CjsLoader {
       ? this.registries.getInternalCjsRegistry()
       : this.registries.getActiveCjsRegistry();
 
-    const module = moduleRegistry.get(modulePath);
+    const module =
+      moduleRegistry.get(modulePath) ??
+      (isManualMock
+        ? this.registries.getOuterCjsModule(modulePath)
+        : undefined);
     if (module) {
       if (!isInternal) {
         this.recordChildModule(from, module as Module, moduleRegistry);
@@ -168,18 +179,8 @@ export class CjsLoader {
           error,
           isRequireActual,
           moduleName,
+          isManualMock,
         );
-      }
-      // Without --experimental-vm-modules, CjsParseError is never thrown.
-      // Detect untransformed ESM syntax and surface an actionable error.
-      if (
-        !supportsSyncEvaluate &&
-        isError(error) &&
-        error.name === 'SyntaxError' &&
-        hasEsmSyntax(this.transformCache.getCachedSource(modulePath) ?? '') &&
-        !this.resolution.isExplicitlyCommonjs(modulePath)
-      ) {
-        throw createRequireEsmError(modulePath);
       }
       throw error;
     }
@@ -197,8 +198,21 @@ export class CjsLoader {
   //
   // The parent lookup targets the active CJS registry, so an internal
   // requiring module (registered elsewhere) never gains children.
-  private recordEsmChildModule(from: string, modulePath: string): void {
-    const wrapper = this.registries.getEsmRequireCacheEntry(modulePath);
+  //
+  // A manual mock reused from outside an isolation block is not in the
+  // active ESM registry, so its wrapper comes from the outer instance.
+  private recordEsmChildModule(
+    from: string,
+    modulePath: string,
+    isManualMock: boolean,
+  ): void {
+    let wrapper = this.registries.getEsmRequireCacheEntry(modulePath);
+    if (!wrapper && isManualMock) {
+      const outer = this.registries.getOuterEsmModule(modulePath);
+      if (outer) {
+        wrapper = this.registries.wrapEsmForRequireCache(modulePath, outer);
+      }
+    }
     if (wrapper) {
       this.recordChildModule(
         from,
@@ -250,6 +264,7 @@ export class CjsLoader {
     parseError: CjsParseError,
     isRequireActual: boolean,
     moduleName: string | undefined,
+    isManualMock: boolean,
   ): T {
     // A package that declares `"type": "commonjs"` opted out of ESM for its
     // `.js` files - Node throws the parse error instead of retrying.
@@ -264,6 +279,7 @@ export class CjsLoader {
           from,
           isRequireActual,
           moduleName,
+          isManualMock,
         );
       } catch (esmError) {
         // Both CJS and ESM parsers rejected it — surface the original CJS error.
@@ -272,7 +288,7 @@ export class CjsLoader {
         }
         throw esmError;
       }
-      this.recordEsmChildModule(from, modulePath);
+      this.recordEsmChildModule(from, modulePath, isManualMock);
       return exports;
     }
     // Explicitly ESM-marked files (.mjs / "type":"module") can't be retried
@@ -333,22 +349,4 @@ export class CjsLoader {
     }
     localModule.loaded = true;
   }
-}
-
-function createRequireEsmError(modulePath: string): NodeJS.ErrnoException {
-  const error: NodeJS.ErrnoException = new Error(
-    `Must use import to load ES Module: ${modulePath}\n\n` +
-      'The file contains ESM syntax (import/export) that could not be ' +
-      'executed as CommonJS. Either:\n' +
-      '  - Configure a transform (e.g. babel-jest) that compiles this ' +
-      'file to CommonJS (see https://jestjs.io/docs/code-transformation)\n' +
-      '  - If the file is in "node_modules", allow it to be transformed by ' +
-      'adjusting "transformIgnorePatterns" (see ' +
-      'https://jestjs.io/docs/configuration#transformignorepatterns-arraystring)\n' +
-      '  - On Node v24.9+, run Node with --experimental-vm-modules, which ' +
-      'Jest needs to load ES modules from the test runtime ' +
-      '(see https://jestjs.io/docs/ecmascript-modules#require-of-esm)',
-  );
-  error.code = 'ERR_REQUIRE_ESM';
-  return error;
 }

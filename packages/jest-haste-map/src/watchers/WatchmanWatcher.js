@@ -8,7 +8,6 @@
 import {strict as assert} from 'node:assert';
 import {EventEmitter} from 'node:events';
 import * as path from 'node:path';
-import anymatch from 'anymatch';
 import watchman from 'fb-watchman';
 import fs from 'graceful-fs';
 import {findNestedWatchRoot} from '../lib/findNestedWatchRoot';
@@ -61,11 +60,12 @@ export default function WatchmanWatcher(dir, opts) {
   this.globs = opts.glob;
   this.dot = opts.dot;
   this.hasIgnore = Boolean(opts.ignored);
-  this.doIgnore = opts.ignored ? anymatch(opts.ignored) : () => false;
+  this.doIgnore = common.createIgnoreMatcher(opts.ignored);
   this.root = path.resolve(dir);
   this._console = opts.console || globalThis.console;
   this._closed = false;
   this._getInitialClock = opts.getInitialClock;
+  this._clock = undefined;
   this.init();
 }
 
@@ -149,13 +149,12 @@ WatchmanWatcher.prototype.init = function () {
     self.watchProjectInfo = {relativePath, root};
 
     // The subscription then also reports what changed between the crawl and
-    // now. A reconnect has no such clock, and starts from the current one.
-    const initialClock = self._getInitialClock?.(root);
-    self._getInitialClock = undefined;
-    if (initialClock === undefined) {
+    // now, or while the connection was down.
+    const since = self._clock ?? self._getInitialClock?.(root);
+    if (since === undefined) {
       self.client.command(['clock', getWatchRoot()], onClock);
     } else {
-      subscribe(initialClock);
+      subscribe(since);
     }
   }
 
@@ -166,7 +165,11 @@ WatchmanWatcher.prototype.init = function () {
 
     handleWarning(self, resp);
 
-    self.client.command(['clock', getWatchRoot()], onClock);
+    if (self._clock === undefined) {
+      self.client.command(['clock', getWatchRoot()], onClock);
+    } else {
+      subscribe(self._clock);
+    }
   }
 
   function onClock(error, resp) {
@@ -180,6 +183,7 @@ WatchmanWatcher.prototype.init = function () {
   }
 
   function subscribe(since) {
+    self._clock = since;
     const options = {
       fields: ['name', 'exists', 'new'],
       since,
@@ -255,12 +259,19 @@ WatchmanWatcher.prototype.init = function () {
 
 WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
   assert.equal(resp.subscription, SUB_NAME, 'Invalid subscription event.');
-  if (resp.is_fresh_instance) {
+  const isFreshInstance = Boolean(resp.is_fresh_instance);
+  if (isFreshInstance) {
     this.emit('fresh_instance');
   }
-  if (Array.isArray(resp.files)) {
-    for (const file of resp.files) this.handleFileChange(file);
+  // A `state-enter` message has no files, and its clock can be ahead of the
+  // changes that watchman has not sent yet.
+  if (!Array.isArray(resp.files)) {
+    return;
   }
+  if (resp.clock !== undefined) {
+    this._clock = resp.clock;
+  }
+  for (const file of resp.files) this.handleFileChange(file, isFreshInstance);
 };
 
 /**
@@ -270,7 +281,10 @@ WatchmanWatcher.prototype.handleChangeEvent = function (resp) {
  * @private
  */
 
-WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
+WatchmanWatcher.prototype.handleFileChange = function (
+  changeDescriptor,
+  isFreshInstance = false,
+) {
   const self = this;
   let absPath;
   let relativePath;
@@ -310,7 +324,13 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
 
       // Change event on dirs are mostly useless.
       if (!(eventType === CHANGE_EVENT && stat.isDirectory())) {
-        self.emitEvent(eventType, relativePath, self.root, stat);
+        self.emitEvent(
+          eventType,
+          relativePath,
+          self.root,
+          stat,
+          isFreshInstance,
+        );
       }
     });
   } else {
@@ -325,6 +345,7 @@ WatchmanWatcher.prototype.handleFileChange = function (changeDescriptor) {
  * @param {string} filepath
  * @param {string} root
  * @param {fs.Stat} stat
+ * @param {boolean} isFreshInstance
  * @private
  */
 
@@ -333,14 +354,15 @@ WatchmanWatcher.prototype.emitEvent = function (
   filepath,
   root,
   stat,
+  isFreshInstance = false,
 ) {
   // An `lstat` started before close() can still complete after it. Delivering
   // that event would feed the already-stopped ChangeQueue.
   if (this._closed) {
     return;
   }
-  this.emit(eventType, filepath, root, stat);
-  this.emit(ALL_EVENT, eventType, filepath, root, stat);
+  this.emit(eventType, filepath, root, stat, isFreshInstance);
+  this.emit(ALL_EVENT, eventType, filepath, root, stat, isFreshInstance);
 };
 
 /**

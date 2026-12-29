@@ -78,38 +78,32 @@ export const createMatcher = (
 
     let thrown = null;
 
-    if (fromPromise && isError(received)) {
-      thrown = getThrown(received);
-    } else {
-      if (typeof received === 'function') {
-        try {
-          received();
-        } catch (error) {
-          thrown = getThrown(error);
-        }
-      } else {
-        if (!fromPromise) {
-          const placeholder = expected === undefined ? '' : 'expected';
-          throw new Error(
-            this.utils.matcherErrorMessage(
-              this.utils.matcherHint(
-                matcherName,
-                undefined,
-                placeholder,
-                options,
-              ),
-              `${this.utils.RECEIVED_COLOR(
-                'received',
-              )} value must be a function`,
-              this.utils.printWithType(
-                'Received',
-                received,
-                this.utils.printReceived,
-              ),
-            ),
-          );
-        }
+    if (typeof received === 'function') {
+      try {
+        received();
+      } catch (error) {
+        thrown = getThrown(error);
       }
+    } else if (fromPromise) {
+      // Treating a Promise.resolve(err) as "throws" is unusual but matches with
+      // previous versions of Jest.
+      thrown =
+        this.promise === 'rejects' || isError(received)
+          ? getThrown(received)
+          : null;
+    } else {
+      const placeholder = expected === undefined ? '' : 'expected';
+      throw new Error(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, placeholder, options),
+          `${this.utils.RECEIVED_COLOR('received')} value must be a function`,
+          this.utils.printWithType(
+            'Received',
+            received,
+            this.utils.printReceived,
+          ),
+        ),
+      );
     }
 
     if (expected === undefined) {
@@ -335,7 +329,28 @@ const toThrowExpectedClass = (
   thrown: Thrown | null,
   expected: Function,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && thrown.value instanceof expected;
+  let pass = false;
+  if (thrown !== null) {
+    try {
+      pass = thrown.value instanceof expected;
+    } catch (error) {
+      // An arrow function or a method has no prototype to check against.
+      if (
+        typeof expected.prototype === 'object' &&
+        expected.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new Error(
+        utils.matcherErrorMessage(
+          utils.matcherHint(matcherName, undefined, undefined, options),
+          `${utils.EXPECTED_COLOR('expected')} value must be a class or a constructor function`,
+          utils.printWithType('Expected', expected, utils.printExpected),
+        ),
+        {cause: error},
+      );
+    }
+  }
 
   const message = pass
     ? () =>
@@ -561,10 +576,21 @@ function createMessageAndCause(error: Error) {
   return error.message;
 }
 
-function buildSerializeError(error: {[key: string]: any}) {
+function buildSerializeError(
+  error: {[key: string]: any},
+  causes = new Map<object, number>(),
+) {
   if (!isObject(error)) {
     return error;
   }
+
+  const index = causes.get(error);
+  if (index !== undefined) {
+    // Even array causes are copied into plain objects below, so a tuple
+    // distinguishes a back reference from a literal cause.
+    return ['[Circular cause]', index];
+  }
+  causes.set(error, causes.size);
 
   const result: {[key: string]: any} = {};
   for (const name of Object.getOwnPropertyNames(error).sort()) {
@@ -572,7 +598,7 @@ function buildSerializeError(error: {[key: string]: any}) {
       continue;
     }
     if (name === 'cause') {
-      result[name] = buildSerializeError(error['cause']);
+      result[name] = buildSerializeError(error['cause'], causes);
       continue;
     }
     result[name] = error[name];

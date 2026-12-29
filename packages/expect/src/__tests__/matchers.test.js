@@ -1185,6 +1185,23 @@ describe('.toBeInstanceOf()', () => {
       jestExpect({}).toBeInstanceOf(4),
     ).toThrowErrorMatchingSnapshot();
   });
+
+  it('throws if constructor is a function without a prototype', () => {
+    const arrow = () => {};
+    expect(() =>
+      jestExpect({}).toBeInstanceOf(arrow),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() => jestExpect({}).not.toBeInstanceOf(arrow)).toThrow(
+      'value must be a class or a constructor function',
+    );
+  });
+
+  it('accepts a bound class', () => {
+    class A {}
+    const BoundA = A.bind(null);
+    jestExpect(new A()).toBeInstanceOf(BoundA);
+    jestExpect({}).not.toBeInstanceOf(BoundA);
+  });
 });
 
 describe('.toBeTruthy(), .toBeFalsy()', () => {
@@ -2239,6 +2256,8 @@ describe('toMatchObject()', () => {
 
       testToMatchSnapshots([
         [{}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: null}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: undefined}, transitiveCircularObjA1],
         [transitiveCircularObjB, transitiveCircularObjA1],
         [primitiveInsteadOfRef, transitiveCircularObjA1],
       ]);

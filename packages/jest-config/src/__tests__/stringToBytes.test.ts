@@ -13,12 +13,17 @@ describe('numeric input', () => {
   });
 
   test('> 1 represents bytes', () => {
-    expect(stringToBytes(50.8)).toBe(50);
+    expect(stringToBytes(50)).toBe(50);
   });
 
-  test('1.1 should be a 1', () => {
-    expect(stringToBytes(1.1, 54)).toBe(1);
-  });
+  test.each([1.5, 50.8, '1.5', -5, Infinity])(
+    'should throw for %p, which is neither a share nor whole bytes',
+    input => {
+      expect(() => stringToBytes(input, 54)).toThrow(
+        'Unexpected numerical input',
+      );
+    },
+  );
 
   test('< 1 represents a %', () => {
     expect(stringToBytes(0.3, 51)).toBe(15);
@@ -42,7 +47,7 @@ describe('string input', () => {
     });
 
     test('> 1 represents bytes', () => {
-      expect(stringToBytes('50.8')).toBe(50);
+      expect(stringToBytes('50')).toBe(50);
     });
 
     test('< 1 represents a %', () => {
@@ -121,6 +126,13 @@ describe('string input', () => {
         expect(stringToBytes('30GIB')).toBe(32_212_254_720);
       });
     });
+
+    test.each(['50MB2', '5x0MB', '-50MB', '150%', '', ' '])(
+      'should throw for %p',
+      input => {
+        expect(() => stringToBytes(input, 51)).toThrow('Unexpected');
+      },
+    );
 
     test('unknown unit', () => {
       expect(() => stringToBytes('50XX')).toThrow('Unexpected input');
