@@ -26,7 +26,7 @@ Section Intentionally Left Blank
 
 ## Section 4: Roles & Responsibilities
 
-The roles and responsibilities of `jest`'s Maintainers are described in [GOVERNANCE.md](./GOVERNANCE.md).
+The roles and responsibilities of `jest`'s Maintainers are described in [GOVERNANCE.md](GOVERNANCE.md).
 
 ### Section 4.1 Project Operations & Management
 
@@ -44,6 +44,6 @@ Section Intentionally Left Blank
 
 _Maintainers_: responsible for the technical direction of the project and for release management.
 
-_Core contributors_: Maintainers delegate project responsibilities to core contributors, as documented in [GOVERNANCE.md](./GOVERNANCE.md).
+_Core contributors_: Maintainers delegate project responsibilities to core contributors, as documented in [GOVERNANCE.md](GOVERNANCE.md).
 
 [openjs foundation]: https://openjsf.org

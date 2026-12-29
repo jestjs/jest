@@ -63,15 +63,11 @@ describe('promise it', () => {
 
   it('fails with thrown error with done - sync', done => {
     throw new Error('sync fail');
-    // eslint-disable-next-line no-unreachable
-    done();
   });
 
   it('fails with thrown error with done - async', done => {
     setTimeout(() => {
       throw new Error('async fail');
-      // eslint-disable-next-line no-unreachable
-      done();
     }, 1);
   });
 

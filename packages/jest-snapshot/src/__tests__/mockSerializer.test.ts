@@ -17,9 +17,8 @@ test('mock with 2 calls, 1 return, 1 throw', () => {
   const fn = jest.fn((value: number) => {
     if (value % 2 === 0) {
       return value * 2;
-    } else {
-      throw new Error('Error Message!');
     }
+    throw new Error('Error Message!');
   });
 
   fn(2);

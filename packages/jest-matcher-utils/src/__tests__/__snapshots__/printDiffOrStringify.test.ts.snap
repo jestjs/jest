@@ -1,5 +1,46 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`printDiffOrStringify arrays that differ only in non-index properties does not report values that match an asymmetric matcher 1`] = `
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "a": Array [</>
+<d>      1,</>
+<d>      "bar": Any<Number>,</>
+<g>-     "foo": 1,</>
+<r>+     "foo": 2,</>
+<d>    ],</>
+<d>    "id": Any<Number>,</>
+<d>  }</>
+`;
+
+exports[`printDiffOrStringify arrays that differ only in non-index properties shows the properties 1`] = `
+<g>- Expected  - 1</>
+<r>+ Received  + 4</>
+
+<d>  Object {</>
+<d>    "a": Array [</>
+<d>      1,</>
+<g>-     "foo": 1,</>
+<r>+     "foo": 2,</>
+<r>+     Symbol(foo): Array [</>
+<r>+       3,</>
+<r>+     ],</>
+<d>    ],</>
+<d>  }</>
+`;
+
+exports[`printDiffOrStringify arrays that differ only in non-index properties supports circular references 1`] = `
+<g>- Expected  - 0</>
+<r>+ Received  + 1</>
+
+<d>  Array [</>
+<d>    [Circular],</>
+<r>+   "foo": 1,</>
+<d>  ]</>
+`;
+
 exports[`printDiffOrStringify asymmetricMatcher array 1`] = `
 <g>- Expected  - 1</>
 <r>+ Received  + 1</>

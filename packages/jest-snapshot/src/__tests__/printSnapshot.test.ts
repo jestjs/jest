@@ -1185,7 +1185,7 @@ describe('printSnapshotAndReceived', () => {
 
       test('number', () => {
         const expected = -0;
-        const received = Number.NaN;
+        const received = NaN;
 
         expect(testWithStringify(expected, received, false)).toMatchSnapshot();
       });

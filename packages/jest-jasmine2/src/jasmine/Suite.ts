@@ -142,9 +142,8 @@ export default class Suite {
 
     if (this.result.failedExpectations.length > 0) {
       return 'failed';
-    } else {
-      return 'finished';
     }
+    return 'finished';
   }
 
   isExecutable() {

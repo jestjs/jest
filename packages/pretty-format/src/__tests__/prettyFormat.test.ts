@@ -7,7 +7,12 @@
 
 /* eslint-disable local/prefer-rest-params-eventually */
 
-import prettyFormat, {type PrettyFormatOptions} from '../';
+import {runInNewContext} from 'node:vm';
+import prettyFormat, {
+  type NewPlugin,
+  type PrettyFormatOptions,
+  plugins as builtInPlugins,
+} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
   return arguments;
@@ -77,6 +82,29 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('Uint32Array [\n  0,\n  0,\n  0,\n]');
   });
 
+  it('prints bigint typed arrays with items', () => {
+    expect(prettyFormat(BigInt64Array.of(1n, -2n))).toBe(
+      'BigInt64Array [\n  1n,\n  -2n,\n]',
+    );
+    expect(prettyFormat(BigUint64Array.of(3n), {min: true})).toBe('[3n]');
+  });
+
+  // Float16Array is not available in Node 22.
+  const {Float16Array} = globalThis as {
+    Float16Array?: {of(...items: Array<number>): ArrayLike<number>};
+  };
+  (Float16Array ? it : it.skip)('prints a Float16Array with items', () => {
+    expect(prettyFormat(Float16Array?.of(1.5, -0))).toBe(
+      'Float16Array [\n  1.5,\n  -0,\n]',
+    );
+  });
+
+  it('prints a shared array buffer', () => {
+    const val = new SharedArrayBuffer(2);
+    new Uint8Array(val)[1] = 7;
+    expect(prettyFormat(val)).toBe('SharedArrayBuffer [\n  0,\n  7,\n]');
+  });
+
   it('prints an array buffer', () => {
     const val = new ArrayBuffer(3);
     expect(prettyFormat(val)).toBe('ArrayBuffer [\n  0,\n  0,\n  0,\n]');
@@ -85,6 +113,34 @@ describe('prettyFormat()', () => {
   it('prints an data view', () => {
     const val = new DataView(new ArrayBuffer(3));
     expect(prettyFormat(val)).toBe('DataView [\n  0,\n  0,\n  0,\n]');
+  });
+
+  it('prints bytes of buffers and views from another realm', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = Uint8Array.of(3, 255, 8).buffer;
+      [buffer, new DataView(buffer, 1, 1)];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer [\n  3,\n  -1,\n  8,\n]');
+    expect(prettyFormat(view)).toBe('DataView [\n  -1,\n]');
+  });
+
+  it('prints detached buffers and views without bytes', () => {
+    const buffer = new ArrayBuffer(3);
+    const view = new DataView(buffer);
+    structuredClone(buffer, {transfer: [buffer]});
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
+  it('prints detached buffers and views from another realm without bytes', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = new ArrayBuffer(3);
+      const view = new DataView(buffer);
+      buffer.transfer();
+      [buffer, view];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
   });
 
   it('prints a nested array', () => {
@@ -165,12 +221,12 @@ describe('prettyFormat()', () => {
   });
 
   it('prints Infinity', () => {
-    const val = Number.POSITIVE_INFINITY;
+    const val = Infinity;
     expect(prettyFormat(val)).toBe('Infinity');
   });
 
   it('prints -Infinity', () => {
-    const val = Number.NEGATIVE_INFINITY;
+    const val = -Infinity;
     expect(prettyFormat(val)).toBe('-Infinity');
   });
 
@@ -228,7 +284,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints NaN', () => {
-    const val = Number.NaN;
+    const val = NaN;
     expect(prettyFormat(val)).toBe('NaN');
   });
 
@@ -277,13 +333,65 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('0n');
   });
 
+  /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+  it('prints a Number wrapper object', () => {
+    const val = new Number(123);
+    expect(prettyFormat(val)).toBe('[Number: 123]');
+  });
+
+  it('prints a Number wrapper object of negative zero', () => {
+    const val = new Number(-0);
+    expect(prettyFormat(val)).toBe('[Number: -0]');
+  });
+
+  it('prints a String wrapper object', () => {
+    const val = new String('string');
+    expect(prettyFormat(val)).toBe('[String: "string"]');
+  });
+
+  it('prints a String wrapper object with escapes', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val)).toBe('[String: "\\"-\\""]');
+  });
+
+  it('prints a String wrapper object with {escapeString: false}', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val, {escapeString: false})).toBe('[String: ""-""]');
+  });
+
+  it('prints a Boolean wrapper object', () => {
+    const val = new Boolean(true);
+    expect(prettyFormat(val)).toBe('[Boolean: true]');
+  });
+
+  it('prints a BigInt wrapper object', () => {
+    const val = Object(BigInt(123));
+    expect(prettyFormat(val)).toBe('[BigInt: 123n]');
+  });
+
+  it('prints a Symbol wrapper object', () => {
+    const val = Object(Symbol('symbol'));
+    expect(prettyFormat(val)).toBe('[Symbol: Symbol(symbol)]');
+  });
+  /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
+
+  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol'])(
+    'prints a plain object tagged as %s as an object',
+    tag => {
+      const val = {[Symbol.toStringTag]: tag};
+      expect(prettyFormat(val)).toBe(
+        `Object {\n  Symbol(Symbol.toStringTag): "${tag}",\n}`,
+      );
+    },
+  );
+
   it('prints a date', () => {
     const val = new Date(10e11);
     expect(prettyFormat(val)).toBe('2001-09-09T01:46:40.000Z');
   });
 
   it('prints an invalid date', () => {
-    const val = new Date(Number.POSITIVE_INFINITY);
+    const val = new Date(Infinity);
     expect(prettyFormat(val)).toBe('Date { NaN }');
   });
 
@@ -365,6 +473,7 @@ describe('prettyFormat()', () => {
   });
 
   it('prints regular expressions from constructors', () => {
+    // eslint-disable-next-line prefer-regex-literals
     const val = new RegExp('regexp');
     expect(prettyFormat(val)).toBe('/regexp/');
   });
@@ -508,6 +617,18 @@ describe('prettyFormat()', () => {
     );
   });
 
+  it('prints a `window` defined after the module loads as its constructor name', () => {
+    const scope = globalThis as {window?: unknown};
+    scope.window = {location: {}};
+    try {
+      expect(prettyFormat({nested: scope.window})).toBe(
+        'Object {\n  "nested": [Object],\n}',
+      );
+    } finally {
+      delete scope.window;
+    }
+  });
+
   describe('indent option', () => {
     const val = [
       {
@@ -582,7 +703,7 @@ describe('prettyFormat()', () => {
 
   describe('maxWidth option', () => {
     it('applies to arrays', () => {
-      const val = Array.from({length: 1_000_000}).fill('x');
+      const val = Array.from({length: 1_000_000}, () => 'x');
       expect(prettyFormat(val, {maxWidth: 5})).toEqual(
         [
           'Array [',
@@ -716,6 +837,48 @@ describe('prettyFormat()', () => {
       ],
     };
     expect(prettyFormat(val, options)).toBe('');
+  });
+
+  it('uses a plugin that is added to the same array between calls', () => {
+    const plugins: Array<NewPlugin> = [];
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('["a"]');
+
+    plugins.push({
+      serialize: val => `<${val}>`,
+      test: val => typeof val === 'string',
+    });
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('[<a>]');
+  });
+
+  it.each([
+    {$$typeof: Symbol.for('react.test.json'), type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true},
+    {'@@__IMMUTABLE_RECORD__@@': true},
+    {[Symbol.toStringTag]: 'Blob', size: 1, type: 'text/plain'},
+    {attributes: [], childNodes: [], nodeType: 1, tagName: 'custom-element'},
+    {$$typeof: Symbol.for('react.test.json'), __proto__: null, type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true, __proto__: null},
+    {'@@__IMMUTABLE_RECORD__@@': true, __proto__: null},
+    {
+      __proto__: null,
+      [Symbol.toStringTag]: 'Blob',
+      size: 1,
+      type: 'text/plain',
+    },
+  ])('finds the built-in plugin for a plain object: %j', val => {
+    const matchingPlugins = Object.values(builtInPlugins).filter(plugin =>
+      plugin.test(val),
+    );
+    expect(matchingPlugins).toHaveLength(1);
+
+    const serialize = jest
+      .spyOn(matchingPlugins[0] as NewPlugin, 'serialize')
+      .mockReturnValue('serialized');
+    try {
+      expect(prettyFormat(val, {plugins: matchingPlugins})).toBe('serialized');
+    } finally {
+      serialize.mockRestore();
+    }
   });
 
   it('throws if plugin does not return a string', () => {
@@ -919,15 +1082,7 @@ describe('prettyFormat()', () => {
       const val = {
         boolean: [false, true],
         null: null,
-        number: [
-          0,
-          -0,
-          123,
-          -123,
-          Number.POSITIVE_INFINITY,
-          Number.NEGATIVE_INFINITY,
-          Number.NaN,
-        ],
+        number: [0, -0, 123, -123, Infinity, -Infinity, NaN],
         string: ['', 'non-empty'],
         undefined,
       };

@@ -6,6 +6,7 @@
  */
 
 import {getType} from '@jest/get-type';
+import getArrayPropertyKeys from './getArrayPropertyKeys';
 
 const supportTypes = new Set(['map', 'array', 'object']);
 
@@ -40,15 +41,21 @@ export default class Replaceable {
       for (const key of [
         ...Object.keys(descriptors),
         ...Object.getOwnPropertySymbols(descriptors),
-      ]
+      ]) {
         //@ts-expect-error because typescript do not support symbol key in object
         //https://github.com/microsoft/TypeScript/issues/1863
-        .filter(key => descriptors[key].enumerable)) {
-        cb(this.object[key], key, this.object);
+        if (descriptors[key].enumerable) {
+          cb(this.object[key], key, this.object);
+        }
       }
     } else {
-      // eslint-disable-next-line unicorn/no-array-for-each
+      // eslint-disable-next-line unicorn/no-for-each
       this.object.forEach(cb);
+      if (this.type === 'array') {
+        for (const key of getArrayPropertyKeys(this.object)) {
+          cb(this.object[key], key, this.object);
+        }
+      }
     }
   }
 

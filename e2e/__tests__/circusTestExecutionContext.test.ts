@@ -15,9 +15,10 @@ test('does not leave a storage enabled for each test file that already ran', () 
   ]);
 
   expect(exitCode).toBe(0);
-  const counts = [...stderr.matchAll(/live storages: (\d+)/g)].map(
-    ([, count]) => count,
-  );
+  const counts = stderr
+    .matchAll(/live storages: (\d+)/g)
+    .map(([, count]) => count)
+    .toArray();
   expect(counts).toHaveLength(3);
   expect(new Set(counts).size).toBe(1);
 });

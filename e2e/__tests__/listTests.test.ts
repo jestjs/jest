@@ -17,8 +17,7 @@ const normalizePaths = (rawPaths: string) =>
   rawPaths
     .split(testRootDir)
     .join(`${path.sep}MOCK_ABSOLUTE_PATH`)
-    .split('\\')
-    .join('/');
+    .replaceAll('\\', '/');
 
 describe('--listTests flag', () => {
   it('causes tests to be printed in different lines', () => {

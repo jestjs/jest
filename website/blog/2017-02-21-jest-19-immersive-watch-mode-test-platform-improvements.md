@@ -119,7 +119,7 @@ As a part of our cleanups and fixes we removed the `mocksPattern` configuration 
 
 As you may have already seen, [Hector Ramos](https://twitter.com/hectorramos) and [Kevin Lacker](https://twitter.com/lacker) gave Jest's documentation a fresh new look. We changed the way we organize the website and it now features Docs and API as separate pages:
 
-- Under [Docs](/docs/getting-started#content) you can find an introduction to Jest, including [Getting Started](/docs/getting-started#content) or [Testing Asynchronous Code](/docs/asynchronous#content) and handy guides like [Snapshot Testing](/docs/snapshot-testing#content), [Testing React Native App](/docs/tutorial-react-native#content), [Using with webpack](/docs/webpack#content) or [Migrating to Jest](/docs/migration-guide#content) and many more!
+- Under [Docs](/docs/getting-started) you can find an introduction to Jest, including [Getting Started](/docs/getting-started) or [Testing Asynchronous Code](/docs/asynchronous) and handy guides like [Snapshot Testing](/docs/snapshot-testing), [Testing React Native App](/docs/tutorial-react-native), [Using with webpack](/docs/webpack) or [Migrating to Jest](/docs/migration-guide) and many more!
 - The [API](/docs/api) section on the other hand lists all available methods exposed by Jest: the `expect` and `jest` objects, mock functions, globals, along with configuration options from _package.json_ and from the CLI.
 
 The homepage was completely redesigned to be more descriptive of what Jest is about: “_Zero configuration testing platform_”. We also made sure it reads better on mobile devices. And for those using RSS – we finally provide a [feed for our blog](https://jestjs.io/blog/feed.xml).
@@ -127,9 +127,9 @@ The homepage was completely redesigned to be more descriptive of what Jest is ab
 ## Community Updates
 
 - We really loved this talk: “[Introduction to Jest](https://www.youtube.com/watch?v=tvy0bSgwtTo)“ by Vas Boroviak.
-- Follow [@jestjs\_ on Twitter](http://twitter.com/jestjs_).
+- Follow [@jestjs\_ on Twitter](https://twitter.com/jestjs_).
 - The Jest Core team syncs once a week to discuss current and future issues. If you'd like to work on Jest, let us know, submit a few pull requests and join our weekly team meetings.
-- The awesome engineers at Artsy wrote [about Jest as part of their 2017 frontend stack](http://artsy.github.io/blog/2017/02/05/Front-end-JavaScript-at-Artsy-2017/).
+- The awesome engineers at Artsy wrote [about Jest as part of their 2017 frontend stack](https://artsy.github.io/blog/2017/02/05/Front-end-JavaScript-at-Artsy-2017/).
 - Stephen Scott wrote a detailed article about [testing React components](https://medium.freecodecamp.com/the-right-way-to-test-react-components-548a4736ab22) in which he weighs the pros and cons of different approaches.
 - [Using Jest with vue.js](https://medium.com/@kentaromiura_the_js_guy/jest-for-all-episode-1-vue-js-d616bccbe186#.r8ryxlw98) got a lot easier after reading Cristian Carlesso's blog post.
 - [Michele Bertoli wrote a book about React Design Patterns and Best Practices](https://twitter.com/cpojer/status/825004258219130880) which features an entire section about Jest.

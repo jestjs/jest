@@ -71,10 +71,7 @@ class CallTracker {
     };
 
     this.allArgs = function () {
-      const callArgs: Array<unknown> = [];
-      for (const call of calls) {
-        callArgs.push(call.args);
-      }
+      const callArgs: Array<unknown> = Array.from(calls, call => call.args);
 
       return callArgs;
     };

@@ -5,6 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+function toWholeBytes(bytes: number): number {
+  const wholeBytes = Math.floor(bytes);
+  // `jest-worker` reads limits up to 1 as a share of the memory.
+  if (bytes !== 0 && wholeBytes < 2) {
+    throw new Error('Unexpected numerical input');
+  }
+  return wholeBytes;
+}
+
 function stringToBytes(
   input: undefined,
   percentageReference?: number,
@@ -33,11 +42,19 @@ function stringToBytes(
     if (Number.isNaN(Number.parseFloat(input.slice(-1)))) {
       // eslint-disable-next-line prefer-const
       let [, numericString, trailingChars] =
-        input.match(/(.*?)([^\d.-]+)$/i) || [];
+        // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-super-linear-move -- config values are short
+        input.match(/(.*?)([^\d.-]+)$/) || [];
 
       if (trailingChars && numericString) {
-        const numericValue = Number.parseFloat(numericString);
+        const numericValue = Number(numericString);
         trailingChars = trailingChars.toLowerCase();
+
+        if (
+          !(numericValue >= 0) ||
+          (trailingChars === '%' && numericValue > 100)
+        ) {
+          throw new Error('Unexpected input');
+        }
 
         switch (trailingChars) {
           case '%':
@@ -45,44 +62,44 @@ function stringToBytes(
             break;
           case 'kb':
           case 'k':
-            return numericValue * 1000;
+            return toWholeBytes(numericValue * 1000);
           case 'kib':
-            return numericValue * 1024;
+            return toWholeBytes(numericValue * 1024);
           case 'mb':
           case 'm':
-            return numericValue * 1000 * 1000;
+            return toWholeBytes(numericValue * 1000 * 1000);
           case 'mib':
-            return numericValue * 1024 * 1024;
+            return toWholeBytes(numericValue * 1024 * 1024);
           case 'gb':
           case 'g':
-            return numericValue * 1000 * 1000 * 1000;
+            return toWholeBytes(numericValue * 1000 * 1000 * 1000);
           case 'gib':
-            return numericValue * 1024 * 1024 * 1024;
+            return toWholeBytes(numericValue * 1024 * 1024 * 1024);
         }
       }
 
       // It ends in some kind of char so we need to do some parsing
     } else {
-      input = Number.parseFloat(input);
+      input = Number(input);
     }
   }
 
   if (typeof input === 'number') {
     if (input === 0) {
       return 0;
-    } else if (input <= 1 && input > 0) {
-      if (percentageReference) {
-        return Math.floor(input * percentageReference);
-      } else {
-        throw new Error(
-          'For a percentage based memory limit a percentageReference must be supplied',
-        );
-      }
-    } else if (input > 1) {
-      return Math.floor(input);
-    } else {
-      throw new Error('Unexpected numerical input');
     }
+    if (input <= 1 && input > 0) {
+      if (percentageReference) {
+        return toWholeBytes(input * percentageReference);
+      }
+      throw new Error(
+        'For a percentage based memory limit a percentageReference must be supplied',
+      );
+    }
+    if (Number.isSafeInteger(Math.floor(input))) {
+      return toWholeBytes(input);
+    }
+    throw new Error('Unexpected numerical input');
   }
 
   throw new Error('Unexpected input');

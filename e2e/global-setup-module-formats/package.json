@@ -1,0 +1,9 @@
+{
+  "type": "module",
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {
+      "\\.(?:c?js|ts)$": "<rootDir>/transformer.cjs"
+    }
+  }
+}

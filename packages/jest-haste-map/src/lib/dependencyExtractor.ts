@@ -35,7 +35,7 @@ function functionCallStart(...names: Array<string>) {
   ];
 }
 
-const BLOCK_COMMENT_RE = /\/\*[^]*?\*\//g;
+const BLOCK_COMMENT_RE = /\/\*[\s\S]*?\*\//g;
 const LINE_COMMENT_RE = /\/\/.*/g;
 
 const REQUIRE_OR_DYNAMIC_IMPORT_RE = createRegExp(

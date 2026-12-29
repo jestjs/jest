@@ -7,7 +7,6 @@
 
 // Deliberately not top-level await: a TLA graph is rejected by the sync
 // loader before the dynamic import runs, which is the path under test.
-// eslint-disable-next-line unicorn/prefer-top-level-await
 export const importResult = import('commonjs-marked').then(
   () => 'loaded-as-esm',
   error => error,

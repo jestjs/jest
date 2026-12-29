@@ -8,7 +8,7 @@
 
 const originalStdoutWrite = process.stdout.write.bind(process.stdout);
 
-process.__stdoutWriteMock = process.__stdoutWriteMock || null;
+process.__stdoutWriteMock ||= null;
 
 /*
   This is a terrible hack to ensure that we monkeyPath stdoutWrite before

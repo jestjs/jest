@@ -11,7 +11,5 @@ export function normalizeIcons(str: string): string {
   }
 
   // Make sure to keep in sync with `jest-util/src/specialChars`
-  return str
-    .replaceAll(new RegExp('\u00D7', 'gu'), '\u2715')
-    .replaceAll(new RegExp('\u221A', 'gu'), '\u2713');
+  return str.replaceAll('\u00D7', '\u2715').replaceAll('\u221A', '\u2713');
 }

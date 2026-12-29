@@ -32,7 +32,8 @@ import globals from '..';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
-import {RETRY_TIMES_SETTER} from '../types';
+import {getTestExecutionContext} from '../testExecutionContext';
+import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {getTestID, parseSingleTestResult} from '../utils';
 
@@ -40,9 +41,8 @@ interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
 }
 
-// Retry errors are rendered here rather than by the reporter, because the
-// reporter only sees what survives worker serialization — which drops the
-// `errors` of an `AggregateError`.
+// Retry errors are rendered here rather than by the reporter, because
+// `retryReasons` only holds strings, without the `errors` of an `AggregateError`.
 const makeRetryErrorFormatter =
   (
     config: Config.ProjectConfig,
@@ -51,6 +51,16 @@ const makeRetryErrorFormatter =
   ) =>
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
+
+let isSetUp = false;
+
+export const teardown = async (): Promise<void> => {
+  if (!isSetUp) {
+    return;
+  }
+  isSetUp = false;
+  await dispatch({name: 'teardown'});
+};
 
 export const initialize = async ({
   config,
@@ -76,8 +86,9 @@ export const initialize = async ({
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
-  if (globalConfig.testTimeout) {
-    getRunnerState().testTimeout = globalConfig.testTimeout;
+  const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
+  if (testTimeout) {
+    getRunnerState().testTimeout = testTimeout;
   }
   getRunnerState().maxConcurrency = globalConfig.maxConcurrency;
   getRunnerState().expand = globalConfig.expand;
@@ -119,11 +130,25 @@ export const initialize = async ({
     }
     state.describeRetryOptions.set(state.currentDescribeBlock, retryOptions);
   };
+  environment.global[TEST_TIMEOUT_SETTER] = (timeout: number) => {
+    if (!timeout) {
+      return;
+    }
+
+    const context = getTestExecutionContext();
+    if (context?.test) {
+      context.testTimeout = timeout;
+    } else {
+      getRunnerState().testTimeout = timeout;
+    }
+    context?.onTimeoutChange?.();
+  };
 
   if (config.injectGlobals) {
     Object.assign(environment.global, runtimeGlobals);
   }
 
+  isSetUp = true;
   await dispatch({
     name: 'setup',
     parentProcess,
@@ -140,7 +165,7 @@ export const initialize = async ({
   for (const path of [...config.snapshotSerializers].reverse())
     addSerializer(localRequire(path));
 
-  const snapshotResolver = await buildSnapshotResolver(config, localRequire);
+  const snapshotResolver = await buildSnapshotResolver(config);
   const snapshotPath = snapshotResolver.resolveSnapshotPath(testPath);
   const snapshotState = new SnapshotState(snapshotPath, {
     expand: globalConfig.expand,
@@ -243,7 +268,7 @@ export const collectTestsWithoutRunning = async ({
     skipped: rootDescribeBlock.mode === 'skip',
   });
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
@@ -317,7 +342,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await dispatch({name: 'teardown'});
+  await teardown();
 
   const emptyTestResult = createEmptyTestResult();
 
@@ -355,9 +380,36 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
     case 'test_start': {
       jestExpect.setState({
+        // Assertions made before the test, for example in `beforeAll`, don't
+        // count for it.
+        assertionCalls: 0,
         currentTestName: getTestID(event.test),
+        expectedAssertionsNumber: null,
+        isExpectingAssertions: false,
+        numPassingAsserts: 0,
         testFailing: event.test.failing,
       });
+      break;
+    }
+    case 'test_started': {
+      const context = event.test.concurrent && getTestExecutionContext();
+      if (context) {
+        const matcherState = {
+          ...jestExpect.getState(),
+          currentTestName: getTestID(event.test),
+          testFailing: event.test.failing,
+        };
+        jestExpect.setState({
+          assertionCalls: 0,
+          expectedAssertionsNumber: null,
+          expectedAssertionsNumberError: undefined,
+          isExpectingAssertions: false,
+          isExpectingAssertionsError: undefined,
+          numPassingAsserts: 0,
+          suppressedErrors: [],
+        });
+        context.matcherState = matcherState;
+      }
       break;
     }
     case 'test_done': {
@@ -372,11 +424,10 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
 const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
   const {isExpectingAssertions} = jestExpect.getState();
   const failures = jestExpect.extractExpectedAssertionsErrors();
-  if (isExpectingAssertions && test.errors.length > 0) {
-    // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-    return;
+  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
+  if (!isExpectingAssertions || test.errors.length === 0) {
+    test.errors.push(...failures.map(failure => failure.error));
   }
-  test.errors.push(...failures.map(failure => failure.error));
 };
 
 // Get suppressed errors from ``jest-matchers`` that weren't throw during

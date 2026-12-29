@@ -21,14 +21,14 @@ describe('CustomConsole', () => {
 
     const stdout = new Writable({
       write(chunk: string, _encoding, callback) {
-        _stdout += chunk.toString();
+        _stdout += chunk;
         callback();
       },
     }) as WriteStream;
 
     const stderr = new Writable({
       write(chunk: string, _encoding, callback) {
-        _stderr += chunk.toString();
+        _stderr += chunk;
         callback();
       },
     }) as WriteStream;
@@ -233,6 +233,15 @@ describe('CustomConsole', () => {
       expect(_stdout).toMatch('custom: ');
       expect(_stdout).toMatch('ms foo 5');
       _console.timeEnd('custom');
+    });
+
+    test('does not read the label as a format string', () => {
+      _console.time('step %d');
+      _console.timeLog('step %d', 'foo', 5);
+
+      expect(_stdout).toMatch('step %d: ');
+      expect(_stdout).toMatch('ms foo 5');
+      _console.timeEnd('step %d');
     });
   });
 

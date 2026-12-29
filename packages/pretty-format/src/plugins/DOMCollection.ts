@@ -11,7 +11,7 @@ import type {Config, NewPlugin, Printer, Refs} from '../types';
 const SPACE = ' ';
 
 const OBJECT_NAMES = new Set(['DOMStringMap', 'NamedNodeMap']);
-const ARRAY_REGEXP = /^(HTML\w*Collection|NodeList)$/;
+const ARRAY_REGEXP = /^(?:HTML\w*Collection|NodeList)$/;
 
 const testName = (name: any) =>
   OBJECT_NAMES.has(name) || ARRAY_REGEXP.test(name);

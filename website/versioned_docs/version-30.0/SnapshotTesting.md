@@ -17,7 +17,7 @@ import Link from '../Link';
 
 it('renders correctly', () => {
   const tree = renderer
-    .create(<Link page="http://www.facebook.com">Facebook</Link>)
+    .create(<Link page="https://www.facebook.com">Facebook</Link>)
     .toJSON();
   expect(tree).toMatchSnapshot();
 });
@@ -29,7 +29,7 @@ The first time this test is run, Jest creates a [snapshot file](https://github.c
 exports[`renders correctly 1`] = `
 <a
   className="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
   onMouseEnter={[Function]}
   onMouseLeave={[Function]}
 >
@@ -48,7 +48,7 @@ The snapshot is directly scoped to the data you render – in our example the `<
 
 :::info
 
-More information on how snapshot testing works and why we built it can be found on the [release blog post](/blog/2016/07/27/jest-14). We recommend reading [this blog post](http://benmccormick.org/2016/09/19/testing-with-jest-snapshots-first-impressions/) to get a good sense of when you should use snapshot testing. We also recommend watching this [egghead video](https://egghead.io/lessons/javascript-use-jest-s-snapshot-testing-feature?pl=testing-javascript-with-jest-a36c4074) on Snapshot Testing with Jest.
+More information on how snapshot testing works and why we built it can be found on the [release blog post](/blog/2016/07/27/jest-14). We recommend reading [this blog post](https://benmccormick.org/2016/09/19/testing-with-jest-snapshots-first-impressions/) to get a good sense of when you should use snapshot testing. We also recommend watching this [egghead video](https://egghead.io/lessons/javascript-use-jest-s-snapshot-testing-feature?pl=testing-javascript-with-jest-a36c4074) on Snapshot Testing with Jest.
 
 :::
 
@@ -62,7 +62,7 @@ One such situation can arise if we intentionally change the address the Link com
 // Updated test case with a Link to a different address
 it('renders correctly', () => {
   const tree = renderer
-    .create(<Link page="http://www.instagram.com">Instagram</Link>)
+    .create(<Link page="https://www.instagram.com">Instagram</Link>)
     .toJSON();
   expect(tree).toMatchSnapshot();
 });
@@ -86,7 +86,7 @@ If you'd like to limit which snapshot test cases get re-generated, you can pass 
 
 You can try out this functionality by cloning the [snapshot example](https://github.com/jestjs/jest/tree/main/examples/snapshot), modifying the `Link` component, and running Jest.
 
-### Interactive Snapshot Mode
+### Interactive Snapshot Mode {#interactive-snapshot-mode}
 
 Failed snapshots can also be updated interactively in watch mode:
 
@@ -102,7 +102,7 @@ Once you're finished, Jest will give you a summary before returning back to watc
 
 ![](/img/content/interactiveSnapshotDone.png)
 
-### Inline Snapshots
+### Inline Snapshots {#inline-snapshots}
 
 Inline snapshots behave identically to external snapshots (`.snap` files), except the snapshot values are written automatically back into the source code. This means you can get the benefits of automatically generated snapshots without having to switch to an external file to make sure the correct value was written.
 
@@ -143,7 +143,7 @@ That's all there is to it! You can even update the snapshots with `--updateSnaps
 
 By default, Jest handles the writing of snapshots into your source code. However, if you're using [prettier](https://www.npmjs.com/package/prettier) in your project, Jest will detect this and delegate the work to prettier instead (including honoring your configuration).
 
-### Property Matchers
+### Property Matchers {#property-matchers}
 
 Often there are fields in the object you want to snapshot which are generated (like IDs and Dates). If you try to snapshot these objects, they will force the snapshot to fail on every run:
 

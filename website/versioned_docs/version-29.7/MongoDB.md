@@ -3,7 +3,7 @@ id: mongodb
 title: Using with MongoDB
 ---
 
-With the [Global Setup/Teardown](Configuration.md#globalsetup-string) and [Async Test Environment](Configuration.md#testenvironment-string) APIs, Jest can work smoothly with [MongoDB](https://www.mongodb.com/).
+With the [Global Setup/Teardown](Configuration.md#globalsetup-string) and [Async Test Environment](Configuration.md#testenvironment-node--jsdom--string) APIs, Jest can work smoothly with [MongoDB](https://www.mongodb.com/).
 
 ## Use jest-mongodb Preset
 

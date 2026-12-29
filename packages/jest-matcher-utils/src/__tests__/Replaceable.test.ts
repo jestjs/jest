@@ -103,7 +103,6 @@ describe('Replaceable', () => {
       const object = {a: 1, b: 2, [symbolKey]: 3};
       const replaceable = new Replaceable(object);
       const cb = jest.fn();
-      // eslint-disable-next-line unicorn/no-array-for-each
       replaceable.forEach(cb);
       expect(cb).toHaveBeenCalledTimes(3);
       expect(cb.mock.calls[0]).toEqual([1, 'a', object]);
@@ -114,7 +113,6 @@ describe('Replaceable', () => {
     test('array forEach', () => {
       const replaceable = new Replaceable([1, 2, 3]);
       const cb = jest.fn();
-      // eslint-disable-next-line unicorn/no-array-for-each
       replaceable.forEach(cb);
       expect(cb).toHaveBeenCalledTimes(3);
       expect(cb.mock.calls[0]).toEqual([1, 0, [1, 2, 3]]);
@@ -129,7 +127,6 @@ describe('Replaceable', () => {
       ]);
       const replaceable = new Replaceable(map);
       const cb = jest.fn();
-      // eslint-disable-next-line unicorn/no-array-for-each
       replaceable.forEach(cb);
       expect(cb).toHaveBeenCalledTimes(2);
       expect(cb.mock.calls[0]).toEqual([1, 'a', map]);
@@ -140,21 +137,22 @@ describe('Replaceable', () => {
       const symbolKey = Symbol('jest');
       const symbolKey2 = Symbol('awesome');
       const object = {a: 1, [symbolKey]: 3};
-      Object.defineProperty(object, 'b', {
-        configurable: true,
-        enumerable: false,
-        value: 2,
-        writable: true,
-      });
-      Object.defineProperty(object, symbolKey2, {
-        configurable: true,
-        enumerable: false,
-        value: 4,
-        writable: true,
+      Object.defineProperties(object, {
+        b: {
+          configurable: true,
+          enumerable: false,
+          value: 2,
+          writable: true,
+        },
+        [symbolKey2]: {
+          configurable: true,
+          enumerable: false,
+          value: 4,
+          writable: true,
+        },
       });
       const replaceable = new Replaceable(object);
       const cb = jest.fn();
-      // eslint-disable-next-line unicorn/no-array-for-each
       replaceable.forEach(cb);
       expect(cb).toHaveBeenCalledTimes(2);
       expect(cb.mock.calls[0]).toEqual([1, 'a', object]);

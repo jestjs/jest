@@ -173,12 +173,9 @@ const isLineDiffable = (received: unknown): boolean => {
   if (
     receivedType === 'date' ||
     receivedType === 'function' ||
-    receivedType === 'regexp'
+    receivedType === 'regexp' ||
+    received instanceof Error
   ) {
-    return false;
-  }
-
-  if (received instanceof Error) {
     return false;
   }
 
@@ -207,7 +204,7 @@ export const printPropertiesAndReceived = (
 
   if (isLineDiffable(properties) && isLineDiffable(received)) {
     const {replacedExpected, replacedReceived} =
-      replaceMatchedToAsymmetricMatcher(properties, received, [], []);
+      replaceMatchedToAsymmetricMatcher(properties, received);
     return diffLinesUnified(
       serialize(replacedExpected).split('\n'),
       serialize(getObjectSubset(replacedReceived, replacedExpected)).split(

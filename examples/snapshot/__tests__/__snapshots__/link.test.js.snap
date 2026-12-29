@@ -4,7 +4,7 @@ exports[`changes the class when hovered 1`] = `
 <a
   aria-label="normal"
   class="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
 >
   Facebook
 </a>
@@ -14,7 +14,7 @@ exports[`changes the class when hovered 2`] = `
 <a
   aria-label="hovered"
   class="hovered"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
 >
   Facebook
 </a>
@@ -24,7 +24,7 @@ exports[`changes the class when hovered 3`] = `
 <a
   aria-label="normal"
   class="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
 >
   Facebook
 </a>
@@ -54,7 +54,7 @@ exports[`renders correctly 1`] = `
 <a
   aria-label="normal"
   class="normal"
-  href="http://www.facebook.com"
+  href="https://www.facebook.com"
 >
   Facebook
 </a>

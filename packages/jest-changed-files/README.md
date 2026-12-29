@@ -33,6 +33,10 @@ A Promise of Object literal with keys
   - git: Set\<string>
   - hg: Set\<string>
 
+### `getChangedFilesForRepos(repos: Repos, roots: Array<string>, options: Options): Promise<ChangedFiles>`
+
+Like `getChangedFilesForRoots`, for repos that `findRepos` has already found.
+
 ### findRepos(roots: Array<string>): Promise<Repos>
 
 Get a set of git and hg repositories.
