@@ -31,24 +31,24 @@ function isString(value: unknown): value is string {
 }
 
 function createResources(
-  jsdomModule: typeof jsdom,
+  jsdomModule: typeof jsdom & {
+    // JSDOM 27 and older, which `@types/jsdom` does not describe
+    ResourceLoader?: new (
+      options: jsdom.ResourcesOptions,
+    ) => jsdom.ResourcesOptions;
+  },
   userAgent: unknown,
 ): jsdom.ResourcesOptions | undefined {
   if (typeof userAgent !== 'string') {
     return undefined;
   }
 
-  if (
-    'ResourceLoader' in jsdomModule &&
-    typeof jsdomModule.ResourceLoader === 'function'
-  ) {
-    // JSDOM 27 and older take a `ResourceLoader` instance, which `@types/jsdom` does not describe
-    const ResourceLoader = jsdomModule.ResourceLoader as new (
-      options: jsdom.ResourcesOptions,
-    ) => jsdom.ResourcesOptions;
-    return new ResourceLoader({userAgent});
+  if (typeof jsdomModule.ResourceLoader === 'function') {
+    // JSDOM 27 and older take a `ResourceLoader` instance
+    return new jsdomModule.ResourceLoader({userAgent});
   }
 
+  // JSDOM 28+ takes the options themselves
   return {userAgent};
 }
 
