@@ -1374,6 +1374,7 @@ describe('preset', () => {
       ['null', null],
       ['undefined', undefined],
       ['function', () => ({clearMocks: true})],
+      ['array', [{clearMocks: true}]],
     ])('throws if the preset exports %s', async (type, preset) => {
       const error = await normalizeWithPreset(`exports-${type}`, preset).catch(
         error => error,

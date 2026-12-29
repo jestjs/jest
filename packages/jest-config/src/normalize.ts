@@ -333,7 +333,7 @@ const setupPreset = async (
     );
   }
 
-  if (typeof preset !== 'object' || preset === null) {
+  if (typeof preset !== 'object' || preset === null || Array.isArray(preset)) {
     throw createConfigError(
       `  Preset ${chalk.bold(presetPath)} must export an object with options.`,
     );
