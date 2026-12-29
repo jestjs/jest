@@ -207,6 +207,13 @@ class LazyHandler {
   }
 }
 
+// Otherwise a property that a test adds to `Object.prototype` could be a trap.
+Object.setPrototypeOf(LazyHandler.prototype, null);
+
+// Kept, since a test can remove the global. A setup file that runs before this
+// module loads can too.
+const OriginalProxy = globalThis.Proxy as ProxyConstructor | undefined;
+
 // `expect()` creates every matcher on each call, but few calls use a modifier,
 // so the matchers of the modifiers are only created on first use. A getter for
 // each modifier would not work as well: one that all expectations share can't
@@ -214,7 +221,11 @@ class LazyHandler {
 // own hidden class in V8, which uses a lot of memory.
 const createLazily = (fill: (target: any) => void) => {
   const target = {};
-  return new Proxy(target, new LazyHandler(target, fill));
+  if (OriginalProxy) {
+    return new OriginalProxy(target, new LazyHandler(target, fill));
+  }
+  fill(target);
+  return target;
 };
 
 const getMessage = (message?: () => string) =>

@@ -201,6 +201,78 @@ test.each([...modifiers, 'get', 'set', 'value', 'writable'])(
   },
 );
 
+test.each([
+  'get',
+  'getPrototypeOf',
+  'has',
+  'isExtensible',
+  'set',
+  'setPrototypeOf',
+])(
+  'matchers of modifiers can be used and set while `Object.prototype` has a `%s` method',
+  name => {
+    const prototype: any = Object.prototype;
+    const method = jest.fn();
+    prototype[name] = method;
+    let results: Array<unknown>;
+    try {
+      const matchers: any = jestExpect(1).not;
+      matchers.toBe = 'replacement';
+      results = [
+        matchers.toBe,
+        Object.getPrototypeOf(matchers) === prototype,
+        Object.isExtensible(matchers),
+        Reflect.setPrototypeOf(matchers, prototype),
+      ];
+    } finally {
+      delete prototype[name];
+    }
+
+    expect(results).toEqual(['replacement', true, true, true]);
+    expect(method).not.toHaveBeenCalled();
+  },
+);
+
+describe('without the global `Proxy`', () => {
+  const OriginalProxy = globalThis.Proxy;
+
+  afterEach(() => {
+    globalThis.Proxy = OriginalProxy;
+  });
+
+  const useModifiers = async (expectFunction: any) => {
+    expectFunction(1).toBe(1);
+    expectFunction(1).not.toBe(2);
+    await expectFunction(Promise.resolve(1)).resolves.toBe(1);
+    await expectFunction(Promise.reject(1)).rejects.not.toBe(2);
+    expect(() => expectFunction(1).not.toBe(1)).toThrow('toBe');
+  };
+
+  test('modifiers work if a test removes it', async () => {
+    (globalThis as any).Proxy = undefined;
+
+    await useModifiers(jestExpect);
+  });
+
+  test('modifiers work if a test mocks it', async () => {
+    const mock = jest.fn(() => ({}));
+    globalThis.Proxy = mock as any;
+
+    await useModifiers(jestExpect);
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  test('modifiers work if it is removed before `expect` loads', async () => {
+    (globalThis as any).Proxy = undefined;
+    let isolatedExpect: any;
+    jest.isolateModules(() => {
+      isolatedExpect = require('../').expect;
+    });
+
+    await useModifiers(isolatedExpect);
+  });
+});
+
 test('modifiers work while a test mocks `Object.defineProperty`', async () => {
   const spy = jest.spyOn(Object, 'defineProperty').mockReturnValue({});
   try {
