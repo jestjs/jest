@@ -36,9 +36,11 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ### Unhandled rejections at the end of a test file
 
-`jest-circus` now waits one turn of the event loop at the end of every test file, after any `afterAll` hooks. Jest reports unhandled promise rejections and uncaught exceptions from that turn alongside any failed assertions. A suite that passed in Jest 30 can now fail. With `--collectTests`, Jest reports a rejection left unhandled while loading a file as a load error.
+`jest-circus` now waits one turn of the event loop at the end of every test file, after any `afterAll` hooks. Jest reports unhandled promise rejections and uncaught exceptions from that turn alongside any failed assertions. A suite that passed in Jest 30 can now fail.
 
-Jest waits at the end of the file even when [`waitForUnhandledRejections`](/docs/configuration#waitforunhandledrejections-boolean) is disabled. Enabling that option also makes Jest wait after individual tests and hooks.
+By default, `jest.retryTimes()` decides which tests to retry before this final wait. If a test fails only because of a rejection detected then, Jest won't retry it. To catch the rejection earlier, enable [`waitForUnhandledRejections`](/docs/configuration#waitforunhandledrejections-boolean) so Jest waits after each test and hook, or use `entireDescribe: true` so Jest checks for rejections before deciding whether to retry the whole `describe` block.
+
+With `--collectTests`, Jest now reports errors recorded during collection as load errors. These include unhandled promise rejections and hooks defined in a `describe` block that contains no tests.
 
 Await or return promises from your tests and hooks. If you expect a rejection, use `await expect(task).rejects.toThrow()`. Cancel timers that should not run after the test ends.
 

@@ -329,24 +329,18 @@ export const getTestDuration = (test: Circus.TestEntry): number | null => {
   return typeof startedAt === 'number' ? Date.now() - startedAt : null;
 };
 
-export const formatUnhandledErrors = (
+export const makeRunResult = (
+  describeBlock: Circus.DescribeBlock,
   unhandledErrors: Circus.State['unhandledErrors'],
-): Pick<Circus.RunResult, 'unhandledErrors' | 'unhandledErrorsDetailed'> => {
+): Circus.RunResult => {
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
   return {
+    testResults: makeTestResults(describeBlock),
     unhandledErrors: unhandledErrorsDetailed.map(flattenErrorStack),
     unhandledErrorsDetailed,
   };
 };
-
-export const makeRunResult = (
-  describeBlock: Circus.DescribeBlock,
-  unhandledErrors: Circus.State['unhandledErrors'],
-): Circus.RunResult => ({
-  ...formatUnhandledErrors(unhandledErrors),
-  testResults: makeTestResults(describeBlock),
-});
 
 const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
   const titles = [];
@@ -450,6 +444,23 @@ export const getTestID = (test: Circus.TestEntry): string => {
   return testId;
 };
 
+const formatThrown = (value: unknown) =>
+  `thrown: ${prettyFormat(value, {maxDepth: 3})}`;
+
+// During collection no test or hook has run, so there is no async stack
+// to attach to a thrown value. Capturing one here would point into Circus.
+export const getCollectionError = (error: unknown): Error => {
+  if (error instanceof UnhandledPromiseRejection && !isError(error.cause)) {
+    return new UnhandledPromiseRejection(formatThrown(error.cause));
+  }
+  if (isError(error)) {
+    return error;
+  }
+  const thrown = new Error(formatThrown(error));
+  thrown.stack = thrown.message;
+  return thrown;
+};
+
 const _getError = (
   errors?: Circus.Exception | [Circus.Exception | undefined, Circus.Exception],
 ): Error => {
@@ -478,11 +489,10 @@ const _getError = (
   }
 
   if (asyncError) {
-    const message = `thrown: ${prettyFormat(error, {maxDepth: 3})}`;
-    return new Error(message, {cause: asyncError});
+    return new Error(formatThrown(error), {cause: asyncError});
   }
 
-  return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
+  return new Error(formatThrown(error));
 };
 
 export const addErrorToEachTestUnderDescribe = (

@@ -36,7 +36,7 @@ import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {
-  formatUnhandledErrors,
+  getCollectionError,
   getTestID,
   parseSingleTestResult,
   untilNextEventLoopTurn,
@@ -65,8 +65,8 @@ export const teardown = async ({runFinished = false} = {}): Promise<void> => {
     return;
   }
   isSetUp = false;
-  // Collection and files that throw while loading skip the final describe
-  // block. Let Node report rejections before we remove the process listeners.
+  // Collection and files that throw while loading skip the wait in run_finish.
+  // Let Node report rejections before we remove the process listeners.
   if (!runFinished) {
     await untilNextEventLoopTurn();
   }
@@ -268,12 +268,15 @@ export const collectTestsWithoutRunning = async ({
 
   await teardown();
 
-  const {unhandledErrors} = formatUnhandledErrors(
-    getRunnerState().unhandledErrors,
-  );
-  if (unhandledErrors.length > 0) {
-    // Workers only send the message and stack of a load error to the parent.
-    throw new Error(unhandledErrors.join('\n'));
+  const errors = getRunnerState().unhandledErrors.map(getCollectionError);
+  if (errors.length === 1) {
+    throw errors[0];
+  }
+  if (errors.length > 1) {
+    const error = new AggregateError(errors, 'Errors while collecting tests');
+    // Only the individual errors have useful stacks.
+    error.stack = error.message;
+    throw error;
   }
 
   return makeCollectedTestResult(assertionResults, {

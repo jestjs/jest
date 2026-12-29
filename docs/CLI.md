@@ -150,7 +150,7 @@ A glob pattern relative to `rootDir` matching the files that coverage info needs
 
 Discover and print all test suites and test names without executing them. Jest loads each test file, evaluates the top-level `describe` blocks to register tests, then exits before running any test code or lifecycle hooks.
 
-Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated, and any file that throws while loading is reported with its error (and the exit code is non-zero):
+Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated.
 
 ```
 path/to/my.test.ts
@@ -162,6 +162,8 @@ path/to/my.test.ts
 Test suites: 1
 Tests:       3 total, 1 runnable, 1 skipped, 1 todo
 ```
+
+If a file fails to load, Jest prints the error and exits with a non-zero status. With `jest-circus`, load errors also include unhandled rejections during collection and hooks defined in a `describe` block that contains no tests.
 
 Parametrized tests declared with [`test.each`](GlobalAPI.md#testeachtablename-fn-timeout) / `describe.each` are expanded to one entry per case, and each collected test is categorized exactly as a real run would categorize it:
 
@@ -553,11 +555,9 @@ Alias: `-v`. Print the version and exit.
 
 ### `--waitForUnhandledRejections`
 
-Gives one event loop turn to handle `rejectionHandled`, `uncaughtException` or `unhandledRejection`.
+`jest-circus` always waits one turn of the event loop at the end of each test file to process `rejectionHandled`, `uncaughtException` and `unhandledRejection` events.
 
-Without this flag Jest may report false-positive errors (e.g. actually handled rejection reported) or not report actually unhandled rejection (or report it for different test case).
-
-This option may add a noticeable overhead for fast test suites.
+Use this flag to also wait after each test and hook. This gives Jest time to recognize a handled rejection and attribute errors to the correct test. The extra waits can slow down fast test suites.
 
 ### `--watch`
 

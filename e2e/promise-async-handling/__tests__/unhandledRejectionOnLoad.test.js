@@ -6,6 +6,7 @@
  */
 'use strict';
 
-Promise.reject(new Error('Rejected while loading'));
+const cause = new Error('Original failure');
+Promise.reject(new Error('Rejected while loading', {cause}));
 
 test('passes', () => {});

@@ -186,7 +186,9 @@ test('includes AggregateError inner errors in JSON failureMessages', () => {
 });
 
 test('errors after test has completed', () => {
-  const {stderr} = runJest(dir, ['errorAfterTestComplete.test.js']);
+  const {stderr} = runJest(dir, ['errorAfterTestComplete.test.js'], {
+    env: {AFTER_TEARDOWN: 'true'},
+  });
 
   expect(stderr).toMatch(
     /Error(WithStack)?: Caught error after test environment was torn down/,

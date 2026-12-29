@@ -69,7 +69,12 @@ test('reports a rejection during test collection as a load error', () => {
   ]);
 
   expect(exitCode).toBe(1);
-  expect(stdout).toContain('Rejected while loading');
+  expect(stdout).toMatch(/Cause:\s+Rejected while loading/);
+  expect(stdout).toMatch(/Cause:\s+Original failure/);
+  expect(stdout.match(/Cause:/g)).toHaveLength(2);
+  expect(stdout).not.toContain('[cause]:');
+  expect(stdout).not.toContain('jestAdapterInit');
+  expect(stdout).toMatch(/unhandledRejectionOnLoad\.test\.js:\d+:\d+/);
   expect(stdout).toContain('1 test suite(s) failed to load');
 });
 

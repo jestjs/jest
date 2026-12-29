@@ -2609,11 +2609,11 @@ Indicates whether each individual test should be reported during the run. All er
 
 ### `waitForUnhandledRejections` \[boolean]
 
-Gives one event loop turn to handle `rejectionHandled`, `uncaughtException` or `unhandledRejection`.
+Default: `false`
 
-Without this flag Jest may report false-positive errors (e.g. actually handled rejection reported) or not report actually unhandled rejection (or report it for different test case).
+`jest-circus` always waits one turn of the event loop at the end of each test file to process `rejectionHandled`, `uncaughtException` and `unhandledRejection` events.
 
-This option may add a noticeable overhead for fast test suites.
+Set this option to `true` to also wait after each test and hook. This gives Jest time to recognize a handled rejection and attribute errors to the correct test. The extra waits can slow down fast test suites.
 
 ### `watchPathIgnorePatterns` \[array&lt;string&gt;]
 

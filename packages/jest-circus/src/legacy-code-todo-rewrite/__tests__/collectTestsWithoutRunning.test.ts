@@ -46,12 +46,34 @@ const collect = (testPath = '/test.js') =>
   collectTestsWithoutRunning({config: makeProjectConfig(), testPath});
 
 describe('collectTestsWithoutRunning', () => {
-  it('includes the cause of an unhandled rejection in the load error', async () => {
+  it('preserves the cause of an unhandled rejection in the load error', async () => {
+    const cause = new Error('rejected while loading');
+    getRunnerState().unhandledErrors.push(new UnhandledPromiseRejection(cause));
+
+    await expect(collect()).rejects.toMatchObject({
+      cause,
+      message: 'Unhandled promise rejection',
+    });
+  });
+
+  it('reports a non-Error rejection without a synthetic stack', async () => {
     getRunnerState().unhandledErrors.push(
-      new UnhandledPromiseRejection(new Error('rejected while loading')),
+      new UnhandledPromiseRejection('plain reason'),
     );
 
-    await expect(collect()).rejects.toThrow('rejected while loading');
+    await expect(collect()).rejects.toMatchObject({
+      cause: 'thrown: "plain reason"',
+    });
+  });
+
+  it('keeps all load errors without adding a stack from collection', async () => {
+    const first = new Error('first');
+    getRunnerState().unhandledErrors.push(first, 'second');
+
+    await expect(collect()).rejects.toMatchObject({
+      errors: [first, {stack: 'thrown: "second"'}],
+      stack: 'Errors while collecting tests',
+    });
   });
 
   it('resolves status and counts per test mode to match a real run', async () => {
