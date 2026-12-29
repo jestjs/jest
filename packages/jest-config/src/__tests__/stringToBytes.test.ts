@@ -16,6 +16,10 @@ describe('numeric input', () => {
     expect(stringToBytes(50)).toBe(50);
   });
 
+  test('2 is the smallest number of bytes', () => {
+    expect(stringToBytes(2)).toBe(2);
+  });
+
   test.each([
     [2.5, 2],
     [50.8, 50],
