@@ -21,6 +21,7 @@ import {
   invariant,
   isPromise,
   requireOrImportModule,
+  shouldPreserveSymlinks,
   tryRealpath,
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
@@ -99,6 +100,7 @@ class ScriptTransformer {
       transformerFileKey: string;
     }
   >();
+  private readonly _preserveSymlinks = shouldPreserveSymlinks();
   private _transformsAreLoaded = false;
 
   constructor(
@@ -576,7 +578,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): TransformResult {
-    const filename = tryRealpath(filepath);
+    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = this._getFileCachePath(filename, content, options);
@@ -632,7 +634,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): Promise<TransformResult> {
-    const filename = tryRealpath(filepath);
+    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = await this._getFileCachePathAsync(

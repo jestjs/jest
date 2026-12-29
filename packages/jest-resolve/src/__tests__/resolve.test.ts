@@ -1673,4 +1673,21 @@ describe('preserveSymlinks', () => {
     process.execArgv = ['--preserve-symlinks-main'];
     expect(findDep()).toBe(realModuleEntry);
   });
+
+  it.each([
+    {expectedEntry: () => realModuleEntry, preserveSymlinks: '0'},
+    {expectedEntry: () => symlinkedModuleEntry, preserveSymlinks: '1'},
+  ])(
+    'looks up module paths from the directory Node uses when NODE_PRESERVE_SYMLINKS=$preserveSymlinks',
+    ({expectedEntry, preserveSymlinks}) => {
+      process.env.NODE_PRESERVE_SYMLINKS = preserveSymlinks;
+      const resolver = new Resolver(ModuleMap.create('/'), {
+        moduleDirectories: ['node_modules'],
+      } as ResolverConfig);
+
+      expect(
+        resolver.getModulePaths(path.dirname(symlinkedModuleEntry))[0],
+      ).toBe(path.join(path.dirname(expectedEntry()), 'node_modules'));
+    },
+  );
 });

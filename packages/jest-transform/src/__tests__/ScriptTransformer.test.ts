@@ -6,6 +6,8 @@
  *
  */
 
+import {tmpdir} from 'os';
+import * as path from 'path';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -2288,6 +2290,49 @@ describe('ScriptTransformer', () => {
       );
     });
   });
+
+  // Windows only lets privileged users create file symlinks.
+  (process.platform === 'win32' ? it.skip : it).each([
+    {expectedFile: 'real.js', preserveSymlinks: '0'},
+    {expectedFile: 'link.js', preserveSymlinks: '1'},
+  ])(
+    'gives the transformer the path of $expectedFile when NODE_PRESERVE_SYMLINKS=$preserveSymlinks',
+    async ({expectedFile, preserveSymlinks}) => {
+      const directory = fs.realpathSync(
+        fs.mkdtempSync(path.join(tmpdir(), 'jest-transform-symlinks-')),
+      );
+      const replacedEnv = jest.replaceProperty(process, 'env', {
+        ...process.env,
+        NODE_PRESERVE_SYMLINKS: preserveSymlinks,
+      });
+
+      try {
+        const link = path.join(directory, 'link.js');
+        fs.copyFileSync(__filename, path.join(directory, 'real.js'));
+        fs.symlinkSync(path.join(directory, 'real.js'), link);
+        const options = getTransformOptions(false);
+        const scriptTransformer = await createScriptTransformer({
+          ...config,
+          cache: false,
+          transform: [['\\.js$', 'test_preprocessor', {}]],
+        });
+
+        const sync = scriptTransformer.transformSource(link, '', options);
+        const async = await scriptTransformer.transformSourceAsync(
+          link,
+          '',
+          options,
+        );
+
+        const expected = `filename: '${path.join(directory, expectedFile)}'`;
+        expect(sync.code).toContain(expected);
+        expect(async.code).toContain(expected);
+      } finally {
+        replacedEnv.restore();
+        fs.rmSync(directory, {recursive: true});
+      }
+    },
+  );
 
   it('preload transformer when using `createScriptTransformer`', async () => {
     const scriptTransformer = await createScriptTransformer({
