@@ -73,7 +73,15 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.
 
-An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
+An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there doesn't count for the concurrent test, so its `expect.assertions()` check can fail. To fix this, collect the value in the callback and assert on it in the test.
+
+### Assertions in `beforeAll` and `afterAll`
+
+With `jest-circus`, assertions in `beforeAll` and `afterAll` hooks, and outside of tests, no longer count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30 they counted for the next test that ran, so the same test could pass alone and fail with the rest of its file. If a test counts such an assertion in `expect.assertions()`, lower the number. A test that calls `expect.hasAssertions()` needs an assertion of its own. Assertions in `beforeEach` still count.
+
+`numPassingAsserts` in the test results, which reporters can read, leaves out these assertions too.
+
+In the same way, `expect.assertions()` and `expect.hasAssertions()` in a `beforeAll` or `afterAll` hook now check the hook itself. In Jest 30 they applied to the next test. To check each test, call them in `beforeEach`.
 
 ### Invalid `maxWorkers` values
 
