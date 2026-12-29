@@ -99,6 +99,9 @@ class ScriptTransformer {
       transformerFileKey: string;
     }
   >();
+  // Not in the project cache: that outlives a watch run, and a directory link can
+  // point elsewhere by the next one.
+  private readonly _realDirectories = new Map<string, string>();
   private _transformsAreLoaded = false;
 
   constructor(
@@ -571,12 +574,30 @@ class ScriptTransformer {
     };
   }
 
+  // `lstat` is several times cheaper than `realpath`, and most files are not
+  // links. Unlike `realpath`, it does not correct the case of the file name.
+  private _getRealPath(filepath: string): string {
+    const stats = fs.lstatSync(filepath, {throwIfNoEntry: false});
+    if (stats == null || stats.isSymbolicLink()) {
+      return tryRealpath(filepath);
+    }
+
+    const directory = path.dirname(filepath);
+    let realDirectory = this._realDirectories.get(directory);
+    if (realDirectory == null) {
+      realDirectory = tryRealpath(directory);
+      this._realDirectories.set(directory, realDirectory);
+    }
+
+    return path.join(realDirectory, path.basename(filepath));
+  }
+
   transformSource(
     filepath: string,
     content: string,
     options: ReducedTransformOptions,
   ): TransformResult {
-    const filename = tryRealpath(filepath);
+    const filename = this._getRealPath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = this._getFileCachePath(filename, content, options);
@@ -632,7 +653,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): Promise<TransformResult> {
-    const filename = tryRealpath(filepath);
+    const filename = this._getRealPath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = await this._getFileCachePathAsync(

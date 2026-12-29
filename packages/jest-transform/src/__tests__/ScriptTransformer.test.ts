@@ -6,6 +6,8 @@
  *
  */
 
+import {tmpdir} from 'os';
+import * as path from 'path';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -2388,6 +2390,77 @@ describe('ScriptTransformer', () => {
     );
 
     expect(instrumented.code).toContain('cov_');
+  });
+
+  // Windows only lets privileged users create file symlinks.
+  (process.platform === 'win32' ? describe.skip : describe)('symlinks', () => {
+    let directory: string;
+
+    beforeEach(() => {
+      directory = fs.realpathSync(
+        fs.mkdtempSync(path.join(tmpdir(), 'jest-transform-symlinks-')),
+      );
+      for (const packageName of ['first', 'second']) {
+        fs.mkdirSync(path.join(directory, packageName));
+        fs.copyFileSync(
+          __filename,
+          path.join(directory, packageName, 'index.js'),
+        );
+      }
+      fs.symlinkSync(
+        path.join(directory, 'first'),
+        path.join(directory, 'linked-directory'),
+      );
+      fs.symlinkSync(
+        path.join(directory, 'first', 'index.js'),
+        path.join(directory, 'linked-file.js'),
+      );
+      config = {
+        ...config,
+        cache: false,
+        transform: [['\\.js$', 'test_preprocessor', {}]],
+      };
+    });
+
+    afterEach(() => {
+      fs.rmSync(directory, {recursive: true});
+    });
+
+    it.each(['linked-file.js', 'linked-directory/index.js'])(
+      'gives the transformer the real path of %s',
+      async linkedPath => {
+        const scriptTransformer = await createScriptTransformer(config);
+        const filename = path.join(directory, linkedPath);
+        const realFilename = path.join(directory, 'first', 'index.js');
+        const options = getTransformOptions(false);
+
+        const sync = scriptTransformer.transformSource(filename, '', options);
+        const async = await scriptTransformer.transformSourceAsync(
+          filename,
+          '',
+          options,
+        );
+
+        expect(sync.code).toContain(`filename: '${realFilename}'`);
+        expect(async.code).toContain(`filename: '${realFilename}'`);
+      },
+    );
+
+    it('follows a directory link that changed since an earlier transformer', async () => {
+      const link = path.join(directory, 'linked-directory');
+      const filename = path.join(link, 'index.js');
+      const options = getTransformOptions(false);
+      const before = await createScriptTransformer(config);
+      before.transformSource(filename, '', options);
+
+      fs.rmSync(link);
+      fs.symlinkSync(path.join(directory, 'second'), link);
+      const after = await createScriptTransformer(config);
+
+      expect(after.transformSource(filename, '', options).code).toContain(
+        `filename: '${path.join(directory, 'second', 'index.js')}'`,
+      );
+    });
   });
 
   describe('caller support flags', () => {
