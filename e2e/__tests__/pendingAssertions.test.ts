@@ -86,6 +86,8 @@ test('lets a test that timed out clean up when its assertion finishes', () => {
     ['cleaned up after it', 'passed'],
     ['awaits several assertions for too long', 'failed'],
     ['cleaned up after them', 'passed'],
+    ['awaits matchers that keep running after a soft failure', 'failed'],
+    ['cleaned up after each matcher finished', 'passed'],
   ]);
   // It awaits the assertion, so it isn't told to.
   for (const {failureMessages, status} of results) {

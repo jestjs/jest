@@ -195,6 +195,12 @@ const runForAssertion = <T>(
   }
   if (errors.length > 0) {
     // No test reports this error any more, but a retry can await the assertion.
+    if (isPromise(result)) {
+      // An async matcher that is still running, and can fail with its own error.
+      return result.then(() => {
+        throw errors[0];
+      }) as T;
+    }
     throw errors[0];
   }
   return result;
