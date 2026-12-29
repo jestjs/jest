@@ -1263,7 +1263,7 @@ When using multi-project runner, it's recommended to add a `displayName` for eac
 
 :::note
 
-Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options between projects, set the same [`preset`](#preset-string) in each project, or spread a common object into each project's config. In both cases, `<rootDir>` points to the root directory of the project.
+Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options, set a [`preset`](#preset-string) in each project. Jest resolves a relative `preset` path from the project's `rootDir`, so use a package name or a path that is correct for that project. In a JavaScript or TypeScript config, you can also define the shared options as an object and spread it into each project's config (`{...sharedOptions, displayName: 'unit'}`). In both cases, `<rootDir>` in the shared options points to the project's `rootDir`. If a project is an object in the root config, its `rootDir` defaults to the directory of that config.
 
 :::
 
