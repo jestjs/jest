@@ -277,7 +277,7 @@ describe('prettyFormat()', () => {
     it('prints other classes that hold pairs', () => {
       class Pairs {
         *entries() {
-          yield ['a', 1];
+          yield ['a', '1'];
         }
         get [Symbol.iterator]() {
           return this.entries;
@@ -286,14 +286,45 @@ describe('prettyFormat()', () => {
           return 'Pairs';
         }
       }
-      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a" => 1,\n}');
+      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a" => "1",\n}');
+    });
+
+    it('prints a FormData with a file the same every time', () => {
+      const upload = (lastModified: number) => {
+        const data = formData(['name', 'photo']);
+        data.append('upload', new File(['x'], 'file.txt', {lastModified}));
+        return data;
+      };
+
+      expect(prettyFormat(upload(1))).toBe(prettyFormat(upload(2)));
+    });
+
+    it.each([
+      ['a key that is not a string', [[1, 'b']]],
+      ['a value that is not a string', [['a', {b: 1}]]],
+      ['an entry that is not a pair', [undefined]],
+    ])('prints the properties of a class with %s', (_, values) => {
+      class Pairs {
+        a = 1;
+        *entries() {
+          yield ['b', '2'];
+          yield* values;
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+        get [Symbol.toStringTag]() {
+          return 'Pairs';
+        }
+      }
+      expect(prettyFormat(new Pairs())).toBe('Pairs {\n  "a": 1,\n}');
     });
 
     it('prints the properties of classes that do not follow the standard', () => {
       class Unnamed {
         a = 1;
         *entries() {
-          yield ['b', 2];
+          yield ['b', '2'];
         }
         get [Symbol.iterator]() {
           return this.entries;
@@ -302,7 +333,7 @@ describe('prettyFormat()', () => {
       class OtherIterator {
         a = 1;
         *entries() {
-          yield ['b', 2];
+          yield ['b', '2'];
         }
         *[Symbol.iterator]() {
           yield 2;

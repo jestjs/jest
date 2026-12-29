@@ -287,6 +287,9 @@ function printBasicValue(
  * Gets the entries of objects such as `Headers` and `URLSearchParams`. They
  * keep them in private fields, so they would print as empty otherwise.
  *
+ * Only if all of them are strings: a `File` in a `FormData` prints with the time
+ * when it was created, so a snapshot of it would never pass again.
+ *
  * Web IDL gives every class that holds key-value pairs a name, and the same
  * function for `entries` and `Symbol.iterator`:
  * https://webidl.spec.whatwg.org/#js-iterator
@@ -294,18 +297,25 @@ function printBasicValue(
 function getPairs(
   val: any,
   toStringed: string,
-): Iterator<[unknown, unknown]> | undefined {
+): Array<[string, string]> | undefined {
   if (toStringed === '[object Object]') {
     return undefined;
   }
   try {
-    return typeof val.entries === 'function' &&
-      val.entries === val[Symbol.iterator]
-      ? val.entries()
-      : undefined;
+    if (val.entries !== val[Symbol.iterator]) {
+      return undefined;
+    }
+    const pairs: Array<[string, string]> = [];
+    for (const [key, value] of val.entries()) {
+      if (typeof key !== 'string' || typeof value !== 'string') {
+        return undefined;
+      }
+      pairs.push([key, value]);
+    }
+    return pairs;
   } catch {
-    // A mock can inherit from the class without being an instance of it, and
-    // another class can have an `entries` getter that throws.
+    // Most classes have no `entries`, a mock can inherit from the class without
+    // being an instance of it, and getters and iterators can throw.
     return undefined;
   }
 }
@@ -396,7 +406,7 @@ function printComplexValue(
     return hitMaxDepth
       ? `[${name}]`
       : `${name} {${printIteratorEntries(
-          pairs,
+          pairs.values(),
           config,
           indentation,
           depth,
