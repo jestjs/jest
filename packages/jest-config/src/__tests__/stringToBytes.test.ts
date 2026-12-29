@@ -21,6 +21,8 @@ describe('numeric input', () => {
     [50.8, 50],
     ['1024.5', 1024],
     [68_719_476_736 / 3, 22_906_492_245],
+    ['1.0005KB', 1000],
+    ['0.0025KB', 2],
   ])('rounds %p down to whole bytes', (input, expected) => {
     expect(stringToBytes(input)).toBe(expected);
   });
@@ -33,6 +35,23 @@ describe('numeric input', () => {
       );
     },
   );
+
+  test.each(['0.0015KB', '0.001KB', '0.0001KB', '1%', '0.01', 0.01, 0.03])(
+    'should throw for %p, which is less than 2 bytes',
+    input => {
+      expect(() => stringToBytes(input, 54)).toThrow(
+        'Unexpected numerical input',
+      );
+    },
+  );
+
+  test.each([1, '1', '100%'])('%p is all of the memory', input => {
+    expect(stringToBytes(input, 54)).toBe(54);
+  });
+
+  test.each(['0%', '0KB', '0.0GiB'])('%p is 0', input => {
+    expect(stringToBytes(input, 54)).toBe(0);
+  });
 
   test('< 1 represents a %', () => {
     expect(stringToBytes(0.3, 51)).toBe(15);

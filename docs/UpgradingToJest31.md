@@ -47,7 +47,7 @@ These values now stop the run with an error:
 - A [`coverageProvider`](/docs/configuration#coverageprovider-string) other than `babel` and `v8`. With `V8`, Jest 30 collected no coverage, and any `coverageThreshold` passed.
 - `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
-- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, between 1 and 2 bytes or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
+- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as 1 byte.
 
 ## Test Runner Behavior Changes
 
