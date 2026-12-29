@@ -51,6 +51,12 @@ These values now stop the run with an error:
 
 ## Test Runner Behavior Changes
 
+### The global object in `jest-environment-node`
+
+Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`. On Node 26, Jest 30 already threw this error. On older Node versions, it created a global.
+
+In strict mode, assigning to a global that has only a getter now throws a `TypeError`. Before, Jest ignored the assignment. To replace such a global, use `Object.defineProperty`, or define it with a setter.
+
 ### Dots after a `$variable` in `.each` titles
 
 A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.
@@ -220,6 +226,16 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 Run Jest with `-u` to update snapshots that contain these objects.
 
 ## Module & Runtime Changes
+
+### jsdom 31
+
+`jest-environment-jsdom` uses jsdom 31, where Jest 30 used jsdom 26. See the [jsdom releases](https://github.com/jsdom/jsdom/releases) for what changed in jsdom. You may also need to change your setup:
+
+- The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
+- Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
+
+To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.
 
 ### JSON imports need an import attribute
 
