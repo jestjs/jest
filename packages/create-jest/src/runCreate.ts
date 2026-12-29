@@ -12,7 +12,11 @@ import * as fs from 'graceful-fs';
 import prompts from 'prompts';
 import {constants} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
-import {MalformedPackageJsonError, NotFoundPackageJsonError} from './errors';
+import {
+  MalformedPackageJsonError,
+  MultipleConfigsError,
+  NotFoundPackageJsonError,
+} from './errors';
 import generateConfigFile from './generateConfigFile';
 import modifyPackageJson from './modifyPackageJson';
 import defaultQuestions, {testScriptQuestion} from './questions';
@@ -72,9 +76,16 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
     hasJestProperty = true;
   }
 
-  const existingJestConfigExt = JEST_CONFIG_EXT_ORDER.find(ext =>
+  const existingJestConfigExts = JEST_CONFIG_EXT_ORDER.filter(ext =>
     fs.existsSync(path.join(rootDir, getConfigFilename(ext))),
   );
+  if (existingJestConfigExts.length > 1) {
+    throw new MultipleConfigsError(
+      rootDir,
+      existingJestConfigExts.map(getConfigFilename),
+    );
+  }
+  const existingJestConfigExt = existingJestConfigExts.at(0);
 
   if (hasJestProperty || existingJestConfigExt != null) {
     const result: {continue: boolean} = await prompts({
@@ -156,25 +167,25 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
       jestConfigPath.endsWith(JEST_CONFIG_EXT_MJS),
   );
 
+  if (existingJestConfigExt != null) {
+    const oldJestConfigPath = path.join(
+      rootDir,
+      getConfigFilename(existingJestConfigExt),
+    );
+    // Before the new file is written, which would follow a symbolic link and
+    // change a config that other projects use
+    fs.unlinkSync(oldJestConfigPath);
+
+    if (oldJestConfigPath !== jestConfigPath) {
+      console.log('');
+      console.log(`🗑️  Removed ${chalk.cyan(oldJestConfigPath)}`);
+    }
+  }
+
   fs.writeFileSync(jestConfigPath, generatedConfig);
 
   console.log('');
   console.log(
     `📝  Configuration file created at ${chalk.cyan(jestConfigPath)}`,
   );
-
-  if (
-    existingJestConfigExt == null ||
-    existingJestConfigExt === jestConfigExt
-  ) {
-    return;
-  }
-
-  // Jest doesn't run with two config files
-  const oldJestConfigPath = path.join(
-    rootDir,
-    getConfigFilename(existingJestConfigExt),
-  );
-  fs.unlinkSync(oldJestConfigPath);
-  console.log(`🗑️  Removed ${chalk.cyan(oldJestConfigPath)}`);
 }

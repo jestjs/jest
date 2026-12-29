@@ -1,0 +1,87 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import * as fs from 'graceful-fs';
+import * as prompts from 'prompts';
+import {runCreate} from '../runCreate';
+
+jest.mock('prompts');
+
+let root: string;
+const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+
+beforeEach(() => {
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  root = fs.mkdtempSync(path.join(fs.realpathSync(tmpdir()), 'create-jest-'));
+  fs.mkdirSync(path.join(root, 'child'));
+  fs.writeFileSync(path.join(root, 'child/package.json'), '{}');
+  fs.writeFileSync(path.join(root, 'jest.config.js'), '// parent');
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  jest.mocked(prompts).mockReset();
+  fs.rmSync(root, {recursive: true});
+});
+
+const answer = (useTypescript: boolean) =>
+  jest
+    .mocked(prompts)
+    .mockResolvedValueOnce({continue: true})
+    .mockResolvedValueOnce({useTypescript});
+
+test.each([
+  [false, ['jest.config.js', 'package.json']],
+  [true, ['jest.config.ts', 'package.json']],
+])(
+  'replaces only the config of the project with {useTypescript: %s}',
+  async (useTypescript, files) => {
+    fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// child');
+    answer(useTypescript);
+
+    await runCreate(path.join(root, 'child'));
+
+    expect(fs.readdirSync(path.join(root, 'child')).sort()).toEqual(files);
+    expect(read(`child/${files[0]}`)).toContain('const config');
+    expect(read('jest.config.js')).toBe('// parent');
+    const removals = jest
+      .mocked(console.log)
+      .mock.calls.filter(([message]) => String(message).includes('Removed'));
+    expect(removals).toHaveLength(useTypescript ? 1 : 0);
+  },
+);
+
+// Creating symbolic links needs extra rights on Windows.
+(process.platform === 'win32' ? test.skip : test)(
+  'replaces a symbolic link and keeps the config it points to',
+  async () => {
+    const config = path.join(root, 'child/jest.config.js');
+    fs.symlinkSync('../jest.config.js', config);
+    answer(false);
+
+    await runCreate(path.join(root, 'child'));
+
+    expect(fs.lstatSync(config).isSymbolicLink()).toBe(false);
+    expect(read('child/jest.config.js')).toContain('const config');
+    expect(read('jest.config.js')).toBe('// parent');
+  },
+);
+
+test('throws before it changes anything if there is more than one config', async () => {
+  fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// js');
+  fs.writeFileSync(path.join(root, 'child/jest.config.ts'), '// ts');
+
+  await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
+    'Found more than one Jest config in ' +
+      `${path.join(root, 'child')}: jest.config.js, jest.config.ts.`,
+  );
+  expect(prompts).not.toHaveBeenCalled();
+  expect(read('child/jest.config.js')).toBe('// js');
+  expect(read('child/jest.config.ts')).toBe('// ts');
+});

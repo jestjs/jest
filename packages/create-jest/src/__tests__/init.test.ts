@@ -276,7 +276,10 @@ describe('init', () => {
           path.join(rootDir, `jest.config.${extension}`),
           expect.any(String),
         );
-        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(unlinkSync).toHaveBeenCalledTimes(1);
+        expect(unlinkSync).toHaveBeenCalledWith(
+          path.join(rootDir, `jest.config.${extension}`),
+        );
       },
     );
 
