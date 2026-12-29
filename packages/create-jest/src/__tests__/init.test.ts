@@ -7,7 +7,7 @@
 
 /* eslint-disable no-eval */
 import * as path from 'path';
-import {writeFileSync} from 'graceful-fs';
+import {unlinkSync, writeFileSync} from 'graceful-fs';
 import * as prompts from 'prompts';
 import {constants} from 'jest-config';
 import {runCreate} from '../runCreate';
@@ -21,6 +21,7 @@ jest.mock('path', () => ({
 }));
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual<typeof import('graceful-fs')>('graceful-fs'),
+  unlinkSync: jest.fn(),
   writeFileSync: jest.fn(),
 }));
 
@@ -53,6 +54,7 @@ describe('init', () => {
         expect(path.basename(writtenJestConfigFilename as string)).toBe(
           'jest.config.js',
         );
+        expect(unlinkSync).not.toHaveBeenCalled();
         expect(
           (writtenJestConfig as string).replace(
             /\/\/ cacheDirectory: .*,/,
@@ -225,7 +227,9 @@ describe('init', () => {
             jest.mocked(writeFileSync).mock.calls[0][0];
           const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
-          expect(jestConfigFileName).toBe(`jest.config.${extension}`);
+          expect(path.dirname(jestConfigFileName as string)).toBe(
+            resolveFromFixture(`has-jest-config-file-${extension}`),
+          );
           expect(writtenJestConfig).toBeDefined();
         });
 
@@ -241,6 +245,67 @@ describe('init', () => {
       });
     },
   );
+
+  describe('extension of the new config when there is one already', () => {
+    const create = async (extension: string, useTypescript: boolean) => {
+      jest
+        .mocked(prompts)
+        .mockResolvedValueOnce({continue: true})
+        .mockResolvedValueOnce({useTypescript});
+      const rootDir = resolveFromFixture(`has-jest-config-file-${extension}`);
+
+      await runCreate(rootDir);
+
+      return rootDir;
+    };
+
+    it.each([
+      ['js', false],
+      ['mjs', false],
+      ['cjs', false],
+      ['ts', true],
+      ['mts', true],
+      ['cts', true],
+    ])(
+      'keeps .%s with {useTypescript: %s}',
+      async (extension, useTypescript) => {
+        const rootDir = await create(extension, useTypescript);
+
+        expect(writeFileSync).toHaveBeenCalledTimes(1);
+        expect(writeFileSync).toHaveBeenCalledWith(
+          path.join(rootDir, `jest.config.${extension}`),
+          expect.any(String),
+        );
+        expect(unlinkSync).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['js', true, 'ts'],
+      ['mjs', true, 'ts'],
+      ['cjs', true, 'ts'],
+      ['json', true, 'ts'],
+      ['ts', false, 'js'],
+      ['mts', false, 'js'],
+      ['cts', false, 'js'],
+      ['json', false, 'js'],
+    ])(
+      'replaces .%s with {useTypescript: %s} by .%s',
+      async (extension, useTypescript, newExtension) => {
+        const rootDir = await create(extension, useTypescript);
+
+        expect(writeFileSync).toHaveBeenCalledTimes(1);
+        expect(writeFileSync).toHaveBeenCalledWith(
+          path.join(rootDir, `jest.config.${newExtension}`),
+          expect.any(String),
+        );
+        expect(unlinkSync).toHaveBeenCalledTimes(1);
+        expect(unlinkSync).toHaveBeenCalledWith(
+          path.join(rootDir, `jest.config.${extension}`),
+        );
+      },
+    );
+  });
 
   describe('project using jest.config.ts', () => {
     describe('ask the user whether he wants to use Typescript or not', () => {

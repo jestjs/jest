@@ -120,17 +120,21 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
   }
 
   // Determine if Jest should use JS or TS for the config file
-  const jestConfigFileExt = results.useTypescript
+  const newJestConfigExt = results.useTypescript
     ? JEST_CONFIG_EXT_TS
     : projectPackageJson.type === 'module'
       ? JEST_CONFIG_EXT_MJS
       : JEST_CONFIG_EXT_JS;
 
+  // An existing file keeps its extension if that fits the new config
+  const fittingExt = results.useTypescript ? /^\.[cm]?ts$/ : /^\.[cm]?js$/;
+  const jestConfigExt =
+    existingJestConfigExt != null && fittingExt.test(existingJestConfigExt)
+      ? existingJestConfigExt
+      : newJestConfigExt;
+
   // Determine Jest config path
-  const jestConfigPath =
-    existingJestConfigExt == null
-      ? path.join(rootDir, getConfigFilename(jestConfigFileExt))
-      : getConfigFilename(existingJestConfigExt);
+  const jestConfigPath = path.join(rootDir, getConfigFilename(jestConfigExt));
 
   const shouldModifyScripts = results.scripts;
 
@@ -158,4 +162,19 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
   console.log(
     `📝  Configuration file created at ${chalk.cyan(jestConfigPath)}`,
   );
+
+  if (
+    existingJestConfigExt == null ||
+    existingJestConfigExt === jestConfigExt
+  ) {
+    return;
+  }
+
+  // Jest doesn't run with two config files
+  const oldJestConfigPath = path.join(
+    rootDir,
+    getConfigFilename(existingJestConfigExt),
+  );
+  fs.unlinkSync(oldJestConfigPath);
+  console.log(`🗑️  Removed ${chalk.cyan(oldJestConfigPath)}`);
 }
