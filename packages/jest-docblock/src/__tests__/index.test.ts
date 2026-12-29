@@ -148,58 +148,99 @@ describe('docblock', () => {
     });
   });
 
-  it('parses a multiline directive with a single character on a line', () => {
+  it('parses a multiline JSON directive', () => {
     const code =
       `/**${EOL}` +
       ` * @options {${EOL}` +
-      ` *   "foo": [${EOL}` +
+      ` *   "url": "https://example.com/",${EOL}` +
+      ` *   "email": "jest@example.com",${EOL}` +
+      ` *   "brackets": "}]",${EOL}` +
+      ` *   "list": [${EOL}` +
       ` *     1${EOL}` +
       ` *   ]${EOL}` +
       ` * }${EOL}` +
       ` * @team foo${EOL}` +
       ' */';
-    expect(docblock.parseWithComments(code)).toEqual({
-      comments: '',
-      pragmas: {options: '{ "foo": [ 1 ] }', team: 'foo'},
+    const {comments, pragmas} = docblock.parseWithComments(code);
+    expect(comments).toBe('');
+    expect(pragmas.team).toBe('foo');
+    expect(JSON.parse(pragmas.options as string)).toEqual({
+      brackets: '}]',
+      email: 'jest@example.com',
+      list: [1],
+      url: 'https://example.com/',
     });
   });
 
-  it('parses a multiline JSON directive with URLs and `@` in its values', () => {
+  it('parses a multiline JSON directive that is indented with tabs', () => {
     const code =
       `/**${EOL}` +
       ` * @options {${EOL}` +
-      ` *   "url": "https://example.com/",${EOL}` +
-      ` *   "email": "jest@example.com"${EOL}` +
-      ` * }${EOL}` +
+      ` *\t"url": "https://example.com/",${EOL}` +
+      ` *\t"foo": 1${EOL}` +
+      ` *\t}${EOL}` +
       ' */';
     expect(docblock.parseWithComments(code)).toEqual({
       comments: '',
-      pragmas: {
-        options:
-          '{ "url": "https://example.com/", "email": "jest@example.com" }',
-      },
+      pragmas: {options: '{ "url": "https://example.com/", "foo": 1 }'},
     });
   });
 
-  it('does not add a URL below a complete directive to its value', () => {
+  it('parses a multiline JSON directive that closes on the last line', () => {
     const code =
       `/**${EOL}` +
-      ` * @options {"foo": 1}${EOL}` +
-      ` * https://example.com/options${EOL}` +
-      ` * @team foo${EOL}` +
-      ` * https://example.com/team${EOL}` +
-      ' */';
+      ` * @options {${EOL}` +
+      ' *   "url": "https://example.com/"} */';
     expect(docblock.parseWithComments(code)).toEqual({
-      comments: `https://example.com/options${EOL}https://example.com/team`,
-      pragmas: {options: '{"foo": 1}', team: 'foo'},
+      comments: '',
+      pragmas: {options: '{ "url": "https://example.com/"}'},
     });
   });
 
-  it('does not add a line with a linecomment to the directive above it', () => {
-    const code = `/**${EOL} * @team foo${EOL} * bar // TODO: test${EOL} */`;
+  it('parses a multiline JSON directive with CRLF', () => {
+    const code =
+      '/**\r\n * @options {\r\n *   "foo": 1\r\n * }\r\n * @team foo\r\n */';
     expect(docblock.parseWithComments(code)).toEqual({
-      comments: 'bar // TODO: test',
+      comments: '',
+      pragmas: {options: '{ "foo": 1 }', team: 'foo'},
+    });
+  });
+
+  it.each([
+    '@param {string} url the address',
+    '@options {"foo": 1}',
+    '@options [1]',
+    '@team foo',
+  ])('does not add a URL on the next line to `%s`', directive => {
+    const code = `/**${EOL} * ${directive}${EOL} * https://example.com/${EOL} */`;
+    const [name, ...value] = directive.slice(1).split(' ');
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: 'https://example.com/',
+      pragmas: {[name]: value.join(' ')},
+    });
+  });
+
+  it('does not add a single character on the next line to a directive', () => {
+    const code = `/**${EOL} * @team foo${EOL} * -${EOL} */`;
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: '-',
       pragmas: {team: 'foo'},
+    });
+  });
+
+  it('does not join a JSON directive that does not close', () => {
+    const code = `/**${EOL} * @options {${EOL} * -${EOL} * @team foo}${EOL} */`;
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: '-',
+      pragmas: {options: '{', team: 'foo}'},
+    });
+  });
+
+  it('does not join a JSON directive that contains a linecomment', () => {
+    const code = `/**${EOL} * @options {${EOL} *   // TODO: test${EOL} * }${EOL} */`;
+    expect(docblock.parseWithComments(code)).toEqual({
+      comments: `  // TODO: test${EOL}}`,
+      pragmas: {options: '{'},
     });
   });
 

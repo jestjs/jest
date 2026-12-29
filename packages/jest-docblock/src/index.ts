@@ -13,15 +13,13 @@ export type Pragmas = Record<string, string | Array<string>>;
 const commentEndRe = /\*\/$/;
 const commentStartRe = /^\/\*\*?/;
 const docblockRe = /^\s*\/\*\*?(?:.|\r?\n)*?\*\//;
+const jsonPragmaRe = /^ *@\S+ +(?=[[{])/;
+const jsonTokenRe = /"(?:\\.|[^"\\])*"|\/\/|[[\]{}]/g;
 const lineCommentRe = /(?:^|(?<!\s)\s+)\/\/[^\n\r]*/g;
 const ltrimNewlineRe = /^(?:\r?\n)+/;
 const multilineRe =
   // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
-  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]*?) *\r?\n/g;
-// Until its bracket closes, a JSON value can continue with a URL or an `@`.
-const multilineJsonRe =
-  // eslint-disable-next-line regexp/no-super-linear-backtracking -- docblocks are short
-  /(?:^|\r?\n) *(@\S+ +[[{](?:[^\n\r]*[^\s\]}])?) *\r?\n *(?!(?:[^\n\r]*\s)?\/\/)([^\s@][^\n\r]*?) *\r?\n/g;
+  /(?:^|\r?\n) *(@[^\n\r]*?) *\r?\n *(?![^\n\r@]*\/\/)([^\s@][^\n\r@]+?) *\r?\n/g;
 const propertyRe = /(?:^|\r?\n) *@(\S+) *([^\n\r]*)/g;
 const stringStartRe = /(\r?\n|^) *\* ?/g;
 const STRING_ARRAY: ReadonlyArray<string> = [];
@@ -52,13 +50,13 @@ export function parseWithComments(docblock: string): {
     .replace(commentEndRe, '')
     .replaceAll(stringStartRe, '$1');
 
+  docblock = joinJsonPragmaLines(docblock);
+
   // Normalize multi-line directives
   let prev = '';
   while (prev !== docblock) {
     prev = docblock;
-    docblock = docblock
-      .replaceAll(multilineRe, `${line}$1 $2${line}`)
-      .replaceAll(multilineJsonRe, `${line}$1 $2${line}`);
+    docblock = docblock.replaceAll(multilineRe, `${line}$1 $2${line}`);
   }
   docblock = docblock.replace(ltrimNewlineRe, '').trimEnd();
 
@@ -87,6 +85,66 @@ export function parseWithComments(docblock: string): {
     }
   }
   return {comments, pragmas: result};
+}
+
+// `multilineRe` skips lines that JSON can contain, such as a single bracket or
+// a URL, so join a JSON value here, up to the bracket that closes it.
+function joinJsonPragmaLines(docblock: string): string {
+  const lines = docblock.split('\n');
+  const joinedLines: Array<string> = [];
+
+  for (let index = 0; index < lines.length; index++) {
+    const lastIndex = findLastJsonLine(lines, index);
+    if (lastIndex === index) {
+      joinedLines.push(lines[index]);
+      continue;
+    }
+    const value = lines
+      .slice(index, lastIndex + 1)
+      .map(text => text.trim())
+      .join(' ');
+    joinedLines.push(lines[lastIndex].endsWith('\r') ? `${value}\r` : value);
+    index = lastIndex;
+  }
+
+  return joinedLines.join('\n');
+}
+
+// Returns `firstIndex` if there is no JSON value to join.
+function findLastJsonLine(
+  lines: ReadonlyArray<string>,
+  firstIndex: number,
+): number {
+  const pragma = jsonPragmaRe.exec(lines[firstIndex]);
+  if (!pragma) {
+    return firstIndex;
+  }
+
+  let depth = 0;
+  for (let index = firstIndex; index < lines.length; index++) {
+    const text =
+      index === firstIndex
+        ? lines[index].slice(pragma[0].length)
+        : lines[index].trimStart();
+    if (text.startsWith('@')) {
+      return firstIndex;
+    }
+    for (const [token] of text.matchAll(jsonTokenRe)) {
+      if (token === '//') {
+        return firstIndex;
+      }
+      if (token === '{' || token === '[') {
+        depth++;
+      } else if (token === '}' || token === ']') {
+        depth--;
+      }
+      if (depth === 0) {
+        return index;
+      }
+    }
+  }
+
+  return firstIndex;
 }
 
 export function print({
