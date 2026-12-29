@@ -6,6 +6,7 @@
  */
 
 import {getType} from '@jest/get-type';
+import getArrayPropertyKeys from './getArrayPropertyKeys';
 
 const supportTypes = new Set(['map', 'array', 'object']);
 
@@ -50,6 +51,11 @@ export default class Replaceable {
     } else {
       // eslint-disable-next-line unicorn/no-for-each
       this.object.forEach(cb);
+      if (this.type === 'array') {
+        for (const key of getArrayPropertyKeys(this.object)) {
+          cb(this.object[key], key, this.object);
+        }
+      }
     }
   }
 

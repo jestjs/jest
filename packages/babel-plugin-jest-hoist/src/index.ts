@@ -6,6 +6,7 @@
  *
  */
 
+import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
 import type {NodePath} from '@babel/traverse';
 import type {
@@ -304,9 +305,7 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
 };
 
 /* eslint-disable sort-keys */
-export default function jestHoist(
-  babel: typeof import('@babel/core'),
-): PluginObj<{
+export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {

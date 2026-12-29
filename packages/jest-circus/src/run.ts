@@ -118,22 +118,14 @@ const _runTestsForDescribeBlock = async (
     Number.parseInt(String(retryOptions.numRetries), 10) || 0;
   const tests = getTestsForDescribeBlock(describeBlock);
   while (true) {
-    const {
-      currentTestName,
-      expectedAssertionsNumber,
-      isExpectingAssertions,
-      suppressedErrors,
-      testFailing,
-    } = jestExpect.getState();
+    const {currentTestName, suppressedErrors, testFailing} =
+      jestExpect.getState();
     const retryAttempt: DescribeRetryAttempt = {
       errorsBeforeAttempt: new Map(
         tests.map(test => [test, test.errors.length] as const),
       ),
       expectStateBeforeAttempt: {currentTestName, testFailing},
-      hasExternalExpectState:
-        expectedAssertionsNumber !== null ||
-        isExpectingAssertions ||
-        suppressedErrors.length > 0,
+      hasExternalExpectState: suppressedErrors.length > 0,
       processErrorGenerationBeforeAttempt: state.processErrorGeneration,
       unhandledErrorsBeforeAttempt: state.unhandledErrors.length,
     };
@@ -462,6 +454,11 @@ const _callCircusHook = async ({
 }): Promise<void> => {
   await dispatch({hook, name: 'hook_start'});
 
+  if (!test) {
+    // Assertions made before the hook don't count for it.
+    jestExpect.extractExpectedAssertionsErrors();
+  }
+
   const errors: Array<Circus.Exception> = [];
   try {
     await callAsyncCircusFn(hook, testContext, {isHook: true});
@@ -469,8 +466,13 @@ const _callCircusHook = async ({
     errors.push(error);
   }
   if (!test) {
-    // Unfinished assertions of a `beforeEach` or `afterEach` belong to the test.
-    errors.push(...takePendingAssertionErrors('hook', errors.length > 0));
+    // Assertions of a `beforeEach` or `afterEach` belong to the test.
+    const hasThrown = errors.length > 0;
+    const failures = jestExpect.extractExpectedAssertionsErrors();
+    if (!hasThrown) {
+      errors.push(...failures.map(({error}) => error));
+    }
+    errors.push(...takePendingAssertionErrors('hook', hasThrown));
   }
 
   if (errors.length === 0) {

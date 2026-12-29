@@ -3,7 +3,7 @@
 exports[`snapshots all have results (after update) 1`] = `
 "<bold>Snapshot Summary</intensity>
 <bold><green> › 1 snapshot written </color></intensity>from 1 test suite.
-<bold><red> › 1 snapshot failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn test -u\` to update them.</intensity>
+<bold><red> › 1 snapshot failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn run test -u\` to update them.</intensity>
 <bold><green> › 1 snapshot updated </color></intensity>from 1 test suite.
 <bold><green> › 1 snapshot file removed </color></intensity>from 1 test suite.
 <bold><green> › 1 snapshot removed </color></intensity>from 1 test suite.
@@ -21,10 +21,10 @@ exports[`snapshots all have results (after update) 1`] = `
 exports[`snapshots all have results (no update) 1`] = `
 "<bold>Snapshot Summary</intensity>
 <bold><green> › 1 snapshot written </color></intensity>from 1 test suite.
-<bold><red> › 1 snapshot failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn test -u\` to update them.</intensity>
+<bold><red> › 1 snapshot failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn run test -u\` to update them.</intensity>
 <bold><green> › 1 snapshot updated </color></intensity>from 1 test suite.
-<bold><yellow> › 1 snapshot file obsolete </color></intensity>from 1 test suite. <dim>To remove it, run \`yarn test -u\`.</intensity>
-<bold><yellow> › 1 snapshot obsolete </color></intensity>from 1 test suite. <dim>To remove it, run \`yarn test -u\`.</intensity>
+<bold><yellow> › 1 snapshot file obsolete </color></intensity>from 1 test suite. <dim>To remove it, run \`yarn run test -u\`.</intensity>
+<bold><yellow> › 1 snapshot obsolete </color></intensity>from 1 test suite. <dim>To remove it, run \`yarn run test -u\`.</intensity>
    ↳ <dim>../path/to/</intensity><bold>suite_one</intensity>
        • unchecked snapshot 1
 
@@ -38,7 +38,7 @@ exports[`snapshots all have results (no update) 1`] = `
 
 exports[`snapshots needs update with npm test 1`] = `
 "<bold>Snapshot Summary</intensity>
-<bold><red> › 2 snapshots failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`npm test -- -u\` to update them.</intensity>
+<bold><red> › 2 snapshots failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`npm run test -- -u\` to update them.</intensity>
 
 <bold>Test Suites: </intensity><bold><red>1 failed</color></intensity>, 1 total
 <bold>Tests:       </intensity><bold><red>1 failed</color></intensity>, 1 total
@@ -50,7 +50,7 @@ exports[`snapshots needs update with npm test 1`] = `
 
 exports[`snapshots needs update with yarn test 1`] = `
 "<bold>Snapshot Summary</intensity>
-<bold><red> › 2 snapshots failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn test -u\` to update them.</intensity>
+<bold><red> › 2 snapshots failed</color></intensity> from 1 test suite. <dim>Inspect your code changes or run \`yarn run test -u\` to update them.</intensity>
 
 <bold>Test Suites: </intensity><bold><red>1 failed</color></intensity>, 1 total
 <bold>Tests:       </intensity><bold><red>1 failed</color></intensity>, 1 total

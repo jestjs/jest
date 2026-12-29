@@ -1135,7 +1135,7 @@ export default async function normalize(
           value = stringToBytes(oldOptions[key], totalmem());
         } catch {
           throw createConfigError(
-            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, and at least ${chalk.bold('2')} bytes unless it is ${chalk.bold('0')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
           );
         }
         break;
@@ -1205,6 +1205,16 @@ export default async function normalize(
   const testPathPatterns = buildTestPathPatterns(argv);
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
+
+  // Neither provider would collect coverage, so a threshold would always pass.
+  if (
+    newOptions.coverageProvider !== 'babel' &&
+    newOptions.coverageProvider !== 'v8'
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageProvider')} must be ${chalk.bold('babel')} or ${chalk.bold('v8')}, but received: ${chalk.bold(prettyFormat(newOptions.coverageProvider))}`,
+    );
+  }
 
   // Other values can become 0, the exit code of a run that passed.
   const testFailureExitCode = String(newOptions.testFailureExitCode);
