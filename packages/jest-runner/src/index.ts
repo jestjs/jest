@@ -70,6 +70,7 @@ const isObjectOrArray = (value: unknown): value is object => {
 const findFunction = (
   value: unknown,
   path: string,
+  workerThreads: boolean | undefined,
   seen = new Set<unknown>(),
 ): string | undefined => {
   if (typeof value === 'function') {
@@ -82,12 +83,14 @@ const findFunction = (
   // Doesn't run getters, which could return another value the next time.
   const properties: Record<string, PropertyDescriptor> =
     Object.getOwnPropertyDescriptors(value);
-  if (typeof properties.toJSON?.value === 'function') {
-    // The object decides itself what a child process gets.
+  if (!workerThreads && typeof properties.toJSON?.value === 'function') {
+    // The object decides itself what a child process gets. Threads don't use
+    // JSON.
     return undefined;
   }
   for (const [key, {enumerable, value: child}] of Object.entries(properties)) {
-    const found = enumerable && findFunction(child, `${path}.${key}`, seen);
+    const found =
+      enumerable && findFunction(child, `${path}.${key}`, workerThreads, seen);
     if (found) {
       return found;
     }
@@ -97,10 +100,15 @@ const findFunction = (
 
 // Workers get the config as a message, which can't contain functions. The test
 // environment would get `undefined` instead.
-const ensureOptionsCanBeSent = ({
-  testEnvironmentOptions,
-}: Test['context']['config']) => {
-  const path = findFunction(testEnvironmentOptions, 'testEnvironmentOptions');
+const ensureOptionsCanBeSent = (
+  {testEnvironmentOptions}: Test['context']['config'],
+  workerThreads: boolean | undefined,
+) => {
+  const path = findFunction(
+    testEnvironmentOptions,
+    'testEnvironmentOptions',
+    workerThreads,
+  );
   if (path) {
     throw new Error(
       `The \`${path}\` option is a function, which can't be sent to a worker. ` +
@@ -163,7 +171,10 @@ export default class TestRunner extends EmittingTestRunner {
         continue;
       }
 
-      ensureOptionsCanBeSent(test.context.config);
+      ensureOptionsCanBeSent(
+        test.context.config,
+        this._globalConfig.workerThreads,
+      );
       resolvers.set(test.context.config.id, {
         config: test.context.config,
         serializableModuleMap: test.context.moduleMap.toJSON(),

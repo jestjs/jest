@@ -108,12 +108,18 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
 });
 
 describe('functions in `testEnvironmentOptions`', () => {
-  const runWith = (testEnvironmentOptions: Record<string, unknown>) => {
+  const runWith = (
+    testEnvironmentOptions: Record<string, unknown>,
+    workerThreads = false,
+  ) => {
     const context = {
       config: makeProjectConfig({testEnvironmentOptions}),
       moduleMap: {toJSON: jest.fn()},
     } as unknown as TestContext;
-    return new TestRunner(makeGlobalConfig({maxWorkers: 2}), {}).runTests(
+    return new TestRunner(
+      {...makeGlobalConfig({maxWorkers: 2}), workerThreads},
+      {},
+    ).runTests(
       [{context, path: './file.test.js'}],
       new TestWatcher({isWatchMode: false}),
       {serial: false},
@@ -158,6 +164,15 @@ describe('functions in `testEnvironmentOptions`', () => {
 
     expect(toJSON).not.toHaveBeenCalled();
     expect(Worker).toHaveBeenCalledTimes(1);
+  });
+
+  test('throws for an object that has its own JSON with worker threads', async () => {
+    await expect(
+      runWith({hooks: {check: () => 42, toJSON: () => ({})}}, true),
+    ).rejects.toThrow(
+      "The `testEnvironmentOptions.hooks.check` option is a function, which can't be sent to a worker.",
+    );
+    expect(Worker).not.toHaveBeenCalled();
   });
 
   test('accepts hidden functions and does not run getters', async () => {
