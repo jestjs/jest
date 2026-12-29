@@ -504,6 +504,55 @@ export default class Runtime {
     );
   }
 
+  // After a manual `__mocks__` module loads, record every mock found in its
+  // exports, including any on a class prototype, so `resetAllMocks()` can
+  // restore just those mocks to the implementation they were defined with.
+  // Only data properties are walked, so getters never run while marking.
+  // This covers the CommonJS manual-mock path only: factory mocks and the
+  // ESM manual path (`requireEsmMock`) are not marked, and mocks created on
+  // instances after the module loaded are not seen here either.
+  private _markManualMockExports(exports: unknown): void {
+    const seen = new Set<unknown>();
+    const visit = (value: unknown): void => {
+      if (
+        value === null ||
+        (typeof value !== 'object' && typeof value !== 'function') ||
+        seen.has(value)
+      ) {
+        return;
+      }
+      seen.add(value);
+      if (this._moduleMocker.isMockFunction(value)) {
+        this._moduleMocker.markMockAsManualMock(value);
+        return;
+      }
+      const descriptors = Object.values(
+        Object.getOwnPropertyDescriptors(value),
+      );
+      for (const descriptor of descriptors) {
+        if ('value' in descriptor) {
+          visit(descriptor.value);
+        }
+      }
+      if (
+        typeof value !== 'function' ||
+        value.prototype == null ||
+        value.prototype === Object.prototype
+      ) {
+        return;
+      }
+      const protoDescriptors = Object.values(
+        Object.getOwnPropertyDescriptors(value.prototype),
+      );
+      for (const descriptor of protoDescriptors) {
+        if ('value' in descriptor) {
+          visit(descriptor.value);
+        }
+      }
+    };
+    visit(exports);
+  }
+
   private _requireMockWithId<T>(
     from: string,
     moduleName: string,
@@ -560,6 +609,7 @@ export default class Runtime {
       }
 
       mockRegistry.set(moduleID, localModule.exports);
+      this._markManualMockExports(localModule.exports);
     } else {
       // Look for a real module to generate an automock from
       mockRegistry.set(moduleID, this._generateMock(from, moduleName));

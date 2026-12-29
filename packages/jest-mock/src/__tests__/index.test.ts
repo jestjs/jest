@@ -607,6 +607,49 @@ describe('moduleMocker', () => {
         expect(fn2()).not.toBe('abcd');
       });
 
+      it('restores mocks marked as manual mocks on resetAllMocks', () => {
+        const manual = moduleMocker.fn(() => 'original');
+        moduleMocker.markMockAsManualMock(manual);
+
+        const manualReturn = moduleMocker.fn().mockReturnValue('chained');
+        moduleMocker.markMockAsManualMock(manualReturn);
+
+        manual.mockImplementation(() => 'override');
+        manualReturn.mockReturnValue('changed');
+        manual.mockImplementationOnce(() => 'once');
+        expect(manual()).toBe('once');
+        expect(manualReturn()).toBe('changed');
+
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('original');
+        expect(manualReturn()).toBe('chained');
+
+        manual.mockReturnValue('second override');
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('original');
+      });
+
+      it('does not resurrect a manual mock after its own mockReset', () => {
+        const manual = moduleMocker.fn(() => 'original');
+        moduleMocker.markMockAsManualMock(manual);
+
+        manual.mockReset();
+        expect(manual()).toBeUndefined();
+
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBeUndefined();
+      });
+
+      it('ignores non-mocks when marking manual mocks', () => {
+        expect(() =>
+          moduleMocker.markMockAsManualMock(() => 'not a mock'),
+        ).not.toThrow();
+        expect(() => moduleMocker.markMockAsManualMock(null)).not.toThrow();
+        expect(() =>
+          moduleMocker.markMockAsManualMock(undefined),
+        ).not.toThrow();
+      });
+
       it('is not affected by restoreAllMocks', () => {
         const fn1 = moduleMocker.fn();
         fn1.mockImplementation(() => 'abcd');

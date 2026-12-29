@@ -575,6 +575,16 @@ export class ModuleMocker {
   >();
   private _spyState: Set<SpyRestorer>;
   private _invocationCallCounter: number;
+  // Mocks loaded from a manual `__mocks__` module register here so
+  // `resetAllMocks()` can restore only them to the implementation they had
+  // when that module finished loading. The map is weak and the set holds
+  // `WeakRef`s (pruned on marking and on reset), so recording a manual mock
+  // never keeps it alive for the lifetime of the mocker.
+  private readonly _manualMockImpls = new WeakMap<
+    Function,
+    {fallbackImpl: Function | undefined; mockImpl: Function | undefined}
+  >();
+  private readonly _manualMocks = new Set<WeakRef<Mock>>();
 
   /**
    * @see README.md
@@ -914,6 +924,10 @@ export class ModuleMocker {
         f.mockClear();
         this._resetWhenCalledWithSubMocks(f);
         this._mockConfigRegistry.delete(f);
+        // An explicit reset of this mock opts it out of manual-mock
+        // restoration: clearing it by hand should not be undone by the next
+        // `resetAllMocks()`.
+        this._forgetManualMock(f);
         return f;
       };
 
@@ -1707,9 +1721,71 @@ export class ModuleMocker {
     }
   }
 
+  /**
+   * Internal hook for jest-runtime: record a mock created while loading a
+   * manual `__mocks__` module, together with the implementation it has once
+   * loading finished. Only these mocks get their initial implementation back
+   * from `resetAllMocks()`; regular `jest.fn()` mocks keep the documented
+   * reset behaviour.
+   */
+  markMockAsManualMock(mock: unknown): void {
+    if (!this.isMockFunction(mock)) {
+      return;
+    }
+    const config = this._ensureMockConfig(mock);
+    this._manualMockImpls.set(mock, {
+      fallbackImpl: config.fallbackImpl,
+      mockImpl: config.mockImpl,
+    });
+    let alreadyMarked = false;
+    for (const reference of this._manualMocks) {
+      const marked = reference.deref();
+      if (marked === undefined) {
+        this._manualMocks.delete(reference);
+      } else if (marked === mock) {
+        alreadyMarked = true;
+      }
+    }
+    if (!alreadyMarked) {
+      this._manualMocks.add(new WeakRef(mock));
+    }
+  }
+
+  private _forgetManualMock(mock: Mock): void {
+    this._manualMockImpls.delete(mock);
+    for (const reference of this._manualMocks) {
+      if (reference.deref() === mock) {
+        this._manualMocks.delete(reference);
+      }
+    }
+  }
+
   resetAllMocks(): void {
+    const manualMocks: Array<{
+      initial: {
+        fallbackImpl: Function | undefined;
+        mockImpl: Function | undefined;
+      };
+      mock: Mock;
+    }> = [];
+    for (const reference of this._manualMocks) {
+      const mock = reference.deref();
+      if (mock === undefined) {
+        this._manualMocks.delete(reference);
+        continue;
+      }
+      const initial = this._manualMockImpls.get(mock);
+      if (initial) {
+        manualMocks.push({initial, mock});
+      }
+    }
     this._mockConfigRegistry = new WeakMap();
     this._mockState = new WeakMap();
+    for (const {initial, mock} of manualMocks) {
+      const config = this._ensureMockConfig(mock);
+      config.fallbackImpl = initial.fallbackImpl;
+      config.mockImpl = initial.mockImpl;
+    }
   }
 
   restoreAllMocks(): void {

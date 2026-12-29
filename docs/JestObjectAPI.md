@@ -891,7 +891,7 @@ Returns the `jest` object for chaining.
 
 ### `jest.resetAllMocks()`
 
-Resets the state of all mocks. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function.
+Resets the state of all mocks. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function, with one exception: mocks loaded from a manual CommonJS `__mocks__` module are restored to the implementation they were defined with when that module loaded. Mocks from factory mocks, ESM manual mocks, and regular [`jest.fn()`](#jestfnimplementation) calls keep the usual reset behavior. Calling `.mockReset()` on a manual mock itself ends that restoration for that mock.
 
 Returns the `jest` object for chaining.
 
