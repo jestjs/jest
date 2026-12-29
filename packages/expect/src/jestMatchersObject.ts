@@ -105,7 +105,7 @@ export const setMatchers = (
         }
 
         const {message, pass} = result as SyncExpectationResult;
-        if ((this.inverse ? !pass : pass) || typeof message !== 'function') {
+        if (typeof message !== 'function' || (this.inverse ? !pass : pass)) {
           return undefined;
         }
         return message();
