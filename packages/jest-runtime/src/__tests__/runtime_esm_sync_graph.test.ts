@@ -463,6 +463,32 @@ describe('Runtime sync ESM graph - mocks and isolation', () => {
     },
   );
 
+  testWithVmEsm(
+    'resetModules clears both registries and keeps new ESM mocks isolated',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      let invocations = 0;
+      runtime.setModuleMock(FROM, './mock-target.mjs', () => ({
+        greeting: `mocked-${++invocations}`,
+      }));
+      const loadGreeting = async () => {
+        const module = await runtime.unstable_importModule(
+          FROM,
+          './import-mock-target.mjs',
+        );
+        return module.namespace.greeting;
+      };
+
+      expect(await loadGreeting()).toBe('mocked-1');
+      await runtime.isolateModulesAsync(async () => {
+        expect(await loadGreeting()).toBe('mocked-1');
+        runtime.resetModules();
+        expect(await loadGreeting()).toBe('mocked-2');
+      });
+      expect(await loadGreeting()).toBe('mocked-3');
+    },
+  );
+
   testWithVmEsm('isolateModulesAsync gives a fresh ESM namespace', async () => {
     const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
 

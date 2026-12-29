@@ -387,7 +387,7 @@ describe('isolateModules', () => {
     );
   });
 
-  it('can call resetModules within a isolateModules block', async () => {
+  it('keeps modules loaded after resetModules isolated', async () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
@@ -407,6 +407,7 @@ describe('isolateModules', () => {
         'ModuleWithState',
       );
       expect(exports.getState()).toBe(1);
+      exports.increment();
     });
 
     exports = runtime.requireModuleOrMock(
@@ -558,7 +559,7 @@ describe('isolateModulesAsync', () => {
     );
   });
 
-  it('can call resetModules within a isolateModules block', async () => {
+  it('keeps modules loaded after resetModules isolated', async () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
@@ -578,6 +579,7 @@ describe('isolateModulesAsync', () => {
         'ModuleWithState',
       );
       expect(exports.getState()).toBe(1);
+      exports.increment();
     });
 
     exports = runtime.requireModuleOrMock(

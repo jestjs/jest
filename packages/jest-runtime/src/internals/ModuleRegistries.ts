@@ -327,7 +327,7 @@ export class ModuleRegistries {
   }
 
   clearForReset(): void {
-    this.exitIsolated();
+    this.isolation?.clear();
     this.mockRegistry.clear();
     this.moduleRegistry.clear();
     this.esModuleRegistry.clear();
@@ -335,6 +335,7 @@ export class ModuleRegistries {
   }
 
   clear(): void {
+    this.exitIsolated();
     this.clearForReset();
     this.internalModuleRegistry.clear();
   }
