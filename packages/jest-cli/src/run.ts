@@ -14,7 +14,8 @@ import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
-import parseValidArgv from './parseValidArgv';
+import getHelp from './getHelp';
+import parseArgv from './parseArgv';
 
 export async function run(
   maybeArgv?: Array<string>,
@@ -41,37 +42,28 @@ export async function run(
   }
 }
 
-// Prints the help, the version, or what is wrong with the arguments.
-async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
-  // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
-  const {version: coreVersion} = require('@jest/core/package.json') as {
-    version: string;
-  };
-  const version =
-    coreVersion +
-    (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
-  const {default: yargs} = await import('yargs');
-
-  return yargs(rawArgv)
-    .usage(args.usage)
-    .version(version)
-    .alias('help', 'h')
-    .options(args.options)
-    .epilogue(args.docs)
-    .check(args.check)
-    .parse();
-}
+const getVersion = () => {
+  const {version} = require('@jest/core/package.json') as {version: string};
+  return __dirname.includes(`packages${path.sep}jest-cli`)
+    ? `${version}-dev`
+    : version;
+};
 
 export async function buildArgv(
   maybeArgv?: Array<string>,
 ): Promise<Config.Argv> {
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const argv: Config.Argv =
-    parseValidArgv(rawArgv) ?? (await parseWithYargs(rawArgv));
+  const argv = parseArgv(rawArgv);
 
-  // maxWorkers is a scalar option, so repeated values should use the last one.
-  if (Array.isArray(argv.maxWorkers)) {
-    argv.maxWorkers = argv.maxWorkers.at(-1) as string;
+  if (argv.version) {
+    process.stdout.write(`${getVersion()}\n`);
+    process.exit(0);
+  }
+
+  // `jest help` prints the help too.
+  if (argv.help || argv._.join(' ') === 'help') {
+    process.stdout.write(`${getHelp()}\n`);
+    process.exit(0);
   }
 
   validateCLIOptions(

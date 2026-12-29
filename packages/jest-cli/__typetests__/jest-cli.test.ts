@@ -10,5 +10,6 @@ import type {Options} from 'yargs';
 import {yargsOptions} from 'jest-cli';
 
 test('yargsOptions', () => {
-  expect(yargsOptions).type.toBe<{[key: string]: Options}>();
+  // Other tools pass them to `yargs`.
+  expect(yargsOptions).type.toBeAssignableTo<{[key: string]: Options}>();
 });

@@ -9,7 +9,7 @@
 import type {DeprecatedOptions} from '../types';
 import validateCLIOptions from '../validateCLIOptions';
 
-test('validates yargs special options', () => {
+test('validates special options', () => {
   const argv = {
     $0: 'foo',
     _: ['bar'],

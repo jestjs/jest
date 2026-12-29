@@ -36,6 +36,16 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 `--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
 
+### Command-line parsing
+
+Jest now parses its arguments with Node's `parseArgs` instead of `yargs`:
+
+- Options can't be set with dots anymore. Replace `--coverageThreshold.global.lines=90` with `--coverageThreshold='{"global":{"lines":90}}'`.
+- If an option that takes one value is repeated, the last one is used.
+- Numbers in test path patterns stay as they are. Jest 30 read `1.0` as `1`.
+- `--help` is always in English, and errors in the arguments don't print the whole help anymore.
+- The script for shell completion that `yargs` generates doesn't work anymore.
+
 ### Invalid `coverageThreshold` values
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.

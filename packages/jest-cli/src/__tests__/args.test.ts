@@ -112,10 +112,6 @@ describe('number options', () => {
     expect(() => check(argv({[key]: NaN}))).toThrow(
       `The --${key} option requires a number.`,
     );
-    expect(() => check(argv({[key]: [1, NaN]}))).toThrow(
-      `The --${key} option requires a number.`,
-    );
     expect(check(argv({[key]: 0}))).toBe(true);
-    expect(check(argv({[key]: [1, 2]}))).toBe(true);
   });
 });
