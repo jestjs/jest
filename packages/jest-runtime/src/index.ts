@@ -91,9 +91,9 @@ function getSharedHasteMapOptions(
   const ignorePatternParts = [
     ...config.modulePathIgnorePatterns,
     ...(watch ? config.watchPathIgnorePatterns : []),
-    // Not a directory whose name only starts the same.
+    // Only this directory, not another path that contains it.
     config.cacheDirectory.startsWith(config.rootDir + path.sep) &&
-      `${escapePathForRegex(config.cacheDirectory)}(?:${escapePathForRegex(path.sep)}|$)`,
+      `^${escapePathForRegex(config.cacheDirectory)}(?:${escapePathForRegex(path.sep)}|$)`,
   ].filter(Boolean);
   const ignorePattern =
     ignorePatternParts.length > 0

@@ -64,6 +64,11 @@ describe('Runtime statics', () => {
     expect(
       ignorePattern.test(path.join(`${cacheDirectory}-utils`, 'a.js')),
     ).toBe(false);
+    expect(
+      ignorePattern.test(
+        path.join(rootDir, 'packages', cacheDirectory, 'a.js'),
+      ),
+    ).toBe(false);
     expect(ignorePattern.test(path.join(rootDir, 'file.js'))).toBe(false);
   });
 
