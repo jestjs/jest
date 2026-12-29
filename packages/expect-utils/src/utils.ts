@@ -110,6 +110,29 @@ export const getPath = (
   };
 };
 
+const boxedPrimitiveTypes: Record<string, string> = {
+  '[object BigInt]': 'bigint',
+  '[object Boolean]': 'boolean',
+  '[object Number]': 'number',
+  '[object String]': 'string',
+  '[object Symbol]': 'symbol',
+};
+
+// A boxed primitive such as `new Number(1)` has no keys to compare, so it is
+// compared by the primitive its `valueOf` returns. Returns `{value}`, or
+// undefined if `a` is not a boxed primitive.
+const unboxPrimitive = (a: unknown): {value: unknown} | undefined => {
+  if (a === null || typeof a !== 'object') {
+    return undefined;
+  }
+  const type = boxedPrimitiveTypes[Object.prototype.toString.call(a)];
+  if (type === undefined || typeof a.valueOf !== 'function') {
+    return undefined;
+  }
+  const value: unknown = a.valueOf();
+  return typeof value === type ? {value} : undefined;
+};
+
 // Strip properties from object that are not present in the subset. Useful for
 // printing the diff for toMatchObject() without adding unrelated noise.
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
@@ -156,7 +179,7 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (object instanceof Date) {
+  } else if (object instanceof Date || unboxPrimitive(object) !== undefined) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -464,6 +487,15 @@ export const subsetEquality = (
   const subsetEqualityWithContext =
     (seenReferences: WeakMap<object, unknown> = new WeakMap()) =>
     (object: any, subset: any): boolean | undefined => {
+      const boxedSubset = unboxPrimitive(subset);
+      if (boxedSubset !== undefined) {
+        // A boxed primitive only matches a boxed primitive with the same
+        // value, like in `toEqual`.
+        const received = unboxPrimitive(object);
+        return (
+          received !== undefined && Object.is(received.value, boxedSubset.value)
+        );
+      }
       const areDifferentArrays =
         Array.isArray(object) && Array.isArray(subset) && object !== subset;
       if (!areDifferentArrays && !isObjectWithKeys(subset)) {
