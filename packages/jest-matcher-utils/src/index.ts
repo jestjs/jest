@@ -14,6 +14,7 @@ import {
   type Diff,
   type DiffOptions as ImportDiffOptions,
   diff as diffDefault,
+  diffLinesUnified,
   diffStringsRaw,
   diffStringsUnified,
 } from 'jest-diff';
@@ -21,6 +22,7 @@ import {
   format as prettyFormat,
   plugins as prettyFormatPlugins,
 } from 'pretty-format';
+import * as ArrayWithProperties from './ArrayWithProperties';
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
@@ -329,6 +331,13 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
+const formatWithArrayProperties = (value: unknown): string =>
+  prettyFormat(value, {
+    callToJSON: false,
+    maxDepth: 10,
+    plugins: [ArrayWithProperties, ...PLUGINS],
+  });
+
 export const printDiffOrStringify = (
   expected: unknown,
   received: unknown,
@@ -391,6 +400,24 @@ export const printDiffOrStringify = (
       difference.includes(`+ ${receivedLabel}`)
     ) {
       return difference;
+    }
+
+    if (stringify(replacedExpected) === stringify(replacedReceived)) {
+      const expectedText = formatWithArrayProperties(replacedExpected);
+      const receivedText = formatWithArrayProperties(replacedReceived);
+
+      if (expectedText !== receivedText) {
+        return diffLinesUnified(
+          expectedText.split('\n'),
+          receivedText.split('\n'),
+          {
+            aAnnotation: expectedLabel,
+            bAnnotation: receivedLabel,
+            expand,
+            includeChangeCounts: true,
+          },
+        );
+      }
     }
   }
 

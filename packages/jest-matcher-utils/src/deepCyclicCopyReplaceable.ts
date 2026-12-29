@@ -6,6 +6,7 @@
  */
 
 import {plugins} from 'pretty-format';
+import getArrayPropertyKeys from './getArrayPropertyKeys';
 
 const builtInObject: Array<unknown> = [
   Array,
@@ -215,6 +216,15 @@ function deepCyclicCopyArray<T>(
 
   for (let i = 0; i < length; i++) {
     newArray[i] = deepCyclicCopyReplaceable(array[i], cycles);
+  }
+
+  for (const key of getArrayPropertyKeys(array)) {
+    Object.defineProperty(newArray, key, {
+      configurable: true,
+      enumerable: true,
+      value: deepCyclicCopyReplaceable(Reflect.get(array, key), cycles),
+      writable: true,
+    });
   }
 
   return newArray;
