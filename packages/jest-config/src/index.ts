@@ -381,6 +381,12 @@ export async function readInitialOptions(
   return {config: await readConfigFileAndSetRootDir(configPath), configPath};
 }
 
+// A glob in `projects` can match files that are not configs. They are ignored.
+const canBeProject = (root: string) =>
+  !fs.existsSync(root) ||
+  fs.lstatSync(root).isDirectory() ||
+  constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext));
+
 // Possible scenarios:
 //  1. jest --config config.json
 //  2. jest --projects p1 p2
@@ -441,6 +447,7 @@ export async function readConfigs(
     isAlreadyRead =
       projects.length === 1 &&
       typeof projects[0] === 'string' &&
+      canBeProject(projects[0]) &&
       path.resolve(projects[0]) === path.resolve(projectPath) &&
       (projects[0] === cwd ||
         configPath === null ||
@@ -459,15 +466,7 @@ export async function readConfigs(
 
     const parsedConfigs = await Promise.all(
       projects
-        .filter(root => {
-          // Ignore globbed files that cannot be `require`d.
-          return !(
-            typeof root === 'string' &&
-            fs.existsSync(root) &&
-            !fs.lstatSync(root).isDirectory() &&
-            constants.JEST_CONFIG_EXT_ORDER.every(ext => !root.endsWith(ext))
-          );
-        })
+        .filter(root => typeof root !== 'string' || canBeProject(root))
         .map((root, projectIndex) => {
           const projectIsTheOnlyProject =
             projectIndex === 0 && projects.length === 1;

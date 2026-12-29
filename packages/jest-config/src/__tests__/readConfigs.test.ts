@@ -105,10 +105,13 @@ test.each([
   expect(configs.map(config => config.rootDir)).toEqual([directory]);
 });
 
-test('reads a config file from `--projects` once', async () => {
+test.each([
+  ['an absolute path', (file: string) => file],
+  ['a relative path', (file: string) => path.relative(root, file)],
+])('reads a config file from `--projects` with %s once', async (_, toPath) => {
   const projectConfig = path.join(root, 'project', 'some.config.js');
   writeConfig(projectConfig);
-  const projects = [path.relative(root, projectConfig)];
+  const projects = [toPath(projectConfig)];
 
   const {configs} = await read({projects}, projects);
 
@@ -143,6 +146,21 @@ test.each([
 
     expect(reads.configReads).toEqual([projectConfig]);
     expect(configs.map(({rootDir}) => rootDir)).toEqual([directory]);
+  },
+);
+
+test.each([
+  ['JSON', () => '{"rootDir": "."}'],
+  ['the same file', (file: string) => file],
+])(
+  'ignores a file that is not a config in `--projects` if `--config` is %s',
+  async (_, getConfig) => {
+    const file = path.join(root, 'project.txt');
+    fs.writeFileSync(file, '{}');
+
+    await expect(
+      read({config: getConfig(file), projects: [file]}, [file]),
+    ).rejects.toThrow('jest: No configuration found for any project.');
   },
 );
 
