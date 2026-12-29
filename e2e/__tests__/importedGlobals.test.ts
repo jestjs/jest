@@ -11,3 +11,13 @@ test('imported globals', () => {
   const result = runJest('imported-globals');
   expect(result.exitCode).toBe(0);
 });
+
+test.each(['jest-circus/runner', 'jest-jasmine2'])(
+  'imported globals work when a setup file imports `@jest/globals` (%s)',
+  testRunner => {
+    const result = runJest('imported-globals-setup-files', [
+      `--testRunner=${testRunner}`,
+    ]);
+    expect(result.exitCode).toBe(0);
+  },
+);
