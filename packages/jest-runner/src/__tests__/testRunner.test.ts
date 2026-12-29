@@ -150,4 +150,24 @@ describe('functions in `testEnvironmentOptions`', () => {
 
     expect(Worker).toHaveBeenCalledTimes(1);
   });
+
+  test('accepts an object that has its own JSON', async () => {
+    const toJSON = jest.fn();
+
+    await runWith({hooks: {check: () => 42, toJSON}});
+
+    expect(toJSON).not.toHaveBeenCalled();
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
+
+  test('accepts hidden functions and does not run getters', async () => {
+    const getter = jest.fn();
+    const hooks = Object.defineProperty({}, 'hidden', {value: () => 42});
+    Object.defineProperty(hooks, 'check', {enumerable: true, get: getter});
+
+    await runWith({hooks});
+
+    expect(getter).not.toHaveBeenCalled();
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
 });

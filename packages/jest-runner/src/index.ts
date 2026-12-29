@@ -79,8 +79,15 @@ const findFunction = (
     return undefined;
   }
   seen.add(value);
-  for (const [key, child] of Object.entries(value)) {
-    const found = findFunction(child, `${path}.${key}`, seen);
+  // Doesn't run getters, which could return another value the next time.
+  const properties: Record<string, PropertyDescriptor> =
+    Object.getOwnPropertyDescriptors(value);
+  if (typeof properties.toJSON?.value === 'function') {
+    // The object decides itself what a child process gets.
+    return undefined;
+  }
+  for (const [key, {enumerable, value: child}] of Object.entries(properties)) {
+    const found = enumerable && findFunction(child, `${path}.${key}`, seen);
     if (found) {
       return found;
     }
