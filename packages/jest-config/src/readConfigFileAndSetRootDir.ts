@@ -67,7 +67,16 @@ export default async function readConfigFileAndSetRootDir(
               {cause: requireOrImportModuleError},
             );
           }
-          if (!(requireOrImportModuleError instanceof SyntaxError)) {
+          const errorCode = (
+            requireOrImportModuleError as NodeJS.ErrnoException
+          )?.code;
+          const isModuleNotFound =
+            errorCode === 'ERR_MODULE_NOT_FOUND' ||
+            errorCode === 'MODULE_NOT_FOUND';
+          if (
+            !isModuleNotFound &&
+            !(requireOrImportModuleError instanceof SyntaxError)
+          ) {
             if (!hasTsLoaderExplicitlyConfigured(configPath)) {
               throw requireOrImportModuleError;
             }
@@ -78,6 +87,9 @@ export default async function readConfigFileAndSetRootDir(
             // desire non-native compilation (https://github.com/jestjs/jest/issues/15837)
             // 2. Likely ESM in a file interpreted as CJS, which means it needs to be
             // compiled. We ignore the error and try to load it with a loader.
+            // 3. A specifier like `./jest.config.js` that points at a `.ts` file
+            // (common with `moduleResolution: node16`), which native type
+            // stripping cannot resolve but the ts-node resolver can.
             configObject = await loadTSConfigFile(configPath);
           } catch (loadTSConfigFileError) {
             // If we still encounter an error, we throw both messages combined.
@@ -212,6 +224,7 @@ async function registerTsLoader(loader: TsLoaderModule): Promise<TsLoader> {
         compilerOptions: {
           module: 'CommonJS',
         },
+        experimentalResolver: true,
         moduleTypes: {
           '**': 'cjs',
         },

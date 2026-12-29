@@ -248,5 +248,18 @@ onNodeVersions('^24', () => {
         /Module not found\n.*'tsx' is not a valid TypeScript configuration loader./,
       );
     });
+
+    test('falls back to TS loader when native load hits module not found', async () => {
+      const notFound = new Error(
+        "Cannot find module './jest.config.js'",
+      ) as NodeJS.ErrnoException;
+      notFound.code = 'ERR_MODULE_NOT_FOUND';
+      jest.mocked(requireOrImportModule).mockRejectedValueOnce(notFound);
+      jest.mocked(fs.readFileSync).mockReturnValue('export default {};');
+      const rootDir = path.resolve('some', 'path', 'to');
+      await expect(
+        readConfigFileAndSetRootDir(path.join(rootDir, 'jest.config.ts')),
+      ).rejects.toThrow(/both with the native node TypeScript support/);
+    });
   });
 });
