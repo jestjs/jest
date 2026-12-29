@@ -29,14 +29,57 @@ test.each(modifiers)('creates the matchers of `.%s` once', modifier => {
   expect(expectation[modifier]).not.toBe(jestExpect(1)[modifier]);
 });
 
-// A getter per expectation would give each one its own hidden class in V8,
-// which uses a lot of memory in tests with many assertions.
-test.each(modifiers)('shares the getter of `.%s`', modifier => {
-  const getGetter = (value: unknown) =>
-    Object.getOwnPropertyDescriptor(jestExpect(value), modifier)!.get;
+test.each(modifiers)('`.%s` is an ordinary property', modifier => {
+  const expectation = jestExpect(1);
 
-  expect(getGetter(1)).toBeInstanceOf(Function);
-  expect(getGetter(1)).toBe(getGetter({}));
+  expect(Object.getOwnPropertyDescriptor(expectation, modifier)).toEqual({
+    configurable: true,
+    enumerable: true,
+    value: expectation[modifier],
+    writable: true,
+  });
+  expect(Object.getOwnPropertySymbols(expectation)).toEqual([]);
+});
+
+// The matchers of a modifier are created when something first uses it.
+describe.each(modifiers)('first use of `.%s`', modifier => {
+  const names = Object.keys(jestExpect(1)[modifier]);
+
+  test.each<[string, (matchers: any) => unknown, unknown]>([
+    ['read', matchers => typeof matchers.toBe, 'function'],
+    ['list', matchers => Object.keys(matchers), names],
+    ['look for', matchers => 'toBe' in matchers, true],
+    [
+      'describe',
+      matchers => Object.getOwnPropertyDescriptor(matchers, 'toBe'),
+      {
+        configurable: true,
+        enumerable: true,
+        value: expect.any(Function),
+        writable: true,
+      },
+    ],
+    ['copy', matchers => Object.keys({...matchers}), names],
+  ])('can %s matchers', (_, use, expected) => {
+    expect(use(jestExpect(1)[modifier])).toEqual(expected);
+  });
+
+  test.each<[string, (matchers: any) => void, unknown]>([
+    ['set', matchers => (matchers.toBe = 1), 1],
+    [
+      'define',
+      matchers => Object.defineProperty(matchers, 'toBe', {value: 1}),
+      1,
+    ],
+    ['delete', matchers => delete matchers.toBe, undefined],
+    ['freeze', Object.freeze, expect.any(Function)],
+  ])('can %s matchers', (_, change, expected) => {
+    const matchers: any = jestExpect(1)[modifier];
+    change(matchers);
+
+    expect(matchers.toBe).toEqual(expected);
+    expect(matchers.toEqual).toEqual(expect.any(Function));
+  });
 });
 
 describe.each(modifiers)('replacing `.%s`', modifier => {
@@ -56,6 +99,25 @@ describe.each(modifiers)('replacing `.%s`', modifier => {
 
     expect(child[modifier]).toBe('replacement');
     expect(expectation[modifier]).not.toBe('replacement');
+  });
+
+  test('works on a sealed expectation', () => {
+    const expectation: any = Object.seal(jestExpect(1));
+    expectation[modifier] = 'replacement';
+
+    expect(expectation[modifier]).toBe('replacement');
+  });
+
+  test('works while a test mocks `Object.defineProperty`', () => {
+    const expectation: any = jestExpect(1);
+    const spy = jest.spyOn(Object, 'defineProperty').mockReturnValue({});
+    try {
+      expectation[modifier] = 'replacement';
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(expectation[modifier]).toBe('replacement');
   });
 
   test('on a frozen expectation throws', () => {
@@ -83,11 +145,38 @@ test('an expectation keeps its matchers when `expect.extend` replaces them', asy
   expect(() => (jestExpect(1) as any).toPass()).toThrow('false');
 });
 
+// Only lets known names through, and also wraps the modifiers.
+const wrapDeep = (matchers: any): any =>
+  new Proxy(matchers, {
+    get(target, key, receiver) {
+      if (!Object.keys(target).includes(key as string)) {
+        throw new Error(`Unknown matcher: ${String(key)}`);
+      }
+      const value = Reflect.get(target, key, receiver);
+      return typeof value === 'object' ? wrapDeep(value) : value;
+    },
+  });
+
 test.each([
   ['a copy', (expectation: any) => ({...expectation})],
   ['an object that inherits from it', Object.create],
   ['a frozen expectation', Object.freeze],
+  [
+    'a copy of its string-named properties',
+    (expectation: any) => {
+      const copy = {};
+      for (const name of Object.getOwnPropertyNames(expectation)) {
+        Object.defineProperty(
+          copy,
+          name,
+          Object.getOwnPropertyDescriptor(expectation, name)!,
+        );
+      }
+      return copy;
+    },
+  ],
   ['a proxy', (expectation: any) => new Proxy(expectation, {})],
+  ['a proxy that wraps what it returns', wrapDeep],
 ])('modifiers work on %s', async (_, wrap) => {
   wrap(jestExpect(1)).not.toBe(2);
   expect(() => wrap(jestExpect(1)).not.toBe(1)).toThrow('not');
@@ -95,19 +184,20 @@ test.each([
   await wrap(jestExpect(Promise.reject(1))).rejects.not.toBe(2);
 });
 
-test.each(modifiers)(
-  'creates the matchers of `.%s` while `Object.prototype` has one',
-  modifier => {
+test.each([...modifiers, 'get', 'set', 'value', 'writable'])(
+  'modifiers work while `Object.prototype` has `%s`',
+  name => {
     const prototype: any = Object.prototype;
-    prototype[modifier] = 'inherited';
+    prototype[name] = 'inherited';
+    let kinds: Array<string>;
     try {
-      const matchers = jestExpect(1)[modifier];
-      delete prototype[modifier];
-
-      expect(matchers).not.toBe('inherited');
+      const expectation = jestExpect(1);
+      kinds = modifiers.map(modifier => typeof expectation[modifier].toBe);
     } finally {
-      delete prototype[modifier];
+      delete prototype[name];
     }
+
+    expect(kinds).toEqual(['function', 'function', 'function']);
   },
 );
 

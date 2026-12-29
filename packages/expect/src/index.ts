@@ -119,22 +119,38 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   const allMatchers = getMatchers();
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
   const names = Object.keys(allMatchers);
-  const expectation: any = {};
-  defineProperty(expectation, MODIFIERS, {
-    value: {
-      actual,
-      allMatchers,
-      err,
-      names,
-      // Own properties, so that a test can't add them to `Object.prototype`.
-      not: undefined,
-      rejects: undefined,
-      resolves: undefined,
-    },
-  });
-  defineProperty(expectation, 'not', notDescriptor);
-  defineProperty(expectation, 'rejects', rejectsDescriptor);
-  defineProperty(expectation, 'resolves', resolvesDescriptor);
+
+  const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
+    createLazily(matchers => {
+      matchers.not = {};
+      for (const name of names) {
+        const matcher = allMatchers[name];
+        const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
+        matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
+        matchers.not[name] = makeMatcher(
+          name,
+          promiseMatcher,
+          true,
+          actual,
+          err,
+        );
+      }
+    });
+
+  const expectation: any = {
+    not: createLazily(matchers => {
+      for (const name of names) {
+        matchers[name] = makeThrowingMatcher(
+          allMatchers[name],
+          true,
+          '',
+          actual,
+        );
+      }
+    }),
+    rejects: createPromiseMatchers(makeRejectMatcher),
+    resolves: createPromiseMatchers(makeResolveMatcher),
+  };
 
   for (const name of names) {
     expectation[name] = makeThrowingMatcher(
@@ -148,78 +164,59 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   return expectation;
 };
 
-type Modifiers = {
-  actual: any;
-  allMatchers: MatchersObject;
-  err: JestAssertionError | undefined;
-  names: Array<string>;
-  not: unknown;
-  rejects: unknown;
-  resolves: unknown;
-};
+// The handler of a proxy that fills its target when something first uses it.
+// Looking up a trap fills the target. There is never a trap to return, so the
+// target itself then handles the operation, like without a proxy.
+class LazyHandler {
+  private _fill: ((target: any) => void) | undefined;
+  private readonly _target: object;
 
-const MODIFIERS = Symbol('modifiers');
+  constructor(target: object, fill: (target: any) => void) {
+    this._target = target;
+    this._fill = fill;
+  }
 
-// Tests can mock `Object.defineProperty`, and `expect()` has to keep working.
-const {defineProperty} = Reflect;
+  private _fillOnce(): undefined {
+    const fill = this._fill;
+    this._fill = undefined;
+    fill?.(this._target);
+  }
+
+  get defineProperty() {
+    return this._fillOnce();
+  }
+  get deleteProperty() {
+    return this._fillOnce();
+  }
+  get get() {
+    return this._fillOnce();
+  }
+  get getOwnPropertyDescriptor() {
+    return this._fillOnce();
+  }
+  get has() {
+    return this._fillOnce();
+  }
+  get ownKeys() {
+    return this._fillOnce();
+  }
+  get preventExtensions() {
+    return this._fillOnce();
+  }
+  get set() {
+    return this._fillOnce();
+  }
+}
 
 // `expect()` creates every matcher on each call, but few calls use a modifier,
-// so its matchers are only created on first use. All expectations share these
-// getters: a getter per call would give each expectation its own hidden class
-// in V8, which costs more than creating the matchers.
-const createModifierDescriptor = (
-  modifier: 'not' | 'rejects' | 'resolves',
-  createMatchers: (modifiers: Modifiers) => unknown,
-): PropertyDescriptor => ({
-  configurable: true,
-  enumerable: true,
-  get(this: {[MODIFIERS]: Modifiers}) {
-    const modifiers = this[MODIFIERS];
-    return (modifiers[modifier] ??= createMatchers(modifiers));
-  },
-  set(value: unknown) {
-    // Throws if the expectation is frozen.
-    Object.defineProperty(this, modifier, {
-      configurable: true,
-      enumerable: true,
-      value,
-      writable: true,
-    });
-  },
-});
-
-const notDescriptor = createModifierDescriptor(
-  'not',
-  ({actual, allMatchers, names}) => {
-    const matchers: any = {};
-    for (const name of names) {
-      matchers[name] = makeThrowingMatcher(allMatchers[name], true, '', actual);
-    }
-    return matchers;
-  },
-);
-
-const createPromiseMatchers = (
-  makeMatcher: typeof makeResolveMatcher,
-  {actual, allMatchers, err, names}: Modifiers,
-) => {
-  const matchers: any = {not: {}};
-  for (const name of names) {
-    const matcher = allMatchers[name];
-    const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
-    matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
-    matchers.not[name] = makeMatcher(name, promiseMatcher, true, actual, err);
-  }
-  return matchers;
+// so the matchers of the modifiers are only created on first use. A getter for
+// each modifier would not work as well: one that all expectations share can't
+// find its expectation behind a proxy, and one per expectation gives each its
+// own hidden class in V8, which uses a lot of memory.
+const createLazily = (fill: (target: any) => void) => {
+  const target = {};
+  return new Proxy(target, new LazyHandler(target, fill));
 };
-
-const rejectsDescriptor = createModifierDescriptor('rejects', modifiers =>
-  createPromiseMatchers(makeRejectMatcher, modifiers),
-);
-
-const resolvesDescriptor = createModifierDescriptor('resolves', modifiers =>
-  createPromiseMatchers(makeResolveMatcher, modifiers),
-);
 
 const getMessage = (message?: () => string) =>
   (message && message()) ||
