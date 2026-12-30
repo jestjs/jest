@@ -14,7 +14,7 @@ export const fn = JestMock.fn.bind(JestMock);
 
 ## API gotchas
 
-(For the type-exports cheat sheet — `MockedClass<T>` vs `MockedFunction<T>` vs `MockedObject<T>` etc. — see the root `copilot-instructions.md`. The patterns below are jest-mock-specific.)
+(For how to type mocks in tests — `jest.fn<typeof someFn>()`, `jest.MockedClass`, `jest.mocked` — see "Mock typing patterns" in the root `AGENTS.md`. The patterns below are jest-mock-specific.)
 
 - **`spyOn(obj, prop)`** requires `obj[prop]` to be a function. For accessors, pass a third arg: `'get'` or `'set'` — returns `SpiedGetter<T>` / `SpiedSetter<T>` respectively. For plain values, use `replaceProperty`. The error messages in `_makeComponent` and `spyOn` actively suggest the right API based on what they found.
 - **`mocked(source, options?)`** is a pure type-cast (`return source as Mocked<T>`). It does no runtime work. `{shallow: true}` returns `MockedShallow<T>` so nested members keep their original types.
