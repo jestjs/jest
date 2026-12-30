@@ -69,6 +69,10 @@ const iterations = Number(process.argv[2] ?? 30);
 const onlyMode = process.argv[3] as Mode | undefined;
 
 assert.ok(
+  Number.isSafeInteger(iterations) && iterations > 0,
+  'The first argument must be a whole number above 0',
+);
+assert.ok(
   !onlyMode || MODES.includes(onlyMode),
   `Unknown mode "${onlyMode}", pass one of: ${MODES.join(', ')}`,
 );
