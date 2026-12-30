@@ -2290,6 +2290,60 @@ describe('ScriptTransformer', () => {
     });
   });
 
+  it.each([
+    {execArgv: [], expectedDirectory: 'real'},
+    {execArgv: ['--preserve-symlinks'], expectedDirectory: 'link'},
+  ])(
+    'gives the transformer a path in the $expectedDirectory directory with $execArgv',
+    async ({execArgv, expectedDirectory}) => {
+      const nativePath = jest.requireActual<typeof import('path')>('path');
+      const directory = fs.realpathSync.native(
+        fs.mkdtempSync(nativePath.join(tmpdir(), 'jest-transform-symlinks-')),
+      );
+      const replacedExecArgv = jest.replaceProperty(
+        process,
+        'execArgv',
+        execArgv,
+      );
+
+      try {
+        const realDirectory = nativePath.join(directory, 'real');
+        const link = nativePath.join(directory, 'link');
+        fs.mkdirSync(realDirectory);
+        fs.copyFileSync(__filename, nativePath.join(realDirectory, 'index.js'));
+        // `junction` works on Windows without elevated privileges.
+        fs.symlinkSync(realDirectory, link, 'junction');
+        const transform = jest
+          .mocked(
+            (require('passthrough-preprocessor') as SyncTransformer).process,
+          )
+          .mockReturnValue({code: ''});
+        const scriptTransformer = await createScriptTransformer({
+          ...config,
+          cache: false,
+          transform: [['\\.js$', 'passthrough-preprocessor', {}]],
+        });
+        const filename = nativePath.join(link, 'index.js');
+        const options = getTransformOptions(false);
+
+        scriptTransformer.transformSource(filename, '', options);
+        await scriptTransformer.transformSourceAsync(filename, '', options);
+
+        const expected = nativePath.join(
+          directory,
+          expectedDirectory,
+          'index.js',
+        );
+        expect(
+          transform.mock.calls.map(([, transformedPath]) => transformedPath),
+        ).toEqual([expected, expected]);
+      } finally {
+        replacedExecArgv.restore();
+        fs.rmSync(directory, {recursive: true});
+      }
+    },
+  );
+
   it('preload transformer when using `createScriptTransformer`', async () => {
     const scriptTransformer = await createScriptTransformer({
       ...config,

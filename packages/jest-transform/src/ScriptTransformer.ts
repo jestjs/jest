@@ -21,6 +21,7 @@ import {
   invariant,
   isPromise,
   requireOrImportModule,
+  shouldPreserveSymlinks,
   tryRealpath,
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
@@ -99,6 +100,7 @@ class ScriptTransformer {
       transformerFileKey: string;
     }
   >();
+  private readonly _preserveSymlinks = shouldPreserveSymlinks();
   // Not in the project cache: that outlives a watch run, and a directory link can
   // point elsewhere by the next one.
   private readonly _realDirectories = new Map<string, string>();
@@ -577,6 +579,10 @@ class ScriptTransformer {
   // `lstat` is cheaper than `realpath`, but keeps the file name as given: its case,
   // Unicode normalization or Windows short name can differ from the file on disk.
   private _getRealPath(filepath: string): string {
+    if (this._preserveSymlinks) {
+      return filepath;
+    }
+
     const stats = fs.lstatSync(filepath, {throwIfNoEntry: false});
     if (stats == null || stats.isSymbolicLink()) {
       return tryRealpath(filepath);
