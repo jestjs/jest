@@ -115,6 +115,19 @@ test('does not count an assertion of an earlier attempt for a retry', () => {
   expect(failureMessages[0]).toContain('expect.hasAssertions()');
 });
 
+test('keeps the assertions of a custom matcher of an earlier attempt out of a retry', () => {
+  const {json} = runWithJson('pending-assertions-retry', ['nested.test.js']);
+  const results = json.testResults[0].assertionResults;
+
+  expect(results).toMatchObject([
+    {invocations: 2, status: 'failed'},
+    {invocations: 2, status: 'passed'},
+    {invocations: 2, status: 'passed'},
+    {invocations: 2, status: 'passed'},
+  ]);
+  expect(results[0].failureMessages[0]).toContain('received zero assertion');
+});
+
 test('fails a retry that awaits a wrong assertion of an earlier attempt', () => {
   const {json} = runWithJson('pending-assertions-retry', ['retained.test.js']);
   const [{failureMessages, invocations, status}] =

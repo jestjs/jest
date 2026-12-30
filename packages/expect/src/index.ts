@@ -186,14 +186,35 @@ const runForAssertion = <T>(
   if (!pending?.abandoned) {
     return run();
   }
-  const {assertionCalls, numPassingAsserts, suppressedErrors} = getState();
+  const {
+    assertionCalls,
+    numPassingAsserts,
+    pendingAssertions,
+    suppressedErrors,
+  } = getState();
   const errors: Array<Error> = [];
-  setState({suppressedErrors: errors});
+  // A custom matcher can make assertions too. They aren't part of the test that
+  // runs now either.
+  const nestedAssertions: Array<PendingAssertion | undefined> = [];
+  setState({pendingAssertions: nestedAssertions, suppressedErrors: errors});
   let result: T;
   try {
     result = run();
   } finally {
-    setState({assertionCalls, numPassingAsserts, suppressedErrors});
+    setState({
+      assertionCalls,
+      numPassingAsserts,
+      pendingAssertions,
+      suppressedErrors,
+    });
+    for (const nested of nestedAssertions) {
+      if (!nested) {
+        continue;
+      }
+      nested.abandoned = true;
+      // The matcher may not wait for it, and no test reports it any more.
+      Promise.resolve(nested.promise).catch(() => undefined);
+    }
   }
   if (errors.length > 0) {
     // No test reports this error any more, but a retry can await the assertion.
