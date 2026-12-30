@@ -262,6 +262,50 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'default property of a `@jest/globals` namespace within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.default);
+        `),
+        error:
+          /cannot use `JestGlobals.default`: `@jest\/globals` has no default export/,
+      },
+      'update of a `@jest/globals` import within a mock factory': {
+        code: formatResult(`
+          import {expect} from '@jest/globals';
+
+          jest.mock('a', () => {
+            expect++;
+          });
+        `),
+        error:
+          /cannot write to `expect`, which is imported from `@jest\/globals`/,
+      },
+      'assignment to a property of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              JestGlobals.expect = () => {};
+            });
+          `),
+          error:
+            /cannot write to `JestGlobals.expect`, which is imported from `@jest\/globals`/,
+        },
+      'assignment to `jest` of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              [JestGlobals.jest] = [];
+            });
+          `),
+          error:
+            /cannot write to `JestGlobals.jest`, which is imported from `@jest\/globals`/,
+        },
       'default import of `@jest/globals` within a mock factory': {
         code: formatResult(`
           import JestGlobals from '@jest/globals';

@@ -167,10 +167,23 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
       const importedJestObject =
         importBinding?.kind === 'module' ? findImportedJestObject(id) : null;
       if (importedJestObject) {
+        assertIsNotWrittenTo(importedJestObject);
         jestGlobalsReferences.jestObjects.push(importedJestObject);
         continue;
       }
       if (isExportOfJestGlobals(importBinding)) {
+        const member = id.parentPath;
+        const isNamespace = importBinding!.path.isImportNamespaceSpecifier();
+        const isMemberOfNamespace =
+          isNamespace && member.isMemberExpression() && id.key === 'object';
+        if (isMemberOfNamespace && isDefaultProperty(member)) {
+          throw member.buildCodeFrameError(
+            `The module factory of \`jest.mock()\` cannot use \`${name}.default\`: ` +
+              `\`${JEST_GLOBALS_MODULE_NAME}\` has no default export.\n`,
+            ReferenceError,
+          );
+        }
+        assertIsNotWrittenTo(isMemberOfNamespace ? member : id);
         jestGlobalsReferences.others.push(id);
         continue;
       }
@@ -254,6 +267,50 @@ const isJestObject = (
 
   return false;
 };
+
+function isDefaultProperty(member: NodePath<MemberExpression>): boolean {
+  const {computed, property} = member.node;
+  return computed
+    ? property.type === 'StringLiteral' && property.value === 'default'
+    : property.type === 'Identifier' && property.name === 'default';
+}
+
+function isWrittenTo(path: NodePath): boolean {
+  const parent = path.parentPath;
+  if (!parent) {
+    return false;
+  }
+  if (
+    parent.isUpdateExpression() ||
+    parent.isUnaryExpression({operator: 'delete'})
+  ) {
+    return true;
+  }
+  if (parent.isAssignmentExpression() || parent.isForXStatement()) {
+    return path.key === 'left';
+  }
+  // A target of a destructuring assignment, such as `[JestGlobals.it] = []`.
+  return (
+    parent.isArrayPattern() ||
+    parent.isRestElement() ||
+    (parent.isAssignmentPattern() && path.key === 'left') ||
+    (parent.isObjectProperty() &&
+      path.key === 'value' &&
+      parent.parentPath.isObjectPattern())
+  );
+}
+
+// An import is read-only, and the getter that replaces it returns the real
+// module, so a write would change `@jest/globals` for the whole test file.
+function assertIsNotWrittenTo(path: NodePath): void {
+  if (isWrittenTo(path)) {
+    throw path.buildCodeFrameError(
+      `The module factory of \`jest.mock()\` cannot write to \`${path.getSource() || 'an import'}\`, ` +
+        `which is imported from \`${JEST_GLOBALS_MODULE_NAME}\`.\n`,
+      TypeError,
+    );
+  }
+}
 
 // `@jest/globals` has no default export.
 function isExportOfJestGlobals(binding: Binding | undefined): boolean {
