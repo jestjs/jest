@@ -26,6 +26,8 @@ A change does not add output that works halfway or breaks silently:
 
 A mock applies too late when its call runs below the top of its own block although the plugin moved it. A call in a block is hoisted to the top of that block, not of the file. A call that the plugin leaves where the source has it, such as one in a `switch` case, keeps the order of the source and is not too late.
 
+A change that stops moving a call that moves today breaks mocks without an error. It needs a reason, and its changeset names the pattern.
+
 ## Tests
 
 - `src/__tests__/hoistPlugin.test.ts` runs every case with Babel 7 and with Babel 8 through `babel-plugin-tester`. A case is a snapshot of the output, or `error: /regex/` for input that the plugin rejects.
