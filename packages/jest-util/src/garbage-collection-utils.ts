@@ -21,7 +21,7 @@ const PROTECT_SYMBOL = Symbol.for('$$jest-protect-from-deletion');
 
 /**
  *  - <b>off</b>: deletion is completely turned off.
- *  - <b>soft</b>: doesn't delete objects, but instead wraps their getter/setter with a deprecation warning.
+ *  - <b>soft</b>: doesn't delete objects, but instead wraps their getter/setter with a deprecation warning. Skips arrays.
  *  - <b>on</b>: actually delete objects (using `delete`).
  */
 export type DeletionMode = 'soft' | 'off' | 'on';
@@ -64,6 +64,7 @@ export function initializeGarbageCollectionUtils(
 /**
  * Deletes all the properties from the given value (if it's an object),
  * unless the value was protected via {@link #protectProperties}.
+ * In `soft` mode, arrays are left as they are.
  *
  * @param value the given value.
  */

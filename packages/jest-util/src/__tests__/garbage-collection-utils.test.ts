@@ -254,12 +254,33 @@ describe('deleteProperties in on mode', () => {
     expect(Reflect.ownKeys(array)).toEqual(['length']);
   });
 
-  it('keeps the protected elements of an array', () => {
+  it('deletes the elements of an array with a read-only length', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    Object.defineProperty(array, 'length', {writable: false});
+
+    deleteProperties(array);
+
+    expect(Reflect.ownKeys(array)).toEqual(['length']);
+  });
+
+  it('keeps only the protected elements of an array', () => {
     const array = makeUnprotectedArray(['foo', 'bar']);
     protectProperties(array, ['0' as unknown as number]);
 
     deleteProperties(array);
 
     expect(array[0]).toBe('foo');
+    expect(array[1]).toBeUndefined();
+  });
+
+  it('keeps all elements of a fully protected array', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    protectProperties(array);
+
+    deleteProperties(array);
+
+    expect(array).toHaveLength(2);
+    expect(array[0]).toBe('foo');
+    expect(array[1]).toBe('bar');
   });
 });
