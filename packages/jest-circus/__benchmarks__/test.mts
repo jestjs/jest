@@ -36,7 +36,11 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];
@@ -126,9 +130,6 @@ function timeTests(cwd: string, count: number) {
     JEST_JASMINE: '',
   });
 }
-
-const formatSamples = (samples: Array<number>) =>
-  samples.map(sample => sample.toFixed(0)).join(' ');
 
 const args = process.argv.slice(2);
 const lastArg = args.at(-1);

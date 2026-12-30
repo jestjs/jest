@@ -61,3 +61,6 @@ export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
 
 export const median = (sortedSamples: Array<number>) =>
   sortedSamples[Math.floor(sortedSamples.length / 2)];
+
+export const formatSamples = (samples: Array<number>) =>
+  samples.map(sample => sample.toFixed(0)).join(' ');
