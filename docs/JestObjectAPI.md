@@ -961,9 +961,12 @@ type FakeTimersConfig = {
 };
 ```
 
-Calling `jest.useFakeTimers()` will use fake timers for all tests within the file, until original timers are restored with `jest.useRealTimers()`.
+You can call `jest.useFakeTimers()` or `jest.useRealTimers()` from anywhere. Where you turn on fake timers decides how long they stay on, unless `jest.useRealTimers()` turns them off earlier:
 
-You can call `jest.useFakeTimers()` or `jest.useRealTimers()` from anywhere: top level, inside an `test` block, etc. Keep in mind that this is a **global operation** and will affect other tests within the same file. Calling `jest.useFakeTimers()` once again in the same test file would reset the internal state (e.g. timer count) and reinstall fake timers using the provided options:
+- In a test or a `beforeEach` hook, until the test and its `afterEach` hooks end. The exception is `test.concurrent`, because concurrent tests share the timers.
+- At the top level of the file or in a `beforeAll` hook, for all following tests within the file.
+
+Calling `jest.useFakeTimers()` once again in the same test file would reset the internal state (e.g. timer count) and reinstall fake timers using the provided options:
 
 ```js
 test('advance the timers automatically', () => {
@@ -1000,22 +1003,19 @@ Returns the `jest` object for chaining.
 
 ### `jest.useRealTimers()`
 
-Instructs Jest to restore the original implementations of the global date, performance, time and timer APIs. For example, you may call `jest.useRealTimers()` inside `afterEach` hook to restore timers after each test:
+Instructs Jest to restore the original implementations of the global date, performance, time and timer APIs. For example, to go back to real timers after fake timers were turned on in `beforeAll`:
 
 ```js
-afterEach(() => {
+beforeAll(() => {
+  jest.useFakeTimers();
+});
+
+afterAll(() => {
   jest.useRealTimers();
 });
-
-test('do something with fake timers', () => {
-  jest.useFakeTimers();
-  // ...
-});
-
-test('do something with real timers', () => {
-  // ...
-});
 ```
+
+Fake timers that a test or a `beforeEach` hook turns on end with the test, so you don't have to turn them off.
 
 Returns the `jest` object for chaining.
 

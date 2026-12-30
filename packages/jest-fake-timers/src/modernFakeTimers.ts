@@ -196,6 +196,10 @@ export default class FakeTimers {
     this._fakingTime = true;
   }
 
+  isFaking(): boolean {
+    return this._fakingTime;
+  }
+
   reset(): void {
     if (!this._checkFakeTimers()) {
       return;

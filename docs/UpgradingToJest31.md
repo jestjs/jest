@@ -127,6 +127,12 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### Fake timers end with the test that turned them on
+
+With `jest-circus`, fake timers that a test or its `beforeEach` hooks turn on are turned off after the test and its `afterEach` hooks. In Jest 30 they stayed on for the rest of the file, unless something called `jest.useRealTimers()`. A test that failed before that call then broke the tests after it.
+
+If later tests need them too, call [`jest.useFakeTimers()`](/docs/jest-object#jestusefaketimersfaketimersconfig) at the top of the file, or in `beforeAll` or `beforeEach`. Nothing changes for `test.concurrent` or for fake timers from the config.
+
 ### Unknown `jest.useFakeTimers` options
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.

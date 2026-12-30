@@ -178,6 +178,7 @@ export const initialize = async ({
   jestExpect.setState({snapshotState, testPath});
 
   addEventHandler(handleSnapshotStateAfterRetry(snapshotState));
+  addEventHandler(makeFakeTimersHandler(environment));
   if (sendMessageToJest) {
     addEventHandler(
       testCaseReportHandler(
@@ -362,6 +363,40 @@ export const runAndTransformResultsToJestFormat = async ({
     testExecError,
     testFilePath: testPath,
     testResults: assertionResults,
+  };
+};
+
+type FakeTimers = NonNullable<
+  JestEnvironment['fakeTimers'] | JestEnvironment['fakeTimersModern']
+>;
+
+// Fake timers that a test or its `beforeEach` hooks turn on end with the test,
+// so a test that fails before `jest.useRealTimers()` doesn't break the next ones.
+const makeFakeTimersHandler = (environment: JestEnvironment) => {
+  const getActiveTimers = () =>
+    [environment.fakeTimers, environment.fakeTimersModern].filter(
+      // An environment can have an older version of `@jest/fake-timers`.
+      (timers): timers is FakeTimers => timers?.isFaking?.() === true,
+    );
+  let wereActive = false;
+
+  return (event: Circus.Event) => {
+    // Concurrent tests share the timers, so none of them can turn them off.
+    if (!('test' in event) || event.test?.concurrent) {
+      return;
+    }
+    switch (event.name) {
+      case 'test_start': {
+        wereActive = getActiveTimers().length > 0;
+        break;
+      }
+      case 'test_done': {
+        if (!wereActive) {
+          for (const timers of getActiveTimers()) timers.useRealTimers();
+        }
+        break;
+      }
+    }
   };
 };
 
