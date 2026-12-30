@@ -2006,6 +2006,14 @@ describe('testPathPatterns', () => {
         );
       });
 
+      it('suggests --testMatch for globs', async () => {
+        const argv = {[opt.property]: ['**/*.test.js']} as Config.Argv;
+
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /To use a glob, pass it to .*--testMatch/,
+        );
+      });
+
       it(`joins multiple ${opt.name} if set`, async () => {
         const argv = {[opt.property]: ['a/b', 'c/d']} as Config.Argv;
         const {options} = await normalize(initialOptions, argv);

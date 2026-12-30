@@ -553,7 +553,7 @@ const buildTestPathPatterns = (
 
     throw createConfigError(
       `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
-        '  Add a backslash before special characters to match them literally.',
+        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. To match special characters literally, add a backslash before them.`,
     );
   }
 

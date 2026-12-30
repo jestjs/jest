@@ -58,7 +58,13 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 ### Invalid test path patterns
 
-`jest 'a('` and `--testPathPatterns 'a('` now fail, because the pattern is not a valid regular expression. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+Test path patterns are regular expressions, so globs such as `jest '**/*.test.js'` and patterns such as `jest 'a('` are not valid. They now fail, also with `--testPathPatterns`. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+
+To use a glob, pass it to `--testMatch`:
+
+```bash
+jest --testMatch '**/*.test.js'
+```
 
 ### `--testLocationInResults` columns
 
