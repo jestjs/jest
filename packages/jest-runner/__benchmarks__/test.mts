@@ -64,31 +64,17 @@ for (let index = 0; index < ${TESTS_PER_FILE}; index++) {
 };
 type Case = keyof typeof CASES;
 
-// An error from `getLastError` makes Jest exit with a non-zero code.
-const TEST_COUNT_REPORTER = `
-module.exports = class TestCountReporter {
-  onRunComplete(_testContexts, results) {
-    const expected = Number(process.env.BENCHMARK_TESTS);
-    if (results.numPassedTests !== expected) {
-      this.error = new Error(
-        'expected ' + expected + ' tests, but ' + results.numPassedTests + ' passed',
-      );
-      console.error(this.error.message);
-    }
-  }
-
-  getLastError() {
-    return this.error;
-  }
-};
-`;
+const TEST_COUNT_REPORTER = path.resolve(
+  import.meta.dirname,
+  '../../../benchmarks/testCountReporter.mts',
+);
 
 function writeFixture(cwd: string, name: Case, fileCount: number) {
   fs.mkdirSync(path.join(cwd, '__tests__'), {recursive: true});
 
   const manifest = {
     jest: {
-      reporters: ['default', '<rootDir>/testCountReporter.js'],
+      reporters: ['default', TEST_COUNT_REPORTER],
       testEnvironment: 'node',
       transform: {},
     },
@@ -100,7 +86,6 @@ function writeFixture(cwd: string, name: Case, fileCount: number) {
     path.join(cwd, 'package.json'),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  fs.writeFileSync(path.join(cwd, 'testCountReporter.js'), TEST_COUNT_REPORTER);
   for (let file = 0; file < fileCount; file++) {
     fs.writeFileSync(
       path.join(cwd, '__tests__', `benchmark${file}.test.js`),
@@ -119,9 +104,13 @@ function timeFiles(name: Case, fileCount: number) {
   });
 }
 
-function measure(name: Case, fileCount: number, startup: number) {
-  const samples = timeFiles(name, fileCount);
-  const total = median(samples);
+const formatSamples = (samples: Array<number>) =>
+  samples.map(sample => sample.toFixed(0)).join(' ');
+
+function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
+  const startup = median(startupSamples);
+  const totalSamples = timeFiles(name, fileCount);
+  const total = median(totalSamples);
   const perFile = (total - startup) / (fileCount - STARTUP_FILES);
 
   console.log(
@@ -130,7 +119,7 @@ function measure(name: Case, fileCount: number, startup: number) {
       `total ${total.toFixed(0)} ms`,
       `startup ${startup.toFixed(0)} ms`,
       `per file ${perFile.toFixed(2)} ms`,
-      `(total samples ${samples.map(sample => sample.toFixed(0)).join(' ')})`,
+      `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
     ].join(' | '),
   );
   return perFile;
@@ -153,8 +142,8 @@ if (
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-runner-benchmark-'));
 
 try {
-  const emptyStartup = median(timeFiles('empty', STARTUP_FILES));
-  const awaitsStartup = median(timeFiles('awaits', STARTUP_FILES));
+  const emptyStartup = timeFiles('empty', STARTUP_FILES);
+  const awaitsStartup = timeFiles('awaits', STARTUP_FILES);
 
   for (const fileCount of fileCounts) {
     const emptyPerFile = measure('empty', fileCount, emptyStartup);
@@ -165,6 +154,12 @@ try {
 
     console.log(
       `per await with ${fileCount} files: ${microsecondsPerAwait.toFixed(2)} µs`,
+    );
+  }
+
+  if (Number(process.versions.node.split('.', 1)[0]) >= 24) {
+    console.log(
+      `note: an AsyncLocalStorage that stays enabled does not show on Node ${process.versions.node}, use Node 22 to look for one`,
     );
   }
 } finally {
