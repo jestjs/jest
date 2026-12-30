@@ -303,6 +303,24 @@ jest.mock('some-module', () => {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist top level mocking: top level mocking 1`] = `
 
 require('x');
@@ -705,6 +723,24 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
 
 `;
 

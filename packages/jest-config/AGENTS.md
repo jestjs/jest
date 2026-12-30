@@ -75,4 +75,4 @@ readConfig(argv, packageRoot)
 
 ## Tests
 
-The TypeScript-config integration tests run through their own config and aren't part of the default `yarn jest` run — invoke `yarn test-ts` for `jest.config.ts.mjs`. `e2e/read-initial-options/` carries one fixture per supported extension (including `mts-config/`); `e2e/__tests__/configFile.test.ts` exercises the `@jest-config-loader` docblock pragma.
+The TypeScript-config integration tests run through their own config and aren't part of the default `yarn jest` run — invoke `yarn test-ts` for `jest.config.ts.mjs`. `e2e/read-initial-options/` carries one fixture per supported extension (including `mts-config/`); The fixtures with the `@jest-config-loader` docblock pragma are run by `readInitialOptions.test.ts`, `config.test.ts` and `multipleConfigs.ts` in `e2e/__tests__/`; `jest.config.ts.test.ts` covers `@jest-config-loader-options`.
