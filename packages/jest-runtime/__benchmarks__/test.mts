@@ -17,8 +17,8 @@
  * instead, all in one worker. The first test file reads, resolves and
  * transforms the modules. Each later one starts with a new `Runtime`, so it
  * makes the mock decisions again, and shares the module lookups and the
- * transformed code. This is what a module graph costs a test file after the one
- * that loaded it first.
+ * transformed code. The `modules` column adds up all test files, the first one
+ * included.
  *
  * `transform: {}` keeps Babel out of the measurement.
  *
@@ -52,17 +52,26 @@
  * alternations are the minimum worth reporting.
  */
 
+import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {median, timeJest} from '../../../benchmarks/timeJest.mts';
 
-type Mode = 'cjs' | 'esm' | 'files';
+const MODES = ['cjs', 'esm', 'files'] as const;
+type Mode = (typeof MODES)[number];
 
 const NODE_COUNT = 2047; // a complete binary tree, 11 deep
+// Every module adds its index, and 1 for `path.sep.length`.
+const TREE_SUM = (NODE_COUNT * (NODE_COUNT + 1)) / 2;
 
 const iterations = Number(process.argv[2] ?? 30);
-const onlyMode = process.argv[3];
+const onlyMode = process.argv[3] as Mode | undefined;
+
+assert.ok(
+  !onlyMode || MODES.includes(onlyMode),
+  `Unknown mode "${onlyMode}", pass one of: ${MODES.join(', ')}`,
+);
 
 function writeFixture(root: string, mode: Mode) {
   const extension = mode === 'esm' ? '.mjs' : '.js';
@@ -116,7 +125,7 @@ function writeFixture(root: string, mode: Mode) {
         'const rounds = Number(process.env.BENCHMARK_ROUNDS);',
         "test('loads the tree', () => {",
         `  if (${file} < rounds) {`,
-        "    expect(typeof require('../modules/m0.js')).toBe('number');",
+        `    expect(require('../modules/m0.js')).toBe(${TREE_SUM});`,
         '  }',
         '});',
       ];
@@ -137,7 +146,7 @@ function writeFixture(root: string, mode: Mode) {
           '  for (let round = 0; round < rounds; round++) {',
           '    jest.resetModules();',
           "    const {default: root} = await import('../modules/m0.mjs');",
-          "    expect(typeof root).toBe('number');",
+          `    expect(root).toBe(${TREE_SUM});`,
           '  }',
           '});',
         ]
@@ -146,7 +155,7 @@ function writeFixture(root: string, mode: Mode) {
           "test('loads the tree', () => {",
           '  for (let round = 0; round < rounds; round++) {',
           '    jest.resetModules();',
-          "    expect(typeof require('../modules/m0.js')).toBe('number');",
+          `    expect(require('../modules/m0.js')).toBe(${TREE_SUM});`,
           '  }',
           '});',
         ];
@@ -166,7 +175,7 @@ function timeRounds(cwd: string, mode: Mode, rounds: number) {
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-runtime-benchmark-'));
 
 try {
-  for (const mode of ['cjs', 'esm', 'files'] as const) {
+  for (const mode of MODES) {
     if (onlyMode && mode !== onlyMode) continue;
 
     const cwd = path.join(root, mode);
