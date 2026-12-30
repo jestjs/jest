@@ -7,7 +7,6 @@
  */
 
 import {tmpdir} from 'os';
-import * as path from 'path';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -2291,44 +2290,55 @@ describe('ScriptTransformer', () => {
     });
   });
 
-  // Windows only lets privileged users create file symlinks.
-  (process.platform === 'win32' ? it.skip : it).each([
-    {expectedFile: 'real.js', preserveSymlinks: '0'},
-    {expectedFile: 'link.js', preserveSymlinks: '1'},
+  it.each([
+    {execArgv: [], expectedDirectory: 'real'},
+    {execArgv: ['--preserve-symlinks'], expectedDirectory: 'link'},
   ])(
-    'gives the transformer the path of $expectedFile when NODE_PRESERVE_SYMLINKS=$preserveSymlinks',
-    async ({expectedFile, preserveSymlinks}) => {
-      const directory = fs.realpathSync(
-        fs.mkdtempSync(path.join(tmpdir(), 'jest-transform-symlinks-')),
+    'gives the transformer a path in the $expectedDirectory directory with $execArgv',
+    async ({execArgv, expectedDirectory}) => {
+      const nativePath = jest.requireActual<typeof import('path')>('path');
+      const directory = fs.realpathSync.native(
+        fs.mkdtempSync(nativePath.join(tmpdir(), 'jest-transform-symlinks-')),
       );
-      const replacedEnv = jest.replaceProperty(process, 'env', {
-        ...process.env,
-        NODE_PRESERVE_SYMLINKS: preserveSymlinks,
-      });
+      const replacedExecArgv = jest.replaceProperty(
+        process,
+        'execArgv',
+        execArgv,
+      );
 
       try {
-        const link = path.join(directory, 'link.js');
-        fs.copyFileSync(__filename, path.join(directory, 'real.js'));
-        fs.symlinkSync(path.join(directory, 'real.js'), link);
-        const options = getTransformOptions(false);
+        const realDirectory = nativePath.join(directory, 'real');
+        const link = nativePath.join(directory, 'link');
+        fs.mkdirSync(realDirectory);
+        fs.copyFileSync(__filename, nativePath.join(realDirectory, 'index.js'));
+        // `junction` works on Windows without elevated privileges.
+        fs.symlinkSync(realDirectory, link, 'junction');
+        const transform = jest
+          .mocked(
+            (require('passthrough-preprocessor') as SyncTransformer).process,
+          )
+          .mockReturnValue({code: ''});
         const scriptTransformer = await createScriptTransformer({
           ...config,
           cache: false,
-          transform: [['\\.js$', 'test_preprocessor', {}]],
+          transform: [['\\.js$', 'passthrough-preprocessor', {}]],
         });
+        const filename = nativePath.join(link, 'index.js');
+        const options = getTransformOptions(false);
 
-        const sync = scriptTransformer.transformSource(link, '', options);
-        const async = await scriptTransformer.transformSourceAsync(
-          link,
-          '',
-          options,
+        scriptTransformer.transformSource(filename, '', options);
+        await scriptTransformer.transformSourceAsync(filename, '', options);
+
+        const expected = nativePath.join(
+          directory,
+          expectedDirectory,
+          'index.js',
         );
-
-        const expected = `filename: '${path.join(directory, expectedFile)}'`;
-        expect(sync.code).toContain(expected);
-        expect(async.code).toContain(expected);
+        expect(
+          transform.mock.calls.map(([, transformedPath]) => transformedPath),
+        ).toEqual([expected, expected]);
       } finally {
-        replacedEnv.restore();
+        replacedExecArgv.restore();
         fs.rmSync(directory, {recursive: true});
       }
     },

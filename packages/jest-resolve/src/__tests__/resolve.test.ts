@@ -1676,12 +1676,15 @@ describe('preserveSymlinks', () => {
   });
 
   it.each([
-    {expectedEntry: () => realModuleEntry, preserveSymlinks: '0'},
-    {expectedEntry: () => symlinkedModuleEntry, preserveSymlinks: '1'},
+    {execArgv: [], expectedEntry: () => realModuleEntry},
+    {
+      execArgv: ['--preserve-symlinks'],
+      expectedEntry: () => symlinkedModuleEntry,
+    },
   ])(
-    'looks up module paths from the directory Node uses when NODE_PRESERVE_SYMLINKS=$preserveSymlinks',
-    ({expectedEntry, preserveSymlinks}) => {
-      process.env.NODE_PRESERVE_SYMLINKS = preserveSymlinks;
+    'looks up module paths from the directory Node uses with $execArgv',
+    ({execArgv, expectedEntry}) => {
+      process.execArgv = execArgv;
       const resolver = new Resolver(ModuleMap.create('/'), {
         moduleDirectories: ['node_modules'],
       } as ResolverConfig);

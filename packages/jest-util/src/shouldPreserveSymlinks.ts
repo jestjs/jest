@@ -5,22 +5,33 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+function getNodeOptions(): Array<string> {
+  // Node splits the variable at spaces outside double quotes.
+  const options =
+    process.env.NODE_OPTIONS?.match(/(?:[^\s"]|"(?:\\.|[^"\\])*")+/g) ?? [];
+
+  return options.map(option => option.replaceAll('"', ''));
+}
+
 /**
  * Whether Node was started with `--preserve-symlinks` / `NODE_PRESERVE_SYMLINKS`.
  *
  * @see https://nodejs.org/api/cli.html#--preserve-symlinks
  */
 export default function shouldPreserveSymlinks(): boolean {
-  if (
-    // on only when exactly `1`
-    process.env.NODE_PRESERVE_SYMLINKS === '1' ||
-    // matched exactly so `--preserve-symlinks-main` (entry point only) is excluded
-    process.execArgv.includes('--preserve-symlinks')
-  ) {
-    return true;
+  // on only when exactly `1`
+  let preserveSymlinks = process.env.NODE_PRESERVE_SYMLINKS === '1';
+
+  // The last flag wins, and the command line comes after `NODE_OPTIONS`.
+  for (const option of [...getNodeOptions(), ...process.execArgv]) {
+    const flag = option.replaceAll('_', '-');
+
+    if (flag === '--preserve-symlinks') {
+      preserveSymlinks = true;
+    } else if (flag === '--no-preserve-symlinks') {
+      preserveSymlinks = false;
+    }
   }
 
-  return (process.env.NODE_OPTIONS ?? '')
-    .split(/\s+/)
-    .includes('--preserve-symlinks');
+  return preserveSymlinks;
 }
