@@ -102,7 +102,11 @@ export function measureJestHeap(
       jestArgs: ['--logHeapUsage'],
       nodeArgs: ['--expose-gc'],
     });
-    return JSON.parse(fs.readFileSync(heapFile, 'utf8'));
+    const heaps: Array<number> = JSON.parse(fs.readFileSync(heapFile, 'utf8'));
+    if (heaps.length === 0) {
+      throw new Error(`the run in ${cwd} recorded no heap`);
+    }
+    return heaps;
   } finally {
     fs.rmSync(cacheDirectory, {force: true, recursive: true});
   }

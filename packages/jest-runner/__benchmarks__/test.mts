@@ -30,7 +30,8 @@
  * `--logHeapUsage`. It is how much the heap grows from one file to the next,
  * over the second half of the files: the first files also pay for what Jest
  * loads once. Jest keeps the result of each file until the run ends, so it is
- * never zero.
+ * never zero. The tests open no handles, so a leak that needs an open socket or
+ * timer does not show.
  *
  * Use Node 22 to look for an `AsyncLocalStorage` that a test file leaves enabled.
  * Before Node 24, each one adds work to every promise. On Node 24 and later it
