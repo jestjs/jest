@@ -156,6 +156,67 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'namespace import of `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+
+          JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'imported `jest` within a mock factory inside a function': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          beforeEach(() => {
+            require('x');
+            jest.mock('a', () => ({fn: jest.fn()}));
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'nested mock factories that use an imported `jest`': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            jest.mock('b', () => jest.fn());
+            return jest.fn();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'imports of `jest` with a `mock` prefix within a mock factory': {
+        code: formatResult(`
+          import {jest as mockJest} from '@jest/globals';
+          import * as mockGlobals from '@jest/globals';
+
+          mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'other imports from `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+          import {expect, jest} from '@jest/globals';
+
+          jest.mock('a', () => [expect.anything(), JestGlobals.expect.anything()]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'import from another module within a mock factory': {
+        code: formatResult(`
+          import {expect} from 'expect';
+
+          jest.mock('a', () => expect.anything());
+        `),
+        error: /Invalid variable access: expect/,
+      },
       'global jest.requireActual in jest.mock': {
         code: formatResult(`
           jest.mock('some-module', () => {
