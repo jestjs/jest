@@ -9,6 +9,7 @@
 import Module from 'node:module';
 import {pathToFileURL} from 'node:url';
 import * as path from 'path';
+import type {PluginObj} from '@babel/core';
 import prettier from '@prettier/sync';
 import pluginTester from 'babel-plugin-tester';
 import type {Options} from 'prettier';
@@ -33,6 +34,8 @@ const originalNodeRequire = createOriginalNodeRequire(
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
+    pluginTransformCommonjs: require('@babel/plugin-transform-modules-commonjs')
+      .default,
     presetReact: require('@babel/preset-react').default,
     presetTypescript: require('@babel/preset-typescript').default,
   });
@@ -41,20 +44,41 @@ describe('babel 7', () => {
 describe('babel 8', () => {
   defineTests({
     babel: originalNodeRequire('@babel-8/core'),
+    pluginTransformCommonjs: originalNodeRequire(
+      '@babel-8/plugin-transform-modules-commonjs',
+    ),
     presetReact: originalNodeRequire('@babel-8/preset-react'),
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
 });
 
+function constToVar(): PluginObj {
+  return {
+    visitor: {
+      VariableDeclaration(declaration) {
+        declaration.node.kind = 'var';
+      },
+    },
+  };
+}
+
 function defineTests({
   babel,
+  pluginTransformCommonjs,
   presetReact,
   presetTypescript,
 }: {
   babel: typeof import('@babel/core');
+  pluginTransformCommonjs: any;
   presetReact: any;
   presetTypescript: any;
 }) {
+  const commonjsOptions = {
+    babelrc: false,
+    configFile: false,
+    plugins: [pluginTransformCommonjs],
+  };
+
   pluginTester({
     babel,
     plugin: babelPluginJestHoist,
@@ -195,6 +219,255 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'in a statement without a block': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a variable of its block': {
+        code: formatResult(`
+          require('x');
+
+          const useMock = true;
+          if (useMock) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads an import': {
+        code: formatResult(`
+          import {useMock} from './config';
+
+          require('x');
+          if (useMock) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that calls a function declaration': {
+        code: formatResult(`
+          require('x');
+
+          if (shouldMock()) jest.mock('a');
+
+          function shouldMock() {
+            return true;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a variable of an outer function': {
+        code: formatResult(`
+          const useMock = true;
+
+          beforeEach(() => {
+            require('x');
+            if (useMock) jest.mock('a');
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'loop without a block over a variable of its block': {
+        code: formatResult(`
+          require('x');
+
+          const names = ['a'];
+          for (const name of names) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads an import with the CommonJS transform':
+        {
+          babelOptions: commonjsOptions,
+          code: formatResult(`
+          import a from './a';
+          import {useMock} from './config';
+
+          if (useMock) jest.mock('./a');
+          a();
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a variable hoisted for a mock factory':
+        {
+          code: formatResult(`
+          require('x');
+
+          const value = 1;
+          if (value) jest.mock('a');
+          jest.mock('b', () => value);
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a `var`': {
+        code: formatResult(`
+          require('x');
+
+          var useReal = process.env.REAL;
+          if (!useReal) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a property of a `var`': {
+        code: formatResult(`
+          require('x');
+
+          var config = {mock: true};
+          if (config.mock) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a `const` that a plugin turns into a `var`':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            plugins: [constToVar],
+          },
+          code: formatResult(`
+          require('x');
+
+          const useReal = process.env.REAL;
+          if (!useReal) jest.mock('a');
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a `const` that a preset turns into a `var`':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            presets: [() => ({plugins: [constToVar]})],
+          },
+          code: formatResult(`
+          require('x');
+
+          const useReal = process.env.REAL;
+          if (!useReal) jest.mock('a');
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads an enum': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          filename: path.resolve(__dirname, '../file.ts'),
+          presets: [presetTypescript],
+        },
+        code: formatResult(`
+          require('x');
+
+          enum Mode {
+            On,
+          }
+          if (Mode.On === 0) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'labeled statement without a block that reads a variable of its block': {
+        code: formatResult(`
+          require('x');
+
+          const useMock = true;
+          label: if (useMock) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads an exported variable with the CommonJS transform':
+        {
+          babelOptions: commonjsOptions,
+          code: formatResult(`
+          import a from './a';
+
+          export const useMock = true;
+          if (useMock) jest.mock('./a');
+          a();
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop without a block with a variable named as one of its block': {
+        code: formatResult(`
+          require('x');
+
+          const index = 1;
+          for (let index = 0; index < 1; index++) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a variable of its block only on some paths':
+        {
+          code: formatResult(`
+          require('x');
+
+          const useMock = true;
+          if (process.env.MOCK || useMock) jest.mock('a');
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a variable of its block before a global':
+        {
+          code: formatResult(`
+          require('x');
+
+          const useMock = true;
+          if (useMock || process.env.MOCK) jest.mock('a');
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a property of a `var` behind a guard':
+        {
+          code: formatResult(`
+          require('x');
+
+          var config = {mock: true};
+          if (!config || config.mock) jest.mock('a');
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that reads a class': {
+        code: formatResult(`
+          require('x');
+
+          class Flags {
+            static mock = true;
+          }
+          if (Flags.mock) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'loop without a block that reads a variable of its block after its body':
+        {
+          code: formatResult(`
+          require('x');
+
+          const again = false;
+          do jest.mock('a');
+          while (again);
+        `),
+          formatResult,
+          snapshot: true,
+        },
       'jest.spyOn call in class constructor': {
         code: formatResult(`
           jest.mock('some-module', () => {

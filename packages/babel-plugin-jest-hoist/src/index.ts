@@ -14,6 +14,8 @@ import type {
   Expression,
   Identifier,
   ImportDeclaration,
+  LabeledStatement,
+  Loop,
   MemberExpression,
   Node,
   Statement,
@@ -21,6 +23,7 @@ import type {
   Super,
   VariableDeclaration,
   VariableDeclarator,
+  WithStatement,
 } from '@babel/types';
 
 const JEST_GLOBAL_NAME = 'jest';
@@ -304,6 +307,181 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
+const STATEMENTS_WITH_ONE_STATEMENT_BODY = new Set<string>([
+  'DoWhileStatement',
+  'ForInStatement',
+  'ForOfStatement',
+  'ForStatement',
+  'LabeledStatement',
+  'WhileStatement',
+  'WithStatement',
+]);
+
+function hasOneStatementBody(
+  statement: Statement,
+): statement is LabeledStatement | Loop | WithStatement {
+  return STATEMENTS_WITH_ONE_STATEMENT_BODY.has(statement.type);
+}
+
+// Counts within a statement without a block, such as
+// `if (condition) jest.mock('a')`, since such a statement moves as a whole.
+
+type BlockDeclaration = {
+  // Above its declaration a `var` is `undefined`. To read another kind throws.
+  isVar: boolean;
+  isHoisted: boolean;
+};
+
+function getBlockDeclarations(
+  statements: Array<Statement>,
+  t: typeof babelCore.types,
+): Map<string, BlockDeclaration> {
+  const declarations = new Map<string, BlockDeclaration>();
+
+  for (const statement of statements) {
+    const declaration =
+      statement.type === 'ExportNamedDeclaration'
+        ? statement.declaration
+        : statement;
+
+    if (declaration?.type === 'ClassDeclaration' && declaration.id) {
+      declarations.set(declaration.id.name, {isHoisted: false, isVar: false});
+    }
+    if (declaration?.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declarator of declaration.declarations) {
+      const isHoisted =
+        declaration === statement && hoistedVariables.has(declarator);
+      const names = Object.keys(t.getBindingIdentifiers(declarator.id));
+      for (const name of names) {
+        declarations.set(name, {isHoisted, isVar: declaration.kind === 'var'});
+      }
+    }
+  }
+
+  return declarations;
+}
+
+function throwsOnUndefined(parent: Node, key: string): boolean {
+  if (parent.type === 'MemberExpression') {
+    return key === 'object';
+  }
+  if (parent.type === 'CallExpression' || parent.type === 'NewExpression') {
+    return key === 'callee';
+  }
+  return parent.type === 'ForOfStatement' && key === 'right';
+}
+
+function getChildren(node: Node, key: string): Array<Node> {
+  const child = node[key as keyof Node] as unknown as
+    Node | Array<Node | null> | null | undefined;
+  const children = Array.isArray(child) ? child : [child];
+  return children.filter(childNode => childNode != null);
+}
+
+const KEYS_THAT_ALWAYS_RUN = new Map<string, Array<string>>([
+  ['ConditionalExpression', ['test']],
+  ['ForInStatement', ['left', 'right']],
+  ['ForOfStatement', ['left', 'right']],
+  ['ForStatement', ['init', 'test']],
+  ['IfStatement', ['test']],
+  ['LogicalExpression', ['left']],
+  ['OptionalCallExpression', ['callee']],
+  ['OptionalMemberExpression', ['object']],
+  ['WhileStatement', ['test']],
+]);
+const LOGICAL_ASSIGNMENT_OPERATORS = new Set(['||=', '&&=', '??=']);
+
+// The children that run every time the node runs, such as the test of an `if`
+// but not its branches.
+function getKeysThatAlwaysRun(
+  node: Node,
+  t: typeof babelCore.types,
+): Array<string> {
+  if (
+    node.type === 'AssignmentExpression' &&
+    LOGICAL_ASSIGNMENT_OPERATORS.has(node.operator)
+  ) {
+    return ['left'];
+  }
+  return KEYS_THAT_ALWAYS_RUN.get(node.type) ?? t.VISITOR_KEYS[node.type] ?? [];
+}
+
+// Code within a function is not checked, since it can run at any time.
+function readThrowsAtTopOfBlock(
+  node: Node,
+  parent: Node,
+  key: string,
+  declarations: Map<string, BlockDeclaration>,
+  t: typeof babelCore.types,
+): boolean {
+  if (t.isFunction(node)) {
+    return false;
+  }
+  if (node.type === 'Identifier') {
+    const declaration = declarations.get(node.name);
+    if (
+      !declaration ||
+      declaration.isHoisted ||
+      !t.isReferenced(node, parent)
+    ) {
+      return false;
+    }
+    return !declaration.isVar || throwsOnUndefined(parent, key);
+  }
+
+  return getKeysThatAlwaysRun(node, t).some(childKey =>
+    getChildren(node, childKey).some(child =>
+      readThrowsAtTopOfBlock(child, node, childKey, declarations, t),
+    ),
+  );
+}
+
+// The variables of a loop hide those of the block.
+function getOwnVariables(statement: Statement): VariableDeclaration | null {
+  let variables: Node | null | undefined;
+  if (statement.type === 'ForStatement') {
+    variables = statement.init;
+  } else if (
+    statement.type === 'ForInStatement' ||
+    statement.type === 'ForOfStatement'
+  ) {
+    variables = statement.left;
+  }
+  return variables?.type === 'VariableDeclaration' ? variables : null;
+}
+
+// A statement without a block moves as a whole. This checks what always runs
+// outside of the statements it ends in, such as the test of an `if`.
+function throwsAtTopOfBlock(
+  statement: Statement,
+  declarations: Map<string, BlockDeclaration>,
+  t: typeof babelCore.types,
+): boolean {
+  if (statement.type !== 'IfStatement' && !hasOneStatementBody(statement)) {
+    return false;
+  }
+
+  let visibleDeclarations = declarations;
+  const ownVariables = getOwnVariables(statement);
+  if (ownVariables) {
+    visibleDeclarations = new Map(declarations);
+    const names = Object.keys(t.getBindingIdentifiers(ownVariables));
+    for (const name of names) {
+      visibleDeclarations.delete(name);
+    }
+  }
+
+  return getKeysThatAlwaysRun(statement, t).some(key =>
+    getChildren(statement, key).some(child =>
+      t.isStatement(child) && !t.isVariableDeclaration(child)
+        ? throwsAtTopOfBlock(child, visibleDeclarations, t)
+        : readThrowsAtTopOfBlock(child, statement, key, visibleDeclarations, t),
+    ),
+  );
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -382,6 +560,16 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           const mockStmt = callExpr.getStatementParent();
 
           if (!mockStmt?.parentPath.isBlock()) {
+            return;
+          }
+          if (
+            !mockStmt.isExpressionStatement() &&
+            throwsAtTopOfBlock(
+              mockStmt.node,
+              getBlockDeclarations(mockStmt.parentPath.node.body, t),
+              t,
+            )
+          ) {
             return;
           }
 
