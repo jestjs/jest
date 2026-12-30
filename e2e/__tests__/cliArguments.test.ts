@@ -66,6 +66,8 @@ test('parses valid arguments', () => {
       ['--shard=1/2', '--', '--notAnOption'],
       {_: ['--notAnOption'], shard: '1/2'},
     ],
+    [['--', 'help'], {_: ['help']}],
+    [['path', '--', 'help'], {_: ['path', 'help']}],
     [
       ['1.0', '--', '1.0', '007', '1e3', '0x10', '9007199254740993'],
       {_: [1, 1, '007', 1000, 16, '9007199254740993']},
@@ -93,7 +95,9 @@ test.each([
   {args: ['-h'], message: 'Usage: '},
   {args: ['help'], message: 'Usage: '},
   {args: ['path', 'help'], message: 'Usage: '},
+  {args: ['help', '--', 'path'], message: 'Usage: '},
   {args: ['--help', '--config'], message: 'Usage: '},
+  {args: ['--version', '--help'], message: 'Usage: '},
   {args: ['--version'], message: '-dev'},
 ])('prints something for $args', ({args, message}) => {
   const {exitCode, stdout} = runJest(DIR, args);

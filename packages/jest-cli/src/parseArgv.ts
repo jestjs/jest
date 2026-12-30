@@ -36,6 +36,7 @@ export default function parseArgv(rawArgv: Array<string>): Config.Argv {
     },
     array: optionsOfType('array').map(key => ({key, string: true})),
     boolean: [...optionsOfType('boolean'), 'help', 'version'],
+    configuration: {'populate--': true},
     // `NaN` asks for at least one value.
     narg: Object.fromEntries(
       Object.keys(options)
@@ -46,11 +47,12 @@ export default function parseArgv(rawArgv: Array<string>): Config.Argv {
     string: optionsOfType('string'),
   });
 
+  const {_: positionals, '--': afterTerminator = [], ...parsedOptions} = argv;
   const parsedArgv: Config.Argv = {
-    ...argv,
+    ...parsedOptions,
     $0: 'jest',
     // The parser leaves numbers after `--` as strings, unlike the ones before.
-    _: argv._.map(value =>
+    _: [...positionals, ...afterTerminator].map(value =>
       parser.looksLikeNumber(value) &&
       Number.isSafeInteger(Math.floor(Number(value)))
         ? Number(value)
@@ -58,8 +60,8 @@ export default function parseArgv(rawArgv: Array<string>): Config.Argv {
     ),
   };
 
-  // `jest help` prints the help too.
-  if (parsedArgv._.at(-1) === 'help') {
+  // `jest help` prints the help too, but `jest -- help` runs matching tests.
+  if (positionals.at(-1) === 'help') {
     parsedArgv.help = true;
   }
 

@@ -55,13 +55,13 @@ export async function buildArgv(
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
   const argv = parseArgv(rawArgv);
 
-  if (argv.version) {
-    process.stdout.write(`${getVersion()}\n`);
+  if (argv.help) {
+    process.stdout.write(`${getHelp(process.stdout.columns)}\n`);
     process.exit(0);
   }
 
-  if (argv.help) {
-    process.stdout.write(`${getHelp(process.stdout.columns)}\n`);
+  if (argv.version) {
+    process.stdout.write(`${getVersion()}\n`);
     process.exit(0);
   }
 
