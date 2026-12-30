@@ -23,7 +23,7 @@
  * The other modes also run that many test files in one worker, except `mixed`:
  *
  * - `mapped`: modules that `require` the same modules through the last of many
- *   `moduleNameMapper` patterns, several times each.
+ *   `moduleNameMapper` patterns, twice each.
  * - `mixed`: ES modules that all import one large CommonJS file from a package
  *   without a `type`. Loaded from one test file, with `jest.resetModules()`
  *   between rounds. Needs Node 24.9 or newer, and is skipped on older versions.
@@ -31,9 +31,9 @@
  *   without `--experimental-vm-modules`, and ignores the error. The `export` is
  *   at the end, as in the output of a bundler, so V8 parses the whole module
  *   before it fails.
- * - `vm-files`: very small test files with `--experimental-vm-modules`. Most of
- *   the time goes to the modules that Jest loads for itself in each test file,
- *   so here `startup` runs no test files, and `modules` is the cost of them all.
+ * - `vm-files`: very small test files with `--experimental-vm-modules`, for the
+ *   modules that Jest loads for itself in each test file. `startup` runs no test
+ *   files here, so `modules` also has what Jest loads once, for the first one.
  *
  * `transform: {}` keeps Babel out of the measurement.
  *
@@ -51,10 +51,11 @@
  *
  * A single number here means nothing: absolute timings move with the machine,
  * the Node version and whatever else is running. To compare two revisions,
- * swap `packages/jest-runtime/src` between them and rebuild between
- * measurements, alternating instead of measuring each revision once, so drift
- * lands on both sides. Read the `modules` column, not `total` — `startup` is
- * the same fixture loading no modules, and it dominates a short run.
+ * swap `packages/jest-runtime/src` between them, and `packages/jest-resolve/src`
+ * for `mapped`, and rebuild between measurements, alternating instead of
+ * measuring each revision once, so drift lands on both sides. Read the
+ * `modules` column, not `total` — `startup` is the same fixture loading no
+ * modules, and it dominates a short run.
  *
  * Measured on an M-series laptop, Node v26.7.0, 30 rounds, alternating twice
  * against the per-require work removed in #16376, reading the `modules`
@@ -380,6 +381,8 @@ function writeFixture(root: string, mode: Mode) {
 function timeRounds(cwd: string, mode: Mode, rounds: number) {
   return timeJest(cwd, {
     BENCHMARK_ROUNDS: String(rounds),
+    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
+    JEST_JASMINE: '',
     ...(VM_MODULES_MODES.has(mode) && {
       NODE_OPTIONS: '--experimental-vm-modules',
     }),
