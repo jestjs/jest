@@ -776,6 +776,14 @@ export default defineConfig({
 
 :::
 
+### `forbidOnly` \[boolean]
+
+Default: `true` with [`ci`](CLI.md#--ci), otherwise `false`
+
+Fail test files that use `.only`, `fit` or `fdescribe`. These skip the other tests of the file, so one that gets committed by mistake would hide failures. The focused tests still run.
+
+It has no effect with the `jest-jasmine2` test runner.
+
 ### `forceCoverageMatch` \[array&lt;string&gt;]
 
 Default: `['']`
@@ -1293,7 +1301,7 @@ Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `cl
 
 :::note
 
-Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. If you need to use any of these options, define them in the root config instead of a project config.
+Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `forbidOnly`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. If you need to use any of these options, define them in the root config instead of a project config.
 
 The `jest` package exports the `ProjectConfig` and `GlobalConfig` TypeScript types if you need to distinguish between the two:
 

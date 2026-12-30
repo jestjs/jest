@@ -256,6 +256,7 @@ export type State = {
   currentlyRunningTest?: TestEntry | null; // including when hooks are being executed
   describeRetryOptions: WeakMap<DescribeBlock, DescribeRetryOptions>;
   expand?: boolean; // expand error messages
+  forbidOnly?: boolean; // report the first `.only` as an error
   hasFocusedTests: boolean; // that are defined using test.only
   hasStarted: boolean; // whether the rootDescribeBlock has started running
   // Store process error handlers. During the run we inject our own

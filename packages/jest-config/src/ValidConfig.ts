@@ -73,6 +73,7 @@ export const initialOptions: Required<Config.InitialOptions> = {
   },
   filter: '<rootDir>/filter.js',
   findRelatedTests: false,
+  forbidOnly: false,
   forceCoverageMatch: ['**/*.t.js'],
   forceExit: false,
   globalSetup: 'setup.js',

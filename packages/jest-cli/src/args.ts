@@ -287,6 +287,12 @@ export const options: {[key: string]: Options} = {
       'the minimal amount of tests necessary.',
     type: 'boolean',
   },
+  forbidOnly: {
+    description:
+      'Fail test files that use `.only`, `fit` or `fdescribe`, which skip ' +
+      'the other tests of the file. On by default with `--ci`.',
+    type: 'boolean',
+  },
   forceExit: {
     description:
       'Force Jest to exit after all tests have completed running. ' +

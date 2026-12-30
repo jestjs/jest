@@ -25,6 +25,14 @@ import {
   makeTest,
 } from './utils';
 
+const reportForbiddenOnly = (asyncError: Error, state: Circus.State) => {
+  // One error is enough, and `.only.each` defines a test for every row.
+  state.forbidOnly = false;
+  asyncError.message =
+    '`.only` is not allowed in this run, because it skips the other tests of this file. Remove it, or run Jest with `--forbidOnly=false`.';
+  state.unhandledErrors.push(asyncError);
+};
+
 const eventHandler: Circus.EventHandler = (event, state) => {
   switch (event.name) {
     case 'include_test_location_in_result': {
@@ -36,7 +44,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       break;
     }
     case 'start_describe_definition': {
-      const {blockName, mode} = event;
+      const {asyncError, blockName, mode} = event;
       const {currentDescribeBlock, currentlyRunningTest} = state;
 
       if (currentlyRunningTest) {
@@ -46,6 +54,10 @@ const eventHandler: Circus.EventHandler = (event, state) => {
           ),
         );
         break;
+      }
+
+      if (mode === 'only' && state.forbidOnly) {
+        reportForbiddenOnly(asyncError, state);
       }
 
       const describeBlock = makeDescribe(blockName, currentDescribeBlock, mode);
@@ -153,6 +165,10 @@ const eventHandler: Circus.EventHandler = (event, state) => {
           ),
         );
         break;
+      }
+
+      if (mode === 'only' && state.forbidOnly) {
+        reportForbiddenOnly(asyncError, state);
       }
 
       const test = makeTest(

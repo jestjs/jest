@@ -89,6 +89,7 @@ exports[`prints the config object 1`] = `
     "errorOnDeprecated": false,
     "expand": false,
     "findRelatedTests": false,
+    "forbidOnly": false,
     "forceExit": false,
     "json": false,
     "lastCommit": false,

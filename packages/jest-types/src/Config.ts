@@ -278,6 +278,7 @@ export type GlobalConfig = {
   expand: boolean;
   filter?: string;
   findRelatedTests: boolean;
+  forbidOnly: boolean;
   forceExit: boolean;
   json: boolean;
   globalSetup?: string;
@@ -435,6 +436,7 @@ export type Argv = Arguments<
     env: string;
     expand: boolean;
     findRelatedTests: boolean;
+    forbidOnly: boolean;
     forceExit: boolean;
     globals: string;
     globalSetup: string | null | undefined;

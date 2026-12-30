@@ -51,6 +51,12 @@ These values now stop the run with an error:
 
 ## Test Runner Behavior Changes
 
+### `.only` in CI
+
+A test file that uses `.only`, `fit` or `fdescribe` now fails with [`--ci`](/docs/cli#--ci), which is on by default in most CI environments. In Jest 30 the file passed, and its other tests were skipped without a warning.
+
+Remove the `.only`. To allow it, set [`forbidOnly: false`](/docs/configuration#forbidonly-boolean).
+
 ### The global object in `jest-environment-node`
 
 Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`. On Node 26, Jest 30 already threw this error. On older Node versions, it created a global.
