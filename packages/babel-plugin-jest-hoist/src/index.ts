@@ -436,11 +436,20 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           if (movesAsAWhole) {
             const statement = isExported ? exportPath : varDecl.parentPath;
             const {node} = statement;
-            // The comments on the lines below belong to the next statement.
+            const endLine = node.loc?.end.line;
+            const nextStatement = statement.getNextSibling().node;
+            // A comment on a line below, or in front of a statement on the
+            // same line, belongs to what follows. `remove` leaves it there.
+            const ownsComment =
+              endLine != null && nextStatement?.loc?.start.line !== endLine;
+            const ownComments = node.trailingComments?.filter(
+              comment => ownsComment && comment.loc?.start.line === endLine,
+            );
             node.trailingComments = node.trailingComments?.filter(
-              comment => comment.loc?.start.line === node.loc?.end.line,
+              comment => !ownComments!.includes(comment),
             );
             statement.remove();
+            node.trailingComments = ownComments;
             vars.push(node);
             return;
           }

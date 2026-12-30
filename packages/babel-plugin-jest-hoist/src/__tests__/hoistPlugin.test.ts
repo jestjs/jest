@@ -253,6 +253,18 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'comments that follow a variable used by a mock factory': {
+        // Not formatted: the first comment has to stay on the line of `first`.
+        code: [
+          "jest.mock('a', () => [first, last]);",
+          "require('x');",
+          "const first = 1; /* istanbul ignore next */ if (first) require('y');",
+          'const last = 2;',
+          '/* c8 ignore stop */',
+        ].join('\n'),
+        formatResult,
+        snapshot: true,
+      },
       'exported variables that are all used by a mock factory': {
         code: formatResult(`
           require('a');

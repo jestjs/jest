@@ -182,6 +182,31 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist comments that follow a variable used by a mock factory: comments that follow a variable used by a mock factory 1`] = `
+
+jest.mock('a', () => [first, last]);
+require('x');
+const first = 1; /* istanbul ignore next */ if (first) require('y');
+const last = 2;
+/* c8 ignore stop */
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const first = 1;
+const last = 2;
+_getJestObj().mock('a', () => [first, last]);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+/* istanbul ignore next */ if (first) require('y');
+
+/* c8 ignore stop */
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist exported variable used by a mock factory below a \`require\` call: exported variable used by a mock factory below a \`require\` call 1`] = `
 
 require('a');
@@ -753,6 +778,31 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist comments that follow a variable used by a mock factory: comments that follow a variable used by a mock factory 1`] = `
+
+jest.mock('a', () => [first, last]);
+require('x');
+const first = 1; /* istanbul ignore next */ if (first) require('y');
+const last = 2;
+/* c8 ignore stop */
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const first = 1;
+const last = 2;
+_getJestObj().mock('a', () => [first, last]);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+/* istanbul ignore next */ if (first) require('y');
+
+/* c8 ignore stop */
 
 `;
 
