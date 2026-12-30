@@ -8,14 +8,14 @@
 /**
  * Measures what transforms and the transform cache cost a Jest run. `cold`
  * starts with an empty cache directory, `warm` repeats that run and reads the
- * entries it wrote. There are two scenarios:
+ * code it wrote, but not the source maps. There are two scenarios:
  *
  * - `barrel`: one test file imports one value from a module that re-exports
  *   thousands of others, all of which `babel-jest` transforms. The stacks of
  *   these transforms go through the barrel file.
  * - `cache`: every worker loads the same modules at the same time. The
  *   transformer returns its input and a source map, so most of the cost is in
- *   reading and writing cache entries.
+ *   writing cache entries and reading the code back.
  *
  * This runs the built CLI, because some costs only exist there: a test run
  * raises `Error.stackTraceLimit`, and the workers compete for the cache.
@@ -45,7 +45,7 @@ import fs from 'graceful-fs';
 type Sample = {cpu: number; wall: number};
 type Scenario = {
   files: Record<string, string>;
-  transform: unknown;
+  transformer: string;
   workers: number;
 };
 
@@ -54,13 +54,19 @@ const ROUNDS = 5;
 const moduleCount = Number(process.argv[2] ?? 3000);
 const onlyScenario = process.argv[3];
 const workerCount = Number(
-  process.argv[4] ?? Math.max(os.availableParallelism() - 1, 1),
+  process.argv[4] ?? Math.max(os.availableParallelism() - 1, 2),
 );
 
 const scenarios = {barrel: barrelScenario, cache: cacheScenario};
 
-assert.ok(moduleCount > 0, 'Pass a positive number of modules');
-assert.ok(workerCount > 0, 'Pass a positive number of workers');
+assert.ok(
+  Number.isSafeInteger(moduleCount) && moduleCount > 0,
+  'Pass a positive whole number of modules',
+);
+assert.ok(
+  Number.isSafeInteger(workerCount) && workerCount > 0,
+  'Pass a positive whole number of workers',
+);
 assert.ok(
   onlyScenario === undefined || Object.hasOwn(scenarios, onlyScenario),
   `Pass one of these scenarios: ${Object.keys(scenarios).join(', ')}`,
@@ -83,6 +89,12 @@ function barrelScenario(): Scenario {
     `import createIcon from './createIcon';\nexport default createIcon('M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z', '${name}');\n`,
   ]);
 
+  const babelOptions = {
+    babelrc: false,
+    configFile: false,
+    plugins: [require.resolve('@babel/plugin-transform-modules-commonjs')],
+  };
+
   return {
     files: {
       ...Object.fromEntries(icons),
@@ -98,14 +110,9 @@ test('imports', () => {
         .map(name => `export {default as ${name}} from './${name}';\n`)
         .join(''),
     },
-    transform: [
+    transformer: `require(${JSON.stringify(
       path.join(packages, 'babel-jest'),
-      {
-        babelrc: false,
-        configFile: false,
-        plugins: [require.resolve('@babel/plugin-transform-modules-commonjs')],
-      },
-    ],
+    )}).createTransformer(${JSON.stringify(babelOptions)})`,
     workers: 1,
   };
 }
@@ -137,12 +144,9 @@ test('loads the modules', () => {
     files: {
       ...Object.fromEntries(modules),
       ...Object.fromEntries(testFiles),
-      'transformer.js': `
-module.exports = {
+    },
+    transformer: `{
   process(sourceText, sourcePath) {
-    if (process.env.BENCHMARK_WARM) {
-      throw new Error(sourcePath + ' was not read from the cache');
-    }
     return {
       code: sourceText,
       map: {
@@ -154,21 +158,18 @@ module.exports = {
       },
     };
   },
-};
-`,
-    },
-    transform: './transformer.js',
+}`,
     workers: workerCount,
   };
 }
 
-function writeProject(project: string, {files, transform}: Scenario) {
+function writeProject(project: string, {files, transformer}: Scenario) {
   const config = {
     cacheDirectory,
     testEnvironment: 'node',
     testSequencer: './sequencer.js',
     testTimeout: 600_000,
-    transform: {'\\.js$': transform},
+    transform: {'\\.js$': './transformer.js'},
     watchman: false,
   };
   const projectFiles = {
@@ -178,9 +179,11 @@ function writeProject(project: string, {files, transform}: Scenario) {
       name: 'jest-transform-benchmark',
     }),
     'reportCpu.js': `
+const {appendFileSync} = require('fs');
+appendFileSync(process.env.BENCHMARK_CPU_FILE, 'started\\n');
 process.on('exit', () => {
   const {system, user} = process.cpuUsage();
-  require('fs').appendFileSync(
+  appendFileSync(
     process.env.BENCHMARK_CPU_FILE,
     (system + user) / 1000 + '\\n',
   );
@@ -194,6 +197,18 @@ module.exports = class {
   sort(tests) {
     return tests;
   }
+};
+`,
+    'transformer.js': `
+const transformer = ${transformer};
+module.exports = {
+  ...transformer,
+  process(sourceText, sourcePath, options) {
+    if (process.env.BENCHMARK_WARM) {
+      throw new Error(sourcePath + ' was not read from the cache');
+    }
+    return transformer.process(sourceText, sourcePath, options);
+  },
 };
 `,
   };
@@ -234,16 +249,14 @@ function runJest(
   }
   const wall = performance.now() - start;
 
-  const cpuPerProcess = fs
-    .readFileSync(cpuFile, 'utf8')
-    .trim()
-    .split('\n')
-    .map(Number);
-  // With one worker, Jest runs the tests in its own process.
-  const processCount = workers === 1 ? 1 : workers + 1;
-  assert.ok(
-    cpuPerProcess.length >= processCount,
-    `${cpuPerProcess.length} of ${processCount} processes reported CPU time`,
+  const lines = fs.readFileSync(cpuFile, 'utf8').trim().split('\n');
+  const cpuPerProcess = lines.filter(line => line !== 'started').map(Number);
+  // A process that Jest kills does not report its CPU time.
+  const startedCount = lines.length - cpuPerProcess.length;
+  assert.strictEqual(
+    cpuPerProcess.length,
+    startedCount,
+    `${cpuPerProcess.length} of ${startedCount} processes reported CPU time`,
   );
 
   return {cpu: cpuPerProcess.reduce((sum, cpu) => sum + cpu, 0), wall};
@@ -255,17 +268,18 @@ function median(values: Array<number>) {
   ];
 }
 
+function format(samples: Array<number>) {
+  const list = samples.map(sample => sample.toFixed(0)).join(' ');
+  return `${median(samples).toFixed(0)} ms (${list})`;
+}
+
 function report(name: string, startup: Array<Sample>, runs: Array<Sample>) {
   for (const key of ['wall', 'cpu'] as const) {
-    const samples = runs.map(sample => sample[key]);
-    const total = median(samples);
-    const modules = total - median(startup.map(sample => sample[key]));
+    const total = runs.map(sample => sample[key]);
+    const startupOnly = startup.map(sample => sample[key]);
+    const modules = median(total) - median(startupOnly);
     console.log(
-      `${name} ${key.padEnd(4)}  modules ${modules.toFixed(
-        0,
-      )} ms   total ${total.toFixed(0)} ms   (samples ${samples
-        .map(sample => sample.toFixed(0))
-        .join(' ')})`,
+      `${name} ${key.padEnd(4)}  modules ${modules.toFixed(0)} ms   total ${format(total)}   startup ${format(startupOnly)}`,
     );
   }
 }
