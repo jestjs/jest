@@ -330,6 +330,7 @@ type BlockDeclaration = {
 };
 
 function getBlockDeclarations(
+  block: NodePath,
   statements: Array<Statement>,
   t: typeof babelCore.types,
 ): Map<string, BlockDeclaration> {
@@ -357,6 +358,21 @@ function getBlockDeclarations(
     }
   }
 
+  // A `var` named as a parameter or a function has a value at the top.
+  const functionParent = block.parentPath;
+  const parameters = functionParent?.isFunction()
+    ? functionParent.node.params
+    : [];
+  const functions = statements.filter(
+    statement => statement.type === 'FunctionDeclaration',
+  );
+  for (const node of [...parameters, ...functions]) {
+    const names = Object.keys(t.getBindingIdentifiers(node));
+    for (const name of names) {
+      declarations.delete(name);
+    }
+  }
+
   return declarations;
 }
 
@@ -379,6 +395,7 @@ function getChildren(node: Node, key: string): Array<Node> {
 
 const KEYS_THAT_ALWAYS_RUN = new Map<string, Array<string>>([
   ['ConditionalExpression', ['test']],
+  ['DoWhileStatement', ['body', 'test']],
   ['ForInStatement', ['left', 'right']],
   ['ForOfStatement', ['left', 'right']],
   ['ForStatement', ['init', 'test']],
@@ -405,8 +422,46 @@ function getKeysThatAlwaysRun(
   return KEYS_THAT_ALWAYS_RUN.get(node.type) ?? t.VISITOR_KEYS[node.type] ?? [];
 }
 
+const CALLS = new Set<string>([
+  'CallExpression',
+  'NewExpression',
+  'OptionalCallExpression',
+  'TaggedTemplateExpression',
+]);
+
+function getNamesThatNodeSets(
+  node: Node,
+  t: typeof babelCore.types,
+): Array<string> {
+  if (node.type === 'AssignmentExpression') {
+    return Object.keys(t.getBindingIdentifiers(node.left));
+  }
+  if (node.type === 'UpdateExpression' && node.argument.type === 'Identifier') {
+    return [node.argument.name];
+  }
+  return [];
+}
+
+// Removes the `var`s that can have a value after the node ran: those that it
+// sets on any path, and all of them if it calls a function.
+function forgetVariablesThatNodeCanSet(
+  node: Node,
+  declarations: Map<string, BlockDeclaration>,
+  t: typeof babelCore.types,
+): void {
+  t.traverseFast(node, child => {
+    const isCall = CALLS.has(child.type);
+    const namesThatChildSets = getNamesThatNodeSets(child, t);
+    for (const [name, declaration] of declarations) {
+      if (declaration.isVar && (isCall || namesThatChildSets.includes(name))) {
+        declarations.delete(name);
+      }
+    }
+  });
+}
+
 // Code within a function is not checked, since it can run at any time.
-// Removes from `declarations` the variables that the node sets.
+// Removes from `declarations` the variables that the node can set.
 function readThrowsAtTopOfBlock(
   node: Node,
   parent: Node,
@@ -434,19 +489,22 @@ function readThrowsAtTopOfBlock(
       readThrowsAtTopOfBlock(child, node, childKey, declarations, t),
     ),
   );
-  if (throws || node.type !== 'AssignmentExpression' || node.operator !== '=') {
-    return throws;
+  if (throws) {
+    return true;
   }
 
-  const names = Object.keys(t.getBindingIdentifiers(node.left));
-  for (const name of names) {
-    const declaration = declarations.get(name);
-    if (declaration && !declaration.isVar && !declaration.isHoisted) {
-      return true;
-    }
-    // What runs after the assignment reads the value that it set.
-    declarations.delete(name);
+  // To set a `let`, a `const` or a class above its declaration throws too.
+  const setsVariableAboveItsDeclaration = getNamesThatNodeSets(node, t).some(
+    name => {
+      const declaration = declarations.get(name);
+      return declaration && !declaration.isVar && !declaration.isHoisted;
+    },
+  );
+  if (setsVariableAboveItsDeclaration) {
+    return true;
   }
+
+  forgetVariablesThatNodeCanSet(node, declarations, t);
   return false;
 }
 
@@ -485,11 +543,22 @@ function throwsAtTopOfBlock(
   }
 
   return getKeysThatAlwaysRun(statement, t).some(key =>
-    getChildren(statement, key).some(child =>
-      t.isStatement(child) && !t.isVariableDeclaration(child)
-        ? throwsAtTopOfBlock(child, visibleDeclarations, t)
-        : readThrowsAtTopOfBlock(child, statement, key, visibleDeclarations, t),
-    ),
+    getChildren(statement, key).some(child => {
+      if (!t.isStatement(child) || t.isVariableDeclaration(child)) {
+        return readThrowsAtTopOfBlock(
+          child,
+          statement,
+          key,
+          visibleDeclarations,
+          t,
+        );
+      }
+      if (throwsAtTopOfBlock(child, visibleDeclarations, t)) {
+        return true;
+      }
+      forgetVariablesThatNodeCanSet(child, visibleDeclarations, t);
+      return false;
+    }),
   );
 }
 
@@ -577,7 +646,11 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             !mockStmt.isExpressionStatement() &&
             throwsAtTopOfBlock(
               mockStmt.node,
-              getBlockDeclarations(mockStmt.container as Array<Statement>, t),
+              getBlockDeclarations(
+                mockStmt.parentPath,
+                mockStmt.container as Array<Statement>,
+                t,
+              ),
               t,
             )
           ) {

@@ -313,6 +313,29 @@ var index, names;
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist loop without a block that sets a \`var\` of its block in its body: loop without a block that sets a \`var\` of its block in its body 1`] = `
+
+require('x');
+
+var entry;
+do if ((entry = next())) jest.mock('a');
+while (entry.more);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+do if ((entry = next())) _getJestObj().mock('a');
+while (entry.more);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var entry;
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist loop without a block with a variable named as one of its block: loop without a block with a variable named as one of its block 1`] = `
 
 require('x');
@@ -349,6 +372,36 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that calls a function before it reads a \`var\` of its block: statement without a block that calls a function before it reads a \`var\` of its block 1`] = `
+
+require('x');
+
+var config;
+if ((load(), config.useMock)) jest.mock('a');
+
+function load() {
+  config = {useMock: true};
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((load(), config.useMock)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config;
+function load() {
+  config = {
+    useMock: true,
+  };
+}
 
 `;
 
@@ -463,6 +516,31 @@ class Flags {
   static mock = true;
 }
 if (Flags.mock) _getJestObj().mock('a');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a parameter declared again as a \`var\`: statement without a block that reads a parameter declared again as a \`var\` 1`] = `
+
+function setup(options) {
+  require('x');
+
+  var options = options || {};
+  if (options.useMock) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup(options) {
+  if (options.useMock) _getJestObj().mock('a');
+  require('x');
+  var options = options || {};
+}
 
 `;
 
@@ -769,6 +847,31 @@ function _getJestObj() {
 }
 require('x');
 var config;
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that sets a \`var\` of its block on some paths: statement without a block that sets a \`var\` of its block on some paths 1`] = `
+
+require('x');
+
+var config, other, count;
+if (((config ??= load()), config.useMock)) jest.mock('a');
+if ((other || (other = load()), other.useMock)) jest.mock('b');
+if ((count++, count.toFixed)) jest.mock('c');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (((config ??= load()), config.useMock)) _getJestObj().mock('a');
+if ((other || (other = load()), other.useMock)) _getJestObj().mock('b');
+if ((count++, count.toFixed)) _getJestObj().mock('c');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config, other, count;
 
 `;
 
@@ -1141,6 +1244,29 @@ var index, names;
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist loop without a block that sets a \`var\` of its block in its body: loop without a block that sets a \`var\` of its block in its body 1`] = `
+
+require('x');
+
+var entry;
+do if ((entry = next())) jest.mock('a');
+while (entry.more);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+do if ((entry = next())) _getJestObj().mock('a');
+while (entry.more);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var entry;
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist loop without a block with a variable named as one of its block: loop without a block with a variable named as one of its block 1`] = `
 
 require('x');
@@ -1177,6 +1303,36 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that calls a function before it reads a \`var\` of its block: statement without a block that calls a function before it reads a \`var\` of its block 1`] = `
+
+require('x');
+
+var config;
+if ((load(), config.useMock)) jest.mock('a');
+
+function load() {
+  config = {useMock: true};
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((load(), config.useMock)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config;
+function load() {
+  config = {
+    useMock: true,
+  };
+}
 
 `;
 
@@ -1291,6 +1447,31 @@ class Flags {
   static mock = true;
 }
 if (Flags.mock) _getJestObj().mock('a');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a parameter declared again as a \`var\`: statement without a block that reads a parameter declared again as a \`var\` 1`] = `
+
+function setup(options) {
+  require('x');
+
+  var options = options || {};
+  if (options.useMock) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup(options) {
+  if (options.useMock) _getJestObj().mock('a');
+  require('x');
+  var options = options || {};
+}
 
 `;
 
@@ -1597,6 +1778,31 @@ function _getJestObj() {
 }
 require('x');
 var config;
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that sets a \`var\` of its block on some paths: statement without a block that sets a \`var\` of its block on some paths 1`] = `
+
+require('x');
+
+var config, other, count;
+if (((config ??= load()), config.useMock)) jest.mock('a');
+if ((other || (other = load()), other.useMock)) jest.mock('b');
+if ((count++, count.toFixed)) jest.mock('c');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (((config ??= load()), config.useMock)) _getJestObj().mock('a');
+if ((other || (other = load()), other.useMock)) _getJestObj().mock('b');
+if ((count++, count.toFixed)) _getJestObj().mock('c');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config, other, count;
 
 `;
 

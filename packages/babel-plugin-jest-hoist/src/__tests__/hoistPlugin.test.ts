@@ -491,6 +491,58 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'statement without a block that sets a `var` of its block on some paths':
+        {
+          code: formatResult(`
+            require('x');
+
+            var config, other, count;
+            if (((config ??= load()), config.useMock)) jest.mock('a');
+            if ((other || (other = load()), other.useMock)) jest.mock('b');
+            if ((count++, count.toFixed)) jest.mock('c');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that calls a function before it reads a `var` of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            var config;
+            if ((load(), config.useMock)) jest.mock('a');
+
+            function load() {
+              config = {useMock: true};
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop without a block that sets a `var` of its block in its body': {
+        code: formatResult(`
+          require('x');
+
+          var entry;
+          do if ((entry = next())) jest.mock('a');
+          while (entry.more);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a parameter declared again as a `var`':
+        {
+          code: formatResult(`
+            function setup(options) {
+              require('x');
+
+              var options = options || {};
+              if (options.useMock) jest.mock('a');
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'statement without a block that sets a `let` of its block': {
         code: formatResult(`
           require('x');
