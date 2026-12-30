@@ -30,6 +30,7 @@ jest.mock('./App', () => () => <div>Hello world</div>);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 var _jsxFileName = '/root/project/src/file.js';
 _getJestObj().mock(
   './App',
@@ -51,9 +52,7 @@ _getJestObj().mock(
 );
 import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 
 `;
@@ -358,13 +357,12 @@ jest.mock('some-module', () => {
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 _getJestObj().mock('some-module', () => {
   _getJestObj().mock('some-module');
 });
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import {jest} from '@jest/globals';
 
@@ -383,13 +381,12 @@ jest.requireActual('some-module');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 _getJestObj().mock('some-module', () => {
   _getJestObj().requireActual('some-module');
 });
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
@@ -615,6 +612,7 @@ jest.mock('./App', () => () => <div>Hello world</div>);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 _getJestObj().mock(
   './App',
   () => () =>
@@ -629,9 +627,7 @@ _getJestObj().mock(
 );
 import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 
 `;
@@ -938,13 +934,12 @@ jest.mock('some-module', () => {
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 _getJestObj().mock('some-module', () => {
   _getJestObj().mock('some-module');
 });
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import {jest} from '@jest/globals';
 
@@ -963,13 +958,12 @@ jest.requireActual('some-module');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 _getJestObj().mock('some-module', () => {
   _getJestObj().requireActual('some-module');
 });
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
