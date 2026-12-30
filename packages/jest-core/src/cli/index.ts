@@ -153,26 +153,41 @@ const buildContextsAndHasteMaps = async (
   globalConfig: Config.GlobalConfig,
   outputStream: WriteStream,
 ) => {
-  const hasteMapInstances = Array.from<IHasteMap>({
-    length: configs.length,
-  });
-  const contexts = await Promise.all(
-    configs.map(async (config, index) => {
-      createDirectory(config.cacheDirectory);
-      const hasteMapInstance = await Runtime.createHasteMap(config, {
-        console: new CustomConsole(outputStream, outputStream),
-        maxWorkers: Math.max(
-          1,
-          Math.floor(globalConfig.maxWorkers / configs.length),
-        ),
-        resetCache: !config.cache,
-        watch: globalConfig.watch || globalConfig.watchAll,
-        watchman: globalConfig.watchman,
-        workerThreads: globalConfig.workerThreads,
-      });
-      hasteMapInstances[index] = hasteMapInstance;
-      return createContext(config, await hasteMapInstance.build());
+  const watch = globalConfig.watch || globalConfig.watchAll;
+  // Projects that need the same haste map share one.
+  const hasteMapKeys = configs.map((config, index) =>
+    config.haste.hasteMapModulePath
+      ? String(index)
+      : `${Runtime.getHasteMapId(config, watch)}-${config.cache}`,
+  );
+  const maxWorkers = Math.max(
+    1,
+    Math.floor(globalConfig.maxWorkers / new Set(hasteMapKeys).size),
+  );
+  const hasteMaps = new Map<string, Promise<IHasteMap>>();
+  const hasteMapInstances = await Promise.all(
+    configs.map((config, index) => {
+      const key = hasteMapKeys[index];
+      let hasteMap = hasteMaps.get(key);
+      if (!hasteMap) {
+        createDirectory(config.cacheDirectory);
+        hasteMap = Runtime.createHasteMap(config, {
+          console: new CustomConsole(outputStream, outputStream),
+          maxWorkers,
+          resetCache: !config.cache,
+          watch,
+          watchman: globalConfig.watchman,
+          workerThreads: globalConfig.workerThreads,
+        });
+        hasteMaps.set(key, hasteMap);
+      }
+      return hasteMap;
     }),
+  );
+  const contexts = await Promise.all(
+    configs.map(async (config, index) =>
+      createContext(config, await hasteMapInstances[index].build()),
+    ),
   );
 
   return {contexts, hasteMapInstances};

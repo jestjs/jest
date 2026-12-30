@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {fc, it} from '@fast-check/jest';
+import * as fc from 'fast-check';
 import diffSequences from '@jest/diff-sequences';
 import {
   DIFF_DELETE,
@@ -57,83 +57,107 @@ const text = () =>
   });
 
 describe('diffLinesRaw', () => {
-  it.prop([lines('a', 'b', 'c'), lines('b', 'c', 'd')])(
-    'keeps every line of both inputs in order',
-    (a, b) => {
-      const diffs = diffLinesRaw(a, b);
-      expect(textsWithout(diffs, DIFF_INSERT)).toEqual(a);
-      expect(textsWithout(diffs, DIFF_DELETE)).toEqual(b);
-    },
-  );
-
-  it.prop([lines('a', 'b', 'c'), lines('b', 'c', 'd')], {numRuns: 2000})(
-    'finds the same common lines as `diff-sequences`',
-    (a, b) => {
-      expect(diffLinesRaw(a, b).map(diff => [diff[0], diff[1]])).toEqual(
-        getReferenceDiffs(a, b),
-      );
-    },
-  );
-
-  it.prop([
-    fc.array(fc.constantFrom('keep', 'delete', 'insert', 'replace'), {
-      maxLength: 30,
-    }),
-  ])('keeps every line that both inputs have in the same order', changes => {
-    const expected = changes.flatMap((change, index) => {
-      switch (change) {
-        case 'delete':
-          return [[DIFF_DELETE, `a${index}`]];
-        case 'insert':
-          return [[DIFF_INSERT, `b${index}`]];
-        case 'replace':
-          return [
-            [DIFF_DELETE, `a${index}`],
-            [DIFF_INSERT, `b${index}`],
-          ];
-        default:
-          return [[DIFF_EQUAL, `${index}`]];
-      }
-    });
-    const linesWithout = (op: number) =>
-      expected.filter(diff => diff[0] !== op).map(diff => String(diff[1]));
-
-    const diffs = diffLinesRaw(
-      linesWithout(DIFF_INSERT),
-      linesWithout(DIFF_DELETE),
+  it('keeps every line of both inputs in order', () => {
+    fc.assert(
+      fc.property(lines('a', 'b', 'c'), lines('b', 'c', 'd'), (a, b) => {
+        const diffs = diffLinesRaw(a, b);
+        expect(textsWithout(diffs, DIFF_INSERT)).toEqual(a);
+        expect(textsWithout(diffs, DIFF_DELETE)).toEqual(b);
+      }),
     );
-    const common = diffs.filter(diff => diff[0] === DIFF_EQUAL);
-    expect(common.map(diff => diff[1])).toEqual(
-      expected.filter(diff => diff[0] === DIFF_EQUAL).map(diff => diff[1]),
-    );
-    expect(textsWithout(diffs, DIFF_INSERT)).toEqual(linesWithout(DIFF_INSERT));
-    expect(textsWithout(diffs, DIFF_DELETE)).toEqual(linesWithout(DIFF_DELETE));
   });
 
-  it.prop([lines('s', 't'), lines('a', 'b'), lines('c', 'd'), lines('s', 't')])(
-    'deletes and then inserts a middle that has no common lines',
-    (start, aMiddle, bMiddle, end) => {
-      const diffs = diffLinesRaw(
-        [...start, ...aMiddle, ...end],
-        [...start, ...bMiddle, ...end],
-      );
-      expect(diffs.map(diff => [diff[0], diff[1]])).toEqual([
-        ...start.map(line => [DIFF_EQUAL, line]),
-        ...aMiddle.map(line => [DIFF_DELETE, line]),
-        ...bMiddle.map(line => [DIFF_INSERT, line]),
-        ...end.map(line => [DIFF_EQUAL, line]),
-      ]);
-    },
-  );
+  it('finds the same common lines as `diff-sequences`', () => {
+    fc.assert(
+      fc.property(lines('a', 'b', 'c'), lines('b', 'c', 'd'), (a, b) => {
+        expect(diffLinesRaw(a, b).map(diff => [diff[0], diff[1]])).toEqual(
+          getReferenceDiffs(a, b),
+        );
+      }),
+      {numRuns: 2000},
+    );
+  });
+
+  it('keeps every line that both inputs have in the same order', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom('keep', 'delete', 'insert', 'replace'), {
+          maxLength: 30,
+        }),
+        changes => {
+          const expected = changes.flatMap((change, index) => {
+            switch (change) {
+              case 'delete':
+                return [[DIFF_DELETE, `a${index}`]];
+              case 'insert':
+                return [[DIFF_INSERT, `b${index}`]];
+              case 'replace':
+                return [
+                  [DIFF_DELETE, `a${index}`],
+                  [DIFF_INSERT, `b${index}`],
+                ];
+              default:
+                return [[DIFF_EQUAL, `${index}`]];
+            }
+          });
+          const linesWithout = (op: number) =>
+            expected
+              .filter(diff => diff[0] !== op)
+              .map(diff => String(diff[1]));
+
+          const diffs = diffLinesRaw(
+            linesWithout(DIFF_INSERT),
+            linesWithout(DIFF_DELETE),
+          );
+          const common = diffs.filter(diff => diff[0] === DIFF_EQUAL);
+          expect(common.map(diff => diff[1])).toEqual(
+            expected
+              .filter(diff => diff[0] === DIFF_EQUAL)
+              .map(diff => diff[1]),
+          );
+          expect(textsWithout(diffs, DIFF_INSERT)).toEqual(
+            linesWithout(DIFF_INSERT),
+          );
+          expect(textsWithout(diffs, DIFF_DELETE)).toEqual(
+            linesWithout(DIFF_DELETE),
+          );
+        },
+      ),
+    );
+  });
+
+  it('deletes and then inserts a middle that has no common lines', () => {
+    fc.assert(
+      fc.property(
+        lines('s', 't'),
+        lines('a', 'b'),
+        lines('c', 'd'),
+        lines('s', 't'),
+        (start, aMiddle, bMiddle, end) => {
+          const diffs = diffLinesRaw(
+            [...start, ...aMiddle, ...end],
+            [...start, ...bMiddle, ...end],
+          );
+          expect(diffs.map(diff => [diff[0], diff[1]])).toEqual([
+            ...start.map(line => [DIFF_EQUAL, line]),
+            ...aMiddle.map(line => [DIFF_DELETE, line]),
+            ...bMiddle.map(line => [DIFF_INSERT, line]),
+            ...end.map(line => [DIFF_EQUAL, line]),
+          ]);
+        },
+      ),
+    );
+  });
 });
 
 describe('diffStringsRaw', () => {
-  it.prop([text(), text(), fc.boolean()])(
-    'keeps every character of both inputs in order',
-    (a, b, cleanup) => {
-      const diffs = diffStringsRaw(a, b, cleanup);
-      expect(textsWithout(diffs, DIFF_INSERT).join('')).toBe(a);
-      expect(textsWithout(diffs, DIFF_DELETE).join('')).toBe(b);
-    },
-  );
+  it('keeps every character of both inputs in order', () => {
+    fc.assert(
+      fc.property(text(), text(), fc.boolean(), (a, b, cleanup) => {
+        const diffs = diffStringsRaw(a, b, cleanup);
+        expect(textsWithout(diffs, DIFF_INSERT).join('')).toBe(a);
+        expect(textsWithout(diffs, DIFF_DELETE).join('')).toBe(b);
+      }),
+    );
+  });
 });
