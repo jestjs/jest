@@ -68,7 +68,13 @@ export function initializeGarbageCollectionUtils(
  * @param value the given value.
  */
 export function deleteProperties(value: unknown): void {
-  if (getDeletionMode() === 'off' || !canDeleteProperties(value)) {
+  const mode = getDeletionMode();
+  if (mode === 'off' || !canDeleteProperties(value)) {
+    return;
+  }
+
+  // An accessor for each element of a large array takes seconds to define.
+  if (mode === 'soft' && Array.isArray(value)) {
     return;
   }
 
@@ -77,6 +83,16 @@ export function deleteProperties(value: unknown): void {
   if (isFullyProtected) {
     return;
   }
+
+  if (protectedProperties === undefined && Array.isArray(value)) {
+    // Deletes all elements at once. The loop below deletes other properties.
+    try {
+      Reflect.set(value, 'length', 0);
+    } catch {
+      // The `set` trap of a proxy can throw. The loop deletes the elements then.
+    }
+  }
+
   const protectedKeys = getProtectedKeys(value, protectedProperties);
   for (const key of Reflect.ownKeys(value)) {
     if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
