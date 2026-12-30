@@ -202,12 +202,50 @@ function defineTests({
       'other imports from `@jest/globals` within a mock factory': {
         code: formatResult(`
           import * as JestGlobals from '@jest/globals';
-          import {expect, jest} from '@jest/globals';
+          import {expect, jest, test as renamedTest} from '@jest/globals';
 
-          jest.mock('a', () => [expect.anything(), JestGlobals.expect.anything()]);
+          jest.mock('a', () => [
+            expect.anything(),
+            expect(1),
+            renamedTest,
+            JestGlobals.expect.anything(),
+            JestGlobals?.jest.fn(),
+          ]);
         `),
         formatResult,
         snapshot: true,
+      },
+      'nested mock factories that use `expect` from `@jest/globals`': {
+        code: formatResult(`
+          import {expect, jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            jest.mock('b', () => expect.anything());
+            return expect.anything();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'shadowed `expect` within a mock factory': {
+        code: formatResult(`
+          import {expect, jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            const expect = {anything: () => 'own'};
+            return expect.anything();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'default import of `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import JestGlobals from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.expect.anything());
+        `),
+        error: /Invalid variable access: JestGlobals/,
       },
       'import from another module within a mock factory': {
         code: formatResult(`

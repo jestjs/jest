@@ -28,9 +28,15 @@ const JEST_GLOBALS_MODULE_JEST_EXPORT_NAME = 'jest';
 const hoistedVariables = new WeakSet<VariableDeclarator>();
 const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
-const jestObjGetterIdentifiers = new WeakSet<Node>();
+const getterIdentifiers = new WeakSet<Node>();
 
 type JestObjectPath = NodePath<Identifier | MemberExpression>;
+
+// What a mock factory reads from `@jest/globals`.
+type JestGlobalsReferences = {
+  jestObjects: Array<JestObjectPath>;
+  others: Array<NodePath<Identifier>>;
+};
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -116,11 +122,11 @@ const FUNCTIONS = Object.create(null) as Record<
   string,
   <T extends Node>(
     args: Array<NodePath<T>>,
-    importedJestObjects: Array<JestObjectPath>,
+    jestGlobalsReferences: JestGlobalsReferences,
   ) => boolean
 >;
 
-FUNCTIONS.mock = (args, importedJestObjects) => {
+FUNCTIONS.mock = (args, jestGlobalsReferences) => {
   if (args.length === 1) {
     return args[0].isStringLiteral() || args[0].isLiteral();
   }
@@ -152,16 +158,19 @@ FUNCTIONS.mock = (args, importedJestObjects) => {
         scope = scope.parent;
       }
 
-      if (found || jestObjGetterIdentifiers.has(id.node)) {
+      if (found || getterIdentifiers.has(id.node)) {
         continue;
       }
 
+      const importBinding = scope.getBinding(name);
       const importedJestObject =
-        scope.getBinding(name)?.kind === 'module'
-          ? findImportedJestObject(id)
-          : null;
+        importBinding?.kind === 'module' ? findImportedJestObject(id) : null;
       if (importedJestObject) {
-        importedJestObjects.push(importedJestObject);
+        jestGlobalsReferences.jestObjects.push(importedJestObject);
+        continue;
+      }
+      if (isExportOfJestGlobals(importBinding)) {
+        jestGlobalsReferences.others.push(id);
         continue;
       }
 
@@ -182,8 +191,6 @@ FUNCTIONS.mock = (args, importedJestObjects) => {
             hoistedVariables.add(node);
             isAllowedIdentifier = true;
           }
-        } else {
-          isAllowedIdentifier = isImportFromJestGlobals(scope.getBinding(name));
         }
       }
 
@@ -247,11 +254,14 @@ const isJestObject = (
   return false;
 };
 
-function isImportFromJestGlobals(binding: Binding | undefined): boolean {
-  const declaration = binding?.path.parentPath;
+// `@jest/globals` has no default export.
+function isExportOfJestGlobals(binding: Binding | undefined): boolean {
+  const specifier = binding?.path;
+  const declaration = specifier?.parentPath;
   return (
     declaration?.isImportDeclaration() === true &&
-    declaration.node.source.value === JEST_GLOBALS_MODULE_NAME
+    declaration.node.source.value === JEST_GLOBALS_MODULE_NAME &&
+    !specifier!.isImportDefaultSpecifier()
   );
 }
 
@@ -288,7 +298,7 @@ type JestObjInfo = {
 
 const extractJestObjExprIfHoistable = (
   expr: NodePath,
-  importedJestObjects: Array<JestObjectPath>,
+  jestGlobalsReferences: JestGlobalsReferences,
 ): JestObjInfo | null => {
   if (!expr.isCallExpression()) {
     return null;
@@ -308,7 +318,7 @@ const extractJestObjExprIfHoistable = (
   const jestObjExpr = isJestObject(object)
     ? object
     : // The Jest object could be returned from another call since the functions are all chainable.
-      extractJestObjExprIfHoistable(object, importedJestObjects)?.path;
+      extractJestObjExprIfHoistable(object, jestGlobalsReferences)?.path;
   if (!jestObjExpr) {
     return null;
   }
@@ -317,7 +327,7 @@ const extractJestObjExprIfHoistable = (
   // It might throw an error to display to the user,
   // which should only happen if we're already sure it's a call on the Jest object.
   const functionIsHoistable =
-    FUNCTIONS[propertyName]?.(args, importedJestObjects) ?? false;
+    FUNCTIONS[propertyName]?.(args, jestGlobalsReferences) ?? false;
   let functionHasHoistableScope = functionIsHoistable;
   for (
     let path: NodePath<Node> | null = expr;
@@ -344,7 +354,9 @@ const extractJestObjExprIfHoistable = (
 
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
+  declareJestGlobalsGetterIdentifier: () => Identifier;
   declareJestObjGetterIdentifier: () => Identifier;
+  jestGlobalsGetterIdentifier?: Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {
   const {template, types: t} = babel;
@@ -357,8 +369,53 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     }
   `;
 
+  const createJestGlobalsGetter = template.statement`
+    function GETTER_NAME() {
+      return require("JEST_GLOBALS_MODULE_NAME");
+    }
+  `;
+
+  function createJestGlobalsReference(
+    id: NodePath<Identifier>,
+    getterIdentifier: Identifier,
+  ): Expression {
+    const jestGlobals = t.callExpression(getterIdentifier, []);
+    const specifier = id.scope.getBinding(id.node.name)!.path;
+    if (!specifier.isImportSpecifier()) {
+      return jestGlobals;
+    }
+
+    const {imported} = specifier.node;
+    const member =
+      imported.type === 'Identifier'
+        ? t.memberExpression(jestGlobals, t.identifier(imported.name))
+        : t.memberExpression(jestGlobals, t.cloneNode(imported), true);
+    // An imported function is called without a `this` value.
+    return id.key === 'callee' || id.key === 'tag'
+      ? t.sequenceExpression([t.numericLiteral(0), member])
+      : member;
+  }
+
   return {
     pre({path: program}) {
+      this.declareJestGlobalsGetterIdentifier = () => {
+        if (this.jestGlobalsGetterIdentifier) {
+          return this.jestGlobalsGetterIdentifier;
+        }
+
+        this.jestGlobalsGetterIdentifier =
+          program.scope.generateUidIdentifier('getJestGlobals');
+        getterIdentifiers.add(this.jestGlobalsGetterIdentifier);
+
+        program.unshiftContainer('body', [
+          createJestGlobalsGetter({
+            GETTER_NAME: this.jestGlobalsGetterIdentifier.name,
+            JEST_GLOBALS_MODULE_NAME,
+          }),
+        ]);
+
+        return this.jestGlobalsGetterIdentifier;
+      };
       this.declareJestObjGetterIdentifier = () => {
         if (this.jestObjGetterIdentifier) {
           return this.jestObjGetterIdentifier;
@@ -366,7 +423,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
         this.jestObjGetterIdentifier =
           program.scope.generateUidIdentifier('getJestObj');
-        jestObjGetterIdentifiers.add(this.jestObjGetterIdentifier);
+        getterIdentifiers.add(this.jestObjGetterIdentifier);
 
         program.unshiftContainer('body', [
           createJestObjectGetter({
@@ -381,10 +438,13 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     visitor: {
       ExpressionStatement(exprStmt) {
-        const importedJestObjects: Array<JestObjectPath> = [];
+        const jestGlobalsReferences: JestGlobalsReferences = {
+          jestObjects: [],
+          others: [],
+        };
         const jestObjInfo = extractJestObjExprIfHoistable(
           exprStmt.get('expression'),
-          importedJestObjects,
+          jestGlobalsReferences,
         );
         if (!jestObjInfo) {
           return;
@@ -392,10 +452,18 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
         const getterIdentifier = this.declareJestObjGetterIdentifier();
         // A factory can run before the code that imports `@jest/globals`.
-        for (const jestObject of importedJestObjects) {
+        for (const jestObject of jestGlobalsReferences.jestObjects) {
           if (!isObjectOfCallStatement(jestObject)) {
             jestObject.replaceWith(t.callExpression(getterIdentifier, []));
           }
+        }
+        for (const id of jestGlobalsReferences.others) {
+          id.replaceWith(
+            createJestGlobalsReference(
+              id,
+              this.declareJestGlobalsGetterIdentifier(),
+            ),
+          );
         }
 
         const jestCallExpr = t.callExpression(getterIdentifier, []);
