@@ -124,6 +124,28 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'call that reads a value in a switch case and a static block': {
+        code: formatResult(`
+          switch (process.env.MODE) {
+            case 'a':
+              require('a');
+              const file = 'a';
+              jest.mock(file, () => 1);
+              jest.mock('b', () => 1, {virtual: true});
+          }
+
+          class Setup {
+            static {
+              require('c');
+              this.file = 'c';
+              jest.mock(this.file, () => 1);
+              jest.mock('d', () => 1, {virtual: true});
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'variable used by a mock factory in a switch case': {
         code: formatResult(`
           switch (process.env.MOCK) {

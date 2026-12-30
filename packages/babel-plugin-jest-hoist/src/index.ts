@@ -318,6 +318,31 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
+// A mock factory runs later, so what it reads does not count.
+function readsValueOutsideOfFunctions(
+  statement: NodePath,
+  getterIdentifier: Identifier | undefined,
+): boolean {
+  let readsValue = false;
+  function stop(path: NodePath) {
+    readsValue = true;
+    path.stop();
+  }
+  statement.traverse({
+    Function(path) {
+      path.skip();
+    },
+    Identifier(path) {
+      if (path.isReferencedIdentifier() && path.node !== getterIdentifier) {
+        stop(path);
+      }
+    },
+    Super: stop,
+    ThisExpression: stop,
+  });
+  return readsValue;
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -378,6 +403,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
+      const getterIdentifier = this.jestObjGetterIdentifier;
       program.traverse({
         BlockStatement: {
           enter() {
@@ -427,8 +453,12 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           }
 
           // A statement without a block, such as `if (useMock) jest.mock('a')`,
-          // can read what the code above it sets.
-          if (!parent.isBlock() && !mockStmt.isExpressionStatement()) {
+          // and a call such as `jest.mock(file)` read what the code above sets.
+          if (
+            !parent.isBlock() &&
+            (!mockStmt.isExpressionStatement() ||
+              readsValueOutsideOfFunctions(mockStmt, getterIdentifier))
+          ) {
             return;
           }
 
