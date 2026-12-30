@@ -46,7 +46,7 @@ Run it when you change how mocks are created, called or restored, or when you ch
 node --allow-natives-syntax packages/jest-mock/__benchmarks__/test.mts
 ```
 
-`getMetadata` and `generateFromMetadata` are separate cases, because `jest-runtime` reads the metadata of a module once and can generate mocks from it many times.
+`getMetadata` and `generateFromMetadata` are separate cases, because `jest-runtime` reads the metadata of a module once per test file, and generates a mock from it again after `jest.resetModules()`.
 
 ## Tests
 
