@@ -142,6 +142,37 @@ Object.assign();
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement in a conditional statement that holds other code: conditional statement in a conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  if (process.env.MOCK_A) jest.mock('a');
+  if (process.env.MOCK_B) {
+    jest.mock('b');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  if (process.env.MOCK_A) _getJestObj().mock('a');
+  if (process.env.MOCK_B) {
+    _getJestObj().mock('b');
+  }
+  setup();
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
 
 require('x');
@@ -164,6 +195,37 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that holds other code: conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  jest.mock('a');
+} else {
+  const mockFactory = getFactory();
+  jest.mock('b', () => jest.requireActual(mockFactory));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  setup();
+} else {
+  _getJestObj().mock('b', () => jest.requireActual(mockFactory));
+  const mockFactory = getFactory();
+}
 
 `;
 
@@ -271,6 +333,33 @@ function _getJestObj() {
 }
 require('x');
 process.env.NODE_ENV = 'test';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a call in a \`try\`: conditional statement with a call in a \`try\` 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  try {
+    jest.mock('a');
+  } catch {}
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  try {
+    _getJestObj().mock('a');
+  } catch {}
+}
 
 `;
 
@@ -1033,6 +1122,37 @@ Object.assign();
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement in a conditional statement that holds other code: conditional statement in a conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  if (process.env.MOCK_A) jest.mock('a');
+  if (process.env.MOCK_B) {
+    jest.mock('b');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  if (process.env.MOCK_A) _getJestObj().mock('a');
+  if (process.env.MOCK_B) {
+    _getJestObj().mock('b');
+  }
+  setup();
+}
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
 
 require('x');
@@ -1055,6 +1175,37 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that holds other code: conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  jest.mock('a');
+} else {
+  const mockFactory = getFactory();
+  jest.mock('b', () => jest.requireActual(mockFactory));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  setup();
+} else {
+  _getJestObj().mock('b', () => jest.requireActual(mockFactory));
+  const mockFactory = getFactory();
+}
 
 `;
 
@@ -1162,6 +1313,33 @@ function _getJestObj() {
 }
 require('x');
 process.env.NODE_ENV = 'test';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a call in a \`try\`: conditional statement with a call in a \`try\` 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  try {
+    jest.mock('a');
+  } catch {}
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  try {
+    _getJestObj().mock('a');
+  } catch {}
+}
 
 `;
 

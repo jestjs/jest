@@ -257,9 +257,7 @@ if (process.env.MOCK_BANANA) {
 
 Jest 30 moved the statement only when it had no braces. With braces the call stayed below the imports, so the file's own import got the real module.
 
-Jest now throws when it cannot move the statement. There are two causes.
-
-The statement uses a variable that the same block declares, or a value that the code above it sets. This includes an imported value, since imports are loaded below a hoisted statement:
+Jest now throws when the statement uses a variable that the same block declares, or a value that the code above it sets. This includes an imported value, since imports are loaded below a hoisted statement:
 
 ```js
 const isCI = Boolean(process.env.CI);
@@ -284,24 +282,13 @@ if (require('./config').mockBanana) {
 
 Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
-The statement holds other code than hoisted calls, such as a `console.log`, a `require`, an early `return` or a `try`:
-
-```js
-// Error: it holds other code than hoisted calls.
-if (process.env.CI) {
-  console.log('Mocking banana');
-  jest.mock('./banana');
-}
-```
-
-Move the other code out of the statement:
+A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
 
 ```js
 if (process.env.CI) {
-  jest.mock('./banana');
-}
-if (process.env.CI) {
   console.log('Mocking banana');
+  // Runs before the `console.log`, but below the imports of the file.
+  jest.mock('./banana');
 }
 ```
 

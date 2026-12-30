@@ -965,16 +965,19 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
         'DoWhileStatement|ForInStatement|ForOfStatement|ForStatement|IfStatement|LabeledStatement|SwitchStatement|WhileStatement|WithStatement':
           {
             enter(statement: NodePath) {
+              const {node} = statement;
               if (
                 getterName == null ||
                 !statement.parentPath?.isBlock() ||
-                !isConditional(statement.node) ||
-                findConditionalAncestor(statement) ||
-                !findConditionalHoistedCall(statement.node, t)
+                !isConditional(node) ||
+                statement.findParent(path => movingStatements.has(path.node)) ||
+                !findConditionalHoistedCall(node, t) ||
+                // With other code the statement stays in place, and a call in
+                // it moves to the top of its own block.
+                findOtherCode(node)
               ) {
                 return;
               }
-              const {node} = statement;
               function buildError(culprit: Node, reason: string) {
                 return statement.hub.buildError(
                   culprit.loc ? culprit : node,
@@ -983,13 +986,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                 );
               }
 
-              const otherCode = findOtherCode(node);
-              if (otherCode) {
-                throw buildError(
-                  otherCode,
-                  'it holds other code than hoisted calls',
-                );
-              }
               const use = findUseOfSiblingVariable(
                 node,
                 getSiblingVariables(statement, getterName, t),

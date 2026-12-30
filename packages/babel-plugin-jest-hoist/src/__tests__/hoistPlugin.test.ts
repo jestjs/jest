@@ -618,7 +618,8 @@ function defineTests({
             } catch {}
           }
         `),
-        error: /it holds other code than hoisted calls/,
+        formatResult,
+        snapshot: true,
       },
       'conditional statement with a variable that another plugin adds for its test':
         {
@@ -779,11 +780,43 @@ function defineTests({
           if (process.env.MOCK) {
             setup();
             jest.mock('a');
+          } else {
+            const mockFactory = getFactory();
+            jest.mock('b', () => jest.requireActual(mockFactory));
           }
         `),
-        error:
-          /cannot be hoisted: it holds other code than hoisted calls.\nUse `jest.doMock`/,
+        formatResult,
+        snapshot: true,
       },
+      'conditional statement in a conditional statement that holds other code':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              setup();
+              if (process.env.MOCK_A) jest.mock('a');
+              if (process.env.MOCK_B) {
+                jest.mock('b');
+              }
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement in a conditional statement that holds other code and a variable that it uses':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const useMock = setup();
+              if (useMock) jest.mock('a');
+            }
+          `),
+          error:
+            /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+        },
       'conditional statement with a call that has no form that stays in place':
         {
           code: formatResult(`
