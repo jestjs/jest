@@ -193,12 +193,11 @@ jest.mock('a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const value = 1;
 _getJestObj().mock('a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('a');
 export const other = 2;
@@ -215,12 +214,11 @@ jest.mock('a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const value = 1;
 _getJestObj().mock('a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('x');
 
@@ -237,13 +235,12 @@ jest.mock('a', () => [first, second]);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const first = 1,
   second = 2;
 _getJestObj().mock('a', () => [first, second]);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('a');
 
@@ -770,12 +767,11 @@ jest.mock('a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const value = 1;
 _getJestObj().mock('a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('a');
 export const other = 2;
@@ -792,12 +788,11 @@ jest.mock('a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const value = 1;
 _getJestObj().mock('a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('x');
 
@@ -814,13 +809,12 @@ jest.mock('a', () => [first, second]);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 export const first = 1,
   second = 2;
 _getJestObj().mock('a', () => [first, second]);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 require('a');
 
