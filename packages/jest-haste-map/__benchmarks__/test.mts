@@ -56,6 +56,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {type BenchNode, Suite} from 'bench-node';
 import fs from 'graceful-fs';
+import {escapePathForRegex} from 'jest-regex-util';
 import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 import type {FileMetaData, InternalHasteMap} from '../src/types';
 
@@ -216,6 +217,13 @@ function writeFiles(root: string) {
   return wantedFiles;
 }
 
+// `HasteMap` adds the version control directories to the configured pattern.
+const ignorePattern = new RegExp(
+  ['dist', '.git', '.hg', '.sl']
+    .map(name => escapePathForRegex(path.sep + name + path.sep))
+    .join('|'),
+);
+
 async function crawl(root: string, forceNodeFilesystemAPI: boolean) {
   const {hasteMap} = await nodeCrawl({
     computeSha1: false,
@@ -224,7 +232,7 @@ async function crawl(root: string, forceNodeFilesystemAPI: boolean) {
     enableSymlinks: false,
     extensions: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'json'],
     forceNodeFilesystemAPI,
-    ignore: buildIgnoreMatcher(/[/\\]dist[/\\]/, false),
+    ignore: buildIgnoreMatcher(ignorePattern, false),
     retainAllFiles: false,
     rootDir: root,
     roots: [root],
@@ -247,11 +255,9 @@ async function assertFindsOnlyWantedFiles(
 }
 
 // `nodeCrawl` falls back to the Node walker without saying so when `find` lacks
-// the predicates it needs, as on Windows.
+// the predicates it needs, as on Windows. The first crawl of the process spawns
+// `find` to probe it, so this has to run after another native crawl.
 async function usesNativeFind(root: string) {
-  // The first crawl also spawns `find` to probe it, the second only to crawl.
-  await crawl(root, false);
-
   let spawned = false;
   const onSpawn = () => {
     spawned = true;
