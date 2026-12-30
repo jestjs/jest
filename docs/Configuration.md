@@ -1576,6 +1576,12 @@ module.exports = (path, options) => {
 };
 ```
 
+:::note
+
+The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
+
+:::
+
 ### `restoreMocks` \[boolean]
 
 Default: `false`

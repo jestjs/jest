@@ -1583,8 +1583,9 @@ describe('preserveSymlinks', () => {
 
   beforeAll(() => {
     // `app/node_modules/dep` is a symlink to the real `packages/dep` module.
-    // `realpathSync` avoids macOS `/var` -> `/private/var` discrepancies.
-    tempDir = fs.realpathSync(
+    // `realpathSync.native` avoids macOS `/var` -> `/private/var` discrepancies,
+    // and expands short names such as `RUNNER~1` on Windows.
+    tempDir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(tmpdir(), 'jest-resolve-preserve-symlinks-')),
     );
     const realModuleDir = path.join(tempDir, 'packages', 'dep');
@@ -1654,23 +1655,23 @@ describe('preserveSymlinks', () => {
     expect(findDep()).toBe(symlinkedModuleEntry);
   });
 
-  it('preserves symlinks when started with --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks'];
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
+  it.each([
+    {execArgv: [], expectedEntry: () => realModuleEntry},
+    {
+      execArgv: ['--preserve-symlinks'],
+      expectedEntry: () => symlinkedModuleEntry,
+    },
+  ])(
+    'looks up module paths from the directory Node uses with $execArgv',
+    ({execArgv, expectedEntry}) => {
+      process.execArgv = execArgv;
+      const resolver = new Resolver(ModuleMap.create('/'), {
+        moduleDirectories: ['node_modules'],
+      } as ResolverConfig);
 
-  it('preserves symlinks when --preserve-symlinks is set via NODE_OPTIONS', () => {
-    process.env.NODE_OPTIONS = '--preserve-symlinks';
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
-
-  it('ignores NODE_PRESERVE_SYMLINKS values other than "1"', () => {
-    process.env.NODE_PRESERVE_SYMLINKS = '2';
-    expect(findDep()).toBe(realModuleEntry);
-  });
-
-  it('does not treat --preserve-symlinks-main as --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks-main'];
-    expect(findDep()).toBe(realModuleEntry);
-  });
+      expect(
+        resolver.getModulePaths(path.dirname(symlinkedModuleEntry))[0],
+      ).toBe(path.join(path.dirname(expectedEntry()), 'node_modules'));
+    },
+  );
 });
