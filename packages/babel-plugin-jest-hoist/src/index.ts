@@ -298,11 +298,14 @@ function withoutWrappers(path: NodePath): NodePath {
 type Member = NodePath<MemberExpression | OptionalMemberExpression>;
 
 function getMemberOf(object: NodePath): Member | null {
+  if (object.key !== 'object') {
+    return null;
+  }
   const parent = object.parentPath;
-  const isMember =
-    parent?.isMemberExpression() === true ||
-    parent?.isOptionalMemberExpression() === true;
-  return isMember && object.key === 'object' ? (parent as Member) : null;
+  if (parent?.isMemberExpression() || parent?.isOptionalMemberExpression()) {
+    return parent;
+  }
+  return null;
 }
 
 function isDefaultKey(key: Node, computed: boolean): boolean {
