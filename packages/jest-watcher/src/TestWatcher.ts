@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import Emittery from 'emittery';
+// A default import here would make the published types need `esModuleInterop`
+import Emittery = require('emittery');
 
 type State = {
   interrupted: boolean;

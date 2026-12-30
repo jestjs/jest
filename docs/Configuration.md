@@ -1287,7 +1287,7 @@ When using multi-project runner, it's recommended to add a `displayName` for eac
 
 :::note
 
-With the `projects` option enabled, Jest will copy the root-level configuration options to each individual child configuration during the test run, resolving its values in the child's context. This means that string tokens like `<rootDir>` will point to the _child's root directory_ even if they are defined in the root-level configuration.
+Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options, set a [`preset`](#preset-string) in each project. Jest resolves a relative `preset` path from the project's `rootDir`, so use a package name or a path that is correct for that project. In a JavaScript or TypeScript config, you can also define the shared options as an object and spread it into each project's config (`{...sharedOptions, displayName: 'unit'}`). In both cases, `<rootDir>` in the shared options points to the project's `rootDir`. If a project is an object in the root config, its `rootDir` defaults to the directory of that config.
 
 :::
 
@@ -1575,6 +1575,12 @@ module.exports = (path, options) => {
   return options.defaultResolver(path, options);
 };
 ```
+
+:::note
+
+The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
+
+:::
 
 ### `restoreMocks` \[boolean]
 
@@ -2274,7 +2280,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
+### `testMatch` \[string | array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2302,7 +2308,7 @@ These pattern strings match against the full path. Use the `<rootDir>` string to
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$`
 
-The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
+The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [string | array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
 
 The following is a visualization of the default regex:
 
@@ -2724,10 +2730,10 @@ Default: `undefined`
 
 Specifies the memory limit for workers before they are recycled and is primarily a work-around for [this issue](https://github.com/jestjs/jest/issues/11956);
 
-After the worker has executed a test the memory usage of it is checked. If it exceeds the value specified the worker is killed and restarted. The limit can be specified in a number of different ways and whatever the result is `Math.floor` is used to turn it into an integer value:
+After the worker has executed a test the memory usage of it is checked. If it exceeds the value specified the worker is killed and restarted. The limit can be specified in a number of different ways:
 
 - `<= 1` - The value is assumed to be a percentage of system memory. So 0.5 sets the memory limit of the worker to half of the total system memory
-- `\> 1` - Assumed to be a fixed byte value. Because of the previous rule if you wanted a value of 1 byte (I don't know why) you could use `1.1`.
+- `\> 1` - Assumed to be a fixed byte value. To restart the worker after every test file, use a small value such as `2`, because `1` means all of the system memory
 - With units
   - `50%` - As above, a percentage of total system memory
   - `100KB`, `65MB`, etc - With units to denote a fixed memory limit.
@@ -2737,6 +2743,8 @@ After the worker has executed a test the memory usage of it is checked. If it ex
     - `MiB` - Mebibytes
     - `G` / `GB` - Gigabytes
     - `GiB` - Gibibytes
+
+The limit is rounded down to whole bytes. Except for `0`, it must be at least 2 bytes.
 
 :::caution
 

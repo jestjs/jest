@@ -6,6 +6,7 @@
  *
  */
 
+import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
 import type {NodePath} from '@babel/traverse';
 import type {
@@ -303,10 +304,38 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
+const IMPORTS_AND_EXPORTS = new Set<string>([
+  'ExportAllDeclaration',
+  'ExportDefaultDeclaration',
+  'ExportNamedDeclaration',
+  'ImportDeclaration',
+]);
+
+function isImportOrExport(statement: Statement): boolean {
+  return IMPORTS_AND_EXPORTS.has(statement.type);
+}
+
+// Another plugin can wrap the value in assignments, as the CommonJS transform
+// does for an export: `const a = exports.a = 1`. Those stay in place.
+function takeAssignments(
+  declarator: VariableDeclarator,
+  t: typeof babelCore.types,
+): Array<Statement> {
+  const {id, init} = declarator;
+  if (id.type !== 'Identifier' || init?.type !== 'AssignmentExpression') {
+    return [];
+  }
+  let innermost = init;
+  while (innermost.right.type === 'AssignmentExpression') {
+    innermost = innermost.right;
+  }
+  declarator.init = innermost.right;
+  innermost.right = t.identifier(id.name);
+  return [t.expressionStatement(init)];
+}
+
 /* eslint-disable sort-keys */
-export default function jestHoist(
-  babel: typeof import('@babel/core'),
-): PluginObj<{
+export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {
@@ -382,7 +411,15 @@ export default function jestHoist(
 
           const mockStmt = callExpr.getStatementParent();
 
-          if (!mockStmt?.parentPath.isBlock()) {
+          // For a braceless `if`/`loop` body, `getStatementParent()` returns
+          // the enclosing control-flow statement, whose parent is a block.
+          // Hoisting that statement would evaluate its condition before the
+          // declarations it depends on, so only hoist a plain expression
+          // statement that sits directly in a block.
+          if (
+            !mockStmt?.isExpressionStatement() ||
+            !mockStmt.parentPath.isBlock()
+          ) {
             return;
           }
 
@@ -398,6 +435,10 @@ export default function jestHoist(
           varDecl.parentPath.assertVariableDeclaration();
 
           const {kind, declarations} = varDecl.parent as VariableDeclaration;
+          const assignments = takeAssignments(varDecl.node, t);
+          if (assignments.length > 0) {
+            varDecl.parentPath.insertAfter(assignments);
+          }
           if (declarations.length === 1) {
             varDecl.parentPath.remove();
           } else {
@@ -408,6 +449,36 @@ export default function jestHoist(
       });
       const item = stack.pop()!;
       program.node.body.unshift(...item.vars, ...item.calls);
+
+      const getterName = this.jestObjGetterIdentifier?.name;
+      // An ES module has no `require`, and its imports run before its code.
+      if (getterName == null || !program.node.body.some(isImportOrExport)) {
+        return;
+      }
+      const jestImportName = program.scope.generateUidIdentifier(
+        JEST_GLOBALS_MODULE_JEST_EXPORT_NAME,
+      );
+      const getterIndex = program.node.body.findIndex(
+        statement =>
+          statement.type === 'FunctionDeclaration' &&
+          statement.id?.name === getterName,
+      );
+      program.node.body[getterIndex] = t.functionDeclaration(
+        t.identifier(getterName),
+        [],
+        t.blockStatement([t.returnStatement(t.cloneNode(jestImportName))]),
+      );
+      program.node.body.unshift(
+        t.importDeclaration(
+          [
+            t.importSpecifier(
+              jestImportName,
+              t.identifier(JEST_GLOBALS_MODULE_JEST_EXPORT_NAME),
+            ),
+          ],
+          t.stringLiteral(JEST_GLOBALS_MODULE_NAME),
+        ),
+      );
     },
   };
 }
