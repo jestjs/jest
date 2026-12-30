@@ -111,6 +111,16 @@ const IDVisitor = {
   ],
 };
 
+// A variable moves to the top of its `switch` case, where the code of another
+// case can't read it.
+function isInAnotherSwitchCase(declarator: NodePath, user: NodePath): boolean {
+  const switchCase = declarator.parentPath?.parentPath;
+  return (
+    switchCase?.isSwitchCase() === true &&
+    !user.findParent(path => path.node === switchCase.node)
+  );
+}
+
 const FUNCTIONS = Object.create(null) as Record<
   string,
   <T extends Node>(args: Array<NodePath<T>>) => boolean
@@ -159,7 +169,11 @@ FUNCTIONS.mock = args => {
         /^(?:__)?cov/.test(name);
 
       if (!isAllowedIdentifier) {
-        const binding = scope.bindings[name];
+        const ownBinding = scope.bindings[name];
+        const binding =
+          ownBinding && isInAnotherSwitchCase(ownBinding.path, id)
+            ? undefined
+            : ownBinding;
 
         if (binding?.path.isVariableDeclarator()) {
           const {node} = binding.path;

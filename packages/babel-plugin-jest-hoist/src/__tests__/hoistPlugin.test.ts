@@ -159,9 +159,6 @@ function defineTests({
           jest.mock('a', () => value);
 
           switch (process.env.MOCK) {
-            case 'b': {
-              break;
-            }
             default:
               const value = 2;
               jest.mock('b', () => value);
@@ -169,6 +166,19 @@ function defineTests({
         `),
         formatResult,
         snapshot: true,
+      },
+      'variable of another switch case used by a mock factory': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const value = 1;
+              jest.mock('a', () => value);
+              break;
+            case 'b':
+              jest.mock('b', () => value);
+          }
+        `),
+        error: /Invalid variable access: value/,
       },
       'required `jest` within `jest`': {
         code: formatResult(`
