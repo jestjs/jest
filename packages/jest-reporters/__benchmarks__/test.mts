@@ -25,19 +25,21 @@
  *  - convert: `CoverageReporter#getCoverageMap` merges what one reporter stored,
  *    and converts it to Istanbul's format through the source maps.
  *
- * With both providers, but measured with `babel`:
+ * With both providers:
  *  - untested files: `CoverageReporter#getCoverageMap` looks for files without
  *    coverage that match `collectCoverageFrom`. There are none, so it must not
- *    start workers.
- *  - glob threshold: `CoverageReporter#onRunComplete` checks all files against one
- *    glob in `coverageThreshold`.
+ *    start workers. The `v8` case leaves out the conversion.
+ *  - glob threshold, measured with `babel`: `CoverageReporter#onRunComplete`
+ *    checks all files against one glob in `coverageThreshold`, and adds up the
+ *    total for `global`.
  *
  * The reporter stores equal V8 coverage of a module once, so the `v8` cases run
  * with coverage that is equal in all test files, and with coverage that differs in
  * each of them. Real runs are between the two.
  *
  * Don't compare the providers with each other. No case includes the counting while
- * the tests run, and only the `v8` cases apply source maps.
+ * the tests run, or getting the results from V8, and only the `v8` cases apply
+ * source maps.
  *
  * This loads the measured code from `src` through Babel, and other packages from
  * their build.
@@ -233,7 +235,6 @@ async function runWithCollector(
     compileFunction(code, ['exports'], {filename})(moduleExports);
     runModule(moduleExports);
   }
-  await collector.stop();
   return collector;
 }
 
@@ -248,6 +249,7 @@ async function runWithV8Coverage(
       }
     }
   });
+  await collector.stop();
   const v8Coverage = collector.getResult();
   assert.strictEqual(v8Coverage.length, transforms.size);
   // Results from a worker don't share their strings, which the reporter compares.
@@ -363,8 +365,8 @@ function getHalfCoveredFile(filename: string): FileCoverageData {
   };
 }
 
-function createBabelReporter(
-  coverage: TestFileCoverage,
+function createReporter(
+  testResult: Partial<TestResult>,
   globalConfig: Partial<Config.GlobalConfig>,
 ) {
   const reporter = new CoverageReporter(
@@ -376,27 +378,59 @@ function createBabelReporter(
     }),
     {} as ConstructorParameters<typeof CoverageReporter>[1],
   );
-  reporter.onTestResult({} as Test, {coverage} as unknown as TestResult);
+  reporter.onTestResult({} as Test, testResult as TestResult);
   return reporter;
 }
 
-const createUntestedFilesReporter = (coverage: TestFileCoverage) =>
-  createBabelReporter(coverage, {
+// The provider stays `babel` for V8 results too. The reporter then looks them up,
+// but skips their conversion, which would hide the cost of the lookup.
+const createUntestedFilesReporter = (testResult: Partial<TestResult>) =>
+  createReporter(testResult, {
     collectCoverageFrom: ['**/*.js'],
     maxWorkers: 4,
   });
+
+const getContexts = (matchFilesWithGlob: () => Set<string>) =>
+  new Set([
+    {
+      config: makeProjectConfig(),
+      hasteFS: {matchFilesWithGlob},
+    } as unknown as TestContext,
+  ]);
+
+async function checkUntestedFiles(
+  testResult: Partial<TestResult>,
+  filenames: Array<string>,
+) {
+  const matchFiles = mock.fn(() => new Set(filenames));
+  const logError = mock.method(console, 'error');
+  const coverageMap = await createUntestedFilesReporter(
+    testResult,
+  ).getCoverageMap(getContexts(matchFiles));
+  logError.mock.restore();
+  assert.strictEqual(matchFiles.mock.callCount(), 1);
+  // The workers can't load the source, so a file that reaches one logs an error.
+  assert.strictEqual(logError.mock.callCount(), 0);
+  assert.deepStrictEqual(
+    coverageMap.files(),
+    Object.keys(testResult.coverage ?? {}),
+  );
+}
 
 const createThresholdReporter = (
   coverage: TestFileCoverage,
   directory: string,
   functions: number,
 ) =>
-  createBabelReporter(coverage, {
-    coverageThreshold: {
-      global: {},
-      [path.join(directory, '*.js')]: {functions},
+  createReporter(
+    {coverage},
+    {
+      coverageThreshold: {
+        global: {},
+        [path.join(directory, '*.js')]: {functions},
+      },
     },
-  });
+  );
 
 async function checkThreshold(coverage: TestFileCoverage, directory: string) {
   const passing = createThresholdReporter(coverage, directory, 50);
@@ -484,10 +518,13 @@ try {
     const collector = await runWithCollector(transforms, ({compute0}) => {
       compute0(1, {negate: false});
     });
+    collector.snapshotTransforms();
     const notLoadedAgain = transforms.keys().drop(MODULES_PER_RESET);
     for (const filename of notLoadedAgain) {
       transforms.delete(filename);
     }
+    // Only the snapshot still has the other modules when the collector stops.
+    await collector.stop();
     resetModules(collector);
     checkCollector(collector, modules);
 
@@ -501,20 +538,6 @@ try {
     }
     await checkThreshold(coverage, directory);
 
-    const contexts = new Set([
-      {
-        config: makeProjectConfig(),
-        hasteFS: {matchFilesWithGlob: () => new Set(Object.keys(coverage))},
-      } as unknown as TestContext,
-    ]);
-    const coverageMap =
-      await createUntestedFilesReporter(coverage).getCoverageMap(contexts);
-    assert.deepStrictEqual(coverageMap.files(), Object.keys(coverage));
-    assert.strictEqual(
-      coverageMap.getCoverageSummary().functions.covered,
-      moduleCount,
-    );
-
     suite.add(
       `v8: reset, ${RESETS} resets, ${MODULES_PER_RESET} of ${moduleCount} modules loaded again`,
       () => {
@@ -524,12 +547,26 @@ try {
     suite.add(`v8: filter, 1 test file, ${moduleCount} modules`, () => {
       collector.getResult();
     });
-    suite.add(`untested files: none, ${moduleCount} files`, async timer => {
-      const reporter = createUntestedFilesReporter(coverage);
-      timer!.start();
-      await reporter.getCoverageMap(contexts);
-      timer!.end(1);
-    });
+    for (const [provider, testResult, filenames] of [
+      ['babel', {coverage}, Object.keys(coverage)],
+      [
+        'v8',
+        structuredClone({v8Coverage: collector.getResult()}),
+        modules.keys().toArray(),
+      ],
+    ] as const) {
+      await checkUntestedFiles(testResult, filenames);
+      const contexts = getContexts(() => new Set(filenames));
+      suite.add(
+        `${provider}: untested files, 0 of ${moduleCount} files`,
+        async timer => {
+          const reporter = createUntestedFilesReporter(testResult);
+          timer!.start();
+          await reporter.getCoverageMap(contexts);
+          timer!.end(1);
+        },
+      );
+    }
     suite.add(`glob threshold: ${moduleCount} files`, async timer => {
       const reporter = createThresholdReporter(coverage, directory, 50);
       // The reporter keeps the map, so only the check is left to measure.
