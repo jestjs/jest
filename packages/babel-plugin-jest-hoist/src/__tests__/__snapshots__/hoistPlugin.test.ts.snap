@@ -271,6 +271,69 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist variable in a switch case named as one outside of it: variable in a switch case named as one outside of it 1`] = `
+
+const value = 1;
+jest.mock('a', () => value);
+
+switch (process.env.MOCK) {
+  case 'b': {
+    break;
+  }
+  default:
+    const value = 2;
+    jest.mock('b', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+switch (process.env.MOCK) {
+  case 'b': {
+    break;
+  }
+  default:
+    const value = 2;
+    _getJestObj().mock('b', () => value);
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist variable used by a mock factory in a class static block: variable used by a mock factory in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('x');
+    const value = 1;
+    jest.mock('a', () => value);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    const value = 1;
+    _getJestObj().mock('a', () => value);
+    require('x');
+  }
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist variable used by a mock factory in a switch case: variable used by a mock factory in a switch case 1`] = `
 
 switch (process.env.MOCK) {
@@ -608,6 +671,69 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable in a switch case named as one outside of it: variable in a switch case named as one outside of it 1`] = `
+
+const value = 1;
+jest.mock('a', () => value);
+
+switch (process.env.MOCK) {
+  case 'b': {
+    break;
+  }
+  default:
+    const value = 2;
+    jest.mock('b', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+switch (process.env.MOCK) {
+  case 'b': {
+    break;
+  }
+  default:
+    const value = 2;
+    _getJestObj().mock('b', () => value);
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable used by a mock factory in a class static block: variable used by a mock factory in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('x');
+    const value = 1;
+    jest.mock('a', () => value);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    const value = 1;
+    _getJestObj().mock('a', () => value);
+    require('x');
+  }
+}
 
 `;
 

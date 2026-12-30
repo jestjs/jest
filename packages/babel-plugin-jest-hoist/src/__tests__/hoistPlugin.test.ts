@@ -140,6 +140,36 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable used by a mock factory in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('x');
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable in a switch case named as one outside of it': {
+        code: formatResult(`
+          const value = 1;
+          jest.mock('a', () => value);
+
+          switch (process.env.MOCK) {
+            case 'b': {
+              break;
+            }
+            default:
+              const value = 2;
+              jest.mock('b', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'required `jest` within `jest`': {
         code: formatResult(`
           const {jest} = require('@jest/globals');
