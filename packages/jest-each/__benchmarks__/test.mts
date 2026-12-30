@@ -9,6 +9,9 @@
  * Measures how `.each` turns a table into tests, which is mostly the cost of
  * the titles. The tests are only recorded, not run.
  *
+ * Some cases run with 10 and with 1000 rows. If the larger one takes clearly
+ * more than 100 times as long, a cost grows faster than the number of rows.
+ *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/jest-each/__benchmarks__/test.mts
  */
@@ -72,6 +75,21 @@ function getCyclicObject(userCount: number) {
   return value;
 }
 
+// The arguments that a tagged template passes to its tag function.
+function createTemplateTable(rowCount: number): Table {
+  const values = getUsers(rowCount).flatMap(user => [
+    user.name,
+    user.id,
+    user.address.city,
+  ]);
+  const strings = [
+    '\n name | id | city \n',
+    ...createRows(values.length - 1, () => ' | '),
+    '\n',
+  ];
+  return [Object.assign(strings, {raw: strings}), ...values];
+}
+
 for (const rowCount of [10, 1000]) {
   const last = rowCount - 1;
   addCase({
@@ -87,6 +105,13 @@ for (const rowCount of [10, 1000]) {
     rowCount,
     table: [getUsers(rowCount)],
     title: '$name lives in $address.city',
+  });
+  addCase({
+    lastTitle: `user ${last} lives in city ${last}`,
+    name: 'tagged template',
+    rowCount,
+    table: createTemplateTable(rowCount),
+    title: '$name lives in $city',
   });
 }
 
@@ -106,25 +131,6 @@ addCase({
   table: [createRows(100, index => [getUser(index)])],
   title: 'accepts %j',
 });
-
-{
-  const strings = Object.assign(
-    ['\n name | id | city \n', ...createRows(2999, () => ' | '), '\n'],
-    {raw: []},
-  );
-  const values = getUsers(1000).flatMap(user => [
-    user.name,
-    user.id,
-    user.address.city,
-  ]);
-  addCase({
-    lastTitle: 'user 999 lives in city 999',
-    name: 'tagged template',
-    rowCount: 1000,
-    table: [strings, ...values],
-    title: '$name lives in $city',
-  });
-}
 
 addCase({
   lastTitle: 'handles {"users": [Array]}',
