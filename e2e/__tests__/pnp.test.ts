@@ -10,12 +10,15 @@ import {runYarnInstall} from '../Utils';
 import {json as runWithJson} from '../runJest';
 
 const DIR = path.resolve(__dirname, '..', 'pnp');
+const realPath = path.join(DIR, 'packages', 'peer-dependent', 'index.js');
+const env = {
+  YARN_ENABLE_GLOBAL_CACHE: 'false',
+  YARN_NODE_LINKER: 'pnp',
+};
+const options = {env, nodeOptions: `--require ${DIR}/.pnp.cjs`};
 
 beforeAll(() => {
-  runYarnInstall(DIR, {
-    YARN_ENABLE_GLOBAL_CACHE: 'false',
-    YARN_NODE_LINKER: 'pnp',
-  });
+  runYarnInstall(DIR, env);
 });
 
 it.each(['babel', 'v8'])(
@@ -31,19 +34,23 @@ it.each(['babel', 'v8'])(
         '--collectCoverageFrom=**/peer-dependent/index.js',
         `--coverageProvider=${coverageProvider}`,
       ],
-      {
-        env: {
-          YARN_ENABLE_GLOBAL_CACHE: 'false',
-          YARN_NODE_LINKER: 'pnp',
-        },
-        nodeOptions: `--require ${DIR}/.pnp.cjs`,
-      },
+      options,
     );
 
     expect(json.success).toBe(true);
     expect(json.numTotalTestSuites).toBe(3);
-    const realPath = path.join(DIR, 'packages', 'peer-dependent', 'index.js');
     expect(Object.keys(json.coverageMap ?? {})).toEqual([realPath]);
     expect(json.coverageMap).toMatchObject({[realPath]: {f: {0: 2}}});
   },
 );
+
+it('merges real and virtual paths with default coverage options', () => {
+  const {json} = runWithJson(DIR, ['--no-cache', '--coverage'], options);
+
+  expect(json.success).toBe(true);
+  expect(json.numTotalTestSuites).toBe(3);
+  expect(Object.keys(json.coverageMap ?? {})).not.toContainEqual(
+    expect.stringContaining(`${path.sep}__virtual__${path.sep}`),
+  );
+  expect(json.coverageMap).toMatchObject({[realPath]: {f: {0: 2}}});
+});

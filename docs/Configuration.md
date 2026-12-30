@@ -315,6 +315,12 @@ This option requires `collectCoverage` to be set to `true` or Jest to be invoked
 
 :::
 
+:::note
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path, such as `.yarn/__virtual__/foo-virtual-1234/1/packages/foo/src/index.js`, when another workspace imports it. The patterns have to match that path too, or the report misses the hits from those imports. For example, use `**/packages/*/src/**` instead of `packages/*/src/**`. If `rootDir` is the workspace itself, the virtual path starts with `../`, which `**/` does not match. Add a pattern such as `../../.yarn/__virtual__/*/*/packages/foo/src/**`.
+
+:::
+
 <details>
   <summary>Help:</summary>
 

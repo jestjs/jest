@@ -138,13 +138,39 @@ describe('getCoverageMap', () => {
   );
 
   describe("under Yarn Plug'n'Play", () => {
-    const virtualPath = path.resolve(
-      '.yarn',
-      '__virtual__',
-      'module-virtual-abc123',
-      '1',
-      'module.js',
+    const rootDir = path.dirname(url);
+    const [virtualPath, otherVirtualPath] = ['abc123', 'def456'].map(hash =>
+      path.join(
+        rootDir,
+        '.yarn',
+        '__virtual__',
+        `module-virtual-${hash}`,
+        '1',
+        'module.js',
+      ),
     );
+    const source = 'module.exports = 1;';
+    const sourceMap = {
+      mappings: 'AAAA,mBAAmB',
+      names: [],
+      sources: [virtualPath],
+      sourcesContent: [source],
+      version: 3,
+    };
+    const resolveVirtual = jest.fn(filePath =>
+      [virtualPath, otherVirtualPath].includes(filePath) ? url : null,
+    );
+    const findPnpApi = jest.fn(lookupPath => {
+      if (lookupPath === path.dirname(rootDir)) {
+        return null;
+      }
+      if (lookupPath !== rootDir) {
+        throw new Error(
+          `${lookupPath} is controlled by multiple pnpapi instances`,
+        );
+      }
+      return {resolveVirtual};
+    });
 
     const originalPnpVersion = Object.getOwnPropertyDescriptor(
       process.versions,
@@ -158,12 +184,16 @@ describe('getCoverageMap', () => {
       });
       jest.doMock('node:module', () => ({
         ...jest.requireActual('node:module'),
-        findPnpApi: () => ({
-          resolveVirtual: filePath => (filePath === virtualPath ? url : null),
-        }),
+        findPnpApi,
       }));
       jest.resetModules();
       CoverageReporter = require('../CoverageReporter').default;
+      const {createSourceMapStore} = require('istanbul-lib-source-maps');
+      createSourceMapStore.mockImplementation(
+        jest.requireActual('istanbul-lib-source-maps').createSourceMapStore,
+      );
+      findPnpApi.mockClear();
+      resolveVirtual.mockClear();
     });
 
     afterEach(() => {
@@ -175,6 +205,69 @@ describe('getCoverageMap', () => {
       jest.dontMock('node:module');
     });
 
+    function reportFile(
+      testReporter,
+      coverageProvider,
+      filePath,
+      hits,
+      sourceMapPath,
+    ) {
+      if (coverageProvider === 'babel') {
+        const fileCoverage = {
+          b: {},
+          branchMap: {},
+          f: {},
+          fnMap: {},
+          ...(sourceMapPath && {inputSourceMap: sourceMap}),
+          path: filePath,
+          s: {0: hits},
+          statementMap: {
+            0: {
+              end: {column: source.length, line: 1},
+              start: {column: 0, line: 1},
+            },
+          },
+        };
+        const coverage = {[filePath]: fileCoverage};
+        testReporter.onTestResult({}, {coverage});
+        expect(Object.keys(coverage)).toEqual([filePath]);
+        expect(fileCoverage.path).toBe(filePath);
+        expect(fileCoverage.s).toEqual({0: hits});
+      } else {
+        testReporter.onTestResult(
+          {},
+          {
+            v8Coverage: [
+              {
+                codeTransformResult: {
+                  code: source,
+                  originalCode: source,
+                  sourceMapPath,
+                },
+                result: {
+                  functions: [
+                    {
+                      functionName: '',
+                      isBlockCoverage: true,
+                      ranges: [
+                        {
+                          count: hits,
+                          endOffset: source.length,
+                          startOffset: 0,
+                        },
+                      ],
+                    },
+                  ],
+                  scriptId: '1',
+                  url: filePath,
+                },
+              },
+            ],
+          },
+        );
+      }
+    }
+
     test.each([
       ['babel', false, true],
       ['babel', true, true],
@@ -185,25 +278,17 @@ describe('getCoverageMap', () => {
     ])(
       'reports %s coverage under the real path (source map: %s, real path loaded: %s)',
       async (coverageProvider, useSourceMap, loadRealPath) => {
-        const {createSourceMapStore} = require('istanbul-lib-source-maps');
-        createSourceMapStore.mockImplementation(
-          jest.requireActual('istanbul-lib-source-maps').createSourceMapStore,
-        );
         const {worker} = require('../CoverageWorker');
         const testReporter = new CoverageReporter(
-          {coverageProvider, maxWorkers: 1},
+          {coverageProvider, maxWorkers: 1, rootDir},
           {},
         );
-        const source = 'module.exports = 1;';
-        const sourceMap = {
-          mappings: 'AAAA,mBAAmB',
-          names: [],
-          sources: [virtualPath],
-          sourcesContent: [source],
-          version: 3,
-        };
-        const sourceMapPath = path.join(directory, 'virtual.map');
-        fs.writeFileSync(sourceMapPath, JSON.stringify(sourceMap));
+        const sourceMapPath = useSourceMap
+          ? path.join(directory, 'virtual.map')
+          : undefined;
+        if (sourceMapPath) {
+          fs.writeFileSync(sourceMapPath, JSON.stringify(sourceMap));
+        }
 
         const files = [
           [useSourceMap ? path.resolve('compiled.js') : virtualPath, 2],
@@ -213,68 +298,20 @@ describe('getCoverageMap', () => {
         }
 
         for (const [filePath, hits] of files) {
-          const mapSource = useSourceMap && filePath !== url;
-          if (coverageProvider === 'babel') {
-            const fileCoverage = {
-              b: {},
-              branchMap: {},
-              f: {},
-              fnMap: {},
-              ...(mapSource && {inputSourceMap: sourceMap}),
-              path: filePath,
-              s: {0: hits},
-              statementMap: {
-                0: {
-                  end: {column: source.length, line: 1},
-                  start: {column: 0, line: 1},
-                },
-              },
-            };
-            const coverage = {[filePath]: fileCoverage};
-            testReporter.onTestResult({}, {coverage});
-            expect(Object.keys(coverage)).toEqual([filePath]);
-            expect(fileCoverage.path).toBe(filePath);
-            expect(fileCoverage.s).toEqual({0: hits});
-          } else {
-            testReporter.onTestResult(
-              {},
-              {
-                v8Coverage: [
-                  {
-                    codeTransformResult: {
-                      code: source,
-                      originalCode: source,
-                      sourceMapPath: mapSource ? sourceMapPath : undefined,
-                    },
-                    result: {
-                      functions: [
-                        {
-                          functionName: '',
-                          isBlockCoverage: true,
-                          ranges: [
-                            {
-                              count: hits,
-                              endOffset: source.length,
-                              startOffset: 0,
-                            },
-                          ],
-                        },
-                      ],
-                      scriptId: '1',
-                      url: filePath,
-                    },
-                  },
-                ],
-              },
-            );
-          }
+          reportFile(
+            testReporter,
+            coverageProvider,
+            filePath,
+            hits,
+            filePath === url ? undefined : sourceMapPath,
+          );
         }
         const coverageMap = await testReporter.getCoverageMap(
           new Set([
             {
               config: {
                 collectCoverageFrom: ['*.js'],
-                rootDir: path.dirname(url),
+                rootDir,
               },
               hasteFS: {matchFilesWithGlob: () => [url]},
             },
@@ -292,6 +329,81 @@ describe('getCoverageMap', () => {
         const {createContext} = require('istanbul-lib-report');
         const {sourceFinder} = createContext.mock.lastCall[0];
         expect(sourceFinder(url)).toBe(source);
+      },
+    );
+
+    test.each(['babel', 'v8'])(
+      'merges %s coverage from two virtual paths and the real path',
+      async coverageProvider => {
+        const reporter = new CoverageReporter({coverageProvider, rootDir}, {});
+        reportFile(reporter, coverageProvider, virtualPath, 2);
+        reportFile(reporter, coverageProvider, otherVirtualPath, 3);
+        reportFile(reporter, coverageProvider, url, 1);
+
+        const map = await reporter.getCoverageMap(new Set());
+        expect(map.files()).toEqual([url]);
+        expect(map.fileCoverageFor(url).s).toEqual({0: 6});
+      },
+    );
+
+    test('resolves a shared V8 file once across test results', async () => {
+      const reporter = new CoverageReporter(
+        {coverageProvider: 'v8', rootDir},
+        {},
+      );
+      reportFile(reporter, 'v8', virtualPath, 1);
+      reportFile(reporter, 'v8', virtualPath, 2);
+
+      const map = await reporter.getCoverageMap(new Set());
+      expect(map.files()).toEqual([url]);
+      expect(map.fileCoverageFor(url).s).toEqual({0: 3});
+      expect(findPnpApi.mock.calls).toEqual([[rootDir]]);
+      expect(
+        resolveVirtual.mock.calls.filter(([file]) => file === virtualPath),
+      ).toEqual([[virtualPath]]);
+    });
+
+    test('finds the PnP API from the working directory when rootDir is above the project', async () => {
+      const parentDir = path.dirname(rootDir);
+      const reporter = new CoverageReporter(
+        {coverageProvider: 'v8', rootDir: parentDir},
+        {},
+      );
+      reportFile(reporter, 'v8', virtualPath, 1);
+
+      const map = await reporter.getCoverageMap(new Set());
+      expect(map.files()).toEqual([url]);
+      expect(findPnpApi.mock.calls).toEqual([[parentDir], [rootDir]]);
+    });
+
+    test.each([
+      ['babel', 1],
+      ['babel', 0],
+      ['v8', 1],
+      ['v8', 0],
+    ])(
+      'checks a real-path threshold for %s coverage (virtual hits: %s)',
+      async (coverageProvider, virtualHits) => {
+        const reporter = new CoverageReporter(
+          {
+            coverageProvider,
+            coverageThreshold: {[url]: {statements: 100}},
+            rootDir,
+          },
+          {},
+        );
+        reporter.log = jest.fn();
+        reportFile(reporter, coverageProvider, url, 0);
+        reportFile(reporter, coverageProvider, virtualPath, virtualHits);
+
+        await reporter.onRunComplete(new Set(), {});
+        if (virtualHits > 0) {
+          expect(reporter.getLastError()).toBeUndefined();
+        } else {
+          expect(reporter.getLastError()?.message).toBe(
+            `Jest: Coverage for statements (0%) does not meet "${url}" threshold (100%)`,
+          );
+        }
       },
     );
   });

@@ -31,8 +31,8 @@ import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
+import createPnpVirtualResolver from './createPnpVirtualResolver';
 import getWatermarks from './getWatermarks';
-import resolvePnpVirtual from './resolvePnpVirtual';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
@@ -139,6 +139,7 @@ export default class CoverageReporter extends BaseReporter {
   private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
+  private readonly _resolvePnpVirtual: (filePath: string) => string;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
@@ -150,6 +151,7 @@ export default class CoverageReporter extends BaseReporter {
     this._coverageMap = istanbulCoverage.createCoverageMap({});
     this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
+    this._resolvePnpVirtual = createPnpVirtualResolver(globalConfig.rootDir);
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._v8ScriptsByUrl = new Map();
   }
@@ -172,7 +174,7 @@ export default class CoverageReporter extends BaseReporter {
     codeTransformResult: RuntimeTransformResult | undefined,
     result: V8CoverageResult[number]['result'],
   ): void {
-    const url = resolvePnpVirtual(result.url);
+    const url = this._resolvePnpVirtual(result.url);
     const scripts = this._v8ScriptsByUrl.get(url) ?? [];
     this._v8ScriptsByUrl.set(url, scripts);
 
@@ -300,7 +302,7 @@ export default class CoverageReporter extends BaseReporter {
 
     const testedFiles = new Set([
       ...this._v8ScriptsByUrl.keys(),
-      ...Object.keys(this._coverageMap.data ?? {}).map(resolvePnpVirtual),
+      ...Object.keys(this._coverageMap.data ?? {}).map(this._resolvePnpVirtual),
     ]);
     for (const filename of candidateConfigsByPath.keys()) {
       if (testedFiles.has(filename)) {
@@ -664,7 +666,7 @@ export default class CoverageReporter extends BaseReporter {
       const hasSingleSource = sourceMap?.sources.length === 1;
 
       for (const [index, filePath] of Object.keys(coverageData).entries()) {
-        const realPath = resolvePnpVirtual(filePath);
+        const realPath = this._resolvePnpVirtual(filePath);
         if (realPath !== filePath) {
           // Keep the original key until Istanbul merges entries by their paths.
           coverageData[filePath].path = realPath;
@@ -728,7 +730,7 @@ export default class CoverageReporter extends BaseReporter {
       map = istanbulCoverage.createCoverageMap({});
 
       for (const filePath of mapWithVirtualPaths.files()) {
-        const realPath = resolvePnpVirtual(filePath);
+        const realPath = this._resolvePnpVirtual(filePath);
         const {data} = mapWithVirtualPaths.fileCoverageFor(filePath);
         map.addFileCoverage({...data, path: realPath});
         if (realPath !== filePath) {
