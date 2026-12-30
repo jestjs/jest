@@ -5,6 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import * as fs from 'graceful-fs';
+import {cleanup} from '../Utils';
 import runJest from '../runJest';
 
 const COUNT_KEYS = [
@@ -106,6 +110,55 @@ describe('jest --collect-tests', () => {
 
     expect(exitCode).toBe(0);
     expect(stdout).toContain('No tests found');
+  });
+
+  const noMatchArgs = [
+    '--collect-tests',
+    '--json',
+    '--testPathPatterns=nonexistent',
+  ];
+  const emptyResults = {
+    numTotalTestSuites: 0,
+    numTotalTests: 0,
+    success: true,
+    testResults: [],
+  };
+
+  test('prints empty JSON results when no test files match', () => {
+    const beforeRun = Date.now();
+    const {exitCode, stdout} = runJest('each', noMatchArgs);
+
+    expect(exitCode).toBe(0);
+    const results = JSON.parse(stdout);
+    expect(results).toMatchObject(emptyResults);
+    expect(results.startTime).toBeGreaterThanOrEqual(beforeRun);
+    expect(results.startTime).toBeLessThanOrEqual(Date.now());
+  });
+
+  test('replaces stale JSON in --outputFile when no test files match', () => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
+    try {
+      const outputFile = path.join(dir, 'results.json');
+      fs.writeFileSync(outputFile, '{"numTotalTests":1}');
+      const processor = path.resolve(
+        __dirname,
+        '../test-results-processor/processorAsync.js',
+      );
+      const {exitCode, stdout} = runJest('each', [
+        ...noMatchArgs,
+        `--outputFile=${outputFile}`,
+        `--testResultsProcessor=${processor}`,
+      ]);
+
+      expect(exitCode).toBe(0);
+      expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toMatchObject({
+        ...emptyResults,
+        processed: true,
+      });
+      expect(stdout).toBe('');
+    } finally {
+      cleanup(dir);
+    }
   });
 
   // The fixture's runnable tests all pass, so the per-status breakdown collected
