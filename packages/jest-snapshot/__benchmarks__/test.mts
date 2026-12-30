@@ -37,7 +37,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const CASES = ['match', 'skip', 'write'] as const;
 type Case = (typeof CASES)[number];
@@ -195,9 +199,6 @@ function timeCase(cwd: string, name: Case, count: number) {
 
   return {baselineSamples, totalSamples};
 }
-
-const formatSamples = (samples: Array<number>) =>
-  samples.map(sample => sample.toFixed(0)).join(' ');
 
 const onlyCase = process.argv[2] as Case | undefined;
 assert.ok(
