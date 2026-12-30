@@ -58,6 +58,30 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist both branches of a statement without a block within a block: both branches of a statement without a block within a block 1`] = `
+
+if (process.env.CI) {
+  require('z');
+  if (process.env.MOCK) jest.mock('z');
+  else jest.unmock('z');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+if (process.env.CI) {
+  if (process.env.MOCK) _getJestObj().mock('z');
+  else _getJestObj().unmock('z');
+  require('z');
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist both branches of a statement without a block: both branches of a statement without a block 1`] = `
 
 require('x');
@@ -129,6 +153,36 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist comments on variables used by a mock factory: comments on variables used by a mock factory 1`] = `
+
+require('x');
+
+// above both
+const first = 1,
+  second = 2;
+jest.mock('a', () => [first, second]);
+
+const last = 3; // on its line
+jest.mock('b', () => last);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+// above both
+const first = 1,
+  second = 2;
+const last = 3; // on its line
+_getJestObj().mock('a', () => [first, second]);
+_getJestObj().mock('b', () => last);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist exported variable used by a mock factory below a \`require\` call: exported variable used by a mock factory below a \`require\` call 1`] = `
 
 require('a');
@@ -170,6 +224,29 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist exported variables that are all used by a mock factory: exported variables that are all used by a mock factory 1`] = `
+
+require('a');
+
+export const first = 1,
+  second = 2;
+jest.mock('a', () => [first, second]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+export const first = 1,
+  second = 2;
+_getJestObj().mock('a', () => [first, second]);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('a');
 
 `;
 
@@ -530,6 +607,30 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist both branches of a statement without a block within a block: both branches of a statement without a block within a block 1`] = `
+
+if (process.env.CI) {
+  require('z');
+  if (process.env.MOCK) jest.mock('z');
+  else jest.unmock('z');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+if (process.env.CI) {
+  if (process.env.MOCK) _getJestObj().mock('z');
+  else _getJestObj().unmock('z');
+  require('z');
+}
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist both branches of a statement without a block: both branches of a statement without a block 1`] = `
 
 require('x');
@@ -601,6 +702,38 @@ require('x');
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist comments on variables used by a mock factory: comments on variables used by a mock factory 1`] = `
+
+require('x');
+
+// above both
+const first = 1,
+  second = 2;
+jest.mock('a', () => [first, second]);
+
+const last = 3; // on its line
+jest.mock('b', () => last);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+// above both
+
+// on its line
+const first = 1,
+  second = 2;
+const last = 3;
+_getJestObj().mock('a', () => [first, second]);
+_getJestObj().mock('b', () => last);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist exported variable used by a mock factory below a \`require\` call: exported variable used by a mock factory below a \`require\` call 1`] = `
 
 require('a');
@@ -642,6 +775,29 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist exported variables that are all used by a mock factory: exported variables that are all used by a mock factory 1`] = `
+
+require('a');
+
+export const first = 1,
+  second = 2;
+jest.mock('a', () => [first, second]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+export const first = 1,
+  second = 2;
+_getJestObj().mock('a', () => [first, second]);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('a');
 
 `;
 

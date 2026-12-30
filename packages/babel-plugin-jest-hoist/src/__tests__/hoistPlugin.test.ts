@@ -213,6 +213,42 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'both branches of a statement without a block within a block': {
+        code: formatResult(`
+          if (process.env.CI) {
+            require('z');
+            if (process.env.MOCK) jest.mock('z');
+            else jest.unmock('z');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comments on variables used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          // above both
+          const first = 1,
+            second = 2;
+          jest.mock('a', () => [first, second]);
+
+          const last = 3; // on its line
+          jest.mock('b', () => last);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variables that are all used by a mock factory': {
+        code: formatResult(`
+          require('a');
+
+          export const first = 1, second = 2;
+          jest.mock('a', () => [first, second]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'imported jest.mock within jest.mock': {
         code: formatResult(`
           import {jest} from '@jest/globals';

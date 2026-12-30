@@ -401,22 +401,32 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
-          // should be assert function, but it's not. So let's cast below
-          varDecl.parentPath.assertVariableDeclaration();
-          if (!hoistedVariables.has(varDecl.node)) {
+          // A declaration that moved as a whole took its other variables along.
+          if (
+            !hoistedVariables.has(varDecl.node) ||
+            varDecl.findParent(path => path.removed)
+          ) {
             return;
           }
+
+          // should be assert function, but it's not. So let's cast below
+          varDecl.parentPath.assertVariableDeclaration();
 
           const declaration = varDecl.parent as VariableDeclaration;
           const exportPath = varDecl.parentPath.parentPath;
           const isExported = exportPath?.isExportNamedDeclaration() === true;
           const {vars} = stack.at(-1)!;
 
-          if (declaration.declarations.length === 1) {
+          const movesAsAWhole = declaration.declarations.every(declarator =>
+            hoistedVariables.has(declarator),
+          );
+          if (movesAsAWhole) {
             const statement = isExported ? exportPath : varDecl.parentPath;
             const {node} = statement;
-            // The same comments are the leading ones of the next statement.
-            node.trailingComments = null;
+            // The comments on the lines below belong to the next statement.
+            node.trailingComments = node.trailingComments?.filter(
+              comment => comment.loc?.start.line === node.loc?.end.line,
+            );
             statement.remove();
             vars.push(node);
             return;
