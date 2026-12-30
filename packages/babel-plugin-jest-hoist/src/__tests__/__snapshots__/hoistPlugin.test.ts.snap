@@ -202,6 +202,40 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist exported variables declared together with the CommonJS transform: exported variables declared together with the CommonJS transform 1`] = `
+
+export const value = 1,
+  other = 2;
+export const first = 3,
+  second = load();
+
+jest.mock('a', () => [value, other, first]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+const value = 1,
+  other = 2;
+const first = 3;
+_getJestObj().mock('a', () => [value, other, first]);
+Object.defineProperty(exports, '__esModule', {
+  value: true,
+});
+exports.value = exports.second = exports.other = exports.first = void 0;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+exports.value = value;
+exports.other = other;
+const second = (exports.second = load());
+exports.first = first;
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist exported variables that are all used by a mock factory: exported variables that are all used by a mock factory 1`] = `
 
 require('a');
@@ -221,6 +255,39 @@ function _getJestObj() {
   return _jest;
 }
 require('a');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist exported variables used by a mock factory with the CommonJS transform: exported variables used by a mock factory with the CommonJS transform 1`] = `
+
+export const value = 1;
+export const other = 2;
+const renamed = 3;
+
+jest.mock('a', () => [value, renamed]);
+
+export {renamed as first, renamed as second};
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+const value = 1;
+const renamed = 3;
+_getJestObj().mock('a', () => [value, renamed]);
+Object.defineProperty(exports, '__esModule', {
+  value: true,
+});
+exports.value = exports.second = exports.other = exports.first = void 0;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+exports.value = value;
+const other = (exports.other = 2);
+exports.second = exports.first = renamed;
 
 `;
 
@@ -474,6 +541,25 @@ function _getJestObj() {
 }
 require('x');
 const other = require('y');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist variable of a \`for\` statement used by a mock factory: variable of a \`for\` statement used by a mock factory 1`] = `
+
+for (var value = 1; ;) break;
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+for (;;) break;
 
 `;
 
@@ -745,6 +831,40 @@ require('x');
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist exported variables declared together with the CommonJS transform: exported variables declared together with the CommonJS transform 1`] = `
+
+export const value = 1,
+  other = 2;
+export const first = 3,
+  second = load();
+
+jest.mock('a', () => [value, other, first]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+const value = 1,
+  other = 2;
+const first = 3;
+_getJestObj().mock('a', () => [value, other, first]);
+Object.defineProperty(exports, '__esModule', {
+  value: true,
+});
+exports.value = exports.second = exports.other = exports.first = void 0;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+exports.value = value;
+exports.other = other;
+const second = (exports.second = load());
+exports.first = first;
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist exported variables that are all used by a mock factory: exported variables that are all used by a mock factory 1`] = `
 
 require('a');
@@ -764,6 +884,39 @@ function _getJestObj() {
   return _jest;
 }
 require('a');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist exported variables used by a mock factory with the CommonJS transform: exported variables used by a mock factory with the CommonJS transform 1`] = `
+
+export const value = 1;
+export const other = 2;
+const renamed = 3;
+
+jest.mock('a', () => [value, renamed]);
+
+export {renamed as first, renamed as second};
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+const value = 1;
+const renamed = 3;
+_getJestObj().mock('a', () => [value, renamed]);
+Object.defineProperty(exports, '__esModule', {
+  value: true,
+});
+exports.value = exports.second = exports.other = exports.first = void 0;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+exports.value = value;
+const other = (exports.other = 2);
+exports.second = exports.first = renamed;
 
 `;
 
@@ -1017,6 +1170,25 @@ function _getJestObj() {
 }
 require('x');
 const other = require('y');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable of a \`for\` statement used by a mock factory: variable of a \`for\` statement used by a mock factory 1`] = `
+
+for (var value = 1; ;) break;
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+for (;;) break;
 
 `;
 
