@@ -394,7 +394,9 @@ export class JestGlobals {
         : this.environment.fakeTimersModern;
       // Without the project config, since it merges that in by itself and has to
       // know which options are from this call.
-      fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      fakeTimersImpl!.useFakeTimers(
+        fakeTimersConfig as Config.FakeTimersConfig | undefined,
+      );
       this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
