@@ -459,6 +459,32 @@ describe('fake timers in the timeout error', () => {
     expect(exitCode).toBe(1);
   });
 
+  testInCircus('do not hide a timeout when `setTimeout` throws', () => {
+    writeFiles(DIR, {
+      '__tests__/a-banana.js': `
+        const realSetTimeout = setTimeout;
+        afterEach(() => {
+          globalThis.setTimeout = realSetTimeout;
+        });
+        test('banana', () => {
+          const {proxy, revoke} = Proxy.revocable(setTimeout, {});
+          globalThis.setTimeout = proxy;
+          revoke();
+          return new Promise(() => {});
+        });
+        test('next', () => {
+          throw new Error('next test ran');
+        });
+      `,
+      'package.json': '{"jest": {"testTimeout": 100}}',
+    });
+
+    const {stderr, exitCode} = runJest(DIR);
+    expect(stderr).toMatch('Exceeded timeout of 100 ms for a test.');
+    expect(stderr).toMatch('next test ran');
+    expect(exitCode).toBe(1);
+  });
+
   testInCircus('are not needed when `setTimeout` is missing', () => {
     writeFiles(DIR, {
       '__tests__/a-banana.js': `
