@@ -2392,11 +2392,6 @@ describe('ScriptTransformer', () => {
   });
 
   describe('real paths', () => {
-    const isCaseInsensitive =
-      jest
-        .requireActual<typeof import('fs')>('fs')
-        .lstatSync(__filename.toUpperCase(), {throwIfNoEntry: false}) != null;
-
     let directory: string;
     let nativePath: typeof import('path');
 
@@ -2488,7 +2483,7 @@ describe('ScriptTransformer', () => {
       ]);
     });
 
-    (isCaseInsensitive ? it : it.skip)(
+    (isCaseInsensitive(tmpdir()) ? it : it.skip)(
       'keeps the case of the file name as given',
       async () => {
         const filename = nativePath.join(directory, 'first', 'Index.js');
@@ -2728,6 +2723,22 @@ describe('ScriptTransformer', () => {
     });
   });
 });
+
+function isCaseInsensitive(parentDirectory: string): boolean {
+  const {lstatSync, mkdtempSync, rmdirSync} =
+    jest.requireActual<typeof import('fs')>('fs');
+  const probe = mkdtempSync(`${parentDirectory}/jest-transform-case-`);
+  const swappedCase = probe.replace(
+    'jest-transform-case-',
+    'JEST-TRANSFORM-CASE-',
+  );
+
+  try {
+    return lstatSync(swappedCase, {throwIfNoEntry: false}) != null;
+  } finally {
+    rmdirSync(probe);
+  }
+}
 
 function getTransformOptions(instrument: boolean): ReducedTransformOptions {
   return {
