@@ -1518,12 +1518,6 @@ The `defaultResolver` passed as an option is the Jest default resolver which mig
 
 :::
 
-:::note
-
-The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
-
-:::
-
 For example, if you want to respect Browserify's [`"browser"` field](https://github.com/browserify/browserify-handbook/blob/master/readme.markdown#browser-field), you can use the following resolver:
 
 ```js title="resolver.js"
@@ -1581,6 +1575,12 @@ module.exports = (path, options) => {
   return options.defaultResolver(path, options);
 };
 ```
+
+:::note
+
+The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
+
+:::
 
 ### `restoreMocks` \[boolean]
 

@@ -1655,26 +1655,6 @@ describe('preserveSymlinks', () => {
     expect(findDep()).toBe(symlinkedModuleEntry);
   });
 
-  it('preserves symlinks when started with --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks'];
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
-
-  it('preserves symlinks when --preserve-symlinks is set via NODE_OPTIONS', () => {
-    process.env.NODE_OPTIONS = '--preserve-symlinks';
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
-
-  it('ignores NODE_PRESERVE_SYMLINKS values other than "1"', () => {
-    process.env.NODE_PRESERVE_SYMLINKS = '2';
-    expect(findDep()).toBe(realModuleEntry);
-  });
-
-  it('does not treat --preserve-symlinks-main as --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks-main'];
-    expect(findDep()).toBe(realModuleEntry);
-  });
-
   it.each([
     {execArgv: [], expectedEntry: () => realModuleEntry},
     {
