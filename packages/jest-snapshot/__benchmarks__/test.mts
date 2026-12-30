@@ -44,6 +44,10 @@ type Case = (typeof CASES)[number];
 
 const SNAPSHOT_COUNTS = [2000, 10_000];
 
+// Sorting is cheapest when the names are already in order. This prime does not
+// divide any of the counts, so its multiples give every test its own number.
+const NAME_STEP = 7919;
+
 const TEST_SOURCE = `
 const testCount = Number(process.env.BENCHMARK_TESTS);
 const onlyFirst = process.env.BENCHMARK_CASE === 'skip';
@@ -51,8 +55,9 @@ const useSnapshots = process.env.BENCHMARK_SNAPSHOTS === 'true';
 
 for (let index = 0; index < testCount; index++) {
   const testFn = onlyFirst && index > 0 ? test.skip : test;
-  testFn('test ' + index, () => {
-    const user = {active: true, id: index, name: 'user ' + index, tags: ['a', 'b']};
+  const id = (index * ${NAME_STEP}) % testCount;
+  testFn('test ' + id, () => {
+    const user = {active: true, id, name: 'user ' + id, tags: ['a', 'b']};
     if (useSnapshots) {
       expect(user).toMatchSnapshot();
     } else {
@@ -62,11 +67,11 @@ for (let index = 0; index < testCount; index++) {
 }
 `;
 
-const getSnapshot = (index: number) => `
+const getSnapshot = (id: number) => `
 {
   "active": true,
-  "id": ${index},
-  "name": "user ${index}",
+  "id": ${id},
+  "name": "user ${id}",
   "tags": [
     "a",
     "b",
@@ -172,10 +177,7 @@ function timeCase(cwd: string, name: Case, count: number) {
   const baselineSamples = timeJest(cwd, {...env, BENCHMARK_SNAPSHOTS: 'false'});
 
   const snapshotData = Object.fromEntries(
-    Array.from({length: count}, (_, index) => [
-      `test ${index} 1`,
-      getSnapshot(index),
-    ]),
+    Array.from({length: count}, (_, id) => [`test ${id} 1`, getSnapshot(id)]),
   );
   saveSnapshotFile(snapshotData, snapshotPath);
   const expectedFile = fs.readFileSync(snapshotPath, 'utf8');
