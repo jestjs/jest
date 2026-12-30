@@ -1,11 +1,64 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "labels": ["full-ci"],
   "minimumReleaseAge": "3 days",
   "lockFileMaintenance": {
     "enabled": true,
     "automerge": false
   },
   "rangeStrategy": "replace",
-  "postUpdateOptions": ["yarnDedupeHighest"]
+  "postUpdateOptions": ["yarnDedupeHighest"],
+  "packageRules": [
+    {
+      "description": "Match the lowest supported Node version",
+      "matchPackageNames": ["@tsconfig/node**"],
+      "matchUpdateTypes": ["replacement"],
+      "enabled": false
+    },
+    {
+      "description": "These e2e fixtures test a specific version of the dependency",
+      "matchFileNames": [
+        "e2e/custom-jsdom-version/**",
+        "e2e/native-esm/**",
+        "e2e/require-missing-ext/**",
+        "e2e/to-match-inline-snapshot-with-prettier-3/**"
+      ],
+      "matchDepNames": ["discord.js", "isolated-vm", "jsdom", "prettier"],
+      "enabled": false
+    },
+    {
+      "description": "Aliases that must stay on Prettier 2",
+      "matchDepNames": ["prettier-2", "prettier-v2", "@types/prettier-v2"],
+      "enabled": false
+    },
+    {
+      "description": "Loaded inside the test sandbox, and newer majors are ESM only",
+      "matchDepNames": [
+        "@babel/**",
+        "ansi-escapes",
+        "ansi-regex",
+        "ansi-styles",
+        "camelcase",
+        "chai",
+        "chalk",
+        "detect-newline",
+        "emittery",
+        "execa",
+        "fast-check",
+        "get-stream",
+        "is-generator-fn",
+        "leven",
+        "p-limit",
+        "slash",
+        "string-length",
+        "strip-bom",
+        "strip-json-comments",
+        "supports-color",
+        "tempy"
+      ],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
 }

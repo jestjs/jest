@@ -7,7 +7,7 @@
  */
 
 import * as path from 'node:path';
-import execa from 'execa';
+import runCommand from './runCommand';
 import type {SCMAdapter} from './types';
 
 /**
@@ -36,9 +36,9 @@ const adapter: SCMAdapter = {
     }
     args.push(...includePaths);
 
-    const result = await execa('sl', args, {cwd, env});
+    const stdout = await runCommand('sl', args, {cwd, env});
 
-    return result.stdout
+    return stdout
       .split('\n')
       .filter(s => s !== '')
       .map(changedPath => path.resolve(cwd, changedPath));
@@ -50,26 +50,21 @@ const adapter: SCMAdapter = {
     }
 
     try {
-      const subprocess = execa('sl', ['root'], {cwd, env});
-
-      // Check if we're calling sl (steam locomotive) instead of sl (sapling)
-      // by looking for the escape character in the first chunk of data.
-      if (subprocess.stdout) {
-        subprocess.stdout.once('data', (data: Buffer | string) => {
-          data = Buffer.isBuffer(data) ? data.toString() : data;
-          if (data.codePointAt(0) === 27) {
-            subprocess.cancel();
-            isSteamLocomotive = true;
+      const root = await runCommand('sl', ['root'], {cwd, env}, child => {
+        // Check if we're calling sl (steam locomotive) instead of sl (sapling)
+        // by looking for the escape character in the first chunk of data.
+        child.stdout?.once('data', (data: Buffer) => {
+          if (data[0] !== 27) {
+            return;
           }
+
+          isSteamLocomotive = true;
+          // It can ignore other signals.
+          child.kill('SIGKILL');
         });
-      }
+      });
 
-      const result = await subprocess;
-      if (result.killed && isSteamLocomotive) {
-        return null;
-      }
-
-      return result.stdout;
+      return isSteamLocomotive ? null : root;
     } catch {
       return null;
     }

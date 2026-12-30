@@ -15,7 +15,6 @@ module.exports = (name, options) => {
 
   if (resolution) {
     return `${__dirname}/${resolution}.js`;
-  } else {
-    return options.defaultResolver(name, options);
   }
+  return options.defaultResolver(name, options);
 };

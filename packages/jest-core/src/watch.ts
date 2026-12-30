@@ -64,6 +64,15 @@ const {print: preRunMessagePrint} = preRunMessage;
 
 let hasExitListener = false;
 
+// A test that writes to a watched file changes it in every run, so reruns for
+// changes during a run need a limit. A key press or a file change between runs
+// resets the count.
+const MAX_RERUNS_FOR_CHANGES_DURING_RUN = 2;
+
+// Every project has its own haste map, and each one reports a change up to 30 ms
+// after it happened. A run that starts before the last report uses stale files.
+const OTHER_PROJECTS_DELAY = 50;
+
 const INTERNAL_PLUGINS = [
   FailedTestsInteractivePlugin,
   TestPathPatternPlugin,
@@ -224,60 +233,101 @@ export default async function watch(
     searchSource: new SearchSource(context),
   }));
   let isRunning = false;
+  // A file changed while a run was in progress, so that run did not see it.
+  let hasChangesDuringRun = false;
+  let rerunsForChangesDuringRun = 0;
+  let pendingRun: NodeJS.Timeout | undefined;
   let testWatcher: TestWatcher;
   let shouldDisplayWatchUsage = true;
   let isWatchUsageDisplayed = false;
 
   const emitFileChange = () => {
-    if (hooks.isUsed('onFileChange')) {
-      const projects = searchSources.map(({context, searchSource}) => ({
-        config: context.config,
-        testPaths: searchSource
-          .findMatchingTests(
-            new TestPathPatterns([]).toExecutor({
-              rootDir: context.config.rootDir,
-            }),
-          )
-          .tests.map(t => t.path),
-      }));
-      hooks.getEmitter().onFileChange({projects});
+    if (!hooks.isUsed('onFileChange')) {
+      return;
     }
+
+    const projects = searchSources.map(({context, searchSource}) => ({
+      config: context.config,
+      testPaths: searchSource
+        .findMatchingTests(
+          new TestPathPatterns([]).toExecutor({
+            rootDir: context.config.rootDir,
+          }),
+        )
+        .tests.map(t => t.path),
+    }));
+    hooks.getEmitter().onFileChange({projects});
   };
 
   emitFileChange();
 
-  for (const [index, hasteMapInstance] of hasteMapInstances.entries()) {
+  // Projects can share a haste map.
+  const uniqueHasteMapInstances = new Set(hasteMapInstances);
+  for (const hasteMapInstance of uniqueHasteMapInstances) {
     hasteMapInstance.on('change', ({eventsQueue, hasteFS, moduleMap}) => {
       const validPaths = eventsQueue.filter(({filePath}) =>
         isValidPath(globalConfig, filePath),
       );
 
-      if (validPaths.length > 0) {
+      if (validPaths.length === 0) {
+        return;
+      }
+
+      activePlugin = null;
+
+      searchSources = searchSources.map((searchSource, index) => {
+        if (hasteMapInstances[index] !== hasteMapInstance) {
+          return searchSource;
+        }
         const context = (contexts[index] = createContext(
           contexts[index].config,
           {hasteFS, moduleMap},
         ));
+        return {context, searchSource: new SearchSource(context)};
+      });
+      emitFileChange();
+      if (isRunning) {
+        hasChangesDuringRun = true;
+        return;
+      }
 
-        activePlugin = null;
-
-        searchSources = [...searchSources];
-        searchSources[index] = {
-          context,
-          searchSource: new SearchSource(context),
-        };
-        emitFileChange();
+      rerunsForChangesDuringRun = 0;
+      if (uniqueHasteMapInstances.size === 1) {
         startRun(globalConfig);
+      } else {
+        pendingRun ??= setTimeout(
+          () => startRun(globalConfig),
+          OTHER_PROJECTS_DELAY,
+        );
       }
     });
   }
 
+  const startRunForChangesDuringRun = () => {
+    if (!hasChangesDuringRun || isRunning) {
+      return;
+    }
+
+    if (rerunsForChangesDuringRun >= MAX_RERUNS_FOR_CHANGES_DURING_RUN) {
+      outputStream.write(
+        '\nFiles changed during the last run. Press Enter to run the tests again.\n',
+      );
+      return;
+    }
+
+    rerunsForChangesDuringRun++;
+    startRun(globalConfig);
+  };
+
   if (!hasExitListener) {
     hasExitListener = true;
     process.on('exit', () => {
-      if (activePlugin) {
-        outputStream.write(ansiEscapes.cursorDown());
-        outputStream.write(ansiEscapes.eraseDown);
+      if (!activePlugin) {
+        return;
       }
+
+      outputStream.write(ansiEscapes.cursorDown());
+      outputStream.write(ansiEscapes.eraseDown);
     });
   }
 
@@ -286,12 +336,15 @@ export default async function watch(
       return;
     }
 
+    clearTimeout(pendingRun);
+    pendingRun = undefined;
     testWatcher = new TestWatcher({isWatchMode: true});
     if (isInteractive) {
       outputStream.write(specialChars.CLEAR);
     }
     preRunMessagePrint(outputStream);
     isRunning = true;
+    hasChangesDuringRun = false;
     const configs = contexts.map(context => context.config);
     const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
 
@@ -334,6 +387,9 @@ export default async function watch(
         testWatcher,
       });
     } catch (error) {
+      // `onComplete` is not called when `runJest` throws before the end.
+      isRunning = false;
+
       // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
       // continuous watch mode execution. We need to reprint them to the
       // terminal and give just a little bit of extra space so they fit below
@@ -344,9 +400,19 @@ export default async function watch(
         })}`,
       );
     }
+
+    startRunForChangesDuringRun();
+  };
+
+  const interruptRun = () => {
+    // The user stopped the run, so do not start another one right after it.
+    hasChangesDuringRun = false;
+    testWatcher.setState({interrupted: true});
   };
 
   const onKeypress = (key: string) => {
+    rerunsForChangesDuringRun = 0;
+
     if (key === KEYS.CONTROL_C || key === KEYS.CONTROL_D) {
       if (typeof stdin.setRawMode === 'function') {
         stdin.setRawMode(false);
@@ -372,7 +438,7 @@ export default async function watch(
       testWatcher &&
       ['q', KEYS.ENTER, 'a', 'o', 'f', ...pluginKeys].includes(key)
     ) {
-      testWatcher.setState({interrupted: true});
+      interruptRun();
       return;
     }
 
@@ -383,7 +449,7 @@ export default async function watch(
 
     if (matchingWatchPlugin != null) {
       if (isRunning) {
-        testWatcher.setState({interrupted: true});
+        interruptRun();
         return;
       }
       // "activate" the plugin, which has jest ignore keystrokes so the plugin
@@ -580,7 +646,7 @@ const usage = (
     )}`,
   ];
 
-  return `${messages.filter(message => !!message).join(delimiter)}\n`;
+  return `${messages.filter(Boolean).join(delimiter)}\n`;
 };
 
 const showToggleUsagePrompt = () =>

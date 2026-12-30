@@ -11,9 +11,6 @@ import getResultHeader from '../getResultHeader';
 const endTime = 1_577_717_671_160;
 const testTime = 5500;
 
-const testResult = {
-  testFilePath: '/foo',
-};
 const testResultSlow = {
   perfStats: {
     end: endTime,

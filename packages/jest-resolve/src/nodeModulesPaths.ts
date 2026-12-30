@@ -9,6 +9,7 @@
 
 import * as path from 'node:path';
 import {tryRealpath} from 'jest-util';
+import {shouldPreserveSymlinksCached} from './fileWalkers';
 
 type NodeModulesPathsOptions = {
   moduleDirectory?: Array<string>;
@@ -29,17 +30,20 @@ export default function nodeModulesPaths(
   const basedirAbs = path.resolve(basedir);
 
   let prefix = '/';
-  if (/^([A-Za-z]:)/.test(basedirAbs)) {
+  if (/^[a-z]:/i.test(basedirAbs)) {
     prefix = '';
   } else if (/^\\\\/.test(basedirAbs)) {
     prefix = '\\\\';
   }
 
   // The node resolution algorithm (as implemented by NodeJS and TypeScript)
-  // traverses parents of the physical path, not the symlinked path
+  // traverses parents of the physical path, not the symlinked path, unless Node
+  // was started with `--preserve-symlinks`
   let physicalBasedir;
   try {
-    physicalBasedir = tryRealpath(basedirAbs);
+    physicalBasedir = shouldPreserveSymlinksCached()
+      ? basedirAbs
+      : tryRealpath(basedirAbs);
   } catch {
     // realpath can throw, e.g. on mapped drives
     physicalBasedir = basedirAbs;
@@ -76,10 +80,7 @@ export default function nodeModulesPaths(
 function findGlobalPaths(): Array<string> {
   const {root} = path.parse(process.cwd());
   const globalPath = path.join(root, 'node_modules');
-  const resolvePaths =
-    typeof require.resolve.paths === 'function'
-      ? require.resolve.paths('/')
-      : null;
+  const resolvePaths = require.resolve.paths?.('/');
 
   if (resolvePaths) {
     // the global paths start one after the root node_modules

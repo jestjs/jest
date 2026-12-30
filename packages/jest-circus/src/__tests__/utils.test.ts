@@ -7,6 +7,7 @@
 
 import type {Circus} from '@jest/types';
 import {runTest} from '../__mocks__/testUtils';
+import {UnhandledPromiseRejection} from '../UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME} from '../state';
 import {
   callAsyncCircusFn,
@@ -171,6 +172,29 @@ test('makeRunResult keeps the unserialized unhandled errors', () => {
   expect(result.unhandledErrors[0]).toBe(error.stack);
 });
 
+test('labels the unhandled rejection without changing its reason', () => {
+  const reason = Object.freeze(new TypeError('shared reason'));
+  const {unhandledErrorsDetailed} = makeRunResult(
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+    [new UnhandledPromiseRejection(reason), reason],
+  );
+  expect(unhandledErrorsDetailed[0].message).toBe(
+    'Unhandled promise rejection',
+  );
+  expect(unhandledErrorsDetailed[0].cause).toBe(reason);
+  expect(unhandledErrorsDetailed[1]).toBe(reason);
+});
+
+test('keeps the message of an unhandled rejection that is not an error', () => {
+  const {unhandledErrors} = makeRunResult(
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+    [new UnhandledPromiseRejection({message: 'only a message'})],
+  );
+  expect(unhandledErrors).toEqual([
+    'Unhandled promise rejection\n\n[cause]: only a message',
+  ]);
+});
+
 test('a generator test body receives the shared test context', async () => {
   const rootDescribe = makeDescribe(ROOT_DESCRIBE_BLOCK_NAME);
   const testContext = {fromHook: 'hook value'};
@@ -188,10 +212,7 @@ test('a generator test body receives the shared test context', async () => {
     false,
   );
 
-  await callAsyncCircusFn(circusTest, testContext, {
-    isHook: false,
-    timeout: 1000,
-  });
+  await callAsyncCircusFn(circusTest, testContext, {isHook: false});
 
   expect(sawSharedContext).toBe(true);
 });
@@ -211,7 +232,7 @@ test('a late done callback does not affect a later invocation', async () => {
     new Error('async error'),
     false,
   );
-  const options = {isHook: false, timeout: 1000};
+  const options = {isHook: false};
 
   const firstInvocation = callAsyncCircusFn(circusTest, {}, options);
   firstDone(new Error('first failure'));
@@ -229,3 +250,51 @@ test('a late done callback does not affect a later invocation', async () => {
 
   await expect(secondInvocation).resolves.toBeUndefined();
 });
+
+test.each([
+  ['a path', String.raw`C:\temp\new`, String.raw`"C:\\temp\\new"`],
+  ['an invalid escape', String.raw`\u{110000}`, String.raw`"\\u{110000}"`],
+  [
+    'several lines',
+    {a: {b: 1}},
+    'Object {\n  "a": Object {\n    "b": 1,\n  },\n}',
+  ],
+])(
+  'shows the returned value of a test as it is: %s',
+  async (_, value, shown) => {
+    const run = (fn: Circus.TestFn) =>
+      callAsyncCircusFn(
+        makeTest(
+          fn,
+          undefined,
+          false,
+          'returns a value',
+          makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+          undefined,
+          new Error('async error'),
+          false,
+        ),
+        {},
+        {isHook: false},
+      );
+
+    await expect(
+      run((() => value) as unknown as Circus.TestFn),
+    ).rejects.toThrow(
+      new Error(
+        `test functions can only return Promise or undefined.\nReturned value: ${shown}`,
+      ),
+    );
+    await expect(
+      run(((done: () => void) => {
+        done();
+        return value;
+      }) as unknown as Circus.TestFn),
+    ).rejects.toThrow(
+      new Error(
+        "Test functions cannot both take a 'done' callback and return something. Either use a 'done' callback, or return a promise.\n" +
+          `Returned value: ${shown}`,
+      ),
+    );
+  },
+);

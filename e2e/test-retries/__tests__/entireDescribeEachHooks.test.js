@@ -30,10 +30,12 @@ describe('beforeEach failure', () => {
   });
 
   afterAll(() => {
-    if (attempt === 2) {
-      expect(hookInvocations).toBe(2);
-      expect(testInvocations).toBe(1);
+    if (attempt !== 2) {
+      return;
     }
+
+    expect(hookInvocations).toBe(2);
+    expect(testInvocations).toBe(1);
   });
 });
 
@@ -60,9 +62,11 @@ describe('afterEach failure', () => {
   });
 
   afterAll(() => {
-    if (attempt === 2) {
-      expect(hookInvocations).toBe(2);
-      expect(testInvocations).toBe(2);
+    if (attempt !== 2) {
+      return;
     }
+
+    expect(hookInvocations).toBe(2);
+    expect(testInvocations).toBe(2);
   });
 });

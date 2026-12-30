@@ -14,8 +14,6 @@ import {
   initializeGarbageCollectionUtils,
 } from './garbage-collection-utils';
 
-const DTRACE = Object.keys(globalThis).filter(key => key.startsWith('DTRACE'));
-
 export default function installCommonGlobals(
   globalObject: typeof globalThis,
   globals: Config.ConfigGlobals,
@@ -24,6 +22,11 @@ export default function installCommonGlobals(
   globalObject.process = createProcessObject();
 
   const symbol = globalObject.Symbol as unknown as SymbolConstructor;
+  const {
+    Array: sandboxArray,
+    ArrayBuffer: sandboxArrayBuffer,
+    Object: sandboxObject,
+  } = globalObject;
   // Keep a reference to some globals that Jest needs
   Object.defineProperties(globalObject, {
     [symbol.for('jest-native-promise')]: {
@@ -51,21 +54,26 @@ export default function installCommonGlobals(
       value: fs.existsSync.bind(fs),
       writable: false,
     },
+    // Getters, as the node environment protects any value defined here from
+    // cleanup. Through `Object.prototype` that would protect every object.
+    [symbol.for('jest-native-object')]: {
+      enumerable: false,
+      get: () => sandboxObject,
+    },
+    [symbol.for('jest-native-array')]: {
+      enumerable: false,
+      get: () => sandboxArray,
+    },
+    [symbol.for('jest-native-array-buffer')]: {
+      enumerable: false,
+      get: () => sandboxArrayBuffer,
+    },
     'jest-symbol-do-not-touch': {
       enumerable: false,
       value: symbol,
       writable: false,
     },
   });
-
-  // Forward some APIs.
-  for (const dtrace of DTRACE) {
-    // @ts-expect-error: no index
-    globalObject[dtrace] = function (...args: Array<any>) {
-      // @ts-expect-error: no index
-      return globalThis[dtrace].apply(this, args);
-    };
-  }
 
   if (garbageCollectionDeletionMode) {
     initializeGarbageCollectionUtils(

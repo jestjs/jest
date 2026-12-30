@@ -5,10 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {dirname, resolve} from 'node:path';
+import {basename, dirname, resolve} from 'node:path';
 import * as fs from 'graceful-fs';
 import type {ResolverFactory} from 'unrs-resolver';
-import {tryRealpath} from 'jest-util';
+import {shouldPreserveSymlinks, tryRealpath} from 'jest-util';
 import type {PackageJSON} from './types';
 
 // One factory per resolve-options shape (~2 per run: cjs/esm conditions).
@@ -44,30 +44,9 @@ export function clearFsCache(): void {
 
 let preserveSymlinks: boolean | undefined;
 
-/**
- * Whether Node was started with `--preserve-symlinks` / `NODE_PRESERVE_SYMLINKS`.
- *
- * @see https://nodejs.org/api/cli.html#--preserve-symlinks
- */
-export function shouldPreserveSymlinks(): boolean {
-  preserveSymlinks ??= detectPreserveSymlinks();
+export function shouldPreserveSymlinksCached(): boolean {
+  preserveSymlinks ??= shouldPreserveSymlinks();
   return preserveSymlinks;
-}
-
-function detectPreserveSymlinks(): boolean {
-  // on only when exactly `1`
-  if (process.env.NODE_PRESERVE_SYMLINKS === '1') {
-    return true;
-  }
-
-  // matched exactly so `--preserve-symlinks-main` (entry point only) is excluded
-  if (process.execArgv.includes('--preserve-symlinks')) {
-    return true;
-  }
-
-  return (process.env.NODE_OPTIONS ?? '')
-    .split(/\s+/)
-    .includes('--preserve-symlinks');
 }
 
 enum IPathType {
@@ -95,7 +74,8 @@ function statSyncCached(path: string): IPathType {
     if (stat.isFile() || stat.isFIFO()) {
       checkedPaths.set(path, IPathType.FILE);
       return IPathType.FILE;
-    } else if (stat.isDirectory()) {
+    }
+    if (stat.isDirectory()) {
       checkedPaths.set(path, IPathType.DIRECTORY);
       return IPathType.DIRECTORY;
     }
@@ -150,6 +130,11 @@ export function findClosestPackageJson(start: string): string | undefined {
   }
 
   while (true) {
+    // Like Node, don't look outside of the package.
+    if (basename(dir) === 'node_modules') {
+      return undefined;
+    }
+
     const pkgJsonFile = resolve(dir, './package.json');
     const hasPackageJson = isFile(pkgJsonFile);
 

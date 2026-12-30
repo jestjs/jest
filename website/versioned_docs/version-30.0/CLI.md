@@ -128,6 +128,8 @@ Runs tests related to the changes since the provided branch or commit hash. If t
 
 When this option is provided, Jest will assume it is running in a CI environment. This changes the behavior when a new snapshot is encountered. Instead of the regular behavior of storing a new snapshot automatically, it will fail the test and require Jest to be run with `--updateSnapshot`.
 
+This option is on by default when Jest detects that it is running in a CI environment. Use `--ci=false` to turn it off.
+
 ### `--clearCache`
 
 Deletes the Jest cache directory and then exits without running tests. Will delete `cacheDirectory` if the option is passed, or Jest's default cache directory. The default cache directory can be found by calling `jest --showConfig`.
@@ -474,7 +476,7 @@ Adds a `location` field to test results. Useful if you want to report the locati
 
 ### `--testMatch glob1 ... globN`
 
-The glob patterns Jest uses to detect test files. Please refer to the [`testMatch` configuration](Configuration.md#testmatch-arraystring) for details.
+The glob patterns Jest uses to detect test files. Please refer to the [`testMatch` configuration](Configuration.md#testmatch-string--arraystring) for details.
 
 ### `--testNamePattern=<regex>`
 

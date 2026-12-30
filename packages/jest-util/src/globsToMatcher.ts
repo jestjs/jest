@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import picomatch from 'picomatch';
+import picomatch, {type PicomatchOptions} from 'picomatch';
 import replacePathSepForGlob from './replacePathSepForGlob';
 
 type Matcher = (str: string) => boolean;
@@ -34,15 +34,15 @@ const globsToMatchersMap = new Map<
  */
 export default function globsToMatcher(
   globs: Array<string>,
-  picomatchOptions?: picomatch.PicomatchOptions,
+  picomatchOptions?: PicomatchOptions,
 ): Matcher {
-  const dot = picomatchOptions?.dot ?? true;
   if (globs.length === 0) {
     // Since there were no globs given, we can simply have a fast path here and
     // return with a very simple function.
     return () => false;
   }
 
+  const dot = picomatchOptions?.dot ?? true;
   // The cache is keyed on the glob alone, so it can only answer for matchers
   // that do not depend on caller supplied options.
   const cacheable = picomatchOptions === undefined;

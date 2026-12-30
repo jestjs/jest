@@ -6,6 +6,7 @@
  *
  */
 
+import descriptions from '../Descriptions';
 import getMaxWorkers from '../getMaxWorkers';
 
 jest.mock('os');
@@ -42,6 +43,13 @@ describe('getMaxWorkers', () => {
       expect(getMaxWorkers(argv)).toBe(2);
     });
 
+    it('describes the percentage formula without adding a worker', () => {
+      expect(descriptions.maxWorkers).toContain(
+        'rounded down with a minimum of 1',
+      );
+      expect(descriptions.maxWorkers).not.toContain('+ 1');
+    });
+
     it('< 0 workers should become 1', () => {
       const argv = {maxWorkers: '1%'};
       expect(getMaxWorkers(argv)).toBe(1);
@@ -51,5 +59,40 @@ describe('getMaxWorkers', () => {
       const argv = {maxWorkers: '0%'};
       expect(getMaxWorkers(argv)).toBe(1);
     });
+  });
+
+  it.each([
+    [1, 1],
+    ['3', 3],
+    [' 3 ', 3],
+    ['0', 1],
+    ['0%', 1],
+    ['100%', 4],
+    ['50 %', 2],
+    ['37.5%', 1],
+  ])('accepts %p', (maxWorkers, expected) => {
+    expect(getMaxWorkers({maxWorkers})).toBe(expected);
+    expect(getMaxWorkers({}, {maxWorkers})).toBe(expected);
+  });
+
+  it.each([
+    '',
+    ' ',
+    '125%',
+    '2foo',
+    'foo',
+    '-1',
+    -1,
+    1.5,
+    '1.5',
+    '%',
+    '50%%',
+    Infinity,
+    '9'.repeat(400),
+    '9007199254740992',
+  ])('throws for %p', maxWorkers => {
+    const message = 'must be a whole number or a percentage up to 100%';
+    expect(() => getMaxWorkers({maxWorkers})).toThrow(message);
+    expect(() => getMaxWorkers({}, {maxWorkers})).toThrow(message);
   });
 });

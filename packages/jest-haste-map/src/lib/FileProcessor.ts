@@ -8,7 +8,7 @@
 import * as path from 'node:path';
 import type {JestWorkerFarm} from 'jest-worker';
 import H from '../constants';
-import getMockName from '../getMockName';
+import getMockName, {getAdjacentModulePath} from '../getMockName';
 import type {
   FileData,
   InternalHasteMap,
@@ -25,6 +25,20 @@ import {isIgnorableFileError} from './isIgnorableFileError';
 
 const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 const PACKAGE_JSON = `${path.sep}package.json`;
+
+// Reading this much usually takes less time than starting the workers.
+const MAX_FILES_BEFORE_WORKERS = 200;
+const MAX_BYTES_BEFORE_WORKERS = 5 * 1024 * 1024;
+
+function joinDependencies(dependencies: Array<string>): string {
+  const joined = dependencies.join(H.DEPENDENCY_DELIM);
+  // `join` returns a single string as is, and V8 can keep the whole source file
+  // in memory for a string that was cut out of it. Going through UTF-16 copies
+  // any string without changing it.
+  return dependencies.length === 1
+    ? Buffer.from(joined, 'utf16le').toString('utf16le')
+    : joined;
+}
 
 type HasteWorker = typeof import('../worker');
 type WorkerOptions = {forceInBand: boolean};
@@ -165,7 +179,7 @@ export class FileProcessor {
       }
 
       fileMetadata[H.DEPENDENCIES] = metadata.dependencies
-        ? metadata.dependencies.join(H.DEPENDENCY_DELIM)
+        ? joinDependencies(metadata.dependencies)
         : '';
 
       if (computeSha1) {
@@ -219,22 +233,30 @@ export class FileProcessor {
       if (existingMockPath) {
         const secondMockPath = fastPath.relative(rootDir, filePath);
         if (existingMockPath !== secondMockPath) {
-          const method = this._options.throwOnModuleCollision
-            ? 'error'
-            : 'warn';
+          // A path-based require finds each mock through the module it sits next
+          // to. A bare name gets only one of them.
+          const bothMocksAreAdjacent =
+            this._isAdjacentMock(hasteMap, existingMockPath) &&
+            this._isAdjacentMock(hasteMap, secondMockPath);
 
-          this._console[method](
-            [
-              `jest-haste-map: duplicate manual mock found: ${mockPath}`,
-              '  The following files share their name; please delete one of them:',
-              `    * <rootDir>${path.sep}${existingMockPath}`,
-              `    * <rootDir>${path.sep}${secondMockPath}`,
-              '',
-            ].join('\n'),
-          );
+          if (!bothMocksAreAdjacent) {
+            const method = this._options.throwOnModuleCollision
+              ? 'error'
+              : 'warn';
 
-          if (this._options.throwOnModuleCollision) {
-            throw new DuplicateError(existingMockPath, secondMockPath);
+            this._console[method](
+              [
+                `jest-haste-map: duplicate manual mock found: ${mockPath}`,
+                '  The following files share their name; please delete one of them:',
+                `    * <rootDir>${path.sep}${existingMockPath}`,
+                `    * <rootDir>${path.sep}${secondMockPath}`,
+                '',
+              ].join('\n'),
+            );
+
+            if (this._options.throwOnModuleCollision) {
+              throw new DuplicateError(existingMockPath, secondMockPath);
+            }
           }
 
           let duplicates = hasteMap.mockDuplicates.get(mockPath);
@@ -335,9 +357,15 @@ export class FileProcessor {
       recoverDuplicates(hasteMap, relativeFilePath, fileMetadata[H.ID]);
     }
 
+    // Custom modules can be slow or have side effects, so they stay in workers.
+    const canProcessInBand =
+      this._options.dependencyExtractor == null &&
+      this._options.hasteImplModulePath == null;
+
+    let bytesToProcess = 0;
     const promises: Array<Promise<void>> = [];
     try {
-      for (const relativeFilePath of filesToProcess.keys()) {
+      for (const [relativeFilePath, fileMetadata] of filesToProcess) {
         if (
           this._options.skipPackageJson &&
           relativeFilePath.endsWith(PACKAGE_JSON)
@@ -349,16 +377,27 @@ export class FileProcessor {
           this._options.rootDir,
           relativeFilePath,
         );
-        const promise = this.processFile(hasteMap, map, mocks, filePath);
-        if (promise) {
-          promises.push(promise);
+        const size = fileMetadata[H.SIZE];
+        const promise = this.processFile(hasteMap, map, mocks, filePath, {
+          forceInBand:
+            canProcessInBand &&
+            promises.length < MAX_FILES_BEFORE_WORKERS &&
+            bytesToProcess + size <= MAX_BYTES_BEFORE_WORKERS,
+        });
+        if (!promise) {
+          continue;
         }
+
+        promises.push(promise);
+        bytesToProcess += size;
       }
     } catch (error) {
       // `processFile` throws synchronously on a duplicate manual mock when
       // `throwOnModuleCollision` is set, which would otherwise escape before
       // the settlement handlers below can shut the worker farm down.
       this._workerPool.end();
+      // Files that were already started can still fail. Report only this error.
+      void Promise.allSettled(promises);
       throw error;
     }
 
@@ -374,6 +413,14 @@ export class FileProcessor {
         throw error;
       },
     );
+  }
+
+  private _isAdjacentMock(
+    hasteMap: InternalHasteMap,
+    relativeMockPath: string,
+  ): boolean {
+    const relativeModulePath = getAdjacentModulePath(relativeMockPath);
+    return relativeModulePath != null && hasteMap.files.has(relativeModulePath);
   }
 
   private _getWorker(

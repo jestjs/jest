@@ -270,14 +270,14 @@ describe('FakeTimers', () => {
       const mock6 = jest.fn(() => runOrder.push('mock6'));
 
       global.setTimeout(mock1, 100);
-      global.setTimeout(mock2, Number.NaN);
+      global.setTimeout(mock2, NaN);
       global.setTimeout(mock3, 0);
       const intervalHandler = global.setInterval(() => {
         mock4();
         global.clearInterval(intervalHandler);
       }, 200);
-      global.setTimeout(mock5, Number.POSITIVE_INFINITY);
-      global.setTimeout(mock6, Number.NEGATIVE_INFINITY);
+      global.setTimeout(mock5, Infinity);
+      global.setTimeout(mock6, -Infinity);
 
       timers.runAllTimers();
       expect(runOrder).toEqual([
@@ -302,7 +302,7 @@ describe('FakeTimers', () => {
       });
       timers.runAllTimers();
       expect(
-        consoleWarnSpy.mock.calls[0][0].split('\nStack Trace')[0],
+        consoleWarnSpy.mock.calls[0][0].split('\nStack Trace', 1)[0],
       ).toMatchSnapshot();
       consoleWarnSpy.mockRestore();
       timers.useRealTimers();
@@ -1586,5 +1586,59 @@ describe('FakeTimers', () => {
       expect(asyncGlobal.Date.now()).toBe(5000);
       asyncTimers.useRealTimers();
     });
+  });
+});
+
+describe('doNotFake', () => {
+  it('rejects a name that does not exist', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    expect(() =>
+      timers.useFakeTimers({
+        doNotFake: ['Date', 'setTimout' as 'setTimeout'],
+      }),
+    ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
+  });
+
+  it('rejects `undefined`', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    expect(() =>
+      timers.useFakeTimers({doNotFake: [undefined as unknown as 'Date']}),
+    ).toThrow('has an unknown name "undefined"');
+  });
+
+  it('keeps the current clock when it rejects a name', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+    timers.useFakeTimers({now: 1});
+    const fakeSetTimeout = globalThis.setTimeout;
+
+    expect(() =>
+      timers.useFakeTimers({doNotFake: ['foo' as 'setTimeout']}),
+    ).toThrow('has an unknown name "foo"');
+    expect(globalThis.setTimeout).toBe(fakeSetTimeout);
+    expect(Date.now()).toBe(1);
+
+    timers.useRealTimers();
+    expect(globalThis.setTimeout).not.toBe(fakeSetTimeout);
+  });
+
+  it('accepts an API that the environment does not have', () => {
+    const timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+
+    timers.useFakeTimers({doNotFake: ['requestAnimationFrame']});
+    timers.useRealTimers();
   });
 });

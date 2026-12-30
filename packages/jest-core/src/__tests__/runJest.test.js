@@ -5,24 +5,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import exit from 'exit-x';
 import {TestPathPatterns} from '@jest/pattern';
 import runJest from '../runJest';
 
 jest.mock('@jest/console');
+jest.mock('exit-x', () => ({__esModule: true, default: jest.fn()}));
 
-const processErrWriteFn = process.stderr.write;
 describe('runJest', () => {
   let stderrSpy;
   beforeEach(async () => {
-    process.exit = jest.fn();
-    process.stderr.write = jest.fn();
-    process.stderr.write.mockReset();
-    stderrSpy = jest.spyOn(process.stderr, 'write');
+    exit.mockClear();
+    stderrSpy = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
 
     await runJest({
       changedFilesPromise: Promise.resolve({repos: {git: {size: 0}}}),
       contexts: [],
       globalConfig: {
+        passWithNoTests: true,
         rootDir: '',
         testPathPatterns: new TestPathPatterns([]),
         testSequencer: require.resolve('@jest/test-sequencer'),
@@ -36,15 +36,18 @@ describe('runJest', () => {
   });
 
   afterEach(() => {
-    process.stderr.write = processErrWriteFn;
+    stderrSpy.mockRestore();
   });
 
-  test('when watch is set then exit process', () => {
-    expect(process.exit).toHaveBeenCalledWith(1);
+  test('requests exit code 1 without a repository in watch mode', () => {
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(1);
   });
 
-  test('when watch is set then an error message is printed', () => {
-    expect(stderrSpy).toHaveBeenCalled();
+  test('suggests --watchAll without a repository in watch mode', () => {
+    expect(stderrSpy).toHaveBeenCalledWith(
+      expect.stringContaining('--watchAll'),
+    );
   });
 });
 

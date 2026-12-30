@@ -64,8 +64,8 @@ const packagesNotToTest = [
 
 const packagesWithTs = getPackagesWithTsConfig()
   .map(({packageDir}) => packageDir)
-  .filter(
-    packageDir => !packagesNotToTest.some(pkg => packageDir.endsWith(pkg)),
+  .filter(packageDir =>
+    packagesNotToTest.every(pkg => !packageDir.endsWith(pkg)),
   );
 // .concat(path.resolve(monorepoRoot, 'e2e'));
 

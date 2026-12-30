@@ -33,7 +33,7 @@ export const run = (
     preferLocal: false,
     reject: false,
   };
-  const result = spawnSync(cmd.split(/\s/)[0], args, spawnOptions);
+  const result = spawnSync(cmd.split(/\s/, 1)[0], args, spawnOptions);
 
   if (result.exitCode !== 0) {
     const errorResult = result as ExecaSyncError;
@@ -133,7 +133,7 @@ export const writeFiles = (
 ) => {
   const format = skipTrim ? dedentWithoutTrim : dedent;
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(files)) {
+  for (const [fileOrPath, contents] of Object.entries(files)) {
     const dirname = path.dirname(fileOrPath);
 
     if (dirname !== '/') {
@@ -141,7 +141,7 @@ export const writeFiles = (
     }
     fs.writeFileSync(
       path.resolve(directory, ...fileOrPath.split('/')),
-      format(files[fileOrPath]),
+      format(contents),
     );
   }
 };
@@ -151,8 +151,7 @@ export const writeSymlinks = (
   symlinks: {[existingFile: string]: string},
 ) => {
   fs.mkdirSync(directory, {recursive: true});
-  for (const fileOrPath of Object.keys(symlinks)) {
-    const symLinkPath = symlinks[fileOrPath];
+  for (const [fileOrPath, symLinkPath] of Object.entries(symlinks)) {
     const dirname = path.dirname(symLinkPath);
 
     if (dirname !== '/') {
@@ -187,9 +186,9 @@ export const copyDir = (src: string, dest: string) => {
     if (!fs.existsSync(dest)) {
       fs.mkdirSync(dest);
     }
-    fs.readdirSync(src).map(filePath =>
-      copyDir(path.join(src, filePath), path.join(dest, filePath)),
-    );
+    for (const filePath of fs.readdirSync(src)) {
+      copyDir(path.join(src, filePath), path.join(dest, filePath));
+    }
   } else {
     fs.writeFileSync(dest, fs.readFileSync(src));
   }
@@ -210,7 +209,7 @@ export const replaceNodeInfo = (str: string) =>
 
 export const replaceJestBuildLineNumbers = (str: string) =>
   str.replaceAll(
-    /([^:\s]*[\w-]+[/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
+    /([^:\s]*[\w-][/\\]build[/\\][^:\s]+:)\d+(?::\d+)?/g,
     '$1<<REPLACED>>',
   );
 
@@ -275,7 +274,7 @@ export const extractSummary = (stdout: string) => {
   const rest = stdout
     .replace(match[0], '')
     // remove all timestamps
-    .replaceAll(/\s*\(\d*\.?\d+ m?s\b\)$/gm, '');
+    .replaceAll(/\s*\(\d*\.?\d+ m?s\)$/gm, '');
 
   return {
     rest: rest.trim(),

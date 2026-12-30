@@ -98,6 +98,7 @@ const DEFAULT_THEME = {
 
 The `pretty-format` package provides some built-in plugins, including:
 
+- `BlobAndFile` for `Blob` and `File` objects
 - `ReactElement` for elements from `react`
 - `ReactTestComponent` for test objects from `react-test-renderer` (deprecated)
 

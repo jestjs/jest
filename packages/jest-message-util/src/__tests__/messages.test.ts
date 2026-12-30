@@ -6,8 +6,11 @@
  *
  */
 
+import {builtinModules} from 'module';
 import * as path from 'path';
 import {stripVTControlCharacters} from 'util';
+import {codeFrameColumns} from '@babel/code-frame';
+import chalk from 'chalk';
 import {readFileSync} from 'graceful-fs';
 import slash from 'slash';
 import tempy from 'tempy';
@@ -15,11 +18,13 @@ import {
   flattenErrorStack,
   formatErrorStack,
   formatExecError,
+  formatPath,
   formatResultsErrors,
   formatStackTrace,
   getStackTraceLines,
   getTopFrame,
   hasNestedErrors,
+  indentAllLines,
 } from '..';
 
 const rootDir = tempy.directory();
@@ -41,7 +46,7 @@ const unixStackTrace =
   at Object.it (build/__tests__/messages-test.js:45:41)
   at Object.<anonymous> (../jest-jasmine2/build/jasmine-pit.js:35:32)
   at attemptAsync (../jest-jasmine2/build/jasmine-2.4.1.js:1919:24)`;
-const unixError = new Error(unixStackTrace.replace(/\n\s*at \s*/m, ''));
+const unixError = new Error(unixStackTrace.replace(/\n\s*at \s*/, ''));
 unixError.stack = unixStackTrace;
 
 const assertionStack =
@@ -64,7 +69,7 @@ const assertionStack =
       at process._tickCallback (internal/process/next_tick.js:188:7)
       at internal/process/next_tick.js:188:7
 `;
-const assertionError = new Error(assertionStack.replace(/\n\s*at \s*/m, ''));
+const assertionError = new Error(assertionStack.replace(/\n\s*at \s*/, ''));
 assertionError.stack = assertionStack;
 
 const vendorStack =
@@ -93,7 +98,7 @@ const babelStack =
      \u001B[90m 22 | \u001B[39m      )\u001B[33m;\u001B[39m
      \u001B[90m 23 | \u001B[39m    } \u001B[36melse\u001B[39m \u001B[36mif\u001B[39m (\u001B[36mtypeof\u001B[39m render \u001B[33m!==\u001B[39m \u001B[32m'function'\u001B[39m) {\u001B[0m
 `;
-const babelError = new Error(babelStack.replace(/\n\s*at \s*/m, ''));
+const babelError = new Error(babelStack.replace(/\n\s*at \s*/, ''));
 babelError.stack = babelStack;
 
 function buildErrorWithCause(message: string, opts: {cause: unknown}): Error {
@@ -1035,4 +1040,75 @@ describe('frame classification', () => {
   it.each(externalFiles)('renders the code frame of %s', (_label, file) => {
     expect(format(file, testFile)).toContain(`source of ${file}`);
   });
+});
+
+it('getTopFrame should skip wasm files', () => {
+  const frame = getTopFrame([
+    '  at /Users/user/project/add.wasm:2:33',
+    '  at Object.<anonymous> (/Users/user/project/add.test.mjs:3:29)',
+  ]);
+
+  expect(frame!.file).toBe('/Users/user/project/add.test.mjs');
+});
+
+it.each([
+  ['a template literal', 'a;\nb;\n`text\n\n\n\n${c}`;\nd;'],
+  ['a comment', 'a;\nb;\n/* text\n\n\n\n*/ c;\nd;'],
+  ['a regular expression before a block', '\n\nb;\n\nc = /[/]/\n\n{\n}'],
+  ['Windows line endings', "a;\r\nb;\r\n'c';\r\n'd';\r\n'e';\r\n'f';\r\ng;"],
+])(
+  'highlights a code frame like the whole file: %s',
+  (_description, fileContent) => {
+    jest.mocked(readFileSync).mockReturnValue(fileContent);
+    const line = 2;
+
+    const formatted = formatStackTrace(
+      `    at fn (${path.join(rootDir, 'file.js')}:${line}:1)`,
+      {rootDir, testMatch: []},
+      {noStackTrace: false},
+    );
+
+    expect(formatted).toContain(
+      indentAllLines(
+        codeFrameColumns(
+          fileContent,
+          {start: {column: 1, line}},
+          {highlightCode: true},
+        ),
+      ),
+    );
+  },
+);
+
+it('highlights the path of a test file by the `testMatch` of each config', () => {
+  const line = `    at fn (${path.join(rootDir, 'file.js')}:1:1)`;
+  const highlightedPath = chalk.reset.cyan('file.js');
+  const matching = {rootDir, testMatch: ['**/*.js']};
+  const other = {rootDir, testMatch: ['**/*.ts']};
+
+  expect(formatPath(line, matching)).toContain(highlightedPath);
+  expect(formatPath(line, other)).not.toContain(highlightedPath);
+  expect(formatPath(line, matching)).toContain(highlightedPath);
+});
+
+it('uses the current globs if `testMatch` changes in place', () => {
+  const line = `    at fn (${path.join(rootDir, 'file.js')}:1:1)`;
+  const highlightedPath = chalk.reset.cyan('file.js');
+  const config = {rootDir, testMatch: ['**/*.js']};
+
+  expect(formatPath(line, config)).toContain(highlightedPath);
+  config.testMatch[0] = '**/*.ts';
+  expect(formatPath(line, config)).not.toContain(highlightedPath);
+});
+
+it('removes the lines of all Node.js core modules from a stack', () => {
+  const stack = [...builtinModules, 'internal/process/task_queues']
+    .map(name => name.replace(/^node:/, ''))
+    .flatMap(name => [
+      `    at node:${name}:1:2`,
+      `    at fn (node:${name}:1:2)`,
+    ])
+    .join('\n');
+
+  expect(getStackTraceLines(stack)).toEqual([]);
 });

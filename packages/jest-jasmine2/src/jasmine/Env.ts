@@ -190,12 +190,12 @@ export default function jasmineEnv(j$: Jasmine) {
 
       const beforeAndAfterFns = function (suite: Suite) {
         return function () {
-          let afters: Array<QueueableFn> = [];
-          let befores: Array<QueueableFn> = [];
+          const afters: Array<QueueableFn> = [];
+          const befores: Array<QueueableFn> = [];
 
           while (suite) {
-            befores = befores.concat(suite.beforeFns);
-            afters = afters.concat(suite.afterFns);
+            befores.push(...suite.beforeFns);
+            afters.push(...suite.afterFns);
 
             suite = suite.parentSuite!;
           }
@@ -402,6 +402,8 @@ export default function jasmineEnv(j$: Jasmine) {
         description: Circus.TestNameLike,
         specDefinitions,
       ) {
+        // Validates `description`, which has to happen before the checks of `specDefinitions`
+        // eslint-disable-next-line unicorn/no-declarations-before-early-exit
         const suite = suiteFactory(description);
         if (specDefinitions === undefined) {
           throw new Error(
@@ -604,7 +606,7 @@ export default function jasmineEnv(j$: Jasmine) {
 
       this.todo = function () {
         const description = arguments[0];
-        if (arguments.length !== 1 || typeof description !== 'string') {
+        if (typeof description !== 'string' || arguments.length !== 1) {
           throw new ErrorWithStack(
             'Todo must be called with only a description.',
             this.todo,
@@ -655,6 +657,7 @@ export default function jasmineEnv(j$: Jasmine) {
       this.beforeAll = function (beforeAllFunction, timeout) {
         currentDeclarationSuite.beforeAll({
           fn: beforeAllFunction,
+          initError: new ErrorWithStack(undefined, this.beforeAll),
           timeout() {
             return timeout || j$._DEFAULT_TIMEOUT_INTERVAL;
           },

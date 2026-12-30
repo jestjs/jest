@@ -277,6 +277,8 @@ const banana = require('../banana'); // banana will be explicitly mocked.
 banana(); // will return 'undefined' because the function is auto-mocked.
 ```
 
+`moduleName` is resolved from the calling file. Each installed copy is treated as a separate module, so mocking one copy does not affect other copies of the same package. See [Mocking multiple copies of a module](ManualMocks.md#mocking-multiple-copies-of-a-module).
+
 The second argument can be used to specify an explicit module factory that is being run instead of using Jest's automocking feature:
 
 ```js tab
@@ -619,6 +621,8 @@ jest.isolateModules(() => {
 const otherCopyOfMyModule = require('myModule');
 ```
 
+Mocks are not isolated in the same way. A mock that was already loaded outside the callback is reused inside it: one registered with `jest.mock()`, or the manual mock of a node module that is picked up from a `__mocks__` directory next to `node_modules` without calling `jest.mock()`. So calls made to such a mock by modules required inside the callback show up on the instance the test file holds. A mock first loaded inside the callback belongs to the sandbox and is dropped when the callback returns.
+
 ### `jest.isolateModulesAsync(fn)`
 
 `jest.isolateModulesAsync()` is the equivalent of `jest.isolateModules()`, but for async callbacks. The caller is expected to `await` the completion of `isolateModulesAsync`.
@@ -895,7 +899,7 @@ Returns the `jest` object for chaining.
 
 Restores all mocks and replaced properties back to their original value. Equivalent to calling [`.mockRestore()`](MockFunctionAPI.md#mockfnmockrestore) on every mocked function and [`.restore()`](MockFunctionAPI.md#replacedpropertyrestore) on every replaced property. Beware that `jest.restoreAllMocks()` only works for mocks created with [`jest.spyOn()`](#jestspyonobject-methodname) and properties replaced with [`jest.replaceProperty()`](#jestreplacepropertyobject-propertykey-value); other mocks will require you to manually restore them.
 
-## Fake Timers
+## Fake Timers {#fake-timers}
 
 ### `jest.useFakeTimers(fakeTimersConfig?)`
 
@@ -1283,6 +1287,13 @@ Example:
 ```js
 jest.setTimeout(1000); // 1 second
 ```
+
+You can also call it while the tests run:
+
+- In a test, `beforeEach` or `afterEach`, it applies to the current test and its hooks.
+- In `beforeAll` or `afterAll`, it applies to that hook and to everything in the file that runs afterwards.
+
+The new timeout counts from the start of the running test or hook, also after an `await`. A `timeout` passed to that test or hook takes precedence. This needs the default [jest-circus](https://github.com/jestjs/jest/tree/main/packages/jest-circus) runner.
 
 :::tip
 

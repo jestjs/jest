@@ -85,15 +85,11 @@ function getPackages() {
             `./${curr}`,
           ]),
         ),
-        ...(pkg.name === 'jest-circus'
-          ? {'./runner': './build/runner.js'}
-          : {}),
-        ...(pkg.name === 'expect'
-          ? {
-              './build/matchers': './build/matchers.js',
-              './build/toThrowMatchers': './build/toThrowMatchers.js',
-            }
-          : {}),
+        ...(pkg.name === 'jest-circus' && {'./runner': './build/runner.js'}),
+        ...(pkg.name === 'expect' && {
+          './build/matchers': './build/matchers.js',
+          './build/toThrowMatchers': './build/toThrowMatchers.js',
+        }),
       },
       `Package "${pkg.name}" does not export correct files`,
     );
@@ -140,7 +136,7 @@ export function getPackagesWithTsConfig() {
 }
 
 export const INLINE_REQUIRE_EXCLUDE_LIST =
-  /packages\/expect|(jest-(circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot))|pretty-format\//;
+  /^(?:expect|jest-(?:circus|diff|get-type|jasmine2|matcher-utils|message-util|regex-util|snapshot)|pretty-format$)/;
 
 export const copyrightSnippet = `
 /**
@@ -164,7 +160,7 @@ export function createBuildConfigs() {
     const options = Object.assign({}, babelConfig);
     options.plugins = [...options.plugins];
 
-    if (INLINE_REQUIRE_EXCLUDE_LIST.test(input)) {
+    if (INLINE_REQUIRE_EXCLUDE_LIST.test(path.basename(packageDir))) {
       // The excluded modules are injected into the user's sandbox
       // We need to guard some globals there.
       options.plugins.push(
@@ -195,7 +191,7 @@ export function createBuildConfigs() {
               './src/workers/threadChild.ts',
             ),
           }
-        : pkg.name === 'jest-haste-map'
+        : pkg.name === 'jest-haste-map' || pkg.name === 'jest-snapshot'
           ? {worker: path.resolve(packageDir, './src/worker.ts')}
           : pkg.name === '@jest/reporters'
             ? {
@@ -228,9 +224,7 @@ export function createBuildConfigs() {
                         './src/setup_jest_globals.ts',
                       ),
                     }
-                  : pkg.name === 'jest-snapshot'
-                    ? {worker: path.resolve(packageDir, './src/worker.ts')}
-                    : {};
+                  : {};
 
     const extraEntryPoints =
       // skip expect for now
@@ -355,6 +349,9 @@ class IgnoreDynamicRequire {
             .for('require.resolve')
             .tap('IgnoreDynamicRequire', () => true);
           parser.hooks.call
+            .for('require.resolve.paths')
+            .tap('IgnoreDynamicRequire', () => true);
+          parser.hooks.typeof
             .for('require.resolve.paths')
             .tap('IgnoreDynamicRequire', () => true);
         });

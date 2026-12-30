@@ -11,12 +11,13 @@ import {type FileCoverage, createFileCoverage} from 'istanbul-lib-coverage';
 import {readInitialCoverage} from 'istanbul-lib-instrument';
 import {createScriptTransformer, shouldInstrument} from '@jest/transform';
 import type {Config} from '@jest/types';
+import hasExecutableCode from './hasExecutableCode';
 
 type SingleV8Coverage = V8Coverage[number];
 
 export type CoverageWorkerResult =
   | {
-      kind: 'BabelCoverage';
+      kind: 'BabelCoverage' | 'EmptyCoverage';
       coverage: FileCoverage;
     }
   | {
@@ -42,7 +43,30 @@ export default async function generateEmptyCoverage(
   };
   let coverageWorkerResult: CoverageWorkerResult | null = null;
   if (shouldInstrument(filename, coverageOptions, config)) {
+    const scriptTransformer = await createScriptTransformer(config);
+    const transformOptions = {
+      supportsDynamicImport: true,
+      supportsExportNamespaceFrom: true,
+      supportsStaticESM: true,
+      supportsTopLevelAwait: true,
+    };
+
     if (coverageOptions.coverageProvider === 'v8') {
+      let code = source;
+      try {
+        ({code} = await scriptTransformer.transformSourceAsync(
+          filename,
+          source,
+          {...transformOptions, instrument: false},
+        ));
+      } catch {
+        // A file that cannot be transformed is still an untested file.
+      }
+
+      if (!hasExecutableCode(code)) {
+        return {coverage: createFileCoverage(filename), kind: 'EmptyCoverage'};
+      }
+
       const stat = fs.statSync(filename);
       return {
         kind: 'V8Coverage',
@@ -66,19 +90,11 @@ export default async function generateEmptyCoverage(
       };
     }
 
-    const scriptTransformer = await createScriptTransformer(config);
-
     // Transform file with instrumentation to make sure initial coverage data is well mapped to original code.
     const {code} = await scriptTransformer.transformSourceAsync(
       filename,
       source,
-      {
-        instrument: true,
-        supportsDynamicImport: true,
-        supportsExportNamespaceFrom: true,
-        supportsStaticESM: true,
-        supportsTopLevelAwait: true,
-      },
+      {...transformOptions, instrument: true},
     );
     // TODO: consider passing AST
     const extracted = readInitialCoverage(code);

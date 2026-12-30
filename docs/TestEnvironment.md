@@ -302,6 +302,6 @@ export default defineConfig({
 
 ## See Also
 
-- [Configuration - testEnvironment](Configuration.md#testenvironment-string)
+- [Configuration - testEnvironment](Configuration.md#testenvironment-node--jsdom--string)
 - [Configuration - testEnvironmentOptions](Configuration.md#testenvironmentoptions-object)
 - [JSDOM Documentation](https://github.com/jsdom/jsdom)

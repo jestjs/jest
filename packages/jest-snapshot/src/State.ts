@@ -82,6 +82,36 @@ type AttemptRecord = {
   writes: AttemptWrites | undefined;
 };
 
+type KeysByTestName = Record<string, Array<string> | undefined>;
+
+// A hint is joined onto the test name with ': ' before the key is built, and a
+// test name can contain ': ' too. So a key can belong to its whole name, or to
+// any part of it that ends before a ': '.
+//
+// Apart from `keyToTestName`, this doesn't use a `Map` or call any built-in
+// methods, because a test can mock them. Keys that aren't found are removed from
+// the snapshot file.
+function groupKeysByTestName(keys: Iterable<string>): KeysByTestName {
+  const keysByTestName = {__proto__: null} as unknown as KeysByTestName;
+  for (const key of keys) {
+    const name = keyToTestName(key);
+    let start = '';
+    for (let index = 0; index < name.length; index++) {
+      if (name[index] === ':' && name[index + 1] === ' ') {
+        addKey(start, key);
+      }
+      start += name[index];
+    }
+    addKey(name, key);
+  }
+  return keysByTestName;
+
+  function addKey(testName: string, key: string) {
+    const testKeys = (keysByTestName[testName] ??= []);
+    testKeys[testKeys.length] = key;
+  }
+}
+
 export default class SnapshotState {
   private _counters: Map<string, number>;
   private _dirty: boolean;
@@ -92,6 +122,7 @@ export default class SnapshotState {
   private _attemptRecordsByTest: WeakMap<object, AttemptRecord>;
   private _writeCount: number;
   private readonly _uncheckedKeys: Set<string>;
+  private _uncheckedKeysByTestName: KeysByTestName | undefined;
   private readonly _prettierPath: string | null;
   private readonly _rootDir: string;
 
@@ -133,15 +164,15 @@ export default class SnapshotState {
   }
 
   markSnapshotsAsCheckedForTest(testName: string): void {
-    for (const uncheckedKey of this._uncheckedKeys) {
-      const keyTestName = keyToTestName(uncheckedKey);
-      // A hint is joined onto the test name with ': ' before the key is built,
-      // so the recovered name of a hinted snapshot is longer than the name the
-      // runner reports for the test that took it.
-      if (keyTestName === testName || keyTestName.startsWith(`${testName}: `)) {
-        this._uncheckedKeys.delete(uncheckedKey);
-      }
+    this._uncheckedKeysByTestName ??= groupKeysByTestName(this._uncheckedKeys);
+    const testKeys = this._uncheckedKeysByTestName[testName] ?? [];
+    // eslint-disable-next-line unicorn/no-for-loop, @typescript-eslint/prefer-for-of -- a test can mock the iterator of arrays
+    for (let index = 0; index < testKeys.length; index++) {
+      this._uncheckedKeys.delete(testKeys[index]);
     }
+    // Several tests can have the same name. Their keys are already deleted, so
+    // don't go through them again.
+    this._uncheckedKeysByTestName[testName] = undefined;
   }
 
   private _addSnapshot(
@@ -232,20 +263,11 @@ export default class SnapshotState {
     return count;
   }
 
-  clear(testIdentity?: object): void {
+  clear(testIdentity: object): void {
     if (testIdentity === undefined) {
-      this._counters = new Map();
-      // TODO(jest next major): require `testIdentity` and drop this branch.
-      // Unlike the per-test path below it rolls back neither file snapshot
-      // data nor unchecked keys, so a snapshot added before the reset is
-      // reported as matched and one it checked is never reported obsolete.
-      this._inlineSnapshots = [];
-      this._attemptRecordsByTest = new WeakMap();
-      this.added = 0;
-      this.matched = 0;
-      this.unmatched = 0;
-      this.updated = 0;
-      return;
+      throw new TypeError(
+        '`clear` needs the `testIdentity` that the test passed to `match`',
+      );
     }
 
     const record = this._attemptRecordsByTest.get(testIdentity);
@@ -271,6 +293,7 @@ export default class SnapshotState {
     for (const key of record.checkedKeys) {
       this._uncheckedKeys.add(key);
     }
+    this._uncheckedKeysByTestName = undefined;
     for (const [testName, previous] of record.counters) {
       if (previous === undefined) {
         this._counters.delete(testName);
@@ -282,12 +305,14 @@ export default class SnapshotState {
     // first was its own; a foreign write in between keeps the flag earned.
     const writes = record.writes;
     if (
-      writes !== undefined &&
-      this._writeCount - writes.writeCountBefore === writes.ownWrites
+      writes === undefined ||
+      this._writeCount - writes.writeCountBefore !== writes.ownWrites
     ) {
-      this._dirty = writes.dirtyBefore;
-      this._writeCount = writes.writeCountBefore;
+      return;
     }
+
+    this._dirty = writes.dirtyBefore;
+    this._writeCount = writes.writeCountBefore;
   }
 
   private _incrementSnapshotCount(
@@ -311,7 +336,7 @@ export default class SnapshotState {
       saved: false,
     };
 
-    if ((this._dirty || this._uncheckedKeys.size > 0) && !isEmpty) {
+    if (!isEmpty && this._dirty) {
       if (hasExternalSnapshots) {
         saveSnapshotFile(this._snapshotData, this._snapshotPath);
       }
@@ -342,11 +367,13 @@ export default class SnapshotState {
   }
 
   removeUncheckedKeys(): void {
-    if (this._updateSnapshot === 'all' && this._uncheckedKeys.size > 0) {
-      this._dirty = true;
-      for (const key of this._uncheckedKeys) delete this._snapshotData[key];
-      this._uncheckedKeys.clear();
+    if (this._updateSnapshot !== 'all' || this._uncheckedKeys.size === 0) {
+      return;
     }
+
+    this._dirty = true;
+    for (const key of this._uncheckedKeys) delete this._snapshotData[key];
+    this._uncheckedKeys.clear();
   }
 
   match({
@@ -368,7 +395,7 @@ export default class SnapshotState {
     // Do not mark the snapshot as "checked" if the snapshot is inline and
     // there's an external snapshot. This way the external snapshot can be
     // removed with `--updateSnapshot`.
-    if (!(isInline && this._snapshotData[key] !== undefined)) {
+    if (!isInline || this._snapshotData[key] === undefined) {
       this._markKeyChecked(key, testIdentity);
     }
 
@@ -393,10 +420,6 @@ export default class SnapshotState {
     // In pure matching only runs, return the match result while skipping any updates
     // reports.
     if (testFailing) {
-      if (hasSnapshot && !isInline) {
-        // Retain current snapshot values.
-        this._addSnapshot(key, expected, {error, isInline, testIdentity});
-      }
       return {
         actual: removeExtraLineBreaks(receivedSerialized),
         count,
@@ -450,30 +473,26 @@ export default class SnapshotState {
         key,
         pass: true,
       };
-    } else {
-      if (pass) {
-        this._incrementSnapshotCount('matched', testIdentity);
-        return {
-          actual: '',
-          count,
-          expected: '',
-          key,
-          pass: true,
-        };
-      } else {
-        this._incrementSnapshotCount('unmatched', testIdentity);
-        return {
-          actual: removeExtraLineBreaks(receivedSerialized),
-          count,
-          expected:
-            expected === undefined
-              ? undefined
-              : removeExtraLineBreaks(expected),
-          key,
-          pass: false,
-        };
-      }
     }
+    if (pass) {
+      this._incrementSnapshotCount('matched', testIdentity);
+      return {
+        actual: '',
+        count,
+        expected: '',
+        key,
+        pass: true,
+      };
+    }
+    this._incrementSnapshotCount('unmatched', testIdentity);
+    return {
+      actual: removeExtraLineBreaks(receivedSerialized),
+      count,
+      expected:
+        expected === undefined ? undefined : removeExtraLineBreaks(expected),
+      key,
+      pass: false,
+    };
   }
 
   fail(

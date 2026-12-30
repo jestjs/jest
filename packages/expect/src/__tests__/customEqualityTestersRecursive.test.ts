@@ -45,11 +45,11 @@ const areAuthorsEqual: Tester = (a: unknown, b: unknown) => {
 
   if (isAAuthor && isBAuthor) {
     return a.name === b.name;
-  } else if (isAAuthor === isBAuthor) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isAAuthor === isBAuthor) {
+    return undefined;
+  }
+  return false;
 };
 
 const areBooksEqual: Tester = function (
@@ -64,11 +64,11 @@ const areBooksEqual: Tester = function (
     return (
       a.name === b.name && this.equals(a.authors, b.authors, customTesters)
     );
-  } else if (isABook === isBBook) {
-    return undefined;
-  } else {
-    return false;
   }
+  if (isABook === isBBook) {
+    return undefined;
+  }
+  return false;
 };
 
 function* toIterator<T>(array: Array<T>): Iterator<T> {

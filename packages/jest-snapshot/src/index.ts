@@ -6,7 +6,7 @@
  */
 
 import * as fs from 'graceful-fs';
-import {escapeBacktickString} from '@jest/snapshot-utils';
+import {EXTENSION, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
 import type {MatcherFunctionWithContext} from 'expect';
 import {
@@ -20,7 +20,7 @@ import {
   stringify,
 } from 'jest-matcher-utils';
 import {isError} from 'jest-util';
-import {EXTENSION, type SnapshotResolver} from './SnapshotResolver';
+import type {SnapshotResolver} from './SnapshotResolver';
 import {
   PROPERTIES_ARG,
   SNAPSHOT_ARG,
@@ -36,11 +36,9 @@ import type {Context, FileSystem, MatchSnapshotConfig} from './types';
 import {deepMerge, serialize} from './utils';
 
 export {addSerializer, getSerializers} from './plugins';
-export {
-  EXTENSION,
-  buildSnapshotResolver,
-  isSnapshotPath,
-} from './SnapshotResolver';
+// Re-exported from `@jest/snapshot-utils` for backwards compatibility.
+export {EXTENSION} from '@jest/snapshot-utils';
+export {buildSnapshotResolver, isSnapshotPath} from './SnapshotResolver';
 export type {SnapshotResolver} from './SnapshotResolver';
 export {default as SnapshotState} from './State';
 export type {Context, SnapshotMatchers} from './types';
@@ -50,6 +48,7 @@ const NOT_SNAPSHOT_MATCHERS = `Snapshot matchers cannot be used with ${BOLD_WEIG
   'not',
 )}`;
 
+// eslint-disable-next-line regexp/no-super-linear-move -- only slow for thousands of carriage returns in an inline snapshot
 const INDENTATION_REGEX = /^([^\S\n]*)\S/m;
 
 // Display name in report when matcher fails same as in snapshot file,
@@ -71,7 +70,7 @@ const printSnapshotName = (
 
 function stripAddedIndentation(inlineSnapshot: string) {
   // Find indentation if exists.
-  const match = inlineSnapshot.match(INDENTATION_REGEX);
+  const match = INDENTATION_REGEX.exec(inlineSnapshot);
   if (!match || !match[1]) {
     // No indentation.
     return inlineSnapshot;
@@ -90,16 +89,18 @@ function stripAddedIndentation(inlineSnapshot: string) {
   }
 
   for (let i = 1; i < lines.length - 1; i++) {
-    if (lines[i] !== '') {
-      if (lines[i].indexOf(indentation) !== 0) {
-        // All lines except first and last should either be blank or have the same
-        // indent as the first line (or more). If this isn't the case we don't
-        // want to touch the snapshot at all.
-        return inlineSnapshot;
-      }
-
-      lines[i] = lines[i].slice(indentation.length);
+    if (lines[i] === '') {
+      continue;
     }
+
+    if (lines[i].indexOf(indentation) !== 0) {
+      // All lines except first and last should either be blank or have the same
+      // indent as the first line (or more). If this isn't the case we don't
+      // want to touch the snapshot at all.
+      return inlineSnapshot;
+    }
+
+    lines[i] = lines[i].slice(indentation.length);
   }
 
   // Last line is a special case because it won't have the same indent as others
@@ -289,9 +290,6 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
 
   const {currentConcurrentTestName, currentTestIdentity, isNot, snapshotState} =
     context;
-  const currentTestName =
-    currentConcurrentTestName?.() ?? context.currentTestName;
-  const testIdentity = currentTestIdentity?.();
 
   if (isNot) {
     throw new Error(
@@ -313,6 +311,9 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     );
   }
 
+  const currentTestName =
+    currentConcurrentTestName?.() ?? context.currentTestName;
+  const testIdentity = currentTestIdentity?.();
   const fullTestName =
     currentTestName && hint
       ? `${currentTestName}: ${hint}`
@@ -347,7 +348,7 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
         undefined,
         testIdentity,
       );
-      const matched = /(\d+)$/.exec(key);
+      const matched = /(?<!\d)(\d+)$/.exec(key);
       const count = matched === null ? 1 : Number(matched[1]);
 
       const message = () =>
@@ -373,7 +374,7 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     }
   }
 
-  const result = snapshotState.match({
+  const {actual, count, expected, pass} = snapshotState.match({
     error: context.error,
     inlineSnapshot,
     isInline,
@@ -382,7 +383,6 @@ const _toMatchSnapshot = (config: MatchSnapshotConfig) => {
     testIdentity,
     testName: fullTestName,
   });
-  const {actual, count, expected, pass} = result;
 
   if (pass) {
     return {message: () => '', pass: true};
@@ -544,9 +544,17 @@ const _toThrowErrorMatchingSnapshot = (
   }
 
   let message = error.message;
+  // A `cause` chain can loop back on itself, so track what has been walked and
+  // mark the repeat like `jest-message-util` does instead of never terminating.
+  const seen = new Set<unknown>([error]);
   while ('cause' in error) {
     error = error.cause;
     if (isError(error) || error instanceof Error) {
+      if (seen.has(error)) {
+        message += '\nCause: [Circular cause]';
+        break;
+      }
+      seen.add(error);
       message += `\nCause: ${error.message}`;
     } else {
       if (typeof error === 'string') {

@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {Constants} from '../deepReexport.js';
+import {format} from '../deep-cjs-reexport/index.cjs';
 
 test('can reexport deep CJS requires', () => {
-  expect(Constants).toHaveProperty('NonSystemMessageTypes');
+  expect(format).toBe('cjs');
 });

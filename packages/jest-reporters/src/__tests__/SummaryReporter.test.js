@@ -90,6 +90,46 @@ test('snapshots needs update with yarn test', () => {
   expect(results.join('')).toMatchSnapshot();
 });
 
+test('snapshots needs update when launched through npx', () => {
+  const aggregatedResults = {
+    numFailedTestSuites: 1,
+    numFailedTests: 1,
+    numPassedTestSuites: 0,
+    numTotalTestSuites: 1,
+    numTotalTests: 1,
+    snapshot: {
+      filesUnmatched: 1,
+      total: 1,
+      uncheckedKeysByFile: [],
+      unmatched: 1,
+    },
+    startTime: 0,
+    testResults: [],
+  };
+
+  // npx sets the lifecycle event to "npx" and the script to the jest binary.
+  // The suite aliases process.env to one object, so put the agent back.
+  const previousUserAgent = process.env.npm_config_user_agent;
+  process.env.npm_lifecycle_event = 'npx';
+  process.env.npm_lifecycle_script =
+    '/tmp/project/node_modules/.bin/jest obs.test.js';
+  process.env.npm_config_user_agent = 'npm';
+  try {
+    requireReporter();
+    const testReporter = new SummaryReporter(globalConfig);
+    testReporter.onRunComplete(new Set(), aggregatedResults);
+    const output = results.join('');
+    expect(output).toContain('re-run jest with `-u`');
+    expect(output).not.toContain('npm run npx');
+  } finally {
+    if (previousUserAgent === undefined) {
+      delete process.env.npm_config_user_agent;
+    } else {
+      process.env.npm_config_user_agent = previousUserAgent;
+    }
+  }
+});
+
 test('snapshots all have results (no update)', () => {
   const aggregatedResults = {
     numFailedTestSuites: 1,
@@ -237,4 +277,46 @@ describe('summaryThreshold option', () => {
       'The option summaryThreshold should be a number',
     );
   });
+});
+
+test('keeps characters outside the BMP intact in the failure summary', () => {
+  const failure = {
+    failureMessage: 'expected 😀',
+    numFailingTests: 1,
+    perfStats: {runtime: 0, slow: false},
+    testFilePath: '/root/a.test.js',
+  };
+  const aggregatedResults = {
+    numFailedTestSuites: 1,
+    numFailedTests: 1,
+    numPassedTestSuites: 0,
+    numRuntimeErrorTestSuites: 0,
+    numTotalTestSuites: 2,
+    numTotalTests: 2,
+    snapshot: {filesUnmatched: 0, total: 0, uncheckedKeysByFile: []},
+    startTime: 0,
+    testResults: [failure, failure],
+  };
+
+  requireReporter();
+  const testReporter = new SummaryReporter(globalConfig, {summaryThreshold: 1});
+  testReporter.onRunComplete(new Set(), aggregatedResults);
+
+  const output = Buffer.concat(results.map(chunk => Buffer.from(chunk)));
+  expect(output.toString()).toContain('expected 😀');
+});
+
+test('snapshots needs update from a script that npm runs on publish', () => {
+  process.env.npm_config_user_agent = 'npm';
+  process.env.npm_lifecycle_event = 'prepublish';
+  requireReporter();
+  new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+    numTotalTestSuites: 1,
+    snapshot: {filesUnmatched: 1, uncheckedKeysByFile: [], unmatched: 1},
+    startTime: 0,
+    testResults: [],
+  });
+
+  // `npm prepublish` is not a command.
+  expect(results.join('')).toContain('run `npm run prepublish -- -u`');
 });

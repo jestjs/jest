@@ -35,11 +35,7 @@ A map that cannot be parsed is reported once via `console.warn`; pass `{suppress
 
 ### `SourceMapSupport#getCallsite(level: number, sourceMaps?: SourceMapRegistry | null): CallSite`
 
-Returns a single remapped [`CallSite`](https://v8.dev/docs/stack-trace-api#customizing-stack-traces), `level` frames above the caller. Used for `--testLocationInResults`. Shares its parsed maps with the installed formatter, so each `.map` file is read once.
-
-### `getCallsite(level: number, sourceMaps?: SourceMapRegistry | null): CallSite`
-
-Deprecated free-function alias of `SourceMapSupport#getCallsite`.
+Returns the frame `level` frames above the caller, with `lineNumber` and `columnNumber` mapped to the original source. `CallSite` has the `functionName`, `scriptName`, `lineNumber` and `columnNumber` of [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options), which leaves out built-in frames such as `Array.map`. Used for `--testLocationInResults`. Shares its parsed maps with the installed formatter, so each `.map` file is read once.
 
 ### `SourceMapRegistry`
 
@@ -56,4 +52,4 @@ at Object.setTimeout (inside.js:9:3)
 
 The spec-correct reading takes the name from the _caller's_ position instead. It is what [`source-map-support@0.5.14`](https://github.com/evanw/node-source-map-support/pull/253) switched to, and it collapses the frames above to `Object.<anonymous>`, because V8 has no name of its own for a module-level frame. Positions are identical either way — only names differ, and only where V8 could not name the frame.
 
-This package optimises for reading a test failure, so it keeps the annotation. If you need the spec semantics, `getCallsite` hands back a `CallSite` you can map yourself.
+This package optimises for reading a test failure, so it keeps the annotation. If you need the spec semantics, `SourceMapSupport#getCallsite` hands back a `CallSite` you can map yourself.

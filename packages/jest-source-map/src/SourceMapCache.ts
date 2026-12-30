@@ -29,7 +29,7 @@ export interface MappedPosition extends GeneratedPosition {
 // The *last* sourceMappingURL wins, so one inside a comment or a string does
 // not shadow the real one.
 function findSourceMapUrl(fileContent: string): string | null {
-  const lastMatch = [...fileContent.matchAll(mapFileCommentRegex)].at(-1);
+  const lastMatch = fileContent.matchAll(mapFileCommentRegex).toArray().at(-1);
 
   return lastMatch == null ? null : (lastMatch[1] ?? lastMatch[2] ?? null);
 }
@@ -72,7 +72,12 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
   );
 }
 
-const WINDOWS_DRIVE_PATH_REGEXP = /^[a-zA-Z]:[\\/]/;
+// Modification times of the files without a `sourceMappingURL` comment, so the
+// next test file's cache does not read them again. A URL that was found is not
+// kept: V8 can back it with the text of the whole file.
+const unmappedFiles = new Map<string, number>();
+
+const WINDOWS_DRIVE_PATH_REGEXP = /^[a-z]:[\\/]/i;
 
 // The tracer resolves `sources` as URLs, which reads a Windows drive path such
 // as `C:/src/input.ts` as relative and appends it to the map's directory.
@@ -86,12 +91,11 @@ function toUrlIfDrivePath<T extends string | null | undefined>(
 }
 
 function withDrivePathsAsUrls(
-  map: SectionedSourceMapInput,
+  input: SectionedSourceMapInput,
   reader: SourceMapFileReader,
 ): SectionedSourceMapInput {
-  if (typeof map === 'string') {
-    return withDrivePathsAsUrls(JSON.parse(map), reader);
-  }
+  const map: Exclude<SectionedSourceMapInput, string> =
+    typeof input === 'string' ? JSON.parse(input) : input;
 
   if (map instanceof TraceMap) {
     return map;
@@ -203,9 +207,9 @@ export class SourceMapCache {
     }
 
     const sourceMapPath =
-      registered != null && registered !== ''
-        ? registered
-        : rememberedMapPaths.get(generatedPath);
+      registered == null || registered === ''
+        ? rememberedMapPaths.get(generatedPath)
+        : registered;
 
     if (sourceMapPath != null && sourceMapPath !== '') {
       return this.parseRegisteredMap(sourceMapPath, generatedPath);
@@ -240,9 +244,18 @@ export class SourceMapCache {
     return map;
   }
 
-  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
-  // pre-compiled output shipping its own map.
-  private readAdjacent(generatedPath: string): TraceMap | null {
+  private findAdjacentMapUrl(generatedPath: string): string | null {
+    // Taken before the read, so a write that lands in between leaves an entry
+    // the next lookup sees as stale.
+    const modifiedTime = this.reader.modifiedTime(generatedPath);
+
+    if (
+      modifiedTime != null &&
+      unmappedFiles.get(generatedPath) === modifiedTime
+    ) {
+      return null;
+    }
+
     const fileContent = this.reader.read(generatedPath);
 
     // A frame can name a `data:` URL — a dynamic `import()` of one — and what
@@ -252,6 +265,18 @@ export class SourceMapCache {
     }
 
     const sourceMapUrl = findSourceMapUrl(fileContent);
+
+    if (modifiedTime != null && sourceMapUrl == null) {
+      unmappedFiles.set(generatedPath, modifiedTime);
+    }
+
+    return sourceMapUrl;
+  }
+
+  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
+  // pre-compiled output shipping its own map.
+  private readAdjacent(generatedPath: string): TraceMap | null {
+    const sourceMapUrl = this.findAdjacentMapUrl(generatedPath);
 
     if (sourceMapUrl == null) {
       return null;

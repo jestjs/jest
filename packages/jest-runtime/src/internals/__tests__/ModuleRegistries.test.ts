@@ -7,6 +7,7 @@
 
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {Module as VMModule} from 'node:vm';
+import type {Module} from '@jest/environment';
 import {ModuleRegistries} from '../ModuleRegistries';
 import type {InitialModule, JestModule} from '../moduleTypes';
 
@@ -55,6 +56,46 @@ describe('ModuleRegistries', () => {
 
       registries.exitIsolated();
       expect(registries.getActiveCjsRegistry().get('/a.js')).toBe(main);
+    });
+
+    test('getOuterCjsModule reads the main map only during isolation', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const main = fakeCjs('/__mocks__/a.js');
+      registries.getActiveCjsRegistry().set('/__mocks__/a.js', main);
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBeUndefined();
+
+      registries.enterIsolated('isolateModules');
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBe(main);
+      expect(registries.getOuterCjsModule('/__mocks__/b.js')).toBeUndefined();
+
+      registries.exitIsolated();
+      expect(registries.getOuterCjsModule('/__mocks__/a.js')).toBeUndefined();
+    });
+
+    test('getOuterEsmModule reads live main entries only during isolation', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const live = fakeEsm('evaluated');
+      registries.getActiveEsmRegistry().set(LIVE_KEY, live as JestModule);
+      registries
+        .getActiveEsmRegistry()
+        .set(UNLINKED_KEY, fakeEsm('unlinked') as JestModule);
+      registries
+        .getActiveEsmRegistry()
+        .set(PENDING_KEY, Promise.resolve(fakeEsm()) as unknown as JestModule);
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
+
+      registries.enterIsolated('isolateModules');
+      expect(registries.getOuterEsmModule('/live.mjs')).toBe(live);
+      expect(registries.getOuterEsmModule('/unlinked.mjs')).toBeUndefined();
+      expect(registries.getOuterEsmModule('/pending.mjs')).toBeUndefined();
+      expect(registries.getOuterEsmModule(LIVE_KEY)).toBeUndefined();
+
+      // An entry in the overlay takes precedence over the outer one.
+      registries.getActiveEsmRegistry().set(LIVE_KEY, fakeEsm() as JestModule);
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
+
+      registries.exitIsolated();
+      expect(registries.getOuterEsmModule('/live.mjs')).toBeUndefined();
     });
 
     test('internal CJS bypasses isolation', () => {
@@ -321,6 +362,55 @@ describe('ModuleRegistries', () => {
       const wrapper = registries.wrapEsmForRequireCache('/x.mjs', esm);
       const wrapperAgain = registries.wrapEsmForRequireCache('/x.mjs', esm);
       expect(wrapper).toBe(wrapperAgain);
+    });
+  });
+
+  describe('releaseChildren', () => {
+    test('empties the children of every parent, including cycles', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      registries.addChild(parent, child);
+      registries.addChild(child, parent);
+
+      registries.releaseChildren();
+
+      expect(parent.children).toEqual([]);
+      expect(child.children).toEqual([]);
+    });
+
+    test('clears the parent of every child', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      const child = fakeCjs('/child.js') as Module;
+      child.parent = parent;
+      registries.addChild(parent, child);
+
+      registries.releaseChildren();
+
+      expect(child.parent).toBeNull();
+    });
+
+    test('empties the children of modules dropped by a reset', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      registries.getActiveCjsRegistry().set('/parent.js', parent);
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
+      registries.clearForReset();
+      expect(parent.children).toHaveLength(1);
+
+      registries.releaseChildren();
+
+      expect(parent.children).toEqual([]);
+    });
+
+    test('does not throw for a frozen module', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      const parent = fakeCjs('/parent.js') as Module;
+      registries.addChild(parent, fakeCjs('/child.js') as Module);
+      Object.freeze(parent);
+
+      expect(() => registries.releaseChildren()).not.toThrow();
     });
   });
 
