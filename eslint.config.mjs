@@ -916,6 +916,7 @@ const config = defineConfig(
   },
   {
     files: [
+      'benchmarks/*',
       'scripts/*',
       'packages/*/__benchmarks__/test.mts',
       'packages/create-jest/src/runCreate.ts',
