@@ -688,12 +688,10 @@ describe('jest-each', () => {
   test('prefers a nested path when a dotted row key is only a prefix', () => {
     const globals = getGlobalTestMocks();
     const rows = each.withGlobal(globals)([
-      // eslint-disable-next-line sort-keys -- Preserve insertion order for this test.
-      {'user.name': 'literal', user: {nameId: 'nested'}},
+      {user: {nameId: 'nested'}, 'user.name': 'literal'},
       {
-        'user.name': 'literal',
-        // eslint-disable-next-line sort-keys -- Preserve insertion order for this test.
         user: {nameId: 'nested'},
+        'user.name': 'literal',
         'user.nameId': 'exact',
       },
     ]);
@@ -706,6 +704,18 @@ describe('jest-each', () => {
     ]);
   });
 
+  test('does not match row keys inside longer path segments', () => {
+    const globals = getGlobalTestMocks();
+    
+    each.withGlobal(globals)([{user: 'Ada'}]).test('$users', noop);
+    each.withGlobal(globals)([{'user.name': 'Ada'}]).test('$user.names', noop);
+    
+    expect(globals.test.mock.calls).toEqual([
+      ['$users', expectFunction, undefined],
+      ['$user.names', expectFunction, undefined],
+    ]);
+  });
+  
   test('numbers object rows when %$ is the only placeholder', () => {
     const globalTestMocks = getGlobalTestMocks();
     const eachObject = each.withGlobal(globalTestMocks)([
