@@ -10,15 +10,15 @@
  * changed file, as `--findRelatedTests` and `--onlyChanged` do. Half of the files
  * in a project are tests, one for each module.
  *
- *  - flat: the modules are in 5 layers that import each other. This is mostly the
- *    cost of resolving the dependencies of every file.
+ *  - flat: the modules are in 5 layers, and each layer imports the next. This is
+ *    mostly the cost of resolving the dependencies of every file.
  *  - deep: the modules are in layers of 10, so a larger project has more layers.
  *    The difference from `flat` is the cost of walking up the graph.
  *  - unaffected: the changed file is in another project. This must cost next to
  *    nothing, whatever the size of the project.
  *
- * In `flat` and `deep`, the changed file is in the last layer, and the tests of
- * all other layers are related to it.
+ * In `flat` and `deep`, the changed file is in the last layer. Its own test and
+ * the tests of all other layers are related to it.
  *
  * Every search starts with an empty resolver cache, as the only search of a run
  * does. The files are in the OS file cache. The crawl is not measured.
@@ -146,7 +146,7 @@ async function addBenchmarks(suite: Suite, root: string, fileCount: number) {
 }
 
 // The resolver returns real paths, and the macOS temporary directory is a symlink.
-const temporaryDirectory = fs.realpathSync(
+const temporaryDirectory = fs.realpathSync.native(
   fs.mkdtempSync(
     path.join(os.tmpdir(), 'jest-resolve-dependencies-benchmark-'),
   ),
