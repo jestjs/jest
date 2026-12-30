@@ -1,0 +1,25 @@
+name: Cancel CI of closed PRs
+
+on:
+  # `pull_request` gives PRs from forks a read-only token, which cannot cancel runs
+  pull_request_target: # zizmor: ignore[dangerous-triggers] checks out and runs no code from the PR
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cancel:
+    name: Cancel runs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to cancel workflow runs
+    steps:
+      - run: |
+          run_ids=$(gh run list --commit "$HEAD_SHA" --event pull_request --limit 100 --json databaseId,status --jq '.[] | select(.status != "completed") | .databaseId')
+          for run_id in $run_ids; do
+            gh run cancel "$run_id" || echo "::warning::Could not cancel run $run_id"
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
