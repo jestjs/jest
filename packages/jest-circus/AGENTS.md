@@ -4,7 +4,7 @@
 
 Event-driven. Each global (`describe`, `test`, `beforeEach`, …) synchronously calls `dispatchSync` into `state.ts`, building a `DescribeBlock`/`TestEntry` tree. `run.ts` then walks the tree asynchronously. `eventHandler.ts` is the primary handler; `addEventHandler(handler)` registers additional observers (handlers array lives on `globalThis[EVENT_HANDLERS]` so it survives module isolation).
 
-The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.ts`: it installs globals, wires snapshot state, runs `setupFilesAfterFramework`, then calls `run()` and converts the result to a `TestResult`.
+The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapter.ts`. It calls `initialize` from `jestAdapterInit.ts`, which installs globals and wires snapshot state, then runs `setupFilesAfterEnv`, then calls `runAndTransformResultsToJestFormat`, which runs the tests and converts the result to a `TestResult`.
 
 ## Non-obvious behaviours
 

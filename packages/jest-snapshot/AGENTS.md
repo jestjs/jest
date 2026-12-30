@@ -41,7 +41,7 @@ Don't touch the format unless you're prepared to migrate every existing `*.snap`
 
 `processInlineSnapshotsWithBabel(snapshots, sourceFile, snapshotMatcherNames)` finds call sites by matcher name in `CallExpression.callee.property`. The `snapshotMatcherNames` array is populated by the traversal itself from names it discovers — but only those that literally appear at the call site. **A matcher imported under a different name from another module is invisible to the patcher**.
 
-Two call-shape cases: `expect(x).toMatchInlineSnapshot()` (no arg → insert fresh `TemplateLiteral`) and `expect(x).toMatchInlineSnapshot(\`...\`)`(existing → overwrite`quasis[0].value.raw`).
+Two call-shape cases: `expect(x).toMatchInlineSnapshot()` (no arg → insert fresh `TemplateLiteral`) and ``expect(x).toMatchInlineSnapshot(`...`)`` (existing → overwrite `quasis[0].value.raw`).
 
 Don't change the AST node kind. `TemplateLiteral` with a single `TemplateElement` is what tests assert. `StringLiteral` would syntactically work but breaks prettier's template-literal indent handling.
 

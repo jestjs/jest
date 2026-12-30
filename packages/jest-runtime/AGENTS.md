@@ -6,7 +6,7 @@
 
 **State holders & caches**
 
-- `TestState` — `'loading' | 'inTest' | 'betweenTests' | 'tornDown'` machine + `isTornDown()` / `isBetweenTests()` / `bailIfTornDown(msg)` / `throwIfTornDown(msg)` / `throwIfBetweenTests(msg)` helpers
+- `TestState` — `'loading' | 'inTest' | 'betweenTests' | 'tornDown'` machine + `isTornDown()` / `bailIfTornDown(msg)` / `throwIfTornDown(msg)` / `throwIfBetweenTests(msg)` helpers
 - `MockState` — mock decisions, factories, virtual marks; also hosts `generateMock` (automock) at the bottom of the file
 - `ModuleRegistries` — CJS/ESM/mock registries with an isolation overlay for `jest.isolateModules`
 - `Resolution` — `jest-resolve` adapter with cjs/esm/manual-mock caches
