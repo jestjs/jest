@@ -320,7 +320,8 @@ export default class SearchSource {
       return [];
     }
 
-    // Match globs with forward slashes, then return native paths.
+    // Use forward slashes because backslashes escape glob characters on Windows.
+    // https://github.com/micromatch/micromatch#backslashes
     const allFiles = this._context.hasteFS.getAllFiles().map(normalizePosix);
     const options = {nocase: true, windows: false};
 
