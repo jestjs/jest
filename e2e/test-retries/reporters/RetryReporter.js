@@ -16,6 +16,17 @@ const fs = require('node:fs');
 class RetryReporter {
   constructor(globalConfig, options) {
     this._options = options;
+    this._testCaseResults = [];
+  }
+
+  onTestCaseResult(test, testCaseResult) {
+    this._testCaseResults.push({
+      fullName: testCaseResult.fullName,
+      invocations: testCaseResult.invocations,
+      status: testCaseResult.status,
+      title: testCaseResult.title,
+      willRetry: testCaseResult.willRetry,
+    });
   }
 
   onRunComplete(contexts, results) {
@@ -23,6 +34,15 @@ class RetryReporter {
       fs.writeFileSync(this._options.output, JSON.stringify(results, null, 2), {
         encoding: 'utf8',
       });
+    }
+    if (this._options.testCaseResultsOutput) {
+      fs.writeFileSync(
+        this._options.testCaseResultsOutput,
+        JSON.stringify(this._testCaseResults, null, 2),
+        {
+          encoding: 'utf8',
+        },
+      );
     }
   }
 }

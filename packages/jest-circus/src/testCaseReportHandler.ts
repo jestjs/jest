@@ -7,6 +7,7 @@
 
 import type {TestFileEvent} from '@jest/test-result';
 import type {Circus} from '@jest/types';
+import {willCurrentTestRetry} from './testExecutionContext';
 import {
   createTestCaseStartInfo,
   makeSingleTestResult,
@@ -19,7 +20,7 @@ const testCaseReportHandler =
     sendMessageToJest: TestFileEvent,
     formatRetryError: (error: Error) => string,
   ) =>
-  (event: Circus.Event): void => {
+  (event: Circus.Event, state: Circus.State): void => {
     switch (event.name) {
       case 'test_started': {
         const testCaseStartInfo = createTestCaseStartInfo(event.test);
@@ -33,6 +34,7 @@ const testCaseReportHandler =
           testResult,
           formatRetryError,
         );
+        testCaseResult.willRetry = willCurrentTestRetry(event.test, state);
         sendMessageToJest('test-case-result', [testPath, testCaseResult]);
         break;
       }

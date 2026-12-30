@@ -20,10 +20,18 @@ describe('Test Retries', () => {
     'e2e/test-retries/',
     outputFileName,
   );
+  const testCaseResultsFilePath = path.join(
+    process.cwd(),
+    'e2e/test-retries/',
+    'retries.testcase.result.json',
+  );
   const logErrorsBeforeRetryErrorMessage = 'LOGGING RETRY ERRORS';
 
   afterAll(() => {
     fs.unlinkSync(outputFilePath);
+    if (fs.existsSync(testCaseResultsFilePath)) {
+      fs.unlinkSync(testCaseResultsFilePath);
+    }
   });
 
   it('retries failed tests', () => {
@@ -524,6 +532,92 @@ describe('Test Retries', () => {
     expect(jsonResult.numPendingTests).toBe(0);
     expect(jsonResult.testResults[0].testResults[0].invocations).toBe(1);
   });
+
+  it('exposes willRetry on TestCaseResult in onTestCaseResult', () => {
+    const reporterConfig = {
+      reporters: [
+        [
+          '<rootDir>/reporters/RetryReporter.js',
+          {
+            output: outputFilePath,
+            testCaseResultsOutput: testCaseResultsFilePath,
+          },
+        ],
+      ],
+    };
+
+    runJest('test-retries', [
+      '--config',
+      JSON.stringify(reporterConfig),
+      '__tests__/retry.test.js',
+    ]);
+    const perTestResults = JSON.parse(
+      fs.readFileSync(testCaseResultsFilePath, 'utf8'),
+    );
+    expect(perTestResults).toEqual([
+      expect.objectContaining({
+        invocations: 1,
+        status: 'failed',
+        willRetry: true,
+      }),
+      expect.objectContaining({
+        invocations: 2,
+        status: 'failed',
+        willRetry: true,
+      }),
+      expect.objectContaining({
+        invocations: 3,
+        status: 'failed',
+        willRetry: true,
+      }),
+      expect.objectContaining({
+        invocations: 4,
+        status: 'failed',
+        willRetry: false,
+      }),
+    ]);
+
+    runJest('test-retries', [
+      '--config',
+      JSON.stringify(reporterConfig),
+      '__tests__/beforeAllFailure.test.js',
+    ]);
+    const beforeAllResults = JSON.parse(
+      fs.readFileSync(testCaseResultsFilePath, 'utf8'),
+    );
+    expect(beforeAllResults).toEqual([
+      expect.objectContaining({
+        invocations: 1,
+        status: 'failed',
+        willRetry: false,
+      }),
+    ]);
+
+    runJest('test-retries', [
+      '--config',
+      JSON.stringify(reporterConfig),
+      '__tests__/entireDescribe.test.js',
+    ]);
+    const describeRetryResults = JSON.parse(
+      fs.readFileSync(testCaseResultsFilePath, 'utf8'),
+    );
+    expect(
+      describeRetryResults.filter(
+        (result: {title: string}) => result.title === 'retries after a failure',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        invocations: 1,
+        status: 'failed',
+        willRetry: true,
+      }),
+      expect.objectContaining({
+        invocations: 2,
+        status: 'passed',
+        willRetry: false,
+      }),
+    ]);
+  });
 });
 
 describe('Concurrent Test Retries', () => {
@@ -533,10 +627,18 @@ describe('Concurrent Test Retries', () => {
     'e2e/test-retries/',
     outputFileName,
   );
+  const testCaseResultsFilePath = path.join(
+    process.cwd(),
+    'e2e/test-retries/',
+    'retries.testcase.result.json',
+  );
   const logErrorsBeforeRetryErrorMessage = 'LOGGING RETRY ERRORS';
 
   afterAll(() => {
     fs.unlinkSync(outputFilePath);
+    if (fs.existsSync(testCaseResultsFilePath)) {
+      fs.unlinkSync(testCaseResultsFilePath);
+    }
   });
 
   it('retries failed tests', () => {
@@ -677,5 +779,55 @@ describe('Concurrent Test Retries', () => {
     expect(jsonResult.numPendingTests).toBe(0);
     expect(jsonResult.testResults[0].testResults[0].invocations).toBe(1);
     expect(jsonResult.testResults[0].testResults[1].invocations).toBe(1);
+  });
+
+  it('exposes willRetry on TestCaseResult for concurrent tests', () => {
+    const testCaseResultsFilePath = path.join(
+      process.cwd(),
+      'e2e/test-retries/',
+      'retries.concurrent.testcase.result.json',
+    );
+    const reporterConfig = {
+      reporters: [
+        [
+          '<rootDir>/reporters/RetryReporter.js',
+          {
+            output: outputFilePath,
+            testCaseResultsOutput: testCaseResultsFilePath,
+          },
+        ],
+      ],
+    };
+
+    try {
+      runJest('test-retries', [
+        '--config',
+        JSON.stringify(reporterConfig),
+        '__tests__/retryConcurrent.test.js',
+      ]);
+
+      const concurrentResults = JSON.parse(
+        fs.readFileSync(testCaseResultsFilePath, 'utf8'),
+      );
+      expect(
+        concurrentResults.filter(
+          (result: {status: string}) => result.status === 'failed',
+        ),
+      ).toEqual([
+        expect.objectContaining({invocations: 1, willRetry: true}),
+        expect.objectContaining({invocations: 2, willRetry: true}),
+        expect.objectContaining({invocations: 3, willRetry: true}),
+        expect.objectContaining({invocations: 4, willRetry: false}),
+      ]);
+      expect(
+        concurrentResults.filter(
+          (result: {status: string}) => result.status === 'passed',
+        ),
+      ).toEqual([expect.objectContaining({invocations: 1, willRetry: false})]);
+    } finally {
+      if (fs.existsSync(testCaseResultsFilePath)) {
+        fs.unlinkSync(testCaseResultsFilePath);
+      }
+    }
   });
 });

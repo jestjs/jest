@@ -15,6 +15,7 @@ import shuffleArray, {
 } from './shuffleArray';
 import {dispatch, getState} from './state';
 import {
+  type DescribeRetryAttemptContext,
   finishDescribeRetryAttempt,
   getTestExecutionContext,
   runInTestExecutionContext,
@@ -34,15 +35,11 @@ import {
 // the original values in the variables before we require any files.
 const {setTimeout} = globalThis;
 
-type DescribeRetryAttempt = {
-  errorsBeforeAttempt: Map<Circus.TestEntry, number>;
+type DescribeRetryAttempt = DescribeRetryAttemptContext & {
   expectStateBeforeAttempt: {
     currentTestName: string | undefined;
     testFailing: boolean | undefined;
   };
-  hasExternalExpectState: boolean;
-  processErrorGenerationBeforeAttempt: number;
-  unhandledErrorsBeforeAttempt: number;
 };
 
 type RunContext = {
@@ -125,10 +122,11 @@ const _runTestsForDescribeBlock = async (
       ),
       expectStateBeforeAttempt: {currentTestName, testFailing},
       hasExternalExpectState: suppressedErrors.length > 0,
+      numRetriesAvailable,
       processErrorGenerationBeforeAttempt: state.processErrorGeneration,
       unhandledErrorsBeforeAttempt: state.unhandledErrors.length,
     };
-    startDescribeRetryAttempt();
+    startDescribeRetryAttempt(retryAttempt);
     try {
       await _runTestsForDescribeBlockOnce(describeBlock, {
         ...runContext,
@@ -298,8 +296,8 @@ const _runTestsForDescribeBlockOnce = async (
         await new Promise(resolve => setTimeout(resolve, waitBeforeRetry));
       }
 
-      await _runTest(test, isSkipped);
       numRetriesAvailable--;
+      await _runTest(test, isSkipped, numRetriesAvailable);
     }
   };
 
@@ -323,7 +321,9 @@ const _runTestsForDescribeBlockOnce = async (
   };
   const runTestWithContext = async (child: Circus.TestEntry) => {
     const hasErrorsBeforeTestRun = child.errors.length > 0;
-    await _runTest(child, isSkipped);
+    const numRetriesAvailable =
+      !hasErrorsBeforeTestRun && hasRetryTimes ? retryTimes : 0;
+    await _runTest(child, isSkipped, numRetriesAvailable);
     await handleRetry(child, hasErrorsBeforeTestRun, hasRetryTimes);
   };
 
@@ -386,8 +386,9 @@ const _runTestsForDescribeBlockOnce = async (
 const _runTest = async (
   test: Circus.TestEntry,
   parentSkipped: boolean,
+  numRetriesAvailable = 0,
 ): Promise<void> =>
-  runInTestExecutionContext({test}, () =>
+  runInTestExecutionContext({numRetriesAvailable, test}, () =>
     _runTestInContext(test, parentSkipped),
   );
 
