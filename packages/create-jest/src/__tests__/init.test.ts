@@ -90,20 +90,6 @@ describe('init', () => {
     });
 
     describe('some questions answered with answer: "Yes"', () => {
-      it('should create configuration for {clearMocks: true}', async () => {
-        jest.mocked(prompts).mockResolvedValueOnce({clearMocks: true});
-
-        await runCreate(resolveFromFixture('only-package-json'));
-
-        const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
-        const evaluatedConfig = eval(writtenJestConfig as string) as Record<
-          string,
-          unknown
-        >;
-
-        expect(evaluatedConfig).toEqual({clearMocks: true});
-      });
-
       it('should create configuration for {coverage: true}', async () => {
         jest.mocked(prompts).mockResolvedValueOnce({coverage: true});
 

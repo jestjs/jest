@@ -40,13 +40,6 @@ const defaultQuestions: Array<PromptObject> = [
     name: 'coverageProvider',
     type: 'select',
   },
-  {
-    initial: false,
-    message:
-      'Automatically clear mock calls, instances, contexts and results before every test?',
-    name: 'clearMocks',
-    type: 'confirm',
-  },
 ];
 
 export default defaultQuestions;

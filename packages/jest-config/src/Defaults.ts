@@ -21,7 +21,7 @@ const defaultOptions: Config.DefaultOptions = {
   cacheDirectory: getCacheDirectory(),
   changedFilesWithAncestor: false,
   ci: isCI,
-  clearMocks: false,
+  clearMocks: true,
   collectCoverage: false,
   coveragePathIgnorePatterns: [NODE_MODULES_REGEXP],
   coverageProvider: 'babel',

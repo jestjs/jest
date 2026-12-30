@@ -33,8 +33,7 @@ const generateConfigFile = (
   results: PromptsResults,
   generateEsm = false,
 ): string => {
-  const {useTypescript, coverage, coverageProvider, clearMocks, environment} =
-    results;
+  const {useTypescript, coverage, coverageProvider, environment} = results;
 
   const overrides: Record<string, unknown> = {};
 
@@ -54,12 +53,6 @@ const generateConfigFile = (
   if (environment === 'jsdom') {
     Object.assign(overrides, {
       testEnvironment: 'jsdom',
-    });
-  }
-
-  if (clearMocks) {
-    Object.assign(overrides, {
-      clearMocks: true,
     });
   }
 
