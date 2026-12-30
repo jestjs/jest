@@ -161,17 +161,17 @@ function isConstant(binding: Binding): boolean {
 }
 
 // Collects a variable that a constant reads, and all that it reads in turn.
-// Returns `false` if one of them is not a constant, so that none of them moves.
+// Returns `false` if one of them has no value at the top of the block, such as
+// a class or an import, so that none of them moves.
 function collectDependencies(
   binding: Binding,
   collected: Set<VariableDeclarator>,
 ): boolean {
   const declarator = binding.path;
-  if (
-    !declarator.isVariableDeclarator() ||
-    hoistedVariables.has(declarator.node) ||
-    collected.has(declarator.node)
-  ) {
+  if (!declarator.isVariableDeclarator()) {
+    return binding.kind === 'hoisted' || binding.kind === 'param';
+  }
+  if (hoistedVariables.has(declarator.node) || collected.has(declarator.node)) {
     return true;
   }
   if (!isConstant(binding)) {

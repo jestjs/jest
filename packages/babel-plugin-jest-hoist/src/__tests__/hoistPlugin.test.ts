@@ -216,6 +216,20 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'constant used by a mock factory that reads a class and a namespace import':
+        {
+          code: formatResult(`
+            import * as icons from './icons';
+
+            class Screen {}
+            const withIcons = {icons};
+            const withClass = {Screen};
+            const value = {withClass, withIcons};
+            jest.mock('./a', () => value);
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'TS typeof usage in jest.mock': {
         babelOptions: {
           babelrc: false,

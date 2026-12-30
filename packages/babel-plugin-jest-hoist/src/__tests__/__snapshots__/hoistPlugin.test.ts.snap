@@ -58,6 +58,40 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a class and a namespace import: constant used by a mock factory that reads a class and a namespace import 1`] = `
+
+import * as icons from './icons';
+
+class Screen {}
+const withIcons = {icons};
+const withClass = {Screen};
+const value = {withClass, withIcons};
+jest.mock('./a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = {
+  withClass,
+  withIcons,
+};
+_getJestObj().mock('./a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+import * as icons from './icons';
+class Screen {}
+const withIcons = {
+  icons,
+};
+const withClass = {
+  Screen,
+};
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a variable that cannot move: constant used by a mock factory that reads a variable that cannot move 1`] = `
 
 const base = 1;
@@ -430,6 +464,40 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist constant used by a mock factory that reads a class and a namespace import: constant used by a mock factory that reads a class and a namespace import 1`] = `
+
+import * as icons from './icons';
+
+class Screen {}
+const withIcons = {icons};
+const withClass = {Screen};
+const value = {withClass, withIcons};
+jest.mock('./a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = {
+  withClass,
+  withIcons,
+};
+_getJestObj().mock('./a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+import * as icons from './icons';
+class Screen {}
+const withIcons = {
+  icons,
+};
+const withClass = {
+  Screen,
+};
 
 `;
 
