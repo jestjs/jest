@@ -14,7 +14,6 @@ import {fromSource as sourcemapFromSource} from 'convert-source-map';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
 import slash from 'slash';
-import {sync as writeFileAtomic} from 'write-file-atomic';
 import type {Config} from '@jest/types';
 import HasteMap from 'jest-haste-map';
 import {
@@ -22,6 +21,7 @@ import {
   invariant,
   isPromise,
   requireOrImportModule,
+  shouldPreserveSymlinks,
   tryRealpath,
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
@@ -48,6 +48,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
 
@@ -55,7 +56,7 @@ type ProjectCache = {
   configString: string;
   ignorePatternsRegExp?: RegExp;
   transformRegExp?: Array<[RegExp, string, Record<string, unknown>]>;
-  transformedFiles: Map<string, TransformResult>;
+  transformedFiles: Map<string, {mtime: number; result: TransformResult}>;
 };
 
 // This data structure is used to avoid recalculating some data every time that
@@ -93,8 +94,13 @@ class ScriptTransformer {
   private readonly _cache: ProjectCache;
   private readonly _transformCache = new Map<
     string,
-    {transformer: Transformer; transformerConfig: unknown}
+    {
+      transformer: Transformer;
+      transformerConfig: unknown;
+      transformerFileKey: string;
+    }
   >();
+  private readonly _preserveSymlinks = shouldPreserveSymlinks();
   private _transformsAreLoaded = false;
 
   constructor(
@@ -124,6 +130,7 @@ class ScriptTransformer {
     transformOptions: TransformOptions,
     transformerCacheKey: string | undefined,
     willStripTypes: boolean,
+    transformerFileKey = '',
   ): string {
     if (transformerCacheKey != null) {
       return createHash('sha1')
@@ -155,6 +162,10 @@ class ScriptTransformer {
         // babel-jest's own cache key.
         .update(willStripTypes ? process.version : '')
         .update('\0', 'utf8')
+        // A transformer without its own getCacheKey: editing the transformer
+        // file must invalidate previously transformed output.
+        .update(transformerFileKey)
+        .update('\0', 'utf8')
         .update(CACHE_VERSION)
         .digest('hex')
         .slice(0, 32)
@@ -165,14 +176,43 @@ class ScriptTransformer {
     return pattern + filepath;
   }
 
+  // Hash of the transformer module file itself, for transformers that do not
+  // implement getCacheKey. Without this, editing a local transformer (the
+  // common case for project-local transformers) leaves the transform cache
+  // serving output produced by the previous implementation. Transformers
+  // with their own getCacheKey (such as babel-jest) are responsible for
+  // their own invalidation and never reach this. Returns '' when the
+  // transform path is not a readable file.
+  //
+  // This is read once, when the transformer is loaded, rather than on every
+  // transform: `require` keeps the first version of the transformer it
+  // loaded, so re-reading the file in watch mode would put output from the
+  // old implementation under the new file's cache key.
+  private _getTransformerFileKey(transformPath: string): string {
+    try {
+      if (!fs.statSync(transformPath).isFile()) {
+        return '';
+      }
+
+      return createHash('sha1')
+        .update(fs.readFileSync(transformPath, 'utf8'))
+        .digest('hex');
+    } catch {
+      return '';
+    }
+  }
+
   private _getCacheKey(
     fileData: string,
     filename: string,
     options: ReducedTransformOptions,
   ): string {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -197,6 +237,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? transformerFileKey
+        : '',
     );
   }
 
@@ -206,8 +249,11 @@ class ScriptTransformer {
     options: ReducedTransformOptions,
   ): Promise<string> {
     const configString = this._cache.configString;
-    const {transformer, transformerConfig = {}} =
-      this._getTransformer(filename) ?? {};
+    const {
+      transformer,
+      transformerConfig = {},
+      transformerFileKey = '',
+    } = this._getTransformer(filename) ?? {};
     let transformerCacheKey = undefined;
 
     const transformOptions: TransformOptions = {
@@ -237,6 +283,9 @@ class ScriptTransformer {
       transformOptions,
       transformerCacheKey,
       transformer == null && this._shouldStripTypes(filename),
+      transformer != null && transformerCacheKey == null
+        ? transformerFileKey
+        : '',
     );
   }
 
@@ -321,7 +370,12 @@ class ScriptTransformer {
           ) {
             throw new TypeError(makeInvalidTransformerError(transformPath));
           }
-          const res = {transformer, transformerConfig};
+          const res = {
+            transformer,
+            transformerConfig,
+            // Only used when the transformer has no getCacheKey of its own.
+            transformerFileKey: this._getTransformerFileKey(transformPath),
+          };
           const transformCacheKey = this._buildTransformCacheKey(
             this._cache.transformRegExp?.[i]?.[0].source ??
               new RegExp(transformPattern).source,
@@ -524,7 +578,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): TransformResult {
-    const filename = tryRealpath(filepath);
+    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = this._getFileCachePath(filename, content, options);
@@ -580,7 +634,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): Promise<TransformResult> {
-    const filename = tryRealpath(filepath);
+    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = await this._getFileCachePathAsync(
@@ -745,21 +799,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = await this._transformAndBuildScriptAsync(
+    const result = await this._transformAndBuildScriptAsync(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -773,22 +826,20 @@ class ScriptTransformer {
       options.coverageProvider === 'babel' &&
       shouldInstrument(filename, options, this._config);
     const scriptCacheKey = getScriptCacheKey(filename, instrument, options);
-
-    let result = this._cache.transformedFiles.get(scriptCacheKey);
-    if (result) {
-      return result;
+    const mtime = fs.statSync(filename).mtime.getTime();
+    const cached = this._cache.transformedFiles.get(scriptCacheKey);
+    if (cached?.mtime === mtime) {
+      return cached.result;
     }
 
-    result = this._transformAndBuildScript(
+    const result = this._transformAndBuildScript(
       filename,
       options,
       {...options, instrument},
       fileSource,
     );
 
-    if (scriptCacheKey) {
-      this._cache.transformedFiles.set(scriptCacheKey, result);
-    }
+    this._cache.transformedFiles.set(scriptCacheKey, {mtime, result});
 
     return result;
   }
@@ -994,7 +1045,7 @@ function readCodeCacheFile(cachePath: string): CachedCode | null {
  */
 const writeCacheFile = (cachePath: string, fileData: string) => {
   try {
-    writeFileAtomic(cachePath, fileData, {encoding: 'utf8', fsync: false});
+    writeFileAtomic(cachePath, fileData);
   } catch (error) {
     if (!(error instanceof Error)) {
       throw error;
@@ -1035,7 +1086,7 @@ const readCacheFile = (cachePath: string): string | null => {
     if (!(error instanceof Error)) {
       throw error;
     }
-    // on windows write-file-atomic is not atomic which can
+    // on windows the rename in `writeFileAtomic` is not atomic which can
     // result in ENOENT or EPERM when reading during another worker's rename
     if (cacheReadErrorSafeToIgnore(error)) {
       return null;
@@ -1073,16 +1124,11 @@ function getScriptCacheKey(
   instrument: boolean,
   options: CallerTransformOptions,
 ): string {
-  const mtime = fs.statSync(filename).mtime;
-
   return [
     filename,
-    String(mtime.getTime()),
     instrument ? 'instrumented' : '',
     callerSupport(options),
-  ]
-    .filter(Boolean)
-    .join('_');
+  ].join('\0');
 }
 
 const calcIgnorePatternRegExp = (config: Config.ProjectConfig) => {

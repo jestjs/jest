@@ -89,6 +89,13 @@ export function check(argv: Config.Argv): true {
     );
   }
 
+  for (const key of Object.keys(options)) {
+    // A repeated option is an array.
+    if ([argv[key]].flat().some(Number.isNaN)) {
+      throw new TypeError(`The --${key} option requires a number.`);
+    }
+  }
+
   return true;
 }
 

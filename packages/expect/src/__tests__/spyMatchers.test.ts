@@ -216,6 +216,19 @@ describe.each([
     }
   });
 
+  test('matches the same iterator argument without consuming it', () => {
+    const fn = jest.fn();
+    const iterator = [1, 2].values();
+    fn(iterator);
+
+    if (isToHaveNth(calledWith)) {
+      jestExpect(fn)[calledWith](1, iterator);
+    } else {
+      jestExpect(fn)[calledWith](iterator);
+    }
+    expect(iterator.next().value).toBe(1);
+  });
+
   test('works when not called', () => {
     const fn = jest.fn();
 
