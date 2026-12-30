@@ -33,8 +33,8 @@
  * `watch` measures how long `ChangeQueue` takes to work through a burst of
  * events. After a restart of the Watchman server, it gets an `add` for every
  * file, tracked or not, and has to drop all but one. After a `git checkout`, it
- * gets an `add` for each directory that changed, and has to find the tracked
- * files in it that are gone.
+ * gets events for the removed and the new directories and for the files in them,
+ * and has to find the tracked files in each removed directory.
  *
  * `extract` measures the default dependency extractor on a small and a large
  * generated module. It ignores the number of files.
@@ -391,7 +391,17 @@ function addCacheBenchmarks(suite: Suite, root: string) {
   });
 }
 
-type WatchEvent = {filePath: string; stat: Stats};
+// Without a `hasteImpl`, only `package.json` files have a haste name.
+function makeHasteMapWithoutNames(getFilePath = getModulePath) {
+  const hasteMap = makeHasteMap(getFilePath);
+  hasteMap.map.clear();
+  for (const metadata of hasteMap.files.values()) {
+    metadata[H.ID] = '';
+  }
+  return hasteMap;
+}
+
+type WatchEvent = {filePath: string; stat?: Stats; type: 'add' | 'delete'};
 
 function makeStat(isDirectory: boolean, mtime: number, size: number) {
   return {
@@ -402,12 +412,12 @@ function makeStat(isDirectory: boolean, mtime: number, size: number) {
 }
 
 // Returns the files that the queue processed, and those that it removed.
-async function sendAddEvents(
+async function sendEvents(
   hasteMap: InternalHasteMap,
-  root: string,
   events: Array<WatchEvent>,
   isFreshInstance: boolean,
 ) {
+  const errors: Array<Error> = [];
   const processedFiles: Array<string> = [];
   const removedFiles: Array<string> = [];
   // The queue copies the haste map before it changes it, so a new queue starts
@@ -420,7 +430,7 @@ async function sendAddEvents(
     ignoreInCrawl,
     mocksPattern: makeOptions().mocksPattern,
     onError: error => {
-      throw error;
+      errors.push(error);
     },
     platforms: [],
     processFile: (_hasteMap, filePath) => {
@@ -431,26 +441,27 @@ async function sendAddEvents(
     recoverDuplicates: (_hasteMap, relativeFilePath) => {
       removedFiles.push(relativeFilePath);
     },
-    rootDir: root,
+    rootDir: ROOT,
   });
 
-  for (const {filePath, stat} of events) {
-    changeQueue.onChange('add', filePath, root, stat, isFreshInstance);
+  for (const {filePath, stat, type} of events) {
+    changeQueue.onChange(type, filePath, ROOT, stat, isFreshInstance);
   }
   // The queue is a chain of promises that do no I/O, so it is empty by now.
   await new Promise(resolve => {
     setImmediate(resolve);
   });
+  assert.deepStrictEqual(errors, []);
 
   return {processedFiles, removedFiles};
 }
 
 function addWatchmanRestartBenchmark(suite: Suite) {
-  const hasteMap = makeHasteMap();
+  const hasteMap = makeHasteMapWithoutNames();
   const events: Array<WatchEvent> = [];
   for (const [filePath, metadata] of hasteMap.files) {
     const stat = makeStat(false, metadata[H.MTIME], metadata[H.SIZE]);
-    events.push({filePath, stat});
+    events.push({filePath, stat, type: 'add'});
   }
   for (let i = 0; i < fileCount; i += 2) {
     const filePath = path.join(
@@ -459,18 +470,21 @@ function addWatchmanRestartBenchmark(suite: Suite) {
       'lib',
       `file${i}.js`,
     );
-    events.push({filePath, stat: makeStat(false, 1000, 42)});
+    events.push({filePath, stat: makeStat(false, 1000, 42), type: 'add'});
   }
   // Processed last, so it also proves that the queue got through the others.
   const changedFile = getModulePath(0);
-  events.push({filePath: changedFile, stat: makeStat(false, 1, 42)});
+  events.push({
+    filePath: changedFile,
+    stat: makeStat(false, 1, 42),
+    type: 'add',
+  });
 
   suite.add(
     `restarted watchman, ${fileCount} tracked files, ${events.length} events`,
     async () => {
-      const {processedFiles, removedFiles} = await sendAddEvents(
+      const {processedFiles, removedFiles} = await sendEvents(
         hasteMap,
-        ROOT,
         events,
         true,
       );
@@ -494,43 +508,57 @@ function getFeaturePath(index: number) {
   );
 }
 
-// In this repository, 100 commits change files in about 150 directories.
-function addCheckoutBenchmark(suite: Suite, root: string) {
-  const changedDirectoryCount = Math.min(
-    100,
+// Models a switch between revisions of this repository that are 1000 commits
+// apart. `ParcelWatcher` reports a removed or new directory before its files.
+function addCheckoutBenchmark(suite: Suite) {
+  const removedDirectoryCount = Math.min(
+    15,
     Math.floor(fileCount / FILES_PER_DIRECTORY),
   );
-  const newDirectoryCount = 50;
-  const stat = makeStat(true, 1000, 42);
+  const newDirectoryCount = 200;
   const events: Array<WatchEvent> = [];
-  const goneFiles: Array<string> = [];
 
-  for (let i = 0; i < changedDirectoryCount; i++) {
-    const firstIndex = i * FILES_PER_DIRECTORY;
-    const goneFile = getFeaturePath(firstIndex);
-    goneFiles.push(goneFile);
-    events.push({filePath: path.dirname(goneFile), stat});
-    // The queue looks for the tracked files of the directory on the disk.
-    for (let j = 1; j < FILES_PER_DIRECTORY; j++) {
-      writeFile(path.join(root, getFeaturePath(firstIndex + j)));
+  const goneFiles = Array.from(
+    {length: removedDirectoryCount * FILES_PER_DIRECTORY},
+    (_, i) => getFeaturePath(i),
+  );
+  for (const [i, filePath] of goneFiles.entries()) {
+    if (i % FILES_PER_DIRECTORY === 0) {
+      events.push({filePath: path.dirname(filePath), type: 'delete'});
     }
-  }
-  for (let i = 0; i < newDirectoryCount; i++) {
-    events.push({filePath: path.join('packages', `new${i}`), stat});
+    events.push({filePath, type: 'delete'});
   }
 
-  const hasteMap = makeHasteMap(getFeaturePath);
+  const newFiles = Array.from(
+    {length: newDirectoryCount * FILES_PER_DIRECTORY},
+    (_, i) => getFeaturePath(fileCount + FILES_PER_DIRECTORY + i),
+  );
+  const directoryStat = makeStat(true, 1000, 42);
+  const fileStat = makeStat(false, 1000, 42);
+  const newDirectories = new Set<string>();
+  for (const filePath of newFiles) {
+    const directory = path.dirname(filePath);
+    if (!newDirectories.has(directory)) {
+      newDirectories.add(directory);
+      events.push({filePath: directory, stat: directoryStat, type: 'add'});
+    }
+    events.push({filePath, stat: fileStat, type: 'add'});
+  }
+
+  const hasteMap = makeHasteMapWithoutNames(getFeaturePath);
   suite.add(
-    `checkout, ${fileCount} tracked files, ${events.length} directories`,
+    `checkout, ${fileCount} tracked files, ${removedDirectoryCount} removed and ${newDirectoryCount} new directories`,
     async () => {
-      const {processedFiles, removedFiles} = await sendAddEvents(
+      const {processedFiles, removedFiles} = await sendEvents(
         hasteMap,
-        root,
         events,
         false,
       );
       assert.deepStrictEqual(removedFiles, goneFiles);
-      assert.strictEqual(processedFiles.length, 0);
+      assert.deepStrictEqual(
+        processedFiles,
+        newFiles.map(filePath => path.join(ROOT, filePath)),
+      );
     },
   );
 }
@@ -626,7 +654,7 @@ if (onlyGroup !== 'build' && onlyGroup !== 'extract') {
     }
     if (!onlyGroup || onlyGroup === 'watch') {
       addWatchmanRestartBenchmark(suite);
-      addCheckoutBenchmark(suite, path.join(temporaryDirectory, 'checkout'));
+      addCheckoutBenchmark(suite);
     }
     await suite.run();
   } finally {

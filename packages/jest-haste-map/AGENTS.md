@@ -67,7 +67,7 @@ The first argument is the number of files in the haste map. The optional second 
 - `build`: `buildHasteMap` in memory, with and without a removed file.
 - `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The argument counts the files that the crawl has to find. It writes about as many again that the crawl has to skip: in `node_modules`, by an ignore pattern and by extension. The native case is skipped where `find` is not supported, as on Windows. The cached cases start from the files of an earlier crawl, with none and with 1 % of them changed since. They use only the Node walker, because both walkers share the code that compares with the cache.
 - `cache`: `CacheManager.persist` and `CacheManager.read`.
-- `watch`: `ChangeQueue` with a burst of `add` events, for every file after a restart of the Watchman server and for directories after a `git checkout`. The number of directories is fixed at 150.
+- `watch`: `ChangeQueue` with a burst of events. After a restart of the Watchman server, that is an `add` for every file. After a `git checkout`, it is the events for 200 new directories and 15 removed ones, or fewer removed ones with fewer than 75 files.
 - `extract`: the default dependency extractor, on a small and a large generated module. It ignores the number of files.
 
 It loads `src` through Babel, so edits to this package need no build. The other packages load from `build/`, so run `yarn build:js` once first. Both `build` cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.
