@@ -1,0 +1,71 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/**
+ * Measures what a passing assertion costs. `expect()` creates functions for
+ * every registered matcher, so each case also runs with many custom matchers,
+ * as a library like `jest-extended` adds.
+ *
+ * To start the test, build the repo and run:
+ *   node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
+ */
+
+import {Suite} from 'bench-node';
+import {expect} from 'expect';
+import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
+
+const CUSTOM_MATCHER_COUNT = 70;
+
+const getUser = () => ({
+  address: {city: 'Oslo', zip: 150},
+  id: 1,
+  name: 'user',
+  roles: ['admin', 'editor'],
+});
+
+const user = getUser();
+const sameUser = getUser();
+const promise = Promise.resolve(1);
+
+async function runSuite(matchers: string) {
+  const suite = new Suite({reporter: false});
+
+  suite.add(`toBe, ${matchers}`, () => {
+    expect(1).toBe(1);
+  });
+  suite.add(`not.toBe, ${matchers}`, () => {
+    expect(1).not.toBe(2);
+  });
+  suite.add(`resolves.toBe, ${matchers}`, async () => {
+    await expect(promise).resolves.toBe(1);
+  });
+  suite.add(`toEqual, ${matchers}`, () => {
+    expect(user).toEqual(sameUser);
+  });
+  suite.add(`toEqual with asymmetric matchers, ${matchers}`, () => {
+    expect(user).toEqual(
+      expect.objectContaining({id: expect.any(Number), name: 'user'}),
+    );
+  });
+
+  return suite.run();
+}
+
+const builtInResults = await runSuite('built-in matchers');
+
+const customMatchers: Parameters<typeof expect.extend>[0] = {};
+for (let index = 0; index < CUSTOM_MATCHER_COUNT; index++) {
+  customMatchers[`toBeCustom${index}`] = () => ({
+    message: () => '',
+    pass: true,
+  });
+}
+// Matchers can't be removed again, so this suite has to run last.
+expect.extend(customMatchers);
+const customResults = await runSuite(`${CUSTOM_MATCHER_COUNT} custom matchers`);
+
+createTableReporter('µs')([...builtInResults, ...customResults]);

@@ -72,3 +72,13 @@ Public per-test state used by snapshot, assertion counting, and the runner. Nota
 ## Tests
 
 Property-based tests in `src/__tests__/matchers-*.property.test.ts` use `fast-check` arbitraries from `__arbitraries__/`. When changing the public matcher or `expect.extend` types, update the assertions under `__typetests__/`.
+
+## Benchmark
+
+Run it when you change `expect()` or a matcher's hot path. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
+```
+
+It measures passing assertions, with only the built-in matchers and with many custom ones, because `expect()` creates functions for every registered matcher.
