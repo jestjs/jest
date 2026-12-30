@@ -190,7 +190,7 @@ export default class SummaryReporter extends BaseReporter {
             const name = [...ancestorTitles, title].join(' \u203A ');
             // The same file can run in several projects.
             const project = displayName
-              ? `${printDisplayName({displayName})} `
+              ? `${printDisplayName({displayName} as Config.ProjectConfig)} `
               : '';
             return `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${name} (failed ${pluralize('time', failedAttempts)})`;
           }),
