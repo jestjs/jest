@@ -776,7 +776,23 @@ describe('ScriptTransformer', () => {
       expect(limitInProcess).toBe(100);
     });
 
-    it('is restored when `process` throws, and the error shows the importing file', async () => {
+    it('is restored when `process` throws', async () => {
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          throw new Error('cannot transform');
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+
+      expect(() =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions()),
+      ).toThrow('cannot transform');
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('does not hide the importing file when `process` throws', async () => {
       const throwAtDepth = (depth: number): never => {
         if (depth === 0) {
           throw new Error('cannot transform');
@@ -798,7 +814,6 @@ describe('ScriptTransformer', () => {
           stack: expect.stringContaining('at importingFile '),
         }),
       );
-      expect(Error.stackTraceLimit).toBe(100);
     });
   });
 
