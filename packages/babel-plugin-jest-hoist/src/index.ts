@@ -467,7 +467,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               takeAssignments(declarator, t),
             );
             if (assignments.length > 0) {
-              statement.insertAfter(assignments);
+              statement.insertBefore(assignments);
             }
             statement.remove();
             node.trailingComments = ownComments;

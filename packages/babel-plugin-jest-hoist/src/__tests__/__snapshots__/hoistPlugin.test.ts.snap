@@ -206,6 +206,8 @@ exports[`babel 7 babel-plugin-jest-hoist exported variables declared together wi
 
 export const value = 1,
   other = 2;
+/* istanbul ignore next */
+if (globalThis.log) log();
 export const first = 3,
   second = load();
 
@@ -231,6 +233,8 @@ function _getJestObj() {
 }
 exports.value = value;
 exports.other = other;
+/* istanbul ignore next */
+if (globalThis.log) log();
 const second = (exports.second = load());
 exports.first = first;
 
@@ -835,6 +839,8 @@ exports[`babel 8 babel-plugin-jest-hoist exported variables declared together wi
 
 export const value = 1,
   other = 2;
+/* istanbul ignore next */
+if (globalThis.log) log();
 export const first = 3,
   second = load();
 
@@ -860,6 +866,8 @@ function _getJestObj() {
 }
 exports.value = value;
 exports.other = other;
+/* istanbul ignore next */
+if (globalThis.log) log();
 const second = (exports.second = load());
 exports.first = first;
 

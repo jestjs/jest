@@ -333,6 +333,8 @@ function defineTests({
         code: formatResult(`
           export const value = 1,
             other = 2;
+          /* istanbul ignore next */
+          if (globalThis.log) log();
           export const first = 3,
             second = load();
 
