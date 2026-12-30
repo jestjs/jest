@@ -642,14 +642,14 @@ Default: `{}`
 
 The fake timers may be useful when a piece of code sets a long timeout that we don't want to wait for in a test. For additional details see [Fake Timers guide](TimerMocks.md) and [API documentation](JestObjectAPI.md#fake-timers).
 
-This option provides the default configuration of fake timers for all tests. Calling `jest.useFakeTimers()` in a test file will use these options or will override them if a configuration object is passed. For example, you can tell Jest to keep the original implementation of `process.nextTick()` and adjust the limit of recursive timers that will be run:
+This option provides the default configuration of fake timers for all tests. Calling `jest.useFakeTimers()` in a test file will use these options or will override them if a configuration object is passed. For example, you can tell Jest to keep the original implementation of `performance` and adjust the limit of recursive timers that will be run:
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
 
 module.exports = defineConfig({
   fakeTimers: {
-    doNotFake: ['nextTick'],
+    doNotFake: ['performance'],
     timerLimit: 1000,
   },
 });
@@ -660,7 +660,7 @@ import {defineConfig} from 'jest';
 
 export default defineConfig({
   fakeTimers: {
-    doNotFake: ['nextTick'],
+    doNotFake: ['performance'],
     timerLimit: 1000,
   },
 });
@@ -730,8 +730,9 @@ type ModernFakeTimersConfig = {
    */
   advanceTimers?: boolean | number;
   /**
-   * List of names of APIs that should not be faked. The default is `[]`, meaning
-   * all APIs are faked.
+   * List of names of APIs that should not be faked. `nextTick` and
+   * `queueMicrotask` are only faked if `toFake` lists them.
+   * The default is `[]`.
    */
   doNotFake?: Array<FakeableAPI>;
   /** Whether fake timers should be enabled for all test files. The default is `false`. */

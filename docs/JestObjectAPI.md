@@ -905,9 +905,11 @@ Restores all mocks and replaced properties back to their original value. Equival
 
 Instructs Jest to use fake versions of the global date, performance, time and timer APIs. Fake timers implementation is backed by [`@sinonjs/fake-timers`](https://github.com/sinonjs/fake-timers).
 
-Fake timers will swap out `Date`, `performance.now()`, `queueMicrotask()`, `setImmediate()`, `clearImmediate()`, `setInterval()`, `clearInterval()`, `setTimeout()`, `clearTimeout()` with an implementation that gets its time from the fake clock.
+Fake timers will swap out `Date`, `performance.now()`, `setImmediate()`, `clearImmediate()`, `setInterval()`, `clearInterval()`, `setTimeout()`, `clearTimeout()` with an implementation that gets its time from the fake clock.
 
-In Node environment `process.hrtime`, `process.nextTick()` and in JSDOM environment `requestAnimationFrame()`, `cancelAnimationFrame()`, `requestIdleCallback()`, `cancelIdleCallback()` will be replaced as well.
+In Node environment `process.hrtime` and in JSDOM environment `requestAnimationFrame()`, `cancelAnimationFrame()`, `requestIdleCallback()`, `cancelIdleCallback()` will be replaced as well.
+
+`process.nextTick()` and `queueMicrotask()` are left alone, because packages such as `undici` and `readable-stream` hang without them. List them in the `toFake` option to fake them.
 
 Configuration options:
 
@@ -938,8 +940,9 @@ type FakeTimersConfig = {
    */
   advanceTimers?: boolean | number;
   /**
-   * List of names of APIs that should not be faked. The default is `[]`, meaning
-   * all APIs are faked.
+   * List of names of APIs that should not be faked. `nextTick` and
+   * `queueMicrotask` are only faked if `toFake` lists them.
+   * The default is `[]`.
    */
   doNotFake?: Array<FakeableAPI>;
   /**
@@ -1031,7 +1034,7 @@ Returns the `jest` object for chaining.
 
 ### `jest.runAllTicks()`
 
-Exhausts the **micro**-task queue (usually interfaced in node via `process.nextTick`).
+Exhausts the **micro**-task queue (usually interfaced in node via `process.nextTick`). Modern fake timers only fake it if the `toFake` option lists `nextTick` or `queueMicrotask`. Without that, use `await` to let real micro-tasks run.
 
 When this API is called, all pending micro-tasks that have been queued via `process.nextTick` will be executed. Additionally, if those micro-tasks themselves schedule new micro-tasks, those will be continually exhausted until there are no more micro-tasks remaining in the queue.
 

@@ -55,10 +55,11 @@ export type FakeTimersConfig = {
   advanceTimers?: boolean | number;
   /**
    * List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`,
-   * `setTimeout()`) that should not be faked.
+   * `setTimeout()`) that should not be faked. `nextTick()` and
+   * `queueMicrotask()` are only faked if `toFake` lists them.
    *
    * @defaultValue
-   * The default is `[]`, meaning all APIs are faked.
+   * The default is `[]`.
    */
   doNotFake?: Array<FakeableAPI>;
   /**

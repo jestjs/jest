@@ -152,7 +152,7 @@ const FakeTimersConfig = Type.Partial(
     doNotFake: Type.Array(FakeableAPI, {
       description:
         'List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`, `setTimeout()`) that should not be faked.' +
-        '\n\nThe default is `[]`, meaning all APIs are faked.',
+        '\n\n`nextTick()` and `queueMicrotask()` are only faked if `toFake` lists them. The default is `[]`.',
       default: [],
     }),
     now: Type.Integer({

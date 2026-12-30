@@ -131,6 +131,19 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, a misspelled name in `doNotFake` left that API faked.
 
+### `process.nextTick` and `queueMicrotask` with fake timers
+
+Fake timers no longer replace `process.nextTick()` and `queueMicrotask()`. Faking them stopped packages that rely on them, such as `undici`, `fastify` and `readable-stream`, so a test that awaited one of them hung until it timed out. `doNotFake: ['nextTick', 'queueMicrotask']` is no longer needed.
+
+A test that calls `jest.runAllTicks()`, or expects `jest.runAllTimers()` or `jest.advanceTimersByTime()` to run these callbacks, now has to wait for them:
+
+```diff
+- jest.runAllTicks();
++ await Promise.resolve();
+```
+
+To keep faking them, list them in the new [`toFake`](/docs/jest-object#jestusefaketimersfaketimersconfig) option, along with every other API that you want to fake.
+
 ### `--onlyChanged` without a repository
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.

@@ -38,6 +38,13 @@ const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'setTimeout',
 ]);
 
+// Packages such as `undici` and `readable-stream` need these to make progress,
+// so a test that awaits them would hang.
+const REAL_UNLESS_LISTED: ReadonlySet<string> = new Set<Config.FakeableAPI>([
+  'nextTick',
+  'queueMicrotask',
+]);
+
 function assertFakeableNames({
   doNotFake,
   toFake,
@@ -299,7 +306,9 @@ export default class FakeTimers {
       // `Intl` formats the current time by default, so it follows `Date`.
       const api = (name === 'Intl' ? 'Date' : name) as Config.FakeableAPI;
 
-      return toFake ? toFake.includes(api) : !doNotFake.includes(api);
+      return toFake
+        ? toFake.includes(api)
+        : !doNotFake.includes(api) && !REAL_UNLESS_LISTED.has(api);
     };
 
     return {

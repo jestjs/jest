@@ -57,7 +57,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 123_456,
       shouldAdvanceTime: false,
       shouldClearNativeTimers: true,
-      toNotFake: [],
+      toNotFake: ['nextTick', 'queueMicrotask'],
     });
   });
 
@@ -82,7 +82,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 0,
       shouldAdvanceTime: true,
       shouldClearNativeTimers: true,
-      toNotFake: ['Date', 'nextTick'],
+      toNotFake: ['Date', 'nextTick', 'queueMicrotask'],
     });
   });
 
@@ -105,7 +105,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: new Date('1995-12-17'),
       shouldAdvanceTime: true,
       shouldClearNativeTimers: true,
-      toNotFake: ['Date', 'queueMicrotask'],
+      toNotFake: ['Date', 'nextTick', 'queueMicrotask'],
     });
   });
 
@@ -134,7 +134,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 123_456,
       shouldAdvanceTime: false,
       shouldClearNativeTimers: true,
-      toNotFake: ['hrtime'],
+      toNotFake: ['hrtime', 'nextTick', 'queueMicrotask'],
     });
   });
 });
