@@ -424,6 +424,19 @@ exports[`printSnapshotAndReceived ignore indentation leading spaces that are con
 <d>  ]</>
 `;
 
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content unchanged line of a custom serializer is common 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "css": .logo {</>
+<d>    color: green;</>
+<d>  },</>
+<m>-   "id": 1,</>
+<t>+   "id": 2,</>
+<d>  }</>
+`;
+
 exports[`printSnapshotAndReceived ignore indentation markup delete 1`] = `
 <m>- Snapshot  - 2</>
 <t>+ Received  + 0</>

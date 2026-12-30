@@ -28,6 +28,7 @@ import {
   bForeground2,
   bForeground3,
 } from '../colors';
+import {addSerializer} from '../plugins';
 import {
   getReceivedColorForChalkInstance,
   getSnapshotColorForChalkInstance,
@@ -1378,6 +1379,21 @@ describe('printSnapshotAndReceived', () => {
         const received = [{id: 1}, error, {id: 3}];
 
         expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('unchanged line of a custom serializer is common', () => {
+        class Css {
+          constructor(readonly text: string) {}
+        }
+        addSerializer({
+          serialize: (css: Css) => css.text,
+          test: value => value instanceof Css,
+        });
+        const css = new Css('.logo {\n  color: green;\n}');
+
+        expect(
+          testWithStringify({css, id: 1}, {css, id: 2}, false),
+        ).toMatchSnapshot();
       });
 
       test('removed leading spaces are a change', () => {
