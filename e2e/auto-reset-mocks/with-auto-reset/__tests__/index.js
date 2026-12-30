@@ -26,3 +26,15 @@ test('second test', () => {
   expect(importedFn).toHaveBeenCalledTimes(1);
   expect(localFn).toHaveBeenCalledTimes(1);
 });
+
+const localFnWithImplementation = jest.fn(() => 'initial');
+
+test('a test can change an implementation', () => {
+  localFnWithImplementation.mockReturnValue('changed');
+
+  expect(localFnWithImplementation()).toBe('changed');
+});
+
+test('the next test gets the initial implementation', () => {
+  expect(localFnWithImplementation()).toBe('initial');
+});

@@ -301,6 +301,20 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
 
+### `mockReset` returns to the initial implementation
+
+[`mockFn.mockReset()`](/docs/mock-function-api#mockfnmockreset), [`jest.resetAllMocks()`](/docs/jest-object#jestresetallmocks) and [`resetMocks`](/docs/configuration#resetmocks-boolean) now return a mock to the function passed to `jest.fn()`, or to the original method of a spy. In Jest 30 the mock returned `undefined` after a reset, including spies that were never changed.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+mockFn.mockReturnValue('changed');
+
+mockFn.mockReset();
+mockFn(); // 'initial', and undefined in Jest 30
+```
+
+Remove code that sets the implementation again after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
+
 ### Mocks of paths that `moduleNameMapper` sends to one file
 
 When a [`moduleNameMapper`](/docs/configuration#modulenamemapper-objectstring-string--arraystring) entry without backreferences maps several relative or absolute paths to one file, a mock of one path applies only to that path. In Jest 30 it applied to everything mapped to the file, and the last mock replaced the others.

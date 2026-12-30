@@ -152,13 +152,28 @@ Beware that `mockFn.mockClear()` will replace `mockFn.mock`, not just reset the 
 
 ### `mockFn.mockReset()`
 
-Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also replaces the mock implementation with an empty function, returning `undefined`.
+Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also returns the mock to its initial implementation:
+
+- `jest.fn(implementation)` calls `implementation` again, and `jest.fn()` returns `undefined`.
+- A mock created with `jest.spyOn()` calls the original method again. It still records its calls, unlike after [`mockFn.mockRestore()`](#mockfnmockrestore).
+
+This also removes values that were queued with methods like `mockReturnValueOnce` and not used.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+
+mockFn.mockReturnValue('changed');
+mockFn(); // 'changed'
+
+mockFn.mockReset();
+mockFn(); // 'initial'
+```
 
 The [`resetMocks`](configuration#resetmocks-boolean) configuration option is available to reset mocks automatically before each test.
 
 ### `mockFn.mockRestore()`
 
-Does everything that [`mockFn.mockReset()`](#mockfnmockreset) does, and also restores the original (non-mocked) implementation.
+Does everything that [`mockFn.mockReset()`](#mockfnmockreset) does, and also puts the original method back in place of a mock created with `jest.spyOn()`.
 
 This is useful when you want to mock functions in certain test cases and restore the original implementation in others.
 
