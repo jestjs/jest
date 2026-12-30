@@ -31,10 +31,10 @@
  */
 
 import * as assert from 'node:assert';
-import {spawnSync} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {measureJest} from '../../../benchmarks/measureJest.mts';
 import {formatSamples, median} from '../../../benchmarks/timeJest.mts';
 
 type Case = {
@@ -49,21 +49,7 @@ const DEFAULT_RUNS = 30;
 const MAX_WORKERS = 12;
 const PROJECTS = 80;
 
-const JEST_BIN = path.resolve(import.meta.dirname, '../bin/jest.js');
-
 const TEST_FILE = "test('passes', () => {});\n";
-
-const REPORT_CPU = `
-const {appendFileSync} = require('fs');
-appendFileSync(process.env.BENCHMARK_CPU_FILE, 'started\\n');
-process.on('exit', () => {
-  const {system, user} = process.cpuUsage();
-  appendFileSync(
-    process.env.BENCHMARK_CPU_FILE,
-    (system + user) / 1000 + '\\n',
-  );
-});
-`;
 
 const createManifest = (name: string) =>
   JSON.stringify({jest: {transform: {}}, name});
@@ -124,7 +110,6 @@ if (args.length > 1 || !Number.isSafeInteger(runs) || runs < 1) {
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-cli-benchmark-'));
 const cacheDirectory = path.join(root, 'cache');
-const cpuFile = path.join(root, 'cpu.txt');
 
 const getProject = (name: string) => path.join(root, 'fixtures', name);
 
@@ -132,7 +117,6 @@ function writeProject(name: string, {files}: Case) {
   const projectFiles = {
     ...files,
     'package.json': createManifest(`jest-cli-benchmark-${name}`),
-    'reportCpu.js': REPORT_CPU,
   };
   for (const [fileName, content] of Object.entries(projectFiles)) {
     const file = path.join(getProject(name), fileName);
@@ -145,59 +129,29 @@ function runJest(name: string, benchmarkCase: Case): Sample {
   // Jest also stores how long the tests took there, and runs tests that it knows
   // to be fast without workers.
   fs.rmSync(cacheDirectory, {force: true, recursive: true});
-  fs.rmSync(cpuFile, {force: true});
 
-  const start = performance.now();
-  const {error, status, stderr, stdout} = spawnSync(
-    process.execPath,
+  const {cpu, processes, stderr, stdout, wall} = measureJest(
+    getProject(name),
     [
-      JEST_BIN,
       '--no-watchman',
       `--cacheDirectory=${cacheDirectory}`,
       ...benchmarkCase.args,
     ],
     {
-      cwd: getProject(name),
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        BENCHMARK_CPU_FILE: cpuFile,
-        FORCE_COLOR: '0',
-        // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-        JEST_JASMINE: '',
-        // With a cache of compiled code, loading a module costs less.
-        NODE_COMPILE_CACHE: '',
-        NODE_OPTIONS: '--require ./reportCpu.js',
-      },
+      FORCE_COLOR: '0',
+      // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
+      JEST_JASMINE: '',
+      // With a cache of compiled code, loading a module costs less.
+      NODE_COMPILE_CACHE: '',
     },
   );
-  if (error) {
-    throw error;
-  }
-  const wall = performance.now() - start;
-
-  assert.strictEqual(status, 0, `${name} failed to run\n${stderr}`);
   benchmarkCase.assertOutput(stdout, stderr);
-
-  const lines = fs.readFileSync(cpuFile, 'utf8').trim().split('\n');
-  const cpuPerProcess = lines.filter(line => line !== 'started').map(Number);
-  const processes = lines.length - cpuPerProcess.length;
-  // A process that Jest kills does not report its CPU time.
-  assert.strictEqual(
-    cpuPerProcess.length,
-    processes,
-    `${cpuPerProcess.length} of ${processes} processes reported CPU time`,
-  );
   assert.ok(
     processes >= benchmarkCase.minimumProcesses,
     `${name} started ${processes} processes, expected at least ${benchmarkCase.minimumProcesses}`,
   );
 
-  return {
-    cpu: cpuPerProcess.reduce((sum, cpu) => sum + cpu, 0),
-    processes,
-    wall,
-  };
+  return {cpu, processes, wall};
 }
 
 function report(name: string, samples: Array<Sample>) {
