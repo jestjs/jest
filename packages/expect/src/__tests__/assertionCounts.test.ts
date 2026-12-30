@@ -161,3 +161,15 @@ describe('numPassingAsserts', () => {
     expect(numPassingAsserts).toBe(1);
   });
 });
+
+describe('.assertions() with an invalid count', () => {
+  it.each([[undefined], [null], ['1'], [NaN], [-1], [1.5]])(
+    'throws for %p',
+    count => {
+      expect(() => jestExpect.assertions(count as number)).toThrow(
+        'value must be a non-negative integer',
+      );
+      expect(jestExpect.getState().expectedAssertionsNumber).toBeNull();
+    },
+  );
+});

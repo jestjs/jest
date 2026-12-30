@@ -37,6 +37,7 @@ import {
   logValidationWarning,
   validate,
 } from 'jest-validate';
+import {format as prettyFormat} from 'pretty-format';
 import DEFAULT_CONFIG from './Defaults';
 import DEPRECATED_CONFIG from './Deprecated';
 import {validateReporters} from './ReporterValidationErrors';
@@ -725,7 +726,7 @@ export default async function normalize(
 
   optionKeys.reduce((newOptions, key: keyof Config.InitialOptions) => {
     // The resolver has been resolved separately; skip it
-    if (key === 'resolver') {
+    if (key === 'resolver' || options[key] === undefined) {
       return newOptions;
     }
 
@@ -1130,7 +1131,13 @@ export default async function normalize(
         value = oldOptions[key];
         break;
       case 'workerIdleMemoryLimit':
-        value = stringToBytes(oldOptions[key], totalmem());
+        try {
+          value = stringToBytes(oldOptions[key], totalmem());
+        } catch {
+          throw createConfigError(
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, and at least ${chalk.bold('2')} bytes unless it is ${chalk.bold('0')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+          );
+        }
         break;
       case 'watchPlugins':
         value = (oldOptions[key] || []).map(watchPlugin => {
@@ -1199,10 +1206,24 @@ export default async function normalize(
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 
-  newOptions.testFailureExitCode = Number.parseInt(
-    newOptions.testFailureExitCode as unknown as string,
-    10,
-  );
+  // Neither provider would collect coverage, so a threshold would always pass.
+  if (
+    newOptions.coverageProvider !== 'babel' &&
+    newOptions.coverageProvider !== 'v8'
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageProvider')} must be ${chalk.bold('babel')} or ${chalk.bold('v8')}, but received: ${chalk.bold(prettyFormat(newOptions.coverageProvider))}`,
+    );
+  }
+
+  // Other values can become 0, the exit code of a run that passed.
+  const testFailureExitCode = String(newOptions.testFailureExitCode);
+  if (!/^\d+$/.test(testFailureExitCode) || Number(testFailureExitCode) > 255) {
+    throw createConfigError(
+      `  Option ${chalk.bold('testFailureExitCode')} must be a whole number from 0 to 255, but received: ${chalk.bold(prettyFormat(newOptions.testFailureExitCode))}`,
+    );
+  }
+  newOptions.testFailureExitCode = Number(testFailureExitCode);
 
   if (
     newOptions.lastCommit ||
