@@ -47,6 +47,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import withShortStackTraces from './withShortStackTraces';
 import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
@@ -605,21 +606,15 @@ class ScriptTransformer {
 
       assertSyncTransformer(transformer, this._getTransformPath(filename));
 
-      // Test runs raise the limit to 100, and Babel reads a stack for every
-      // template it builds.
-      const {stackTraceLimit} = Error;
-      Error.stackTraceLimit = Math.min(stackTraceLimit, 10);
-      try {
-        processed = transformer.process(content, filename, {
+      processed = withShortStackTraces(() =>
+        transformer.process(content, filename, {
           ...options,
           cacheFS: this._cacheFS,
           config: this._config,
           configString: this._cache.configString,
           transformerConfig,
-        });
-      } finally {
-        Error.stackTraceLimit = stackTraceLimit;
-      }
+        }),
+      );
     }
 
     createDirectory(path.dirname(cacheFilePath));
@@ -678,13 +673,20 @@ class ScriptTransformer {
         'A transformer must always export either a `process` or `processAsync`',
       );
 
-      processed = await process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      const transform = () =>
+        process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        });
+
+      // The stack trace limit is global, and other code runs while the promise
+      // from `processAsync` is pending.
+      processed = await (transformer.processAsync
+        ? transform()
+        : withShortStackTraces(transform));
     }
 
     createDirectory(path.dirname(cacheFilePath));

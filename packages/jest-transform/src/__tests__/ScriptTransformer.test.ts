@@ -693,7 +693,7 @@ describe('ScriptTransformer', () => {
     expect(cachePaths).toContain(firstCachePath);
   });
 
-  describe('stack trace limit in sync `process`', () => {
+  describe('stack trace limit', () => {
     const originalStackTraceLimit = Error.stackTraceLimit;
 
     beforeEach(() => {
@@ -711,7 +711,7 @@ describe('ScriptTransformer', () => {
       {expected: 10, limit: 100},
       {expected: 5, limit: 5},
     ])(
-      'is $expected when the outer limit is $limit',
+      'is $expected in sync `process` when the outer limit is $limit',
       async ({expected, limit}) => {
         let limitInProcess: number | undefined;
         jest
@@ -729,6 +729,52 @@ describe('ScriptTransformer', () => {
         expect(Error.stackTraceLimit).toBe(limit);
       },
     );
+
+    it('is 10 in sync `process` of an async transform', async () => {
+      let limitInProcess: number | undefined;
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(10);
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('is the outer limit in `processAsync`', async () => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'cache_fs_async_preprocessor', {}]],
+      };
+      let limitInProcess: number | undefined;
+      jest
+        .mocked(
+          (require('cache_fs_async_preprocessor') as AsyncTransformer)
+            .processAsync,
+        )
+        .mockImplementation(async () => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(100);
+    });
 
     it('is restored when `process` throws', async () => {
       jest
