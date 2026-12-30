@@ -15,6 +15,7 @@ import type {
   Identifier,
   MemberExpression,
   Node,
+  Program,
   Statement,
   Super,
   VariableDeclaration,
@@ -416,6 +417,23 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       : member;
   }
 
+  function returnFromGetter(
+    program: Program,
+    getterName: string,
+    value: Identifier,
+  ): void {
+    const getterIndex = program.body.findIndex(
+      statement =>
+        statement.type === 'FunctionDeclaration' &&
+        statement.id?.name === getterName,
+    );
+    program.body[getterIndex] = t.functionDeclaration(
+      t.identifier(getterName),
+      [],
+      t.blockStatement([t.returnStatement(t.cloneNode(value))]),
+    );
+  }
+
   return {
     pre({path: program}) {
       this.declareJestGlobalsGetterIdentifier = () => {
@@ -550,16 +568,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       const jestImportName = program.scope.generateUidIdentifier(
         JEST_GLOBALS_MODULE_JEST_EXPORT_NAME,
       );
-      const getterIndex = program.node.body.findIndex(
-        statement =>
-          statement.type === 'FunctionDeclaration' &&
-          statement.id?.name === getterName,
-      );
-      program.node.body[getterIndex] = t.functionDeclaration(
-        t.identifier(getterName),
-        [],
-        t.blockStatement([t.returnStatement(t.cloneNode(jestImportName))]),
-      );
+      returnFromGetter(program.node, getterName, jestImportName);
       program.node.body.unshift(
         t.importDeclaration(
           [
@@ -568,6 +577,24 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               t.identifier(JEST_GLOBALS_MODULE_JEST_EXPORT_NAME),
             ),
           ],
+          t.stringLiteral(JEST_GLOBALS_MODULE_NAME),
+        ),
+      );
+
+      const jestGlobalsGetterName = this.jestGlobalsGetterIdentifier?.name;
+      if (jestGlobalsGetterName == null) {
+        return;
+      }
+      const jestGlobalsImportName =
+        program.scope.generateUidIdentifier('jestGlobals');
+      returnFromGetter(
+        program.node,
+        jestGlobalsGetterName,
+        jestGlobalsImportName,
+      );
+      program.node.body.unshift(
+        t.importDeclaration(
+          [t.importNamespaceSpecifier(jestGlobalsImportName)],
           t.stringLiteral(JEST_GLOBALS_MODULE_NAME),
         ),
       );

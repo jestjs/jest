@@ -28,5 +28,5 @@ it('hoists in an ES module', () => {
     {nodeOptions: '--experimental-vm-modules --no-warnings'},
   );
   expect(json.success).toBe(true);
-  expect(json.numPassedTests).toBe(1);
+  expect(json.numPassedTests).toBe(2);
 });
