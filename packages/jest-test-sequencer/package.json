@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@jest/test-result": "workspace:*",
+    "@jest/types": "workspace:*",
     "graceful-fs": "^4.2.11",
     "jest-haste-map": "workspace:*",
     "slash": "^3.0.0"
