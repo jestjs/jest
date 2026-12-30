@@ -33,13 +33,13 @@
  *    checks all files against one glob in `coverageThreshold`, and adds up the
  *    total for `global`.
  *
- * The reporter stores equal V8 coverage of a module once, so the `v8` cases run
- * with coverage that is equal in all test files, and with coverage that differs in
- * each of them. Real runs are between the two.
+ * The reporter stores equal V8 coverage of a module once, so `collect` and
+ * `convert` run with coverage that is equal in all test files, and with coverage
+ * that differs in each of them. Real runs are between the two.
  *
  * Don't compare the providers with each other. No case includes the counting while
- * the tests run, or getting the results from V8, and only the `v8` cases apply
- * source maps.
+ * the tests run, or getting the results from V8, and only `convert` applies source
+ * maps.
  *
  * This loads the measured code from `src` through Babel, and other packages from
  * their build.
