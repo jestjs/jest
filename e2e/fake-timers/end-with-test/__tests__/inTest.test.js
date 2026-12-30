@@ -64,3 +64,51 @@ describe.each([false, true])('legacyFakeTimers: %s', legacyFakeTimers => {
     });
   });
 });
+
+describe('legacy fake timers of an earlier test', () => {
+  const callback = jest.fn();
+
+  test('schedule a callback and advance the clock', () => {
+    jest.useFakeTimers({legacyFakeTimers: true});
+    jest.advanceTimersByTime(100);
+    setTimeout(callback, 1);
+    expect(jest.now()).toBe(100);
+  });
+
+  test('leave neither the callback nor the time', () => {
+    jest.useFakeTimers({legacyFakeTimers: true});
+    expect(jest.now()).toBe(0);
+    jest.runAllTimers();
+    expect(callback).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([false, true])(
+  'both kinds of fake timers, first with legacyFakeTimers: %s',
+  legacyFakeTimers => {
+    test('turned on in one test', () => {
+      jest.useFakeTimers({legacyFakeTimers});
+      jest.useFakeTimers({legacyFakeTimers: !legacyFakeTimers});
+      expect(isFaking()).toBe(true);
+    });
+
+    test('are off in the next test', () => {
+      expect(setTimeout).toBe(realSetTimeout);
+    });
+  },
+);
+
+describe('legacy fake timers from beforeAll', () => {
+  beforeAll(() => {
+    jest.useFakeTimers({legacyFakeTimers: true});
+    jest.advanceTimersByTime(100);
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  test.each([1, 2])('keep their time in test %i', () => {
+    expect(jest.now()).toBe(100);
+  });
+});

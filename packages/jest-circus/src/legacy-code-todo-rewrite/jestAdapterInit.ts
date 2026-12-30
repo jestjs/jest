@@ -373,8 +373,10 @@ type FakeTimers = NonNullable<
 // Fake timers that a test or its `beforeEach` hooks turn on end with the test,
 // so a test that fails before `jest.useRealTimers()` doesn't break the next ones.
 const makeFakeTimersHandler = (environment: JestEnvironment) => {
+  // The modern ones come first. If a test uses both, they put back the legacy
+  // functions, which always put back the real ones.
   const getActiveTimers = () =>
-    [environment.fakeTimers, environment.fakeTimersModern].filter(
+    [environment.fakeTimersModern, environment.fakeTimers].filter(
       // An environment can have an older version of `@jest/fake-timers`.
       (timers): timers is FakeTimers => timers?.isFaking?.() === true,
     );
@@ -392,7 +394,11 @@ const makeFakeTimersHandler = (environment: JestEnvironment) => {
       }
       case 'test_done': {
         if (!wereActive) {
-          for (const timers of getActiveTimers()) timers.useRealTimers();
+          for (const timers of getActiveTimers()) {
+            timers.useRealTimers();
+            // The modern ones start with a new clock when they are turned on.
+            if (timers === environment.fakeTimers) timers.reset();
+          }
         }
         break;
       }
