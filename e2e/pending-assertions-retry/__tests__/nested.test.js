@@ -25,7 +25,7 @@ const wait = () =>
   });
 
 // The matcher only starts during the second attempt, and makes an assertion.
-const timeOutThenSettle = (
+const settleInSecondAttempt = (
   body,
   {inSecondAttempt, matcher = 'toHaveBody'} = {},
 ) => {
@@ -34,7 +34,9 @@ const timeOutThenSettle = (
 
   return async () => {
     if (++attempt === 1) {
-      await expect(promise).resolves[matcher]('ok');
+      // The test ends before this does, so the attempt fails.
+      // eslint-disable-next-line jest/valid-expect
+      expect(promise).resolves[matcher]('ok');
     } else {
       inSecondAttempt?.();
       resolve({body: body()});
@@ -46,28 +48,24 @@ const timeOutThenSettle = (
 
 test(
   'does not count the assertion of a matcher from the first attempt',
-  timeOutThenSettle(() => Promise.resolve('ok'), {
+  settleInSecondAttempt(() => Promise.resolve('ok'), {
     inSecondAttempt: () => expect.assertions(1),
   }),
-  50,
 );
 
 test(
   'does not wait for the assertion of a matcher from the first attempt',
-  timeOutThenSettle(() => new Promise(() => {})),
-  50,
+  settleInSecondAttempt(() => new Promise(() => {})),
 );
 
 test(
   'ignores a failure of a matcher from the first attempt',
-  timeOutThenSettle(() => wait().then(() => 'wrong')),
-  50,
+  settleInSecondAttempt(() => wait().then(() => 'wrong')),
 );
 
 test(
   'ignores a failure that a matcher from the first attempt does not wait for',
-  timeOutThenSettle(() => wait().then(() => 'wrong'), {
+  settleInSecondAttempt(() => wait().then(() => 'wrong'), {
     matcher: 'toHaveBodyLater',
   }),
-  50,
 );
