@@ -24,7 +24,8 @@
  *
  * This spawns the built CLI, so run `yarn build:js` first. Fake timers replace
  * globals of the test file's vm context, so the benchmark needs a real test
- * file.
+ * file. It covers only the `node` environment. `all` includes `Temporal` only
+ * where Node has it, so compare results from the same Node version.
  *
  * To start the test, run:
  *   node packages/jest-fake-timers/__benchmarks__/test.mts
@@ -32,7 +33,8 @@
  *
  * The argument is the case, and is optional. Every case runs at two sizes: if
  * the cost per test or per timer is clearly higher at the larger size, a cost
- * grows faster than the size.
+ * grows faster than the size. `advance-legacy` and `step` always show this,
+ * because they search all pending timers for each timer that fires.
  *
  * `per test` is the difference from the same tests without fake timers.
  * `per timer` includes scheduling the timer. The number of timers per run is
