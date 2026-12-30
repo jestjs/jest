@@ -574,8 +574,8 @@ class ScriptTransformer {
     };
   }
 
-  // `lstat` is several times cheaper than `realpath`, and most files are not
-  // links. Unlike `realpath`, it does not correct the case of the file name.
+  // `lstat` is cheaper than `realpath`, but keeps the file name as given: its case,
+  // Unicode normalization or Windows short name can differ from the file on disk.
   private _getRealPath(filepath: string): string {
     const stats = fs.lstatSync(filepath, {throwIfNoEntry: false});
     if (stats == null || stats.isSymbolicLink()) {

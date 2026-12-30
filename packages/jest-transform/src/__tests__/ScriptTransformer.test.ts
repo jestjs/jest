@@ -7,7 +7,6 @@
  */
 
 import {tmpdir} from 'os';
-import * as path from 'path';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -2392,75 +2391,114 @@ describe('ScriptTransformer', () => {
     expect(instrumented.code).toContain('cov_');
   });
 
-  // Windows only lets privileged users create file symlinks.
-  (process.platform === 'win32' ? describe.skip : describe)('symlinks', () => {
+  describe('real paths', () => {
+    const isCaseInsensitive =
+      jest
+        .requireActual<typeof import('fs')>('fs')
+        .lstatSync(__filename.toUpperCase(), {throwIfNoEntry: false}) != null;
+
     let directory: string;
+    let nativePath: typeof import('path');
 
     beforeEach(() => {
-      directory = fs.realpathSync(
-        fs.mkdtempSync(path.join(tmpdir(), 'jest-transform-symlinks-')),
+      nativePath = jest.requireActual<typeof import('path')>('path');
+      jest.doMock('path', () => nativePath);
+      reset();
+
+      directory = fs.realpathSync.native(
+        fs.mkdtempSync(nativePath.join(tmpdir(), 'jest-transform-real-paths-')),
       );
       for (const packageName of ['first', 'second']) {
-        fs.mkdirSync(path.join(directory, packageName));
+        fs.mkdirSync(nativePath.join(directory, packageName));
         fs.copyFileSync(
           __filename,
-          path.join(directory, packageName, 'index.js'),
+          nativePath.join(directory, packageName, 'index.js'),
         );
       }
+      // `junction` works on Windows without elevated privileges.
       fs.symlinkSync(
-        path.join(directory, 'first'),
-        path.join(directory, 'linked-directory'),
-      );
-      fs.symlinkSync(
-        path.join(directory, 'first', 'index.js'),
-        path.join(directory, 'linked-file.js'),
+        nativePath.join(directory, 'first'),
+        nativePath.join(directory, 'linked-directory'),
+        'junction',
       );
       config = {
         ...config,
         cache: false,
-        transform: [['\\.js$', 'test_preprocessor', {}]],
+        transform: [['\\.js$', 'passthrough-preprocessor', {}]],
       };
     });
 
     afterEach(() => {
+      jest.doMock('path', () => nativePath.posix);
       fs.rmSync(directory, {recursive: true});
     });
 
-    it.each(['linked-file.js', 'linked-directory/index.js'])(
-      'gives the transformer the real path of %s',
-      async linkedPath => {
-        const scriptTransformer = await createScriptTransformer(config);
-        const filename = path.join(directory, linkedPath);
-        const realFilename = path.join(directory, 'first', 'index.js');
-        const options = getTransformOptions(false);
+    const getTransformedPaths = async (filename: string) => {
+      const process = jest.mocked(
+        (require('passthrough-preprocessor') as SyncTransformer).process,
+      );
+      process.mockClear();
+      process.mockReturnValue({code: ''});
+      const scriptTransformer = await createScriptTransformer(config);
+      const options = getTransformOptions(false);
 
-        const sync = scriptTransformer.transformSource(filename, '', options);
-        const async = await scriptTransformer.transformSourceAsync(
-          filename,
-          '',
-          options,
-        );
+      scriptTransformer.transformSource(filename, '', options);
+      await scriptTransformer.transformSourceAsync(filename, '', options);
 
-        expect(sync.code).toContain(`filename: '${realFilename}'`);
-        expect(async.code).toContain(`filename: '${realFilename}'`);
+      return process.mock.calls.map(([, transformedPath]) => transformedPath);
+    };
+
+    // Windows only lets privileged users create file symlinks.
+    (process.platform === 'win32' ? it.skip : it)(
+      'gives the transformer the real path of a symlinked file',
+      async () => {
+        const realFilename = nativePath.join(directory, 'first', 'index.js');
+        const link = nativePath.join(directory, 'linked-file.js');
+        fs.symlinkSync(realFilename, link);
+
+        expect(await getTransformedPaths(link)).toEqual([
+          realFilename,
+          realFilename,
+        ]);
       },
     );
 
-    it('follows a directory link that changed since an earlier transformer', async () => {
-      const link = path.join(directory, 'linked-directory');
-      const filename = path.join(link, 'index.js');
-      const options = getTransformOptions(false);
-      const before = await createScriptTransformer(config);
-      before.transformSource(filename, '', options);
+    it('gives the transformer the real path of a file in a symlinked directory', async () => {
+      const realFilename = nativePath.join(directory, 'first', 'index.js');
 
-      fs.rmSync(link);
-      fs.symlinkSync(path.join(directory, 'second'), link);
-      const after = await createScriptTransformer(config);
-
-      expect(after.transformSource(filename, '', options).code).toContain(
-        `filename: '${path.join(directory, 'second', 'index.js')}'`,
-      );
+      expect(
+        await getTransformedPaths(
+          nativePath.join(directory, 'linked-directory', 'index.js'),
+        ),
+      ).toEqual([realFilename, realFilename]);
     });
+
+    it('follows a directory link that changed since an earlier transformer', async () => {
+      const link = nativePath.join(directory, 'linked-directory');
+      const filename = nativePath.join(link, 'index.js');
+      const realFilename = nativePath.join(directory, 'second', 'index.js');
+      await getTransformedPaths(filename);
+
+      fs.renameSync(link, nativePath.join(directory, 'earlier-link'));
+      fs.symlinkSync(nativePath.join(directory, 'second'), link, 'junction');
+
+      expect(await getTransformedPaths(filename)).toEqual([
+        realFilename,
+        realFilename,
+      ]);
+    });
+
+    (isCaseInsensitive ? it : it.skip)(
+      'keeps the case of the file name as given',
+      async () => {
+        const filename = nativePath.join(directory, 'first', 'Index.js');
+
+        expect(await getTransformedPaths(filename)).toEqual([
+          filename,
+          filename,
+        ]);
+      },
+    );
   });
 
   describe('caller support flags', () => {
