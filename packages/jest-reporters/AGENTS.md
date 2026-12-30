@@ -16,21 +16,11 @@ interface Reporter {
 }
 ```
 
-`onTestFileResult`/`onTestResult` are aliases; `onTestFileStart`/`onTestStart` are aliases. Call order within a file: `onTestFileStart` → per-test `onTestCaseStart`/`onTestCaseResult` → `onTestFileResult`.
+Call order within a file: `onTestFileStart` → per-test `onTestCaseStart`/`onTestCaseResult` → `onTestFileResult`.
 
 **`getLastError()`**: store an error here (via `this._setError(err)` from `BaseReporter`) to signal a non-fatal failure that should make the run exit non-zero. Checked after `onRunComplete`.
 
 ## Configuring reporters
-
-```js
-module.exports = {
-  reporters: [
-    'default', // DefaultReporter
-    ['jest-junit', {outputDirectory: './reports'}],
-    ['<rootDir>/my-reporter.js', {}],
-  ],
-};
-```
 
 Constructor receives `(globalConfig, reporterOptions, reporterContext)`. `SummaryReporter` is always appended by jest-core. Without `'default'` in the list, `DefaultReporter` is not added.
 
@@ -38,7 +28,7 @@ Constructor receives `(globalConfig, reporterOptions, reporterContext)`. `Summar
 
 **`DefaultReporter`**: buffers per-file output and flushes atomically on `onTestFileResult`, preventing interleaving from parallel workers. It wraps `process.stdout`/`stderr`.
 
-**`AgentReporter`**: extends `DefaultReporter` but suppresses all buffering, status rendering, and `onTestStart`. Only prints failing tests and the final summary. Auto-activated when `process.env.AI_AGENT` is set or `std-env` detects a CI/agent context.
+**`AgentReporter`**: extends `DefaultReporter` but suppresses all buffering, status rendering, and `onTestStart`. Only prints failing tests and the final summary. When the config has no `reporters`, `jest-core`'s `TestScheduler` uses it in place of `DefaultReporter` if one of its `AGENT_ENV_VARS` (`AI_AGENT`, `CLAUDECODE`, …) is set.
 
 **`CoverageReporter`**: runs after all test workers finish. For `coverageProvider: 'babel'`, reads `global.__coverage__` from test results. For `'v8'`, reads V8 coverage data. `generateEmptyCoverage()` synthesises all-zero coverage for files never `require()`d.
 

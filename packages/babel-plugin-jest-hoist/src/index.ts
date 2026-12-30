@@ -318,7 +318,7 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
-// A mock factory runs later, so what it reads does not count.
+// A function runs later, so what it reads does not count.
 function readsValueOutsideOfFunctions(
   statement: NodePath,
   getterIdentifier: Identifier | undefined,
@@ -451,9 +451,14 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           const mockStmt = callExpr.getStatementParent();
 
           const parent = mockStmt?.parentPath;
+          // For a braceless `if`/`loop` body, `getStatementParent()` returns
+          // the enclosing control-flow statement, whose parent is a block.
+          // Hoisting that statement would evaluate its condition before the
+          // declarations it depends on, so only hoist a plain expression
+          // statement that sits directly in a block.
           if (
-            !mockStmt ||
             !parent ||
+            !mockStmt?.isExpressionStatement() ||
             !(
               parent.isBlock() ||
               parent.isStaticBlock() ||
@@ -463,12 +468,11 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             return;
           }
 
-          // A statement without a block, such as `if (useMock) jest.mock('a')`,
-          // and a call such as `jest.mock(file)` read what the code above sets.
+          // A call such as `jest.mock(file, () => 1)` reads what the code
+          // above it sets.
           if (
             !parent.isBlock() &&
-            (!mockStmt.isExpressionStatement() ||
-              readsValueOutsideOfFunctions(mockStmt, getterIdentifier))
+            readsValueOutsideOfFunctions(mockStmt, getterIdentifier)
           ) {
             return;
           }
