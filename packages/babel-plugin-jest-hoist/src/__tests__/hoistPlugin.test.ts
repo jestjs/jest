@@ -204,6 +204,18 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'constant used by a mock factory that reads a variable that cannot move':
+        {
+          code: formatResult(`
+            const base = 1;
+            var mockNavigate = jest.fn();
+            var navigation = {base, navigate: mockNavigate};
+            var screen = {navigation};
+            jest.mock('./a', () => screen);
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'TS typeof usage in jest.mock': {
         babelOptions: {
           babelrc: false,

@@ -58,6 +58,35 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a variable that cannot move: constant used by a mock factory that reads a variable that cannot move 1`] = `
+
+const base = 1;
+var mockNavigate = jest.fn();
+var navigation = {base, navigate: mockNavigate};
+var screen = {navigation};
+jest.mock('./a', () => screen);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var screen = {
+  navigation,
+};
+_getJestObj().mock('./a', () => screen);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const base = 1;
+var mockNavigate = jest.fn();
+var navigation = {
+  base,
+  navigate: mockNavigate,
+};
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist function used by a mock factory that reads a variable that is not constant: function used by a mock factory that reads a variable that is not constant 1`] = `
 
 const base = require('x');
@@ -401,6 +430,35 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist constant used by a mock factory that reads a variable that cannot move: constant used by a mock factory that reads a variable that cannot move 1`] = `
+
+const base = 1;
+var mockNavigate = jest.fn();
+var navigation = {base, navigate: mockNavigate};
+var screen = {navigation};
+jest.mock('./a', () => screen);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var screen = {
+  navigation,
+};
+_getJestObj().mock('./a', () => screen);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const base = 1;
+var mockNavigate = jest.fn();
+var navigation = {
+  base,
+  navigate: mockNavigate,
+};
 
 `;
 

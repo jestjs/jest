@@ -150,8 +150,44 @@ function withoutTypeOnlyWrappers(expression: Expression): Expression {
   return current;
 }
 
+function isConstant(binding: Binding): boolean {
+  const init = binding.path.get('init');
+  return (
+    !Array.isArray(init) &&
+    init.isExpression() &&
+    binding.constant &&
+    binding.scope.isPure(withoutTypeOnlyWrappers(init.node), true)
+  );
+}
+
+// Collects a variable that a constant reads, and all that it reads in turn.
+// Returns `false` if one of them is not a constant, so that none of them moves.
+function collectDependencies(
+  binding: Binding,
+  collected: Set<VariableDeclarator>,
+): boolean {
+  const declarator = binding.path;
+  if (
+    !declarator.isVariableDeclarator() ||
+    hoistedVariables.has(declarator.node) ||
+    collected.has(declarator.node)
+  ) {
+    return true;
+  }
+  if (!isConstant(binding)) {
+    return false;
+  }
+  collected.add(declarator.node);
+
+  const init = declarator.get('init') as NodePath<Expression>;
+  return getReferencesOutsideFunctions(init).every(id => {
+    const dependency = binding.scope.bindings[id.node.name];
+    return !dependency || collectDependencies(dependency, collected);
+  });
+}
+
 // Marks a constant for a move to the top of its block, and with it the
-// constants of its scope that its value reads.
+// variables of its scope that its value reads.
 function hoistVariable(binding: Binding): boolean {
   const declarator = binding.path;
   if (!declarator.isVariableDeclarator()) {
@@ -160,21 +196,19 @@ function hoistVariable(binding: Binding): boolean {
   if (hoistedVariables.has(declarator.node)) {
     return true;
   }
-
-  const init = declarator.get('init');
-  const isConstant =
-    init.isExpression() &&
-    binding.constant &&
-    binding.scope.isPure(withoutTypeOnlyWrappers(init.node), true);
-  if (!isConstant) {
+  if (!isConstant(binding)) {
     return false;
   }
   hoistedVariables.add(declarator.node);
 
+  const init = declarator.get('init') as NodePath<Expression>;
   for (const id of getReferencesOutsideFunctions(init)) {
     const dependency = binding.scope.bindings[id.node.name];
-    if (dependency) {
-      hoistVariable(dependency);
+    const collected = new Set<VariableDeclarator>();
+    if (dependency && collectDependencies(dependency, collected)) {
+      for (const node of collected) {
+        hoistedVariables.add(node);
+      }
     }
   }
   return true;
