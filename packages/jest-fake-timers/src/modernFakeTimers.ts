@@ -38,11 +38,23 @@ const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'setTimeout',
 ]);
 
-function assertFakeableNames({doNotFake = []}: Config.FakeTimersConfig): void {
-  for (const name of doNotFake) {
+function assertFakeableNames({
+  doNotFake,
+  toFake,
+}: Config.FakeTimersConfig): void {
+  if (doNotFake && toFake) {
+    throw new TypeError(
+      'The `doNotFake` and `toFake` options of fake timers cannot be used together.',
+    );
+  }
+
+  const option = toFake ? 'toFake' : 'doNotFake';
+  const names = toFake ?? doNotFake ?? [];
+
+  for (const name of names) {
     if (!FAKEABLE_APIS.has(name)) {
       throw new TypeError(
-        `The \`doNotFake\` option of fake timers has an unknown name "${name}". The names are ${[
+        `The \`${option}\` option of fake timers has an unknown name "${name}". The names are ${[
           ...FAKEABLE_APIS,
         ].join(', ')}.`,
       );
@@ -179,18 +191,17 @@ export default class FakeTimers {
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
+    const options = this._mergeWithProjectConfig(fakeTimersConfig);
+
     // Checked first, so an error doesn't remove the current clock.
-    assertFakeableNames({
-      ...this._config.fakeTimers,
-      ...fakeTimersConfig,
-    } as Config.FakeTimersConfig);
+    assertFakeableNames(options);
 
     if (this._fakingTime) {
       this._clock.uninstall();
     }
 
     this._clock = this._fakeTimers.install(
-      this._toSinonFakeTimersConfig(fakeTimersConfig),
+      this._toSinonFakeTimersConfig(options),
     );
 
     this._fakingTime = true;
@@ -258,27 +269,38 @@ export default class FakeTimers {
     return this._fakingTime;
   }
 
-  private _toSinonFakeTimersConfig(
+  private _mergeWithProjectConfig(
     fakeTimersConfig: Config.FakeTimersConfig = {},
-  ): SinonFakeTimersConfig {
-    fakeTimersConfig = {
+  ): Config.FakeTimersConfig {
+    const options = {
       ...this._config.fakeTimers,
       ...fakeTimersConfig,
     } as Config.FakeTimersConfig;
 
+    // Either list replaces the one from the project config.
+    if (fakeTimersConfig.doNotFake || fakeTimersConfig.toFake) {
+      options.doNotFake = fakeTimersConfig.doNotFake;
+      options.toFake = fakeTimersConfig.toFake;
+    }
+
+    return options;
+  }
+
+  private _toSinonFakeTimersConfig(
+    fakeTimersConfig: Config.FakeTimersConfig,
+  ): SinonFakeTimersConfig {
     const advanceTimeDelta =
       typeof fakeTimersConfig.advanceTimers === 'number'
         ? fakeTimersConfig.advanceTimers
         : undefined;
 
-    const toFake = new Set(
-      Object.keys(this._fakeTimers.timers) as Array<FakeableAPI>,
-    );
+    const {doNotFake = [], toFake} = fakeTimersConfig;
+    const isFaked = (name: FakeableAPI) => {
+      // `Intl` formats the current time by default, so it follows `Date`.
+      const api = (name === 'Intl' ? 'Date' : name) as Config.FakeableAPI;
 
-    if (fakeTimersConfig.doNotFake)
-      for (const nameOfFakeableAPI of fakeTimersConfig.doNotFake) {
-        toFake.delete(nameOfFakeableAPI);
-      }
+      return toFake ? toFake.includes(api) : !doNotFake.includes(api);
+    };
 
     return {
       advanceTimeDelta,
@@ -286,7 +308,10 @@ export default class FakeTimers {
       now: fakeTimersConfig.now ?? Date.now(),
       shouldAdvanceTime: Boolean(fakeTimersConfig.advanceTimers),
       shouldClearNativeTimers: true,
-      toFake: [...toFake],
+      // An empty `toFake` list would fake every API.
+      toNotFake: (
+        Object.keys(this._fakeTimers.timers) as Array<FakeableAPI>
+      ).filter(name => !isFaked(name)),
     };
   }
 }

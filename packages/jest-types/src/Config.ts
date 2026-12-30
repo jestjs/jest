@@ -78,6 +78,12 @@ export type FakeTimersConfig = {
    */
   timerLimit?: number;
   /**
+   * List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`,
+   * `setTimeout()`) that should be faked. All others are left alone. Cannot be
+   * used together with `doNotFake`.
+   */
+  toFake?: Array<FakeableAPI>;
+  /**
    * Use the old fake timers implementation instead of one backed by
    * [`@sinonjs/fake-timers`](https://github.com/sinonjs/fake-timers).
    *

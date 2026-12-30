@@ -633,6 +633,12 @@ expect(
 ).type.toBe<typeof jest>();
 expect(jest.useFakeTimers({doNotFake: ['globalThis']})).type.toRaiseError();
 
+expect(jest.useFakeTimers({toFake: ['Date']})).type.toBe<typeof jest>();
+expect(jest.useFakeTimers({toFake: ['globalThis']})).type.toRaiseError();
+expect(
+  jest.useFakeTimers({legacyFakeTimers: true, toFake: ['Date']}),
+).type.toRaiseError();
+
 expect(jest.useFakeTimers({legacyFakeTimers: true})).type.toBe<typeof jest>();
 expect(jest.useFakeTimers({legacyFakeTimers: 1000})).type.toRaiseError();
 expect(

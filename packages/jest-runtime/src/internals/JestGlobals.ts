@@ -30,6 +30,7 @@ const FAKE_TIMERS_OPTIONS = new Set([
   'legacyFakeTimers',
   'now',
   'timerLimit',
+  'toFake',
 ]);
 
 export interface JestGlobalsOptions {

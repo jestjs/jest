@@ -166,6 +166,11 @@ const FakeTimersConfig = Type.Partial(
       default: 100_000,
       minimum: 0,
     }),
+    toFake: Type.Array(FakeableAPI, {
+      description:
+        'List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`, `setTimeout()`) that should be faked.' +
+        '\n\nAll others are left alone. Cannot be used together with `doNotFake`.',
+    }),
     legacyFakeTimers: Type.Literal(false, {
       description:
         'Use the old fake timers implementation instead of one backed by `@sinonjs/fake-timers`.',

@@ -19,6 +19,7 @@ describe('Runtime', () => {
       [undefined],
       [{}],
       [{advanceTimers: true, doNotFake: ['nextTick'], now: 0, timerLimit: 10}],
+      [{toFake: ['Date']}],
       [{legacyFakeTimers: true}],
     ])('accepts %j', async options => {
       const runtime = await createRuntime(__filename);
@@ -29,7 +30,7 @@ describe('Runtime', () => {
     });
 
     it.each([
-      [{toFake: ['Date']}, 'toFake'],
+      [{toNotFake: ['Date']}, 'toNotFake'],
       [{shouldAdvanceTime: true}, 'shouldAdvanceTime'],
       ['modern', '0'],
     ])('rejects %j', async (options, name) => {

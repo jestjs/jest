@@ -57,21 +57,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 123_456,
       shouldAdvanceTime: false,
       shouldClearNativeTimers: true,
-      toFake: [
-        'Date',
-        'cancelAnimationFrame',
-        'clearImmediate',
-        'clearInterval',
-        'clearTimeout',
-        'hrtime',
-        'nextTick',
-        'performance',
-        'queueMicrotask',
-        'requestAnimationFrame',
-        'setImmediate',
-        'setInterval',
-        'setTimeout',
-      ],
+      toNotFake: [],
     });
   });
 
@@ -96,19 +82,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 0,
       shouldAdvanceTime: true,
       shouldClearNativeTimers: true,
-      toFake: [
-        'cancelAnimationFrame',
-        'clearImmediate',
-        'clearInterval',
-        'clearTimeout',
-        'hrtime',
-        'performance',
-        'queueMicrotask',
-        'requestAnimationFrame',
-        'setImmediate',
-        'setInterval',
-        'setTimeout',
-      ],
+      toNotFake: ['Date', 'nextTick'],
     });
   });
 
@@ -131,19 +105,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: new Date('1995-12-17'),
       shouldAdvanceTime: true,
       shouldClearNativeTimers: true,
-      toFake: [
-        'cancelAnimationFrame',
-        'clearImmediate',
-        'clearInterval',
-        'clearTimeout',
-        'hrtime',
-        'nextTick',
-        'performance',
-        'requestAnimationFrame',
-        'setImmediate',
-        'setInterval',
-        'setTimeout',
-      ],
+      toNotFake: ['Date', 'queueMicrotask'],
     });
   });
 
@@ -172,20 +134,7 @@ describe('`@sinonjs/fake-timers` integration', () => {
       now: 123_456,
       shouldAdvanceTime: false,
       shouldClearNativeTimers: true,
-      toFake: [
-        'Date',
-        'cancelAnimationFrame',
-        'clearImmediate',
-        'clearInterval',
-        'clearTimeout',
-        'nextTick',
-        'performance',
-        'queueMicrotask',
-        'requestAnimationFrame',
-        'setImmediate',
-        'setInterval',
-        'setTimeout',
-      ],
+      toNotFake: ['hrtime'],
     });
   });
 });
