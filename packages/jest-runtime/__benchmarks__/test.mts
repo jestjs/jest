@@ -8,10 +8,17 @@
 /**
  * Measures what loading a module costs, for both CJS `require` and ESM
  * `import`. A generated binary tree of modules is loaded from a single test
- * file, `jest.resetModules()` between rounds so every round pays full price:
- * resolution, the mock decision, the transform lookup and the file read all
- * start cold, as they do in a fresh worker. Every module also requires
- * `node:path`, so the core-module path is exercised too.
+ * file, `jest.resetModules()` between rounds so every round compiles and runs
+ * every module again. Only the first round reads, resolves and transforms them:
+ * the worker keeps the results. Every module also requires `node:path`, so the
+ * core-module path is exercised too.
+ *
+ * `files` mode loads the same CJS tree once from each of that many test files
+ * instead, all in one worker. The first test file reads, resolves and
+ * transforms the modules. Each later one starts with a new `Runtime`, so it
+ * makes the mock decisions again, and shares the module lookups and the
+ * transformed code. The `modules` column adds up all test files, the first one
+ * included.
  *
  * `transform: {}` keeps Babel out of the measurement.
  *
@@ -22,13 +29,16 @@
  * To start the test, run:
  *   node packages/jest-runtime/__benchmarks__/test.mts
  *   node packages/jest-runtime/__benchmarks__/test.mts 30 cjs
+ *   node packages/jest-runtime/__benchmarks__/test.mts 40 files
+ *
+ * The first argument is the number of rounds, or of test files in `files` mode.
  *
  * A single number here means nothing: absolute timings move with the machine,
  * the Node version and whatever else is running. To compare two revisions,
  * swap `packages/jest-runtime/src` between them and rebuild between
  * measurements, alternating instead of measuring each revision once, so drift
  * lands on both sides. Read the `modules` column, not `total` — `startup` is
- * the same fixture with zero rounds, and it dominates a short run.
+ * the same fixture loading no modules, and it dominates a short run.
  *
  * Measured on an M-series laptop, Node v26.7.0, 30 rounds, alternating twice
  * against the per-require work removed in #16376, reading the `modules`
@@ -42,17 +52,30 @@
  * alternations are the minimum worth reporting.
  */
 
+import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {median, timeJest} from '../../../benchmarks/timeJest.mts';
 
-type Mode = 'cjs' | 'esm';
+const MODES = ['cjs', 'esm', 'files'] as const;
+type Mode = (typeof MODES)[number];
 
 const NODE_COUNT = 2047; // a complete binary tree, 11 deep
+// Every module adds its index, and 1 for `path.sep.length`.
+const TREE_SUM = (NODE_COUNT * (NODE_COUNT + 1)) / 2;
 
 const iterations = Number(process.argv[2] ?? 30);
-const onlyMode = process.argv[3];
+const onlyMode = process.argv[3] as Mode | undefined;
+
+assert.ok(
+  Number.isSafeInteger(iterations) && iterations > 0,
+  'The first argument must be a whole number above 0',
+);
+assert.ok(
+  !onlyMode || MODES.includes(onlyMode),
+  `Unknown mode "${onlyMode}", pass one of: ${MODES.join(', ')}`,
+);
 
 function writeFixture(root: string, mode: Mode) {
   const extension = mode === 'esm' ? '.mjs' : '.js';
@@ -100,6 +123,24 @@ function writeFixture(root: string, mode: Mode) {
     );
   }
 
+  if (mode === 'files') {
+    for (let file = 0; file < iterations; file++) {
+      const test = [
+        'const rounds = Number(process.env.BENCHMARK_ROUNDS);',
+        "test('loads the tree', () => {",
+        `  if (${file} < rounds) {`,
+        `    expect(require('../modules/m0.js')).toBe(${TREE_SUM});`,
+        '  }',
+        '});',
+      ];
+      fs.writeFileSync(
+        path.join(root, '__tests__', `benchmark${file}.test.js`),
+        `${test.join('\n')}\n`,
+      );
+    }
+    return;
+  }
+
   const test =
     mode === 'esm'
       ? [
@@ -109,7 +150,7 @@ function writeFixture(root: string, mode: Mode) {
           '  for (let round = 0; round < rounds; round++) {',
           '    jest.resetModules();',
           "    const {default: root} = await import('../modules/m0.mjs');",
-          "    expect(typeof root).toBe('number');",
+          `    expect(root).toBe(${TREE_SUM});`,
           '  }',
           '});',
         ]
@@ -118,7 +159,7 @@ function writeFixture(root: string, mode: Mode) {
           "test('loads the tree', () => {",
           '  for (let round = 0; round < rounds; round++) {',
           '    jest.resetModules();',
-          "    expect(typeof require('../modules/m0.js')).toBe('number');",
+          `    expect(require('../modules/m0.js')).toBe(${TREE_SUM});`,
           '  }',
           '});',
         ];
@@ -138,7 +179,7 @@ function timeRounds(cwd: string, mode: Mode, rounds: number) {
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-runtime-benchmark-'));
 
 try {
-  for (const mode of ['cjs', 'esm'] as const) {
+  for (const mode of MODES) {
     if (onlyMode && mode !== onlyMode) continue;
 
     const cwd = path.join(root, mode);
