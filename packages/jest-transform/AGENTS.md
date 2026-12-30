@@ -44,3 +44,13 @@ export const createTransformer = (
 **Cache key stability**: `getCacheKey` must be deterministic — no timestamps, no random values. The fallback key (no `getCacheKey`) is a SHA1 of source content + config. Bump `CACHE_VERSION` in `ScriptTransformer.ts` when changing output format in a way `getCacheKey` can't capture.
 
 **`CallerTransformOptions`** in `TransformOptions`: `supportsDynamicImport`, `supportsStaticESM`, `supportsTopLevelAwait` signal what the caller handles. `babel-jest` sets all three to `false`, forcing CommonJS output. Check `supportsStaticESM` before emitting ESM.
+
+## Benchmark
+
+Run it when you change what happens between a `require` and the transformed code. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node packages/jest-transform/__benchmarks__/test.mts
+```
+
+It times a test file that imports from a generated barrel file, with a cold and a warm transform cache.

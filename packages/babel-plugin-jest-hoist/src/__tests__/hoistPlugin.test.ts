@@ -133,17 +133,6 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
-      'both branches of a statement without a block': {
-        code: formatResult(`
-          require('x');
-
-          if (process.env.MOCK) jest.mock('a');
-          else jest.unmock('a');
-          jest.mock('b');
-        `),
-        formatResult,
-        snapshot: true,
-      },
       'exported variable used by a mock factory': {
         code: formatResult(`
           require('x');
@@ -192,19 +181,6 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
-      'hoisted call in a block after `else`': {
-        code: formatResult(`
-          require('x');
-
-          if (process.env.MOCK) jest.mock('a');
-          else {
-            require('b');
-            jest.mock('b');
-          }
-        `),
-        formatResult,
-        snapshot: true,
-      },
       'exported variable used by a mock factory below a `require` call': {
         code: formatResult(`
           require('a');
@@ -223,17 +199,6 @@ function defineTests({
           /* istanbul ignore next */
           if (process.env.DEBUG) console.log(value);
           jest.mock('a', () => value);
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'both branches of a statement without a block within a block': {
-        code: formatResult(`
-          if (process.env.CI) {
-            require('z');
-            if (process.env.MOCK) jest.mock('z');
-            else jest.unmock('z');
-          }
         `),
         formatResult,
         snapshot: true,
@@ -358,6 +323,14 @@ function defineTests({
               }
             };
           });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) jest.mock('./dep');
         `),
         formatResult,
         snapshot: true,

@@ -57,53 +57,6 @@ function _getJestObj() {
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist both branches of a statement without a block within a block: both branches of a statement without a block within a block 1`] = `
-
-if (process.env.CI) {
-  require('z');
-  if (process.env.MOCK) jest.mock('z');
-  else jest.unmock('z');
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-if (process.env.CI) {
-  if (process.env.MOCK) _getJestObj().mock('z');
-  else _getJestObj().unmock('z');
-  require('z');
-}
-
-`;
-
-exports[`babel 7 babel-plugin-jest-hoist both branches of a statement without a block: both branches of a statement without a block 1`] = `
-
-require('x');
-
-if (process.env.MOCK) jest.mock('a');
-else jest.unmock('a');
-jest.mock('b');
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-if (process.env.MOCK) _getJestObj().mock('a');
-else _getJestObj().unmock('a');
-_getJestObj().mock('b');
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
-
-`;
-
 exports[`babel 7 babel-plugin-jest-hoist comment below a variable used by a mock factory: comment below a variable used by a mock factory 1`] = `
 
 require('x');
@@ -314,33 +267,6 @@ jest.requireActual('some-module');
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist hoisted call in a block after \`else\`: hoisted call in a block after \`else\` 1`] = `
-
-require('x');
-
-if (process.env.MOCK) jest.mock('a');
-else {
-  require('b');
-  jest.mock('b');
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-if (process.env.MOCK) _getJestObj().mock('a');
-else {
-  _getJestObj().mock('b');
-  require('b');
-}
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
-
-`;
-
 exports[`babel 7 babel-plugin-jest-hoist hoisted call within a mock factory: hoisted call within a mock factory 1`] = `
 
 require('a');
@@ -486,6 +412,24 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
 
 `;
 
@@ -651,53 +595,6 @@ import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
   return _jest;
 }
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist both branches of a statement without a block within a block: both branches of a statement without a block within a block 1`] = `
-
-if (process.env.CI) {
-  require('z');
-  if (process.env.MOCK) jest.mock('z');
-  else jest.unmock('z');
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-if (process.env.CI) {
-  if (process.env.MOCK) _getJestObj().mock('z');
-  else _getJestObj().unmock('z');
-  require('z');
-}
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist both branches of a statement without a block: both branches of a statement without a block 1`] = `
-
-require('x');
-
-if (process.env.MOCK) jest.mock('a');
-else jest.unmock('a');
-jest.mock('b');
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-if (process.env.MOCK) _getJestObj().mock('a');
-else _getJestObj().unmock('a');
-_getJestObj().mock('b');
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
 
 `;
 
@@ -913,33 +810,6 @@ jest.requireActual('some-module');
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist hoisted call in a block after \`else\`: hoisted call in a block after \`else\` 1`] = `
-
-require('x');
-
-if (process.env.MOCK) jest.mock('a');
-else {
-  require('b');
-  jest.mock('b');
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-if (process.env.MOCK) _getJestObj().mock('a');
-else {
-  _getJestObj().mock('b');
-  require('b');
-}
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
-
-`;
-
 exports[`babel 8 babel-plugin-jest-hoist hoisted call within a mock factory: hoisted call within a mock factory 1`] = `
 
 require('a');
@@ -1085,6 +955,24 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
 
 `;
 

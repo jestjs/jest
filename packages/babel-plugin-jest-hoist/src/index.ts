@@ -375,7 +375,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
-      const hoistedStatements = new Set<NodePath>();
       program.traverse({
         BlockStatement: {
           enter() {
@@ -391,29 +390,26 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             return;
           }
 
-          // A statement without a block moves as a whole, and can hold more
-          // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
-          const mockStmt = callExpr.findParent(
-            path =>
-              hoistedStatements.has(path) ||
-              (path.isStatement() && path.listKey != null),
-          );
+          const mockStmt = callExpr.getStatementParent();
 
+          // For a braceless `if`/`loop` body, `getStatementParent()` returns
+          // the enclosing control-flow statement, whose parent is a block.
+          // Hoisting that statement would evaluate its condition before the
+          // declarations it depends on, so only hoist a plain expression
+          // statement that sits directly in a block.
           if (
-            !mockStmt?.isStatement() ||
-            hoistedStatements.has(mockStmt) ||
+            !mockStmt?.isExpressionStatement() ||
             !mockStmt.parentPath.isBlock()
           ) {
             return;
           }
 
           stack.at(-1)!.calls.push(mockStmt.node);
-          hoistedStatements.add(mockStmt);
           mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
-          // A declaration that moved as a whole took its other variables along.
           const declarationPath = varDecl.parentPath;
+          // A declaration that moved as a whole took its other variables along.
           if (
             !hoistedVariables.has(varDecl.node) ||
             declarationPath.removed ||
