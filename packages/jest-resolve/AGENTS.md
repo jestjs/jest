@@ -13,7 +13,7 @@
 
 ## Key facts
 
-**`defaultResolver` uses `unrs-resolver`** (OXC, Rust/WASM). The singleton lives in `fileWalkers.ts` and is `cloneWithOptions`-d per call. `Resolver.clearDefaultResolverCache()` flushes it plus `statSyncCached`/`readPackageCached` — call it in tests that mutate the filesystem.
+**`defaultResolver` uses `unrs-resolver`** (OXC, Rust/WASM). The `ResolverFactory` instances live in a map in `fileWalkers.ts`, and `defaultResolver.ts` derives a resolver per set of options with `cloneWithOptions`. `Resolver.clearDefaultResolverCache()` flushes it plus `statSyncCached`/`readPackageCached` — call it in tests that mutate the filesystem.
 
 **Custom resolvers** export `SyncResolver` (`(path, options) => string`), or `{sync, async}`. The `options` object includes `defaultResolver` and `defaultAsyncResolver` for fall-through. When only `async` is exported, `canResolveSync()` returns `false` and `EsmLoader` routes to the async path.
 
