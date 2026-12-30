@@ -1410,6 +1410,15 @@ describe('printSnapshotAndReceived', () => {
         expect(testWithStringify(expected, received, false)).toMatchSnapshot();
       });
 
+      test('lines after changed content are common if the value is wrapped', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {
+          payload: {error: new Error('changed line\n    second line'), id: 1},
+        };
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
       test('lines after content are common if the value is wrapped', () => {
         const expected = {error: new Error(message), id: 1};
         const received = {payload: expected};

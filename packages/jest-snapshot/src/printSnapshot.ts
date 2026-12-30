@@ -233,8 +233,8 @@ export const printPropertiesAndReceived = (
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
-// Wrapping a value moves its lines by the same number of spaces. If a line moves
-// by another number than the common lines before it, its content has changed.
+// Wrapping a value moves all its indented lines by the same number of spaces,
+// so a common line that moves by another number has changed content.
 const restoreMovedContent = (
   aDisplay: Array<string>,
   bDisplay: Array<string>,
@@ -249,10 +249,11 @@ const restoreMovedContent = (
   for (const diff of diffLinesRaw(aCompare, bCompare)) {
     if (diff[0] === DIFF_EQUAL) {
       const shift = bDisplay[bIndex].length - aDisplay[aIndex].length;
-      if (shift === 0 || shifts.size === 0 || shifts.has(shift)) {
-        shifts.add(shift);
-      } else {
+      const isIndented = aDisplay[aIndex] !== aCompare[aIndex];
+      if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
         restored[aIndex] = aDisplay[aIndex];
+      } else if (isIndented) {
+        shifts.add(shift);
       }
     } else {
       shifts.clear();

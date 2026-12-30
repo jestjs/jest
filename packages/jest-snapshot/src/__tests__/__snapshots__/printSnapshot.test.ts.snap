@@ -385,6 +385,20 @@ Snapshot: <m>"delete"</>
 Received: <t>"insert"</>
 `;
 
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content lines after changed content are common if the value is wrapped 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 3</>
+
+<d>  Object {</>
+<m>-   "error": [Error: first line</>
+<t>+   "payload": Object {</>
+<t>+     "error": [Error: changed line</>
+<d>      second line],</>
+<d>      "id": 1,</>
+<t>+   },</>
+<d>  }</>
+`;
+
 exports[`printSnapshotAndReceived ignore indentation leading spaces that are content lines after content are common if the value is wrapped 1`] = `
 <m>- Snapshot  - 0</>
 <t>+ Received  + 2</>
