@@ -16,8 +16,9 @@
  *
  * `expect`, `@jest/expect-utils` and `pretty-format` run inside the test file's
  * vm context. The test environment decides what a read of a global such as
- * `Object` costs there, and these packages read globals for every value. Their
- * other benchmarks run in plain Node and miss that cost.
+ * `Error` costs there, and these packages read globals for every value. Their
+ * other benchmarks run in plain Node and miss that cost. `toEqual-array` shows
+ * it best. `toBe` reads few globals, so its difference is easily lost in noise.
  *
  * This spawns the built CLI, so run `yarn build:js` first.
  *
