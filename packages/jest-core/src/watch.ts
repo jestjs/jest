@@ -261,7 +261,9 @@ export default async function watch(
 
   emitFileChange();
 
-  for (const [index, hasteMapInstance] of hasteMapInstances.entries()) {
+  // Projects can share a haste map.
+  const uniqueHasteMapInstances = new Set(hasteMapInstances);
+  for (const hasteMapInstance of uniqueHasteMapInstances) {
     hasteMapInstance.on('change', ({eventsQueue, hasteFS, moduleMap}) => {
       const validPaths = eventsQueue.filter(({filePath}) =>
         isValidPath(globalConfig, filePath),
@@ -271,18 +273,18 @@ export default async function watch(
         return;
       }
 
-      const context = (contexts[index] = createContext(contexts[index].config, {
-        hasteFS,
-        moduleMap,
-      }));
-
       activePlugin = null;
 
-      searchSources = [...searchSources];
-      searchSources[index] = {
-        context,
-        searchSource: new SearchSource(context),
-      };
+      searchSources = searchSources.map((searchSource, index) => {
+        if (hasteMapInstances[index] !== hasteMapInstance) {
+          return searchSource;
+        }
+        const context = (contexts[index] = createContext(
+          contexts[index].config,
+          {hasteFS, moduleMap},
+        ));
+        return {context, searchSource: new SearchSource(context)};
+      });
       emitFileChange();
       if (isRunning) {
         hasChangesDuringRun = true;
@@ -290,7 +292,7 @@ export default async function watch(
       }
 
       rerunsForChangesDuringRun = 0;
-      if (hasteMapInstances.length === 1) {
+      if (uniqueHasteMapInstances.size === 1) {
         startRun(globalConfig);
       } else {
         pendingRun ??= setTimeout(
