@@ -217,6 +217,18 @@ function defineTests({
         `),
         error: /Invalid variable access: expect/,
       },
+      'shadowed `jest` within a mock factory': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            const jest = {fn: () => 'own'};
+            return jest.fn();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'global jest.requireActual in jest.mock': {
         code: formatResult(`
           jest.mock('some-module', () => {
