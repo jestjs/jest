@@ -9,7 +9,11 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
-import {takePendingAssertionErrors} from './pendingAssertions';
+import {
+  hasPendingAssertions,
+  isolateAbandonedAssertions,
+  takePendingAssertionErrors,
+} from './pendingAssertions';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -472,7 +476,9 @@ const _callCircusHook = async ({
     if (!hasThrown) {
       errors.push(...failures.map(({error}) => error));
     }
+    const hadPending = hasPendingAssertions();
     errors.push(...takePendingAssertionErrors('hook', hasThrown));
+    isolateAbandonedAssertions(hadPending);
   }
 
   if (errors.length === 0) {

@@ -6,6 +6,7 @@
  */
 
 import {jestExpect} from '@jest/expect';
+import {getTestExecutionContext} from './testExecutionContext';
 
 /**
  * Returns an error for each assertion that still waits for a promise, now that
@@ -35,4 +36,31 @@ export const takePendingAssertionErrors = (
     errors.push(error);
   }
   return errors;
+};
+
+/**
+ * Gives a test or hook that ended before an assertion finished its own state.
+ * Its code can go on during the next test, for example in an async matcher, and
+ * `expect` calls there must not count for that test.
+ */
+export const isolateAbandonedAssertions = (hadPending: boolean): void => {
+  const context = getTestExecutionContext();
+  if (hadPending && context) {
+    context.matcherState = {
+      ...jestExpect.getState(),
+      pendingAssertions: [],
+      suppressedErrors: [],
+    };
+  }
+};
+
+export const hasPendingAssertions = (): boolean => {
+  const {pendingAssertions = []} = jestExpect.getState();
+  // Not `some`, since a test can mock the methods of built-ins.
+  for (const pending of pendingAssertions) {
+    if (pending) {
+      return true;
+    }
+  }
+  return false;
 };

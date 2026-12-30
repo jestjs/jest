@@ -54,3 +54,48 @@ describe('beforeEach', () => {
     await later(100);
   });
 });
+
+const {promise, resolve} = Promise.withResolvers();
+
+describe('afterAll with an async matcher', () => {
+  expect.extend({
+    async toBeLater(received, expected) {
+      await Promise.resolve();
+      expect(received).toBe(expected);
+      return {message: () => '', pass: true};
+    },
+  });
+
+  afterAll(() => {
+    expect(promise).resolves.toBeLater(1);
+  });
+
+  test('before the matcher starts', () => {});
+});
+
+describe('after an afterAll with an async matcher', () => {
+  test('does not count the assertion of the matcher', async () => {
+    expect.assertions(1);
+    resolve(1);
+    await new Promise(resolve => {
+      setImmediate(resolve);
+    });
+  });
+});
+
+describe('beforeAll that sets up a callback', () => {
+  const start = Promise.withResolvers();
+  let callback;
+
+  beforeAll(() => {
+    callback = start.promise.then(() => {
+      expect(1).toBe(1);
+    });
+  });
+
+  test('counts the assertion of the callback', async () => {
+    expect.assertions(1);
+    start.resolve();
+    await callback;
+  });
+});

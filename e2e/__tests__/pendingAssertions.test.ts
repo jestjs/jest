@@ -121,11 +121,19 @@ test('keeps the assertions of a custom matcher of an earlier attempt out of a re
 
   expect(results).toMatchObject([
     {invocations: 2, status: 'failed'},
+    {invocations: 2, status: 'failed'},
+    {invocations: 2, status: 'failed'},
+    {invocations: 2, status: 'passed'},
+    {invocations: 2, status: 'passed'},
     {invocations: 2, status: 'passed'},
     {invocations: 2, status: 'passed'},
     {invocations: 2, status: 'passed'},
   ]);
   expect(results[0].failureMessages[0]).toContain('received zero assertion');
+  expect(results[1].failureMessages[0]).toContain('received zero assertion');
+  expect(results[2].failureMessages[0]).toContain(
+    'Expected two assertions to be called but received one',
+  );
 });
 
 test('fails a retry that awaits a wrong assertion of an earlier attempt', () => {
@@ -164,6 +172,12 @@ test('reports the unfinished assertions of a suite hook with the hook', () => {
     ['needs the hook', [expect.stringContaining(error)]],
     ['gets only that error', [expect.stringContaining('hook failed')]],
     ['can finish it', []],
+    ['before the matcher starts', []],
+    [
+      'does not count the assertion of the matcher',
+      [expect.stringContaining('received zero assertion')],
+    ],
+    ['counts the assertion of the callback', []],
   ]);
   // The one in `afterAll` fails the file.
   expect(stderr).toMatch(

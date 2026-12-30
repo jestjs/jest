@@ -29,7 +29,11 @@ import {
   buildSnapshotResolver,
 } from 'jest-snapshot';
 import globals from '..';
-import {takePendingAssertionErrors} from '../pendingAssertions';
+import {
+  hasPendingAssertions,
+  isolateAbandonedAssertions,
+  takePendingAssertionErrors,
+} from '../pendingAssertions';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
@@ -422,9 +426,11 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
       const hasFailed = event.test.errors.length > 0;
+      const hadPending = hasPendingAssertions();
       _addSuppressedErrors(event.test);
       event.test.errors.push(...takePendingAssertionErrors('test', hasFailed));
       _addExpectedAssertionErrors(event.test);
+      isolateAbandonedAssertions(hadPending);
       break;
     }
   }
