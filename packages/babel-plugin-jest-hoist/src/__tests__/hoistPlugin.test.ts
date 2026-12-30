@@ -123,6 +123,48 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable declared together with others': {
+        code: formatResult(`
+          require('x');
+
+          const value = 1, other = require('y');
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'both branches of a statement without a block': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          else jest.unmock('a');
+          jest.mock('b');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          export const value = 1;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comment on a variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          // explains the value
+          const value = 1;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'imported jest.mock within jest.mock': {
         code: formatResult(`
           import {jest} from '@jest/globals';

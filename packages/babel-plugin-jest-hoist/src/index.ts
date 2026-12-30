@@ -364,6 +364,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
+      const hoistedStatements = new Set<NodePath>();
       program.traverse({
         BlockStatement: {
           enter() {
@@ -375,7 +376,12 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           },
         },
         CallExpression(callExpr: NodePath<CallExpression>) {
-          if (!hoistedJestGetters.has(callExpr.node)) {
+          if (
+            !hoistedJestGetters.has(callExpr.node) ||
+            // A statement without a block moves as a whole, and can hold more
+            // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
+            callExpr.findParent(path => hoistedStatements.has(path))
+          ) {
             return;
           }
 
@@ -386,23 +392,32 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           }
 
           stack.at(-1)!.calls.push(mockStmt.node);
+          hoistedStatements.add(mockStmt);
           mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
-          if (!hoistedVariables.has(varDecl.node)) {
+          // should be assert function, but it's not. So let's cast below
+          varDecl.parentPath.assertVariableDeclaration();
+          if (
+            !hoistedVariables.has(varDecl.node) ||
+            // The variable has to stay within its `export`.
+            varDecl.parentPath.parentPath?.isExportNamedDeclaration()
+          ) {
             return;
           }
 
-          // should be assert function, but it's not. So let's cast below
-          varDecl.parentPath.assertVariableDeclaration();
-
-          const {kind, declarations} = varDecl.parent as VariableDeclaration;
-          if (declarations.length === 1) {
+          const declaration = varDecl.parent as VariableDeclaration;
+          if (declaration.declarations.length === 1) {
             varDecl.parentPath.remove();
-          } else {
-            varDecl.remove();
+            stack.at(-1)!.vars.push(declaration);
+            return;
           }
-          stack.at(-1)!.vars.push(t.variableDeclaration(kind, [varDecl.node]));
+
+          const declarator = varDecl.node;
+          varDecl.remove();
+          stack
+            .at(-1)!
+            .vars.push(t.variableDeclaration(declaration.kind, [declarator]));
         },
       });
       const item = stack.pop()!;
