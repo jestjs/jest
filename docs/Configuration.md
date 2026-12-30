@@ -257,7 +257,7 @@ Default: `true`
 
 Automatically clear mock calls, instances, contexts and results before every test. Equivalent to calling [`jest.clearAllMocks()`](JestObjectAPI.md#jestclearallmocks) before each test. This does not remove any mock implementation that may have been provided.
 
-Calls that happen before the first test, such as in `beforeAll` or while the test file loads, are cleared too. Set this to `false` if your tests check those calls.
+Calls that happen before the first test, such as in `beforeAll` or while the test file loads, are cleared too. Set this to `false` if your tests check those calls. Mocks are not cleared before a `test.concurrent`, because other tests that use them can still be running.
 
 ### `collectCoverage` \[boolean]
 

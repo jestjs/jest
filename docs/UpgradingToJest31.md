@@ -34,6 +34,8 @@ Jest now clears the calls and results of all mocks before each test, as if you c
 
 A test fails after the upgrade if it checks calls that were made outside it, for example in `beforeAll`, while the file loads, or in an earlier test. Make the call in the test or in `beforeEach`, or set [`clearMocks`](/docs/configuration#clearmocks-boolean) to `false` to keep the old behavior.
 
+Also look for assertions like `expect(mockFn).not.toHaveBeenCalled()` that are meant to check a call made outside the test. They pass now, because that call is cleared. Nothing changes for `test.concurrent`, where Jest does not clear mocks.
+
 ### Options set to `undefined`
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
