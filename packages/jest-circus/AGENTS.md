@@ -21,3 +21,13 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapter.ts`. 
 ## Tests
 
 `e2e/__tests__/circus*.test.ts` (`circusConcurrent.test.ts` and so on) for integration behaviour. `src/__tests__/` for utilities. The legacy runner (`jest-jasmine2`) is a sibling package — kept for compatibility but not the default.
+
+## Benchmark
+
+Run it when you change event dispatching, the test tree or how tests and hooks run. It spawns the built CLI, so run `yarn build:js` first:
+
+```bash
+node packages/jest-circus/__benchmarks__/test.mts 10000 flat # or nested, hooks; all if omitted
+```
+
+The first argument is the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.
