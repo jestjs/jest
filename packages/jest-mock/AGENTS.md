@@ -14,7 +14,7 @@ export const fn = JestMock.fn.bind(JestMock);
 
 ## API gotchas
 
-(For the type-exports cheat sheet — `MockedClass<T>` vs `MockedFunction<T>` vs `MockedObject<T>` etc. — see the root `copilot-instructions.md`. The patterns below are jest-mock-specific.)
+(For how to type mocks in tests — `jest.fn<typeof someFn>()`, `jest.MockedClass`, `jest.mocked` — see "Mock typing patterns" in the root `AGENTS.md`. The patterns below are jest-mock-specific.)
 
 - **`spyOn(obj, prop)`** requires `obj[prop]` to be a function. For accessors, pass a third arg: `'get'` or `'set'` — returns `SpiedGetter<T>` / `SpiedSetter<T>` respectively. For plain values, use `replaceProperty`. The error messages in `_makeComponent` and `spyOn` actively suggest the right API based on what they found.
 - **`mocked(source, options?)`** is a pure type-cast (`return source as Mocked<T>`). It does no runtime work. `{shallow: true}` returns `MockedShallow<T>` so nested members keep their original types.
@@ -37,6 +37,16 @@ export const fn = JestMock.fn.bind(JestMock);
 `generateFromMetadata(metadata)` → `_generateMock(metadata, callbacks, refs)` is the automock engine. It walks the metadata produced by `getMetadata(value)` and builds a tree of mocks mirroring the value's shape. Used by `jest-runtime` when `automock: true` or when a module is `jest.mock()`'d with no factory.
 
 `_makeComponent` is the inner factory: it picks `function`/`array`/`regexp`/`object`/etc. paths based on `metadata.type`. The class prototype chain is walked and each method's slots are mocked. Adding a new mock-able shape means adding a `MockMetadataType` value, a metadata extractor branch in `getMetadata`, and a `_generateMock` branch.
+
+## Benchmark
+
+Run it when you change how mocks are created, called or restored, or when you change automocking. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/jest-mock/__benchmarks__/test.mts
+```
+
+`getMetadata` and `generateFromMetadata` are separate cases, because `jest-runtime` reads the metadata of a module once per test file, and generates a mock from it again after `jest.resetModules()`.
 
 ## Tests
 
