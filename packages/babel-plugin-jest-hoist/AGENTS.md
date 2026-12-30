@@ -2,17 +2,23 @@
 
 ## What lives here
 
-The whole plugin is one file: `src/index.ts`. It moves the calls in the `FUNCTIONS` table (`jest.mock`, `jest.unmock`, `jest.deepUnmock`, `jest.enableAutomock`, `jest.disableAutomock`) to the top of their block, above the `require` calls that the CommonJS transform makes from the `import` statements.
+The whole plugin is one file: `src/index.ts`. It moves calls to the functions in the `FUNCTIONS` table (`jest.mock`, `jest.unmock`, `jest.deepUnmock`, `jest.enableAutomock`, `jest.disableAutomock`) to the top of their block. With CommonJS output that puts them above the `require` calls that the CommonJS transform makes from the `import` statements. With ES module output the imports run first anyway.
 
-- The `ExpressionStatement` visitor finds a hoistable call, replaces its `jest` object with the `_getJestObj()` getter and records the call in `hoistedJestGetters`.
-- `post` runs after the other plugins, so after the CommonJS transform. It moves the recorded statements and the variables in `hoistedVariables` to the top of their block.
-- `FUNCTIONS.mock` checks every identifier that a mock factory reads from outside itself. Allowed are the names in `ALLOWED_IDENTIFIERS` when they are globals, names with a `mock` prefix, coverage variables, constants with a pure value (these are hoisted with the call) and `jest` from `@jest/globals`. Anything else throws "Invalid variable access".
+- A call moves only when its entry in `FUNCTIONS` accepts its arguments. `jest.unmock(name)` and `jest.mock(name)` with a variable stay in place. A `jest.mock` call whose second argument is not an inline function throws.
+- The `ExpressionStatement` visitor finds such a call, replaces its `jest` object with a `_getJestObj()` call and records that getter call in `hoistedJestGetters`.
+- `post` runs after the other plugins. It moves the statement of each recorded getter call, and the variables in `hoistedVariables`, to the top of their block. A statement in a `switch` case or a class static block stays in place. For a call in a statement without a block, such as `if (condition) jest.mock('a')`, the whole statement moves.
+- `FUNCTIONS.mock` checks every identifier that a mock factory reads from outside itself. Allowed are the names in `ALLOWED_IDENTIFIERS` when they are globals, names with a `mock` prefix in any case, coverage variables, `jest` from `@jest/globals`, and constants with a pure value that are declared in the scope of the `jest.mock` call. Those constants are hoisted with the call. Anything else throws "Invalid variable access".
+
+## What a change has to handle
+
+- `post` sees the output of the other plugins. An `import`, a `const` or a `let` can be a `var` by then, and a `var` that is read above its assignment is `undefined` where the original throws. Check a change with ES module output and with CommonJS output, and with `const` compiled to `var`.
+- Calls nest. A mock factory, or a statement that moves, can hold another hoisted call or a variable that another factory uses.
 
 ## A pattern the plugin can't handle gets a clear error
 
-When the input is not allowed, or the plugin has no correct way to handle it, the plugin throws at compile time with `buildCodeFrameError` and a message that names the problem, like "Invalid variable access" does. A user who needs the pattern can then open an issue.
+This is the rule for a change to the plugin. When the input is not allowed, or the plugin has no correct way to handle it, the plugin throws at compile time with `buildCodeFrameError` and a message that names the problem, like "Invalid variable access" does. A user who needs the pattern can then open an issue.
 
-The output never works halfway and never breaks silently. That rules out:
+A change does not add output that works halfway or breaks silently:
 
 - a mock that applies too late, or not at all, without an error
 - output that compiles and then throws at run time for a reason the plugin can see
@@ -21,4 +27,4 @@ The output never works halfway and never breaks silently. That rules out:
 ## Tests
 
 - `src/__tests__/hoistPlugin.test.ts` runs every case with Babel 7 and with Babel 8 through `babel-plugin-tester`. A case is a snapshot of the output, or `error: /regex/` for input that the plugin rejects.
-- `e2e/babel-plugin-jest-hoist` runs the built plugin through `babel-jest`: `yarn build:js` first, then `yarn jest e2e/__tests__/babelPluginJestHoist.test.ts`. A change that the output snapshot can't prove, such as the order in which modules load, belongs there.
+- `yarn jest e2e/__tests__/babelPluginJestHoist.test.ts` runs the built plugin through `babel-jest`, so run `yarn build:js` first. It covers `e2e/babel-plugin-jest-hoist` with CommonJS output and `e2e/babel-plugin-jest-hoist-esm` with ES modules. A change that the output snapshot can't prove, such as the order in which modules load, belongs there.
