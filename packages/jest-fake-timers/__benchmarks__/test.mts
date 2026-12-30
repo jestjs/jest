@@ -13,7 +13,8 @@
  * `afterEach`, around tests that only check which functions are fake:
  *
  *   all  fakes everything
- *   few  fakes only `setTimeout` and `clearTimeout`, through `doNotFake`
+ *   few  fakes only `setTimeout`, `clearTimeout` and `Intl`, which `doNotFake`
+ *        has no name for
  *
  * These cases schedule many timers, each 1 ms after the previous one, and then
  * fire them all:
