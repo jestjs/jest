@@ -2,4 +2,4 @@
 '@jest/expect-utils': patch
 ---
 
-Ignore extra properties of received objects with circular references in `toMatchObject`, which wrongly rejected them, and compare objects that link to each other much faster. A `.not.toMatchObject` assertion that relied on the wrong result can now fail
+Match a circular reference in `toMatchObject` when it leads back to the two objects that are already being compared. This accepts some circular objects that were wrongly rejected, such as ones with extra properties, and compares objects that link to each other much faster. A `.not.toMatchObject` assertion that relied on the wrong result can now fail
