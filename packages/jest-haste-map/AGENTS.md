@@ -60,10 +60,10 @@ node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 1000
 node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 10000 crawl
 ```
 
-The first argument is the number of files. The optional second one picks a group of cases, all of them run without it:
+The first argument is the number of files in the haste map. The optional second one picks a group of cases, all of them run without it:
 
 - `build`: `buildHasteMap` in memory, with and without a removed file.
-- `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The native case is skipped where `find` is not supported, as on Windows.
+- `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The argument counts the files that the crawl has to find. It writes about as many again that the crawl has to skip: in `node_modules`, by an ignore pattern and by extension. The native case is skipped where `find` is not supported, as on Windows.
 - `cache`: `CacheManager.persist` and `CacheManager.read`.
 
 It loads `src` through Babel, so edits to this package need no build. The other packages load from `build/`, so run `yarn build:js` once first. Both `build` cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.

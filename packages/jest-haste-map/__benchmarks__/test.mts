@@ -6,7 +6,8 @@
  */
 
 /**
- * Three groups of cases. The second argument picks one, all run without it.
+ * Three groups of cases. The first argument is the number of files in the haste
+ * map. The second picks one group, all run without it.
  *
  * `build` measures what a reported removal costs `buildHasteMap`. A removal
  * makes it discard `map`/`mocks` and walk every tracked file; without one it
@@ -17,9 +18,11 @@
  * haste name in `map`, which is the case the shortcut in `processFile` is built
  * for.
  *
- * `crawl` measures `nodeCrawl` over that many generated files, with the native
- * `find` and with the Node walker. Every crawl starts from an empty haste map,
- * as a run without a cache does. The files are in the OS file cache.
+ * `crawl` measures `nodeCrawl` over generated files, with the native `find` and
+ * with the Node walker. Every crawl starts from an empty haste map, as a run
+ * without a cache does. The files are in the OS file cache. On top of the files
+ * it has to find, the crawl has to skip about as many again: half of them in
+ * `node_modules`, the rest by an ignore pattern or by extension.
  *
  * `cache` measures `CacheManager` writing and reading a haste map with that many
  * files.
@@ -96,7 +99,7 @@ function makeOptions() {
     dependencyExtractor: null,
     hasteImplModulePath: undefined,
     // Real runs configure this, and it is tested per file, so keep the cost in.
-    mocksPattern: new RegExp(`${path.sep}__mocks__${path.sep}`),
+    mocksPattern: /[/\\]__mocks__[/\\]/,
     platforms: [],
     retainAllFiles: false,
     rootDir: ROOT,
@@ -186,12 +189,31 @@ function report(results: Array<BenchNode.BenchmarkResult>) {
   );
 }
 
+function writeFile(filePath: string) {
+  fs.mkdirSync(path.dirname(filePath), {recursive: true});
+  fs.writeFileSync(filePath, '');
+}
+
 function writeFiles(root: string) {
-  for (const relativeFilePath of makeHasteMap().files.keys()) {
-    const filePath = path.join(root, relativeFilePath);
-    fs.mkdirSync(path.dirname(filePath), {recursive: true});
-    fs.writeFileSync(filePath, '');
+  const wantedFiles = new Set(makeHasteMap().files.keys());
+  for (const relativeFilePath of wantedFiles) {
+    writeFile(path.join(root, relativeFilePath));
   }
+
+  for (let i = 0; i < fileCount; i += 2) {
+    writeFile(
+      path.join(root, 'node_modules', `dep${i % 100}`, 'lib', `file${i}.js`),
+    );
+  }
+  for (let i = 0; i < fileCount; i += 4) {
+    const packageDirectory = path.join(root, 'packages', `pkg${i % 50}`);
+    writeFile(path.join(packageDirectory, 'dist', `module${i}.js`));
+    writeFile(
+      path.join(packageDirectory, 'src', 'components', `module${i}.css`),
+    );
+  }
+
+  return wantedFiles;
 }
 
 async function crawl(root: string, forceNodeFilesystemAPI: boolean) {
@@ -202,7 +224,7 @@ async function crawl(root: string, forceNodeFilesystemAPI: boolean) {
     enableSymlinks: false,
     extensions: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'json'],
     forceNodeFilesystemAPI,
-    ignore: buildIgnoreMatcher(undefined, false),
+    ignore: buildIgnoreMatcher(/[/\\]dist[/\\]/, false),
     retainAllFiles: false,
     rootDir: root,
     roots: [root],
@@ -210,6 +232,18 @@ async function crawl(root: string, forceNodeFilesystemAPI: boolean) {
   });
 
   assert.strictEqual(hasteMap.files.size, fileCount);
+  return hasteMap.files;
+}
+
+// Together with the count that `crawl` checks, this proves an exact match.
+async function assertFindsOnlyWantedFiles(
+  root: string,
+  forceNodeFilesystemAPI: boolean,
+  wantedFiles: Set<string>,
+) {
+  const files = await crawl(root, forceNodeFilesystemAPI);
+  const unexpectedFile = files.keys().find(file => !wantedFiles.has(file));
+  assert.strictEqual(unexpectedFile, undefined);
 }
 
 // `nodeCrawl` falls back to the Node walker without saying so when `find` lacks
@@ -229,7 +263,9 @@ async function usesNativeFind(root: string) {
 }
 
 async function addCrawlBenchmarks(suite: Suite, root: string) {
-  writeFiles(root);
+  const wantedFiles = writeFiles(root);
+  await assertFindsOnlyWantedFiles(root, false, wantedFiles);
+  await assertFindsOnlyWantedFiles(root, true, wantedFiles);
 
   if (await usesNativeFind(root)) {
     suite.add(`crawl ${fileCount} files, native find`, async () => {
