@@ -5,12 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
+import type {FileCoverageData} from 'istanbul-lib-coverage';
 import type {
   AggregatedResult,
   Test,
   TestCaseResult,
   TestContext,
   TestResult,
+  V8CoverageResult,
 } from '@jest/test-result';
 import type {Circus, Config} from '@jest/types';
 
@@ -69,5 +72,27 @@ export type SummaryOptions = {
   roundTime?: boolean;
   width?: number;
   showSeed?: boolean;
-  seed?: number;
+  seed?: number | string;
+  /** In seconds. Defaults to the time since the start of the run. */
+  runTime?: number;
+};
+
+export type RawCoverage =
+  | {kind: 'istanbul'; data: FileCoverageData}
+  | {
+      kind: 'v8';
+      /** How often tests collected exactly the same coverage of the script. */
+      results: Array<{
+        count: number;
+        functions: V8CoverageResult[number]['result']['functions'];
+      }>;
+      transform?: RawCoverageTransform;
+      url: string;
+    };
+
+export type RawCoverageTransform = {
+  code: string;
+  /** Left out if the source map has the same content, or if it equals `code`. */
+  originalCode?: string;
+  sourceMap?: EncodedSourceMap;
 };

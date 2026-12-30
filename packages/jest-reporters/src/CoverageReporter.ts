@@ -32,14 +32,18 @@ import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
 import getWatermarks from './getWatermarks';
-import type {ReporterContext} from './types';
+import type {RawCoverage, RawCoverageTransform, ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
+
+// `sourceMap` holds the content for coverage from another machine, which has no
+// file at `sourceMapPath`.
+type V8Transform = RuntimeTransformResult & {sourceMap?: EncodedSourceMap};
 
 type V8Script = {
   // Serialized function coverage and its occurrence count.
   coverages: Map<string, number>;
-  transform: RuntimeTransformResult | undefined;
+  transform: V8Transform | undefined;
   url: string;
 };
 
@@ -92,13 +96,58 @@ function findSourceMapPath(
 }
 
 function readSourceMap(
-  transform: RuntimeTransformResult | undefined,
+  transform: V8Transform | undefined,
 ): EncodedSourceMap | undefined {
+  if (transform?.sourceMap) {
+    return transform.sourceMap;
+  }
+
   const sourceMapPath = findSourceMapPath(transform);
 
   return sourceMapPath
     ? JSON.parse(fs.readFileSync(sourceMapPath, 'utf8'))
     : undefined;
+}
+
+const INLINE_SOURCE_MAP = /(?<=\/\/# sourceMappingURL=data:)\S+(?=\s*$)/;
+
+// The spaces keep the length, because a range of V8 can end after the map.
+const blankInlineSourceMap = (code: string) =>
+  code.replace(INLINE_SOURCE_MAP, map => ' '.repeat(map.length));
+
+const getSavedOriginalCode = ({code, sourceMap}: RawCoverageTransform) =>
+  sourceMap?.sourcesContent?.[0] ?? code;
+
+function trimTransform(
+  code: string,
+  originalCode: string,
+  sourceMap?: EncodedSourceMap,
+): RawCoverageTransform {
+  const transform: RawCoverageTransform = {
+    code: sourceMap ? blankInlineSourceMap(code) : code,
+    sourceMap,
+  };
+
+  return getSavedOriginalCode(transform) === originalCode
+    ? transform
+    : {...transform, originalCode};
+}
+
+function getRawTransform({
+  transform,
+  url,
+}: V8Script): RawCoverageTransform | undefined {
+  if (transform) {
+    const {code, originalCode} = transform;
+    return trimTransform(code, originalCode, readSourceMap(transform));
+  }
+
+  if (!fs.existsSync(url)) {
+    return undefined;
+  }
+
+  const code = fs.readFileSync(url, 'utf8');
+  return trimTransform(code, code);
 }
 
 async function loadV8Converter(
@@ -168,11 +217,15 @@ export default class CoverageReporter extends BaseReporter {
 
   // V8 offsets only line up when projects compile a file to the same code.
   private _addV8Coverage(
-    codeTransformResult: RuntimeTransformResult | undefined,
-    result: V8CoverageResult[number]['result'],
+    codeTransformResult: V8Transform | undefined,
+    {
+      functions,
+      url,
+    }: Pick<V8CoverageResult[number]['result'], 'functions' | 'url'>,
+    count = 1,
   ): void {
-    const scripts = this._v8ScriptsByUrl.get(result.url) ?? [];
-    this._v8ScriptsByUrl.set(result.url, scripts);
+    const scripts = this._v8ScriptsByUrl.get(url) ?? [];
+    this._v8ScriptsByUrl.set(url, scripts);
 
     let script = scripts.find(
       ({transform}) => transform?.code === codeTransformResult?.code,
@@ -181,8 +234,10 @@ export default class CoverageReporter extends BaseReporter {
     if (script) {
       // Projects can compile a file to the same code, but not all with a map
       if (
-        script.transform?.sourceMapPath !==
-          codeTransformResult?.sourceMapPath &&
+        !script.transform?.sourceMap &&
+        (codeTransformResult?.sourceMap ||
+          script.transform?.sourceMapPath !==
+            codeTransformResult?.sourceMapPath) &&
         !findSourceMapPath(script.transform)
       ) {
         script.transform = codeTransformResult;
@@ -191,13 +246,52 @@ export default class CoverageReporter extends BaseReporter {
       script = {
         coverages: new Map(),
         transform: codeTransformResult,
-        url: result.url,
+        url,
       };
       scripts.push(script);
     }
 
-    const key = JSON.stringify(result.functions);
-    script.coverages.set(key, (script.coverages.get(key) ?? 0) + 1);
+    const key = JSON.stringify(functions);
+    script.coverages.set(key, (script.coverages.get(key) ?? 0) + count);
+  }
+
+  /** Coverage of the files that tests loaded, before it is converted. */
+  *getRawCoverage(): Generator<RawCoverage> {
+    for (const filePath of this._coverageMap.files()) {
+      yield {
+        data: this._coverageMap.fileCoverageFor(filePath).data,
+        kind: 'istanbul',
+      };
+    }
+
+    for (const script of this._v8ScriptsByUrl.values().toArray().flat()) {
+      yield {
+        kind: 'v8',
+        results: Array.from(script.coverages, ([key, count]) => ({
+          count,
+          functions: JSON.parse(key),
+        })),
+        transform: getRawTransform(script),
+        url: script.url,
+      };
+    }
+  }
+
+  addRawCoverage(coverage: RawCoverage): void {
+    if (coverage.kind === 'istanbul') {
+      this._coverageMerger.merge({[coverage.data.path]: coverage.data});
+      return;
+    }
+
+    const {results, transform, url} = coverage;
+    const codeTransformResult: V8Transform | undefined = transform && {
+      ...transform,
+      originalCode: transform.originalCode ?? getSavedOriginalCode(transform),
+      sourceMapPath: null,
+    };
+    for (const {count, functions} of results) {
+      this._addV8Coverage(codeTransformResult, {functions, url}, count);
+    }
   }
 
   async getCoverageMap(testContexts: Set<TestContext>): Promise<CoverageMap> {
@@ -387,9 +481,10 @@ export default class CoverageReporter extends BaseReporter {
   }
 
   private _checkThreshold(map: istanbulCoverage.CoverageMap) {
-    const {coverageThreshold} = this._globalConfig;
+    const {coverageThreshold, saveShard, shard} = this._globalConfig;
+    const isCoverageSaved = saveShard === 'all' || saveShard === 'coverage';
 
-    if (!coverageThreshold) {
+    if (!coverageThreshold || isCoverageSaved) {
       return;
     }
 
@@ -617,6 +712,12 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     this.log(`${FAIL_COLOR(errors.join('\n'))}`);
+    if (shard && shard.shardCount > 1) {
+      this.log(
+        `Only the coverage of shard ${shard.shardIndex}/${shard.shardCount} was checked. ` +
+          'To check all shards together, add `--saveShard` to every shard, and run `jest --mergeShards` afterwards.',
+      );
+    }
     this._setError(new Error(errors.join('\n')));
   }
 
