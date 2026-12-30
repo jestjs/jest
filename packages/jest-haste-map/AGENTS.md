@@ -53,17 +53,21 @@ Key files to know:
 
 ## Benchmark
 
-Run it when you change `buildHasteMap`, how `processFile` handles files that are already processed, the node crawler, `lib/walk.ts` or `CacheManager`:
+Run it when you change `buildHasteMap`, how `processFile` handles files that are already processed, the node crawler, `lib/walk.ts`, `CacheManager`, `ChangeQueue` or `lib/dependencyExtractor.ts`:
 
 ```bash
 node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000 build
 node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 10000 crawl
+node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 10000 watch
+node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 1000 extract
 ```
 
 The first argument is the number of files in the haste map. The optional second one picks a group of cases, all of them run without it:
 
 - `build`: `buildHasteMap` in memory, with and without a removed file.
-- `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The argument counts the files that the crawl has to find. It writes about as many again that the crawl has to skip: in `node_modules`, by an ignore pattern and by extension. The native case is skipped where `find` is not supported, as on Windows.
+- `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The argument counts the files that the crawl has to find. It writes about as many again that the crawl has to skip: in `node_modules`, by an ignore pattern and by extension. The native case is skipped where `find` is not supported, as on Windows. The cached cases start from the files of an earlier crawl, with none and with 1 % of them changed since. They use only the Node walker, because both walkers share the code that compares with the cache.
 - `cache`: `CacheManager.persist` and `CacheManager.read`.
+- `watch`: `ChangeQueue` with a burst of `add` events, for every file after a restart of the Watchman server and for directories after a `git checkout`. The number of directories is fixed at 150.
+- `extract`: the default dependency extractor, on a small and a large generated module. It ignores the number of files.
 
 It loads `src` through Babel, so edits to this package need no build. The other packages load from `build/`, so run `yarn build:js` once first. Both `build` cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.
