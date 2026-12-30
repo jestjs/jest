@@ -69,6 +69,25 @@ function addCoverageCounters({template}: typeof babelCore): PluginObj {
   };
 }
 
+// Stores the test of an `if` in a variable, as the transform of `a ?? b` does
+// for old targets.
+function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      IfStatement(statement) {
+        const temporary = statement.scope.generateUidIdentifier('temp');
+        statement.scope.push({id: temporary});
+        statement.node.test = t.assignmentExpression(
+          '=',
+          t.cloneNode(temporary),
+          statement.node.test,
+        );
+        statement.skip();
+      },
+    },
+  };
+}
+
 function defineTests({
   babel,
   pluginTransformCommonjs,
@@ -577,6 +596,62 @@ function defineTests({
         `),
         error: /it holds other code than hoisted calls/,
       },
+      'conditional statement with a variable that another plugin adds for its test':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            plugins: [addTemporaryVariable],
+          },
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with a function parameter named as a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (process.argv.some(name => name === '--mock')) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that reads a variable of its block named `coverage`':
+        {
+          code: formatResult(`
+            require('x');
+
+            const coverage = Boolean(process.env.COVERAGE);
+            if (coverage) jest.mock('a');
+          `),
+          error: /it uses `coverage`, which is declared in the same block/,
+        },
+      'conditional statement that reads a property that the code above it deletes':
+        {
+          code: formatResult(`
+            require('x');
+
+            delete process.env.MOCK;
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
+        },
+      'conditional statement that reads an object that the code above it passes to `Object.assign`':
+        {
+          code: formatResult(`
+            require('x');
+
+            Object.assign(process.env, {MOCK: '1'});
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env`, which the code above it sets/,
+        },
       'conditional statement that holds other code': {
         code: formatResult(`
           require('x');

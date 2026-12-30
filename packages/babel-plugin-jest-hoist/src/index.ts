@@ -32,6 +32,8 @@ const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
 const hoistedStatements = new WeakSet<Node>();
 const COVERAGE_VARIABLE = /^(?:__)?cov/;
+// The function that the coverage plugin adds: `cov_1a2b3c`.
+const COVERAGE_FUNCTION = /^cov_/;
 // Getters of the calls that the source has in a conditional statement.
 const conditionalJestGetters = new WeakSet<Node>();
 
@@ -449,7 +451,7 @@ function isCoverageCounter(node: Node): boolean {
   return (
     target.type === 'CallExpression' &&
     target.callee.type === 'Identifier' &&
-    COVERAGE_VARIABLE.test(target.callee.name)
+    COVERAGE_FUNCTION.test(target.callee.name)
   );
 }
 
@@ -533,6 +535,12 @@ function getRequiredModule(node: Node | null | undefined): string | undefined {
   return undefined;
 }
 
+// `var _temp;`, which another plugin adds for a value that an expression of
+// the source sets before it reads it, as for `a ?? b` with old targets.
+function isTemporary(declarator: VariableDeclarator): boolean {
+  return declarator.init == null && declarator.loc == null;
+}
+
 function getDeclaredVariables(
   statement: Node,
   t: typeof babelCore.types,
@@ -543,7 +551,10 @@ function getDeclaredVariables(
       : statement;
   if (declaration.type === 'VariableDeclaration') {
     return declaration.declarations
-      .filter(declarator => !hoistedVariables.has(declarator))
+      .filter(
+        declarator =>
+          !hoistedVariables.has(declarator) && !isTemporary(declarator),
+      )
       .flatMap(declarator =>
         Object.keys(t.getBindingIdentifiers(declarator)).map(name => ({
           kind: 'declared' as const,
@@ -559,6 +570,10 @@ function getDeclaredVariables(
   if (declaration.type === 'ImportDeclaration') {
     return [];
   }
+  // A helper function of another plugin has a value at the top of the block.
+  if (declaration.type === 'FunctionDeclaration' && declaration.loc == null) {
+    return [];
+  }
   // Without the parameters of a function declaration.
   return Object.keys(t.getBindingIdentifiers(declaration, false, true)).map(
     name => ({kind: 'declared', path: [name]}),
@@ -570,6 +585,35 @@ function setsVariable(parent: Node | null, node: Node): boolean {
     (parent?.type === 'AssignmentExpression' && parent.left === node) ||
     (parent?.type === 'UpdateExpression' && parent.argument === node)
   );
+}
+
+// `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`, for
+// `delete process.env.MOCK` and, without the property, for `Object.assign`.
+function getPathsThatNodeSets(
+  node: Node,
+  t: typeof babelCore.types,
+): Array<Array<string>> {
+  let target: Node | undefined;
+  if (node.type === 'AssignmentExpression') {
+    target = node.left;
+  } else if (
+    node.type === 'UpdateExpression' ||
+    (node.type === 'UnaryExpression' && node.operator === 'delete')
+  ) {
+    target = node.argument;
+  } else if (
+    node.type === 'CallExpression' &&
+    getStaticPath(node.callee)?.join('.') === 'Object.assign'
+  ) {
+    target = node.arguments[0];
+  }
+  if (!target) {
+    return [];
+  }
+  const path = getStaticPath(target);
+  return path
+    ? [path]
+    : Object.keys(t.getBindingIdentifiers(target)).map(name => [name]);
 }
 
 // At the top of its block a statement runs above every statement next to it:
@@ -584,56 +628,81 @@ function getSiblingVariables(
     .filter(sibling => sibling !== statement.node)
     .flatMap(sibling => getDeclaredVariables(sibling, t));
 
-  function collectVariable(node: Node): boolean {
+  function collectVariables(node: Node, shadowed: ReadonlySet<string>) {
+    if (t.isFunction(node)) {
+      return;
+    }
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
       variables.push(...getDeclaredVariables(node, t));
     }
-    const target =
-      node.type === 'AssignmentExpression'
-        ? node.left
-        : node.type === 'UpdateExpression'
-          ? node.argument
-          : null;
-    if (target) {
-      const path = getStaticPath(target);
-      const paths = path
-        ? [path]
-        : Object.keys(t.getBindingIdentifiers(target)).map(name => [name]);
-      variables.push(...paths.map(path => ({kind: 'set' as const, path})));
+    for (const path of getPathsThatNodeSets(node, t)) {
+      if (!shadowed.has(path[0])) {
+        variables.push({kind: 'set', path});
+      }
     }
-    return false;
+    const inner = withOwnDeclarations(shadowed, node, t);
+    const keys = t.VISITOR_KEYS[node.type] ?? [];
+    for (const key of keys) {
+      const children = getChildren(node, key);
+      for (const child of children) {
+        collectVariables(child, inner);
+      }
+    }
   }
   const before = siblings.slice(0, siblings.indexOf(statement.node));
   for (const sibling of before) {
-    findNode(sibling, null, t, collectVariable, isFunction);
+    collectVariables(sibling, new Set());
   }
 
   return variables.filter(variable => {
     const name = variable.path[0];
-    return name !== getterName && !COVERAGE_VARIABLE.test(name);
+    return name !== getterName && !COVERAGE_FUNCTION.test(name);
   });
 }
 
-// The names that a block, a `switch` or the head of a loop declares.
+// The names that a node declares for the code within it: a block, a `switch`,
+// the head of a loop, a function with its parameters, or a `catch`.
 function getOwnDeclarations(
   node: Node,
   t: typeof babelCore.types,
 ): Array<string> {
   let candidates: Array<Node | null | undefined> = [];
   if (node.type === 'BlockStatement') {
-    candidates = node.body;
+    candidates = node.body.filter(isNotVar);
   } else if (node.type === 'SwitchStatement') {
-    candidates = node.cases.flatMap(switchCase => switchCase.consequent);
+    candidates = node.cases
+      .flatMap(switchCase => switchCase.consequent)
+      .filter(isNotVar);
   } else if (node.type === 'ForStatement') {
     candidates = [node.init];
   } else if (node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
     candidates = [node.left];
+  } else if (node.type === 'CatchClause') {
+    return node.param ? Object.keys(t.getBindingIdentifiers(node.param)) : [];
+  } else if (t.isFunction(node)) {
+    return node.params.flatMap(parameter =>
+      Object.keys(t.getBindingIdentifiers(parameter)),
+    );
   }
   return candidates.flatMap(candidate =>
     candidate && t.isDeclaration(candidate)
       ? Object.keys(t.getBindingIdentifiers(candidate, false, true))
       : [],
   );
+}
+
+// A `var` belongs to the function, not to the block that holds it.
+function isNotVar(statement: Node): boolean {
+  return statement.type !== 'VariableDeclaration' || statement.kind !== 'var';
+}
+
+function withOwnDeclarations(
+  shadowed: ReadonlySet<string>,
+  node: Node,
+  t: typeof babelCore.types,
+): ReadonlySet<string> {
+  const declared = getOwnDeclarations(node, t);
+  return declared.length > 0 ? new Set([...shadowed, ...declared]) : shadowed;
 }
 
 function overlaps(path: Array<string>, other: Array<string>): boolean {
@@ -687,9 +756,7 @@ function findUseOfSiblingVariable(
       return false;
     }
 
-    const declared = getOwnDeclarations(node, t);
-    const inner =
-      declared.length > 0 ? new Set([...shadowed, ...declared]) : shadowed;
+    const inner = withOwnDeclarations(shadowed, node, t);
     const keys = t.VISITOR_KEYS[node.type] ?? [];
     return keys.some(key =>
       getChildren(node, key).some(child => visit(child, node, inner)),

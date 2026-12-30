@@ -270,13 +270,19 @@ if (isCI) {
 }
 ```
 
-Put the condition in the statement itself:
+Put the condition in the statement itself. For a value from another module, call `require` there:
 
 ```js
 if (process.env.CI) {
   jest.mock('./banana');
 }
+
+if (require('./config').mockBanana) {
+  jest.mock('./banana');
+}
 ```
+
+Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`. It does not see a value that a function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
 The statement holds other code than hoisted calls, such as a `console.log`, a `require`, an early `return` or a `try`:
 

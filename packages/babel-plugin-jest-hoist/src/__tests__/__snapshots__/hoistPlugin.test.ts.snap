@@ -248,6 +248,27 @@ process.env.NODE_ENV = 'test';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+if (process.argv.some(name => name === '--mock')) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.argv.some(name => name === '--mock')) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -266,6 +287,21 @@ function _getJestObj() {
 }
 require('x');
 const mockValue = load();
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a variable that another plugin adds for its test: conditional statement with a variable that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var _temp;
+require('x');
+if ((_temp = process.env.MOCK)) jest.mock('a');
 
 `;
 
@@ -987,6 +1023,27 @@ process.env.NODE_ENV = 'test';
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+if (process.argv.some(name => name === '--mock')) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.argv.some(name => name === '--mock')) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -1005,6 +1062,21 @@ function _getJestObj() {
 }
 require('x');
 const mockValue = load();
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a variable that another plugin adds for its test: conditional statement with a variable that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var _temp;
+require('x');
+if ((_temp = process.env.MOCK)) jest.mock('a');
 
 `;
 
