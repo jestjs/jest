@@ -1583,8 +1583,9 @@ describe('preserveSymlinks', () => {
 
   beforeAll(() => {
     // `app/node_modules/dep` is a symlink to the real `packages/dep` module.
-    // `realpathSync` avoids macOS `/var` -> `/private/var` discrepancies.
-    tempDir = fs.realpathSync(
+    // `realpathSync.native` avoids macOS `/var` -> `/private/var` discrepancies,
+    // and expands short names such as `RUNNER~1` on Windows.
+    tempDir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(tmpdir(), 'jest-resolve-preserve-symlinks-')),
     );
     const realModuleDir = path.join(tempDir, 'packages', 'dep');
