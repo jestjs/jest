@@ -315,6 +315,25 @@ function isImportOrExport(statement: Statement): boolean {
   return IMPORTS_AND_EXPORTS.has(statement.type);
 }
 
+// Another plugin can wrap the value in assignments, as the CommonJS transform
+// does for an export: `const a = exports.a = 1`. Those stay in place.
+function takeAssignments(
+  declarator: VariableDeclarator,
+  t: typeof babelCore.types,
+): Array<Statement> {
+  const {id, init} = declarator;
+  if (id.type !== 'Identifier' || init?.type !== 'AssignmentExpression') {
+    return [];
+  }
+  let innermost = init;
+  while (innermost.right.type === 'AssignmentExpression') {
+    innermost = innermost.right;
+  }
+  declarator.init = innermost.right;
+  innermost.right = t.identifier(id.name);
+  return [t.expressionStatement(init)];
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -408,20 +427,62 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
-          if (!hoistedVariables.has(varDecl.node)) {
+          const declarationPath = varDecl.parentPath;
+          // A declaration that moved as a whole took its other variables along.
+          if (
+            !hoistedVariables.has(varDecl.node) ||
+            declarationPath.removed ||
+            declarationPath.parentPath?.removed
+          ) {
             return;
           }
 
           // should be assert function, but it's not. So let's cast below
           varDecl.parentPath.assertVariableDeclaration();
 
-          const {kind, declarations} = varDecl.parent as VariableDeclaration;
-          if (declarations.length === 1) {
-            varDecl.parentPath.remove();
-          } else {
-            varDecl.remove();
+          const declaration = varDecl.parent as VariableDeclaration;
+          const exportPath = varDecl.parentPath.parentPath;
+          const isExported = exportPath?.isExportNamedDeclaration() === true;
+          const {vars} = stack.at(-1)!;
+
+          const movesAsAWhole = declaration.declarations.every(declarator =>
+            hoistedVariables.has(declarator),
+          );
+          if (movesAsAWhole) {
+            const statement = isExported ? exportPath : varDecl.parentPath;
+            const {node} = statement;
+            const endLine = node.loc?.end.line;
+            const nextStatement = statement.getNextSibling().node;
+            // A comment on a line below, or in front of a statement on the
+            // same line, belongs to what follows. `remove` leaves it there.
+            const ownsComment =
+              endLine != null && nextStatement?.loc?.start.line !== endLine;
+            const ownComments = node.trailingComments?.filter(
+              comment => ownsComment && comment.loc?.start.line === endLine,
+            );
+            node.trailingComments = node.trailingComments?.filter(
+              comment => !ownComments!.includes(comment),
+            );
+            const assignments = declaration.declarations.flatMap(declarator =>
+              takeAssignments(declarator, t),
+            );
+            if (assignments.length > 0) {
+              statement.insertBefore(assignments);
+            }
+            statement.remove();
+            node.trailingComments = ownComments;
+            vars.push(node);
+            return;
           }
-          stack.at(-1)!.vars.push(t.variableDeclaration(kind, [varDecl.node]));
+
+          const declarator = varDecl.node;
+          const assignments = takeAssignments(declarator, t);
+          if (assignments.length > 0) {
+            varDecl.parentPath.insertAfter(assignments);
+          }
+          varDecl.remove();
+          const moved = t.variableDeclaration(declaration.kind, [declarator]);
+          vars.push(isExported ? t.exportNamedDeclaration(moved) : moved);
         },
       });
       const item = stack.pop()!;
