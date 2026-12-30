@@ -656,6 +656,19 @@ describe('subsetEquality()', () => {
         subsetEquality(primitiveInsteadOfRef, transitiveCircularObjA1),
       ).toBe(false);
     });
+
+    test('ignores extra properties of an object that links back to itself', () => {
+      type Node = {child?: Node; extra?: string; name?: string; parent?: Node};
+      const createTree = (childName: string, properties: Node = {}) => {
+        const root: Node = {...properties};
+        root.child = {name: childName, parent: root};
+        return root;
+      };
+      const received = createTree('a', {extra: 'not in the subset'});
+
+      expect(subsetEquality(received, createTree('a'))).toBe(true);
+      expect(subsetEquality(received, createTree('b'))).toBe(false);
+    });
   });
 
   describe('matching subsets with symbols', () => {

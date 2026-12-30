@@ -80,6 +80,20 @@ function getNestedMap(depth: number) {
   return value;
 }
 
+function getLinkedObjects(n: number) {
+  const objects = Array.from({length: n}, (_, id): Record<string, unknown> => ({
+    id,
+  }));
+  for (const from of objects) {
+    for (const to of objects) {
+      if (from !== to) {
+        from[`object${to.id}`] = to;
+      }
+    }
+  }
+  return objects[0];
+}
+
 addCase('number', () => 1);
 addCase('object', () => getUser(1));
 addCase('1000 numbers', () => Array.from({length: 1000}, (_, i) => i));
@@ -117,6 +131,15 @@ for (const size of [10, 200]) {
     () => new Map(getUsers(size).map(user => [user, user.id])),
   );
   addCase(`set of ${size} objects`, () => new Set(getUsers(size)));
+}
+
+// The number of paths through the objects grows factorially, so keep `size` small.
+for (const size of [4, 5]) {
+  addCase(
+    `${size} objects that link to each other, toMatchObject`,
+    () => getLinkedObjects(size),
+    toMatchObjectTesters,
+  );
 }
 
 await suite.run();

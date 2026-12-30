@@ -501,7 +501,10 @@ export const subsetEquality = (
 
         const trackReference = isObjectWithKeys(expected);
         if (trackReference && seenReferences.has(expected)) {
-          return equals(received, expected, filteredCustomTesters);
+          return (
+            seenReferences.get(expected) === received ||
+            equals(received, expected, filteredCustomTesters)
+          );
         }
         const result = equals(received, expected, [
           ...filteredCustomTesters,
