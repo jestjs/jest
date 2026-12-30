@@ -67,6 +67,14 @@ async function runSuite(matchers: string) {
 const getUsers = (n: number) =>
   Array.from({length: n}, (_, id) => ({...getUser(), id}));
 
+function getNestedObject(depth: number, name: string) {
+  let value: Record<string, unknown> = {name};
+  for (let id = 0; id < depth; id++) {
+    value = {child: value, id};
+  }
+  return value;
+}
+
 async function runLargeFailuresSuite() {
   const suite = new Suite({reporter: false});
 
@@ -82,6 +90,16 @@ async function runLargeFailuresSuite() {
       );
     });
   }
+
+  const depth = 200;
+  const received = getNestedObject(depth, 'user');
+  const expected = getNestedObject(depth, 'other');
+  suite.add(`failing toMatchObject, ${depth} levels deep`, () => {
+    assert.throws(
+      () => expect(received).toMatchObject(expected),
+      JestAssertionError,
+    );
+  });
 
   return suite.run();
 }
