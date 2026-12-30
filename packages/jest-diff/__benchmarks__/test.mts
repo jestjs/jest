@@ -78,10 +78,9 @@ for (const n of [10, 200, 2000]) {
   });
 }
 {
-  const [first, ...others] = getUsers(2000, 0);
-  const expected = [first, ...others];
-  const received = [...others, first];
-  suite.add('2000 objects, first one moved to the end', () => {
+  const expected = getUsers(2000, 0);
+  const received = [...expected.slice(200), ...expected.slice(0, 200)];
+  suite.add('2000 objects, first 200 moved to the end', () => {
     assertChanges(diff(expected, received, {expand: false}));
   });
 }
