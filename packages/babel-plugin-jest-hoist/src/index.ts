@@ -392,7 +392,15 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
           const mockStmt = callExpr.getStatementParent();
 
-          if (!mockStmt?.parentPath.isBlock()) {
+          // For a braceless `if`/`loop` body, `getStatementParent()` returns
+          // the enclosing control-flow statement, whose parent is a block.
+          // Hoisting that statement would evaluate its condition before the
+          // declarations it depends on, so only hoist a plain expression
+          // statement that sits directly in a block.
+          if (
+            !mockStmt?.isExpressionStatement() ||
+            !mockStmt.parentPath.isBlock()
+          ) {
             return;
           }
 

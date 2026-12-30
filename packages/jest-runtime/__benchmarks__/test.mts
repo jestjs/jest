@@ -42,20 +42,14 @@
  * alternations are the minimum worth reporting.
  */
 
-import {spawnSync} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {median, timeJest} from '../../../benchmarks/timeJest.mts';
 
 type Mode = 'cjs' | 'esm';
 
 const NODE_COUNT = 2047; // a complete binary tree, 11 deep
-const RUNS = 5;
-
-const JEST_BIN = path.resolve(
-  import.meta.dirname,
-  '../../jest-cli/bin/jest.js',
-);
 
 const iterations = Number(process.argv[2] ?? 30);
 const onlyMode = process.argv[3];
@@ -134,34 +128,11 @@ function writeFixture(root: string, mode: Mode) {
   );
 }
 
-function median(cwd: string, mode: Mode, rounds: number) {
-  const samples: Array<number> = [];
-  // The first run is a warmup: it pays for the OS file cache the rest reuse.
-  for (let run = 0; run <= RUNS; run++) {
-    const start = process.hrtime.bigint();
-    const result = spawnSync(
-      process.execPath,
-      [JEST_BIN, '--no-cache', '--runInBand', '--silent'],
-      {
-        cwd,
-        env: {
-          ...process.env,
-          BENCHMARK_ROUNDS: String(rounds),
-          ...(mode === 'esm' && {NODE_OPTIONS: '--experimental-vm-modules'}),
-        },
-        stdio: 'pipe',
-      },
-    );
-    if (result.status !== 0) {
-      console.error(result.stderr.toString());
-      throw new Error(`the ${mode} fixture failed to run`);
-    }
-    if (run > 0) {
-      samples.push(Number(process.hrtime.bigint() - start) / 1e6);
-    }
-  }
-  samples.sort((left, right) => left - right);
-  return samples;
+function timeRounds(cwd: string, mode: Mode, rounds: number) {
+  return timeJest(cwd, {
+    BENCHMARK_ROUNDS: String(rounds),
+    ...(mode === 'esm' && {NODE_OPTIONS: '--experimental-vm-modules'}),
+  });
 }
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-runtime-benchmark-'));
@@ -173,10 +144,9 @@ try {
     const cwd = path.join(root, mode);
     writeFixture(cwd, mode);
 
-    const startup = median(cwd, mode, 0);
-    const samples = median(cwd, mode, iterations);
-    const total = samples[Math.floor(samples.length / 2)];
-    const floor = startup[Math.floor(startup.length / 2)];
+    const floor = median(timeRounds(cwd, mode, 0));
+    const samples = timeRounds(cwd, mode, iterations);
+    const total = median(samples);
 
     console.log(
       `${mode}  total ${total.toFixed(0)} ms   startup ${floor.toFixed(
