@@ -247,6 +247,14 @@ function defineTests({
         `),
         error: /Invalid variable access: JestGlobals/,
       },
+      'default import of `@jest/globals` by name within a mock factory': {
+        code: formatResult(`
+          import {default as JestGlobals} from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.expect.anything());
+        `),
+        error: /Invalid variable access: JestGlobals/,
+      },
       'import from another module within a mock factory': {
         code: formatResult(`
           import {expect} from 'expect';

@@ -258,11 +258,20 @@ const isJestObject = (
 function isExportOfJestGlobals(binding: Binding | undefined): boolean {
   const specifier = binding?.path;
   const declaration = specifier?.parentPath;
-  return (
-    declaration?.isImportDeclaration() === true &&
-    declaration.node.source.value === JEST_GLOBALS_MODULE_NAME &&
-    !specifier!.isImportDefaultSpecifier()
-  );
+  if (
+    !specifier ||
+    !declaration?.isImportDeclaration() ||
+    declaration.node.source.value !== JEST_GLOBALS_MODULE_NAME
+  ) {
+    return false;
+  }
+  if (specifier.isImportSpecifier()) {
+    const {imported} = specifier.node;
+    const importedName =
+      imported.type === 'Identifier' ? imported.name : imported.value;
+    return importedName !== 'default';
+  }
+  return specifier.isImportNamespaceSpecifier();
 }
 
 function findImportedJestObject(
