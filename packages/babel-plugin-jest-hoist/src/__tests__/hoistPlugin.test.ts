@@ -165,6 +165,54 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'hoisted call within a mock factory': {
+        code: formatResult(`
+          require('a');
+
+          jest.mock('a', () => {
+            const x = require('x');
+            jest.mock('x', () => 'mocked');
+            return x;
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'hoisted call in a block after `else`': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          else {
+            require('b');
+            jest.mock('b');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variable used by a mock factory below a `require` call': {
+        code: formatResult(`
+          require('a');
+
+          export const value = 1, other = 2;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comment below a variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          const value = 1;
+          /* istanbul ignore next */
+          if (process.env.DEBUG) console.log(value);
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'imported jest.mock within jest.mock': {
         code: formatResult(`
           import {jest} from '@jest/globals';

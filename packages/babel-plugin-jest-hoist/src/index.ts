@@ -376,18 +376,23 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           },
         },
         CallExpression(callExpr: NodePath<CallExpression>) {
-          if (
-            !hoistedJestGetters.has(callExpr.node) ||
-            // A statement without a block moves as a whole, and can hold more
-            // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
-            callExpr.findParent(path => hoistedStatements.has(path))
-          ) {
+          if (!hoistedJestGetters.has(callExpr.node)) {
             return;
           }
 
-          const mockStmt = callExpr.getStatementParent();
+          // A statement without a block moves as a whole, and can hold more
+          // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
+          const mockStmt = callExpr.findParent(
+            path =>
+              hoistedStatements.has(path) ||
+              (path.isStatement() && path.listKey != null),
+          );
 
-          if (!mockStmt?.parentPath.isBlock()) {
+          if (
+            !mockStmt?.isStatement() ||
+            hoistedStatements.has(mockStmt) ||
+            !mockStmt.parentPath.isBlock()
+          ) {
             return;
           }
 
@@ -398,26 +403,29 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
           // should be assert function, but it's not. So let's cast below
           varDecl.parentPath.assertVariableDeclaration();
-          if (
-            !hoistedVariables.has(varDecl.node) ||
-            // The variable has to stay within its `export`.
-            varDecl.parentPath.parentPath?.isExportNamedDeclaration()
-          ) {
+          if (!hoistedVariables.has(varDecl.node)) {
             return;
           }
 
           const declaration = varDecl.parent as VariableDeclaration;
+          const exportPath = varDecl.parentPath.parentPath;
+          const isExported = exportPath?.isExportNamedDeclaration() === true;
+          const {vars} = stack.at(-1)!;
+
           if (declaration.declarations.length === 1) {
-            varDecl.parentPath.remove();
-            stack.at(-1)!.vars.push(declaration);
+            const statement = isExported ? exportPath : varDecl.parentPath;
+            const {node} = statement;
+            // The same comments are the leading ones of the next statement.
+            node.trailingComments = null;
+            statement.remove();
+            vars.push(node);
             return;
           }
 
           const declarator = varDecl.node;
           varDecl.remove();
-          stack
-            .at(-1)!
-            .vars.push(t.variableDeclaration(declaration.kind, [declarator]));
+          const moved = t.variableDeclaration(declaration.kind, [declarator]);
+          vars.push(isExported ? t.exportNamedDeclaration(moved) : moved);
         },
       });
       const item = stack.pop()!;
