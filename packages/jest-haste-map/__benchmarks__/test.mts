@@ -30,7 +30,7 @@
  *
  * To start the test, run:
  *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 1000
- *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000
+ *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000 build
  *   node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 10000 crawl
  *
  * `build` with one removal, measured on an M-series laptop, median of 5, with
@@ -245,9 +245,12 @@ async function addCrawlBenchmarks(suite: Suite, root: string) {
 
 function addCacheBenchmarks(suite: Suite, root: string) {
   const hasteMap = makeHasteMap();
+  // Without a `hasteImpl`, only `package.json` files have a haste name.
+  hasteMap.map.clear();
   // Dependency names take up much of a real cache.
   let index = 0;
   for (const metadata of hasteMap.files.values()) {
+    metadata[H.ID] = '';
     metadata[H.DEPENDENCIES] = [
       'react',
       `./module${index + 1}`,
