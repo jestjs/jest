@@ -135,11 +135,11 @@ Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#
 
 Fake timers no longer replace `process.nextTick()` and `queueMicrotask()`. Faking them stopped packages that rely on them, such as `undici`, `fastify` and `readable-stream`, so a test that awaited one of them hung until it timed out. `doNotFake: ['nextTick', 'queueMicrotask']` is no longer needed.
 
-A test that calls `jest.runAllTicks()`, or expects `jest.runAllTimers()` or `jest.advanceTimersByTime()` to run these callbacks, now has to wait for them:
+A test that calls `jest.runAllTicks()`, or expects `jest.runAllTimers()` or `jest.advanceTimersByTime()` to run these callbacks, now has to wait for them. The best way is to `await` the code under test. To only let the callbacks run that are already waiting:
 
 ```diff
 - jest.runAllTicks();
-+ await Promise.resolve();
++ await new Promise(resolve => process.nextTick(resolve));
 ```
 
 To keep faking them, list them in the new [`toFake`](/docs/jest-object#jestusefaketimersfaketimersconfig) option, along with every other API that you want to fake.

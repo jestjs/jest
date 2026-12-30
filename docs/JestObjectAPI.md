@@ -1034,7 +1034,7 @@ Returns the `jest` object for chaining.
 
 ### `jest.runAllTicks()`
 
-Exhausts the **micro**-task queue (usually interfaced in node via `process.nextTick`). Modern fake timers only fake it if the `toFake` option lists `nextTick` or `queueMicrotask`. Without that, use `await` to let real micro-tasks run.
+Exhausts the **micro**-task queue (usually interfaced in node via `process.nextTick`). Modern fake timers only fake it if the `toFake` option lists `nextTick` or `queueMicrotask`. Without that, `await` the code under test, or `await new Promise(resolve => process.nextTick(resolve))` to let the real micro-tasks run.
 
 When this API is called, all pending micro-tasks that have been queued via `process.nextTick` will be executed. Additionally, if those micro-tasks themselves schedule new micro-tasks, those will be continually exhausted until there are no more micro-tasks remaining in the queue.
 
