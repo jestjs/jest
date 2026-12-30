@@ -1998,12 +1998,20 @@ describe('testPathPatterns', () => {
         expect(options.testPathPatterns.patterns).toEqual(['a/b']);
       });
 
-      it('ignores invalid regular expressions and logs a warning', async () => {
-        const argv = {[opt.property]: ['a(']} as Config.Argv;
-        const {options} = await normalize(initialOptions, argv);
+      it('throws for invalid regular expressions', async () => {
+        const argv = {[opt.property]: ['a', 'b(']} as Config.Argv;
 
-        expect(options.testPathPatterns.patterns).toEqual([]);
-        expect(jest.mocked(console.log).mock.calls[0][0]).toMatchSnapshot();
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /must be valid regular expressions, but received: .*a\|b\(/,
+        );
+      });
+
+      it('suggests --testMatch for globs', async () => {
+        const argv = {[opt.property]: ['**/*.test.js']} as Config.Argv;
+
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /To use a glob, pass it to .*--testMatch.* start it with .*\*\*\/.* or .*<rootDir>\//,
+        );
       });
 
       it(`joins multiple ${opt.name} if set`, async () => {
@@ -2014,6 +2022,28 @@ describe('testPathPatterns', () => {
       });
     });
   }
+
+  it.each(['runTestsByPath', 'findRelatedTests'])(
+    'accepts any path with --%s',
+    async option => {
+      const {options} = await normalize(initialOptions, {
+        _: ['b(.test.js'],
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.nonFlagArgs).toEqual(['b(.test.js']);
+      expect(options.testPathPatterns.patterns).toEqual([]);
+
+      // Without paths, Jest uses the patterns.
+      await expect(
+        normalize(initialOptions, {
+          _: [],
+          [option]: true,
+          testPathPatterns: ['b('],
+        } as unknown as Config.Argv),
+      ).rejects.toThrow('must be valid regular expressions');
+    },
+  );
 
   it('coerces <regexForTestFiles> patterns to strings', async () => {
     const argv = {_: [1]} as Config.Argv;

@@ -31,6 +31,7 @@ import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
+import createPnpVirtualResolver from './createPnpVirtualResolver';
 import getWatermarks from './getWatermarks';
 import type {RawCoverage, RawCoverageTransform, ReporterContext} from './types';
 
@@ -187,6 +188,7 @@ export default class CoverageReporter extends BaseReporter {
   private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
+  private readonly _resolvePnpVirtual: (filePath: string) => string;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
@@ -198,6 +200,7 @@ export default class CoverageReporter extends BaseReporter {
     this._coverageMap = istanbulCoverage.createCoverageMap({});
     this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
+    this._resolvePnpVirtual = createPnpVirtualResolver(globalConfig.rootDir);
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._v8ScriptsByUrl = new Map();
   }
@@ -218,12 +221,10 @@ export default class CoverageReporter extends BaseReporter {
   // V8 offsets only line up when projects compile a file to the same code.
   private _addV8Coverage(
     codeTransformResult: V8Transform | undefined,
-    {
-      functions,
-      url,
-    }: Pick<V8CoverageResult[number]['result'], 'functions' | 'url'>,
+    result: Pick<V8CoverageResult[number]['result'], 'functions' | 'url'>,
     count = 1,
   ): void {
+    const url = this._resolvePnpVirtual(result.url);
     const scripts = this._v8ScriptsByUrl.get(url) ?? [];
     this._v8ScriptsByUrl.set(url, scripts);
 
@@ -251,7 +252,7 @@ export default class CoverageReporter extends BaseReporter {
       scripts.push(script);
     }
 
-    const key = JSON.stringify(functions);
+    const key = JSON.stringify(result.functions);
     script.coverages.set(key, (script.coverages.get(key) ?? 0) + count);
   }
 
@@ -390,12 +391,12 @@ export default class CoverageReporter extends BaseReporter {
       return;
     }
 
-    const filesWithV8Coverage = new Set(this._v8ScriptsByUrl.keys());
+    const testedFiles = new Set([
+      ...this._v8ScriptsByUrl.keys(),
+      ...Object.keys(this._coverageMap.data ?? {}).map(this._resolvePnpVirtual),
+    ]);
     for (const filename of candidateConfigsByPath.keys()) {
-      if (
-        filesWithV8Coverage.has(filename) ||
-        this._coverageMap.data?.[filename]
-      ) {
+      if (testedFiles.has(filename)) {
         candidateConfigsByPath.delete(filename);
       }
     }
@@ -763,14 +764,19 @@ export default class CoverageReporter extends BaseReporter {
       const hasSingleSource = sourceMap?.sources.length === 1;
 
       for (const [index, filePath] of Object.keys(coverageData).entries()) {
+        const realPath = this._resolvePnpVirtual(filePath);
+        if (realPath !== filePath) {
+          // Keep the original key until Istanbul merges entries by their paths.
+          coverageData[filePath].path = realPath;
+        }
         const source =
           sourceMap?.sourcesContent?.[index] ??
-          (hasSingleSource || filePath === url
+          (hasSingleSource || realPath === url
             ? transform?.originalCode
             : undefined);
 
-        if (source != null && !fs.existsSync(filePath)) {
-          sourcesNotOnDisk.set(filePath, source);
+        if (source != null && !fs.existsSync(realPath)) {
+          sourcesNotOnDisk.set(realPath, source);
         }
       }
 
@@ -812,11 +818,39 @@ export default class CoverageReporter extends BaseReporter {
       return {map, reportContext};
     }
 
-    const map = await this._sourceMapStore.transformCoverage(this._coverageMap);
+    const {sourceFinder} = this._sourceMapStore;
+    let map = await this._sourceMapStore.transformCoverage(this._coverageMap);
+    const virtualPaths = new Map<string, string>();
+
+    if (process.versions.pnp) {
+      // Wait for the source maps, as the code of a virtual path can differ
+      const mapWithVirtualPaths = map;
+      map = istanbulCoverage.createCoverageMap({});
+
+      for (const filePath of mapWithVirtualPaths.files()) {
+        const realPath = this._resolvePnpVirtual(filePath);
+        const {data} = mapWithVirtualPaths.fileCoverageFor(filePath);
+        map.addFileCoverage({...data, path: realPath});
+        if (realPath !== filePath) {
+          virtualPaths.set(realPath, filePath);
+        }
+      }
+    }
+
     const reportContext = istanbulReport.createContext({
       coverageMap: map,
       dir: this._globalConfig.coverageDirectory,
-      sourceFinder: this._sourceMapStore.sourceFinder,
+      sourceFinder: filePath => {
+        try {
+          return sourceFinder(filePath);
+        } catch (error) {
+          const virtualPath = virtualPaths.get(filePath);
+          if (virtualPath === undefined) {
+            throw error;
+          }
+          return sourceFinder(virtualPath);
+        }
+      },
       watermarks: getWatermarks(this._globalConfig),
     });
 
