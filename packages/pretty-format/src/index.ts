@@ -264,14 +264,9 @@ function printBasicValue(
     );
   }
   if (toStringed === '[object Date]') {
-    let time: number;
-    try {
-      time = dateGetTime.call(val);
-    } catch {
-      // An object with a Date toStringTag need not have a Date internal slot.
-      return null;
-    }
-    return Number.isNaN(time) ? 'Date { NaN }' : toISOString.call(val);
+    return printBoxedPrimitive(val, dateGetTime, time =>
+      Number.isNaN(time) ? 'Date { NaN }' : toISOString.call(val),
+    );
   }
   if (toStringed === '[object Error]') {
     return printError(val);
