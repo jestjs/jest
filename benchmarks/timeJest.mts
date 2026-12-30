@@ -17,38 +17,61 @@ const JEST_BIN = path.resolve(
   '../packages/jest-cli/bin/jest.js',
 );
 
+type RunOptions = {
+  cacheDirectory: string;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  jestArgs?: Array<string>;
+  nodeArgs?: Array<string>;
+};
+
+function runJest({
+  cacheDirectory,
+  cwd,
+  env,
+  jestArgs = [],
+  nodeArgs = [],
+}: RunOptions) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      JEST_BIN,
+      `--cacheDirectory=${cacheDirectory}`,
+      '--no-cache',
+      '--no-watchman',
+      '--runInBand',
+      '--silent',
+      ...jestArgs,
+    ],
+    {cwd, env: {...process.env, ...env}, stdio: 'pipe'},
+  );
+  if (result.status === 0) {
+    return;
+  }
+
+  if (result.stderr) {
+    console.error(result.stderr.toString());
+  }
+  throw new Error(`the fixture in ${cwd} failed to run`, {
+    cause: result.error,
+  });
+}
+
+// `--no-cache` turns off reading. Jest still writes its file index and the test
+// timings.
+const createCacheDirectory = () =>
+  fs.mkdtempSync(path.join(os.tmpdir(), 'jest-benchmark-cache-'));
+
 /** Runs the built CLI in `cwd`, and returns the wall times in ms, sorted. */
 export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
   const samples: Array<number> = [];
-  // `--no-cache` turns off reading. Jest still writes its file index and the test
-  // timings.
-  const cacheDirectory = fs.mkdtempSync(
-    path.join(os.tmpdir(), 'jest-benchmark-cache-'),
-  );
+  const cacheDirectory = createCacheDirectory();
   try {
     // The first run is a warmup: it pays for the OS file cache the rest reuse.
     for (let run = 0; run <= RUNS; run++) {
       const start = process.hrtime.bigint();
-      const result = spawnSync(
-        process.execPath,
-        [
-          JEST_BIN,
-          `--cacheDirectory=${cacheDirectory}`,
-          '--no-cache',
-          '--no-watchman',
-          '--runInBand',
-          '--silent',
-        ],
-        {cwd, env: {...process.env, ...env}, stdio: 'pipe'},
-      );
-      if (result.status !== 0) {
-        if (result.stderr) {
-          console.error(result.stderr.toString());
-        }
-        throw new Error(`the fixture in ${cwd} failed to run`, {
-          cause: result.error,
-        });
-      }
+      runJest({cacheDirectory, cwd, env});
       if (run > 0) {
         samples.push(Number(process.hrtime.bigint() - start) / 1e6);
       }
@@ -57,6 +80,32 @@ export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
     fs.rmSync(cacheDirectory, {force: true, recursive: true});
   }
   return samples.sort((left, right) => left - right);
+}
+
+/**
+ * Runs the built CLI in `cwd` once, and returns the heap of each test file in
+ * bytes, in the order the files ran. Jest reads it after a forced GC, when the
+ * file's tests are done and before its teardown. The fixture's `reporters` must
+ * include `benchmarks/heapUsageReporter.mts`.
+ */
+export function measureJestHeap(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): Array<number> {
+  const cacheDirectory = createCacheDirectory();
+  const heapFile = path.join(cacheDirectory, 'benchmark-heap.json');
+  try {
+    runJest({
+      cacheDirectory,
+      cwd,
+      env: {...env, BENCHMARK_HEAP_FILE: heapFile},
+      jestArgs: ['--logHeapUsage'],
+      nodeArgs: ['--expose-gc'],
+    });
+    return JSON.parse(fs.readFileSync(heapFile, 'utf8'));
+  } finally {
+    fs.rmSync(cacheDirectory, {force: true, recursive: true});
+  }
 }
 
 export const median = (sortedSamples: Array<number>) =>
