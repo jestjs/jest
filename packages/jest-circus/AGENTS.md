@@ -28,7 +28,8 @@ Run it when you change event dispatching, the test tree or how tests and hooks r
 
 ```bash
 node packages/jest-circus/__benchmarks__/test.mts # every case, with 10,000 and 50,000 tests
-node packages/jest-circus/__benchmarks__/test.mts 10000 flat # or concurrent, hooks, nested
+node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, hooks, nested
+node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
 ```
 
-The first argument is the number of tests. If `per test` is higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.
+If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.

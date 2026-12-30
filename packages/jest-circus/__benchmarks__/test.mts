@@ -6,8 +6,8 @@
  */
 
 /**
- * Measures the fixed cost that `jest-circus` adds to each test. Every case is
- * one generated test file with many empty tests:
+ * Measures the fixed cost of each test, most of all in `jest-circus`. Every
+ * case is one generated test file with many empty tests:
  *
  *   concurrent  all tests in one `describe`, each an async `test.concurrent`
  *   flat        all tests in one `describe`
@@ -21,15 +21,16 @@
  *
  * To start the test, run:
  *   node packages/jest-circus/__benchmarks__/test.mts
+ *   node packages/jest-circus/__benchmarks__/test.mts nested
  *   node packages/jest-circus/__benchmarks__/test.mts 10000 nested
  *
- * The arguments are the number of tests and the case. Without a number, every
- * case runs with 10,000 and with 50,000 tests: if `per test` is higher at the
- * larger size, a cost grows faster than the number of tests. `startup` is the
- * same fixture with one test, because a file without tests fails. `tests` is
- * `total` minus `startup`, and includes what the rest of Jest does per test,
- * such as reporting its result. To compare two revisions, read `tests`, and
- * alternate between the two builds.
+ * The arguments are the number of tests and the case, both optional. Without a
+ * number, a case runs with 10,000 and with 50,000 tests: if `per test` is
+ * clearly higher at the larger size, a cost grows faster than the number of
+ * tests. `startup` is the same fixture with one test, because a file without
+ * tests fails. `tests` is `total` minus `startup`, and includes what the rest
+ * of Jest does per test, such as reporting its result. To compare two
+ * revisions, read `tests`, and alternate between the two builds.
  */
 
 import * as os from 'node:os';
@@ -144,19 +145,23 @@ function timeTests(cwd: string, count: number) {
 const formatSamples = (samples: Array<number>) =>
   samples.map(sample => sample.toFixed(0)).join(' ');
 
-const testCounts =
-  process.argv[2] === undefined
-    ? DEFAULT_TEST_COUNTS
-    : [Number(process.argv[2])];
-for (const testCount of testCounts) {
-  if (!Number.isSafeInteger(testCount) || testCount <= STARTUP_TESTS) {
-    throw new Error(`the number of tests must be above ${STARTUP_TESTS}`);
-  }
-}
+const args = process.argv.slice(2);
+const lastArg = args.at(-1);
+const onlyCase =
+  lastArg !== undefined && Object.hasOwn(CASES, lastArg)
+    ? args.pop()
+    : undefined;
+const testCounts = args.length === 0 ? DEFAULT_TEST_COUNTS : args.map(Number);
 
-const onlyCase = process.argv[3];
-if (onlyCase !== undefined && !Object.hasOwn(CASES, onlyCase)) {
-  throw new Error(`the case must be one of: ${Object.keys(CASES).join(', ')}`);
+if (
+  args.length > 1 ||
+  testCounts.some(
+    testCount => !Number.isSafeInteger(testCount) || testCount <= STARTUP_TESTS,
+  )
+) {
+  throw new Error(
+    `the arguments must be a number of tests above ${STARTUP_TESTS}, a case (${Object.keys(CASES).join(', ')}), or both in that order`,
+  );
 }
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-circus-benchmark-'));
