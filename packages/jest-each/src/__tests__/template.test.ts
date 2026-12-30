@@ -43,6 +43,29 @@ const getGlobalTestMocks =
   };
 
 describe('jest-each', () => {
+  test('follows a nested path after a heading containing a dot', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)`
+      http | http.response
+      ${{responseCode: 201}} | ${{status: 404}}
+    `;
+
+    rows.test('returns $http.response.status.', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      'returns 404.',
+      expectFunction,
+      undefined,
+    );
+
+    rows.test('returns $http.responseCode.', noop);
+    expect(globals.test).toHaveBeenCalledWith(
+      'returns 201.',
+      expectFunction,
+      undefined,
+    );
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],
