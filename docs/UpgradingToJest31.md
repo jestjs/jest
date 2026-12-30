@@ -63,6 +63,14 @@ A `.` that follows a `$variable` and is not part of its key path stays in the ti
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### Dotted keys in `.each` titles
+
+Title interpolation now prefers the longest matching row key, including literal dots, before following a nested path. For a row with both `{user: {name: 'Lin'}, 'user.name': 'Sam'}`, `$user.name` resolves to `Sam` instead of `Lin`. Rename a conflicting key if you intend to access the nested value.
+
+A row key no longer matches the prefix of a longer path segment. For example, with only a `user` key, `$users` stays in the title instead of interpolating `$user` and leaving `s`.
+
+Snapshots of affected tests are stored under the new title. Run Jest with `-u` to update them.
+
 ### `%` inside values in `.each` titles
 
 A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
