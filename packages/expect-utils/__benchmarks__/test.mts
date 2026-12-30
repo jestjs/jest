@@ -72,9 +72,18 @@ function getNestedObject(depth: number) {
   return value;
 }
 
+function getNestedMap(depth: number) {
+  let value = new Map<string, unknown>();
+  for (let i = 0; i < depth; i++) {
+    value = new Map([['child', value]]);
+  }
+  return value;
+}
+
 addCase('number', () => 1);
 addCase('object', () => getUser(1));
 addCase('1000 numbers', () => Array.from({length: 1000}, (_, i) => i));
+addCase('buffer of 10000 bytes', () => Buffer.alloc(10_000, 1));
 addCase('1000 objects', () => getUsers(1000));
 addCase(
   '1000 objects, toStrictEqual',
@@ -91,6 +100,10 @@ addCase('object with 1000 keys', () => getWideObject(1000));
 
 for (const depth of [10, 100, 1000]) {
   addCase(`object, ${depth} levels deep`, () => getNestedObject(depth));
+}
+
+for (const depth of [10, 100]) {
+  addCase(`map, ${depth} levels deep`, () => getNestedMap(depth));
 }
 
 for (const size of [10, 200]) {
