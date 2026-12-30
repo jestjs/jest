@@ -3,6 +3,7 @@
 'jest-circus': major
 'jest-cli': major
 'jest-config': major
+'jest-runner': patch
 '@jest/schemas': minor
 ---
 

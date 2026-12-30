@@ -350,7 +350,9 @@ async function runTestInternal(
     };
     result.testFilePath = path;
     result.console = testConsole.getBuffer();
-    result.skipped = testCount === result.numPendingTests;
+    // A file can fail without running a test, and reporters hide skipped files.
+    result.skipped =
+      !result.testExecError && testCount === result.numPendingTests;
     result.displayName = projectConfig.displayName;
 
     const coverage = runtime.getAllCoverageInfoCopy();
