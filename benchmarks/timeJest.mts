@@ -26,12 +26,13 @@ export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
       [JEST_BIN, '--no-cache', '--no-watchman', '--runInBand', '--silent'],
       {cwd, env: {...process.env, ...env}, stdio: 'pipe'},
     );
-    if (result.error) {
-      throw result.error;
-    }
     if (result.status !== 0) {
-      console.error(result.stderr.toString());
-      throw new Error(`the fixture in ${cwd} failed to run`);
+      if (result.stderr) {
+        console.error(result.stderr.toString());
+      }
+      throw new Error(`the fixture in ${cwd} failed to run`, {
+        cause: result.error,
+      });
     }
     if (run > 0) {
       samples.push(Number(process.hrtime.bigint() - start) / 1e6);
