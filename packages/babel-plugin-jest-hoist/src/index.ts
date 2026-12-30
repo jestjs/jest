@@ -15,6 +15,7 @@ import type {
   Identifier,
   MemberExpression,
   Node,
+  OptionalMemberExpression,
   Program,
   Statement,
   Super,
@@ -141,6 +142,8 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
       );
     }
 
+    assertDoesNotAssignToJestGlobals(moduleFactory);
+
     const ids = new Set<NodePath<Identifier>>();
     const parentScope = moduleFactory.parentPath.scope;
     // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
@@ -167,23 +170,25 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
       const importedJestObject =
         importBinding?.kind === 'module' ? findImportedJestObject(id) : null;
       if (importedJestObject) {
-        assertIsNotWrittenTo(importedJestObject);
+        assertIsNotWrittenTo(withoutWrappers(importedJestObject));
         jestGlobalsReferences.jestObjects.push(importedJestObject);
         continue;
       }
       if (isExportOfJestGlobals(importBinding)) {
-        const member = id.parentPath;
-        const isNamespace = importBinding!.path.isImportNamespaceSpecifier();
-        const isMemberOfNamespace =
-          isNamespace && member.isMemberExpression() && id.key === 'object';
-        if (isMemberOfNamespace && isDefaultProperty(member)) {
-          throw member.buildCodeFrameError(
+        const reference = withoutWrappers(id);
+        const member = importBinding!.path.isImportNamespaceSpecifier()
+          ? getMemberOf(reference)
+          : null;
+        if (
+          member ? isDefaultProperty(member) : readsDefaultProperty(reference)
+        ) {
+          throw reference.buildCodeFrameError(
             `The module factory of \`jest.mock()\` cannot use \`${name}.default\`: ` +
               `\`${JEST_GLOBALS_MODULE_NAME}\` has no default export.\n`,
             ReferenceError,
           );
         }
-        assertIsNotWrittenTo(isMemberOfNamespace ? member : id);
+        assertIsNotWrittenTo(withoutWrappers(member ?? id));
         jestGlobalsReferences.others.push(id);
         continue;
       }
@@ -268,11 +273,93 @@ const isJestObject = (
   return false;
 };
 
-function isDefaultProperty(member: NodePath<MemberExpression>): boolean {
-  const {computed, property} = member.node;
+const WRAPPERS = new Set<string>([
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+  'TypeCastExpression',
+]);
+
+// `(JestGlobals as any)` for the `JestGlobals` in it.
+function withoutWrappers(path: NodePath): NodePath {
+  let current = path;
+  while (
+    current.key === 'expression' &&
+    current.parentPath != null &&
+    WRAPPERS.has(current.parentPath.node.type)
+  ) {
+    current = current.parentPath;
+  }
+  return current;
+}
+
+type Member = NodePath<MemberExpression | OptionalMemberExpression>;
+
+function getMemberOf(object: NodePath): Member | null {
+  const parent = object.parentPath;
+  const isMember =
+    parent?.isMemberExpression() === true ||
+    parent?.isOptionalMemberExpression() === true;
+  return isMember && object.key === 'object' ? (parent as Member) : null;
+}
+
+function isDefaultKey(key: Node, computed: boolean): boolean {
   return computed
-    ? property.type === 'StringLiteral' && property.value === 'default'
-    : property.type === 'Identifier' && property.name === 'default';
+    ? key.type === 'StringLiteral' && key.value === 'default'
+    : key.type === 'Identifier' && key.name === 'default';
+}
+
+function isDefaultProperty(member: Member): boolean {
+  return isDefaultKey(member.node.property, member.node.computed);
+}
+
+// `const {default: value} = JestGlobals`
+function readsDefaultProperty(namespace: NodePath): boolean {
+  const parent = namespace.parentPath;
+  let pattern: Node | null | undefined;
+  if (parent?.isVariableDeclarator() && namespace.key === 'init') {
+    pattern = parent.node.id;
+  } else if (parent?.isAssignmentExpression() && namespace.key === 'right') {
+    pattern = parent.node.left;
+  }
+  return (
+    pattern?.type === 'ObjectPattern' &&
+    pattern.properties.some(
+      property =>
+        property.type === 'ObjectProperty' &&
+        isDefaultKey(property.key, property.computed),
+    )
+  );
+}
+
+// `expect = value` is not a reference, so the check of the identifiers that
+// the factory reads does not see it.
+function assertDoesNotAssignToJestGlobals(moduleFactory: NodePath): void {
+  const bindings = Object.values(
+    moduleFactory.scope.getProgramParent().bindings,
+  );
+  for (const binding of bindings) {
+    const declaration = binding.path.parentPath;
+    if (
+      binding.kind !== 'module' ||
+      !declaration?.isImportDeclaration() ||
+      declaration.node.source.value !== JEST_GLOBALS_MODULE_NAME
+    ) {
+      continue;
+    }
+    const write = binding.constantViolations.find(violation =>
+      violation.isDescendant(moduleFactory),
+    );
+    if (write) {
+      throw write.buildCodeFrameError(
+        `The module factory of \`jest.mock()\` cannot write to \`${binding.identifier.name}\`, ` +
+          `which is imported from \`${JEST_GLOBALS_MODULE_NAME}\`.\n`,
+        TypeError,
+      );
+    }
+  }
 }
 
 function isWrittenTo(path: NodePath): boolean {

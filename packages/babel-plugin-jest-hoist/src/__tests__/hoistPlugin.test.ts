@@ -306,6 +306,57 @@ function defineTests({
           error:
             /cannot write to `JestGlobals.jest`, which is imported from `@jest\/globals`/,
         },
+      'default property of a `@jest/globals` namespace by destructuring within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              const {default: globals} = JestGlobals;
+              return globals;
+            });
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'assignment to a `@jest/globals` import within a mock factory': {
+        code: formatResult(`
+          import {expect} from '@jest/globals';
+
+          jest.mock('a', () => {
+            expect = () => {};
+          });
+        `),
+        error:
+          /cannot write to `expect`, which is imported from `@jest\/globals`/,
+      },
+      'assignment through a cast to a `@jest/globals` namespace within a mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: `
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              (JestGlobals as any).expect = () => {};
+            });
+          `,
+          error: /cannot write to `\(JestGlobals as any\)\.expect`/,
+        },
+      '`delete` through an optional chain of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              delete JestGlobals?.it;
+            });
+          `),
+          error: /cannot write to `JestGlobals\?\.it`/,
+        },
       'default import of `@jest/globals` within a mock factory': {
         code: formatResult(`
           import JestGlobals from '@jest/globals';
