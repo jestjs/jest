@@ -20,8 +20,12 @@
  *  - convert: `CoverageReporter#getCoverageMap` merges what one reporter stored,
  *    and converts it to Istanbul's format through the source maps.
  *
- * The reporter stores equal V8 coverage of a module once. Here the coverage of
- * each module differs in every test file, which is the most expensive case.
+ * The reporter stores equal V8 coverage of a module once, so the `v8` cases run
+ * with coverage that is equal in all test files, and with coverage that differs in
+ * each of them. Real runs are between the two.
+ *
+ * Don't compare the providers with each other. Only the `babel` cases include the
+ * work in the test process, and only the `v8` cases apply source maps.
  *
  * This loads the measured code from `src` through Babel, and other packages from
  * their build.
@@ -174,7 +178,7 @@ function transformModules(
       babelrc: false,
       configFile: false,
       filename,
-      plugins: ['@babel/plugin-transform-modules-commonjs'],
+      plugins: [require.resolve('@babel/plugin-transform-modules-commonjs')],
       sourceMaps: 'both',
     })!;
     const sourceMapPath = path.join(sourceMapDirectory, `module${i}.map`);
@@ -184,8 +188,6 @@ function transformModules(
   return transforms;
 }
 
-// Over all test files, each function gets every number of calls below
-// `TEST_FILES` once.
 const getCallCount = (functionIndex: number, testFile: number) =>
   (functionIndex + testFile) % TEST_FILES;
 
@@ -232,7 +234,7 @@ function collectV8Coverage(testResults: Array<TestResult>) {
   return reporter;
 }
 
-function checkDistinct(testResults: Array<TestResult>, moduleCount: number) {
+function countDistinctCoverage(testResults: Array<TestResult>) {
   const distinct = new Set(
     testResults.flatMap(({v8Coverage}) =>
       v8Coverage!.map(
@@ -240,20 +242,17 @@ function checkDistinct(testResults: Array<TestResult>, moduleCount: number) {
       ),
     ),
   );
-  assert.strictEqual(distinct.size, testResults.length * moduleCount);
+  return distinct.size;
 }
+
+const sum = (counts: Array<number>) =>
+  counts.reduce((total, count) => total + count, 0);
 
 async function checkV8Coverage(
   testResults: Array<TestResult>,
+  testFiles: Array<number>,
   moduleCount: number,
 ) {
-  let calls = 0;
-  let negatedCalls = 0;
-  for (let testFile = 0; testFile < TEST_FILES; testFile++) {
-    calls += getCallCount(0, testFile);
-    negatedCalls += Math.floor(getCallCount(0, testFile) / 2);
-  }
-
   const coverageMap = await collectV8Coverage(testResults).getCoverageMap(
     new Set(),
   );
@@ -270,13 +269,13 @@ async function checkV8Coverage(
       .flatMap((line, index) =>
         line.includes('return -doubled') ? [s[index]] : [],
       );
-    assert.deepStrictEqual(
-      functionHits,
-      Array.from({length: functionCount}, () => calls),
+    const callCounts = Array.from({length: functionCount}, (_, functionIndex) =>
+      testFiles.map(testFile => getCallCount(functionIndex, testFile)),
     );
+    assert.deepStrictEqual(functionHits, callCounts.map(sum));
     assert.deepStrictEqual(
       negatedHits,
-      Array.from({length: functionCount}, () => negatedCalls),
+      callCounts.map(counts => sum(counts.map(count => Math.floor(count / 2)))),
     );
   }
 }
@@ -296,30 +295,51 @@ try {
     checkMerge(testFiles);
 
     const transforms = transformModules(moduleCount, temporaryDirectory);
-    const testResults: Array<TestResult> = [];
+    const differentResults: Array<TestResult> = [];
     for (let testFile = 0; testFile < TEST_FILES; testFile++) {
-      testResults.push(await runWithV8Coverage(transforms, testFile));
+      differentResults.push(await runWithV8Coverage(transforms, testFile));
     }
-    checkDistinct(testResults, moduleCount);
-    await checkV8Coverage(testResults, moduleCount);
+    const equalResults = differentResults.map(() =>
+      structuredClone(differentResults[0]),
+    );
+    assert.strictEqual(
+      countDistinctCoverage(differentResults),
+      TEST_FILES * moduleCount,
+    );
+    assert.strictEqual(countDistinctCoverage(equalResults), moduleCount);
+    await checkV8Coverage(
+      differentResults,
+      differentResults.keys().toArray(),
+      moduleCount,
+    );
+    await checkV8Coverage(
+      equalResults,
+      equalResults.map(() => 0),
+      moduleCount,
+    );
 
     const size = `${TEST_FILES} test files, ${moduleCount} modules`;
-    suite.add(`babel: copy, ${moduleCount} modules`, () => {
+    suite.add(`babel: copy, 1 test file, ${moduleCount} modules`, () => {
       copyCoverage(testFiles[0]);
     });
     suite.add(`babel: merge, ${size}`, () => {
       mergeWithJest(testFiles);
     });
-    suite.add(`v8: collect, ${size}`, () => {
-      collectV8Coverage(testResults);
-    });
-    suite.add(`v8: convert, ${size}`, async timer => {
-      // A reporter converts once and keeps the result.
-      const reporter = collectV8Coverage(testResults);
-      timer!.start();
-      await reporter.getCoverageMap(new Set());
-      timer!.end(1);
-    });
+    for (const [coverage, testResults] of [
+      ['equal', equalResults],
+      ['different', differentResults],
+    ] as const) {
+      suite.add(`v8: collect, ${coverage} coverage, ${size}`, () => {
+        collectV8Coverage(testResults);
+      });
+      suite.add(`v8: convert, ${coverage} coverage, ${size}`, async timer => {
+        // A reporter converts once and keeps the result.
+        const reporter = collectV8Coverage(testResults);
+        timer!.start();
+        await reporter.getCoverageMap(new Set());
+        timer!.end(1);
+      });
+    }
   }
 
   await suite.run();

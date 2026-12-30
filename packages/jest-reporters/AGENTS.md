@@ -40,10 +40,10 @@ Constructor receives `(globalConfig, reporterOptions, reporterContext)`. `Summar
 
 ## Benchmark
 
-Run it when you change `CoverageMerger`, how `CoverageReporter` handles V8 coverage, or `copyCoverage` in `jest-runtime` (`packages/jest-runtime/src/internals/copyCoverage.ts`):
+Run it when you change `CoverageMerger`, how `CoverageReporter` handles V8 coverage, or `copyCoverage` in `jest-runtime` (`packages/jest-runtime/src/internals/copyCoverage.ts`). Run `yarn build:js` once first:
 
 ```bash
 node --allow-natives-syntax packages/jest-reporters/__benchmarks__/test.mts
 ```
 
-It loads all three from `src` through Babel, so edits to them need no build. Other packages load from `build/`. The coverage comes from generated modules. Before it measures, the script checks the merged counts for both providers, and that `CoverageMerger` doesn't call Istanbul's merge.
+It loads all three from `src` through Babel, so edits to them need no new build. Other packages load from `build/`. The coverage comes from generated modules. Before it measures, the script checks the merged counts for both providers, and that `CoverageMerger` doesn't call Istanbul's merge.
