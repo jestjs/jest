@@ -27,7 +27,7 @@ What they share:
 
 ## Focus
 
-Three themes, in this order of weight: **features**, **performance** and **native ESM**, with ESM bug fixes counted as part of the ESM story. Everything else is kept short or left to the upgrade guide.
+Three themes: **features**, **performance** and **native ESM**. Performance gets as much weight as features, since it is a huge part of the work in 31: 52 merged PRs since 30.5.2 have `perf` in the title, and more fix memory leaks. Name it in the intro, not only in its own section. ESM comes third, with ESM bug fixes counted as part of the ESM story. Everything else is kept short or left to the upgrade guide.
 
 Each theme covers 30.1 to 30.5 and 31 together. Readers care about what they get, not which minor it came in, but each item says which version it needs.
 
@@ -52,13 +52,14 @@ Title ideas:
    - Fewer runs that pass without checking anything: stricter matchers, and errors for typos in options
    - jsdom 31
    - A short list: `defineConfig`, `--collectTests`, the agent reporter
-4. **Performance and memory**
-   - An ordinary global object in the node environment
-   - The "Jest 30 is slower than 29" fixes
-   - Files with many tests: less work per test
-   - Less work per test file: file reads, resolution, `require`, lazy Babel, watchman
-   - Coverage: Babel coverage is copied and merged faster
-   - Memory: failed test files, leaked handles, source maps, V8 coverage, globals cleanup
+4. **Performance and memory**, told by what readers notice. See "How to tell it".
+   - One table for real projects: 29, 30 and 31
+   - Every test file is cheaper, and barrel files load faster
+   - Assertions, and files with many tests
+   - Coverage
+   - Memory
+   - Starting, exiting and watch mode
+   - Thanks to @bmish by name
 5. **Native ESM**
    - Where it stands: still needs `--experimental-vm-modules`, best on Node 24.9+
    - `require(esm)`
@@ -99,6 +100,29 @@ Title ideas:
 
 ## Performance and memory
 
+### How to tell it
+
+Do not list PRs. Open with one table of real projects, then one short paragraph per group with its best number. Link to the changelog for the rest.
+
+| Group | Say | PRs |
+| --- | --- | --- |
+| Every test file is cheaper | Globals are about 100 times faster to read in the node environment, modules are no longer read again for every test file, and Node 22 no longer slows down over time | #16825, #16477, #16553, #16707, #16782, #16736 |
+| Barrel files | Importing one icon from the `@mui/icons-material` barrel loads 10,600 modules. A cold run of 24 such files went from 25.2 to 20.6 s | #16947, #16951 |
+| Native ESM | Test files start about 11 ms sooner with the flag, and one large graph with top-level await loaded about 10 times faster | #16816, #16737, #16763 |
+| Assertions and many tests | Faster `toEqual`, less work per test, faster failure messages and `console.log` | #16798, #16770, #16713, #16715, #16764, #16818, #16855, #16856 |
+| Coverage | Babel coverage is copied and merged faster, V8 coverage needs far less memory | #16821, #16814, #16506, #16938, #16647, #16452 |
+| Memory | Failed tests and open handles no longer keep test files in memory | #16738, #16714, #16712, #16741, #16732, #16705 |
+| Start, exit and watch mode | Fewer idle workers, no 100 ms wait at the end, one file index for projects that share a root | #16802, #16827, #16828, #16796, #16820 |
+
+Be careful with:
+
+- Adding numbers up. Each was measured alone, often on a microbenchmark. Only the real-project table can say how much faster 31 is.
+- Real suites. They gained less than the microbenchmarks: 2 to 14% from #16825, and mostly 1 to 5% from the others.
+- Fixes for regressions from 30.5 (#16705, #16732). They are not gains over 30.4.
+- jsdom. It does not get the faster globals.
+
+### All items
+
 | Weight | Item | Since | PRs | Number to quote |
 | --- | --- | --- | --- | --- |
 | Lead | Reading a global is about 100 times faster in the node environment | 31 | #16825 | **The headline of this section.** By @bmish. Tests get an ordinary global object instead of a `Proxy`. Ten runs of real suites from a private monorepo: four took 10 to 14% less time, the others 2 to 5%. The two smallest gains are within the noise. jsdom does not get faster. Breaking. |
@@ -109,6 +133,7 @@ Title ideas:
 | Lead | Test files that log a lot are faster | 31 | #16764 | 5,000 `console.log` calls in one file: 2.7 s to 1.1 s |
 | Lead | `toEqual`, `toStrictEqual` and `toMatchObject` are faster | 31 | #16798, #16770 | #16798 by @bmish. 200 tests that compare 100 nested records with each matcher: 1256 to 957 ms. #16770: objects with 20 keys, 30 to 5.4 µs. Measured one at a time. |
 | Lead | Less memory and CPU per test file in real suites | 31 | #16782, #16783 | By @bmish. Four suites from a private monorepo: #16782 used 1 to 3% fewer CPU instructions. #16783 used 1 to 4% fewer and 2 to 9% less peak memory, in suites that load `debug` with an ESM `supports-color`. |
+| Lead | Barrel files load faster | 31 | #16947, #16951 | Yours. 24 test files that import from the `@mui/icons-material` barrel, cold cache: 25.2 to 20.6 s with #16947. One such file with a warm cache: about 3.0 to 2.7 s with #16951. |
 | Short | Jest starts only the workers it needs | 31 | #16802, #16799 | By @bmish. A small run with 13 workers: 39 to 47% less CPU time, about the same wall time. Most visible in watch mode. |
 | Short | Jest starts and exits faster | 31 | #16827, #16828, #16796 | By @bmish. The end of a run no longer waits for a 100 ms timer: 7 to 12% on three real suites, nothing on a fourth. Not loading `yargs`: about 3% on two real suites. Small projects are indexed without workers: 146 to 107 ms for `--listTests` without a cache. |
 | Short | Failure messages are faster | 31 | #16818, #16819, #16817, #16855, #16856 | Diff of 200 changed objects: 15.6 to 3.5 ms. A failed `toEqual` on 16,000 objects: 144 to 60 ms. An error on line 300 of a 2,500-line test file: 5.3 to 0.7 ms. |
@@ -288,7 +313,7 @@ My suggestions, with the three themes first. CI state and conflicts are as of th
 
 | PR | Why |
 | --- | --- |
-| #16947, #16951, #16949 | Yours. Faster transforms, which helps most with barrel files. #16947: 25.2 to 20.6 s in your benchmark. #16951: about 2,985 to 2,753 ms with a warm cache. |
+| #16949 | Yours. Hoisting without a second traversal: the plugin takes 0.1% of the Babel transform for source files instead of 6%. |
 | #16826 | By @bmish. `expect()` creates only the matchers it uses. `expect(i).toBe(i)`: 5.2 to 1.6 µs, and 16.1 to 4.0 µs with 71 extra matchers, as with `jest-extended`. You asked for changes, since some proxies break. |
 
 ### Native ESM
@@ -379,7 +404,7 @@ By @bmish, all breaking. Ten PRs of this kind have landed and are a feature in t
 
 - [ ] Confirm which default changes made it in, then pick the title
 - [ ] Get before and after numbers from a real project for 29, 30 and 31, like the table in the Jest 30 post
-- [ ] Measure the performance work together. Most numbers above are from one PR at a time, and many are microbenchmarks.
+- [ ] **Most important:** measure the performance work together on a real project. Most numbers above are from one PR at a time, and many are microbenchmarks.
 - [ ] Document the agent reporter, or drop it from the post
 - [ ] Generate the contributor list from GitHub, including first-time contributors since 30.0
 - [ ] Check every snippet against the release candidate
@@ -396,3 +421,4 @@ By @bmish, all breaking. Ten PRs of this kind have landed and are a feature in t
 - 2026-12-29: 28 PRs landed, not counting Renovate. New for the post: errors for invalid options, `jest.setTimeout()` inside tests, and fewer dependencies. New candidates: #16877, #16854, #16894 and the `jest-jasmine2` decision.
 - 2026-12-30: 31 PRs landed. New for the post: ordinary global object in the node environment, jsdom 31, less memory for V8 coverage and one file index for projects that share a root. New candidates: #16947, #16951, #16946 and #16937.
 - 2026-12-30: Added #17007, merging shards, as the top feature if it lands.
+- 2026-12-30: Gave performance as much weight as features, and grouped it by what readers notice. #16947 and #16951 landed.
