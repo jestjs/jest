@@ -278,6 +278,25 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist variable of a \`for\` statement used by a mock factory: variable of a \`for\` statement used by a mock factory 1`] = `
+
+for (var value = 1; ;) break;
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+for (;;) break;
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist within a block with no siblings: within a block with no siblings 1`] = `
 
 beforeEach(() => {
@@ -588,6 +607,25 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable of a \`for\` statement used by a mock factory: variable of a \`for\` statement used by a mock factory 1`] = `
+
+for (var value = 1; ;) break;
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+var value = 1;
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+for (;;) break;
 
 `;
 

@@ -211,6 +211,14 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable of a `for` statement used by a mock factory': {
+        code: formatResult(`
+          for (var value = 1; ; ) break;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'jest.spyOn call on the imported module': {
         code: formatResult(`
           jest.mock('some-module', () => {

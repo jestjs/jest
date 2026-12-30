@@ -416,7 +416,10 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           varDecl.parentPath.assertVariableDeclaration();
 
           const {kind, declarations} = varDecl.parent as VariableDeclaration;
-          varDecl.parentPath.insertAfter(takeAssignments(varDecl.node, t));
+          const assignments = takeAssignments(varDecl.node, t);
+          if (assignments.length > 0) {
+            varDecl.parentPath.insertAfter(assignments);
+          }
           if (declarations.length === 1) {
             varDecl.parentPath.remove();
           } else {
