@@ -5,16 +5,35 @@ __metadata:
   version: 10
   cacheKey: 10
 
+"consumer@workspace:*, consumer@workspace:packages/consumer":
+  version: 0.0.0-use.local
+  resolution: "consumer@workspace:packages/consumer"
+  dependencies:
+    peer-dependent: "workspace:*"
+  peerDependencies:
+    foo: "*"
+  languageName: unknown
+  linkType: soft
+
 "foo@portal:./lib::locator=root-workspace-0b6124%40workspace%3A.":
   version: 0.0.0-use.local
   resolution: "foo@portal:./lib::locator=root-workspace-0b6124%40workspace%3A."
   languageName: node
   linkType: soft
 
+"peer-dependent@workspace:*, peer-dependent@workspace:packages/peer-dependent":
+  version: 0.0.0-use.local
+  resolution: "peer-dependent@workspace:packages/peer-dependent"
+  peerDependencies:
+    foo: "*"
+  languageName: unknown
+  linkType: soft
+
 "root-workspace-0b6124@workspace:.":
   version: 0.0.0-use.local
   resolution: "root-workspace-0b6124@workspace:."
   dependencies:
+    consumer: "workspace:*"
     foo: "portal:./lib"
     undeclared: "portal:./undeclared-dependency"
   languageName: unknown
