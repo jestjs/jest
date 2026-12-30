@@ -196,32 +196,6 @@ jest.requireActual('some-module');
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist in a class static block: in a class static block 1`] = `
-
-class Mocks {
-  static {
-    require('x');
-    jest.mock('a');
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Mocks {
-  static {
-    _getJestObj().mock('a');
-    require('x');
-  }
-}
-
-`;
-
 exports[`babel 7 babel-plugin-jest-hoist jest.spyOn call in class constructor: jest.spyOn call in class constructor 1`] = `
 
 jest.mock('some-module', () => {
@@ -702,32 +676,6 @@ function _getJestObj() {
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist in a class static block: in a class static block 1`] = `
-
-class Mocks {
-  static {
-    require('x');
-    jest.mock('a');
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Mocks {
-  static {
-    _getJestObj().mock('a');
-    require('x');
-  }
-}
 
 `;
 

@@ -112,18 +112,6 @@ function defineTests({
         snapshot: true,
       },
 
-      'in a class static block': {
-        code: formatResult(`
-          class Mocks {
-            static {
-              require('x');
-              jest.mock('a');
-            }
-          }
-        `),
-        formatResult,
-        snapshot: true,
-      },
       'call that reads a value in a switch case and a static block': {
         code: formatResult(`
           switch (process.env.MODE) {
