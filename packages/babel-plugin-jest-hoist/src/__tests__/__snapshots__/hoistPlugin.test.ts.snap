@@ -90,6 +90,54 @@ const withClass = {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a function, a parameter and the variable of a \`catch\`: constant used by a mock factory that reads a function, a parameter and the variable of a \`catch\` 1`] = `
+
+function create() {
+  return 1;
+}
+
+function run(parameter) {
+  require('x');
+  const fromFunction = create;
+  const fromParameter = parameter;
+  jest.mock('a', () => [fromFunction, fromParameter]);
+
+  try {
+    require('y');
+  } catch (error) {
+    require('z');
+    const fromCatch = error;
+    jest.mock('b', () => fromCatch);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function create() {
+  return 1;
+}
+function run(parameter) {
+  const fromFunction = create;
+  const fromParameter = parameter;
+  _getJestObj().mock('a', () => [fromFunction, fromParameter]);
+  require('x');
+  try {
+    require('y');
+  } catch (error) {
+    const fromCatch = error;
+    _getJestObj().mock('b', () => fromCatch);
+    require('z');
+  }
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a variable that cannot move: constant used by a mock factory that reads a variable that cannot move 1`] = `
 
 const base = 1;
@@ -510,6 +558,54 @@ const withIcons = {
 const withClass = {
   Screen,
 };
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist constant used by a mock factory that reads a function, a parameter and the variable of a \`catch\`: constant used by a mock factory that reads a function, a parameter and the variable of a \`catch\` 1`] = `
+
+function create() {
+  return 1;
+}
+
+function run(parameter) {
+  require('x');
+  const fromFunction = create;
+  const fromParameter = parameter;
+  jest.mock('a', () => [fromFunction, fromParameter]);
+
+  try {
+    require('y');
+  } catch (error) {
+    require('z');
+    const fromCatch = error;
+    jest.mock('b', () => fromCatch);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function create() {
+  return 1;
+}
+function run(parameter) {
+  const fromFunction = create;
+  const fromParameter = parameter;
+  _getJestObj().mock('a', () => [fromFunction, fromParameter]);
+  require('x');
+  try {
+    require('y');
+  } catch (error) {
+    const fromCatch = error;
+    _getJestObj().mock('b', () => fromCatch);
+    require('z');
+  }
+}
 
 `;
 

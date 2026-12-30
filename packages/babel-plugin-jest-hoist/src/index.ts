@@ -169,7 +169,11 @@ function collectDependencies(
 ): boolean {
   const declarator = binding.path;
   if (!declarator.isVariableDeclarator()) {
-    return binding.kind === 'hoisted' || binding.kind === 'param';
+    return (
+      binding.kind === 'hoisted' ||
+      binding.kind === 'param' ||
+      declarator.isCatchClause()
+    );
   }
   if (hoistedVariables.has(declarator.node) || collected.has(declarator.node)) {
     return true;

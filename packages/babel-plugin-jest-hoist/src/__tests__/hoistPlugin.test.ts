@@ -273,6 +273,31 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'constant used by a mock factory that reads a function, a parameter and the variable of a `catch`':
+        {
+          code: formatResult(`
+            function create() {
+              return 1;
+            }
+
+            function run(parameter) {
+              require('x');
+              const fromFunction = create;
+              const fromParameter = parameter;
+              jest.mock('a', () => [fromFunction, fromParameter]);
+
+              try {
+                require('y');
+              } catch (error) {
+                require('z');
+                const fromCatch = error;
+                jest.mock('b', () => fromCatch);
+              }
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'statement without a block that reads a constant of its block': {
         code: formatResult(`
           const useMock = true;
