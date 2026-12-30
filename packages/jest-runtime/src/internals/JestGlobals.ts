@@ -385,13 +385,15 @@ export class JestGlobals {
         );
       }
 
-      fakeTimersConfig = {
+      const {legacyFakeTimers} = {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+      const fakeTimersImpl = legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;
+      // Without the project config, since it merges that in by itself and has to
+      // know which options are from this call.
       fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
       this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;

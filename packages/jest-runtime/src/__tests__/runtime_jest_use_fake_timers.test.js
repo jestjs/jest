@@ -42,6 +42,58 @@ describe('Runtime', () => {
       );
     });
 
+    it.each([
+      {
+        call: {toFake: ['Date']},
+        faked: {Date: true, setTimeout: false},
+        project: {doNotFake: ['nextTick']},
+      },
+      {
+        call: {doNotFake: ['Date']},
+        faked: {Date: false, setTimeout: true},
+        project: {toFake: ['Date']},
+      },
+      {
+        call: {toFake: []},
+        faked: {Date: false, setTimeout: false},
+        project: {doNotFake: ['nextTick']},
+      },
+      {
+        call: {now: 0},
+        faked: {Date: true, setTimeout: false},
+        project: {toFake: ['Date']},
+      },
+    ])(
+      'uses the list of the call $call with the project config $project',
+      async ({call, faked, project}) => {
+        const runtime = await createRuntime(__filename, {fakeTimers: project});
+        const root = runtime.requireModule(runtime.__mockRootPath);
+        const {global} = runtime._environment;
+        const {Date, setTimeout} = global;
+
+        root.jest.useFakeTimers(call);
+        const result = {
+          Date: global.Date !== Date,
+          setTimeout: global.setTimeout !== setTimeout,
+        };
+        root.jest.useRealTimers();
+
+        expect(result).toEqual(faked);
+      },
+    );
+
+    it('uses the implementation from the project config', async () => {
+      const runtime = await createRuntime(__filename, {
+        fakeTimers: {legacyFakeTimers: true},
+      });
+      const root = runtime.requireModule(runtime.__mockRootPath);
+
+      root.jest.useFakeTimers();
+      // Only throws with legacy fake timers.
+      expect(() => root.jest.getRealSystemTime()).toThrow('legacy');
+      root.jest.useRealTimers();
+    });
+
     it('keeps the current timers when it rejects a name', async () => {
       const runtime = await createRuntime(__filename);
       const root = runtime.requireModule(runtime.__mockRootPath);
