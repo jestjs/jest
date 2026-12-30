@@ -14,8 +14,6 @@ import type {
   Expression,
   Identifier,
   ImportDeclaration,
-  LabeledStatement,
-  Loop,
   MemberExpression,
   Node,
   Statement,
@@ -23,7 +21,6 @@ import type {
   Super,
   VariableDeclaration,
   VariableDeclarator,
-  WithStatement,
 } from '@babel/types';
 
 const JEST_GLOBAL_NAME = 'jest';
@@ -33,6 +30,9 @@ const JEST_GLOBALS_MODULE_JEST_EXPORT_NAME = 'jest';
 const hoistedVariables = new WeakSet<VariableDeclarator>();
 const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
+const hoistedStatements = new WeakSet<Node>();
+// Getters of the calls that the source has in a conditional statement.
+const conditionalJestGetters = new WeakSet<Node>();
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -307,84 +307,28 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
-const STATEMENTS_WITH_ONE_STATEMENT_BODY = new Set<string>([
+const CONDITIONAL_STATEMENTS = new Set<string>([
   'DoWhileStatement',
   'ForInStatement',
   'ForOfStatement',
   'ForStatement',
-  'LabeledStatement',
+  'IfStatement',
+  'SwitchStatement',
   'WhileStatement',
   'WithStatement',
 ]);
-
-function hasOneStatementBody(
-  statement: Statement,
-): statement is LabeledStatement | Loop | WithStatement {
-  return STATEMENTS_WITH_ONE_STATEMENT_BODY.has(statement.type);
-}
-
-type BlockDeclaration = {
-  // Above its declaration a `var` is `undefined`. To read another kind throws.
-  isVar: boolean;
-  isHoisted: boolean;
+const STATEMENTS_THAT_CAN_MOVE = new Set<string>([
+  'BreakStatement',
+  'ContinueStatement',
+  'EmptyStatement',
+]);
+const BODY_KEYS = ['body', 'consequent', 'alternate', 'cases'];
+const NOT_HOISTED_FUNCTIONS: Record<string, string | undefined> = {
+  disableAutomock: 'autoMockOff',
+  enableAutomock: 'autoMockOn',
+  mock: 'doMock',
+  unmock: 'dontMock',
 };
-
-function getBlockDeclarations(
-  block: NodePath,
-  statements: Array<Statement>,
-  t: typeof babelCore.types,
-): Map<string, BlockDeclaration> {
-  const declarations = new Map<string, BlockDeclaration>();
-
-  for (const statement of statements) {
-    const declaration =
-      statement.type === 'ExportNamedDeclaration'
-        ? statement.declaration
-        : statement;
-
-    if (declaration?.type === 'ClassDeclaration' && declaration.id) {
-      declarations.set(declaration.id.name, {isHoisted: false, isVar: false});
-    }
-    if (declaration?.type !== 'VariableDeclaration') {
-      continue;
-    }
-    for (const declarator of declaration.declarations) {
-      const isHoisted =
-        declaration === statement && hoistedVariables.has(declarator);
-      const names = Object.keys(t.getBindingIdentifiers(declarator.id));
-      for (const name of names) {
-        declarations.set(name, {isHoisted, isVar: declaration.kind === 'var'});
-      }
-    }
-  }
-
-  // A `var` named as a parameter or a function has a value at the top.
-  const functionParent = block.parentPath;
-  const parameters = functionParent?.isFunction()
-    ? functionParent.node.params
-    : [];
-  const functions = statements.filter(
-    statement => statement.type === 'FunctionDeclaration',
-  );
-  for (const node of [...parameters, ...functions]) {
-    const names = Object.keys(t.getBindingIdentifiers(node));
-    for (const name of names) {
-      declarations.delete(name);
-    }
-  }
-
-  return declarations;
-}
-
-function throwsOnUndefined(parent: Node, key: string): boolean {
-  if (parent.type === 'MemberExpression') {
-    return key === 'object';
-  }
-  if (parent.type === 'CallExpression' || parent.type === 'NewExpression') {
-    return key === 'callee';
-  }
-  return parent.type === 'ForOfStatement' && key === 'right';
-}
 
 function getChildren(node: Node, key: string): Array<Node> {
   const child = node[key as keyof Node] as unknown as
@@ -393,172 +337,219 @@ function getChildren(node: Node, key: string): Array<Node> {
   return children.filter(childNode => childNode != null);
 }
 
-const KEYS_THAT_ALWAYS_RUN = new Map<string, Array<string>>([
-  ['ConditionalExpression', ['test']],
-  ['DoWhileStatement', ['body', 'test']],
-  ['ForInStatement', ['left', 'right']],
-  ['ForOfStatement', ['left', 'right']],
-  ['ForStatement', ['init', 'test']],
-  ['IfStatement', ['test']],
-  ['LogicalExpression', ['left']],
-  ['OptionalCallExpression', ['callee']],
-  ['OptionalMemberExpression', ['object']],
-  ['WhileStatement', ['test']],
-]);
-const LOGICAL_ASSIGNMENT_OPERATORS = new Set(['||=', '&&=', '??=']);
-
-// The children that run every time the node runs, such as the test of an `if`
-// but not its branches.
-function getKeysThatAlwaysRun(
-  node: Node,
-  t: typeof babelCore.types,
-): Array<string> {
-  if (
-    node.type === 'AssignmentExpression' &&
-    LOGICAL_ASSIGNMENT_OPERATORS.has(node.operator)
-  ) {
-    return ['left'];
-  }
-  return KEYS_THAT_ALWAYS_RUN.get(node.type) ?? t.VISITOR_KEYS[node.type] ?? [];
-}
-
-const CALLS = new Set<string>([
-  'CallExpression',
-  'NewExpression',
-  'OptionalCallExpression',
-  'TaggedTemplateExpression',
+const PARTS_OF_A_CONDITIONAL_STATEMENT = new Set<string>([
+  'BlockStatement',
+  'LabeledStatement',
+  'SwitchCase',
 ]);
 
-function getNamesThatNodeSets(
-  node: Node,
-  t: typeof babelCore.types,
-): Array<string> {
-  if (node.type === 'AssignmentExpression') {
-    return Object.keys(t.getBindingIdentifiers(node.left));
-  }
-  if (node.type === 'UpdateExpression' && node.argument.type === 'Identifier') {
-    return [node.argument.name];
-  }
-  return [];
+function isConditional(node: Node): boolean {
+  return node.type === 'LabeledStatement'
+    ? isConditional(node.body)
+    : CONDITIONAL_STATEMENTS.has(node.type);
 }
 
-// Removes the `var`s that can have a value after the node ran: those that it
-// sets on any path, and all of them if it calls a function.
-function forgetVariablesThatNodeCanSet(
-  node: Node,
-  declarations: Map<string, BlockDeclaration>,
-  t: typeof babelCore.types,
-): void {
-  t.traverseFast(node, child => {
-    const isCall = CALLS.has(child.type);
-    const namesThatChildSets = getNamesThatNodeSets(child, t);
-    for (const [name, declaration] of declarations) {
-      if (declaration.isVar && (isCall || namesThatChildSets.includes(name))) {
-        declarations.delete(name);
-      }
+function findConditionalAncestor(statement: NodePath): Node | undefined {
+  for (let path = statement.parentPath; path; path = path.parentPath) {
+    if (CONDITIONAL_STATEMENTS.has(path.node.type)) {
+      return path.node;
     }
-  });
+    if (!PARTS_OF_A_CONDITIONAL_STATEMENT.has(path.node.type)) {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
-// Code within a function is not checked, since it can run at any time.
-// Removes from `declarations` the variables that the node can set.
-function readThrowsAtTopOfBlock(
+// A mock factory runs when the module is first required. Any other function
+// in the statement can run with it, such as `if ((() => useMock)())`.
+function isMockFactory(
   node: Node,
-  parent: Node,
-  key: string,
-  declarations: Map<string, BlockDeclaration>,
+  parent: Node | null,
   t: typeof babelCore.types,
 ): boolean {
-  if (t.isFunction(node)) {
+  return (
+    t.isFunction(node) &&
+    parent?.type === 'CallExpression' &&
+    hoistedJestExpressions.has(parent)
+  );
+}
+
+function isFunction(
+  node: Node,
+  _parent: Node | null,
+  t: typeof babelCore.types,
+): boolean {
+  return t.isFunction(node);
+}
+
+type NodeTest = (
+  node: Node,
+  parent: Node | null,
+  t: typeof babelCore.types,
+) => boolean;
+
+function findNode(
+  node: Node,
+  parent: Node | null,
+  t: typeof babelCore.types,
+  matches: NodeTest,
+  isSkipped: NodeTest,
+): Node | undefined {
+  if (isSkipped(node, parent, t)) {
+    return undefined;
+  }
+  if (matches(node, parent, t)) {
+    return node;
+  }
+  const keys = t.VISITOR_KEYS[node.type] ?? [];
+  for (const key of keys) {
+    const children = getChildren(node, key);
+    for (const child of children) {
+      const found = findNode(child, node, t, matches, isSkipped);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}
+
+// A function that the source has in a conditional statement is not a part of
+// that statement, so a call of the statement is never within a function.
+function findConditionalHoistedCall(
+  statement: Node,
+  t: typeof babelCore.types,
+): Node | undefined {
+  return findNode(statement, null, t, isConditionalHoistedCall, isFunction);
+}
+
+function isConditionalHoistedCall(node: Node): boolean {
+  return (
+    node.type === 'CallExpression' &&
+    node.callee.type === 'MemberExpression' &&
+    conditionalJestGetters.has(node.callee.object)
+  );
+}
+
+function holdsOnlyHoistedCalls(node: Node): boolean {
+  if (hoistedStatements.has(node) || STATEMENTS_THAT_CAN_MOVE.has(node.type)) {
+    return true;
+  }
+  if (node.type === 'VariableDeclaration') {
+    return node.declarations.every(declarator =>
+      hoistedVariables.has(declarator),
+    );
+  }
+  const hasBody =
+    PARTS_OF_A_CONDITIONAL_STATEMENT.has(node.type) ||
+    CONDITIONAL_STATEMENTS.has(node.type);
+  return (
+    hasBody &&
+    BODY_KEYS.every(key => getChildren(node, key).every(holdsOnlyHoistedCalls))
+  );
+}
+
+function getDeclaredNames(
+  statement: Node,
+  t: typeof babelCore.types,
+): Array<string> {
+  const declaration =
+    statement.type === 'ExportNamedDeclaration' && statement.declaration
+      ? statement.declaration
+      : statement;
+  if (declaration.type === 'VariableDeclaration') {
+    return declaration.declarations
+      .filter(declarator => !hoistedVariables.has(declarator))
+      .flatMap(declarator => Object.keys(t.getBindingIdentifiers(declarator)));
+  }
+  if (declaration.type === 'TSEnumDeclaration') {
+    return [declaration.id.name];
+  }
+  // An `import` that is still in the output runs before the code of its file.
+  if (declaration.type === 'ImportDeclaration') {
+    return [];
+  }
+  return Object.keys(t.getBindingIdentifiers(declaration));
+}
+
+function setsVariable(parent: Node | null, node: Node): boolean {
+  return (
+    (parent?.type === 'AssignmentExpression' && parent.left === node) ||
+    (parent?.type === 'UpdateExpression' && parent.argument === node)
+  );
+}
+
+// At the top of its block a statement runs above every statement next to it.
+// Returns the name of a variable that it uses and that one of those declares.
+function findUseOfSiblingVariable(
+  statement: NodePath,
+  getterName: string,
+  t: typeof babelCore.types,
+): string | undefined {
+  const siblings = statement.container as Array<Node>;
+  const names = new Set(
+    siblings
+      .filter(sibling => sibling !== statement.node)
+      .flatMap(sibling => getDeclaredNames(sibling, t)),
+  );
+  names.delete(getterName);
+  function declareOwnVariables(node: Node): boolean {
+    if (node.type === 'VariableDeclaration') {
+      const ownNames = Object.keys(t.getBindingIdentifiers(node));
+      for (const name of ownNames) {
+        names.delete(name);
+      }
+    }
     return false;
   }
-  if (node.type === 'Identifier') {
-    const declaration = declarations.get(node.name);
+  findNode(statement.node, null, t, declareOwnVariables, isFunction);
+
+  let use: string | undefined;
+  function usesSiblingVariable(node: Node, parent: Node | null): boolean {
     if (
-      !declaration ||
-      declaration.isHoisted ||
-      !t.isReferenced(node, parent)
+      parent == null ||
+      node.type !== 'Identifier' ||
+      !names.has(node.name) ||
+      !(t.isReferenced(node, parent) || setsVariable(parent, node))
     ) {
       return false;
     }
-    return !declaration.isVar || throwsOnUndefined(parent, key);
-  }
-
-  const throws = getKeysThatAlwaysRun(node, t).some(childKey =>
-    getChildren(node, childKey).some(child =>
-      readThrowsAtTopOfBlock(child, node, childKey, declarations, t),
-    ),
-  );
-  if (throws) {
+    // Another plugin turns an imported `useMock` into `_config.useMock`.
+    const isObjectOfProperty =
+      parent.type === 'MemberExpression' &&
+      parent.object === node &&
+      parent.property.type === 'Identifier' &&
+      !parent.computed;
+    use = isObjectOfProperty
+      ? `${node.name}.${(parent.property as Identifier).name}`
+      : node.name;
     return true;
   }
-
-  // To set a `let`, a `const` or a class above its declaration throws too.
-  const setsVariableAboveItsDeclaration = getNamesThatNodeSets(node, t).some(
-    name => {
-      const declaration = declarations.get(name);
-      return declaration && !declaration.isVar && !declaration.isHoisted;
-    },
-  );
-  if (setsVariableAboveItsDeclaration) {
-    return true;
-  }
-
-  forgetVariablesThatNodeCanSet(node, declarations, t);
-  return false;
+  findNode(statement.node, null, t, usesSiblingVariable, isMockFactory);
+  return use;
 }
 
-// The variables of a loop hide those of the block.
-function getOwnVariables(statement: Statement): VariableDeclaration | null {
-  let variables: Node | null | undefined;
-  if (statement.type === 'ForStatement') {
-    variables = statement.init;
-  } else if (
-    statement.type === 'ForInStatement' ||
-    statement.type === 'ForOfStatement'
-  ) {
-    variables = statement.left;
-  }
-  return variables?.type === 'VariableDeclaration' ? variables : null;
-}
-
-// A statement without a block moves as a whole. This checks what always runs
-// outside of the statements it ends in, such as the test of an `if`.
-function throwsAtTopOfBlock(
-  statement: Statement,
-  declarations: Map<string, BlockDeclaration>,
+function createNotHoistableMessage(
+  statement: Node,
+  reason: string,
   t: typeof babelCore.types,
-): boolean {
-  if (statement.type !== 'IfStatement' && !hasOneStatementBody(statement)) {
-    return false;
-  }
-
-  const visibleDeclarations = new Map(declarations);
-  const ownVariables = getOwnVariables(statement);
-  if (ownVariables) {
-    const names = Object.keys(t.getBindingIdentifiers(ownVariables));
-    for (const name of names) {
-      visibleDeclarations.delete(name);
-    }
-  }
-
-  return getKeysThatAlwaysRun(statement, t).some(key =>
-    getChildren(statement, key).some(child => {
-      if (!t.isStatement(child) || t.isVariableDeclaration(child)) {
-        return readThrowsAtTopOfBlock(
-          child,
-          statement,
-          key,
-          visibleDeclarations,
-          t,
-        );
-      }
-      if (throwsAtTopOfBlock(child, visibleDeclarations, t)) {
-        return true;
-      }
-      forgetVariablesThatNodeCanSet(child, visibleDeclarations, t);
-      return false;
-    }),
+): string {
+  const call = findConditionalHoistedCall(statement, t);
+  const property =
+    call?.type === 'CallExpression' &&
+    call.callee.type === 'MemberExpression' &&
+    call.callee.property.type === 'Identifier'
+      ? call.callee.property.name
+      : 'mock';
+  const notHoisted = NOT_HOISTED_FUNCTIONS[property];
+  return (
+    `\`jest.${property}\` in a conditional statement is hoisted together with that statement. ` +
+    `This statement cannot be hoisted: ${reason}.\n${
+      notHoisted
+        ? `Use \`jest.${notHoisted}\`, which is not hoisted, to keep the call in place.\n`
+        : 'Move the call out of the conditional statement.\n'
+    }`
   );
 }
 
@@ -623,8 +614,15 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           [],
         );
         jestObjInfo.path.replaceWith(jestCallExpr);
-        if (jestObjInfo.hoist) {
-          hoistedJestGetters.add(jestCallExpr);
+        if (!jestObjInfo.hoist) {
+          return;
+        }
+
+        hoistedJestGetters.add(jestCallExpr);
+        hoistedStatements.add(exprStmt.node);
+        // A statement that another plugin made has no location.
+        if (findConditionalAncestor(exprStmt)?.loc != null) {
+          conditionalJestGetters.add(jestCallExpr);
         }
       },
     },
@@ -633,8 +631,52 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
-      const hoistedStatements = new Set<NodePath>();
+      const getterName = this.jestObjGetterIdentifier?.name;
+      const movingStatements = new Set<Node>();
       program.traverse({
+        'DoWhileStatement|ForInStatement|ForOfStatement|ForStatement|IfStatement|LabeledStatement|SwitchStatement|WhileStatement|WithStatement':
+          {
+            enter(statement: NodePath) {
+              if (
+                getterName == null ||
+                !statement.parentPath?.isBlock() ||
+                !isConditional(statement.node) ||
+                findConditionalAncestor(statement) ||
+                !findConditionalHoistedCall(statement.node, t)
+              ) {
+                return;
+              }
+              if (!holdsOnlyHoistedCalls(statement.node)) {
+                throw statement.buildCodeFrameError(
+                  createNotHoistableMessage(
+                    statement.node,
+                    'it holds other code than hoisted calls',
+                    t,
+                  ),
+                  ReferenceError,
+                );
+              }
+              const name = findUseOfSiblingVariable(statement, getterName, t);
+              if (name != null) {
+                throw statement.buildCodeFrameError(
+                  createNotHoistableMessage(
+                    statement.node,
+                    `it uses \`${name}\`, which is declared in the same block`,
+                    t,
+                  ),
+                  ReferenceError,
+                );
+              }
+              movingStatements.add(statement.node);
+            },
+            exit(statement: NodePath) {
+              if (!movingStatements.has(statement.node)) {
+                return;
+              }
+              stack.at(-1)!.calls.push(statement.node as Statement);
+              statement.remove();
+            },
+          },
         BlockStatement: {
           enter() {
             stack.push({calls: [], vars: []});
@@ -649,43 +691,23 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             return;
           }
 
-          // A statement without a block moves as a whole, and can hold more
-          // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
-          const mockStmt = callExpr.findParent(
-            path =>
-              hoistedStatements.has(path) ||
-              (path.isStatement() && path.listKey != null),
-          );
-
-          if (
-            !mockStmt?.isStatement() ||
-            hoistedStatements.has(mockStmt) ||
-            !mockStmt.parentPath.isBlock()
-          ) {
+          // `getStatementParent` skips the body of a label and of an `if`.
+          const mockStmt = callExpr.findParent(path => path.isStatement());
+          if (!mockStmt?.isExpressionStatement()) {
             return;
           }
-          if (
-            !mockStmt.isExpressionStatement() &&
-            throwsAtTopOfBlock(
-              mockStmt.node,
-              getBlockDeclarations(
-                mockStmt.parentPath,
-                mockStmt.container as Array<Statement>,
-                t,
-              ),
-              t,
-            )
-          ) {
-            throw mockStmt.buildCodeFrameError(
-              'A statement without a block that holds a call such as `jest.mock` moves to the top of its block, above a variable that it reads.\n' +
-                'Put the call in a block, such as `if (condition) { jest.mock(...) }`, to keep the statement in place.\n',
-              ReferenceError,
-            );
+
+          let statement: NodePath = mockStmt;
+          while (statement.parentPath?.isLabeledStatement()) {
+            statement = statement.parentPath;
+          }
+          // A call in a conditional statement moves with that statement.
+          if (!statement.parentPath?.isBlock()) {
+            return;
           }
 
-          stack.at(-1)!.calls.push(mockStmt.node);
-          hoistedStatements.add(mockStmt);
-          mockStmt.remove();
+          stack.at(-1)!.calls.push(statement.node as Statement);
+          statement.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
           if (!hoistedVariables.has(varDecl.node)) {
@@ -707,7 +729,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       const item = stack.pop()!;
       program.node.body.unshift(...item.vars, ...item.calls);
 
-      const getterName = this.jestObjGetterIdentifier?.name;
       // An ES module has no `require`, and its imports run before its code.
       if (getterName == null || !program.node.body.some(isImportOrExport)) {
         return;

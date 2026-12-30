@@ -9,7 +9,6 @@
 import Module from 'node:module';
 import {pathToFileURL} from 'node:url';
 import * as path from 'path';
-import type {PluginObj} from '@babel/core';
 import prettier from '@prettier/sync';
 import pluginTester from 'babel-plugin-tester';
 import type {Options} from 'prettier';
@@ -31,9 +30,6 @@ const originalNodeRequire = createOriginalNodeRequire(
   pathToFileURL(__filename),
 );
 
-const STATEMENT_MOVES_ABOVE_VARIABLE =
-  /moves to the top of its block, above a variable that it reads/;
-
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
@@ -54,16 +50,6 @@ describe('babel 8', () => {
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
 });
-
-function constToVar(): PluginObj {
-  return {
-    visitor: {
-      VariableDeclaration(declaration) {
-        declaration.node.kind = 'var';
-      },
-    },
-  };
-}
 
 function defineTests({
   babel,
@@ -222,353 +208,6 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
-      'in a statement without a block': {
-        code: formatResult(`
-          require('x');
-
-          if (process.env.MOCK) jest.mock('a');
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'both branches of a statement without a block': {
-        code: formatResult(`
-          require('x');
-
-          if (process.env.MOCK) jest.mock('a');
-          else if (process.env.UNMOCK) jest.unmock('a');
-          else jest.mock('b');
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'call in a block after `else`': {
-        code: formatResult(`
-          require('x');
-
-          if (process.env.MOCK) jest.mock('a');
-          else {
-            require('b');
-            jest.mock('b');
-          }
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'loop without a block over its own values': {
-        code: formatResult(`
-          require('x');
-
-          for (const name of ['a', 'b']) jest.mock(name, () => 1);
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that reads an import': {
-        code: formatResult(`
-          import {useMock} from './config';
-
-          require('x');
-          if (useMock) jest.mock('a');
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that calls a function declaration': {
-        code: formatResult(`
-          require('x');
-
-          if (shouldMock()) jest.mock('a');
-
-          function shouldMock() {
-            return true;
-          }
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that reads a variable of an outer function': {
-        code: formatResult(`
-          const useMock = true;
-
-          beforeEach(() => {
-            require('x');
-            if (useMock) jest.mock('a');
-          });
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'loop without a block over a variable of its block': {
-        code: formatResult(`
-          require('x');
-
-          const names = ['a'];
-          for (const name of names) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
-      'statement without a block that reads an import with the CommonJS transform':
-        {
-          babelOptions: commonjsOptions,
-          code: formatResult(`
-          import a from './a';
-          import {useMock} from './config';
-
-          if (useMock) jest.mock('./a');
-          a();
-        `),
-          error: STATEMENT_MOVES_ABOVE_VARIABLE,
-        },
-      'statement without a block that reads a variable hoisted for a mock factory':
-        {
-          code: formatResult(`
-          require('x');
-
-          const value = 1;
-          if (value) jest.mock('a');
-          jest.mock('b', () => value);
-        `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that reads a `var`': {
-        code: formatResult(`
-          require('x');
-
-          var useReal = process.env.REAL;
-          if (!useReal) jest.mock('a');
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that reads a property of a `var`': {
-        code: formatResult(`
-          require('x');
-
-          var config = {mock: true};
-          if (config.mock) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
-      'statement without a block that reads a `const` that a plugin turns into a `var`':
-        {
-          babelOptions: {
-            babelrc: false,
-            configFile: false,
-            plugins: [constToVar],
-          },
-          code: formatResult(`
-          require('x');
-
-          const useReal = process.env.REAL;
-          if (!useReal) jest.mock('a');
-        `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that reads a `const` that a preset turns into a `var`':
-        {
-          babelOptions: {
-            babelrc: false,
-            configFile: false,
-            presets: [() => ({plugins: [constToVar]})],
-          },
-          code: formatResult(`
-          require('x');
-
-          const useReal = process.env.REAL;
-          if (!useReal) jest.mock('a');
-        `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that reads an enum': {
-        babelOptions: {
-          babelrc: false,
-          configFile: false,
-          filename: path.resolve(__dirname, '../file.ts'),
-          presets: [presetTypescript],
-        },
-        code: formatResult(`
-          require('x');
-
-          enum Mode {
-            On,
-          }
-          if (Mode.On === 0) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
-      'labeled statement without a block that reads a variable of its block': {
-        code: formatResult(`
-          require('x');
-
-          const useMock = true;
-          label: if (useMock) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
-      'statement without a block that reads an exported variable with the CommonJS transform':
-        {
-          babelOptions: commonjsOptions,
-          code: formatResult(`
-          import a from './a';
-
-          export const useMock = true;
-          if (useMock) jest.mock('./a');
-          a();
-        `),
-          error: STATEMENT_MOVES_ABOVE_VARIABLE,
-        },
-      'loop without a block with a variable named as one of its block': {
-        code: formatResult(`
-          require('x');
-
-          const index = 1;
-          for (let index = 0; index < 1; index++) jest.mock('a');
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that reads a variable of its block only on some paths':
-        {
-          code: formatResult(`
-          require('x');
-
-          const useMock = true;
-          if (process.env.MOCK || useMock) jest.mock('a');
-        `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that reads a variable of its block before a global':
-        {
-          code: formatResult(`
-          require('x');
-
-          const useMock = true;
-          if (useMock || process.env.MOCK) jest.mock('a');
-        `),
-          error: STATEMENT_MOVES_ABOVE_VARIABLE,
-        },
-      'statement without a block that reads a property of a `var` behind a guard':
-        {
-          code: formatResult(`
-          require('x');
-
-          var config = {mock: true};
-          if (!config || config.mock) jest.mock('a');
-        `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that reads a class': {
-        code: formatResult(`
-          require('x');
-
-          class Flags {
-            static mock = true;
-          }
-          if (Flags.mock) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
-      'loop without a block that reads a variable of its block after its body':
-        {
-          code: formatResult(`
-          require('x');
-
-          const again = false;
-          do jest.mock('a');
-          while (again);
-        `),
-          error: STATEMENT_MOVES_ABOVE_VARIABLE,
-        },
-      'loop without a block that sets a `var` of its block before it reads it':
-        {
-          code: formatResult(`
-            require('x');
-
-            var index, names;
-            for (index = 0, names = ['a', 'b']; index < names.length; index++)
-              jest.mock(names[index], () => 1);
-          `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that sets a `var` of its block before it reads it':
-        {
-          code: formatResult(`
-            require('x');
-
-            var config;
-            if (((config = load()), config.useMock)) jest.mock('a');
-          `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that sets a `var` of its block on some paths':
-        {
-          code: formatResult(`
-            require('x');
-
-            var config, other, count;
-            if (((config ??= load()), config.useMock)) jest.mock('a');
-            if ((other || (other = load()), other.useMock)) jest.mock('b');
-            if ((count++, count.toFixed)) jest.mock('c');
-          `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that calls a function before it reads a `var` of its block':
-        {
-          code: formatResult(`
-            require('x');
-
-            var config;
-            if ((load(), config.useMock)) jest.mock('a');
-
-            function load() {
-              config = {useMock: true};
-            }
-          `),
-          formatResult,
-          snapshot: true,
-        },
-      'loop without a block that sets a `var` of its block in its body': {
-        code: formatResult(`
-          require('x');
-
-          var entry;
-          do if ((entry = next())) jest.mock('a');
-          while (entry.more);
-        `),
-        formatResult,
-        snapshot: true,
-      },
-      'statement without a block that reads a parameter declared again as a `var`':
-        {
-          code: formatResult(`
-            function setup(options) {
-              require('x');
-
-              var options = options || {};
-              if (options.useMock) jest.mock('a');
-            }
-          `),
-          formatResult,
-          snapshot: true,
-        },
-      'statement without a block that sets a `let` of its block': {
-        code: formatResult(`
-          require('x');
-
-          let config;
-          if ((config = process.env.MOCK)) jest.mock('a');
-        `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
-      },
       'jest.spyOn call in class constructor': {
         code: formatResult(`
           jest.mock('some-module', () => {
@@ -584,13 +223,241 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
-      'statement without a block that reads a constant of its block': {
+      'conditional statement with and without a block': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          if (process.env.MOCK) {
+            jest.mock('b');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement above an import with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          import a from './a';
+
+          if (process.env.MOCK) {
+            jest.mock('./a');
+          }
+          a();
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'every branch of a conditional statement': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          else if (process.env.UNMOCK) {
+            jest.unmock('a');
+          } else jest.mock('b');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'nested conditional statements': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            if (process.env.DEEP) jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statements with a label': {
+        code: formatResult(`
+          require('x');
+
+          first: jest.mock('a');
+          second: if (process.env.MOCK) jest.mock('b');
+          third: {
+            require('y');
+            jest.mock('c');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'loop over its own values': {
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'switch statement': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MODE) {
+            case 'a':
+              jest.mock('a');
+              break;
+            default:
+              jest.mock('b');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads an import': {
+        code: formatResult(`
+          import {useMock} from './config';
+          import a from './a';
+
+          if (useMock) jest.mock('./a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a parameter': {
+        code: formatResult(`
+          function setup(useMock) {
+            require('x');
+            if (useMock) jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that declares a variable for its mock factory': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            const value = 1;
+            jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a variable hoisted for a mock factory':
+        {
+          code: formatResult(`
+            require('x');
+
+            const value = 1;
+            if (value) jest.mock('a');
+            jest.mock('b', () => value);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop with a variable named as one of its block': {
+        code: formatResult(`
+          require('x');
+
+          const index = 1;
+          for (let index = 0; index < 1; index++) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call in a function within a conditional statement': {
         code: formatResult(`
           const useMock = true;
-          if (useMock) jest.mock('./dep');
+
+          if (useMock) {
+            beforeEach(() => {
+              require('x');
+              jest.mock('a');
+            });
+          }
         `),
-        error: STATEMENT_MOVES_ABOVE_VARIABLE,
+        formatResult,
+        snapshot: true,
       },
+      'conditional statement without a block that reads a constant of its block':
+        {
+          code: formatResult(`
+            const useMock = true;
+            if (useMock) jest.mock('./dep');
+          `),
+          error:
+            /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+        },
+      'conditional statement with a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) {
+            jest.mock('./dep');
+          }
+        `),
+        error:
+          /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+      },
+      'conditional statement that reads an import with the CommonJS transform':
+        {
+          babelOptions: commonjsOptions,
+          code: formatResult(`
+            import a from './a';
+            import {useMock} from './config';
+
+            if (useMock) jest.unmock('./a');
+            a();
+          `),
+          error: /it uses `_config.useMock`.*\nUse `jest.dontMock`/,
+        },
+      'conditional statement that sets a variable of its block': {
+        code: formatResult(`
+          require('x');
+
+          let entry;
+          while ((entry = next())) jest.mock('a');
+        `),
+        error: /it uses `entry`, which is declared in the same block/,
+      },
+      'conditional statement that reads a variable of its block in a function that it calls':
+        {
+          code: formatResult(`
+            require('x');
+
+            const useMock = true;
+            if ((() => useMock)()) jest.mock('a');
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'conditional statement with a mock factory that reads a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const mockValue = load();
+            if (process.env.MOCK) jest.mock('a', () => mockValue);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that holds other code': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            setup();
+            jest.mock('a');
+          }
+        `),
+        error:
+          /cannot be hoisted: it holds other code than hoisted calls.\nUse `jest.doMock`/,
+      },
+      'conditional statement with a call that has no form that stays in place':
+        {
+          code: formatResult(`
+            const deep = true;
+            if (deep) jest.deepUnmock('a');
+          `),
+          error: /Move the call out of the conditional statement/,
+        },
     },
     /* eslint-enable */
     titleNumbering: false,

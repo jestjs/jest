@@ -1,5 +1,5 @@
 ---
-babel-plugin-jest-hoist: patch
+babel-plugin-jest-hoist: major
 ---
 
-Fix a statement without a block that holds a call such as `jest.mock`, like `if (useMock) jest.mock('a')`. The statement moves to the top of its block. When it reads a variable that is declared below that point, the plugin now throws an error that says so, where the code used to fail at run time. `if (condition) jest.mock('a'); else jest.unmock('a');` no longer crashes the plugin
+A hoisted call such as `jest.mock` in a conditional statement, like `if (process.env.CI) jest.mock('a')`, now behaves the same with and without a block: the whole statement moves to the top of its block. When the statement cannot move, because it uses a variable that the same block declares or because it holds other code, the plugin throws an error that names `jest.doMock`. Before, the result depended on the braces, and a statement without a block could throw at run time or crash the plugin
