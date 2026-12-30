@@ -160,6 +160,16 @@ function makeHasteMap(getFilePath = getModulePath): InternalHasteMap {
   };
 }
 
+// Without a `hasteImpl`, only `package.json` files have a haste name.
+function makeHasteMapWithoutNames(getFilePath = getModulePath) {
+  const hasteMap = makeHasteMap(getFilePath);
+  hasteMap.map.clear();
+  for (const metadata of hasteMap.files.values()) {
+    metadata[H.ID] = '';
+  }
+  return hasteMap;
+}
+
 function createBenchmark(withRemoval: boolean) {
   const hasteMap = makeHasteMap();
   const [firstFile, firstMetadata] = hasteMap.files.entries().next().value!;
@@ -361,13 +371,10 @@ async function addCrawlBenchmarks(suite: Suite, root: string) {
 }
 
 function addCacheBenchmarks(suite: Suite, root: string) {
-  const hasteMap = makeHasteMap();
-  // Without a `hasteImpl`, only `package.json` files have a haste name.
-  hasteMap.map.clear();
+  const hasteMap = makeHasteMapWithoutNames();
   // Dependency names take up much of a real cache.
   let index = 0;
   for (const metadata of hasteMap.files.values()) {
-    metadata[H.ID] = '';
     metadata[H.DEPENDENCIES] = [
       'react',
       `./module${index + 1}`,
@@ -389,16 +396,6 @@ function addCacheBenchmarks(suite: Suite, root: string) {
     // A failed read returns an empty map instead of throwing.
     assert.strictEqual(cached.read().files.size, fileCount);
   });
-}
-
-// Without a `hasteImpl`, only `package.json` files have a haste name.
-function makeHasteMapWithoutNames(getFilePath = getModulePath) {
-  const hasteMap = makeHasteMap(getFilePath);
-  hasteMap.map.clear();
-  for (const metadata of hasteMap.files.values()) {
-    metadata[H.ID] = '';
-  }
-  return hasteMap;
 }
 
 type WatchEvent = {filePath: string; stat?: Stats; type: 'add' | 'delete'};
@@ -529,9 +526,11 @@ function addCheckoutBenchmark(suite: Suite) {
     events.push({filePath, type: 'delete'});
   }
 
+  const firstNewIndex =
+    Math.ceil(fileCount / FILES_PER_DIRECTORY) * FILES_PER_DIRECTORY;
   const newFiles = Array.from(
     {length: newDirectoryCount * FILES_PER_DIRECTORY},
-    (_, i) => getFeaturePath(fileCount + FILES_PER_DIRECTORY + i),
+    (_, i) => getFeaturePath(firstNewIndex + i),
   );
   const directoryStat = makeStat(true, 1000, 42);
   const fileStat = makeStat(false, 1000, 42);
