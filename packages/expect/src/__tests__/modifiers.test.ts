@@ -73,6 +73,12 @@ describe.each(modifiers)('first use of `.%s`', modifier => {
     ],
     ['delete', matchers => delete matchers.toBe, undefined],
     ['freeze', Object.freeze, expect.any(Function)],
+    [
+      'change the prototype of',
+      matchers =>
+        Object.setPrototypeOf(matchers, Object.freeze({toBe: 'inherited'})),
+      expect.any(Function),
+    ],
   ])('can %s matchers', (_, change, expected) => {
     const matchers: any = jestExpect(1)[modifier];
     change(matchers);

@@ -121,12 +121,15 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   const allMatchers = getMatchers();
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
   const names = Object.keys(allMatchers);
+  // Kept, since `expect.extend` can replace a matcher before a modifier is used.
+  const matcherFns = names.map(name => allMatchers[name]);
 
   const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
     createLazily(matchers => {
       matchers.not = {};
+      let i = 0;
       for (const name of names) {
-        const matcher = allMatchers[name];
+        const matcher = matcherFns[i++];
         const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
         matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
         matchers.not[name] = makeMatcher(
@@ -141,26 +144,18 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
 
   const expectation: any = {
     not: createLazily(matchers => {
+      let i = 0;
       for (const name of names) {
-        matchers[name] = makeThrowingMatcher(
-          allMatchers[name],
-          true,
-          '',
-          actual,
-        );
+        matchers[name] = makeThrowingMatcher(matcherFns[i++], true, '', actual);
       }
     }),
     rejects: createPromiseMatchers(makeRejectMatcher),
     resolves: createPromiseMatchers(makeResolveMatcher),
   };
 
+  let i = 0;
   for (const name of names) {
-    expectation[name] = makeThrowingMatcher(
-      allMatchers[name],
-      false,
-      '',
-      actual,
-    );
+    expectation[name] = makeThrowingMatcher(matcherFns[i++], false, '', actual);
   }
 
   return expectation;
@@ -203,6 +198,9 @@ class LazyHandler {
     return this._fillOnce();
   }
   get preventExtensions() {
+    return this._fillOnce();
+  }
+  get setPrototypeOf() {
     return this._fillOnce();
   }
 }
