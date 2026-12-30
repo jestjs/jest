@@ -1402,6 +1402,20 @@ describe('printSnapshotAndReceived', () => {
 
         expect(testWithStringify(expected, received, false)).toMatchSnapshot();
       });
+
+      test('removed leading spaces are a change next to another change', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {error: new Error('first line\nsecond line'), id: 2};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('lines after content are common if the value is wrapped', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {payload: expected};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
     });
 
     describe('object', () => {

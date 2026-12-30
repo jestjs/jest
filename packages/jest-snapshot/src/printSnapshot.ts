@@ -14,6 +14,7 @@ import {
   DIFF_INSERT,
   type Diff,
   type DiffOptionsColor,
+  diffLinesRaw,
   diffLinesUnified,
   diffLinesUnified2,
   diffStringsRaw,
@@ -232,6 +233,41 @@ export const printPropertiesAndReceived = (
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
+// Wrapping a value moves its lines by the same number of spaces. If a line moves
+// by another number than the common lines before it, its content has changed.
+const restoreMovedContent = (
+  aDisplay: Array<string>,
+  bDisplay: Array<string>,
+  aCompare: Array<string>,
+  bCompare: Array<string>,
+): Array<string> => {
+  const restored = [...aCompare];
+  const shifts = new Set<number>();
+  let aIndex = 0;
+  let bIndex = 0;
+
+  for (const diff of diffLinesRaw(aCompare, bCompare)) {
+    if (diff[0] === DIFF_EQUAL) {
+      const shift = bDisplay[bIndex].length - aDisplay[aIndex].length;
+      if (shift === 0 || shifts.size === 0 || shifts.has(shift)) {
+        shifts.add(shift);
+      } else {
+        restored[aIndex] = aDisplay[aIndex];
+      }
+    } else {
+      shifts.clear();
+    }
+    if (diff[0] !== DIFF_INSERT) {
+      aIndex += 1;
+    }
+    if (diff[0] !== DIFF_DELETE) {
+      bIndex += 1;
+    }
+  }
+
+  return restored;
+};
+
 export const printSnapshotAndReceived = (
   a: string, // snapshot without extra line breaks
   b: string, // received serialized but without extra line breaks
@@ -317,10 +353,17 @@ export const printSnapshotAndReceived = (
         const unindented = new Map(
           bLines2.map((line, i) => [line, bLines0[i]]),
         );
-        const aCompare = aLines2.map(
+        const bCompare = bLines2.map(line => unindented.get(line)!);
+        const bCompareSet = new Set(bCompare);
+        const hasMovedLine = aLines2.some(
+          (line, i) => !unindented.has(line) && bCompareSet.has(aLines0[i]),
+        );
+        let aCompare = aLines2.map(
           (line, i) => unindented.get(line) ?? aLines0[i],
         );
-        const bCompare = bLines2.map(line => unindented.get(line)!);
+        if (hasMovedLine) {
+          aCompare = restoreMovedContent(aLines2, bLines2, aCompare, bCompare);
+        }
 
         if (aCompare.join('\n') !== bCompare.join('\n')) {
           return diffLinesUnified2(
