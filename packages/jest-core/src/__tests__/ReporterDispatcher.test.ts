@@ -29,3 +29,27 @@ test('runs the reporters ahead of the coverage reporter when building the covera
   ).rejects.toBe(error);
   expect(onRunComplete).toHaveBeenCalledTimes(1);
 });
+
+test('clears coverage, console and v8Coverage from the test result', async () => {
+  const dispatcher = new ReporterDispatcher();
+  const testResult = {
+    console: [{message: 'log', origin: '', type: 'log'}],
+    coverage: {},
+    v8Coverage: [
+      {
+        codeTransformResult: undefined,
+        result: {functions: [], scriptId: '1', url: '/src/file.js'},
+      },
+    ],
+  };
+
+  await dispatcher.onTestFileResult(
+    {} as never,
+    testResult as never,
+    makeEmptyAggregatedTestResult(),
+  );
+
+  expect(testResult.coverage).toBeUndefined();
+  expect(testResult.console).toBeUndefined();
+  expect(testResult.v8Coverage).toBeUndefined();
+});
