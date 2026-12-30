@@ -93,13 +93,11 @@ const packagesWithoutChangeset = changedPackages
   )
   .map(({packageJson}) => packageJson.name)
   .filter(hasNoChangeset);
-const npmignoresWithoutChangeset = packagesWithChangedNpmignore
+const packagesWithUnmentionedNpmignore = packagesWithChangedNpmignore
+  .map(({packageJson}) => packageJson.name)
   .filter(
-    ({packageJson}) =>
-      hasNoChangeset(packageJson.name) &&
-      !packagesWithoutChangeset.includes(packageJson.name),
-  )
-  .map(({dir}) => path.join(path.relative(rootDirectory, dir), '.npmignore'));
+    name => hasNoChangeset(name) && !packagesWithoutChangeset.includes(name),
+  );
 
 const errors = [
   ...changesets
@@ -122,13 +120,9 @@ const errors = [
   ),
 ];
 
-for (const npmignore of npmignoresWithoutChangeset) {
-  const message = `${npmignore} changed, but no changeset mentions its package. Add one if the change alters the published files.`;
-  console.warn(
-    process.env.GITHUB_ACTIONS
-      ? `::warning file=${npmignore}::${message}`
-      : message,
-  );
+if (packagesWithUnmentionedNpmignore.length > 0) {
+  const message = `The \`.npmignore\` of these packages changed, but no changeset mentions them: ${packagesWithUnmentionedNpmignore.join(', ')}. Add a changeset if a change alters the published files.`;
+  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
 }
 
 if (errors.length > 0) {

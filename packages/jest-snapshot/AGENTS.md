@@ -8,8 +8,8 @@ The non-obvious files:
 
 - `State.ts` — `SnapshotState`: one instance per test file. `match()` is called per assertion; `save()` is called at teardown and triggers all on-disk writes.
 - `InlineSnapshots.ts` — `saveInlineSnapshots(snapshots, rootDir, prettierPath)`. **Synchronous from the caller's perspective** even though it can call into prettier via a `synckit` worker.
-- `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds `toMatchInlineSnapshot(`...`)` template literals and patches them. The hairiest code in the package.
-- `worker.ts` — `synckit`-worker entry. Runs prettier in a child process so prettier 2 vs 3 differences are isolated from the main thread.
+- `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds ``toMatchInlineSnapshot(`...`)`` template literals and patches them. The hairiest code in the package.
+- `worker.ts` — `synckit`-worker entry. Runs prettier in a worker thread so prettier 2 vs 3 differences are isolated from the main thread.
 - `SnapshotResolver.ts` — maps test path → snapshot file path. Supports user-supplied `snapshotResolver` via `createTranspilingRequire`.
 
 Snapshot file I/O (`getSnapshotData`, `saveSnapshotFile`, `keyToTestName`, `testNameToKey`, `escapeBacktickString`, `normalizeNewlines`) lives in the sibling `@jest/snapshot-utils`.
