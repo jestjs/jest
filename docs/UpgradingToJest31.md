@@ -75,10 +75,11 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 Test path patterns are regular expressions, so globs such as `jest '**/*.test.js'` and patterns such as `jest 'a('` are not valid. They now fail, also with `--testPathPatterns`. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
 
-To use a glob, pass it to `--testMatch`:
+To use a glob, pass it to `--testMatch`. It has to match the absolute path, so start it with `**/` or `<rootDir>/`:
 
 ```bash
-jest --testMatch '**/*.test.js'
+# Instead of `jest 'src/**/*.test.js'`
+jest --testMatch '<rootDir>/src/**/*.test.js'
 ```
 
 ### `--testLocationInResults` columns

@@ -554,7 +554,8 @@ const buildTestPathPatterns = (
 
     throw createConfigError(
       `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
-        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. To match special characters literally, add a backslash before them.`,
+        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. It has to match the absolute path, so start it with ${chalk.bold('**/')} or ${chalk.bold('<rootDir>/')}.\n` +
+        '  To match special characters literally, add a backslash before them.',
     );
   }
 

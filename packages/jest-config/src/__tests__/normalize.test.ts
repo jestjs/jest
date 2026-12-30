@@ -2010,7 +2010,7 @@ describe('testPathPatterns', () => {
         const argv = {[opt.property]: ['**/*.test.js']} as Config.Argv;
 
         await expect(normalize(initialOptions, argv)).rejects.toThrow(
-          /To use a glob, pass it to .*--testMatch/,
+          /To use a glob, pass it to .*--testMatch.* start it with .*\*\*\/.* or .*<rootDir>\//,
         );
       });
 
