@@ -587,8 +587,27 @@ function setsVariable(parent: Node | null, node: Node): boolean {
   );
 }
 
+// `['MOCK']` for `{MOCK: '1'}`, and `null` when a name is not in the source.
+function getPropertyNames(node: Node): Array<string> | null {
+  if (node.type !== 'ObjectExpression') {
+    return null;
+  }
+  const names: Array<string> = [];
+  for (const property of node.properties) {
+    if (
+      property.type === 'SpreadElement' ||
+      property.computed ||
+      property.key.type !== 'Identifier'
+    ) {
+      return null;
+    }
+    names.push(property.key.name);
+  }
+  return names;
+}
+
 // `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`, for
-// `delete process.env.MOCK` and, without the property, for `Object.assign`.
+// `delete process.env.MOCK` and for `Object.assign(process.env, {MOCK: '1'})`.
 function getPathsThatNodeSets(
   node: Node,
   t: typeof babelCore.types,
@@ -605,7 +624,13 @@ function getPathsThatNodeSets(
     node.type === 'CallExpression' &&
     getStaticPath(node.callee)?.join('.') === 'Object.assign'
   ) {
-    target = node.arguments[0];
+    const [assigned, ...sources] = node.arguments;
+    const path = getStaticPath(assigned);
+    const names = sources.map(getPropertyNames);
+    if (path && names.every(sourceNames => sourceNames != null)) {
+      return names.flat().map(name => [...path, name]);
+    }
+    target = assigned;
   }
   if (!target) {
     return [];
@@ -680,8 +705,13 @@ function getOwnDeclarations(
   } else if (node.type === 'CatchClause') {
     return node.param ? Object.keys(t.getBindingIdentifiers(node.param)) : [];
   } else if (t.isFunction(node)) {
-    return node.params.flatMap(parameter =>
-      Object.keys(t.getBindingIdentifiers(parameter)),
+    const ownName = node.type === 'FunctionExpression' ? node.id : null;
+    return [
+      ownName,
+      ...node.params,
+      ...getVarDeclarations(node.body, t),
+    ].flatMap(child =>
+      child ? Object.keys(t.getBindingIdentifiers(child)) : [],
     );
   }
   return candidates.flatMap(candidate =>
@@ -689,6 +719,23 @@ function getOwnDeclarations(
       ? Object.keys(t.getBindingIdentifiers(candidate, false, true))
       : [],
   );
+}
+
+// The `var` declarations of a function body, also those in nested statements.
+function getVarDeclarations(
+  node: Node,
+  t: typeof babelCore.types,
+): Array<VariableDeclaration> {
+  if (t.isFunction(node)) {
+    return [];
+  }
+  if (node.type === 'VariableDeclaration') {
+    return node.kind === 'var' ? [node] : [];
+  }
+  const keys = t.VISITOR_KEYS[node.type] ?? [];
+  return keys
+    .flatMap(key => getChildren(node, key))
+    .flatMap(child => getVarDeclarations(child, t));
 }
 
 // A `var` belongs to the function, not to the block that holds it.

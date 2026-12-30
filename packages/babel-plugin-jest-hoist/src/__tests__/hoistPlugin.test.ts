@@ -88,6 +88,21 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Wraps the test of an `if` in a helper function that Babel adds to the file,
+// as the transform of `typeof` does for old targets.
+function addHelperCall({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      IfStatement(statement, state) {
+        statement.node.test = t.callExpression(state.addHelper('typeof'), [
+          statement.node.test,
+        ]);
+        statement.skip();
+      },
+    },
+  };
+}
+
 function defineTests({
   babel,
   pluginTransformCommonjs,
@@ -611,6 +626,64 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'conditional statement with a helper function that another plugin adds for its test':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            plugins: [addHelperCall],
+          },
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with names of other scopes that are variables of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            const error = 'y';
+            let flag;
+            if (
+              process.argv.some(function (value) {
+                try {
+                  var name = value.slice(2);
+                  return name === 'mock';
+                } catch (error) {
+                  return error.code === 'MOCK';
+                }
+              })
+            ) {
+              jest.mock('a');
+            }
+            function reset() {
+              flag = false;
+            }
+            {
+              let flag = true;
+              flag = !flag;
+            }
+            if (globalThis.flag) jest.mock('b');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement below `Object.assign` that sets another property':
+        {
+          code: formatResult(`
+            require('x');
+
+            Object.assign(process.env, {NODE_ENV: 'test'});
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'conditional statement with a function parameter named as a variable of its block':
         {
           code: formatResult(`
@@ -650,7 +723,7 @@ function defineTests({
             Object.assign(process.env, {MOCK: '1'});
             if (process.env.MOCK) jest.mock('a');
           `),
-          error: /it uses `process.env`, which the code above it sets/,
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
         },
       'conditional statement that holds other code': {
         code: formatResult(`

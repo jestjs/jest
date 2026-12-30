@@ -116,6 +116,29 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement below \`Object.assign\` that sets another property: conditional statement below \`Object.assign\` that sets another property 1`] = `
+
+require('x');
+
+Object.assign(process.env, {NODE_ENV: 'test'});
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+});
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
 
 require('x');
@@ -269,6 +292,39 @@ const name = 'x';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a helper function that another plugin adds for its test: conditional statement with a helper function that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _typeof(o) {
+  '@babel/helpers - typeof';
+  return (
+    (_typeof =
+      'function' == typeof Symbol && 'symbol' == typeof Symbol.iterator
+        ? function (o) {
+            return typeof o;
+          }
+        : function (o) {
+            return o &&
+              'function' == typeof Symbol &&
+              o.constructor === Symbol &&
+              o !== Symbol.prototype
+              ? 'symbol'
+              : typeof o;
+          }),
+    _typeof(o)
+  );
+}
+require('x');
+if (_typeof(process.env.MOCK)) jest.mock('a');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -327,6 +383,69 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with names of other scopes that are variables of its block: conditional statement with names of other scopes that are variables of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+const error = 'y';
+let flag;
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  jest.mock('a');
+}
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+if (globalThis.flag) jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  _getJestObj().mock('a');
+}
+if (globalThis.flag) _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+const error = 'y';
+let flag;
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
 
 `;
 
@@ -891,6 +1010,29 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement below \`Object.assign\` that sets another property: conditional statement below \`Object.assign\` that sets another property 1`] = `
+
+require('x');
+
+Object.assign(process.env, {NODE_ENV: 'test'});
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+});
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
 
 require('x');
@@ -1044,6 +1186,39 @@ const name = 'x';
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a helper function that another plugin adds for its test: conditional statement with a helper function that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _typeof(o) {
+  '@babel/helpers - typeof';
+  return (
+    (_typeof =
+      'function' == typeof Symbol && 'symbol' == typeof Symbol.iterator
+        ? function (o) {
+            return typeof o;
+          }
+        : function (o) {
+            return o &&
+              'function' == typeof Symbol &&
+              o.constructor === Symbol &&
+              o !== Symbol.prototype
+              ? 'symbol'
+              : typeof o;
+          }),
+    _typeof(o)
+  );
+}
+require('x');
+if (_typeof(process.env.MOCK)) jest.mock('a');
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -1102,6 +1277,69 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with names of other scopes that are variables of its block: conditional statement with names of other scopes that are variables of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+const error = 'y';
+let flag;
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  jest.mock('a');
+}
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+if (globalThis.flag) jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  _getJestObj().mock('a');
+}
+if (globalThis.flag) _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+const error = 'y';
+let flag;
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
 
 `;
 
