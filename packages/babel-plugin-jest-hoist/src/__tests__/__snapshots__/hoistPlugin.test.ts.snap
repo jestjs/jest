@@ -250,6 +250,51 @@ jest.mock('some-module', () => {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist statements without a block in a switch case and a static block: statements without a block in a switch case and a static block 1`] = `
+
+switch (process.env.MODE) {
+  case 'a':
+    require('a');
+    var useMock = true;
+    if (useMock) jest.mock('a');
+    if (process.env.MOCK) jest.mock('b');
+}
+
+class Setup {
+  static {
+    require('c');
+    const useMock = true;
+    if (useMock) jest.mock('c');
+    if (process.env.MOCK) jest.mock('d');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+switch (process.env.MODE) {
+  case 'a':
+    if (process.env.MOCK) _getJestObj().mock('b');
+    require('a');
+    var useMock = true;
+    if (useMock) _getJestObj().mock('a');
+}
+class Setup {
+  static {
+    if (process.env.MOCK) _getJestObj().mock('d');
+    require('c');
+    const useMock = true;
+    if (useMock) _getJestObj().mock('c');
+  }
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist top level mocking: top level mocking 1`] = `
 
 require('x');
@@ -644,6 +689,51 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statements without a block in a switch case and a static block: statements without a block in a switch case and a static block 1`] = `
+
+switch (process.env.MODE) {
+  case 'a':
+    require('a');
+    var useMock = true;
+    if (useMock) jest.mock('a');
+    if (process.env.MOCK) jest.mock('b');
+}
+
+class Setup {
+  static {
+    require('c');
+    const useMock = true;
+    if (useMock) jest.mock('c');
+    if (process.env.MOCK) jest.mock('d');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+switch (process.env.MODE) {
+  case 'a':
+    if (process.env.MOCK) _getJestObj().mock('b');
+    require('a');
+    var useMock = true;
+    if (useMock) _getJestObj().mock('a');
+}
+class Setup {
+  static {
+    if (process.env.MOCK) _getJestObj().mock('d');
+    require('c');
+    const useMock = true;
+    if (useMock) _getJestObj().mock('c');
+  }
+}
 
 `;
 

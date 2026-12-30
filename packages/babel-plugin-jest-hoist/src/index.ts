@@ -318,6 +318,46 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
+// A statement without a block, such as `if (useMock) jest.mock('a')`, moves
+// as a whole. At the top it can't read the variables that are set below it.
+function readsVariableOf(
+  statements: Array<Statement>,
+  statement: NodePath,
+  t: typeof babelCore.types,
+): boolean {
+  const names = new Set<string>();
+  for (const declaration of statements) {
+    if (declaration.type === 'ClassDeclaration') {
+      names.add(declaration.id!.name);
+    }
+    if (declaration.type !== 'VariableDeclaration') {
+      continue;
+    }
+    for (const declarator of declaration.declarations) {
+      if (hoistedVariables.has(declarator)) {
+        continue;
+      }
+      const declared = Object.keys(t.getBindingIdentifiers(declarator.id));
+      for (const name of declared) {
+        names.add(name);
+      }
+    }
+  }
+
+  let readsVariable = false;
+  statement.traverse({
+    Identifier(id) {
+      if (!(names.has(id.node.name) && id.isReferencedIdentifier())) {
+        return;
+      }
+
+      readsVariable = true;
+      id.stop();
+    },
+  });
+  return readsVariable;
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -422,6 +462,14 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               parent.isStaticBlock() ||
               parent.isSwitchCase()
             )
+          ) {
+            return;
+          }
+
+          if (
+            !parent.isBlock() &&
+            !mockStmt.isExpressionStatement() &&
+            readsVariableOf(mockStmt.container as Array<Statement>, mockStmt, t)
           ) {
             return;
           }

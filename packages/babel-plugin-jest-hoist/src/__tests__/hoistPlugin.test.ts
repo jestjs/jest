@@ -180,6 +180,28 @@ function defineTests({
         `),
         error: /Invalid variable access: value/,
       },
+      'statements without a block in a switch case and a static block': {
+        code: formatResult(`
+          switch (process.env.MODE) {
+            case 'a':
+              require('a');
+              var useMock = true;
+              if (useMock) jest.mock('a');
+              if (process.env.MOCK) jest.mock('b');
+          }
+
+          class Setup {
+            static {
+              require('c');
+              const useMock = true;
+              if (useMock) jest.mock('c');
+              if (process.env.MOCK) jest.mock('d');
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'required `jest` within `jest`': {
         code: formatResult(`
           const {jest} = require('@jest/globals');
