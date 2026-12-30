@@ -29,15 +29,11 @@ export const interpolateVariables = (
     return title.replace('$#', `${index}`);
   }
 
-  // A dotted column must not match inside a longer path segment.
+  // A column must not match inside a longer path segment.
   const alternation = keys
-    .map(key =>
-      key.includes('.')
-        ? `${escapeStrForRegex(key)}(?!\\w)`
-        : escapeStrForRegex(key),
-    )
+    .map(key => `${escapeStrForRegex(key)}(?!\\w)`)
     .join('|');
-
+  
   const variable = new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g');
 
   return title
