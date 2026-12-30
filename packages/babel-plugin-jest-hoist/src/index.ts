@@ -455,7 +455,8 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           // the enclosing control-flow statement, whose parent is a block.
           // Hoisting that statement would evaluate its condition before the
           // declarations it depends on, so only hoist a plain expression
-          // statement that sits directly in a block.
+          // statement that sits directly in a block, a `switch` case or a
+          // class static block.
           if (
             !parent ||
             !mockStmt?.isExpressionStatement() ||
