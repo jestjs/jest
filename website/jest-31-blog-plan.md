@@ -35,6 +35,7 @@ Title ideas:
 
 - Jest 31: Faster, and Closer to Node
 - Jest 31: Native ESM Grows Up
+- Jest 31: Shards That Add Up (only if #17007 lands)
 - Jest 31: New Defaults, Less Babel (only if #16637 and #16638 land)
 
 ## Outline
@@ -42,6 +43,7 @@ Title ideas:
 1. **Intro.** Most people missed the 30.x minors, so this post covers them too. Install command and upgrade guide.
 2. **Breaking changes.** A short list: Node, TypeScript, JSON imports, stricter matchers, and the defaults that land. Link to the guide.
 3. **Features**
+   - Merging shards, first and with the most space (if #17007 lands)
    - `whenCalledWith`
    - TypeScript without a transformer
    - Retrying a whole `describe`
@@ -71,6 +73,7 @@ Title ideas:
 
 | Weight | Item | Since | PRs | Notes |
 | --- | --- | --- | --- | --- |
+| **Top** | Save shards and merge them: `--saveShard` and `--mergeShards` | 31? | #17007 | Yours, draft. **Highlight this first if it lands.** One summary, one coverage report and one `coverageThreshold` check for all shards (#12751). Today each shard checks the threshold against its own coverage only. Works with both coverage providers, and custom reporters and `--json` get the same as in a full run, apart from coverage per test file. 10,000 small tests with V8 coverage: saving adds about 0.14 s to a shard, merging takes 0.23 s. Snippet: `jest --shard=1/3 --coverage --saveShard` on each machine, then `jest --mergeShards`. A CI example would help. |
 | Lead | `mockFn.whenCalledWith(...args)` | 30.5 | #16053 | By @timkindberg. Asked for in #6180 and #13811. The snippet in the 30.5.0 release notes can be reused. #16750 (31, by @osfv) fixes branches lost after `withImplementation`. |
 | Lead | TypeScript type stripping | 30.5.2 | #16421 | Used when no transformer claims the file. No `.tsx`, `enum`, `namespace` or parameter properties. Sets up #16637. |
 | Lead | Describe-level retries | 30.5 | #16322 | By @soltonigiri. `jest.retryTimes(3, {entireDescribe: true})`. |
@@ -277,6 +280,10 @@ Features, performance and ESM changes are in the tables above.
 
 My suggestions, with the three themes first. CI state and conflicts are as of the last check.
 
+### Top priority
+
+#17007, `--saveShard` and `--mergeShards`. You want it highlighted in the post. It is a draft, and it is not breaking, but landing it before 31 gives the release its headline feature. It also closes #16372.
+
 ### Performance and memory
 
 | PR | Why |
@@ -388,3 +395,4 @@ By @bmish, all breaking. Ten PRs of this kind have landed and are a feature in t
 - 2026-12-28: 22 PRs landed. New for the post: faster ESM test files, faster Babel coverage, faster startup and exit, ESM snapshot resolvers and the `browser` condition in jsdom. New candidates: #16825, #16829, #16826, #16859 and a group of PRs for runs that pass when they should fail.
 - 2026-12-29: 28 PRs landed, not counting Renovate. New for the post: errors for invalid options, `jest.setTimeout()` inside tests, and fewer dependencies. New candidates: #16877, #16854, #16894 and the `jest-jasmine2` decision.
 - 2026-12-30: 31 PRs landed. New for the post: ordinary global object in the node environment, jsdom 31, less memory for V8 coverage and one file index for projects that share a root. New candidates: #16947, #16951, #16946 and #16937.
+- 2026-12-30: Added #17007, merging shards, as the top feature if it lands.
