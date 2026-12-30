@@ -33,6 +33,8 @@ const originalNodeRequire = createOriginalNodeRequire(
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
+    pluginTransformCommonjs: require('@babel/plugin-transform-modules-commonjs')
+      .default,
     presetReact: require('@babel/preset-react').default,
     presetTypescript: require('@babel/preset-typescript').default,
   });
@@ -41,6 +43,9 @@ describe('babel 7', () => {
 describe('babel 8', () => {
   defineTests({
     babel: originalNodeRequire('@babel-8/core'),
+    pluginTransformCommonjs: originalNodeRequire(
+      '@babel-8/plugin-transform-modules-commonjs',
+    ),
     presetReact: originalNodeRequire('@babel-8/preset-react'),
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
@@ -48,13 +53,21 @@ describe('babel 8', () => {
 
 function defineTests({
   babel,
+  pluginTransformCommonjs,
   presetReact,
   presetTypescript,
 }: {
   babel: typeof import('@babel/core');
+  pluginTransformCommonjs: any;
   presetReact: any;
   presetTypescript: any;
 }) {
+  const commonjsOptions = {
+    babelrc: false,
+    configFile: false,
+    plugins: [pluginTransformCommonjs],
+  };
+
   pluginTester({
     babel,
     plugin: babelPluginJestHoist,
@@ -309,6 +322,28 @@ function defineTests({
 
             return jest.fn<typeof actual.method>();
           });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variables used by a mock factory with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          export const value = 1;
+          export const other = 2;
+          const renamed = 3;
+
+          jest.mock('a', () => [value, renamed]);
+
+          export {renamed as first, renamed as second};
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a `for` statement used by a mock factory': {
+        code: formatResult(`
+          for (var value = 1; ; ) break;
+          jest.mock('a', () => value);
         `),
         formatResult,
         snapshot: true,
