@@ -84,6 +84,7 @@ suite.add('format error, no code frame', () => {
 });
 suite.add('remove internal stack lines', () => {
   const lines = getStackTraceLines(stack);
+  assert.ok(lines.some(line => line.includes('helper.js')));
   assert.ok(lines.every(line => !line.includes('node:internal')));
 });
 
