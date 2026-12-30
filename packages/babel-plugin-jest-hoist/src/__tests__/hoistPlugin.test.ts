@@ -167,6 +167,43 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable used by a mock factory that reads another variable': {
+        code: formatResult(`
+          require('x');
+
+          const base = 1;
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'function used by a mock factory that reads a variable that is not constant':
+        {
+          code: formatResult(`
+            const base = require('x');
+            const getBase = () => base;
+            jest.mock('a', () => getBase);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'variable with a type assertion that is declared below the mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: formatResult(`
+            jest.mock('a', () => value);
+
+            const value = {a: 1} as const;
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'TS typeof usage in jest.mock': {
         babelOptions: {
           babelrc: false,

@@ -58,6 +58,26 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist function used by a mock factory that reads a variable that is not constant: function used by a mock factory that reads a variable that is not constant 1`] = `
+
+const base = require('x');
+const getBase = () => base;
+jest.mock('a', () => getBase);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const getBase = () => base;
+_getJestObj().mock('a', () => getBase);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const base = require('x');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist global jest.mock within jest.mock: global jest.mock within jest.mock 1`] = `
 
 jest.mock('some-module', () => {
@@ -245,6 +265,52 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist variable used by a mock factory that reads another variable: variable used by a mock factory that reads another variable 1`] = `
+
+require('x');
+
+const base = 1;
+const value = {base};
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = 1;
+const value = {
+  base,
+};
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist variable with a type assertion that is declared below the mock factory: variable with a type assertion that is declared below the mock factory 1`] = `
+
+jest.mock('a', () => value);
+
+const value = {a: 1} as const;
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = {
+  a: 1,
+};
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist within a block with no siblings: within a block with no siblings 1`] = `
 
 beforeEach(() => {
@@ -335,6 +401,26 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist function used by a mock factory that reads a variable that is not constant: function used by a mock factory that reads a variable that is not constant 1`] = `
+
+const base = require('x');
+const getBase = () => base;
+jest.mock('a', () => getBase);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const getBase = () => base;
+_getJestObj().mock('a', () => getBase);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const base = require('x');
 
 `;
 
@@ -522,6 +608,52 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable used by a mock factory that reads another variable: variable used by a mock factory that reads another variable 1`] = `
+
+require('x');
+
+const base = 1;
+const value = {base};
+jest.mock('a', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = 1;
+const value = {
+  base,
+};
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist variable with a type assertion that is declared below the mock factory: variable with a type assertion that is declared below the mock factory 1`] = `
+
+jest.mock('a', () => value);
+
+const value = {a: 1} as const;
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = {
+  a: 1,
+};
+_getJestObj().mock('a', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
 
 `;
 

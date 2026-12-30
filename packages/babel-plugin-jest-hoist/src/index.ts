@@ -8,7 +8,7 @@
 
 import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
-import type {NodePath} from '@babel/traverse';
+import type {Binding, NodePath} from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
@@ -19,6 +19,7 @@ import type {
   Statement,
   StringLiteral,
   Super,
+  TSAsExpression,
   VariableDeclaration,
   VariableDeclarator,
 } from '@babel/types';
@@ -111,6 +112,74 @@ const IDVisitor = {
   ],
 };
 
+const ReferenceOutsideFunctionsVisitor = {
+  ...IDVisitor,
+  Function(path: NodePath) {
+    path.skip();
+  },
+};
+
+function getReferencesOutsideFunctions(
+  expression: NodePath<Expression>,
+): Array<NodePath<Identifier>> {
+  if (expression.isFunction()) {
+    return [];
+  }
+  if (expression.isIdentifier()) {
+    return [expression];
+  }
+  const ids = new Set<NodePath<Identifier>>();
+  // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+  expression.traverse(ReferenceOutsideFunctionsVisitor, {ids});
+  return [...ids];
+}
+
+const TYPE_ONLY_WRAPPERS = new Set<string>([
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+  'TypeCastExpression',
+]);
+
+function withoutTypeOnlyWrappers(expression: Expression): Expression {
+  let current = expression;
+  while (TYPE_ONLY_WRAPPERS.has(current.type)) {
+    current = (current as TSAsExpression).expression;
+  }
+  return current;
+}
+
+// Marks a constant for a move to the top of its block, and with it the
+// constants of its scope that its value reads.
+function hoistVariable(binding: Binding): boolean {
+  const declarator = binding.path;
+  if (!declarator.isVariableDeclarator()) {
+    return false;
+  }
+  if (hoistedVariables.has(declarator.node)) {
+    return true;
+  }
+
+  const init = declarator.get('init');
+  const isConstant =
+    init.isExpression() &&
+    binding.constant &&
+    binding.scope.isPure(withoutTypeOnlyWrappers(init.node), true);
+  if (!isConstant) {
+    return false;
+  }
+  hoistedVariables.add(declarator.node);
+
+  for (const id of getReferencesOutsideFunctions(init)) {
+    const dependency = binding.scope.bindings[id.node.name];
+    if (dependency) {
+      hoistVariable(dependency);
+    }
+  }
+  return true;
+}
+
 const FUNCTIONS = Object.create(null) as Record<
   string,
   <T extends Node>(args: Array<NodePath<T>>) => boolean
@@ -162,13 +231,7 @@ FUNCTIONS.mock = args => {
         const binding = scope.bindings[name];
 
         if (binding?.path.isVariableDeclarator()) {
-          const {node} = binding.path;
-          const initNode = node.init;
-
-          if (initNode && binding.constant && scope.isPure(initNode, true)) {
-            hoistedVariables.add(node);
-            isAllowedIdentifier = true;
-          }
+          isAllowedIdentifier = hoistVariable(binding);
         } else if (binding?.path.isImportSpecifier()) {
           const importDecl = binding.path
             .parentPath as NodePath<ImportDeclaration>;
