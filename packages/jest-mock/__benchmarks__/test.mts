@@ -9,9 +9,10 @@
  * Measures creating and calling mocks, spying on methods, and automocking.
  *
  * `generateFromMetadata` compiles a wrapper for each named function, and V8
- * caches it by source text. With new names, V8 must compile the wrappers, as in
- * the first automock of a module in a worker process. With repeated names, the
- * wrappers come from the cache.
+ * caches it by source text. With new names, V8 must compile the wrappers of the
+ * exports, as in the first automock of a module in a worker process. Methods
+ * keep their names, so their wrappers always come from the cache. With repeated
+ * names, all wrappers do.
  *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/jest-mock/__benchmarks__/test.mts
