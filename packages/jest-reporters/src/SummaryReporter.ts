@@ -18,6 +18,7 @@ import formatTestPath from './formatTestPath';
 import getResultHeader from './getResultHeader';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
+import printDisplayName from './printDisplayName';
 import type {ReporterOnStartOptions} from './types';
 
 const {npm_config_user_agent, npm_lifecycle_event, npm_lifecycle_script} =
@@ -180,14 +181,18 @@ export default class SummaryReporter extends BaseReporter {
     globalConfig: Config.GlobalConfig,
   ) {
     const flakyTests = aggregatedResults.testResults.flatMap(
-      ({testFilePath, testResults}) =>
+      ({displayName, testFilePath, testResults}) =>
         testResults
           .filter(
             ({failedAttempts, status}) => failedAttempts && status === 'passed',
           )
           .map(({ancestorTitles, failedAttempts = 0, title}) => {
             const name = [...ancestorTitles, title].join(' \u203A ');
-            return `  ${formatTestPath(globalConfig, testFilePath)} \u203A ${name} (failed ${pluralize('time', failedAttempts)})`;
+            // The same file can run in several projects.
+            const project = displayName
+              ? `${printDisplayName({displayName})} `
+              : '';
+            return `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${name} (failed ${pluralize('time', failedAttempts)})`;
           }),
     );
 

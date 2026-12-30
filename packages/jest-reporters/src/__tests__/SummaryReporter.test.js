@@ -7,6 +7,7 @@
 'use strict';
 
 import {TestPathPatterns} from '@jest/pattern';
+import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 
 let SummaryReporter;
 
@@ -325,16 +326,18 @@ test('snapshots needs update from a script that npm runs on publish', () => {
 });
 
 describe('flaky tests', () => {
-  const run = testResults => {
+  const run = (testResults, displayName) => {
     requireReporter();
     new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
       numPassedTestSuites: 1,
       numPassedTests: 1,
       numTotalTestSuites: 1,
       numTotalTests: 1,
-      snapshot: {},
       startTime: 0,
-      testResults: [{testFilePath: 'root/dir/flaky.test.js', testResults}],
+      testResults: [
+        {displayName, testFilePath: 'root/dir/flaky.test.js', testResults},
+      ],
     });
     return results.join('');
   };
@@ -359,6 +362,15 @@ describe('flaky tests', () => {
     ]);
 
     expect(output).toMatchSnapshot();
+  });
+
+  test('shows the project of a test', () => {
+    const output = run(
+      [{ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'a'}],
+      {color: 'blue', name: 'frontend'},
+    );
+
+    expect(output).toMatch(/ frontend .*flaky\.test\.js/);
   });
 
   test('prints nothing without a flaky test', () => {

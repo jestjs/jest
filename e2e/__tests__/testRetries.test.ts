@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
-import runJest from '../runJest';
+import runJest, {json as runWithJson} from '../runJest';
 
 skipSuiteOnJasmine();
 
@@ -49,6 +49,23 @@ describe('Test Retries', () => {
       '  __tests__/e2e.test.js › retries (failed 3 times)',
       '  __tests__/entireDescribe.test.js › retries after a failure (failed 1 time)',
     ]);
+  });
+
+  it('has the number of failed attempts in the JSON output', () => {
+    const {json} = runWithJson('test-retries', [
+      '--runInBand',
+      'control.test.js',
+      'e2e.test.js',
+    ]);
+
+    expect(
+      Object.fromEntries(
+        json.testResults.map(({assertionResults, name}) => [
+          path.basename(name),
+          assertionResults[0].failedAttempts,
+        ]),
+      ),
+    ).toEqual({'control.test.js': 0, 'e2e.test.js': 3});
   });
 
   it('has no list of flaky tests when none passed on a retry', () => {
