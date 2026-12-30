@@ -70,6 +70,19 @@ test('adds the frames of every caller once when transforms are nested', () => {
   expect(countImportingFrames(error)).toBe(1);
 });
 
+test('adds the frames of the caller when all captured frames are hidden', () => {
+  const error = importingFile(() => {
+    const hiddenError = new Error('Unknown option:\n.foo');
+    hiddenError.stack = String(hiddenError);
+    throw hiddenError;
+  });
+
+  expect(countImportingFrames(error)).toBe(1);
+  expect((error as Error).stack).toMatch(
+    /^Error: Unknown option:\n\.foo\n\s+at /,
+  );
+});
+
 test('keeps a stack that the transformer wrote without frames', () => {
   const error = new Error('cannot transform');
   error.stack = 'cannot transform\n\n> 1 | const = 1;';

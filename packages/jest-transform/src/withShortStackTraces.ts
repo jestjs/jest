@@ -36,8 +36,10 @@ function addCallerFrames(error: Error): void {
     }
 
     const stackLines = stack.split('\n');
-    // A stack without frames was written by the transformer.
-    if (!STACK_FRAME.test(stackLines.at(-1)!)) {
+    const hasFrames = STACK_FRAME.test(stackLines.at(-1)!);
+    // Babel can hide all captured frames, which leaves only the header. Any
+    // other stack without frames was written by the transformer.
+    if (!hasFrames && stack !== String(error)) {
       return;
     }
 
