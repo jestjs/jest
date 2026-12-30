@@ -6,16 +6,19 @@
  */
 
 /**
- * Measures what a passing assertion costs. `expect()` creates functions for
- * every registered matcher, so each case also runs with many custom matchers,
- * as a library like `jest-extended` adds.
+ * Measures what passing assertions and a failing `toBe` cost. A failure also
+ * creates an error with a stack and a message, which adds up in code that
+ * retries until an assertion passes. `expect()` creates functions for every
+ * registered matcher, so each case also runs with many custom matchers, as a
+ * library like `jest-extended` adds.
  *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
  */
 
+import * as assert from 'node:assert';
 import {Suite} from 'bench-node';
-import {expect} from 'expect';
+import {JestAssertionError, expect} from 'expect';
 import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 
 const CUSTOM_MATCHER_COUNT = 70;
@@ -50,6 +53,9 @@ async function runSuite(matchers: string) {
     expect(user).toEqual(
       expect.objectContaining({id: expect.any(Number), name: 'user'}),
     );
+  });
+  suite.add(`failing toBe, ${matchers}`, () => {
+    assert.throws(() => expect(1).toBe(2), JestAssertionError);
   });
 
   return suite.run();

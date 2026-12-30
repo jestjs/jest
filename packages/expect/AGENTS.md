@@ -81,6 +81,6 @@ Run it when you change `expect()` or a matcher's hot path. It loads `build/`, so
 node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
 ```
 
-It measures passing assertions, with only the built-in matchers and with many custom ones, because `expect()` creates functions for every registered matcher.
+It measures passing assertions and a failing `toBe`, which also creates an error with a stack and a message. Each case runs with only the built-in matchers and with many custom ones, because `expect()` creates functions for every registered matcher.
 
 `equals` has its own benchmark in `packages/expect-utils/__benchmarks__/test.mts`. If the testers that `toEqual`, `toStrictEqual` or `toMatchObject` pass change in `matchers.ts`, change them there too.
