@@ -257,14 +257,10 @@ export const iterableEquality = (
   aStack.push(a);
   bStack.push(b);
 
+  // Rebuild the tester from the original list at each depth. Reusing the
+  // parent's wrapper would compare nested cycles against a stale stack.
   const iterableEqualityWithStack = (a: any, b: any) =>
-    iterableEquality(
-      a,
-      b,
-      [...filteredCustomTesters],
-      [...aStack],
-      [...bStack],
-    );
+    iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
   // Replace any instance of iterableEquality with the new
   // iterableEqualityWithStack so we can do circular detection

@@ -788,6 +788,18 @@ describe('iterableEquality', () => {
     expect(iterableEquality(a, b)).toBe(true);
   });
 
+  test('compares a self-referencing Map nested inside a Set', () => {
+    const createSet = (value: number) => {
+      const map = new Map<string, unknown>();
+      map.set('self', map);
+      map.set('value', value);
+      return new Set([map]);
+    };
+
+    expect(iterableEquality(createSet(1), createSet(1))).toBe(true);
+    expect(iterableEquality(createSet(1), createSet(2))).toBe(false);
+  });
+
   test('returns true when given nested Sets', () => {
     expect(
       iterableEquality(
