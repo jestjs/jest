@@ -72,7 +72,11 @@ import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const MODES = [
   'cjs',
@@ -402,9 +406,9 @@ try {
     console.log(
       `${mode}  total ${total.toFixed(0)} ms   startup ${floor.toFixed(
         0,
-      )} ms   modules ${(total - floor).toFixed(0)} ms   (samples ${samples
-        .map(sample => sample.toFixed(0))
-        .join(' ')})`,
+      )} ms   modules ${(total - floor).toFixed(0)} ms   (samples ${formatSamples(
+        samples,
+      )})`,
     );
   }
 } finally {
