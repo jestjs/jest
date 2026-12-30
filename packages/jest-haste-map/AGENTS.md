@@ -53,10 +53,17 @@ Key files to know:
 
 ## Benchmark
 
-Run it when you change `buildHasteMap` or `processFile`:
+Run it when you change `buildHasteMap`, `processFile`, the node crawler, `lib/walk.ts` or `CacheManager`:
 
 ```bash
 node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 100000
+node --allow-natives-syntax packages/jest-haste-map/__benchmarks__/test.mts 10000 crawl
 ```
 
-The argument is the number of files. It loads `src` through Babel, so edits to this package need no build. Both cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.
+The first argument is the number of files. The optional second one picks a group of cases, all of them run without it:
+
+- `build`: `buildHasteMap` in memory, with and without a removed file.
+- `crawl`: `nodeCrawl` over generated files in a temporary directory, with the native `find` and with the Node walker. The native case is skipped where `find` is not supported, as on Windows.
+- `cache`: `CacheManager.persist` and `CacheManager.read`.
+
+It loads `src` through Babel, so edits to this package need no build. Both `build` cases reuse one haste map between calls, which is only valid while `buildHasteMap` leaves an equivalent map behind.
