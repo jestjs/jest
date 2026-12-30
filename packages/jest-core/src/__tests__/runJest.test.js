@@ -14,6 +14,11 @@ import runJest from '../runJest';
 
 jest.mock('@jest/console');
 jest.mock('exit-x', () => ({__esModule: true, default: jest.fn()}));
+jest.mock(
+  'test-results-processor',
+  () => async results => ({...results, processed: true}),
+  {virtual: true},
+);
 
 describe('runJest', () => {
   let stderrSpy;
@@ -62,6 +67,7 @@ describe('runJest with collectTests', () => {
         collectTests: true,
         rootDir: '',
         testPathPatterns: new TestPathPatterns([]),
+        testResultsProcessor: 'test-results-processor',
         testSequencer: require.resolve('@jest/test-sequencer'),
         ...globalConfig,
       },
@@ -71,25 +77,24 @@ describe('runJest with collectTests', () => {
       testWatcher: {isInterrupted: () => false},
     });
 
-  test('handles no tests found', async () => {
+  test('processes empty results without JSON', async () => {
     const onComplete = jest.fn();
     const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
 
-    await collect(onComplete);
+    try {
+      await collect(onComplete);
 
-    expect(consoleSpy).toHaveBeenCalledWith('No tests found.');
-    expect(onComplete).toHaveBeenCalledWith(
-      expect.objectContaining({numTotalTests: 0}),
-    );
-    consoleSpy.mockRestore();
+      expect(consoleSpy).toHaveBeenCalledWith('No tests found.');
+      expect(onComplete).toHaveBeenCalledTimes(1);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({numTotalTests: 0, processed: true}),
+      );
+    } finally {
+      consoleSpy.mockRestore();
+    }
   });
 
   test('writes the processed JSON before calling onComplete when no tests match', async () => {
-    jest.mock(
-      'test-results-processor',
-      () => async results => ({...results, processed: true}),
-      {virtual: true},
-    );
     const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
     const outputFile = path.join(dir, 'results.json');
     const onComplete = jest.fn(results => {
@@ -97,11 +102,7 @@ describe('runJest with collectTests', () => {
     });
 
     try {
-      await collect(onComplete, {
-        json: true,
-        outputFile,
-        testResultsProcessor: 'test-results-processor',
-      });
+      await collect(onComplete, {json: true, outputFile});
 
       expect(onComplete).toHaveBeenCalledTimes(1);
       expect(onComplete).toHaveBeenCalledWith(

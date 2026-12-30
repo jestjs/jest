@@ -125,10 +125,14 @@ describe('jest --collect-tests', () => {
   };
 
   test('prints empty JSON results when no test files match', () => {
+    const beforeRun = Date.now();
     const {exitCode, stdout} = runJest('each', noMatchArgs);
 
     expect(exitCode).toBe(0);
-    expect(JSON.parse(stdout)).toMatchObject(emptyResults);
+    const results = JSON.parse(stdout);
+    expect(results).toMatchObject(emptyResults);
+    expect(results.startTime).toBeGreaterThanOrEqual(beforeRun);
+    expect(results.startTime).toBeLessThanOrEqual(Date.now());
   });
 
   test('replaces stale JSON in --outputFile when no test files match', () => {

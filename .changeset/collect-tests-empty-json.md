@@ -2,4 +2,4 @@
 '@jest/core': patch
 ---
 
-Write empty JSON results to stdout or `--outputFile` when `--collectTests --json` matches no test files
+When `--collectTests` matches no test files, run the configured `testResultsProcessor` with or without `--json`. With `--json`, write empty results with a valid `startTime` to stdout or `--outputFile`.

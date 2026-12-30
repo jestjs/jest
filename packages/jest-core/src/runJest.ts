@@ -346,13 +346,14 @@ export default async function runJest({
     };
     if (!hasTests) {
       const results = makeEmptyAggregatedTestResult();
-      if (globalConfig.json) {
-        await processResults(results, resultOptions);
-      } else {
+      results.startTime = Date.now();
+
+      if (!globalConfig.json) {
         // eslint-disable-next-line no-console
         console.log('No tests found.');
-        onComplete?.(results);
       }
+
+      await processResults(results, resultOptions);
       return;
     }
 
