@@ -287,6 +287,7 @@ export type GlobalConfig = {
   listTests: boolean;
   maxConcurrency: number;
   maxWorkers: number;
+  mergeShards?: boolean;
   noStackTrace: boolean;
   nonFlagArgs: Array<string>;
   noSCM?: boolean;
@@ -304,9 +305,11 @@ export type GlobalConfig = {
   runInBand: boolean;
   runTestsByPath: boolean;
   rootDir: string;
+  saveShard?: 'all' | 'coverage' | 'results';
   seed: number;
   showSeed?: boolean;
   shard?: ShardConfig;
+  shardDirectory?: string;
   silent?: boolean;
   skipFilter: boolean;
   snapshotFormat: SnapshotFormat;
@@ -446,6 +449,7 @@ export type Argv = Arguments<
     lastCommit: boolean;
     logHeapUsage: boolean;
     maxWorkers: number | string;
+    mergeShards: boolean;
     moduleDirectories: Array<string>;
     moduleFileExtensions: Array<string>;
     moduleNameMapper: string;
@@ -469,12 +473,14 @@ export type Argv = Arguments<
     rootDir: string;
     roots: Array<string>;
     runInBand: boolean;
+    saveShard: string;
     seed: number;
     showSeed: boolean;
     selectProjects: Array<string>;
     setupFiles: Array<string>;
     setupFilesAfterEnv: Array<string>;
     shard: string;
+    shardDirectory: string;
     showConfig: boolean;
     silent: boolean;
     snapshotSerializers: Array<string>;
