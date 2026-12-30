@@ -65,7 +65,7 @@ Sync code paths must validate `vm.Module#status` before reuse:
 
 ## Tests
 
-- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests and sync-graph tests that need `linkRequests` (needs `--experimental-vm-modules`); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root copilot-instructions.md).
+- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests and sync-graph tests that need `linkRequests` (needs `--experimental-vm-modules`); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root `AGENTS.md`).
 - `internals/__tests__/` test files mirror production files 1:1; extend with new `describe` blocks rather than splitting. Their APIs are NOT a stability contract — change them in lockstep with the implementation.
 
 ## Benchmark
