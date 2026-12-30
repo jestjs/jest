@@ -141,6 +141,27 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads a global next to a function with a parameter of that name: conditional statement that reads a global next to a function with a parameter of that name 1`] = `
+
+require('x');
+
+function log(process) {}
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+function log(process) {}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads a parameter: conditional statement that reads a parameter 1`] = `
 
 function setup(useMock) {
@@ -206,6 +227,27 @@ import a from './a';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads another property than the code above it sets: conditional statement that reads another property than the code above it sets 1`] = `
+
+require('x');
+
+process.env.NODE_ENV = 'test';
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+process.env.NODE_ENV = 'test';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -245,6 +287,31 @@ if (process.env.MOCK) {
 }
 function _getJestObj() {
   const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with the counters of the coverage plugin: conditional statement with the counters of the coverage plugin 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  cov_1().s[0]++;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  cov_1().s[0]++;
   _getJestObj = () => jest;
   return jest;
 }
@@ -813,6 +880,27 @@ require('x');
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads a global next to a function with a parameter of that name: conditional statement that reads a global next to a function with a parameter of that name 1`] = `
+
+require('x');
+
+function log(process) {}
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+function log(process) {}
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads a parameter: conditional statement that reads a parameter 1`] = `
 
 function setup(useMock) {
@@ -878,6 +966,27 @@ import a from './a';
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads another property than the code above it sets: conditional statement that reads another property than the code above it sets 1`] = `
+
+require('x');
+
+process.env.NODE_ENV = 'test';
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+process.env.NODE_ENV = 'test';
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
 
 require('x');
@@ -917,6 +1026,31 @@ if (process.env.MOCK) {
 }
 function _getJestObj() {
   const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with the counters of the coverage plugin: conditional statement with the counters of the coverage plugin 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  cov_1().s[0]++;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  cov_1().s[0]++;
   _getJestObj = () => jest;
   return jest;
 }

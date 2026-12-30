@@ -9,6 +9,8 @@
 import Module from 'node:module';
 import {pathToFileURL} from 'node:url';
 import * as path from 'path';
+import type * as babelCore from '@babel/core';
+import type {PluginObj} from '@babel/core';
 import prettier from '@prettier/sync';
 import pluginTester from 'babel-plugin-tester';
 import type {Options} from 'prettier';
@@ -50,6 +52,22 @@ describe('babel 8', () => {
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
 });
+
+// Adds a counter in front of every statement of a block, as the coverage
+// plugin does.
+function addCoverageCounters({template}: typeof babelCore): PluginObj {
+  const buildCounter = template.statement('cov_1().s[0]++;');
+  return {
+    visitor: {
+      ExpressionStatement(statement) {
+        const isCounter = statement.node.expression.type === 'UpdateExpression';
+        if (!isCounter && statement.parentPath.isBlockStatement()) {
+          statement.insertBefore(buildCounter());
+        }
+      },
+    },
+  };
+}
 
 function defineTests({
   babel,
@@ -428,7 +446,8 @@ function defineTests({
             if (useMock) jest.unmock('./a');
             a();
           `),
-          error: /it uses `_config.useMock`.*\nUse `jest.dontMock`/,
+          error:
+            /it uses a value from `.\/config`, which is loaded in the same block.\nUse `jest.dontMock`/,
         },
       'conditional statement that sets a variable of its block': {
         code: formatResult(`
@@ -460,6 +479,104 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'conditional statement with the counters of the coverage plugin': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [addCoverageCounters],
+        },
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a global next to a function with a parameter of that name':
+        {
+          code: formatResult(`
+            require('x');
+
+            function log(process) {}
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that reads another property than the code above it sets':
+        {
+          code: formatResult(`
+            require('x');
+
+            process.env.NODE_ENV = 'test';
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that reads a property that the code above it sets':
+        {
+          code: formatResult(`
+            require('x');
+
+            process.env.MOCK = '1';
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
+        },
+      'conditional statement that reads a parameter that the code above it sets':
+        {
+          code: formatResult(`
+            function setup(options) {
+              require('x');
+
+              options = {mock: true, ...options};
+              if (options.mock) {
+                jest.mock('a');
+              }
+            }
+          `),
+          error: /it uses `options`, which the code above it sets/,
+        },
+      'conditional statement that reads a `var` declared in a `try` above it': {
+        code: formatResult(`
+          require('x');
+
+          try {
+            var config = load();
+          } catch {}
+          if (config) jest.mock('a');
+        `),
+        error: /it uses `config`, which is declared in the same block/,
+      },
+      'conditional statement that reads a variable of its block and declares one of that name':
+        {
+          code: formatResult(`
+            require('x');
+
+            const value = true;
+            if (value) {
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          `),
+          error: /it uses `value`, which is declared in the same block/,
+        },
+      'conditional statement with a call in a `try`': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            try {
+              jest.mock('a');
+            } catch {}
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
       'conditional statement that holds other code': {
         code: formatResult(`
           require('x');

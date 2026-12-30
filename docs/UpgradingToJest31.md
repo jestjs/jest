@@ -111,23 +111,6 @@ With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeou
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
 
-### `jest.mock` in a conditional statement
-
-With `babel-jest`, a call that Jest hoists, such as [`jest.mock()`](/docs/jest-object#jestmockmodulename-factory-options), inside an `if`, a loop or a `switch` now moves to the top of its block together with that statement. It does not matter if the statement has braces:
-
-```js
-import banana from './banana';
-
-// Runs before `./banana` is loaded, with and without the braces.
-if (process.env.MOCK_BANANA) {
-  jest.mock('./banana');
-}
-```
-
-Jest 30 moved the statement only when it had no braces. With braces the call stayed below the imports, so the file's own import got the real module.
-
-Jest now throws when it cannot move the statement: when the statement uses a variable that the same block declares, or when it holds other code than hoisted calls. To mock from that point on, use [`jest.doMock()`](/docs/jest-object#jestdomockmodulename-factory-options) or [`jest.dontMock()`](/docs/jest-object#jestdontmockmodulename), which are not hoisted.
-
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
@@ -258,6 +241,65 @@ import config from './config.json' with {type: 'json'};
 
 const {default: data} = await import('./data.json', {with: {type: 'json'}});
 ```
+
+### `jest.mock` in a conditional statement
+
+With `babel-jest`, a call that Jest hoists, such as [`jest.mock()`](/docs/jest-object#jestmockmodulename-factory-options), inside an `if`, a loop or a `switch` now moves to the top of its block together with that statement. It does not matter if the statement has braces:
+
+```js
+import banana from './banana';
+
+// Runs before `./banana` is loaded, with and without the braces.
+if (process.env.MOCK_BANANA) {
+  jest.mock('./banana');
+}
+```
+
+Jest 30 moved the statement only when it had no braces. With braces the call stayed below the imports, so the file's own import got the real module.
+
+Jest now throws when it cannot move the statement. There are two causes.
+
+The statement uses a variable that the same block declares, or a value that the code above it sets. This includes an imported value, since imports are loaded below a hoisted statement:
+
+```js
+const isCI = Boolean(process.env.CI);
+
+// Error: it uses `isCI`, which is declared in the same block.
+if (isCI) {
+  jest.mock('./banana');
+}
+```
+
+Put the condition in the statement itself:
+
+```js
+if (process.env.CI) {
+  jest.mock('./banana');
+}
+```
+
+The statement holds other code than hoisted calls, such as a `console.log`, a `require`, an early `return` or a `try`:
+
+```js
+// Error: it holds other code than hoisted calls.
+if (process.env.CI) {
+  console.log('Mocking banana');
+  jest.mock('./banana');
+}
+```
+
+Move the other code out of the statement:
+
+```js
+if (process.env.CI) {
+  jest.mock('./banana');
+}
+if (process.env.CI) {
+  console.log('Mocking banana');
+}
+```
+
+If the call must stay where it is, use [`jest.doMock()`](/docs/jest-object#jestdomockmodulename-factory-options) or [`jest.dontMock()`](/docs/jest-object#jestdontmockmodulename), which are not hoisted. They only affect modules that are loaded after the call. A module that the file imports at the top is already loaded, so load it with `require` or `import()` after the call.
 
 ### Custom resolvers are not called for Jest's own modules
 
