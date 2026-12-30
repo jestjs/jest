@@ -73,7 +73,7 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
 }
 
 interface MapFile {
-  // `null` for a file that does not exist.
+  // `null` for a missing file, a failed `stat`, or a URL that is not on disk.
   modifiedTime: number | null;
   url: string;
 }
@@ -293,8 +293,8 @@ export class SourceMapCache {
     );
   }
 
-  // Returns `null` for a file that cannot be read and for a broken map, which
-  // has to be reported again.
+  // Returns `null` for a result that must not be kept: a file that exists but
+  // cannot be read, or a broken map, which has to be reported again.
   private loadAdjacent(generatedPath: string): AdjacentMap | null {
     const fileContent = this.reader.read(generatedPath);
 
@@ -331,7 +331,8 @@ export class SourceMapCache {
         return null;
       }
 
-      return {map: null, mapFile};
+      // A file with a modification time exists, so reading it can work next time.
+      return mapFile?.modifiedTime == null ? {map: null, mapFile} : null;
     }
 
     // An inline map's sources are relative to the file carrying it. Every other

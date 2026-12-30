@@ -475,6 +475,41 @@ describe('SourceMapCache', () => {
         expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
       });
 
+      test('stops using an external map that was removed', () => {
+        mockModifiedTimes(
+          new Map([
+            [adjacentMapPath, 1],
+            [generatedPath, 1],
+          ]),
+        );
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+
+        mockModifiedTimes(new Map([[generatedPath, 1]]));
+        existsSyncMock.mockImplementation(
+          filePath => filePath !== adjacentMapPath,
+        );
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+      });
+
+      test('reads an external map again after a failed read', () => {
+        mockModifiedTime(1);
+        mockFileContents(filePath => {
+          if (filePath === adjacentMapPath) {
+            throw new Error('EMFILE: too many open files');
+          }
+          return 'code();\n//# sourceMappingURL=out.js.map\n';
+        });
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
       test('reports a broken map for every cache', () => {
         mockModifiedTime(1);
         mockFileContents(filePath =>
