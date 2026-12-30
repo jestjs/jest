@@ -53,4 +53,4 @@ Run it when you change what happens between a `require` and the transformed code
 node packages/jest-transform/__benchmarks__/test.mts
 ```
 
-It times a test file that imports from a generated barrel file, with a cold and a warm transform cache.
+It has two scenarios, each with a cold and a warm transform cache. `barrel` times a test file that imports from a generated barrel file, with `babel-jest`. `cache` times many workers that load the same modules at the same time, with a transformer that does almost nothing. Run `cache` when you change how cache entries are read or written, by adding `3000 cache` to the command.
