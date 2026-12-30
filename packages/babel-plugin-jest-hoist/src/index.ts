@@ -323,9 +323,6 @@ function hasOneStatementBody(
   return STATEMENTS_WITH_ONE_STATEMENT_BODY.has(statement.type);
 }
 
-// Counts within a statement without a block, such as
-// `if (condition) jest.mock('a')`, since such a statement moves as a whole.
-
 type BlockDeclaration = {
   // Above its declaration a `var` is `undefined`. To read another kind throws.
   isVar: boolean;
@@ -566,7 +563,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             !mockStmt.isExpressionStatement() &&
             throwsAtTopOfBlock(
               mockStmt.node,
-              getBlockDeclarations(mockStmt.parentPath.node.body, t),
+              getBlockDeclarations(mockStmt.container as Array<Statement>, t),
               t,
             )
           ) {
