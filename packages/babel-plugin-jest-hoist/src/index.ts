@@ -562,6 +562,17 @@ function throwsAtTopOfBlock(
   );
 }
 
+const IMPORTS_AND_EXPORTS = new Set<string>([
+  'ExportAllDeclaration',
+  'ExportDefaultDeclaration',
+  'ExportNamedDeclaration',
+  'ImportDeclaration',
+]);
+
+function isImportOrExport(statement: Statement): boolean {
+  return IMPORTS_AND_EXPORTS.has(statement.type);
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -622,6 +633,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
+      const hoistedStatements = new Set<NodePath>();
       program.traverse({
         BlockStatement: {
           enter() {
@@ -637,9 +649,19 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             return;
           }
 
-          const mockStmt = callExpr.getStatementParent();
+          // A statement without a block moves as a whole, and can hold more
+          // than one call: `if (a) jest.mock('a'); else jest.unmock('a');`
+          const mockStmt = callExpr.findParent(
+            path =>
+              hoistedStatements.has(path) ||
+              (path.isStatement() && path.listKey != null),
+          );
 
-          if (!mockStmt?.parentPath.isBlock()) {
+          if (
+            !mockStmt?.isStatement() ||
+            hoistedStatements.has(mockStmt) ||
+            !mockStmt.parentPath.isBlock()
+          ) {
             return;
           }
           if (
@@ -654,10 +676,15 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               t,
             )
           ) {
-            return;
+            throw mockStmt.buildCodeFrameError(
+              'A statement without a block that holds a call such as `jest.mock` moves to the top of its block, above a variable that it reads.\n' +
+                'Put the call in a block, such as `if (condition) { jest.mock(...) }`, to keep the statement in place.\n',
+              ReferenceError,
+            );
           }
 
           stack.at(-1)!.calls.push(mockStmt.node);
+          hoistedStatements.add(mockStmt);
           mockStmt.remove();
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
@@ -679,6 +706,36 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       });
       const item = stack.pop()!;
       program.node.body.unshift(...item.vars, ...item.calls);
+
+      const getterName = this.jestObjGetterIdentifier?.name;
+      // An ES module has no `require`, and its imports run before its code.
+      if (getterName == null || !program.node.body.some(isImportOrExport)) {
+        return;
+      }
+      const jestImportName = program.scope.generateUidIdentifier(
+        JEST_GLOBALS_MODULE_JEST_EXPORT_NAME,
+      );
+      const getterIndex = program.node.body.findIndex(
+        statement =>
+          statement.type === 'FunctionDeclaration' &&
+          statement.id?.name === getterName,
+      );
+      program.node.body[getterIndex] = t.functionDeclaration(
+        t.identifier(getterName),
+        [],
+        t.blockStatement([t.returnStatement(t.cloneNode(jestImportName))]),
+      );
+      program.node.body.unshift(
+        t.importDeclaration(
+          [
+            t.importSpecifier(
+              jestImportName,
+              t.identifier(JEST_GLOBALS_MODULE_JEST_EXPORT_NAME),
+            ),
+          ],
+          t.stringLiteral(JEST_GLOBALS_MODULE_NAME),
+        ),
+      );
     },
   };
 }

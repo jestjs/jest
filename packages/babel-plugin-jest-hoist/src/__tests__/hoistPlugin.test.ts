@@ -31,6 +31,9 @@ const originalNodeRequire = createOriginalNodeRequire(
   pathToFileURL(__filename),
 );
 
+const STATEMENT_MOVES_ABOVE_VARIABLE =
+  /moves to the top of its block, above a variable that it reads/;
+
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
@@ -228,12 +231,35 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
-      'statement without a block that reads a variable of its block': {
+      'both branches of a statement without a block': {
         code: formatResult(`
           require('x');
 
-          const useMock = true;
-          if (useMock) jest.mock('a');
+          if (process.env.MOCK) jest.mock('a');
+          else if (process.env.UNMOCK) jest.unmock('a');
+          else jest.mock('b');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call in a block after `else`': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          else {
+            require('b');
+            jest.mock('b');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'loop without a block over its own values': {
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
         `),
         formatResult,
         snapshot: true,
@@ -280,8 +306,7 @@ function defineTests({
           const names = ['a'];
           for (const name of names) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'statement without a block that reads an import with the CommonJS transform':
         {
@@ -293,8 +318,7 @@ function defineTests({
           if (useMock) jest.mock('./a');
           a();
         `),
-          formatResult,
-          snapshot: true,
+          error: STATEMENT_MOVES_ABOVE_VARIABLE,
         },
       'statement without a block that reads a variable hoisted for a mock factory':
         {
@@ -325,8 +349,7 @@ function defineTests({
           var config = {mock: true};
           if (config.mock) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'statement without a block that reads a `const` that a plugin turns into a `var`':
         {
@@ -375,8 +398,7 @@ function defineTests({
           }
           if (Mode.On === 0) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'labeled statement without a block that reads a variable of its block': {
         code: formatResult(`
@@ -385,8 +407,7 @@ function defineTests({
           const useMock = true;
           label: if (useMock) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'statement without a block that reads an exported variable with the CommonJS transform':
         {
@@ -398,8 +419,7 @@ function defineTests({
           if (useMock) jest.mock('./a');
           a();
         `),
-          formatResult,
-          snapshot: true,
+          error: STATEMENT_MOVES_ABOVE_VARIABLE,
         },
       'loop without a block with a variable named as one of its block': {
         code: formatResult(`
@@ -430,8 +450,7 @@ function defineTests({
           const useMock = true;
           if (useMock || process.env.MOCK) jest.mock('a');
         `),
-          formatResult,
-          snapshot: true,
+          error: STATEMENT_MOVES_ABOVE_VARIABLE,
         },
       'statement without a block that reads a property of a `var` behind a guard':
         {
@@ -453,8 +472,7 @@ function defineTests({
           }
           if (Flags.mock) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'loop without a block that reads a variable of its block after its body':
         {
@@ -465,8 +483,7 @@ function defineTests({
           do jest.mock('a');
           while (again);
         `),
-          formatResult,
-          snapshot: true,
+          error: STATEMENT_MOVES_ABOVE_VARIABLE,
         },
       'loop without a block that sets a `var` of its block before it reads it':
         {
@@ -550,8 +567,7 @@ function defineTests({
           let config;
           if ((config = process.env.MOCK)) jest.mock('a');
         `),
-        formatResult,
-        snapshot: true,
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
       'jest.spyOn call in class constructor': {
         code: formatResult(`
@@ -567,6 +583,13 @@ function defineTests({
         `),
         formatResult,
         snapshot: true,
+      },
+      'statement without a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) jest.mock('./dep');
+        `),
+        error: STATEMENT_MOVES_ABOVE_VARIABLE,
       },
     },
     /* eslint-enable */

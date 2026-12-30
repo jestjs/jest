@@ -1,0 +1,34 @@
+# `babel-plugin-jest-hoist` — agent notes
+
+## What lives here
+
+The whole plugin is one file: `src/index.ts`. It moves calls to the functions in the `FUNCTIONS` table (`jest.mock`, `jest.unmock`, `jest.deepUnmock`, `jest.enableAutomock`, `jest.disableAutomock`) to the top of their block. With CommonJS output that puts them above the `require` calls that the CommonJS transform makes from the `import` statements. With ES module output the imports run first anyway.
+
+- A call moves only when its entry in `FUNCTIONS` accepts its arguments. `jest.unmock(name)` and `jest.mock(name)` with a variable stay in place. A `jest.mock` call whose second argument is not an inline function throws.
+- The `ExpressionStatement` visitor finds such a call when the call is its own statement, so `condition && jest.mock('a')` stays in place. It replaces its `jest` object with a `_getJestObj()` call and records that getter call in `hoistedJestGetters`.
+- `post` runs after the other plugins. It moves the statement of each recorded getter call, and the variables in `hoistedVariables`, to the top of their block. A statement in a `switch` case or a class static block stays in place, but a constant that its factory uses moves out of the `case`. For a call in a statement without a block, such as `if (condition) jest.mock('a')`, the whole statement moves. When the statement reads a variable of its block that has no value at the top, the plugin throws.
+- `FUNCTIONS.mock` checks every identifier that a mock factory reads from outside itself. Allowed are the names in `ALLOWED_IDENTIFIERS` when they are globals, names with a `mock` prefix in any case, coverage variables, `jest` as a named import from `@jest/globals` when the `jest.mock` call is at the top level, and constants with a pure value that are declared in the scope of the `jest.mock` call. Those constants are hoisted with the call. Anything else throws "Invalid variable access".
+
+## What a change has to handle
+
+- `post` sees the output of the other plugins. An `import`, a `const` or a `let` can be a `var` by then. A `var` that is read above its assignment is `undefined`, where a `const` or a `let` throws and an import already has its value. Check a change with ES module output and with CommonJS output, and with `const` compiled to `var`.
+- Calls nest. A mock factory, or a statement that moves, can hold another hoisted call or a variable that another factory uses.
+
+## A pattern the plugin can't handle gets a clear error
+
+This is the rule for a change to the plugin. When the input is not allowed, or the plugin has no correct way to handle it, the plugin throws at compile time with `buildCodeFrameError` and a message that names the problem, like "Invalid variable access" does. A user who needs the pattern can then open an issue.
+
+A change does not add output that works halfway or breaks silently:
+
+- a mock that applies too late, or not at all, without an error
+- output that compiles and then throws at run time for a reason the plugin can see
+- a guess about what the user meant
+
+A mock applies too late when its call runs below the top of its own block although the plugin moved it. A call in a block is hoisted to the top of that block, not of the file. A call that the plugin leaves where the source has it, such as one in a `switch` case, keeps the order of the source and is not too late.
+
+A change that stops moving a call that moves today breaks mocks without an error. It needs a reason, and its changeset names the pattern.
+
+## Tests
+
+- `src/__tests__/hoistPlugin.test.ts` runs every case with Babel 7 and with Babel 8 through `babel-plugin-tester`. A case is a snapshot of the output, or `error: /regex/` for input that the plugin rejects.
+- `yarn jest e2e/__tests__/babelPluginJestHoist.test.ts` runs the built plugin through `babel-jest`, so run `yarn build:js` first. It covers `e2e/babel-plugin-jest-hoist` with CommonJS output and `e2e/babel-plugin-jest-hoist-esm` with ES modules. A change that the output snapshot can't prove, such as the order in which modules load, belongs there.
