@@ -27,11 +27,14 @@
  *   node packages/jest-core/__benchmarks__/test.mts 50000
  *
  * The argument is the number of source files. Without it, the benchmark runs
- * with 1,000 and with 10,000 files. Read `per extra project`: the difference
- * between the two totals, divided by the 25 extra projects. It is a small
- * difference between two larger numbers, so a few ms are noise. If it grows
- * about as fast as the number of files, the projects no longer share the index.
- * To compare two revisions, alternate between the two builds.
+ * with 1,000 and with 10,000 files. The output shows how many indexes the 26
+ * projects used: more than 1 means that they no longer share one.
+ *
+ * `per extra project` is the difference between the two totals, divided by the
+ * 25 extra projects. It grows with the number of files even with one index,
+ * because every project searches all files for its tests. It is a small
+ * difference between two larger numbers, so a few ms are noise. To compare two
+ * revisions, alternate between the two builds.
  */
 
 import * as os from 'node:os';
@@ -46,6 +49,7 @@ import {
 const PROJECTS = 26;
 const FILES_PER_DIRECTORY = 100;
 const DEFAULT_FILE_COUNTS = [1000, 10_000];
+const INDEX_COUNT_FILE = 'index-count.txt';
 
 const CONFIG = `
 const project = {
@@ -70,6 +74,7 @@ module.exports = {
 // An error from `getLastError` makes Jest exit with a non-zero code.
 const CHECK_REPORTER = `
 const assert = require('node:assert');
+const fs = require('node:fs');
 const path = require('node:path');
 
 module.exports = class CheckReporter {
@@ -96,6 +101,10 @@ module.exports = class CheckReporter {
           'source files in the index',
         );
       }
+      fs.writeFileSync(
+        path.join(__dirname, '${INDEX_COUNT_FILE}'),
+        String(indexes.size),
+      );
     } catch (error) {
       this.error = error;
       console.error(error);
@@ -171,6 +180,9 @@ try {
 
     const oneSamples = timeProjects(cwd, fileCount, 1);
     const manySamples = timeProjects(cwd, fileCount, PROJECTS);
+    const indexCount = Number(
+      fs.readFileSync(path.join(cwd, INDEX_COUNT_FILE), 'utf8'),
+    );
     const one = median(oneSamples);
     const many = median(manySamples);
 
@@ -178,7 +190,7 @@ try {
       [
         `${String(fileCount).padStart(6)} files`,
         `1 project ${one.toFixed(0)} ms`,
-        `${PROJECTS} projects ${many.toFixed(0)} ms`,
+        `${PROJECTS} projects ${many.toFixed(0)} ms with ${indexCount} ${indexCount === 1 ? 'index' : 'indexes'}`,
         `per extra project ${((many - one) / (PROJECTS - 1)).toFixed(1)} ms`,
         `(samples ${formatSamples(oneSamples)}, ${formatSamples(manySamples)})`,
       ].join(' | '),
