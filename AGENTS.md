@@ -242,7 +242,7 @@ Description of the change, in one paragraph
 - `none` marks a changed package that needs no release. Changes to only tests, Markdown or `devDependencies` need no changeset.
 - Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
 
-`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
+`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. A package whose only change is its `.npmignore` gets a warning, and the check still passes. One logical change per commit; don't squash unrelated work.
 
 ## When in doubt
 
