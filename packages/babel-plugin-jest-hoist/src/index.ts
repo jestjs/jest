@@ -392,7 +392,9 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
   const createJestGlobalsGetter = template.statement`
     function GETTER_NAME() {
-      return require("JEST_GLOBALS_MODULE_NAME");
+      const jestGlobals = require("JEST_GLOBALS_MODULE_NAME");
+      GETTER_NAME = () => jestGlobals;
+      return jestGlobals;
     }
   `;
 

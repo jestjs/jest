@@ -227,6 +227,16 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'import from `@jest/globals` with a `mock` prefix within a mock factory':
+        {
+          code: formatResult(`
+          import {expect as mockExpect, jest} from '@jest/globals';
+
+          jest.mock('a', () => mockExpect.anything());
+        `),
+          formatResult,
+          snapshot: true,
+        },
       'shadowed `expect` within a mock factory': {
         code: formatResult(`
           import {expect, jest} from '@jest/globals';
