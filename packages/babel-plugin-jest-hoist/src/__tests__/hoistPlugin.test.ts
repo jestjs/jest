@@ -197,6 +197,28 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'exported variables used by a mock factory with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          export const value = 1;
+          export const other = 2;
+          const renamed = 3;
+
+          jest.mock('a', () => [value, renamed]);
+
+          export {renamed as first, renamed as second};
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a `for` statement used by a mock factory': {
+        code: formatResult(`
+          for (var value = 1; ; ) break;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'jest.spyOn call on the imported module': {
         code: formatResult(`
           jest.mock('some-module', () => {
