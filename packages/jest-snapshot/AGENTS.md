@@ -8,8 +8,8 @@ The non-obvious files:
 
 - `State.ts` — `SnapshotState`: one instance per test file. `match()` is called per assertion; `save()` is called at teardown and triggers all on-disk writes.
 - `InlineSnapshots.ts` — `saveInlineSnapshots(snapshots, rootDir, prettierPath)`. **Synchronous from the caller's perspective** even though it can call into prettier via a `synckit` worker.
-- `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds `toMatchInlineSnapshot(`...`)` template literals and patches them. The hairiest code in the package.
-- `worker.ts` — `synckit`-worker entry. Runs prettier in a child process so prettier 2 vs 3 differences are isolated from the main thread.
+- `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds ``toMatchInlineSnapshot(`...`)`` template literals and patches them. The hairiest code in the package.
+- `worker.ts` — `synckit`-worker entry. Runs prettier in a worker thread so prettier 2 vs 3 differences are isolated from the main thread.
 - `SnapshotResolver.ts` — maps test path → snapshot file path. Supports user-supplied `snapshotResolver` via `createTranspilingRequire`.
 
 Snapshot file I/O (`getSnapshotData`, `saveSnapshotFile`, `keyToTestName`, `testNameToKey`, `escapeBacktickString`, `normalizeNewlines`) lives in the sibling `@jest/snapshot-utils`.
@@ -41,7 +41,7 @@ Don't touch the format unless you're prepared to migrate every existing `*.snap`
 
 `processInlineSnapshotsWithBabel(snapshots, sourceFile, snapshotMatcherNames)` finds call sites by matcher name in `CallExpression.callee.property`. The `snapshotMatcherNames` array is populated by the traversal itself from names it discovers — but only those that literally appear at the call site. **A matcher imported under a different name from another module is invisible to the patcher**.
 
-Two call-shape cases: `expect(x).toMatchInlineSnapshot()` (no arg → insert fresh `TemplateLiteral`) and `expect(x).toMatchInlineSnapshot(\`...\`)`(existing → overwrite`quasis[0].value.raw`).
+Two call-shape cases: `expect(x).toMatchInlineSnapshot()` (no arg → insert fresh `TemplateLiteral`) and ``expect(x).toMatchInlineSnapshot(`...`)`` (existing → overwrite `quasis[0].value.raw`).
 
 Don't change the AST node kind. `TemplateLiteral` with a single `TemplateElement` is what tests assert. `StringLiteral` would syntactically work but breaks prettier's template-literal indent handling.
 
