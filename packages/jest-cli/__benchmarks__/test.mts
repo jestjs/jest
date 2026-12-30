@@ -35,7 +35,7 @@ import {spawnSync} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median} from '../../../benchmarks/timeJest.mts';
+import {formatSamples, median} from '../../../benchmarks/timeJest.mts';
 
 type Case = {
   args: Array<string>;
@@ -205,9 +205,8 @@ function report(name: string, samples: Array<Sample>) {
     const sorted = samples
       .map(sample => sample[key])
       .sort((left, right) => left - right);
-    const list = sorted.map(sample => sample.toFixed(0)).join(' ');
     console.log(
-      `  ${key.padEnd(4)}  median ${median(sorted).toFixed(1)} ms (${list})`,
+      `  ${key.padEnd(4)}  median ${median(sorted).toFixed(1)} ms (${formatSamples(sorted)})`,
     );
   }
 }
