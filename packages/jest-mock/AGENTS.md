@@ -38,6 +38,16 @@ export const fn = JestMock.fn.bind(JestMock);
 
 `_makeComponent` is the inner factory: it picks `function`/`array`/`regexp`/`object`/etc. paths based on `metadata.type`. The class prototype chain is walked and each method's slots are mocked. Adding a new mock-able shape means adding a `MockMetadataType` value, a metadata extractor branch in `getMetadata`, and a `_generateMock` branch.
 
+## Benchmark
+
+Run it when you change how mocks are created, called or restored, or when you change automocking. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/jest-mock/__benchmarks__/test.mts
+```
+
+`getMetadata` and `generateFromMetadata` are separate cases, because `jest-runtime` reads the metadata of a module once and can generate mocks from it many times.
+
 ## Tests
 
 `__typetests__/` (especially `mock-functions.test.ts`, `Mocked.test.ts`, `utility-types.test.ts`) is the **canonical reference for typed mock usage**. When adding a new public type, add a typetest.
