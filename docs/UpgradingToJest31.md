@@ -63,11 +63,11 @@ A `.` that follows a `$variable` and is not part of its key path stays in the ti
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
-### Dotted keys in `.each` titles
+### Dotted keys and partial matches in `.each` titles
 
-Title interpolation now prefers the longest matching row key, including literal dots, before following a nested path. For a row with both `{user: {name: 'Lin'}, 'user.name': 'Sam'}`, `$user.name` resolves to `Sam` instead of `Lin`. Rename a conflicting key if you intend to access the nested value.
+Jest now uses the longest matching row key, including literal dots, before following a nested path. For the row `{user: {name: 'Lin'}, 'user.name': 'Sam'}`, `$user.name` gives `Sam`, where Jest 30 gave `Lin`. Rename the dotted key to keep using the nested value.
 
-A row key no longer matches the prefix of a longer path segment. For example, with only a `user` key, `$users` stays in the title instead of interpolating `$user` and leaving `s`.
+A key no longer matches if the next character is an ASCII letter, a digit or an underscore. With only a `user` key, `$users` stays in the title. Likewise, with only a `'user.name'` key, `$user.names` stays in the title. Jest 30 printed the whole row in both cases.
 
 Snapshots of affected tests are stored under the new title. Run Jest with `-u` to update them.
 

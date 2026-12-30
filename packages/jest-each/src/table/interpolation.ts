@@ -29,18 +29,15 @@ export const interpolateVariables = (
     return title.replace('$#', `${index}`);
   }
 
+  const alternation = keys.map(escapeStrForRegex).join('|');
   // A column must not match inside a longer path segment.
-  const alternation = keys
-    .map(key => `${escapeStrForRegex(key)}(?!\\w)`)
-    .join('|');
-  
-  const variable = new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g');
+  const variable = new RegExp(`\\$(${alternation})(?!\\w)(?:\\.\\w+)*`, 'g');
 
   return title
     .replaceAll(variable, (match, key: string) => {
-      // Only dots after the matched column name separate path segments.
+      // The suffix is empty or starts with a dot, so its first part is empty.
       const keyPath = match.slice(key.length + 1).split('.');
-      keyPath[0] = key + keyPath[0];
+      keyPath[0] = key;
       const value = getPath(template, keyPath);
 
       return isPrimitive(value)
