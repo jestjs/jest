@@ -225,11 +225,13 @@ describe('summaryThreshold option', () => {
         failureMessage: 'FailureMessage1',
         numFailingTests: 1,
         testFilePath: 'path1',
+        testResults: [],
       },
       {
         failureMessage: 'FailureMessage2',
         numFailingTests: 1,
         testFilePath: 'path2',
+        testResults: [],
       },
     ],
   };
@@ -285,6 +287,7 @@ test('keeps characters outside the BMP intact in the failure summary', () => {
     numFailingTests: 1,
     perfStats: {runtime: 0, slow: false},
     testFilePath: '/root/a.test.js',
+    testResults: [],
   };
   const aggregatedResults = {
     numFailedTestSuites: 1,
@@ -319,4 +322,50 @@ test('snapshots needs update from a script that npm runs on publish', () => {
 
   // `npm prepublish` is not a command.
   expect(results.join('')).toContain('run `npm run prepublish -- -u`');
+});
+
+describe('flaky tests', () => {
+  const run = testResults => {
+    requireReporter();
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      numPassedTestSuites: 1,
+      numPassedTests: 1,
+      numTotalTestSuites: 1,
+      numTotalTests: 1,
+      snapshot: {},
+      startTime: 0,
+      testResults: [{testFilePath: 'root/dir/flaky.test.js', testResults}],
+    });
+    return results.join('');
+  };
+
+  test('lists the tests that passed on a retry', () => {
+    const output = run([
+      {
+        ancestorTitles: ['outer', 'inner'],
+        failedAttempts: 1,
+        status: 'passed',
+        title: 'once',
+      },
+      {ancestorTitles: [], failedAttempts: 2, status: 'passed', title: 'twice'},
+      {ancestorTitles: [], failedAttempts: 0, status: 'passed', title: 'fine'},
+      {
+        ancestorTitles: [],
+        failedAttempts: 3,
+        status: 'failed',
+        title: 'broken',
+      },
+      {ancestorTitles: [], status: 'passed', title: 'other runner'},
+    ]);
+
+    expect(output).toMatchSnapshot();
+  });
+
+  test('prints nothing without a flaky test', () => {
+    expect(
+      run([
+        {ancestorTitles: [], failedAttempts: 0, status: 'passed', title: 'a'},
+      ]),
+    ).not.toContain('Flaky');
+  });
 });

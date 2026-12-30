@@ -1188,7 +1188,7 @@ Returns `true` if test environment has been torn down.
 
 ### `jest.retryTimes(numRetries, options?)`
 
-Runs failed tests n-times until they pass or until the max number of retries is exhausted.
+Runs failed tests n-times until they pass or until the max number of retries is exhausted. The summary at the end of the run lists the tests that passed on a retry. For custom reporters, `failedAttempts` of a test result has the number of failed attempts before the last one.
 
 ```js
 jest.retryTimes(3);

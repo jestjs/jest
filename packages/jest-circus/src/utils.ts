@@ -77,6 +77,7 @@ export const makeTest = (
   concurrent,
   duration: null,
   errors: [],
+  failedAttempts: 0,
   failing,
   fn,
   invocations: 0,
@@ -394,6 +395,7 @@ export const makeSingleTestResult = (
     duration: test.duration,
     errors: errorsDetailed.map(flattenErrorStack),
     errorsDetailed,
+    failedAttempts: test.failedAttempts,
     failing: test.failing,
     invocations: test.invocations,
     location,
@@ -545,6 +547,7 @@ export const parseSingleTestResult = (
   return {
     ancestorTitles,
     duration: testResult.duration,
+    failedAttempts: testResult.failedAttempts,
     failing: testResult.failing,
     failureDetails: testResult.errorsDetailed,
     failureMessages: [...testResult.errors],

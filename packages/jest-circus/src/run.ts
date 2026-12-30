@@ -175,6 +175,9 @@ const clearTestErrors = (
 ): void => {
   for (const [test, errorStart] of retryAttempt.errorsBeforeAttempt) {
     const errors = test.errors.slice(errorStart);
+    if (errors.length > 0) {
+      test.failedAttempts += 1;
+    }
     if (logErrorsBeforeRetry) {
       test.retryReasons.push(...errors);
     }

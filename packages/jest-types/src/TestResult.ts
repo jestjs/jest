@@ -28,6 +28,11 @@ export type AssertionResult = {
    * because it's not possible to serialize them correctly between workers.
    * However, information about them will be available in the `failureMessages`.
    */
+  /**
+   * How many attempts failed before the last one, with `jest.retryTimes()`. A
+   * test that passed with failed attempts is flaky.
+   */
+  failedAttempts?: number;
   failureDetails: Array<unknown>;
   failureMessages: Array<string>;
   fullName: string;

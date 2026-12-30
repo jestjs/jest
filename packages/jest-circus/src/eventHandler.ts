@@ -231,6 +231,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         event.test.retryReasons.push(...event.test.errors);
       }
       event.test.errors = [];
+      event.test.failedAttempts += 1;
       break;
     }
     case 'run_start': {

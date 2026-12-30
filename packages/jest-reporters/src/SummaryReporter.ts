@@ -12,7 +12,9 @@ import type {
   TestContext,
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
+import {pluralize} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import formatTestPath from './formatTestPath';
 import getResultHeader from './getResultHeader';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
@@ -82,6 +84,7 @@ export default class SummaryReporter extends BaseReporter {
     }
 
     this._printSummary(aggregatedResults, this._globalConfig);
+    this._printFlakyTests(aggregatedResults, this._globalConfig);
     this._printSnapshotSummary(aggregatedResults.snapshot, this._globalConfig);
 
     let message = getSummary(aggregatedResults, {
@@ -169,6 +172,31 @@ export default class SummaryReporter extends BaseReporter {
         );
       }
     }
+    this.log(''); // print empty line
+  }
+
+  private _printFlakyTests(
+    aggregatedResults: AggregatedResult,
+    globalConfig: Config.GlobalConfig,
+  ) {
+    const flakyTests = aggregatedResults.testResults.flatMap(
+      ({testFilePath, testResults}) =>
+        testResults
+          .filter(
+            ({failedAttempts, status}) => failedAttempts && status === 'passed',
+          )
+          .map(({ancestorTitles, failedAttempts = 0, title}) => {
+            const name = [...ancestorTitles, title].join(' \u203A ');
+            return `  ${formatTestPath(globalConfig, testFilePath)} \u203A ${name} (failed ${pluralize('time', failedAttempts)})`;
+          }),
+    );
+
+    if (flakyTests.length === 0) {
+      return;
+    }
+
+    this.log(chalk.bold.yellow('Flaky tests that passed on a retry'));
+    for (const flakyTest of flakyTests) this.log(flakyTest);
     this.log(''); // print empty line
   }
 

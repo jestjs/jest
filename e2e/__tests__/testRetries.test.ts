@@ -34,6 +34,29 @@ describe('Test Retries', () => {
     expect(result.stderr).not.toContain(logErrorsBeforeRetryErrorMessage);
   });
 
+  it('lists the tests that passed on a retry', () => {
+    const {stderr} = runJest('test-retries', [
+      '--runInBand',
+      '__tests__/e2e.test.js',
+      '__tests__/entireDescribe.test.js',
+      '__tests__/retry.test.js',
+    ]);
+    const lines = stderr.split('\n');
+    const start = lines.indexOf('Flaky tests that passed on a retry');
+
+    // Not the tests that ran again with a failed one, or that never passed.
+    expect(lines.slice(start + 1, lines.indexOf('', start)).sort()).toEqual([
+      '  __tests__/e2e.test.js › retries (failed 3 times)',
+      '  __tests__/entireDescribe.test.js › retries after a failure (failed 1 time)',
+    ]);
+  });
+
+  it('has no list of flaky tests when none passed on a retry', () => {
+    const {stderr} = runJest('test-retries', ['control.test.js']);
+
+    expect(stderr).not.toContain('Flaky tests');
+  });
+
   it('retries entire describe blocks after beforeAll failures', () => {
     const result = runJest('test-retries', ['entireDescribeBeforeAll.test.js']);
 
