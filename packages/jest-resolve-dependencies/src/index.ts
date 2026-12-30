@@ -81,7 +81,7 @@ export class DependencyResolver {
       } catch {
         // leave mockPath as null if nothing can be found
       }
-      mockPath ??= this._resolver.getMockPath(resolvedDependency);
+      mockPath ??= this._resolver.resolveMockPath(resolvedDependency);
 
       if (
         mockPath !== null &&

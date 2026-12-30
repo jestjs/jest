@@ -45,7 +45,6 @@ function makeResolver(
     getGlobalPaths: jest.fn(() => ['/g']),
     getMockModule: jest.fn(() => '/mock'),
     getMockModuleAsync: jest.fn(async () => '/mock-async'),
-    getMockPath: lookupsOwner.getMockPath.bind(lookupsOwner),
     getModule: jest.fn(() => '/m'),
     getModuleID: jest.fn(() => 'id'),
     getModuleIDAsync: jest.fn(async () => 'id-async'),
@@ -54,6 +53,7 @@ function makeResolver(
     getModulePaths: jest.fn(() => ['/p']),
     isCoreModule: jest.fn(() => false),
     normalizeCoreModuleSpecifier: jest.fn((n: string) => n),
+    resolveMockPath: lookupsOwner.resolveMockPath.bind(lookupsOwner),
     resolveModule: jest.fn((_from: string, to: string) => `/resolved/${to}`),
     resolveModuleAsync: jest.fn(
       async (_from: string, to: string) => `/resolved-async/${to}`,

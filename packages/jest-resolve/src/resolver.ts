@@ -688,7 +688,7 @@ export default class Resolver {
    * The path where the manual mock of the module at `modulePath` belongs,
    * whether or not that file exists.
    */
-  getMockPath(modulePath: string): string | null {
+  resolveMockPath(modulePath: string): string | null {
     if (this._options.mockResolver) {
       return loadMockResolver(this._options.mockResolver).resolveMockPath(
         modulePath,
