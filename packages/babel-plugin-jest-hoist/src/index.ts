@@ -315,6 +315,25 @@ function isImportOrExport(statement: Statement): boolean {
   return IMPORTS_AND_EXPORTS.has(statement.type);
 }
 
+// Another plugin can wrap the value in assignments, as the CommonJS transform
+// does for an export: `const a = exports.a = 1`. Those stay in place.
+function takeAssignments(
+  declarator: VariableDeclarator,
+  t: typeof babelCore.types,
+): Array<Statement> {
+  const {id, init} = declarator;
+  if (id.type !== 'Identifier' || init?.type !== 'AssignmentExpression') {
+    return [];
+  }
+  let innermost = init;
+  while (innermost.right.type === 'AssignmentExpression') {
+    innermost = innermost.right;
+  }
+  declarator.init = innermost.right;
+  innermost.right = t.identifier(id.name);
+  return [t.expressionStatement(init)];
+}
+
 /* eslint-disable sort-keys */
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
@@ -416,6 +435,10 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           varDecl.parentPath.assertVariableDeclaration();
 
           const {kind, declarations} = varDecl.parent as VariableDeclaration;
+          const assignments = takeAssignments(varDecl.node, t);
+          if (assignments.length > 0) {
+            varDecl.parentPath.insertAfter(assignments);
+          }
           if (declarations.length === 1) {
             varDecl.parentPath.remove();
           } else {
