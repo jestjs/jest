@@ -5,13 +5,13 @@
 The whole plugin is one file: `src/index.ts`. It moves calls to the functions in the `FUNCTIONS` table (`jest.mock`, `jest.unmock`, `jest.deepUnmock`, `jest.enableAutomock`, `jest.disableAutomock`) to the top of their block. With CommonJS output that puts them above the `require` calls that the CommonJS transform makes from the `import` statements. With ES module output the imports run first anyway.
 
 - A call moves only when its entry in `FUNCTIONS` accepts its arguments. `jest.unmock(name)` and `jest.mock(name)` with a variable stay in place. A `jest.mock` call whose second argument is not an inline function throws.
-- The `ExpressionStatement` visitor finds such a call, replaces its `jest` object with a `_getJestObj()` call and records that getter call in `hoistedJestGetters`.
-- `post` runs after the other plugins. It moves the statement of each recorded getter call, and the variables in `hoistedVariables`, to the top of their block. A statement in a `switch` case or a class static block stays in place. For a call in a statement without a block, such as `if (condition) jest.mock('a')`, the whole statement moves.
-- `FUNCTIONS.mock` checks every identifier that a mock factory reads from outside itself. Allowed are the names in `ALLOWED_IDENTIFIERS` when they are globals, names with a `mock` prefix in any case, coverage variables, `jest` from `@jest/globals`, and constants with a pure value that are declared in the scope of the `jest.mock` call. Those constants are hoisted with the call. Anything else throws "Invalid variable access".
+- The `ExpressionStatement` visitor finds such a call when the call is its own statement, so `condition && jest.mock('a')` stays in place. It replaces its `jest` object with a `_getJestObj()` call and records that getter call in `hoistedJestGetters`.
+- `post` runs after the other plugins. It moves the statement of each recorded getter call, and the variables in `hoistedVariables`, to the top of their block. A statement in a `switch` case or a class static block stays in place, but a constant that its factory uses moves out of the `case`. For a call in a statement without a block, such as `if (condition) jest.mock('a')`, the whole statement moves.
+- `FUNCTIONS.mock` checks every identifier that a mock factory reads from outside itself. Allowed are the names in `ALLOWED_IDENTIFIERS` when they are globals, names with a `mock` prefix in any case, coverage variables, `jest` as a named import from `@jest/globals` when the `jest.mock` call is at the top level, and constants with a pure value that are declared in the scope of the `jest.mock` call. Those constants are hoisted with the call. Anything else throws "Invalid variable access".
 
 ## What a change has to handle
 
-- `post` sees the output of the other plugins. An `import`, a `const` or a `let` can be a `var` by then, and a `var` that is read above its assignment is `undefined` where the original throws. Check a change with ES module output and with CommonJS output, and with `const` compiled to `var`.
+- `post` sees the output of the other plugins. An `import`, a `const` or a `let` can be a `var` by then. A `var` that is read above its assignment is `undefined`, where a `const` or a `let` throws and an import already has its value. Check a change with ES module output and with CommonJS output, and with `const` compiled to `var`.
 - Calls nest. A mock factory, or a statement that moves, can hold another hoisted call or a variable that another factory uses.
 
 ## A pattern the plugin can't handle gets a clear error
