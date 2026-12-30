@@ -12,4 +12,5 @@ test('uses the mocks that the resolver finds', () => {
   expect(require('../src/user')()).toBe('mocked user');
   expect(require('fs').readFileSync()).toBe('mocked fs');
   expect(require('some-package')()).toBe('mocked package');
+  expect(require('@scope/some-package')()).toBe('mocked scoped package');
 });

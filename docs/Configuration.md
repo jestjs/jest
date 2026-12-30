@@ -994,30 +994,32 @@ The path to a module that can resolve module\<->[manual mock](ManualMocks.md) pa
 const path = require('node:path');
 
 const sources = path.join(__dirname, 'src', path.sep);
-const mocks = path.join(__dirname, 'tests', 'mocks', path.sep);
-const packageMocks = path.join(mocks, 'packages', path.sep);
+const sourceMocks = path.join(__dirname, 'tests/mocks/src', path.sep);
+const packageMocks = path.join(__dirname, 'tests/mocks/packages', path.sep);
 
+/** @type {import('jest-util').MockResolver} */
 module.exports = {
-  // resolves from module to mock path, `src/user.js` to `tests/mocks/user.js`
-  resolveMockPath: modulePath => modulePath.replace(sources, mocks),
+  // resolves from module to mock path, `src/user.js` to `tests/mocks/src/user.js`
+  resolveMockPath: modulePath => modulePath.replace(sources, sourceMocks),
 
   // resolves from mock to module path, or to the name of a Node module
-  resolveModulePath(mockPath) {
-    if (mockPath.startsWith(packageMocks)) {
-      return path.relative(packageMocks, mockPath).replace(/\.js$/, '');
-    }
-    // `null` means that the file is not a mock
-    return mockPath.startsWith(mocks) ? mockPath.replace(mocks, sources) : null;
-  },
+  resolveModulePath: mockPath =>
+    mockPath.startsWith(packageMocks)
+      ? path.relative(packageMocks, mockPath).replace(/\.\w+$/, '')
+      : mockPath.replace(sourceMocks, sources),
 
   // Example module path, used for preflight consistency check of the implementation above
   modulePathForConsistencyCheck: path.join(sources, 'example.js'),
 };
 ```
 
-With this resolver, `jest.mock('./user')` in `src/account.js` uses `tests/mocks/user.js`. The files `lodash.js` and `@scope/project-name.js` in `tests/mocks/packages` mock the packages with those names. As with `__mocks__`, mocks of Node modules have to be in one of the [`roots`](#roots-arraystring), and are used without a call to `jest.mock()`, except for built-in modules such as `fs`.
+With this resolver, `jest.mock('./user')` in `src/account.js` uses `tests/mocks/src/user.js`. The files `lodash.js` and `@scope/project-name.js` in `tests/mocks/packages` mock the packages with those names. As with `__mocks__`, mocks of Node modules have to be in one of the [`roots`](#roots-arraystring), and are used without a call to `jest.mock()`, except for built-in modules such as `fs`.
 
-`resolveMockPath` can return `null`, or the path it was given, for a module that has no mock. Jest passes absolute paths to both functions. Jest does not transform the resolver. It can be an ES module with a `default` export, but not one with a top-level `await`.
+Jest passes absolute paths to both functions, and expects absolute paths back, or the name of a Node module from `resolveModulePath`. Both can also return `null`, or the path they were given: `resolveMockPath` for a module that has no mock, and `resolveModulePath` for a file that is not a mock.
+
+Jest does not transform the resolver. It can be an ES module with a `default` export, but not one with a top-level `await`. The `MockResolver` type is exported from `jest-util`.
+
+If Jest uses [Watchman](#watchman-boolean), run it once with [`--no-cache`](CLI.md#--cache) after you change a file that the resolver imports. Jest detects changes only in the resolver itself.
 
 ### `moduleDirectories` \[array&lt;string&gt;]
 

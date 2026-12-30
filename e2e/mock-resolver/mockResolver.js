@@ -5,28 +5,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+// The example in docs/Configuration.md
 const path = require('node:path');
 
-const sourceDirectory = path.join(__dirname, 'src');
-const mockDirectory = path.join(__dirname, 'mocks');
-const packageMockDirectory = path.join(mockDirectory, 'packages');
+const sources = path.join(__dirname, 'src', path.sep);
+const sourceMocks = path.join(__dirname, 'tests/mocks/src', path.sep);
+const packageMocks = path.join(__dirname, 'tests/mocks/packages', path.sep);
 
-const isInside = (directory, file) => file.startsWith(directory + path.sep);
-
+/** @type {import('jest-util').MockResolver} */
 module.exports = {
-  modulePathForConsistencyCheck: path.join(sourceDirectory, 'example.js'),
+  modulePathForConsistencyCheck: path.join(sources, 'example.js'),
 
-  resolveMockPath: modulePath =>
-    isInside(sourceDirectory, modulePath)
-      ? path.join(mockDirectory, path.relative(sourceDirectory, modulePath))
-      : null,
+  resolveMockPath: modulePath => modulePath.replace(sources, sourceMocks),
 
-  resolveModulePath(mockPath) {
-    if (isInside(packageMockDirectory, mockPath)) {
-      return path.basename(mockPath, '.js');
-    }
-    return isInside(mockDirectory, mockPath)
-      ? path.join(sourceDirectory, path.relative(mockDirectory, mockPath))
-      : null;
-  },
+  resolveModulePath: mockPath =>
+    mockPath.startsWith(packageMocks)
+      ? path.relative(packageMocks, mockPath).replace(/\.\w+$/, '')
+      : mockPath.replace(sourceMocks, sources),
 };
