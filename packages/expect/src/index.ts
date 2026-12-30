@@ -122,7 +122,12 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
   const names = Object.keys(allMatchers);
   // Kept, since `expect.extend` can replace a matcher before a modifier is used.
-  const matcherFns = names.map(name => allMatchers[name]);
+  // Not `map`, since a test can check the calls of a spy on it.
+  const matcherFns: Array<RawMatcherFn> = [];
+  let count = 0;
+  for (const name of names) {
+    matcherFns[count++] = allMatchers[name];
+  }
 
   const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
     createLazily(matchers => {

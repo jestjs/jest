@@ -319,3 +319,19 @@ test.each([
     });
   },
 );
+
+test.each(['forEach', 'map', 'push'] as const)(
+  '`expect()` does not call `Array.prototype.%s`, which a test can spy on',
+  name => {
+    const spy = jest.spyOn(Array.prototype, name);
+    let numCalls: number;
+    try {
+      jestExpect(1).toBe(1);
+      numCalls = spy.mock.calls.length;
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(numCalls).toBe(0);
+  },
+);
