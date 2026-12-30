@@ -304,27 +304,16 @@ if (process.env.MOCK) jest.mock('a');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
-function _typeof(o) {
-  '@babel/helpers - typeof';
-  return (
-    (_typeof =
-      'function' == typeof Symbol && 'symbol' == typeof Symbol.iterator
-        ? function (o) {
-            return typeof o;
-          }
-        : function (o) {
-            return o &&
-              'function' == typeof Symbol &&
-              o.constructor === Symbol &&
-              o !== Symbol.prototype
-              ? 'symbol'
-              : typeof o;
-          }),
-    _typeof(o)
-  );
+if (_helper(process.env.MOCK)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function _helper(value) {
+  return value;
 }
 require('x');
-if (_typeof(process.env.MOCK)) jest.mock('a');
 
 `;
 
@@ -358,9 +347,14 @@ if (process.env.MOCK) jest.mock('a');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+if ((_temp = process.env.MOCK)) _getJestObj().mock('a');
 var _temp;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
 require('x');
-if ((_temp = process.env.MOCK)) jest.mock('a');
 
 `;
 
@@ -1201,27 +1195,16 @@ if (process.env.MOCK) jest.mock('a');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
-function _typeof(o) {
-  '@babel/helpers - typeof';
-  return (
-    (_typeof =
-      'function' == typeof Symbol && 'symbol' == typeof Symbol.iterator
-        ? function (o) {
-            return typeof o;
-          }
-        : function (o) {
-            return o &&
-              'function' == typeof Symbol &&
-              o.constructor === Symbol &&
-              o !== Symbol.prototype
-              ? 'symbol'
-              : typeof o;
-          }),
-    _typeof(o)
-  );
+if (_helper(process.env.MOCK)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function _helper(value) {
+  return value;
 }
 require('x');
-if (_typeof(process.env.MOCK)) jest.mock('a');
 
 `;
 
@@ -1255,9 +1238,14 @@ if (process.env.MOCK) jest.mock('a');
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+if ((_temp = process.env.MOCK)) _getJestObj().mock('a');
 var _temp;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
 require('x');
-if ((_temp = process.env.MOCK)) jest.mock('a');
 
 `;
 

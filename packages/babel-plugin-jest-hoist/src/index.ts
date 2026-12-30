@@ -33,7 +33,7 @@ const hoistedJestExpressions = new WeakSet<Expression>();
 const hoistedStatements = new WeakSet<Node>();
 const COVERAGE_VARIABLE = /^(?:__)?cov/;
 // The function that the coverage plugin adds: `cov_1a2b3c`.
-const COVERAGE_FUNCTION = /^cov_/;
+const COVERAGE_FUNCTION_PREFIX = 'cov_';
 // Getters of the calls that the source has in a conditional statement.
 const conditionalJestGetters = new WeakSet<Node>();
 
@@ -451,7 +451,7 @@ function isCoverageCounter(node: Node): boolean {
   return (
     target.type === 'CallExpression' &&
     target.callee.type === 'Identifier' &&
-    COVERAGE_FUNCTION.test(target.callee.name)
+    target.callee.name.startsWith(COVERAGE_FUNCTION_PREFIX)
   );
 }
 
@@ -684,7 +684,7 @@ function getSiblingVariables(
 
   return variables.filter(variable => {
     const name = variable.path[0];
-    return name !== getterName && !COVERAGE_FUNCTION.test(name);
+    return name !== getterName && !name.startsWith(COVERAGE_FUNCTION_PREFIX);
   });
 }
 

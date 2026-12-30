@@ -82,22 +82,31 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
           t.cloneNode(temporary),
           statement.node.test,
         );
-        statement.skip();
       },
     },
   };
 }
 
-// Wraps the test of an `if` in a helper function that Babel adds to the file,
+// Wraps the test of an `if` in a call of a function that it adds to the file,
 // as the transform of `typeof` does for old targets.
 function addHelperCall({types: t}: typeof babelCore): PluginObj {
   return {
     visitor: {
-      IfStatement(statement, state) {
-        statement.node.test = t.callExpression(state.addHelper('typeof'), [
+      IfStatement(statement) {
+        const programScope = statement.scope.getProgramParent();
+        const helper = programScope.generateUidIdentifier('helper');
+        const value = t.identifier('value');
+        const declaration = t.functionDeclaration(
+          helper,
+          [value],
+          t.blockStatement([t.returnStatement(t.cloneNode(value))]),
+        );
+        (programScope.block as babelCore.types.Program).body.unshift(
+          declaration,
+        );
+        statement.node.test = t.callExpression(t.cloneNode(helper), [
           statement.node.test,
         ]);
-        statement.skip();
       },
     },
   };
