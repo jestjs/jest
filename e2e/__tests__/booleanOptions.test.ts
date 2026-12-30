@@ -10,8 +10,17 @@ import runJest from '../runJest';
 test('rejects a boolean option with another value', () => {
   const {exitCode, stderr} = runJest('each', ['--ci=1']);
 
-  expect(stderr).toContain(
-    'The --ci option must be true or false, but received "1".',
+  // Like other invalid options, after the help and without a stack trace.
+  expect(stderr).toMatch(
+    /\n\nThe --ci option must be true or false, but received "1"\.$/,
   );
   expect(exitCode).toBe(1);
+});
+
+test('prints the help with an invalid boolean option', () => {
+  const {exitCode, stderr, stdout} = runJest('each', ['--help', '--ci=1']);
+
+  expect(stdout).toContain('Usage: ');
+  expect(stderr).toBe('');
+  expect(exitCode).toBe(0);
 });

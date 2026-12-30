@@ -58,7 +58,10 @@ async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check)
+    .check(argv => {
+      args.checkBooleanValues(rawArgv);
+      return args.check(argv as Config.Argv);
+    })
     .parse();
 }
 
@@ -66,7 +69,6 @@ export async function buildArgv(
   maybeArgv?: Array<string>,
 ): Promise<Config.Argv> {
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  args.checkBooleanValues(rawArgv);
   const argv: Config.Argv =
     parseValidArgv(rawArgv) ?? (await parseWithYargs(rawArgv));
 

@@ -115,6 +115,13 @@ describe('checkBooleanValues', () => {
       'The --coverage option must be true or false, but received "--coverage.enabled=false".',
     ],
     ['--updateSnapshot.enabled', '--updateSnapshot'],
+    [
+      '--no-ci=1',
+      'The --no-ci option does not take a value, but received "--no-ci=1".',
+    ],
+    ['--no-ci=true', '--no-ci'],
+    ['--no-ci=', '--no-ci'],
+    ['--no-coverage.enabled', '--no-coverage'],
   ])('rejects %s', (arg, message) => {
     expect(() => checkBooleanValues(['foo', arg])).toThrow(message);
   });
@@ -127,6 +134,10 @@ describe('checkBooleanValues', () => {
     ['--ci="false"'],
     // For example `--ci=$CI`.
     ['--ci='],
+    ['--no-ci'],
+    ['--no-pass-with-no-tests'],
+    ['--no-color=1'],
+    ['-no-ci=1'],
     ['--bail=2'],
     ['--color=always'],
     ['--testTimeout=1'],

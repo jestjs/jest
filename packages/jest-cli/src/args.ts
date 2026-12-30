@@ -109,10 +109,21 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
 
     const [, name, property, value] =
       /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/.exec(arg) ?? [];
-    if (
-      !name ||
-      !booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()))
-    ) {
+    if (!name) {
+      continue;
+    }
+
+    if (!isBooleanOption(name)) {
+      // `yargs` ignores `--no-ci=1`, and `--no-coverage.enabled` turns coverage on.
+      if (
+        arg.startsWith('--no-') &&
+        isBooleanOption(name.slice('no-'.length)) &&
+        (property || value !== undefined)
+      ) {
+        throw new Error(
+          `The --${name} option does not take a value, but received "${arg}".`,
+        );
+      }
       continue;
     }
 
@@ -845,3 +856,6 @@ const booleanOptions = new Set(
     )
     .flatMap(([name, {alias}]) => (alias ? [name, alias as string] : [name])),
 );
+
+const isBooleanOption = (name: string) =>
+  booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()));
