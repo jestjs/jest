@@ -374,6 +374,24 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             path.node.body.unshift(...item.vars, ...item.calls);
           },
         },
+        StaticBlock: {
+          enter() {
+            stack.push({calls: [], vars: []});
+          },
+          exit(path) {
+            const item = stack.pop()!;
+            path.node.body.unshift(...item.vars, ...item.calls);
+          },
+        },
+        SwitchCase: {
+          enter() {
+            stack.push({calls: [], vars: []});
+          },
+          exit(path) {
+            const item = stack.pop()!;
+            path.node.consequent.unshift(...item.vars, ...item.calls);
+          },
+        },
         CallExpression(callExpr: NodePath<CallExpression>) {
           if (!hoistedJestGetters.has(callExpr.node)) {
             return;
@@ -381,7 +399,16 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
           const mockStmt = callExpr.getStatementParent();
 
-          if (!mockStmt?.parentPath.isBlock()) {
+          const parent = mockStmt?.parentPath;
+          if (
+            !mockStmt ||
+            !parent ||
+            !(
+              parent.isBlock() ||
+              parent.isStaticBlock() ||
+              parent.isSwitchCase()
+            )
+          ) {
             return;
           }
 
