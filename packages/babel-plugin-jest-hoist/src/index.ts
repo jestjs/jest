@@ -46,6 +46,7 @@ type JestGlobalsReferences = {
   jestObjects: Array<JestObjectPath>;
   others: Array<NodePath<Identifier>>;
 };
+const importsInModuleNames = new WeakMap<Program, Array<Identifier>>();
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -175,6 +176,9 @@ function isConstant(binding: Binding): boolean {
   );
 }
 
+// Constants that a factory uses and that move above a value that they read.
+const constantsAboveTheirDependencies = new WeakSet<VariableDeclarator>();
+
 // Collects a variable that a constant reads, and all that it reads in turn.
 // Returns `false` if one of them has no value at the top of the block, such as
 // a class or an import, so that none of them moves.
@@ -189,6 +193,9 @@ function collectDependencies(
       binding.kind === 'param' ||
       declarator.isCatchClause()
     );
+  }
+  if (constantsAboveTheirDependencies.has(declarator.node)) {
+    return false;
   }
   if (hoistedVariables.has(declarator.node) || collected.has(declarator.node)) {
     return true;
@@ -228,6 +235,8 @@ function hoistVariable(binding: Binding): boolean {
       for (const node of collected) {
         hoistedVariables.add(node);
       }
+    } else if (dependency) {
+      constantsAboveTheirDependencies.add(declarator.node);
     }
   }
   return true;
@@ -240,6 +249,63 @@ const FUNCTIONS = Object.create(null) as Record<
     jestGlobalsReferences: JestGlobalsReferences,
   ) => boolean
 >;
+
+// The module name runs with the hoisted call, so a variable of the same scope
+// that it uses must move with the call.
+function hoistVariablesOfModuleName(moduleName: NodePath): void {
+  const ids = new Set<NodePath<Identifier>>();
+  if (moduleName.isReferencedIdentifier()) {
+    ids.add(moduleName as NodePath<Identifier>);
+  } else {
+    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+    moduleName.traverse(IDVisitor, {ids});
+  }
+
+  for (const id of ids) {
+    const {name} = id.node;
+    const binding = id.scope.getBinding(name);
+    if (
+      binding?.scope !== moduleName.scope ||
+      binding.kind === 'param' ||
+      // A function declaration has its value at the top of its scope.
+      binding.kind === 'hoisted' ||
+      // The call stays within the loop or the `catch` that declares these.
+      binding.path.isCatchClause() ||
+      binding.path.parentPath?.parentPath?.isFor() ||
+      COVERAGE_VARIABLE.test(name)
+    ) {
+      continue;
+    }
+
+    // An import has a value at the top when the output keeps ES modules,
+    // which is known in `post`.
+    if (binding.kind === 'module') {
+      const program = binding.scope.getProgramParent().path.node as Program;
+      const imports = importsInModuleNames.get(program) ?? [];
+      importsInModuleNames.set(program, [...imports, id.node]);
+      continue;
+    }
+
+    const collected = new Set<VariableDeclarator>();
+    if (
+      binding.path.isVariableDeclarator() &&
+      collectDependencies(binding, collected)
+    ) {
+      for (const node of collected) {
+        hoistedVariables.add(node);
+      }
+      continue;
+    }
+
+    throw id.buildCodeFrameError(
+      `The module name of \`jest.mock()\` uses \`${name}\`, which has no ` +
+        'value yet where the hoisted call runs.\n' +
+        'Use a string, a constant with a value that has no side effects, ' +
+        'or `jest.doMock`, which is not hoisted.\n',
+      ReferenceError,
+    );
+  }
+}
 
 FUNCTIONS.mock = (args, jestGlobalsReferences) => {
   if (args.length === 1) {
@@ -256,6 +322,7 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
     }
 
     assertDoesNotAssignToJestGlobals(moduleFactory);
+    hoistVariablesOfModuleName(args[0]);
 
     const ids = new Set<NodePath<Identifier>>();
     const parentScope = moduleFactory.parentPath.scope;
@@ -1401,6 +1468,20 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     // in `post` to make sure we come after an import transform and can unshift above the `require`s
     post({path: program}) {
+      const [importInModuleName] = importsInModuleNames.get(program.node) ?? [];
+      const keepsImports = program.node.body.some(
+        statement => statement.type === 'ImportDeclaration',
+      );
+      if (importInModuleName && !keepsImports) {
+        throw program.hub.buildError(
+          importInModuleName,
+          `The module name of \`jest.mock()\` uses \`${importInModuleName.name}\`, ` +
+            'which is imported. The import is loaded below the hoisted call.\n' +
+            'Use a string, or `jest.doMock`, which is not hoisted.\n',
+          ReferenceError,
+        );
+      }
+
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];

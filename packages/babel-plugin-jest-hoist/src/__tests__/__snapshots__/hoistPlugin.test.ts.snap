@@ -1344,6 +1344,140 @@ const index = 1;
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a constant of its scope: module name from a constant of its scope 1`] = `
+
+require('x');
+
+const file = './a';
+jest.mock(file, () => 1);
+jest.mock((() => file)(), () => 2);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const file = './a';
+_getJestObj().mock(file, () => 1);
+_getJestObj().mock((() => file)(), () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a constant that reads a constant: module name from a constant that reads a constant 1`] = `
+
+require('x');
+
+const base = 'a';
+const name = base + '.js';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = 'a';
+const name = base + '.js';
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a loop variable and a \`catch\` parameter: module name from a loop variable and a \`catch\` parameter 1`] = `
+
+require('x');
+
+for (const name of ['a', 'b']) jest.mock(name, () => 1);
+for (let index = 0; index < 2; index++) {
+  jest.mock(String(index), () => 2);
+}
+try {
+  load();
+} catch (error) {
+  jest.mock(error.file, () => 3);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (const name of ['a', 'b']) _getJestObj().mock(name, () => 1);
+for (let index = 0; index < 2; index++) {
+  _getJestObj().mock(String(index), () => 2);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+try {
+  load();
+} catch (error) {
+  _getJestObj().mock(error.file, () => 3);
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a parameter, a global and a function declaration: module name from a parameter, a global and a function declaration 1`] = `
+
+function getName() {
+  return './a';
+}
+
+function setup(name) {
+  require('x');
+
+  jest.mock(name, () => 1);
+  jest.mock(process.env.MODULE, () => 2);
+  jest.mock(getName(), () => 3);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function getName() {
+  return './a';
+}
+function setup(name) {
+  _getJestObj().mock(name, () => 1);
+  _getJestObj().mock(process.env.MODULE, () => 2);
+  _getJestObj().mock(getName(), () => 3);
+  require('x');
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from an import: module name from an import 1`] = `
+
+import {name} from './names';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  return _jest;
+}
+import {name} from './names';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
 
 import * as JestGlobals from '@jest/globals';
@@ -3144,6 +3278,140 @@ function _getJestObj() {
 }
 require('x');
 const index = 1;
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a constant of its scope: module name from a constant of its scope 1`] = `
+
+require('x');
+
+const file = './a';
+jest.mock(file, () => 1);
+jest.mock((() => file)(), () => 2);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const file = './a';
+_getJestObj().mock(file, () => 1);
+_getJestObj().mock((() => file)(), () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a constant that reads a constant: module name from a constant that reads a constant 1`] = `
+
+require('x');
+
+const base = 'a';
+const name = base + '.js';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = 'a';
+const name = base + '.js';
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a loop variable and a \`catch\` parameter: module name from a loop variable and a \`catch\` parameter 1`] = `
+
+require('x');
+
+for (const name of ['a', 'b']) jest.mock(name, () => 1);
+for (let index = 0; index < 2; index++) {
+  jest.mock(String(index), () => 2);
+}
+try {
+  load();
+} catch (error) {
+  jest.mock(error.file, () => 3);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (const name of ['a', 'b']) _getJestObj().mock(name, () => 1);
+for (let index = 0; index < 2; index++) {
+  _getJestObj().mock(String(index), () => 2);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+try {
+  load();
+} catch (error) {
+  _getJestObj().mock(error.file, () => 3);
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a parameter, a global and a function declaration: module name from a parameter, a global and a function declaration 1`] = `
+
+function getName() {
+  return './a';
+}
+
+function setup(name) {
+  require('x');
+
+  jest.mock(name, () => 1);
+  jest.mock(process.env.MODULE, () => 2);
+  jest.mock(getName(), () => 3);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function getName() {
+  return './a';
+}
+function setup(name) {
+  _getJestObj().mock(name, () => 1);
+  _getJestObj().mock(process.env.MODULE, () => 2);
+  _getJestObj().mock(getName(), () => 3);
+  require('x');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from an import: module name from an import 1`] = `
+
+import {name} from './names';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  return _jest;
+}
+import {name} from './names';
 
 `;
 
