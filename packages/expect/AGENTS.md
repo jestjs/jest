@@ -11,7 +11,7 @@ The load-bearing files:
 - `asymmetricMatchers.ts` — `AsymmetricMatcher` base class plus the built-in factories.
 - `matchers.ts` / `spyMatchers.ts` / `toThrowMatchers.ts` — built-in matchers. Heavy files; each matcher needs careful formatting of call/return/diff output.
 
-Most equality logic (`equals`, `iterableEquality`, `subsetEquality`) lives in the sibling `expect-utils` package. The user-facing `expect.addEqualityTesters(...)` extends what `equals` knows about — that's the supported extension point for users' own types.
+Most equality logic lives in the sibling `expect-utils` package: `equals` in `jasmineUtils.ts`, `iterableEquality` and `subsetEquality` in `utils.ts`. The user-facing `expect.addEqualityTesters(...)` extends what `equals` knows about — that's the supported extension point for users' own types.
 
 ## Hard rules
 
@@ -23,8 +23,6 @@ Where new equality behaviour goes depends on the type:
 
 - **Node and browser globals** (`URL`, `Blob`, `File`, …): `equals` supports these itself. Add a case to its `Object.prototype.toString` switch for state that own keys don't show, such as prototype getters. Return `false` on a mismatch and `break` on a match, so that properties added to the object are still compared.
 - **Anything else**, such as a library's classes or semantics only some matchers need: add a `Tester` (custom equality tester) and leave `equals` alone.
-
-See `packages/expect-utils/src/utils.ts` for `iterableEquality`, `subsetEquality`, etc., and the user-facing `expect.addEqualityTesters(...)` API.
 
 ### `expect` and `@jest/expect` must resolve to the same realm
 
@@ -74,3 +72,15 @@ Public per-test state used by snapshot, assertion counting, and the runner. Nota
 ## Tests
 
 Property-based tests in `src/__tests__/matchers-*.property.test.ts` use `fast-check` arbitraries from `__arbitraries__/`. When changing the public matcher or `expect.extend` types, update the assertions under `__typetests__/`.
+
+## Benchmark
+
+Run it when you change `expect()` or a matcher's hot path. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
+```
+
+It measures passing assertions and a failing `toBe`, which also creates an error with a stack and a message. Each case runs with only the built-in matchers and with many custom ones, because `expect()` creates functions for every registered matcher.
+
+`equals` has its own benchmark in `packages/expect-utils/__benchmarks__/test.mts`. If the testers that `toEqual`, `toStrictEqual` or `toMatchObject` pass change in `matchers.ts`, change them there too.

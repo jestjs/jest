@@ -4,7 +4,7 @@
 
 Event-driven. Each global (`describe`, `test`, `beforeEach`, …) synchronously calls `dispatchSync` into `state.ts`, building a `DescribeBlock`/`TestEntry` tree. `run.ts` then walks the tree asynchronously. `eventHandler.ts` is the primary handler; `addEventHandler(handler)` registers additional observers (handlers array lives on `globalThis[EVENT_HANDLERS]` so it survives module isolation).
 
-The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.ts`: it installs globals, wires snapshot state, runs `setupFilesAfterFramework`, then calls `run()` and converts the result to a `TestResult`.
+The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapter.ts`. It calls `initialize` from `jestAdapterInit.ts`, which installs globals and wires snapshot state, then runs `setupFilesAfterEnv`, then calls `runAndTransformResultsToJestFormat`, which runs the tests and converts the result to a `TestResult`.
 
 ## Non-obvious behaviours
 
@@ -20,4 +20,16 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapterInit.t
 
 ## Tests
 
-`e2e/__tests__/circus-*.test.ts` for integration behaviour. `src/__tests__/` for utilities. The legacy runner (`jest-jasmine2`) is a sibling package — kept for compatibility but not the default.
+`e2e/__tests__/circus*.test.ts` (`circusConcurrent.test.ts` and so on) for integration behaviour. `src/__tests__/` for utilities. The legacy runner (`jest-jasmine2`) is a sibling package — kept for compatibility but not the default.
+
+## Benchmark
+
+Run it when you change event dispatching, the test tree or how tests and hooks run. It spawns the built CLI, so run `yarn build:js` first:
+
+```bash
+node packages/jest-circus/__benchmarks__/test.mts # every case, with 10,000 and 50,000 tests
+node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, hooks, nested
+node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
+```
+
+If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.

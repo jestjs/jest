@@ -6,7 +6,7 @@
 
 **State holders & caches**
 
-- `TestState` — `'loading' | 'inTest' | 'betweenTests' | 'tornDown'` machine + `isTornDown()` / `isBetweenTests()` / `bailIfTornDown(msg)` / `throwIfTornDown(msg)` / `throwIfBetweenTests(msg)` helpers
+- `TestState` — `'loading' | 'inTest' | 'betweenTests' | 'tornDown'` machine + `isTornDown()` / `bailIfTornDown(msg)` / `throwIfTornDown(msg)` / `throwIfBetweenTests(msg)` helpers
 - `MockState` — mock decisions, factories, virtual marks; also hosts `generateMock` (automock) at the bottom of the file
 - `ModuleRegistries` — CJS/ESM/mock registries with an isolation overlay for `jest.isolateModules`
 - `Resolution` — `jest-resolve` adapter with cjs/esm/manual-mock caches
@@ -65,7 +65,7 @@ Sync code paths must validate `vm.Module#status` before reuse:
 
 ## Tests
 
-- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests and sync-graph tests that need `linkRequests` (needs `--experimental-vm-modules`); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root copilot-instructions.md).
+- Pick the appropriate test gate: `testWithVmEsm` for legacy-path tests and sync-graph tests that need `linkRequests` (needs `--experimental-vm-modules`); `testWithSyncEsm` for sync-graph tests that need `hasAsyncGraph` (Node 24.9+). All come from `@jest/test-utils` (gate details in the root `AGENTS.md`).
 - `internals/__tests__/` test files mirror production files 1:1; extend with new `describe` blocks rather than splitting. Their APIs are NOT a stability contract — change them in lockstep with the implementation.
 
 ## Benchmark
@@ -73,7 +73,10 @@ Sync code paths must validate `vm.Module#status` before reuse:
 Run it when you change module loading. It spawns the built CLI, so run `yarn build:js` first:
 
 ```bash
-node packages/jest-runtime/__benchmarks__/test.mts 30 cjs # or esm; both if omitted
+node packages/jest-runtime/__benchmarks__/test.mts 30 cjs # or esm
+node packages/jest-runtime/__benchmarks__/test.mts 40 files
 ```
 
-Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It has its own timer because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.
+`cjs` and `esm` load a module tree that many times from one test file. `files` loads the CJS tree once from each of that many test files in one worker, so run it when you change what test files share, such as module lookups and transformed code. Without a mode, all three run with the same number.
+
+Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It uses `timeJest` from `benchmarks/timeJest.mts` because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.
