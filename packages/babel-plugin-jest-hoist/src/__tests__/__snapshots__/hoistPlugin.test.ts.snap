@@ -120,7 +120,8 @@ exports[`babel 7 babel-plugin-jest-hoist conditional statement below \`Object.as
 
 require('x');
 
-Object.assign(process.env, {NODE_ENV: 'test'});
+Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+Object.assign();
 if (process.env.MOCK) jest.mock('a');
 
 
@@ -135,7 +136,9 @@ function _getJestObj() {
 require('x');
 Object.assign(process.env, {
   NODE_ENV: 'test',
+  'npm-config': '1',
 });
+Object.assign();
 
 `;
 
@@ -1014,7 +1017,8 @@ exports[`babel 8 babel-plugin-jest-hoist conditional statement below \`Object.as
 
 require('x');
 
-Object.assign(process.env, {NODE_ENV: 'test'});
+Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+Object.assign();
 if (process.env.MOCK) jest.mock('a');
 
 
@@ -1029,7 +1033,9 @@ function _getJestObj() {
 require('x');
 Object.assign(process.env, {
   NODE_ENV: 'test',
+  'npm-config': '1',
 });
+Object.assign();
 
 `;
 

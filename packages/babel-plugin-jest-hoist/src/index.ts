@@ -594,14 +594,17 @@ function getPropertyNames(node: Node): Array<string> | null {
   }
   const names: Array<string> = [];
   for (const property of node.properties) {
-    if (
-      property.type === 'SpreadElement' ||
-      property.computed ||
-      property.key.type !== 'Identifier'
-    ) {
+    if (property.type === 'SpreadElement' || property.computed) {
       return null;
     }
-    names.push(property.key.name);
+    const {key} = property;
+    if (key.type === 'Identifier') {
+      names.push(key.name);
+    } else if (key.type === 'StringLiteral') {
+      names.push(key.value);
+    } else {
+      return null;
+    }
   }
   return names;
 }
@@ -625,7 +628,7 @@ function getPathsThatNodeSets(
     getStaticPath(node.callee)?.join('.') === 'Object.assign'
   ) {
     const [assigned, ...sources] = node.arguments;
-    const path = getStaticPath(assigned);
+    const path = assigned ? getStaticPath(assigned) : null;
     const names = sources.map(getPropertyNames);
     if (path && names.every(sourceNames => sourceNames != null)) {
       return names.flat().map(name => [...path, name]);
@@ -665,9 +668,9 @@ function getSiblingVariables(
         variables.push({kind: 'set', path});
       }
     }
-    const inner = withOwnDeclarations(shadowed, node, t);
     const keys = t.VISITOR_KEYS[node.type] ?? [];
     for (const key of keys) {
+      const inner = withOwnDeclarations(shadowed, node, key, t);
       const children = getChildren(node, key);
       for (const child of children) {
         collectVariables(child, inner);
@@ -685,19 +688,28 @@ function getSiblingVariables(
   });
 }
 
-// The names that a node declares for the code within it: a block, a `switch`,
-// the head of a loop, a function with its parameters, or a `catch`.
+// The names that a node declares for the code under `key`: a block, a
+// `switch`, the head of a loop, a function with its parameters, or a `catch`.
 function getOwnDeclarations(
   node: Node,
+  key: string,
   t: typeof babelCore.types,
 ): Array<string> {
   let candidates: Array<Node | null | undefined> = [];
   if (node.type === 'BlockStatement') {
     candidates = node.body.filter(isNotVar);
+  } else if (node.type === 'StaticBlock') {
+    candidates = [
+      ...node.body.filter(isNotVar),
+      ...node.body.flatMap(statement => getVarDeclarations(statement, t)),
+    ];
   } else if (node.type === 'SwitchStatement') {
-    candidates = node.cases
-      .flatMap(switchCase => switchCase.consequent)
-      .filter(isNotVar);
+    candidates =
+      key === 'discriminant'
+        ? []
+        : node.cases
+            .flatMap(switchCase => switchCase.consequent)
+            .filter(isNotVar);
   } else if (node.type === 'ForStatement') {
     candidates = [node.init];
   } else if (node.type === 'ForInStatement' || node.type === 'ForOfStatement') {
@@ -706,11 +718,9 @@ function getOwnDeclarations(
     return node.param ? Object.keys(t.getBindingIdentifiers(node.param)) : [];
   } else if (t.isFunction(node)) {
     const ownName = node.type === 'FunctionExpression' ? node.id : null;
-    return [
-      ownName,
-      ...node.params,
-      ...getVarDeclarations(node.body, t),
-    ].flatMap(child =>
+    // A default value of a parameter does not see a `var` of the body.
+    const variables = key === 'body' ? getVarDeclarations(node.body, t) : [];
+    return [ownName, ...node.params, ...variables].flatMap(child =>
       child ? Object.keys(t.getBindingIdentifiers(child)) : [],
     );
   }
@@ -726,7 +736,7 @@ function getVarDeclarations(
   node: Node,
   t: typeof babelCore.types,
 ): Array<VariableDeclaration> {
-  if (t.isFunction(node)) {
+  if (t.isFunction(node) || node.type === 'StaticBlock') {
     return [];
   }
   if (node.type === 'VariableDeclaration') {
@@ -746,9 +756,10 @@ function isNotVar(statement: Node): boolean {
 function withOwnDeclarations(
   shadowed: ReadonlySet<string>,
   node: Node,
+  key: string,
   t: typeof babelCore.types,
 ): ReadonlySet<string> {
-  const declared = getOwnDeclarations(node, t);
+  const declared = getOwnDeclarations(node, key, t);
   return declared.length > 0 ? new Set([...shadowed, ...declared]) : shadowed;
 }
 
@@ -803,11 +814,15 @@ function findUseOfSiblingVariable(
       return false;
     }
 
-    const inner = withOwnDeclarations(shadowed, node, t);
     const keys = t.VISITOR_KEYS[node.type] ?? [];
-    return keys.some(key =>
-      getChildren(node, key).some(child => visit(child, node, inner)),
-    );
+    for (const key of keys) {
+      const inner = withOwnDeclarations(shadowed, node, key, t);
+      const children = getChildren(node, key);
+      if (children.some(child => visit(child, node, inner))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   visit(statement, null, new Set());

@@ -678,7 +678,8 @@ function defineTests({
           code: formatResult(`
             require('x');
 
-            Object.assign(process.env, {NODE_ENV: 'test'});
+            Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+            Object.assign();
             if (process.env.MOCK) jest.mock('a');
           `),
           formatResult,
@@ -694,6 +695,43 @@ function defineTests({
           `),
           formatResult,
           snapshot: true,
+        },
+      'conditional statement with a default parameter that reads a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (
+              process.argv.some(function (value, other = name) {
+                var name = value.slice(2);
+                return name === other;
+              })
+            ) {
+              jest.mock('a');
+            }
+          `),
+          error: /it uses `name`, which is declared in the same block/,
+        },
+      'conditional statement with a `switch` on a variable of its block that a `case` declares again':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (
+              process.argv.some(value => {
+                switch (name) {
+                  default:
+                    let name = value.slice(2);
+                    return name === 'mock';
+                }
+              })
+            ) {
+              jest.mock('a');
+            }
+          `),
+          error: /it uses `name`, which is declared in the same block/,
         },
       'conditional statement that reads a variable of its block named `coverage`':
         {
