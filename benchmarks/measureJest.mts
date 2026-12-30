@@ -30,7 +30,9 @@ process.on('exit', () => {
 
 /**
  * Runs the built CLI once in `cwd`. Returns its output, the wall time in ms, and
- * the number of processes with their total CPU time in ms.
+ * the number of processes with their total CPU time in ms. Set a cache directory
+ * in `args` or in the config, or Jest uses its normal one. `NODE_OPTIONS` from
+ * `env` and from the shell is ignored.
  */
 export function measureJest(
   cwd: string,
