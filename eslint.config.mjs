@@ -989,7 +989,7 @@ const config = defineConfig(
   },
   // Instruction files for AI agents
   {
-    files: ['**/CLAUDE.md/**', '.github/copilot-instructions.md/**'],
+    files: ['**/AGENTS.md/**'],
     rules: {
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-unused-expressions': 'off',

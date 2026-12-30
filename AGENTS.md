@@ -10,13 +10,13 @@ yarn install        # ~45 s. Python is required (node-gyp).
 yarn build:js       # ~5 s. Required — e2e tests and cross-package imports load build/.
 ```
 
-Unit tests MUST run the package under test from source: their `import {x} from '../'` resolves to the package's `src/`, transformed on the fly by `babel-jest`. E2E tests run against built output — their fixtures invoke `packages/jest-cli/bin/jest.js`, which loads every package from `build/`. Imports of _other_ workspace packages resolve through `main` to `build/` too, so `yarn build:js` is required after every checkout and after edits another package or an e2e fixture consumes. Full `yarn build` (`build:js && build:ts && bundle:ts`) is 3–5 min and needed when working on type declarations or API Extractor output — and before `yarn typecheck:tests`, which resolves cross-package types from `build/*.d.ts` and reports phantom errors (e.g. missing custom matchers) in a fresh checkout without them.
+Unit tests MUST run the package under test from source: their `import {x} from '../'` resolves to the package's `src/`, transformed on the fly by `babel-jest`. E2E tests run against built output — their fixtures invoke `packages/jest-cli/bin/jest.js`, which loads every package from `build/`. Imports of _other_ workspace packages resolve through `main` to `build/` too, so `yarn build:js` is required after every checkout and after edits another package or an e2e fixture consumes. A "Module not found" error for one of the repo's own packages means that `build/` is missing or stale. Full `yarn build` (`build:js && build:ts && bundle:ts`) is 3–5 min and needed when working on type declarations or API Extractor output — and before `yarn typecheck:tests`, which resolves cross-package types from `build/*.d.ts` and reports phantom errors (e.g. missing custom matchers) in a fresh checkout without them.
 
 Iterative: `yarn watch` (webpack), `yarn watch:ts` (declarations). Clean: `yarn build-clean`; full reset: `yarn clean-all`.
 
 ## Testing
 
-**Set `FORCE_COLOR=1` on every test run, not only on snapshot updates.** Many unit snapshots contain ANSI escape sequences, and an agent shell has no TTY, so chalk turns colors off. If the variable is unset or `0`, those snapshots fail although the code is correct. Use `FORCE_COLOR=1` for e2e tests too: `e2e/runJest.ts` turns colors off for the Jest processes that it starts. To get readable output, strip the escape sequences from the output; do not set `FORCE_COLOR=0`.
+**Set `FORCE_COLOR=1` on every test run, not only on snapshot updates.** Many unit snapshots contain ANSI escape sequences, and an agent shell has no TTY, so chalk turns colors off. If the variable is unset or `0`, those snapshots fail although the code is correct. Use `FORCE_COLOR=1` for e2e tests too: `e2e/runJest.ts` turns colors off for the Jest processes that it starts. To get readable output, strip the escape sequences from the output; do not set `FORCE_COLOR=0`. Update snapshots with `FORCE_COLOR=1 yarn jest <path> -u`: without the variable, `-u` writes the snapshots without their escape sequences.
 
 ```bash
 export FORCE_COLOR=1              # repeat in each new shell or tool call
@@ -54,7 +54,6 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 
 ### Test gotchas worth memorizing
 
-- **Snapshot updates with ANSI colors**: update with `FORCE_COLOR=1 yarn jest <path> -u`. Without `FORCE_COLOR=1`, `-u` removes the escape sequences from the snapshots and writes wrong ones.
 - **Windows CI on path-shaped assertions**: when comparing against a value built via `path.join`/`path.dirname`/`path.basename`, build the expected value with `path.join` too. Hardcoded POSIX strings (`'/path/to/x'`) fail on Windows.
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
 - **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`. The unit tests of the jsdom environments run only there, on Node 24.9+.
@@ -196,8 +195,7 @@ Where to start by goal:
 Tracing tips:
 
 - A public-API behaviour change typically needs: code in the implementing package, types in `jest-types` + `jest-schemas`, normalization in `jest-config`, an e2e fixture under `e2e/` exercising the user-visible behaviour, and docs in `docs/`.
-- `Runtime` (`jest-runtime/src/index.ts`) is documented as subclassable. Override seams: `requireModule`, `requireModuleOrMock`, `requireMock`, `requireActual`, `requireInternalModule`, `unstable_importModule`. Any internal callback that "loads a module" must dispatch through these — never call sibling internals directly.
-- When `node:vm` semantics matter (sync vs async ESM), check `jest-runtime/src/internals/nodeCapabilities.ts` for the capability gates. Carry gates verbatim with the code they guard.
+- `Runtime` (`jest-runtime/src/index.ts`) is documented as subclassable, and the sync and async ESM paths sit behind capability gates. `packages/jest-runtime/AGENTS.md` has the rules for both.
 
 ## Validation checklist before pushing
 
@@ -212,15 +210,13 @@ yarn lint-ts-files                     # type-aware ESLint, not part of `yarn ch
 
 ## Yarn constraints
 
-`yarn.config.cjs` defines workspace constraints — same version of any dep across workspaces (except `@types/node`, pinned to `18.x` via `resolutions`), no dep in both `dependencies` and `devDependencies`, public packages need `license`/`repository`/`publishConfig`/`engines`, `main`/`types` start with `./`. Run `yarn constraints` to check, `yarn constraints --fix` to repair, `yarn dedupe --check` to catch duplicate versions.
+`yarn.config.cjs` defines workspace constraints — same version of any dep across workspaces (except `@types/node`, pinned to `22.x` via `resolutions`), no dep in both `dependencies` and `devDependencies`, public packages need `license`/`repository`/`publishConfig`/`engines`, `main`/`types` start with `./`, no circular dependencies between workspaces (`devDependencies` included), and each package provides the peer dependencies of its dependencies. Run `yarn constraints` to check, `yarn constraints --fix` to repair, `yarn dedupe --check` to catch duplicate versions.
 
 When adding a new dep, use `yarn workspace <pkg> add <dep>` — constraints will reject mismatched versions across the monorepo.
 
 ## Common pitfalls
 
-- **"Module not found" inside the repo's own packages**: forgot `yarn build:js`. Cross-package imports resolve via `main`, which points to `build/`.
 - **Lockfile churn after `yarn install`**: commit it; CI uses `--immutable`.
-- **`typecheck:tests` errors for a `Console`/`Stats`/`__dirname` reference**: add `"node"` to the test directory's `tsconfig.json` `types` array.
 - **`execFile` mock typing**: heavily overloaded; the inner function won't satisfy `typeof execFile` directly. Use `((_file, _args, cb) => cb(null, ...)) as unknown as typeof execFile` on the impl cast.
 - **Peer-dep warnings**: existing ones are expected, but new ones are not — resolve before merging.
 
@@ -241,9 +237,9 @@ Description of the change, in one paragraph
 - `none` marks a changed package that needs no release. Changes to only tests, Markdown or `devDependencies` need no changeset.
 - Use the npm package name (`@jest/core`), not the directory name (`jest-core`).
 
-`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. One logical change per commit; don't squash unrelated work.
+`yarn check-changesets [base ref]` finds invalid changesets and packages without one. It does not see untracked files. A package whose only change is its `.npmignore` gets a warning, and the check still passes. One logical change per commit; don't squash unrelated work.
 
 ## When in doubt
 
-- Per-package `CLAUDE.md` files exist for: `expect`, `jest-circus`, `jest-config`, `jest-diff`, `jest-environment-node`, `jest-fake-timers`, `jest-haste-map`, `jest-mock`, `jest-reporters`, `jest-resolve`, `jest-runtime`, `jest-snapshot`, `jest-source-map`, `jest-transform`, `jest-worker`. Read the relevant one for package-specific gotchas.
+- Some packages have their own `AGENTS.md` with package-specific rules. Read it before you change that package.
 - Trust the code over this file. When something contradicts what you see, fix this file as part of your change.

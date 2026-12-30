@@ -197,6 +197,73 @@ If you use GitHub Actions, you can use [`github-actions-cpu-cores`](https://gith
 
 Another thing you can do is use the [`shard`](CLI.md#--shard) flag to parallelize the test run across multiple machines.
 
+## Tests are slow to start
+
+A common cause is an import from a barrel file: a file that only re-exports other modules, such as the `index.js` of a component or icon library. An import of one name from a barrel loads every module that the barrel re-exports. A bundler can remove the unused modules. Jest runs the code without bundling it, so it loads all of them, as Node does. Each test file also has its own module registry, so each test file loads its imports again.
+
+For example, the barrel of `@mui/icons-material` version 5 loads more than 10,000 modules. These times are for tests that render one icon, with a warm cache. They were measured with a development build of Jest 31 on Node 24.24.0, with 8 workers for the 24 files:
+
+|               | Direct import | Barrel import |
+| ------------- | ------------- | ------------- |
+| 1 test file   | 0.5 s         | 1.4 s         |
+| 24 test files | 1 s           | 3 s           |
+
+To find out if this affects a test, log the number of modules that it loads. This works in test files that run as CommonJS, which is the default:
+
+```js
+test('number of loaded modules', () => {
+  console.log(Object.keys(require.cache).length);
+});
+```
+
+To see where the time goes, record a CPU profile of one test file. Node writes a `.cpuprofile` file that you can open in Chrome DevTools:
+
+```bash
+node --cpu-prof ./node_modules/jest/bin/jest.js --runInBand path/to/file.test.js
+```
+
+The solution is to load fewer modules. For example, this import loads every icon:
+
+```js
+import {Add} from '@mui/icons-material';
+```
+
+To load only the icon you need, import from its own path. Do the same for barrel files in your own code:
+
+```js
+import Add from '@mui/icons-material/Add';
+```
+
+If you cannot change the imports, and the package has a build with fewer modules, use [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring) to load that build. For example, `lodash-es` has one file per function, and `lodash` is a single file. If `lodash` is also installed, you can load it instead:
+
+```js tab title="jest.config.js"
+const {defineConfig} = require('jest');
+
+module.exports = defineConfig({
+  moduleNameMapper: {
+    '^lodash-es$': 'lodash',
+  },
+});
+```
+
+```ts tab title="jest.config.ts"
+import {defineConfig} from 'jest';
+
+export default defineConfig({
+  moduleNameMapper: {
+    '^lodash-es$': 'lodash',
+  },
+});
+```
+
+If the test does not need the package, mock it with [`jest.mock()`](JestObjectAPI.md#jestmockmodulename-factory-options) and a factory. Without a factory or a [manual mock](ManualMocks.md), Jest loads the real module to generate the mock, so the test is not faster. `jest.mock()` does not mock ES modules: see [Module mocking in ESM](ECMAScriptModules.md#module-mocking-in-esm).
+
+```js
+jest.mock('@mui/icons-material', () => ({
+  Add: () => null,
+}));
+```
+
 ## `coveragePathIgnorePatterns` seems to not have any effect.
 
 Make sure you are not using the `babel-plugin-istanbul` plugin. Jest wraps Istanbul, and therefore also tells Istanbul what files to instrument with coverage collection. When using `babel-plugin-istanbul`, every file that is processed by Babel will have coverage collection code, hence it is not being ignored by `coveragePathIgnorePatterns`.

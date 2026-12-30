@@ -212,5 +212,6 @@ function defineTests({
       },
     },
     /* eslint-enable */
+    titleNumbering: false,
   });
 }
