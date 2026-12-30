@@ -245,6 +245,14 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'statement without a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) jest.mock('./dep');
+        `),
+        formatResult,
+        snapshot: true,
+      },
     },
     /* eslint-enable */
     titleNumbering: false,

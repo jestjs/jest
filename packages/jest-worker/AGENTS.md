@@ -17,13 +17,13 @@ Any module used as a worker can optionally export:
 - `teardown()` — called during `worker.end()`. Async-ok.
 - Any number of exported functions — these become callable via the `Worker` instance.
 
-From inside a worker, call `messageParent(data)` to send a custom message to the main process. The main process receives it via `worker.getStderr()` events or by registering `onCustomMessage` listeners on the farm.
+From inside a worker, call `messageParent(data)` to send a custom message to the main process. The main process receives it through the promise that the method call returned: `promise.UNSTABLE_onCustomMessage(listener)`.
 
 ## Key options
 
 | Option | Purpose |
 | --- | --- |
-| `numWorkers` | Default: `availableParallelism() - 1` |
+| `numWorkers` | Default: `availableParallelism() - 1`, at least 1 |
 | `computeWorkerKey(method, ...args)` | Return a string → sticky routing (same key → same worker). Useful when workers cache state keyed to a file. |
 | `workerSchedulingPolicy` | `'round-robin'` (default) or `'in-order'` |
 | `maxRetries` | Retries on worker crash (default 3) |

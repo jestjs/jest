@@ -29,9 +29,9 @@ if (status.failed) {
 const {changedFilePatterns} = JSON.parse(
   fs.readFileSync(path.join(changesetDirectory, 'config.json'), 'utf8'),
 );
-const getChangedPackages = async (...extraPatterns: Array<string>) => {
+const getChangedPackages = async (patterns: Array<string>) => {
   const packages = await getChangedPackagesSinceRef({
-    changedFilePatterns: [...changedFilePatterns, ...extraPatterns],
+    changedFilePatterns: patterns,
     cwd: rootDirectory,
     ref: baseRef,
   });
@@ -72,10 +72,19 @@ function hasInvalidSettings({metadata = {}}: NewChangeset) {
 }
 
 const changesets = await readChangesets(rootDirectory, baseRef);
-const packagesWithChangedFiles = await getChangedPackages('!package.json');
-const changedPackages = await getChangedPackages();
+const packagesWithChangedFiles = await getChangedPackages([
+  ...changedFilePatterns,
+  '!package.json',
+  '!.npmignore',
+]);
+const packagesWithChangedNpmignore = await getChangedPackages(['.npmignore']);
+const changedPackages = await getChangedPackages(changedFilePatterns);
 // Released changesets stay in `pre` until the stable release
 const newChangesets = changesets.filter(({id}) => !id.startsWith('pre/'));
+const hasNoChangeset = (name: string) =>
+  newChangesets.every(({releases}) =>
+    releases.every(release => release.name !== name),
+  );
 const packagesWithoutChangeset = changedPackages
   .filter(
     ({dir}) =>
@@ -83,10 +92,11 @@ const packagesWithoutChangeset = changedPackages
       !onlyDevDependenciesChanged(dir),
   )
   .map(({packageJson}) => packageJson.name)
-  .filter(name =>
-    newChangesets.every(({releases}) =>
-      releases.every(release => release.name !== name),
-    ),
+  .filter(hasNoChangeset);
+const packagesWithUnmentionedNpmignore = packagesWithChangedNpmignore
+  .map(({packageJson}) => packageJson.name)
+  .filter(
+    name => hasNoChangeset(name) && !packagesWithoutChangeset.includes(name),
   );
 
 const errors = [
@@ -109,6 +119,11 @@ const errors = [
     name => `${name} has changes, but no changeset mentions it`,
   ),
 ];
+
+if (packagesWithUnmentionedNpmignore.length > 0) {
+  const message = `The \`.npmignore\` of these packages changed, but no changeset mentions them: ${packagesWithUnmentionedNpmignore.join(', ')}. Add a changeset if a change alters the published files.`;
+  console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
+}
 
 if (errors.length > 0) {
   console.error(errors.join('\n'));
