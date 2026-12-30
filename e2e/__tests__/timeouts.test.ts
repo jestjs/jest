@@ -416,3 +416,62 @@ describe('`jest.setTimeout` called by a running test or hook', () => {
     expect(exitCode).toBe(1);
   });
 });
+
+describe('fake timers in the timeout error', () => {
+  const testInCircus = process.env.JEST_JASMINE === '1' ? test.skip : test;
+  const hint = 'Fake timers are on, so code that waits for a timer';
+
+  testInCircus.each([
+    ['a test', "test('banana', wait)"],
+    ['a hook', "beforeEach(wait); test('banana', () => {})"],
+  ])('are mentioned for %s', (_, code) => {
+    writeFiles(DIR, {
+      '__tests__/a-banana.js': `
+        const wait = () => new Promise(resolve => setTimeout(resolve, 10));
+        jest.useFakeTimers();
+        ${code};
+      `,
+      'package.json': '{"jest": {"testTimeout": 100}}',
+    });
+
+    const {stderr, exitCode} = runJest(DIR);
+    expect(stderr).toMatch('Exceeded timeout of 100 ms for a');
+    expect(stderr).toMatch(hint);
+    expect(exitCode).toBe(1);
+  });
+
+  testInCircus.each([
+    ['are off', ''],
+    ['leave `setTimeout` alone', "{doNotFake: ['setTimeout']}"],
+    ['advance on their own', '{advanceTimers: true}'],
+  ])('are not mentioned if they %s', (_, options) => {
+    writeFiles(DIR, {
+      '__tests__/a-banana.js': `
+        ${options && `jest.useFakeTimers(${options});`}
+        test('banana', () => new Promise(() => {}));
+      `,
+      'package.json': '{"jest": {"testTimeout": 100}}',
+    });
+
+    const {stderr, exitCode} = runJest(DIR);
+    expect(stderr).toMatch('Exceeded timeout of 100 ms for a test.');
+    expect(stderr).not.toMatch(hint);
+    expect(exitCode).toBe(1);
+  });
+
+  testInCircus('are not needed when `setTimeout` is missing', () => {
+    writeFiles(DIR, {
+      '__tests__/a-banana.js': `
+        test('banana', () => {
+          globalThis.setTimeout = undefined;
+          return new Promise(() => {});
+        });
+      `,
+      'package.json': '{"jest": {"testTimeout": 100}}',
+    });
+
+    const {stderr, exitCode} = runJest(DIR);
+    expect(stderr).toMatch('Exceeded timeout of 100 ms for a test.');
+    expect(exitCode).toBe(1);
+  });
+});

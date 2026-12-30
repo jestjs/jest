@@ -176,6 +176,14 @@ export const describeBlockHasTests = (
     child => child.type === 'test' || describeBlockHasTests(child),
   );
 
+// The timers of `@sinonjs/fake-timers` have a reference to their clock.
+const _isClockStopped = () => {
+  const setTimeout = globalThis.setTimeout as
+    {clock?: {tickMode?: {mode: string}}} | undefined;
+
+  return setTimeout?.clock?.tickMode?.mode === 'manual';
+};
+
 const _makeTimeoutMessage = (
   timeout: number,
   isHook: boolean,
@@ -183,9 +191,11 @@ const _makeTimeoutMessage = (
 ) =>
   `Exceeded timeout of ${formatTime(timeout)} for a ${
     isHook ? 'hook' : 'test'
-  }${
-    takesDoneCallback ? ' while waiting for `done()` to be called' : ''
-  }.\nAdd a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.`;
+  }${takesDoneCallback ? ' while waiting for `done()` to be called' : ''}.${
+    _isClockStopped()
+      ? '\nFake timers are on, so code that waits for a timer does not continue until the test advances the clock, for example with `await jest.advanceTimersByTimeAsync()`. See https://jestjs.io/docs/timer-mocks.'
+      : ''
+  }\nAdd a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout.`;
 
 // Global values can be overwritten by mocks or tests. We'll capture
 // the original values in the variables before we require any files.
