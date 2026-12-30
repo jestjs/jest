@@ -338,7 +338,8 @@ class HasteMap extends EventEmitter implements IHasteMap {
       .slice(0, 32);
     let hasteImplHash = '';
     let dependencyExtractorHash = '';
-    // The cache holds the names of mocks, which the resolver decides.
+    // The cache holds the names of mocks, which the resolver decides. They can
+    // also depend on where the resolver is, through `__dirname`.
     const mockResolverSource = options.mockResolver
       ? fs.readFileSync(options.mockResolver, 'utf8')
       : '';
@@ -373,6 +374,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       this._options.platforms.join(':'),
       this._options.computeSha1.toString(),
       options.mocksPattern || '',
+      options.mockResolver || '',
       mockResolverSource,
       (options.ignorePattern || '').toString(),
       hasteImplHash,

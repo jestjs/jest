@@ -8,6 +8,5 @@
 module.exports = {
   modulePathForConsistencyCheck: '/app/src/example.js',
   resolveMockPath: modulePath => modulePath.replace('/src/', '/mocks/'),
-  resolveModulePath: mockPath =>
-    mockPath.includes('/mocks/') ? mockPath.replace('/mocks/', '/src/') : null,
+  resolveModulePath: mockPath => mockPath.replace('/mocks/', '/src/'),
 };

@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'path';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import shouldInstrument from '../shouldInstrument';
@@ -19,6 +20,7 @@ describe('shouldInstrument', () => {
     changedFiles: undefined,
   };
   const defaultConfig = makeProjectConfig({rootDir: '/'});
+  const mockResolver = path.join(__dirname, '__fixtures__', 'mockResolver.js');
   describe('should return true', () => {
     const testShouldInstrument = (
       filename = defaultFilename,
@@ -147,6 +149,16 @@ describe('shouldInstrument', () => {
         {rootDir: '/root/packages/client'},
       );
     });
+
+    it('when the mockResolver returns the path of a source file as is', () => {
+      testShouldInstrument('/app/src/user.js', defaultOptions, {mockResolver});
+    });
+
+    it('when file is in __mocks__ but is not a mock for the mockResolver', () => {
+      testShouldInstrument('/app/src/__mocks__/user.js', defaultOptions, {
+        mockResolver,
+      });
+    });
   });
 
   describe('should return false', () => {
@@ -230,6 +242,12 @@ describe('shouldInstrument', () => {
           : 'dont/__mocks__/collect/coverage.js';
 
       testShouldInstrument(filename, defaultOptions, defaultConfig);
+    });
+
+    it('if file is a mock for the mockResolver', () => {
+      testShouldInstrument('/app/mocks/user.js', defaultOptions, {
+        mockResolver,
+      });
     });
 
     it('if file is a globalSetup file', () => {

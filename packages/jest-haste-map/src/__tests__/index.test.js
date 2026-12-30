@@ -322,6 +322,23 @@ describe('HasteMap', () => {
     expect(hasteMap1.getCacheFilePath()).not.toBe(hasteMap2.getCacheFilePath());
   });
 
+  it('creates different cache file paths when the mock resolver moves', async () => {
+    jest.resetModules();
+    const HasteMap = require('../').default;
+    const createHasteMap = mockResolver => {
+      jest.doMock(
+        mockResolver,
+        () => jest.requireActual('./__fixtures__/mockResolver.js'),
+        {virtual: true},
+      );
+      mockFs[mockResolver] = '// same source';
+      return HasteMap.create({...defaultConfig, mockResolver});
+    };
+    const hasteMap1 = await createHasteMap('/project/mockResolver.js');
+    const hasteMap2 = await createHasteMap('/project/config/mockResolver.js');
+    expect(hasteMap1.getCacheFilePath()).not.toBe(hasteMap2.getCacheFilePath());
+  });
+
   it('creates different cache file paths for different projects', async () => {
     jest.resetModules();
     const HasteMap = require('../').default;
