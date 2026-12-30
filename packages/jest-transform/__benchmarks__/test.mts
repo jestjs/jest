@@ -258,6 +258,12 @@ function runJest(
     startedCount,
     `${cpuPerProcess.length} of ${startedCount} processes reported CPU time`,
   );
+  // With one worker, Jest runs the tests in its own process.
+  const minimumCount = workers === 1 ? 1 : workers + 1;
+  assert.ok(
+    startedCount >= minimumCount,
+    `Jest started ${startedCount} processes, expected at least ${minimumCount}`,
+  );
 
   return {cpu: cpuPerProcess.reduce((sum, cpu) => sum + cpu, 0), wall};
 }
