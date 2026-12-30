@@ -182,20 +182,22 @@ function defineTests({
       },
       'statements without a block in a switch case and a static block': {
         code: formatResult(`
+          let useMock = false;
+
           switch (process.env.MODE) {
             case 'a':
               require('a');
-              var useMock = true;
+              useMock = true;
               if (useMock) jest.mock('a');
-              if (process.env.MOCK) jest.mock('b');
+              jest.mock('b');
           }
 
           class Setup {
             static {
               require('c');
-              const useMock = true;
-              if (useMock) jest.mock('c');
-              if (process.env.MOCK) jest.mock('d');
+              this.useMock = true;
+              if (this.useMock) jest.mock('c');
+              jest.mock('d');
             }
           }
         `),
