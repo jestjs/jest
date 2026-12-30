@@ -406,6 +406,7 @@ function getKeysThatAlwaysRun(
 }
 
 // Code within a function is not checked, since it can run at any time.
+// Removes from `declarations` the variables that the node sets.
 function readThrowsAtTopOfBlock(
   node: Node,
   parent: Node,
@@ -428,11 +429,25 @@ function readThrowsAtTopOfBlock(
     return !declaration.isVar || throwsOnUndefined(parent, key);
   }
 
-  return getKeysThatAlwaysRun(node, t).some(childKey =>
+  const throws = getKeysThatAlwaysRun(node, t).some(childKey =>
     getChildren(node, childKey).some(child =>
       readThrowsAtTopOfBlock(child, node, childKey, declarations, t),
     ),
   );
+  if (throws || node.type !== 'AssignmentExpression' || node.operator !== '=') {
+    return throws;
+  }
+
+  const names = Object.keys(t.getBindingIdentifiers(node.left));
+  for (const name of names) {
+    const declaration = declarations.get(name);
+    if (declaration && !declaration.isVar && !declaration.isHoisted) {
+      return true;
+    }
+    // What runs after the assignment reads the value that it set.
+    declarations.delete(name);
+  }
+  return false;
 }
 
 // The variables of a loop hide those of the block.
@@ -460,10 +475,9 @@ function throwsAtTopOfBlock(
     return false;
   }
 
-  let visibleDeclarations = declarations;
+  const visibleDeclarations = new Map(declarations);
   const ownVariables = getOwnVariables(statement);
   if (ownVariables) {
-    visibleDeclarations = new Map(declarations);
     const names = Object.keys(t.getBindingIdentifiers(ownVariables));
     for (const name of names) {
       visibleDeclarations.delete(name);

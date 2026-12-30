@@ -468,6 +468,39 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'loop without a block that sets a `var` of its block before it reads it':
+        {
+          code: formatResult(`
+            require('x');
+
+            var index, names;
+            for (index = 0, names = ['a', 'b']; index < names.length; index++)
+              jest.mock(names[index], () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that sets a `var` of its block before it reads it':
+        {
+          code: formatResult(`
+            require('x');
+
+            var config;
+            if (((config = load()), config.useMock)) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'statement without a block that sets a `let` of its block': {
+        code: formatResult(`
+          require('x');
+
+          let config;
+          if ((config = process.env.MOCK)) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'jest.spyOn call in class constructor': {
         code: formatResult(`
           jest.mock('some-module', () => {

@@ -290,6 +290,29 @@ while (again);
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist loop without a block that sets a \`var\` of its block before it reads it: loop without a block that sets a \`var\` of its block before it reads it 1`] = `
+
+require('x');
+
+var index, names;
+for (index = 0, names = ['a', 'b']; index < names.length; index++)
+  jest.mock(names[index], () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (index = 0, names = ['a', 'b']; index < names.length; index++)
+  _getJestObj().mock(names[index], () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var index, names;
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist loop without a block with a variable named as one of its block: loop without a block with a variable named as one of its block 1`] = `
 
 require('x');
@@ -707,6 +730,48 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that sets a \`let\` of its block: statement without a block that sets a \`let\` of its block 1`] = `
+
+require('x');
+
+let config;
+if ((config = process.env.MOCK)) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+let config;
+if ((config = process.env.MOCK)) _getJestObj().mock('a');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that sets a \`var\` of its block before it reads it: statement without a block that sets a \`var\` of its block before it reads it 1`] = `
+
+require('x');
+
+var config;
+if (((config = load()), config.useMock)) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (((config = load()), config.useMock)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config;
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist top level mocking: top level mocking 1`] = `
 
 require('x');
@@ -1050,6 +1115,29 @@ require('x');
 const again = false;
 do _getJestObj().mock('a');
 while (again);
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist loop without a block that sets a \`var\` of its block before it reads it: loop without a block that sets a \`var\` of its block before it reads it 1`] = `
+
+require('x');
+
+var index, names;
+for (index = 0, names = ['a', 'b']; index < names.length; index++)
+  jest.mock(names[index], () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (index = 0, names = ['a', 'b']; index < names.length; index++)
+  _getJestObj().mock(names[index], () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var index, names;
 
 `;
 
@@ -1467,6 +1555,48 @@ function _getJestObj() {
 }
 import {useMock} from './config';
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that sets a \`let\` of its block: statement without a block that sets a \`let\` of its block 1`] = `
+
+require('x');
+
+let config;
+if ((config = process.env.MOCK)) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+let config;
+if ((config = process.env.MOCK)) _getJestObj().mock('a');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that sets a \`var\` of its block before it reads it: statement without a block that sets a \`var\` of its block before it reads it 1`] = `
+
+require('x');
+
+var config;
+if (((config = load()), config.useMock)) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (((config = load()), config.useMock)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+var config;
 
 `;
 
