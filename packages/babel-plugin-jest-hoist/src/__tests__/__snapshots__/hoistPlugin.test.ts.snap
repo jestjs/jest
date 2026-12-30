@@ -70,15 +70,14 @@ jest.mock('./a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 const value = {
   withClass,
   withIcons,
 };
 _getJestObj().mock('./a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import * as icons from './icons';
 class Screen {}
@@ -476,15 +475,14 @@ jest.mock('./a', () => value);
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
 const value = {
   withClass,
   withIcons,
 };
 _getJestObj().mock('./a', () => value);
 function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
+  return _jest;
 }
 import * as icons from './icons';
 class Screen {}
