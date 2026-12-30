@@ -23,11 +23,9 @@
     "@jest/types": "workspace:*",
     "@types/istanbul-lib-coverage": "^2.0.6",
     "collect-v8-coverage": "^1.0.4",
-    "jest-util": "workspace:*"
-  },
-  "devDependencies": {
     "jest-haste-map": "workspace:*",
-    "jest-resolve": "workspace:*"
+    "jest-resolve": "workspace:*",
+    "jest-util": "workspace:*"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

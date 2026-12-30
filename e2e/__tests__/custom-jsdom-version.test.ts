@@ -12,14 +12,26 @@ import {runYarnInstall} from '../Utils';
 const getLog = (result: RunJestResult) =>
   result.stdout.split('\n', 2)[1].trim();
 
-const dir = path.resolve(__dirname, '../custom-jsdom-version/v27');
+describe.each(['v26', 'v27'])('jsdom %s', version => {
+  const dir = path.resolve(__dirname, '../custom-jsdom-version', version);
 
-beforeEach(() => {
-  runYarnInstall(dir);
-});
+  beforeEach(() => {
+    runYarnInstall(dir);
+  });
 
-it('should work with custom jsdom version', () => {
-  const result = runJest(dir, ['env.test.js']);
-  expect(result.exitCode).toBe(0);
-  expect(getLog(result)).toBe('WINDOW');
+  it('should work with custom jsdom version', () => {
+    const result = runJest(dir, ['env.test.js']);
+    expect(result.exitCode).toBe(0);
+    expect(getLog(result)).toBe('WINDOW');
+  });
+
+  it('should report an uncaught error once', () => {
+    const result = runJest(dir, ['uncaughtError.test.js']);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('should pass on the user agent', () => {
+    const result = runJest(dir, ['userAgent.test.js']);
+    expect(result.exitCode).toBe(0);
+  });
 });

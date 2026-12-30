@@ -53,6 +53,7 @@ export default class ReporterDispatcher {
     // Release memory if unused later.
     testResult.coverage = undefined;
     testResult.console = undefined;
+    testResult.v8Coverage = undefined;
   }
 
   async onTestFileStart(test: Test): Promise<void> {
