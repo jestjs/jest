@@ -39,7 +39,11 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const DEFAULT_PROPERTY_COUNTS = [200_000, 1_000_000];
 
@@ -187,7 +191,7 @@ try {
           total.toFixed(0),
           mode === 'off' ? '' : cleanup.toFixed(0),
           mode === 'off' ? '' : ((cleanup * 1000) / propertyCount).toFixed(2),
-          samples.map(sample => sample.toFixed(0)).join(' '),
+          formatSamples(samples),
         ];
         console.log(`| ${cells.join(' | ')} |`);
       }
