@@ -98,7 +98,10 @@ async function benchmarkStderr() {
     forkOptions: {execArgv: []},
     numWorkers: 1,
   }) as Worker & {empty: () => Promise<void>};
-  worker.getStderr().resume();
+  let forwardedBytes = 0;
+  worker.getStderr().on('data', (data: Buffer) => {
+    forwardedBytes += data.length;
+  });
   const [childProcessWorker] = worker['_workerPool'].getWorkers();
   const childStderr = childProcessWorker._child.stderr;
 
@@ -107,11 +110,14 @@ async function benchmarkStderr() {
   );
 
   async function runTask(chunkCount: number) {
+    forwardedBytes = 0;
     const task = worker.empty();
     for (let i = 0; i < chunkCount; i++) {
       childStderr.emit('data', chunk);
     }
     await task;
+    // The child can add output of its own, such as a warning from Node.
+    assert.ok(forwardedBytes >= chunkCount * chunk.length);
   }
 
   try {
