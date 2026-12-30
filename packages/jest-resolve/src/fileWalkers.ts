@@ -8,7 +8,7 @@
 import {basename, dirname, resolve} from 'node:path';
 import * as fs from 'graceful-fs';
 import type {ResolverFactory} from 'unrs-resolver';
-import {tryRealpath} from 'jest-util';
+import {shouldPreserveSymlinks, tryRealpath} from 'jest-util';
 import type {PackageJSON} from './types';
 
 // One factory per resolve-options shape (~2 per run: cjs/esm conditions).
@@ -44,29 +44,9 @@ export function clearFsCache(): void {
 
 let preserveSymlinks: boolean | undefined;
 
-/**
- * Whether Node was started with `--preserve-symlinks` / `NODE_PRESERVE_SYMLINKS`.
- *
- * @see https://nodejs.org/api/cli.html#--preserve-symlinks
- */
-export function shouldPreserveSymlinks(): boolean {
-  preserveSymlinks ??= detectPreserveSymlinks();
+export function shouldPreserveSymlinksCached(): boolean {
+  preserveSymlinks ??= shouldPreserveSymlinks();
   return preserveSymlinks;
-}
-
-function detectPreserveSymlinks(): boolean {
-  if (
-    // on only when exactly `1`
-    process.env.NODE_PRESERVE_SYMLINKS === '1' ||
-    // matched exactly so `--preserve-symlinks-main` (entry point only) is excluded
-    process.execArgv.includes('--preserve-symlinks')
-  ) {
-    return true;
-  }
-
-  return (process.env.NODE_OPTIONS ?? '')
-    .split(/\s+/)
-    .includes('--preserve-symlinks');
 }
 
 enum IPathType {
