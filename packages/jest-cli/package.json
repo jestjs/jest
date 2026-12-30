@@ -18,6 +18,7 @@
     "@jest/core": "workspace:*",
     "@jest/test-result": "workspace:*",
     "@jest/types": "workspace:*",
+    "@types/yargs": "^17.0.33",
     "chalk": "^4.1.2",
     "exit-x": "^0.2.2",
     "import-local": "^3.2.0",
@@ -28,7 +29,6 @@
     "yargs-parser": "^22.0.0"
   },
   "devDependencies": {
-    "@types/yargs": "^17.0.33",
     "@types/yargs-parser": "^21.0.3"
   },
   "peerDependencies": {

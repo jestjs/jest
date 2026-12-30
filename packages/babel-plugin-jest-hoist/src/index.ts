@@ -6,6 +6,7 @@
  *
  */
 
+import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
 import type {NodePath} from '@babel/traverse';
 import type {
@@ -303,10 +304,19 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
+const IMPORTS_AND_EXPORTS = new Set<string>([
+  'ExportAllDeclaration',
+  'ExportDefaultDeclaration',
+  'ExportNamedDeclaration',
+  'ImportDeclaration',
+]);
+
+function isImportOrExport(statement: Statement): boolean {
+  return IMPORTS_AND_EXPORTS.has(statement.type);
+}
+
 /* eslint-disable sort-keys */
-export default function jestHoist(
-  babel: typeof import('@babel/core'),
-): PluginObj<{
+export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestObjGetterIdentifier: () => Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {
@@ -408,6 +418,36 @@ export default function jestHoist(
       });
       const item = stack.pop()!;
       program.node.body.unshift(...item.vars, ...item.calls);
+
+      const getterName = this.jestObjGetterIdentifier?.name;
+      // An ES module has no `require`, and its imports run before its code.
+      if (getterName == null || !program.node.body.some(isImportOrExport)) {
+        return;
+      }
+      const jestImportName = program.scope.generateUidIdentifier(
+        JEST_GLOBALS_MODULE_JEST_EXPORT_NAME,
+      );
+      const getterIndex = program.node.body.findIndex(
+        statement =>
+          statement.type === 'FunctionDeclaration' &&
+          statement.id?.name === getterName,
+      );
+      program.node.body[getterIndex] = t.functionDeclaration(
+        t.identifier(getterName),
+        [],
+        t.blockStatement([t.returnStatement(t.cloneNode(jestImportName))]),
+      );
+      program.node.body.unshift(
+        t.importDeclaration(
+          [
+            t.importSpecifier(
+              jestImportName,
+              t.identifier(JEST_GLOBALS_MODULE_JEST_EXPORT_NAME),
+            ),
+          ],
+          t.stringLiteral(JEST_GLOBALS_MODULE_NAME),
+        ),
+      );
     },
   };
 }
