@@ -33,3 +33,5 @@ node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
 ```
 
 If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.
+
+When you change `testExecutionContext.ts` or what `teardown` cleans up, run `packages/jest-runner/__benchmarks__/test.mts` with Node 22 instead. It runs many async test files in one process, and shows whether each file makes the next ones slower. An `AsyncLocalStorage` that stays enabled is visible only before Node 24, so a good result on Node 24 or later does not rule it out.
