@@ -9,9 +9,11 @@
  * Measures the fixed cost that `jest-circus` adds to each test. Every case is
  * one generated test file with many empty tests:
  *
- *   flat    all tests in one `describe`
- *   nested  groups of 10 tests, each group inside 5 nested `describe` blocks
- *   hooks   all tests in one `describe` with a `beforeEach` and an `afterEach`
+ *   concurrent  all tests in one `describe`, each an async `test.concurrent`
+ *   flat        all tests in one `describe`
+ *   hooks       all tests in one `describe` with a `beforeEach` and an
+ *               `afterEach`
+ *   nested      groups of 10 tests, each group inside 5 nested `describe` blocks
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-circus` runs
  * inside the test file's vm context, where reads of globals are slow. A
@@ -21,8 +23,10 @@
  *   node packages/jest-circus/__benchmarks__/test.mts
  *   node packages/jest-circus/__benchmarks__/test.mts 10000 nested
  *
- * The arguments are the number of tests and the case. `startup` is the same
- * fixture with one test, because a file without tests fails. `tests` is
+ * The arguments are the number of tests and the case. Without a number, every
+ * case runs with 10,000 and with 50,000 tests: if `per test` is higher at the
+ * larger size, a cost grows faster than the number of tests. `startup` is the
+ * same fixture with one test, because a file without tests fails. `tests` is
  * `total` minus `startup`, and includes what the rest of Jest does per test,
  * such as reporting its result. To compare two revisions, read `tests`, and
  * alternate between the two builds.
@@ -34,8 +38,16 @@ import fs from 'graceful-fs';
 import {median, timeJest} from '../../../benchmarks/timeJest.mts';
 
 const STARTUP_TESTS = 1;
+const DEFAULT_TEST_COUNTS = [10_000, 50_000];
 
 const CASES = {
+  concurrent: `
+describe('concurrent', () => {
+  for (let index = 0; index < testCount; index++) {
+    test.concurrent('test ' + index, async () => {});
+  }
+});
+`,
   flat: `
 describe('flat', () => {
   for (let index = 0; index < testCount; index++) {
@@ -121,9 +133,25 @@ function writeFixture(cwd: string, name: string, testSource: string) {
   );
 }
 
-const testCount = Number(process.argv[2] ?? 10_000);
-if (!Number.isSafeInteger(testCount) || testCount <= STARTUP_TESTS) {
-  throw new Error(`the number of tests must be above ${STARTUP_TESTS}`);
+function timeTests(cwd: string, count: number) {
+  return timeJest(cwd, {
+    BENCHMARK_TESTS: String(count),
+    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
+    JEST_JASMINE: '',
+  });
+}
+
+const formatSamples = (samples: Array<number>) =>
+  samples.map(sample => sample.toFixed(0)).join(' ');
+
+const testCounts =
+  process.argv[2] === undefined
+    ? DEFAULT_TEST_COUNTS
+    : [Number(process.argv[2])];
+for (const testCount of testCounts) {
+  if (!Number.isSafeInteger(testCount) || testCount <= STARTUP_TESTS) {
+    throw new Error(`the number of tests must be above ${STARTUP_TESTS}`);
+  }
 }
 
 const onlyCase = process.argv[3];
@@ -140,21 +168,26 @@ try {
     const cwd = path.join(root, name);
     writeFixture(cwd, name, testSource);
 
-    const startup = median(
-      timeJest(cwd, {BENCHMARK_TESTS: String(STARTUP_TESTS)}),
-    );
-    const samples = timeJest(cwd, {BENCHMARK_TESTS: String(testCount)});
-    const total = median(samples);
-    const tests = total - startup;
-    const microsecondsPerTest = (tests * 1000) / (testCount - STARTUP_TESTS);
+    const startupSamples = timeTests(cwd, STARTUP_TESTS);
+    const startup = median(startupSamples);
 
-    console.log(
-      `${name.padEnd(6)}  total ${total.toFixed(0)} ms   startup ${startup.toFixed(
-        0,
-      )} ms   tests ${tests.toFixed(0)} ms   per test ${microsecondsPerTest.toFixed(
-        1,
-      )} µs   (samples ${samples.map(sample => sample.toFixed(0)).join(' ')})`,
-    );
+    for (const testCount of testCounts) {
+      const totalSamples = timeTests(cwd, testCount);
+      const total = median(totalSamples);
+      const tests = total - startup;
+      const microsecondsPerTest = (tests * 1000) / (testCount - STARTUP_TESTS);
+
+      console.log(
+        [
+          `${name.padEnd(10)} ${String(testCount).padStart(6)} tests`,
+          `total ${total.toFixed(0)} ms`,
+          `startup ${startup.toFixed(0)} ms`,
+          `tests ${tests.toFixed(0)} ms`,
+          `per test ${microsecondsPerTest.toFixed(1)} µs`,
+          `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
+        ].join(' | '),
+      );
+    }
   }
 } finally {
   fs.rmSync(root, {force: true, recursive: true});
