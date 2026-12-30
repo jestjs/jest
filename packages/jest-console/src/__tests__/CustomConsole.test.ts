@@ -149,6 +149,20 @@ describe('CustomConsole', () => {
 `);
     });
 
+    test('indent every line of a message', () => {
+      _console.group();
+      _console.log('hey\n\nthere');
+      _console.group();
+      _console.error('first\nsecond');
+
+      expect(_stdout).toBe('  hey\n  \n  there\n');
+      expect(_stderr).toBe('    first\n    second\n');
+      expect(_console.getBuffer()!.map(({message}) => message)).toEqual([
+        '  hey\n  \n  there',
+        '    first\n    second',
+      ]);
+    });
+
     test('groupEnd remove the indentation of the current group', () => {
       _console.group();
       _console.log('hey');
