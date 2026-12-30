@@ -597,6 +597,23 @@ const matchers: MatchersObject = {
       return {message, pass};
     }
 
+    if (
+      typeof (received as Partial<Iterable<unknown>>)[Symbol.iterator] !==
+      'function'
+    ) {
+      throw new TypeError(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, undefined, options),
+          `${this.utils.RECEIVED_COLOR('received')} value must be a string or an iterable`,
+          this.utils.printWithType(
+            'Received',
+            received,
+            this.utils.printReceived,
+          ),
+        ),
+      );
+    }
+
     const indexable = [...received];
     const index = indexable.indexOf(expected);
     const pass = index !== -1;
@@ -649,6 +666,23 @@ const matchers: MatchersObject = {
           `${this.utils.RECEIVED_COLOR(
             'received',
           )} value must not be null nor undefined`,
+          this.utils.printWithType(
+            'Received',
+            received,
+            this.utils.printReceived,
+          ),
+        ),
+      );
+    }
+
+    if (
+      typeof (received as Partial<Iterable<unknown>>)[Symbol.iterator] !==
+      'function'
+    ) {
+      throw new TypeError(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, undefined, options),
+          `${this.utils.RECEIVED_COLOR('received')} value must be an iterable`,
           this.utils.printWithType(
             'Received',
             received,
