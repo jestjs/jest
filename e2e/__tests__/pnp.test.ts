@@ -11,22 +11,39 @@ import {json as runWithJson} from '../runJest';
 
 const DIR = path.resolve(__dirname, '..', 'pnp');
 
-beforeEach(() => {
+beforeAll(() => {
   runYarnInstall(DIR, {
     YARN_ENABLE_GLOBAL_CACHE: 'false',
     YARN_NODE_LINKER: 'pnp',
   });
 });
 
-it('successfully runs the tests inside `pnp/`', () => {
-  const {json} = runWithJson(DIR, ['--no-cache', '--coverage'], {
-    env: {
-      YARN_ENABLE_GLOBAL_CACHE: 'false',
-      YARN_NODE_LINKER: 'pnp',
-    },
-    nodeOptions: `--require ${DIR}/.pnp.cjs`,
-  });
+it.each(['babel', 'v8'])(
+  'merges real and virtual paths in %s coverage',
+  coverageProvider => {
+    const {json} = runWithJson(
+      DIR,
+      [
+        '--no-cache',
+        '--runInBand',
+        '--coverage',
+        '--coverageReporters=json',
+        '--collectCoverageFrom=**/peer-dependent/index.js',
+        `--coverageProvider=${coverageProvider}`,
+      ],
+      {
+        env: {
+          YARN_ENABLE_GLOBAL_CACHE: 'false',
+          YARN_NODE_LINKER: 'pnp',
+        },
+        nodeOptions: `--require ${DIR}/.pnp.cjs`,
+      },
+    );
 
-  expect(json.success).toBe(true);
-  expect(json.numTotalTestSuites).toBe(2);
-});
+    expect(json.success).toBe(true);
+    expect(json.numTotalTestSuites).toBe(3);
+    const realPath = path.join(DIR, 'packages', 'peer-dependent', 'index.js');
+    expect(Object.keys(json.coverageMap ?? {})).toEqual([realPath]);
+    expect(json.coverageMap).toMatchObject({[realPath]: {f: {0: 2}}});
+  },
+);

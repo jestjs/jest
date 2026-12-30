@@ -137,6 +137,165 @@ describe('getCoverageMap', () => {
     },
   );
 
+  describe("under Yarn Plug'n'Play", () => {
+    const virtualPath = path.resolve(
+      '.yarn',
+      '__virtual__',
+      'module-virtual-abc123',
+      '1',
+      'module.js',
+    );
+
+    const originalPnpVersion = Object.getOwnPropertyDescriptor(
+      process.versions,
+      'pnp',
+    );
+
+    beforeEach(() => {
+      Object.defineProperty(process.versions, 'pnp', {
+        configurable: true,
+        value: '3',
+      });
+      jest.doMock('node:module', () => ({
+        ...jest.requireActual('node:module'),
+        findPnpApi: () => ({
+          resolveVirtual: filePath => (filePath === virtualPath ? url : null),
+        }),
+      }));
+      jest.resetModules();
+      CoverageReporter = require('../CoverageReporter').default;
+    });
+
+    afterEach(() => {
+      if (originalPnpVersion) {
+        Object.defineProperty(process.versions, 'pnp', originalPnpVersion);
+      } else {
+        delete process.versions.pnp;
+      }
+      jest.dontMock('node:module');
+    });
+
+    test.each([
+      ['babel', false, true],
+      ['babel', true, true],
+      ['babel', false, false],
+      ['v8', false, true],
+      ['v8', true, true],
+      ['v8', false, false],
+    ])(
+      'reports %s coverage under the real path (source map: %s, real path loaded: %s)',
+      async (coverageProvider, useSourceMap, loadRealPath) => {
+        const {createSourceMapStore} = require('istanbul-lib-source-maps');
+        createSourceMapStore.mockImplementation(
+          jest.requireActual('istanbul-lib-source-maps').createSourceMapStore,
+        );
+        const {worker} = require('../CoverageWorker');
+        const testReporter = new CoverageReporter(
+          {coverageProvider, maxWorkers: 1},
+          {},
+        );
+        const source = 'module.exports = 1;';
+        const sourceMap = {
+          mappings: 'AAAA,mBAAmB',
+          names: [],
+          sources: [virtualPath],
+          sourcesContent: [source],
+          version: 3,
+        };
+        const sourceMapPath = path.join(directory, 'virtual.map');
+        fs.writeFileSync(sourceMapPath, JSON.stringify(sourceMap));
+
+        const files = [
+          [useSourceMap ? path.resolve('compiled.js') : virtualPath, 2],
+        ];
+        if (loadRealPath) {
+          files.push([url, 1]);
+        }
+
+        for (const [filePath, hits] of files) {
+          const mapSource = useSourceMap && filePath !== url;
+          if (coverageProvider === 'babel') {
+            const fileCoverage = {
+              b: {},
+              branchMap: {},
+              f: {},
+              fnMap: {},
+              ...(mapSource && {inputSourceMap: sourceMap}),
+              path: filePath,
+              s: {0: hits},
+              statementMap: {
+                0: {
+                  end: {column: source.length, line: 1},
+                  start: {column: 0, line: 1},
+                },
+              },
+            };
+            const coverage = {[filePath]: fileCoverage};
+            testReporter.onTestResult({}, {coverage});
+            expect(Object.keys(coverage)).toEqual([filePath]);
+            expect(fileCoverage.path).toBe(filePath);
+            expect(fileCoverage.s).toEqual({0: hits});
+          } else {
+            testReporter.onTestResult(
+              {},
+              {
+                v8Coverage: [
+                  {
+                    codeTransformResult: {
+                      code: source,
+                      originalCode: source,
+                      sourceMapPath: mapSource ? sourceMapPath : undefined,
+                    },
+                    result: {
+                      functions: [
+                        {
+                          functionName: '',
+                          isBlockCoverage: true,
+                          ranges: [
+                            {
+                              count: hits,
+                              endOffset: source.length,
+                              startOffset: 0,
+                            },
+                          ],
+                        },
+                      ],
+                      scriptId: '1',
+                      url: filePath,
+                    },
+                  },
+                ],
+              },
+            );
+          }
+        }
+        const coverageMap = await testReporter.getCoverageMap(
+          new Set([
+            {
+              config: {
+                collectCoverageFrom: ['*.js'],
+                rootDir: path.dirname(url),
+              },
+              hasteFS: {matchFilesWithGlob: () => [url]},
+            },
+          ]),
+        );
+
+        expect(worker).not.toHaveBeenCalled();
+        expect(coverageMap.files()).toEqual([url]);
+        expect(coverageMap.fileCoverageFor(url).s).toEqual({
+          0: loadRealPath ? 3 : 2,
+        });
+        if (!useSourceMap) {
+          return;
+        }
+        const {createContext} = require('istanbul-lib-report');
+        const {sourceFinder} = createContext.mock.lastCall[0];
+        expect(sourceFinder(url)).toBe(source);
+      },
+    );
+  });
+
   test('adds up the Babel coverage that test files report for one file', async () => {
     const {classes} = require('istanbul-lib-coverage');
     const {createSourceMapStore} = require('istanbul-lib-source-maps');
