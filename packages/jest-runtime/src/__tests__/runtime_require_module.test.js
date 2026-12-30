@@ -381,7 +381,7 @@ describe('Runtime requireModule', () => {
     ).toThrow('throwing');
   });
 
-  it('resolves from a directory passed to module.createRequire with a trailing separator', async () => {
+  it('handles directory paths with and without a trailing separator in module.createRequire', async () => {
     const runtime = await createRuntime(__filename);
     const Module = runtime.requireModule(runtime.__mockRootPath, 'node:module');
     const directory = path.dirname(runtime.__mockRootPath);

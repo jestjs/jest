@@ -265,10 +265,11 @@ export class CoreModuleProvider {
         throw error;
       }
 
-      // Node uses a synthetic parent filename for directory arguments.
-      const isDirectory = filename.endsWith('/') || filename.endsWith(path.sep);
+      // Node uses a synthetic filename only for paths ending in a separator.
+      const hasTrailingSeparator =
+        filename.endsWith('/') || filename.endsWith(path.sep);
       return this.requireBuilder.forFilename(
-        isDirectory ? path.join(filename, 'noop.js') : filename,
+        hasTrailingSeparator ? path.join(filename, 'noop.js') : filename,
       );
     };
 
