@@ -223,7 +223,7 @@ export default class Runtime {
       requireMock: (from, moduleName) =>
         callFromUserCode(() => this.requireMock(from, moduleName)),
       resetAllMocks: () => this.resetAllMocks(),
-      resetModules: () => this.resetModules(),
+      resetModules: () => this.resetModuleState(),
       restoreAllMocks: () => this.restoreAllMocks(),
       setMock: (from, moduleName, mockFactory, options) =>
         this.setMock(from, moduleName, mockFactory, options),
@@ -681,15 +681,22 @@ export default class Runtime {
   }
 
   async isolateModulesAsync(fn: () => Promise<void>): Promise<void> {
-    this.registries.enterIsolated('isolateModulesAsync');
+    const isolation = this.registries.enterIsolated('isolateModulesAsync');
     try {
       await fn();
     } finally {
-      this.registries.exitIsolated();
+      this.registries.exitIsolated(isolation);
     }
   }
 
   resetModules(): void {
+    // A timed-out test can leave an async isolation open. Only the runner's
+    // reset should end it, since jest.resetModules() can run inside it.
+    this.registries.exitIsolated();
+    this.resetModuleState();
+  }
+
+  private resetModuleState(): void {
     this.registries.clearForReset();
     this.cjsExportsCache.clear();
     this.fileCache.clear();

@@ -479,10 +479,14 @@ describe('Runtime sync ESM graph - mocks and isolation', () => {
         return module.namespace.greeting;
       };
 
+      const {jest: jestObject} = runtime.requireModuleOrMock(
+        FROM,
+        '@jest/globals',
+      );
       expect(await loadGreeting()).toBe('mocked-1');
       await runtime.isolateModulesAsync(async () => {
         expect(await loadGreeting()).toBe('mocked-1');
-        runtime.resetModules();
+        jestObject.resetModules();
         expect(await loadGreeting()).toBe('mocked-2');
       });
       expect(await loadGreeting()).toBe('mocked-3');

@@ -623,7 +623,7 @@ const otherCopyOfMyModule = require('myModule');
 
 Mocks are not isolated in the same way. A mock that was already loaded outside the callback is reused inside it: one registered with `jest.mock()`, or the manual mock of a node module that is picked up from a `__mocks__` directory next to `node_modules` without calling `jest.mock()`. So calls made to such a mock by modules required inside the callback show up on the instance the test file holds. A mock first loaded inside the callback belongs to the sandbox and is dropped when the callback returns.
 
-Calling `jest.resetModules()` inside the callback clears both the sandbox and the outer module registry. Modules loaded afterward stay in the sandbox until the callback finishes.
+Calling `jest.resetModules()` inside the callback clears loaded modules and mocks from both the sandbox and the outer registry. Modules and mocks loaded afterward stay in the sandbox until the callback finishes.
 
 ### `jest.isolateModulesAsync(fn)`
 
