@@ -37,18 +37,18 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const PROJECTS = 26;
 const FILES_PER_DIRECTORY = 100;
 const DEFAULT_FILE_COUNTS = [1000, 10_000];
 
 const CONFIG = `
-const path = require('node:path');
-
 const project = {
-  // Every run writes the index here, and it is removed with the fixture.
-  cacheDirectory: path.join(__dirname, '../cache'),
   rootDir: __dirname,
   testEnvironment: 'node',
   transform: {},
@@ -147,9 +147,6 @@ function timeProjects(cwd: string, fileCount: number, projectCount: number) {
     BENCHMARK_PROJECTS: String(projectCount),
   });
 }
-
-const formatSamples = (samples: Array<number>) =>
-  samples.map(sample => sample.toFixed(0)).join(' ');
 
 const args = process.argv.slice(2);
 const fileCounts = args.length === 0 ? DEFAULT_FILE_COUNTS : args.map(Number);
