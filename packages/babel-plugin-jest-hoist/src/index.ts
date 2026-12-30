@@ -402,9 +402,11 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
         },
         VariableDeclarator(varDecl: NodePath<VariableDeclarator>) {
           // A declaration that moved as a whole took its other variables along.
+          const declarationPath = varDecl.parentPath;
           if (
             !hoistedVariables.has(varDecl.node) ||
-            varDecl.findParent(path => path.removed)
+            declarationPath.removed ||
+            declarationPath.parentPath?.removed
           ) {
             return;
           }

@@ -165,6 +165,20 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable used by a mock factory within another mock factory': {
+        code: formatResult(`
+          jest.mock('a', () => {
+            const actual = require('b');
+            const value = 1;
+            jest.mock('b', () => value);
+            return actual;
+          });
+
+          require('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'hoisted call within a mock factory': {
         code: formatResult(`
           require('a');
