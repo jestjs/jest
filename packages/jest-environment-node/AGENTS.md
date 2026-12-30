@@ -8,7 +8,7 @@ Key members every environment must provide:
 
 - `global` — the VM context object. `jest-runtime` installs module globals here.
 - `fakeTimers` / `fakeTimersModern` — created by the environment; both must be non-null (one will be used depending on `legacyFakeTimers` config).
-- `getVmContext()` — returns the `node:vm` `Context`. Must return `null` after `teardown()`.
+- `getVmContext()` — returns the `node:vm` `Context`. Must return `null` after `teardown()`, which prevents module execution in a torn-down environment.
 - `exportConditions()` — package.json export conditions for module resolution. Default: `customExportConditions` field.
 - `handleTestEvent?(event, state)` — optional; receives every jest-circus event. Async handlers are awaited.
 - `setup()` / `teardown()` — lifecycle hooks. `teardown()` is called even if `setup()` threw. Call `super.teardown()` when extending.
@@ -33,19 +33,7 @@ The concrete class is a thin wrapper over `jest-environment-jsdom-abstract`, whi
 
 **JSDOM versions**: The abstract class handles both JSDOM 26 (`virtualConsole.sendTo`) and JSDOM 27+ (`virtualConsole.forwardTo`).
 
-## Per-file environment override
-
-```js
-/**
- * @jest-environment jsdom
- * @jest-environment-options {"url": "https://example.com", "customExportConditions": ["browser"]}
- */
-```
-
-`jest-runner` extracts these via `jest-docblock` and merges `@jest-environment-options` into `testEnvironmentOptions` for that file only.
-
 ## Hard rules
 
-- `getVmContext()` must return `null` after teardown — prevents module execution in a torn-down environment.
 - Never share mutable state between environment instances — each test file gets its own instance.
 - `teardown()` must be idempotent.
