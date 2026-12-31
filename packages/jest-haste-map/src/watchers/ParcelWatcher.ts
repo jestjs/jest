@@ -309,7 +309,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
         exclude: filePath => this._doIgnore(path.relative(this.root, filePath)),
         excludeDirectory: this._ignoreHoldsBelow
           ? directoryPath =>
-              this._doIgnore(path.relative(this.root, directoryPath))
+              this._doIgnore(path.relative(this.root, directoryPath) + path.sep)
           : undefined,
         onEntry: (kind, filePath, stat) => {
           const relPath = path.relative(this.root, filePath);

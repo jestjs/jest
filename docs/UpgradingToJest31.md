@@ -287,7 +287,7 @@ File extensions are then matched case-sensitively. Jest no longer finds files su
 
 Without Watchman, Jest matches [`modulePathIgnorePatterns`](/docs/configuration#modulepathignorepatterns-arraystring) against the path of each file, as it already did with Watchman and with the system `find`. In watch mode, the same holds for [`watchPathIgnorePatterns`](/docs/configuration#watchpathignorepatterns-arraystring). In Jest 30, the Node `fs` crawler also matched them against the path of each directory, and skipped a directory that matched with everything in it.
 
-A pattern that matches a directory and not the files in it no longer ignores those files. With `/dist$`, Jest 30 skipped `dist` unless it used Watchman or `forceNodeFilesystemAPI` was `false`, and Jest 31 finds `dist/index.test.js` and can run it as a test. Use a pattern that also matches the files, such as `/dist/`.
+A pattern that matches a directory and not the files in it no longer ignores those files. With `/dist$`, Jest 30 skipped `dist` unless it used Watchman or the system `find`, and Jest 31 finds `dist/index.test.js` and can run it as a test. Use a pattern that also matches the files, such as `/dist/`.
 
 A pattern that accepts some files in a directory that it rejects now works without Watchman too: with `<rootDir>/packages/(?!keep/)`, Jest finds the files in `packages/keep`.
 
