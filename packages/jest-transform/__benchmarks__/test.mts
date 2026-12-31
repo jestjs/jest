@@ -41,6 +41,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
+import {
+  formatSamples,
+  median,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -229,21 +233,16 @@ function runJest(
   return {cpu, wall};
 }
 
-function median(values: Array<number>) {
-  return values.toSorted((left, right) => left - right)[
-    Math.floor(values.length / 2)
-  ];
-}
+const getSorted = (samples: Array<Sample>, key: keyof Sample) =>
+  samples.map(sample => sample[key]).sort((left, right) => left - right);
 
-function format(samples: Array<number>) {
-  const list = samples.map(sample => sample.toFixed(0)).join(' ');
-  return `${median(samples).toFixed(0)} ms (${list})`;
-}
+const format = (sortedSamples: Array<number>) =>
+  `${median(sortedSamples).toFixed(0)} ms (${formatSamples(sortedSamples)})`;
 
 function report(name: string, startup: Array<Sample>, runs: Array<Sample>) {
   for (const key of ['wall', 'cpu'] as const) {
-    const total = runs.map(sample => sample[key]);
-    const startupOnly = startup.map(sample => sample[key]);
+    const total = getSorted(runs, key);
+    const startupOnly = getSorted(startup, key);
     const modules = median(total) - median(startupOnly);
     console.log(
       `${name} ${key.padEnd(4)}  modules ${modules.toFixed(0)} ms   total ${format(total)}   startup ${format(startupOnly)}`,
