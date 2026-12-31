@@ -107,14 +107,14 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
       return;
     }
 
-    const [, dashes, names, property, value] =
-      /^(--?)([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
+    const [, names, property, value] =
+      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
     if (!names) {
       continue;
     }
 
     // `-bi=1` is short for `-b -i=1`.
-    const isShort = dashes === '-' && /^\w+$/.test(names);
+    const isShort = !arg.startsWith('--') && /^\w+$/.test(names);
     const name = isShort ? names.slice(-1) : names;
     const option = isShort ? `-${name}` : `--${name}`;
 
