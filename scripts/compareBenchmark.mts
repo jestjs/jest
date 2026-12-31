@@ -9,7 +9,7 @@
  * Compares a benchmark between a base revision and this checkout, with the
  * uncommitted changes in it, and prints a Markdown table:
  *
- *   yarn compare-benchmark --base upstream/main --rounds 5 jest-circus 10000 flat
+ *   yarn compare-benchmark --base upstream/main jest-circus 10000 flat
  *   yarn compare-benchmark --base upstream/main expect/sandbox toBe
  *
  * Everything after the package goes to its benchmark. `expect/sandbox` runs
@@ -41,7 +41,8 @@ type Side = {
 
 const USAGE =
   'Usage: yarn compare-benchmark --base <revision> [--rounds <number>] <package>[/<file>] [benchmark arguments]';
-const DEFAULT_ROUNDS = '5';
+// With an even number, each side goes first equally often.
+const DEFAULT_ROUNDS = '6';
 const TEMPORARY_DIRECTORY_PREFIX = 'jest-compare-benchmark-';
 
 const rootDirectory = path.resolve(import.meta.dirname, '..');
@@ -307,6 +308,9 @@ function printTable(base: Side, checkout: Side) {
       `| ${createRow(name, base, checkout, significanceLevel).join(' | ')} |`,
     );
   }
+  console.log(
+    '\n`no` means that these rounds do not show a difference. There can still be one.',
+  );
 }
 
 async function compare(
@@ -331,7 +335,8 @@ async function compare(
   await runVisibly(['build:js'], base.directory);
   copyBenchmark(benchmark.file, base.directory);
 
-  console.error(`Building ${checkout.label}`);
+  console.error(`Installing and building ${checkout.label}`);
+  await runVisibly(['install', '--immutable'], checkout.directory);
   await runVisibly(['build:js'], checkout.directory);
 
   for (let round = 1; round <= rounds; round++) {
@@ -352,7 +357,19 @@ async function compare(
 async function removeWorktree(temporaryDirectory: string) {
   // A second Ctrl+C can stop `git`, but not `rmSync`, so `git` only has to
   // remove the entry of a folder that is already gone.
-  fs.rmSync(temporaryDirectory, {force: true, maxRetries: 5, recursive: true});
+  try {
+    fs.rmSync(temporaryDirectory, {
+      force: true,
+      maxRetries: 5,
+      recursive: true,
+    });
+  } catch (error) {
+    // Throwing here would hide the error of the comparison.
+    console.error(
+      `Could not remove the temporary worktree. Delete "${temporaryDirectory}" and run: git worktree prune\n${error}`,
+    );
+    process.exitCode = 1;
+  }
   await execa(
     'git',
     ['worktree', 'remove', '--force', path.join(temporaryDirectory, 'base')],
