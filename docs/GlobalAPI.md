@@ -526,7 +526,7 @@ test.concurrent('subtraction 2 numbers', async () => {
 
 With the default `jest-circus` runner, `beforeEach` and `afterEach` hooks run for every concurrent test. The hooks of tests that run at the same time overlap. If a `beforeEach` hook assigns a variable outside the test, another test can overwrite it while your test runs.
 
-To pass data from a hook to its test, assign it to `this`. Every test has its own `this`. Use `function` for the hook and the test, because an arrow function cannot access it:
+With `jest-circus`, you can pass data from a hook to its test by assigning it to `this`. Every test has its own `this`. Use `function` for the hook and the test, because an arrow function cannot access it:
 
 ```js
 beforeEach(async function () {
