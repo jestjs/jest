@@ -585,6 +585,34 @@ describe('HasteMap', () => {
     ).resolves.not.toThrow();
   });
 
+  it('lets the crawler skip a directory only when the ignore pattern rejects all of it', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+    const kiwiDirectory = path.join('/project', 'Kiwi') + path.sep;
+
+    const withPrefixPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi/,
+      useWatchman: false,
+    });
+    await withPrefixPattern.build();
+    const {ignoreDirectory} = node.mock.lastCall[0];
+    expect(ignoreDirectory(kiwiDirectory)).toBe(true);
+    expect(ignoreDirectory(path.join('/project', 'fruits') + path.sep)).toBe(
+      false,
+    );
+
+    const withEndPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi$/,
+      useWatchman: false,
+    });
+    await withEndPattern.build();
+    expect(node.mock.lastCall[0].ignoreDirectory).toBeUndefined();
+  });
+
   it('crawls with the Node fs APIs unless `forceNodeFilesystemAPI` is false', async () => {
     const node = require('../crawlers/node').nodeCrawl;
     node.mockImplementation(({data}) =>

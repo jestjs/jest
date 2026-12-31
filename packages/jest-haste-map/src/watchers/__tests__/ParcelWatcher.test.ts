@@ -461,6 +461,53 @@ describe('ParcelWatcher', () => {
       );
     });
 
+    describe('with a pattern that rejects a directory and accepts its files', () => {
+      const ignored = /pkg\/(?!lib\/)/;
+
+      it('emits add for the created directory and the files inside it', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const events = nextEvents(watcher, 2);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'lib'), type: 'create'},
+        ]);
+
+        await expect(events).resolves.toEqual([
+          `add ${path.join('pkg', 'lib')}`,
+          `add ${path.join('pkg', 'lib', 'a.js')}`,
+        ]);
+      });
+
+      it('emits delete for the directory', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const events = nextEvents(watcher, 1);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'lib'), type: 'delete'},
+        ]);
+
+        await expect(events).resolves.toEqual([
+          `delete ${path.join('pkg', 'lib')}`,
+        ]);
+      });
+
+      it('emits nothing for a file that the pattern rejects', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const onChange = jest.fn();
+        watcher.on('all', onChange);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'index.js'), type: 'update'},
+        ]);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(onChange).not.toHaveBeenCalled();
+      });
+    });
+
     it('emits delete for a path outside the globs', async () => {
       const watcher = makeWatcher(root);
       await waitReady(watcher);

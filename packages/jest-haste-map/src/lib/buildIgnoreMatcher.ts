@@ -31,7 +31,9 @@ export function buildIgnoreMatcher(
 const DEPENDS_ON_WHAT_FOLLOWS_RE = /\$|\\b|\(\?[=!]/i;
 
 export function matchesEveryPathBelow(pattern: RegExp): boolean {
-  return !DEPENDS_ON_WHAT_FOLLOWS_RE.test(pattern.source);
+  // An escaped backslash before `b` is a Windows path separator.
+  const source = pattern.source.replaceAll('\\\\', '');
+  return !DEPENDS_ON_WHAT_FOLLOWS_RE.test(source);
 }
 
 // For directory paths that end in a separator. Without a pattern that can

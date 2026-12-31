@@ -61,6 +61,10 @@ const VCS_IGNORE_GLOBS = VCS_DIRECTORIES.flatMap(name => [
   `**/${name}/**`,
 ]);
 
+function neverIgnore(): boolean {
+  return false;
+}
+
 const MAX_RESUBSCRIBE_ATTEMPTS = 3;
 // Give transient conditions (fd exhaustion, inotify limits) a moment to
 // clear instead of burning every attempt within milliseconds.
@@ -72,6 +76,8 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   private readonly _dot: boolean;
   private readonly _glob: ReadonlyArray<string>;
   private readonly _doIgnore: (path: string) => boolean;
+  // Whether everything below an ignored path is ignored too.
+  private readonly _ignoreHoldsBelow: boolean;
   private readonly _backend: BackendType | undefined;
   private _parcelIgnore: NonNullable<ParcelOptions['ignore']>;
   private _subscription: AsyncSubscription | null = null;
@@ -93,10 +99,12 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     // separator, so HasteMap's separator-anchored VCS alternation
     // (`/\.git/|…`) never matches the root's own `.git` directory.
     // Parcel does not watch a directory whose path the pattern matches.
+    this._ignoreHoldsBelow =
+      opts.ignored instanceof RegExp && matchesEveryPathBelow(opts.ignored);
     this._parcelIgnore =
       opts.ignored instanceof RegExp &&
       opts.ignored.flags === '' &&
-      matchesEveryPathBelow(opts.ignored)
+      this._ignoreHoldsBelow
         ? [opts.ignored, ...VCS_IGNORE_GLOBS]
         : VCS_IGNORE_GLOBS;
 
@@ -228,8 +236,13 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       const absPath = event.path;
       const relPath = path.relative(this.root, absPath);
 
-      // With no globs, only the ignore pattern and the dot option apply.
-      if (!isFileIncluded([], this._dot, this._doIgnore, relPath)) {
+      // An ignored path can be a directory with files that the pattern
+      // accepts, unless the pattern holds for every path below a match.
+      if (this._doIgnore(relPath) && this._ignoreHoldsBelow) {
+        continue;
+      }
+      // With no globs, only the dot option applies.
+      if (!isFileIncluded([], this._dot, neverIgnore, relPath)) {
         continue;
       }
       const matchesGlob = isFileIncluded(
@@ -294,6 +307,10 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     walk(
       {
         exclude: filePath => this._doIgnore(path.relative(this.root, filePath)),
+        excludeDirectory: this._ignoreHoldsBelow
+          ? directoryPath =>
+              this._doIgnore(path.relative(this.root, directoryPath))
+          : undefined,
         onEntry: (kind, filePath, stat) => {
           const relPath = path.relative(this.root, filePath);
           if (

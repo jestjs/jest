@@ -82,6 +82,11 @@ describe('buildDirectoryIgnoreMatcher', () => {
     },
   );
 
+  it('reads an escaped backslash before `b` as a path separator', () => {
+    const ignoreDirectory = buildDirectoryIgnoreMatcher(/\\build\\/);
+    expect(ignoreDirectory?.(`${String.raw`C:\root\build`}\\`)).toBe(true);
+  });
+
   it('has no answer for a function or for no pattern', () => {
     expect(buildDirectoryIgnoreMatcher(() => true)).toBeUndefined();
     expect(buildDirectoryIgnoreMatcher(undefined)).toBeUndefined();
