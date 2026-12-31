@@ -70,6 +70,24 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  it('keeps a change event when the size changed and the mtime did not', async () => {
+    const hasteMap = createEmptyMap();
+    const banana = path.join('src', 'Banana.js');
+    hasteMap.files.set(banana, ['Banana', 1000, 40, 1, '', null]);
+    const callbacks = makeCallbacks();
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('change', banana, ROOT, STAT);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+    await Promise.resolve();
+
+    expect(callbacks.emit).toHaveBeenCalledTimes(1);
+    queue.stop();
+  });
+
   it('drops an add event for a tracked file with the same mtime and size', async () => {
     const hasteMap = createEmptyMap();
     const banana = path.join('src', 'Banana.js');

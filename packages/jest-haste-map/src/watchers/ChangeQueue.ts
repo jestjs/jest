@@ -131,7 +131,8 @@ export class ChangeQueue {
       type === 'change' &&
       fileMetadata &&
       stat &&
-      hasSameMtime(fileMetadata, stat)
+      hasSameMtime(fileMetadata, stat) &&
+      fileMetadata[H.SIZE] === stat.size
     ) {
       return;
     }

@@ -227,7 +227,11 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
         const [filePath, mtime, size] = fileData;
         const relativeFilePath = fastPath.relative(rootDir, filePath);
         const existingFile = data.files.get(relativeFilePath);
-        if (existingFile && existingFile[H.MTIME] === mtime) {
+        if (
+          existingFile &&
+          existingFile[H.MTIME] === mtime &&
+          existingFile[H.SIZE] === size
+        ) {
           files.set(relativeFilePath, existingFile);
         } else {
           // See ../constants.js; SHA-1 will always be null and fulfilled later.

@@ -252,6 +252,30 @@ describe('node crawler', () => {
     expect(removedFiles).toEqual(new Map());
   });
 
+  it('processes a file again when its size changed and its mtime did not', async () => {
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const files = createMap({
+      'fruits/strawberry.js': ['Strawberry', 32, 40, 1, '', null],
+      'fruits/tomato.js': ['Tomato', 33, 42, 1, '', null],
+    });
+
+    const {hasteMap} = await nodeCrawl({
+      data: {files},
+      extensions: ['js'],
+      ignore: pearMatcher,
+      rootDir,
+      roots: ['/project/fruits'],
+    });
+
+    expect(hasteMap.files).toEqual(
+      createMap({
+        'fruits/strawberry.js': ['', 32, 42, 0, '', null],
+        'fruits/tomato.js': ['Tomato', 33, 42, 1, '', null],
+      }),
+    );
+  });
+
   it('returns removed files', async () => {
     nodeCrawl = require('../node').nodeCrawl;
 
