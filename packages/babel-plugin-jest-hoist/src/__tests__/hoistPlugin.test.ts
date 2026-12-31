@@ -916,6 +916,20 @@ function defineTests({
         error:
           /The module name of `jest.mock\(\)` uses `name`, which is imported/,
       },
+      'module name from an import that the CommonJS transform loads lazily': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [[pluginTransformCommonjs, {lazy: true}]],
+        },
+        code: formatResult(`
+          import {name} from 'names';
+
+          jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'variable of a `for` statement used by a mock factory': {
         code: formatResult(`
           for (var value = 1; ; ) break;

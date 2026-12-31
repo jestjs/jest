@@ -46,7 +46,8 @@ type JestGlobalsReferences = {
   jestObjects: Array<JestObjectPath>;
   others: Array<NodePath<Identifier>>;
 };
-const importsInModuleNames = new WeakMap<Program, Array<Identifier>>();
+type ImportInModuleName = {id: Identifier; path: NodePath<Identifier>};
+const importsInModuleNames = new WeakMap<Program, Array<ImportInModuleName>>();
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -252,6 +253,23 @@ const FUNCTIONS = Object.create(null) as Record<
 
 // The module name runs with the hoisted call, so a variable of the same scope
 // that it uses must move with the call.
+// An import transform replaces a use of an import. `_a.default` reads a
+// variable that is set below the hoisted call, `_a().default` loads the module.
+function readsVariableOfImport(
+  id: Identifier,
+  replacement: Node,
+  keepsImports: boolean,
+): boolean {
+  if (replacement === id) {
+    return !keepsImports;
+  }
+  let root = replacement;
+  while (root.type === 'MemberExpression') {
+    root = root.object;
+  }
+  return root.type === 'Identifier';
+}
+
 function hoistVariablesOfModuleName(moduleName: NodePath): void {
   const ids = new Set<NodePath<Identifier>>();
   if (moduleName.isReferencedIdentifier()) {
@@ -282,7 +300,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     if (binding.kind === 'module') {
       const program = binding.scope.getProgramParent().path.node as Program;
       const imports = importsInModuleNames.get(program) ?? [];
-      importsInModuleNames.set(program, [...imports, id.node]);
+      importsInModuleNames.set(program, [...imports, {id: id.node, path: id}]);
       continue;
     }
 
@@ -1468,14 +1486,18 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     // in `post` to make sure we come after an import transform and can unshift above the `require`s
     post({path: program}) {
-      const [importInModuleName] = importsInModuleNames.get(program.node) ?? [];
       const keepsImports = program.node.body.some(
         statement => statement.type === 'ImportDeclaration',
       );
-      if (importInModuleName && !keepsImports) {
+      const importInModuleName = (
+        importsInModuleNames.get(program.node) ?? []
+      ).find(({id, path}) =>
+        readsVariableOfImport(id, path.node, keepsImports),
+      );
+      if (importInModuleName) {
         throw program.hub.buildError(
-          importInModuleName,
-          `The module name of \`jest.mock()\` uses \`${importInModuleName.name}\`, ` +
+          importInModuleName.id,
+          `The module name of \`jest.mock()\` uses \`${importInModuleName.id.name}\`, ` +
             'which is imported. The import is loaded below the hoisted call.\n' +
             'Use a string, or `jest.doMock`, which is not hoisted.\n',
           ReferenceError,

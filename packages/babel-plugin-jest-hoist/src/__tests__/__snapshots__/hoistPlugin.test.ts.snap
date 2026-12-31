@@ -1460,6 +1460,33 @@ function setup(name) {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from an import that the CommonJS transform loads lazily: module name from an import that the CommonJS transform loads lazily 1`] = `
+
+import {name} from 'names';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+_getJestObj().mock(_names().name, () => 1);
+function _names() {
+  const data = require('names');
+  _names = function () {
+    return data;
+  };
+  return data;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from an import: module name from an import 1`] = `
 
 import {name} from './names';
@@ -3393,6 +3420,33 @@ function setup(name) {
   _getJestObj().mock(process.env.MODULE, () => 2);
   _getJestObj().mock(getName(), () => 3);
   require('x');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from an import that the CommonJS transform loads lazily: module name from an import that the CommonJS transform loads lazily 1`] = `
+
+import {name} from 'names';
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+_getJestObj().mock(_names().name, () => 1);
+function _names() {
+  const data = require('names');
+  _names = function () {
+    return data;
+  };
+  return data;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
 }
 
 `;
