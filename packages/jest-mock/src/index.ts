@@ -215,13 +215,19 @@ type AccessorSpyState = {
   descriptor: PropertyDescriptor;
   isPropertyOwner: boolean;
   object: object;
-  property: PropertyKey;
+  property: string | symbol;
+};
+
+type SpyRestorer = {
+  (): void;
+  object?: object;
+  property?: string | symbol;
 };
 
 type ReplacedPropertyRestorer<T extends object, K extends keyof T> = {
   (): void;
   object: T;
-  property: K;
+  property: string | symbol;
   replaced: Replaced<T[K]>;
 };
 
@@ -302,8 +308,16 @@ type MockFunctionConfig = MockImplementation & {
 
 const MOCK_CONSTRUCTOR_NAME = 'mockConstructor';
 
-// Bound once, so a spy on `WeakMap.prototype.set` or on `call` doesn't call
-// itself to create its state.
+// Bound once, so a spy on WeakMap's get or set, or on call, doesn't call
+// itself to look up or create its state.
+const getWeakMapEntry = Function.prototype.call.bind(WeakMap.prototype.get) as <
+  K extends WeakKey,
+  V,
+>(
+  map: WeakMap<K, V>,
+  key: K,
+) => V | undefined;
+
 const setWeakMapEntry = Function.prototype.call.bind(WeakMap.prototype.set) as <
   K extends WeakKey,
   V,
@@ -508,7 +522,7 @@ function getType(ref?: unknown): MockMetadataType | null {
   if (typeName === 'Object' || typeName === 'Module') {
     return 'object';
   }
-  if (['Number', 'String', 'Boolean', 'Symbol'].includes(typeName)) {
+  if (['Number', 'String', 'Boolean', 'Symbol', 'BigInt'].includes(typeName)) {
     return 'constant';
   }
   if (['Map', 'WeakMap', 'Set'].includes(typeName)) {
@@ -544,6 +558,13 @@ function isReadonlyProp(object: unknown, prop: string): boolean {
   return false;
 }
 
+// Sinon empties the `methods` of a clock when it removes the fake timers.
+const isRemovedFakeTimer = (original: any): boolean =>
+  original.clock?.methods?.length === 0;
+
+const normalizePropertyKey = (key: PropertyKey) =>
+  typeof key === 'number' ? String(key) : key;
+
 export class ModuleMocker {
   private readonly _environmentGlobal: typeof globalThis;
   private _mockState: WeakMap<Mock, MockFunctionState>;
@@ -552,7 +573,7 @@ export class ModuleMocker {
     FunctionLike,
     AccessorSpyState
   >();
-  private _spyState: Set<() => void>;
+  private _spyState: Set<SpyRestorer>;
   private _invocationCallCounter: number;
 
   /**
@@ -618,7 +639,7 @@ export class ModuleMocker {
   // would silently retain their prior impl and queued onces after the parent
   // is reset.
   private _resetWhenCalledWithSubMocks(f: Mock): void {
-    const config = this._mockConfigRegistry.get(f);
+    const config = getWeakMapEntry(this._mockConfigRegistry, f);
     if (!config) return;
     for (const branch of config.whenCalledWithRegistrations) {
       branch.subMock.mockReset();
@@ -678,7 +699,7 @@ export class ModuleMocker {
   }
 
   private _ensureMockConfig(f: Mock): MockFunctionConfig {
-    let config = this._mockConfigRegistry.get(f);
+    let config = getWeakMapEntry(this._mockConfigRegistry, f);
     if (!config) {
       config = this._defaultMockConfig();
       setWeakMapEntry(this._mockConfigRegistry, f, config);
@@ -689,7 +710,7 @@ export class ModuleMocker {
   private _ensureMockState<T extends UnknownFunction>(
     f: Mock<T>,
   ): MockFunctionState<T> {
-    let state = this._mockState.get(f);
+    let state = getWeakMapEntry(this._mockState, f);
     if (!state) {
       state = this._defaultMockState();
       setWeakMapEntry(this._mockState, f, state);
@@ -898,7 +919,7 @@ export class ModuleMocker {
 
       f.mockRestore = () => {
         f.mockReset();
-        if (!restore) {
+        if (!restore || this._hasNewerSpy(restore)) {
           return;
         }
 
@@ -1165,18 +1186,38 @@ export class ModuleMocker {
     object: T,
     propertyKey: K,
   ): ReplacedPropertyRestorer<T, K> | undefined {
+    const property = normalizePropertyKey(propertyKey);
     for (const spyState of this._spyState) {
       if (
-        'object' in spyState &&
-        'property' in spyState &&
+        'replaced' in spyState &&
         spyState.object === object &&
-        spyState.property === propertyKey
+        spyState.property === property
       ) {
         return spyState as ReplacedPropertyRestorer<T, K>;
       }
     }
 
     return;
+  }
+
+  /**
+   * Whether a spy or a replaced property has been restored, and the property
+   * has another one since then that restoring it again would remove.
+   */
+  private _hasNewerSpy(restore: SpyRestorer): boolean {
+    let hasNewerSpy = false;
+    for (const other of this._spyState) {
+      if (other === restore) {
+        return false;
+      }
+      if (
+        other.object === restore.object &&
+        other.property === restore.property
+      ) {
+        hasNewerSpy = true;
+      }
+    }
+    return hasNewerSpy;
   }
 
   /**
@@ -1373,6 +1414,11 @@ export class ModuleMocker {
       }
 
       const restore = () => {
+        // `jest.useRealTimers()` has already put the real timer back.
+        if (object[methodKey] !== mock && isRemovedFakeTimer(original)) {
+          return;
+        }
+
         if (!isMethodOwner) {
           delete object[methodKey];
         } else if (descriptor?.get) {
@@ -1381,6 +1427,8 @@ export class ModuleMocker {
           object[methodKey] = original;
         }
       };
+      restore.object = object;
+      restore.property = normalizePropertyKey(methodKey);
       const mock = this._makeComponent({type: 'function'}, restore);
 
       if (descriptor?.get) {
@@ -1459,8 +1507,7 @@ export class ModuleMocker {
 
       // Share a descriptor so restoring one accessor cannot reinstall a spy
       // already restored on the other side of the same property.
-      const property =
-        typeof propertyKey === 'number' ? String(propertyKey) : propertyKey;
+      const property = normalizePropertyKey(propertyKey);
       const otherAccessType = accessType === 'get' ? 'set' : 'get';
       const other = descriptor[otherAccessType];
       const otherState = other && this._accessorSpies.get(other);
@@ -1602,6 +1649,10 @@ export class ModuleMocker {
       },
 
       restore: () => {
+        if (this._hasNewerSpy(restore)) {
+          return;
+        }
+
         restore();
 
         this._spyState.delete(restore);
@@ -1609,7 +1660,7 @@ export class ModuleMocker {
     };
 
     restore.object = object;
-    restore.property = propertyKey;
+    restore.property = normalizePropertyKey(propertyKey);
     restore.replaced = replaced;
 
     replaced.replaceValue(value);

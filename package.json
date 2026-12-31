@@ -47,6 +47,7 @@
     "eslint-plugin-regexp": "^3.3.3",
     "eslint-plugin-unicorn": "^81.0.2",
     "execa": "^5.1.1",
+    "fast-check": "^4.11.1",
     "find-process": "^2.0.0",
     "glob": "^15.0.9",
     "globals": "^17.0.0",
@@ -79,7 +80,6 @@
     "slash": "^3.0.0",
     "strip-json-comments": "^3.1.1",
     "tempy": "^1.0.1",
-    "ts-node": "^10.5.0",
     "tstyche": "^8.0.0",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
@@ -114,7 +114,7 @@
     "jest": "node ./packages/jest-cli/bin/jest.js",
     "jest-jasmine": "JEST_JASMINE=1 yarn jest",
     "jest-jasmine-ci": "yarn jest-jasmine --color --config jest.config.ci.mjs",
-    "jest-runtime-vm-modules": "NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" yarn jest packages/jest-runtime",
+    "jest-runtime-vm-modules": "NODE_OPTIONS=\"--experimental-vm-modules --no-warnings\" yarn jest packages/jest-runtime packages/jest-environment-jsdom",
     "jest-runtime-vm-modules-ci": "yarn jest-runtime-vm-modules --color --config jest.config.ci.mjs --coverage",
     "jest-coverage": "yarn jest --coverage",
     "lint": "eslint . --cache --ext js,jsx,cjs,mjs,ts,tsx,md --concurrency auto",
@@ -136,7 +136,7 @@
     "typecheck:benchmarks": "tsc -p tsconfig.benchmarks.json",
     "typecheck:examples": "tsc -p examples/expect-extend && tsc -p examples/typescript",
     "typecheck:scripts": "tsc -p scripts",
-    "typecheck:tests": "tsc -b packages/{babel-jest,babel-plugin-jest-hoist,create-jest,diff-sequences,expect,expect-utils,jest-circus,jest-cli,jest-config,jest-console,jest-haste-map,jest-runtime,jest-snapshot,jest-source-map,jest-util,jest-validate,jest-watcher,jest-worker,pretty-format}/**/__tests__",
+    "typecheck:tests": "tsc -b packages/{babel-jest,babel-plugin-jest-hoist,create-jest,diff-sequences,expect,expect-utils,jest-changed-files,jest-circus,jest-cli,jest-config,jest-console,jest-diff,jest-haste-map,jest-runtime,jest-snapshot,jest-source-map,jest-util,jest-validate,jest-watcher,jest-worker,pretty-format}/**/__tests__",
     "verify-old-ts": "node ./scripts/verifyOldTs.mjs",
     "verify-pnp": "node ./scripts/verifyPnP.mjs",
     "version-packages": "node ./scripts/versionPackages.mts",
@@ -231,8 +231,7 @@
     "jest-watch-typeahead/jest-watcher": "workspace:*",
     "lru-cache@^10.0.1": "patch:lru-cache@npm:10.4.3#./.yarn/patches/lru-cache-npm-10.4.3-30c10b861a.patch",
     "lru-cache@^10.2.0": "patch:lru-cache@npm:10.4.3#./.yarn/patches/lru-cache-npm-10.4.3-30c10b861a.patch",
-    "lru-cache@^10.2.2": "patch:lru-cache@npm:10.4.3#./.yarn/patches/lru-cache-npm-10.4.3-30c10b861a.patch",
-    "ts-node@^10.5.0": "patch:ts-node@npm:^10.5.0#./.yarn/patches/ts-node-npm-10.9.1-6c268be7f4.patch"
+    "lru-cache@^10.2.2": "patch:lru-cache@npm:10.4.3#./.yarn/patches/lru-cache-npm-10.4.3-30c10b861a.patch"
   },
   "packageManager": "yarn@4.19.0"
 }

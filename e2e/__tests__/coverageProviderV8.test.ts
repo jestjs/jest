@@ -151,6 +151,17 @@ test('reports a file whose source map is missing', () => {
   expect(stdout).toMatchSnapshot();
 });
 
+test('reports no statements for a loaded file that only holds types', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'loaded-types-only-file'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
 test('reports the right lines for an untransformed file with a shebang', () => {
   const {stdout, exitCode} = runJest(
     path.join(DIR, 'shebang'),

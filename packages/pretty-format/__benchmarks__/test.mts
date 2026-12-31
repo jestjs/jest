@@ -134,6 +134,9 @@ for (let i = 0; i < 50; i++) {
   bigObj[i] = i;
 }
 test('big object', bigObj);
+test('big object with all plugins', bigObj, {
+  plugins: Object.values(plugins),
+});
 
 const element = React.createElement(
   'div',
@@ -152,6 +155,9 @@ test('react', ReactTestRenderer.create(element).toJSON(), {
 });
 
 test('massive', worldGeoJson);
+test('massive with all plugins', worldGeoJson, {
+  plugins: Object.values(plugins),
+});
 
 for (const {name, suite} of suites) {
   console.log(`${name}: `);

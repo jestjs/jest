@@ -135,7 +135,7 @@ class TestScheduler {
     const runInBand = shouldRunInBand(tests, timings, this._globalConfig);
 
     const {bail} = this._globalConfig;
-    let bailed = false;
+    let bailRun: Promise<void> | undefined;
     const pendingReports = new Set<Promise<void>>();
     const trackReport = async (report: Promise<void>) => {
       if (!bail) {
@@ -146,7 +146,7 @@ class TestScheduler {
       try {
         await report;
       } catch (error) {
-        if (!bailed) {
+        if (!bailRun) {
           throw error;
         }
         aggregatedResults.runExecError = buildExecError(error);
@@ -156,8 +156,31 @@ class TestScheduler {
       }
     };
 
-    const onTestFileStart = (test: Test) =>
-      trackReport(this._dispatcher.onTestFileStart(test));
+    // Custom runners can ignore the watcher and await only the file callbacks.
+    // Start the exit here so they can't move on to the next file.
+    const stopAfterFailure = async () => {
+      await watcher.setState({interrupted: true});
+      await Promise.allSettled(pendingReports);
+      if (!watcher.isWatchMode()) {
+        try {
+          await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+        } finally {
+          await this._bail(tests);
+        }
+      }
+    };
+
+    const onTestFileStart = async (test: Test) => {
+      if (!bailRun) {
+        await trackReport(this._dispatcher.onTestFileStart(test));
+      }
+      // A runner can be waiting on a start reporter when another file fails.
+      // In watch mode we can't exit, so reject the start to skip that file.
+      if (bailRun && watcher.isWatchMode()) {
+        throw new Error('Test run interrupted by --bail.');
+      }
+      return bailRun;
+    };
 
     const reportResult = (test: Test, testResult: TestResult) => {
       addResult(aggregatedResults, testResult);
@@ -200,8 +223,8 @@ class TestScheduler {
 
       const report = reportResult(test, testResult);
       if (bail && aggregatedResults.numFailedTests >= bail) {
-        bailed = true;
-        await watcher.setState({interrupted: true});
+        bailRun ??= stopAfterFailure();
+        await bailRun;
       }
       return report;
     };
@@ -357,7 +380,7 @@ class TestScheduler {
                 testRunnerOptions,
               );
             }
-            if (bailed) {
+            if (bailRun) {
               break;
             }
           }
@@ -373,24 +396,14 @@ class TestScheduler {
       throw error;
     }
 
-    if (bailed) {
-      // The runner can finish shutting down before async file reporters finish.
-      await Promise.allSettled(pendingReports);
+    if (bailRun) {
+      // The runner can finish shutting down before the file reporters finish.
+      await bailRun;
     }
 
-    const exitAfterReporting = bailed && !watcher.isWatchMode();
-    if (!exitAfterReporting) {
-      await updateSnapshotState();
-      aggregatedResults.wasInterrupted = watcher.isInterrupted();
-    }
-
-    try {
-      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-    } finally {
-      if (exitAfterReporting) {
-        await this._bail(tests);
-      }
-    }
+    await updateSnapshotState();
+    aggregatedResults.wasInterrupted = watcher.isInterrupted();
+    await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
 
     const anyTestFailures = !(
       aggregatedResults.numFailedTests === 0 &&

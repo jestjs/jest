@@ -14,8 +14,6 @@ import {
   initializeGarbageCollectionUtils,
 } from './garbage-collection-utils';
 
-const DTRACE = Object.keys(globalThis).filter(key => key.startsWith('DTRACE'));
-
 export default function installCommonGlobals(
   globalObject: typeof globalThis,
   globals: Config.ConfigGlobals,
@@ -76,15 +74,6 @@ export default function installCommonGlobals(
       writable: false,
     },
   });
-
-  // Forward some APIs.
-  for (const dtrace of DTRACE) {
-    // @ts-expect-error: no index
-    globalObject[dtrace] = function (...args: Array<any>) {
-      // @ts-expect-error: no index
-      return globalThis[dtrace].apply(this, args);
-    };
-  }
 
   if (garbageCollectionDeletionMode) {
     initializeGarbageCollectionUtils(
