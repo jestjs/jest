@@ -8,7 +8,7 @@
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import * as prompts from 'prompts';
+import prompts from 'prompts';
 import {runCreate} from '../runCreate';
 
 jest.mock('prompts');

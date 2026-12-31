@@ -3,7 +3,8 @@
     "target": "ESNext",
     "noEmit": true,
     "module": "preserve",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "types": ["node"]
   },
   "include": ["./**/*"]
 }

@@ -52,6 +52,6 @@
     "@docusaurus/tsconfig": "^3.0.0",
     "@types/react": "^19.2.18",
     "js-yaml": "^5.0.0",
-    "typescript": "^5.8.3"
+    "typescript": "^6.0.3"
   }
 }

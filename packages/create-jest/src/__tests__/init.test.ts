@@ -8,7 +8,7 @@
 /* eslint-disable no-eval */
 import * as path from 'path';
 import {renameSync, unlinkSync, writeFileSync} from 'graceful-fs';
-import * as prompts from 'prompts';
+import prompts from 'prompts';
 import {constants} from 'jest-config';
 import {runCreate} from '../runCreate';
 
