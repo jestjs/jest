@@ -425,7 +425,8 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
-      const hasFailed = event.test.errors.length > 0;
+      // The error of a `test.failing` test that failed isn't in the list.
+      const hasFailed = event.test.errors.length > 0 || event.test.failing;
       const hadPending = hasPendingAssertions();
       _addSuppressedErrors(event.test);
       event.test.errors.push(...takePendingAssertionErrors('test', hasFailed));
@@ -450,8 +451,11 @@ const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
 // a passing test.
 const _addSuppressedErrors = (test: Circus.TestEntry) => {
   const {suppressedErrors} = jestExpect.getState();
-  jestExpect.setState({suppressedErrors: []});
-  if (suppressedErrors.length > 0) {
-    test.errors.push(...suppressedErrors);
+  if (suppressedErrors.length === 0) {
+    return;
   }
+
+  test.errors.push(...suppressedErrors);
+  // Not a new list, since code that outlives its test keeps using this one.
+  suppressedErrors.length = 0;
 };

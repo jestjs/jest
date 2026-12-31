@@ -9,7 +9,7 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
-import runJest from '../runJest';
+import runJest, {json as runWithJson} from '../runJest';
 
 skipSuiteOnJasmine();
 
@@ -173,6 +173,20 @@ describe('Test Retries', () => {
     expect(result.stderr).toContain('process error after todo');
     expect(result.stderr).toContain('suppressed afterAll expected');
     expect(result.stderr).toContain('suppressed afterAll actual');
+  });
+
+  it('reports a soft failure in `beforeAll` of a retried describe block once', () => {
+    const {json} = runWithJson('test-retries', [
+      'entireDescribeSoftFailure.test.js',
+    ]);
+
+    expect(json.testResults[0].assertionResults).toMatchObject([
+      {
+        failureMessages: [expect.stringContaining('failed softly')],
+        invocations: 2,
+        status: 'failed',
+      },
+    ]);
   });
 
   it('takes precedence over global test retries in its subtree', () => {

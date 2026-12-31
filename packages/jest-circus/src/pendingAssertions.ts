@@ -41,7 +41,9 @@ export const takePendingAssertionErrors = (
 /**
  * Gives a test or hook that ended before an assertion finished its own state.
  * Its code can go on during the next test, for example in an async matcher, and
- * `expect` calls there must not count for that test.
+ * `expect` calls there must not count for that test. It keeps the same list of
+ * suppressed errors, so the test that runs then still reports a failure there
+ * that doesn't throw. Otherwise nothing would.
  */
 export const isolateAbandonedAssertions = (hadPending: boolean): void => {
   const context = getTestExecutionContext();
@@ -49,7 +51,6 @@ export const isolateAbandonedAssertions = (hadPending: boolean): void => {
     context.matcherState = {
       ...jestExpect.getState(),
       pendingAssertions: [],
-      suppressedErrors: [],
     };
   }
 };

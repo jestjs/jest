@@ -230,11 +230,8 @@ const takeNewSuppressedErrors = (
   const newSuppressedErrors = suppressedErrors.slice(
     suppressedErrorsBeforeHook,
   );
-  if (newSuppressedErrors.length > 0) {
-    jestExpect.setState({
-      suppressedErrors: suppressedErrors.slice(0, suppressedErrorsBeforeHook),
-    });
-  }
+  // Not a new list, since code that outlives its test keeps using this one.
+  suppressedErrors.length = suppressedErrorsBeforeHook;
   return newSuppressedErrors;
 };
 

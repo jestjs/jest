@@ -41,6 +41,18 @@ test('fails tests that end before an assertion finished', () => {
   ).toHaveLength(8);
 });
 
+test('accepts a `test.failing` test that times out while it awaits an assertion', () => {
+  const {json} = runWithJson('pending-assertions-timeout', ['failing.test.js']);
+
+  expect(json.testResults[0].assertionResults).toMatchObject([
+    {failureMessages: [], status: 'passed'},
+    {
+      failureMessages: [expect.stringContaining('Failing test passed')],
+      status: 'failed',
+    },
+  ]);
+});
+
 test('blames only the test that made the assertion', () => {
   const {json} = runWithJson('pending-assertions-owner');
   const results = json.testResults[0].assertionResults;
@@ -126,8 +138,11 @@ test('keeps the assertions of a custom matcher of an earlier attempt out of a re
     {invocations: 2, status: 'passed'},
     {invocations: 2, status: 'passed'},
     {invocations: 2, status: 'passed'},
+    {invocations: 2, status: 'failed'},
     {invocations: 2, status: 'passed'},
-    {invocations: 2, status: 'passed'},
+  ]);
+  expect(results[6].failureMessages).toEqual([
+    expect.stringContaining('failed softly'),
   ]);
   expect(results[0].failureMessages[0]).toContain('received zero assertion');
   expect(results[1].failureMessages[0]).toContain('received zero assertion');
@@ -152,11 +167,25 @@ test('fails a retry that awaits a soft failure of an earlier attempt', () => {
   ]);
   const results = json.testResults[0].assertionResults;
 
-  expect(results).toHaveLength(3);
+  expect(results).toHaveLength(5);
   for (const {failureMessages, invocations, status} of results) {
     expect({invocations, status}).toEqual({invocations: 2, status: 'failed'});
     expect(failureMessages).toEqual([expect.stringContaining('failed softly')]);
   }
+});
+
+test('fails a retry that awaits a soft failure of an attempt before the last one', () => {
+  const {json} = runWithJson('pending-assertions-retry', [
+    'retainedForLater.test.js',
+  ]);
+
+  expect(json.testResults[0].assertionResults).toMatchObject([
+    {
+      failureMessages: [expect.stringContaining('first attempt failed softly')],
+      invocations: 3,
+      status: 'failed',
+    },
+  ]);
 });
 
 test('reports the unfinished assertions of a suite hook with the hook', () => {

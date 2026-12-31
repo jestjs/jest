@@ -12,6 +12,11 @@ expect.extend({
     this.dontThrow();
     return {message: () => 'failed softly', pass: false};
   },
+  async toFailSoftlyInside(_, promise) {
+    await promise;
+    expect(1).toFailSoftly();
+    return {message: () => '', pass: true};
+  },
   async toFailSoftlyLater(_, promise) {
     this.dontThrow();
     await promise;
@@ -25,6 +30,17 @@ test.each([
   [
     'async matcher after resolves',
     promise => expect(Promise.resolve(1)).resolves.toFailSoftlyLater(promise),
+  ],
+  [
+    'matcher inside an async matcher',
+    promise => expect(1).toFailSoftlyInside(promise),
+  ],
+  [
+    'matcher after another assertion',
+    async promise => {
+      await expect(promise).resolves.toBe(1);
+      expect(1).toFailSoftly();
+    },
   ],
 ])('%s', async (_, check) => {
   const {promise, resolve} = Promise.withResolvers();

@@ -114,7 +114,7 @@ test(
 );
 
 test(
-  'ignores a soft failure after an `await` in a matcher from the first attempt',
+  'reports a soft failure after an `await` in a matcher from the first attempt',
   settleInSecondAttempt(() => Promise.resolve('ok'), {
     matcher: 'toHaveBodyThatFailsSoftly',
   }),
