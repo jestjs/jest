@@ -261,6 +261,12 @@ With `coverageProvider: 'v8'`, a file without executable code, such as one that 
 
 Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
 
+### Code that `setupFiles` run in `v8` coverage
+
+With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/docs/configuration#setupfiles-array) run. Jest 30 started to collect coverage after the setup files, so it left out calls they made, and files that only they loaded.
+
+Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
+
 ### Fake timers end with the test that turned them on
 
 With `jest-circus`, fake timers that a test or its `beforeEach` hooks turn on are turned off after the test and its `afterEach` hooks. In Jest 30 they stayed on for the rest of the file, unless something called `jest.useRealTimers()`. A test that failed before that call then broke the tests after it.
@@ -591,3 +597,4 @@ module.exports = {
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
 - `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
 - `GlobalConfig.workerThreads` is required.
+- `IHasteMap` from `jest-haste-map` requires `end()`. This affects custom haste maps passed through `haste.hasteMapModulePath`. Add a method that stops the watchers and returns a promise, or `async end() {}` if there are none. A class that extends the one from `jest-haste-map` inherits it.

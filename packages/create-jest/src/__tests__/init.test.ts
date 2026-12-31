@@ -7,7 +7,7 @@
 
 /* eslint-disable no-eval */
 import * as path from 'path';
-import {writeFileSync} from 'graceful-fs';
+import {renameSync, unlinkSync, writeFileSync} from 'graceful-fs';
 import prompts from 'prompts';
 import {constants} from 'jest-config';
 import {runCreate} from '../runCreate';
@@ -21,6 +21,9 @@ jest.mock('path', () => ({
 }));
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual<typeof import('graceful-fs')>('graceful-fs'),
+  chmodSync: jest.fn(),
+  renameSync: jest.fn(),
+  unlinkSync: jest.fn(),
   writeFileSync: jest.fn(),
 }));
 
@@ -47,12 +50,13 @@ describe('init', () => {
         await runCreate(resolveFromFixture('only-package-json'));
 
         const writtenJestConfigFilename =
-          jest.mocked(writeFileSync).mock.calls[0][0];
+          jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(writtenJestConfigFilename as string)).toBe(
           'jest.config.js',
         );
+        expect(unlinkSync).not.toHaveBeenCalled();
         expect(
           (writtenJestConfig as string).replace(
             /\/\/ cacheDirectory: .*,/,
@@ -74,7 +78,7 @@ describe('init', () => {
         await runCreate(resolveFromFixture('type-module'));
 
         const writtenJestConfigFilename =
-          jest.mocked(writeFileSync).mock.calls[0][0];
+          jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(writtenJestConfigFilename as string)).toBe(
@@ -180,7 +184,7 @@ describe('init', () => {
 
         await runCreate(resolveFromFixture('only-package-json'));
 
-        const writtenPackageJson = jest.mocked(writeFileSync).mock.calls[0][1];
+        const writtenPackageJson = jest.mocked(writeFileSync).mock.calls[1][1];
         const parsedPackageJson = JSON.parse(writtenPackageJson as string) as {
           scripts: {test: string};
         };
@@ -221,11 +225,12 @@ describe('init', () => {
 
           expect(jest.mocked(prompts).mock.calls[0][0]).toMatchSnapshot();
 
-          const jestConfigFileName =
-            jest.mocked(writeFileSync).mock.calls[0][0];
+          const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
           const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
-          expect(jestConfigFileName).toBe(`jest.config.${extension}`);
+          expect(path.dirname(jestConfigFileName as string)).toBe(
+            resolveFromFixture(`has-jest-config-file-${extension}`),
+          );
           expect(writtenJestConfig).toBeDefined();
         });
 
@@ -242,6 +247,67 @@ describe('init', () => {
     },
   );
 
+  describe('extension of the new config when there is one already', () => {
+    const create = async (extension: string, useTypescript: boolean) => {
+      jest
+        .mocked(prompts)
+        .mockResolvedValueOnce({continue: true})
+        .mockResolvedValueOnce({useTypescript});
+      const rootDir = resolveFromFixture(`has-jest-config-file-${extension}`);
+
+      await runCreate(rootDir);
+
+      return rootDir;
+    };
+
+    it.each([
+      ['js', false],
+      ['mjs', false],
+      ['cjs', false],
+      ['ts', true],
+      ['mts', true],
+      ['cts', true],
+    ])(
+      'keeps .%s with {useTypescript: %s}',
+      async (extension, useTypescript) => {
+        const rootDir = await create(extension, useTypescript);
+
+        expect(renameSync).toHaveBeenCalledTimes(1);
+        expect(renameSync).toHaveBeenCalledWith(
+          expect.any(String),
+          path.join(rootDir, `jest.config.${extension}`),
+        );
+        expect(unlinkSync).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      ['js', true, 'ts'],
+      ['mjs', true, 'ts'],
+      ['cjs', true, 'ts'],
+      ['json', true, 'ts'],
+      ['ts', false, 'js'],
+      ['mts', false, 'js'],
+      ['cts', false, 'js'],
+      ['json', false, 'js'],
+    ])(
+      'replaces .%s with {useTypescript: %s} by .%s',
+      async (extension, useTypescript, newExtension) => {
+        const rootDir = await create(extension, useTypescript);
+
+        expect(renameSync).toHaveBeenCalledTimes(1);
+        expect(renameSync).toHaveBeenCalledWith(
+          expect.any(String),
+          path.join(rootDir, `jest.config.${newExtension}`),
+        );
+        expect(unlinkSync).toHaveBeenCalledTimes(1);
+        expect(unlinkSync).toHaveBeenCalledWith(
+          path.join(rootDir, `jest.config.${extension}`),
+        );
+      },
+    );
+  });
+
   describe('project using jest.config.ts', () => {
     describe('ask the user whether he wants to use Typescript or not', () => {
       it('user answered with "Yes"', async () => {
@@ -251,7 +317,7 @@ describe('init', () => {
 
         expect(jest.mocked(prompts).mock.calls[0][0]).toMatchSnapshot();
 
-        const jestConfigFileName = jest.mocked(writeFileSync).mock.calls[0][0];
+        const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
         const writtenJestConfig = jest.mocked(writeFileSync).mock.calls[0][1];
 
         expect(path.basename(jestConfigFileName as string)).toBe(
@@ -270,7 +336,7 @@ describe('init', () => {
 
         await runCreate(resolveFromFixture('test-generated-jest-config-ts'));
 
-        const jestConfigFileName = jest.mocked(writeFileSync).mock.calls[0][0];
+        const jestConfigFileName = jest.mocked(renameSync).mock.calls[0][1];
 
         expect(path.basename(jestConfigFileName as string)).not.toBe(
           'jest.config.ts',
@@ -295,9 +361,9 @@ describe('init', () => {
 
         await runCreate(resolveFromFixture(fixture));
 
-        const [configPath, config] = jest.mocked(writeFileSync).mock.calls[0];
+        const configPath = jest.mocked(renameSync).mock.calls[0][1];
         expect(path.basename(configPath as string)).toBe(filename);
-        expect(config).toContain(
+        expect(jest.mocked(writeFileSync).mock.calls[0][1]).toContain(
           syntax === 'esm'
             ? '\nexport default config;\n'
             : '\nmodule.exports = config;\n',
@@ -307,25 +373,30 @@ describe('init', () => {
 
     it.each([
       ['has-jest-config-file-cts', true, 'cjs'],
-      ['has-jest-config-file-cjs', true, 'cjs'],
-      ['has-jest-config-file-mts', false, 'esm'],
+      ['has-jest-config-file-cjs', false, 'cjs'],
+      ['has-jest-config-file-cjs', true, 'esm'],
+      ['has-jest-config-file-mts', true, 'esm'],
+      ['has-jest-config-file-mts', false, 'cjs'],
       ['has-jest-config-file-mjs', false, 'esm'],
       ['has-jest-config-file-ts', true, 'esm'],
       ['has-jest-config-file-ts-type-commonjs', true, 'cjs'],
-    ])('existing config in %s', async (fixture, useTypescript, syntax) => {
-      jest
-        .mocked(prompts)
-        .mockResolvedValueOnce({continue: true})
-        .mockResolvedValueOnce({useTypescript});
+    ])(
+      'existing config in %s with {useTypescript: %s}',
+      async (fixture, useTypescript, syntax) => {
+        jest
+          .mocked(prompts)
+          .mockResolvedValueOnce({continue: true})
+          .mockResolvedValueOnce({useTypescript});
 
-      await runCreate(resolveFromFixture(fixture));
+        await runCreate(resolveFromFixture(fixture));
 
-      expect(jest.mocked(writeFileSync).mock.calls[0][1]).toContain(
-        syntax === 'esm'
-          ? '\nexport default config;\n'
-          : '\nmodule.exports = config;\n',
-      );
-    });
+        expect(jest.mocked(writeFileSync).mock.calls[0][1]).toContain(
+          syntax === 'esm'
+            ? '\nexport default config;\n'
+            : '\nmodule.exports = config;\n',
+        );
+      },
+    );
   });
 
   describe('has jest config in package.json', () => {
