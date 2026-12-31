@@ -1,0 +1,6 @@
+{
+  "jest": {
+    "globalTeardown": "<rootDir>/globalTeardown.js",
+    "testEnvironment": "node"
+  }
+}
