@@ -141,11 +141,11 @@ export default defineConfig(() =>
 
 </details>
 
-:::tip
+## TypeScript config files
 
-Jest tries to load `jest.config.ts`, `.cts`, and `.mts` using Node's built-in TypeScript support first. Type stripping is enabled by default in Node.js 22.18+ (22.x) and 23.6+ (23.x and newer), so configs using syntax Node can execute do not need a separate config loader. Node strips erasable types but does not type-check, read `tsconfig.json` for path aliases, or compile TypeScript features that generate code.
+Node.js loads `jest.config.ts`, `.cts` and `.mts` itself, so they need no other package. It removes the types, but does not check them, read `tsconfig.json`, or run TypeScript features that generate code, such as enums.
 
-Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax and can run natively unless the package sets `"type": "commonjs"`. Native ESM needs file extensions in relative imports, such as `./jest.base.config.ts`. To use ESM regardless of package type, use `jest.config.mts`:
+Match the config's module syntax to its file type: `.mts` is ESM, `.cts` is CommonJS, and `.ts` follows the package's module type. The `jest.config.ts` examples above use ESM syntax, which works unless the package sets `"type": "commonjs"`. Native ESM needs file extensions in relative imports, such as `./jest.base.config.ts`. To use ESM regardless of package type, use `jest.config.mts`:
 
 ```ts title="jest.config.mts"
 import {defineConfig} from 'jest';
@@ -165,15 +165,22 @@ module.exports = defineConfig({
 });
 ```
 
-If native loading is unavailable for a `.ts` or `.cts` config, Jest uses [`ts-node`](https://npmjs.com/package/ts-node) by default. It also retries with a loader if native loading fails with a syntax error; for other errors, it retries only when a loader is explicitly selected. Use a `@jest-config-loader` docblock to select [`esbuild-register`](https://npmjs.com/package/esbuild-register) instead. Install whichever loader the fallback uses. The docblock selects the fallback loader; it does not prevent native loading when that succeeds. `.mts` requires native TypeScript support and has no loader fallback.
+### Config loaders
 
-For example, to configure the `ts-node` fallback and enable `transpileOnly`, put both pragmas in the first comment of the file:
+To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON. It returns the config, a function that returns the config, or a promise of either. With [`projects`](#projects-arraystring--projectconfig), Jest can call a loader again before the promise of an earlier call resolves. For example, to use [`tsx`](https://npmjs.com/package/tsx):
+
+```js title="jest-config-loader.cjs"
+const tsx = require('tsx/cjs/api');
+
+/** @type {import('jest').ConfigLoader} */
+module.exports = configPath => {
+  const config = tsx.require(configPath, __filename);
+  return config.default ?? config;
+};
+```
 
 ```ts title="jest.config.ts"
-/**
- * @jest-config-loader ts-node
- * @jest-config-loader-options {"transpileOnly": true}
- */
+/** @jest-config-loader ./jest-config-loader.cjs */
 
 import {defineConfig} from 'jest';
 
@@ -181,6 +188,10 @@ export default defineConfig({
   verbose: true,
 });
 ```
+
+Jest finds a package with `require.resolve()`, so a package that only has an `import` export needs a loader file that imports it.
+
+:::note
 
 Loading a TypeScript config is separate from transforming TypeScript tests and source files. See [Using TypeScript](GettingStarted.md#using-typescript) for test-file setup.
 
@@ -190,7 +201,7 @@ Loading a TypeScript config is separate from transforming TypeScript tests and s
 
 import TOCInline from '@theme/TOCInline';
 
-<TOCInline toc={toc.slice(2)} />
+<TOCInline toc={toc.slice(4)} />
 
 ---
 
@@ -1219,11 +1230,13 @@ If you also have specified [`rootDir`](#rootdir-string), the resolution of this 
 
 :::
 
-### `prettierPath` \[string]
+### `prettierPath` \[string | null]
 
 Default: `'prettier'`
 
-Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots.
+Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots. It must be version 3 or later.
+
+Set it to `null` to update inline snapshots without Prettier. Snapshots with several lines are then not indented.
 
 ### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
@@ -1777,9 +1790,9 @@ Renamed from `extraGlobals` in Jest 28.
 
 Default: `undefined`
 
-Test files run inside a [vm](https://nodejs.org/api/vm.html), which slows calls to global context properties (e.g. `Math`). With this option you can specify extra properties to be defined inside the vm for faster lookups.
+Names of globals (e.g. `Math`) that Jest passes to each module as local variables, so that reading them does not go through the global object. This makes reads faster in a test environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. `jest-environment-node` and `jest-environment-jsdom` have an ordinary global object, where reading a built-in such as `Math` is already fast.
 
-For example, if your tests call `Math` often, you can pass it by setting `sandboxInjectedGlobals`.
+For example, if your tests call `Math` often in such an environment, you can pass it by setting `sandboxInjectedGlobals`.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');
@@ -2144,7 +2157,7 @@ Jest also exposes `builtinEnvironments` through `jest-environment-node` and `jes
 
 Default: `{}`
 
-Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used.
+Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used. Functions only work with [`--runInBand`](CLI.md#--runinband), because workers get the options as a message.
 
 #### Node Environment Options
 

@@ -270,6 +270,34 @@ var navigation = {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist default property of a named \`@jest/globals\` import within a mock factory: default property of a named \`@jest/globals\` import within a mock factory 1`] = `
+
+import {expect} from '@jest/globals';
+
+jest.mock('a', () => {
+  const {default: value} = expect;
+  return value;
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const {default: value} = _getJestGlobals().expect;
+  return value;
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect} from '@jest/globals';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist exported variable used by a mock factory below a \`require\` call: exported variable used by a mock factory below a \`require\` call 1`] = `
 
 require('a');
@@ -495,6 +523,54 @@ require('a');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist import from \`@jest/globals\` with a \`mock\` prefix within a mock factory: import from \`@jest/globals\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {expect as mockExpect, jest} from '@jest/globals';
+
+jest.mock('a', () => mockExpect.anything());
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect as mockExpect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist imported \`jest\` within a mock factory inside a function: imported \`jest\` within a mock factory inside a function 1`] = `
+
+import {jest} from '@jest/globals';
+
+beforeEach(() => {
+  require('x');
+  jest.mock('a', () => ({fn: jest.fn()}));
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+beforeEach(() => {
+  _getJestObj().mock('a', () => ({
+    fn: _getJestObj().fn(),
+  }));
+  require('x');
+});
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist imported jest.mock within jest.mock: imported jest.mock within jest.mock 1`] = `
 
 import {jest} from '@jest/globals';
@@ -539,6 +615,26 @@ function _getJestObj() {
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist imports of \`jest\` with a \`mock\` prefix within a mock factory: imports of \`jest\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
+
+mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('./a', () => [_getJestObj().fn(), _getJestObj().fn()]);
+function _getJestObj() {
+  return _jest;
+}
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
 
 `;
 
@@ -598,6 +694,137 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+
+JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => ({
+  fn: _getJestObj().fn(),
+}));
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist nested mock factories that use \`expect\` from \`@jest/globals\`: nested mock factories that use \`expect\` from \`@jest/globals\` 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => expect.anything());
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestGlobals().expect.anything());
+  return _getJestGlobals().expect.anything();
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist nested mock factories that use an imported \`jest\`: nested mock factories that use an imported \`jest\` 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => jest.fn());
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestObj().fn());
+  return _getJestObj().fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist other imports from \`@jest/globals\` within a mock factory: other imports from \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+jest.mock('a', () => [
+  expect.anything(),
+  expect(1),
+  renamedTest,
+  JestGlobals.expect.anything(),
+  JestGlobals?.jest.fn(),
+]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => [
+  _getJestGlobals().expect.anything(),
+  (0, _getJestGlobals().expect)(1),
+  _getJestGlobals().test,
+  _getJestGlobals().expect.anything(),
+  _getJestGlobals()?.jest.fn(),
+]);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist read through a cast of a \`@jest/globals\` namespace within a mock factory: read through a cast of a \`@jest/globals\` namespace within a mock factory 1`] = `
+
+
+import * as JestGlobals from '@jest/globals';
+
+jest.mock('a', () => (JestGlobals as any).expect);
+          
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist required \`jest\` within \`jest\`: required \`jest\` within \`jest\` 1`] = `
 
 const {jest} = require('@jest/globals');
@@ -613,6 +840,58 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist shadowed \`expect\` within a mock factory: shadowed \`expect\` within a mock factory 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const expect = {anything: () => 'own'};
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const expect = {
+    anything: () => 'own',
+  };
+  return expect.anything();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist shadowed \`jest\` within a mock factory: shadowed \`jest\` within a mock factory 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const jest = {fn: () => 'own'};
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const jest = {
+    fn: () => 'own',
+  };
+  return jest.fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
 
 `;
 
@@ -1079,6 +1358,34 @@ var navigation = {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist default property of a named \`@jest/globals\` import within a mock factory: default property of a named \`@jest/globals\` import within a mock factory 1`] = `
+
+import {expect} from '@jest/globals';
+
+jest.mock('a', () => {
+  const {default: value} = expect;
+  return value;
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const {default: value} = _getJestGlobals().expect;
+  return value;
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect} from '@jest/globals';
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist exported variable used by a mock factory below a \`require\` call: exported variable used by a mock factory below a \`require\` call 1`] = `
 
 require('a');
@@ -1304,6 +1611,54 @@ require('a');
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist import from \`@jest/globals\` with a \`mock\` prefix within a mock factory: import from \`@jest/globals\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {expect as mockExpect, jest} from '@jest/globals';
+
+jest.mock('a', () => mockExpect.anything());
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect as mockExpect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist imported \`jest\` within a mock factory inside a function: imported \`jest\` within a mock factory inside a function 1`] = `
+
+import {jest} from '@jest/globals';
+
+beforeEach(() => {
+  require('x');
+  jest.mock('a', () => ({fn: jest.fn()}));
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+beforeEach(() => {
+  _getJestObj().mock('a', () => ({
+    fn: _getJestObj().fn(),
+  }));
+  require('x');
+});
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist imported jest.mock within jest.mock: imported jest.mock within jest.mock 1`] = `
 
 import {jest} from '@jest/globals';
@@ -1348,6 +1703,26 @@ function _getJestObj() {
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist imports of \`jest\` with a \`mock\` prefix within a mock factory: imports of \`jest\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
+
+mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('./a', () => [_getJestObj().fn(), _getJestObj().fn()]);
+function _getJestObj() {
+  return _jest;
+}
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
 
 `;
 
@@ -1407,6 +1782,137 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+
+JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => ({
+  fn: _getJestObj().fn(),
+}));
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist nested mock factories that use \`expect\` from \`@jest/globals\`: nested mock factories that use \`expect\` from \`@jest/globals\` 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => expect.anything());
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestGlobals().expect.anything());
+  return _getJestGlobals().expect.anything();
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist nested mock factories that use an imported \`jest\`: nested mock factories that use an imported \`jest\` 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => jest.fn());
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestObj().fn());
+  return _getJestObj().fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist other imports from \`@jest/globals\` within a mock factory: other imports from \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+jest.mock('a', () => [
+  expect.anything(),
+  expect(1),
+  renamedTest,
+  JestGlobals.expect.anything(),
+  JestGlobals?.jest.fn(),
+]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => [
+  _getJestGlobals().expect.anything(),
+  (0, _getJestGlobals().expect)(1),
+  _getJestGlobals().test,
+  _getJestGlobals().expect.anything(),
+  _getJestGlobals()?.jest.fn(),
+]);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist read through a cast of a \`@jest/globals\` namespace within a mock factory: read through a cast of a \`@jest/globals\` namespace within a mock factory 1`] = `
+
+
+import * as JestGlobals from '@jest/globals';
+
+jest.mock('a', () => (JestGlobals as any).expect);
+          
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist required \`jest\` within \`jest\`: required \`jest\` within \`jest\` 1`] = `
 
 const {jest} = require('@jest/globals');
@@ -1422,6 +1928,58 @@ const {jest} = require('@jest/globals');
 jest.mock('some-module', () => {
   jest.requireActual('some-module');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist shadowed \`expect\` within a mock factory: shadowed \`expect\` within a mock factory 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const expect = {anything: () => 'own'};
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const expect = {
+    anything: () => 'own',
+  };
+  return expect.anything();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist shadowed \`jest\` within a mock factory: shadowed \`jest\` within a mock factory 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const jest = {fn: () => 'own'};
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const jest = {
+    fn: () => 'own',
+  };
+  return jest.fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
 
 `;
 

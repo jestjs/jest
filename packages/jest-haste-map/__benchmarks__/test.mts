@@ -25,7 +25,8 @@
  * walkers share the code that compares with the cache. The files are in the OS
  * file cache. On top of the files it has to find, the crawl has to skip about as
  * many again: half of them in `node_modules`, the rest by an ignore pattern or
- * by extension.
+ * by extension. One more case adds a tree of ignored directories with as many
+ * files as the crawl has to find, as build output has.
  *
  * `cache` measures `CacheManager` writing and reading a haste map with that many
  * files.
@@ -89,7 +90,7 @@ const {FileProcessor} =
   require('../src/lib/FileProcessor') as typeof import('../src/lib/FileProcessor');
 const {WorkerPool} =
   require('../src/lib/WorkerPool') as typeof import('../src/lib/WorkerPool');
-const {buildIgnoreMatcher} =
+const {buildDirectoryIgnoreMatcher, buildIgnoreMatcher} =
   require('../src/lib/buildIgnoreMatcher') as typeof import('../src/lib/buildIgnoreMatcher');
 const {extractor} =
   require('../src/lib/dependencyExtractor') as typeof import('../src/lib/dependencyExtractor');
@@ -251,7 +252,7 @@ function writeFiles(root: string) {
 
 // `HasteMap` adds the version control directories to the configured pattern.
 const ignorePattern = new RegExp(
-  ['dist', '.git', '.hg', '.sl']
+  ['dist', 'build', '.git', '.hg', '.sl']
     .map(name => escapePathForRegex(path.sep + name + path.sep))
     .join('|'),
 );
@@ -274,6 +275,7 @@ async function crawl(
     extensions: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'mts', 'cts', 'tsx', 'json'],
     forceNodeFilesystemAPI,
     ignore: ignoreInCrawl,
+    ignoreDirectory: buildDirectoryIgnoreMatcher(ignorePattern),
     retainAllFiles: false,
     rootDir: root,
     roots: [root],
@@ -339,6 +341,31 @@ async function addCachedCrawlBenchmark(
       const files = await crawl(root, true, cachedFiles);
       assert.ok(isReused(files, unchangedFile));
       assert.ok(changedFiles.every(file => !isReused(files, file)));
+    },
+  );
+}
+
+// Build output: as many files as the crawl has to find, in nested directories
+// that the ignore pattern rejects.
+function addIgnoredTreeBenchmark(suite: Suite, root: string) {
+  writeFiles(root);
+  for (let i = 0; i < fileCount; i++) {
+    writeFile(
+      path.join(
+        root,
+        'build',
+        'static',
+        `chunk${i % 40}`,
+        `part${i % 25}`,
+        `file${i}.js`,
+      ),
+    );
+  }
+
+  suite.add(
+    `crawl ${fileCount} files, Node walker, ${fileCount} more in an ignored tree`,
+    async () => {
+      await crawl(root, true);
     },
   );
 }
@@ -647,6 +674,10 @@ if (onlyGroup !== 'build' && onlyGroup !== 'extract') {
     const suite = new Suite({reporter: createTableReporter('ms')});
     if (!onlyGroup || onlyGroup === 'crawl') {
       await addCrawlBenchmarks(suite, path.join(temporaryDirectory, 'files'));
+      addIgnoredTreeBenchmark(
+        suite,
+        path.join(temporaryDirectory, 'files-and-build'),
+      );
     }
     if (!onlyGroup || onlyGroup === 'cache') {
       addCacheBenchmarks(suite, temporaryDirectory);

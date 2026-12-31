@@ -53,6 +53,70 @@ export type {
 
 type TestWorker = typeof import('./testWorker');
 
+const isObjectOrArray = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  // The config can come from another realm.
+  return (
+    Array.isArray(value) ||
+    prototype === null ||
+    Object.getPrototypeOf(prototype) === null
+  );
+};
+
+/** Returns the path of the first function in the options. */
+const findFunction = (
+  value: unknown,
+  path: string,
+  workerThreads: boolean | undefined,
+  seen = new Set<unknown>(),
+): string | undefined => {
+  if (typeof value === 'function') {
+    return path;
+  }
+  if (!isObjectOrArray(value) || seen.has(value)) {
+    return undefined;
+  }
+  seen.add(value);
+  // Doesn't run getters, which could return another value the next time.
+  const properties: Record<string, PropertyDescriptor> =
+    Object.getOwnPropertyDescriptors(value);
+  if (!workerThreads && typeof properties.toJSON?.value === 'function') {
+    // The object decides itself what a child process gets. Threads don't use
+    // JSON.
+    return undefined;
+  }
+  for (const [key, {enumerable, value: child}] of Object.entries(properties)) {
+    const found =
+      enumerable && findFunction(child, `${path}.${key}`, workerThreads, seen);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+// Workers get the config as a message, which can't contain functions. The test
+// environment would get `undefined` instead, or `null` in an array.
+const ensureOptionsCanBeSent = (
+  {testEnvironmentOptions}: Test['context']['config'],
+  workerThreads: boolean | undefined,
+) => {
+  const path = findFunction(
+    testEnvironmentOptions,
+    'testEnvironmentOptions',
+    workerThreads,
+  );
+  if (path) {
+    throw new Error(
+      `The \`${path}\` option is a function, which can't be sent to a worker. ` +
+        'Move it to a module, for example a custom `testEnvironment`, or run Jest with `--runInBand`.',
+    );
+  }
+};
+
 // `process.exit()` in a test that runs in band ends the whole run, before the
 // remaining tests and the reporters, so it must not look like a passing run.
 const failOnExit = (code: number) => {
@@ -119,12 +183,18 @@ export default class TestRunner extends EmittingTestRunner {
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
     const resolvers = new Map<string, SerializableResolver>();
     for (const test of tests) {
-      if (!resolvers.has(test.context.config.id)) {
-        resolvers.set(test.context.config.id, {
-          config: test.context.config,
-          serializableModuleMap: test.context.moduleMap.toJSON(),
-        });
+      if (resolvers.has(test.context.config.id)) {
+        continue;
       }
+
+      ensureOptionsCanBeSent(
+        test.context.config,
+        this._globalConfig.workerThreads,
+      );
+      resolvers.set(test.context.config.id, {
+        config: test.context.config,
+        serializableModuleMap: test.context.moduleMap.toJSON(),
+      });
     }
 
     const worker = new Worker(require.resolve('./testWorker'), {
