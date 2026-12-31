@@ -45,6 +45,8 @@ export interface CjsLoaderOptions {
   ) => T;
   testState: TestState;
   logFormattedReferenceError: (msg: string) => void;
+  isSelectedManualCjsMockPath: (modulePath: string) => boolean;
+  withManualMockCreationScope: <T>(capture: boolean, action: () => T) => T;
 }
 
 export class CjsLoader {
@@ -64,6 +66,11 @@ export class CjsLoader {
   ) => T;
   private readonly testState: TestState;
   private readonly logFormattedReferenceError: (msg: string) => void;
+  private readonly isSelectedManualCjsMockPath: (modulePath: string) => boolean;
+  private readonly withManualMockCreationScope: <T>(
+    capture: boolean,
+    action: () => T,
+  ) => T;
 
   constructor(options: CjsLoaderOptions) {
     this.resolution = options.resolution;
@@ -76,6 +83,8 @@ export class CjsLoader {
     this.requireEsm = options.requireEsm;
     this.testState = options.testState;
     this.logFormattedReferenceError = options.logFormattedReferenceError;
+    this.isSelectedManualCjsMockPath = options.isSelectedManualCjsMockPath;
+    this.withManualMockCreationScope = options.withManualMockCreationScope;
   }
 
   requireModule<T = unknown>(
@@ -168,6 +177,8 @@ export class CjsLoader {
         modulePath,
         options,
         moduleRegistry,
+        isManualMock ||
+          (!isRequireActual && this.isSelectedManualCjsMockPath(modulePath)),
       );
     } catch (error) {
       moduleRegistry.delete(modulePath);
@@ -307,6 +318,7 @@ export class CjsLoader {
     modulePath: string,
     options: TransformOptions | undefined,
     moduleRegistry: ModuleRegistry,
+    manualMock = false,
   ): void {
     if (path.extname(modulePath) === '.json') {
       const transformed = this.transformCache.transformJson(
@@ -332,12 +344,14 @@ export class CjsLoader {
         );
       }
       const fromPath = moduleName ? from : null;
-      const result = this.executor.exec(
-        localModule,
-        options,
-        moduleRegistry,
-        fromPath,
-        moduleName,
+      const result = this.withManualMockCreationScope(manualMock, () =>
+        this.executor.exec(
+          localModule,
+          options,
+          moduleRegistry,
+          fromPath,
+          moduleName,
+        ),
       );
       if (result === 'env-disposed') {
         this.logFormattedReferenceError(

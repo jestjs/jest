@@ -7,12 +7,38 @@
 
 import runJest from '../runJest';
 
+const DIR = 'manual-mock-reset';
+
 test('manual mocks are restored by an explicit resetAllMocks', () => {
-  const result = runJest('manual-mock-reset/explicit-reset');
+  const result = runJest(DIR, [
+    '--runTestsByPath',
+    '__tests__/explicit.test.ts',
+  ]);
   expect(result.exitCode).toBe(0);
 });
 
 test('manual mocks are restored under resetMocks', () => {
-  const result = runJest('manual-mock-reset/with-auto-reset');
+  const result = runJest(DIR, [
+    '--resetMocks',
+    '--runTestsByPath',
+    '__tests__/automatic.test.ts',
+  ]);
+  expect(result.exitCode).toBe(0);
+});
+
+test('older test environments can still use manual mocks', () => {
+  const result = runJest(DIR, [
+    '--runTestsByPath',
+    '__tests__/oldEnvironment.test.ts',
+  ]);
+  expect(result.exitCode).toBe(0);
+});
+
+test('restores a CommonJS manual mock of an ESM package', () => {
+  const result = runJest(
+    DIR,
+    ['--runTestsByPath', '__tests__/esmRequire.test.ts'],
+    {nodeOptions: '--experimental-vm-modules --no-warnings'},
+  );
   expect(result.exitCode).toBe(0);
 });

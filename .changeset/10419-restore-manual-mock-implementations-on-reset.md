@@ -1,6 +1,6 @@
 ---
-jest-mock: patch
-jest-runtime: patch
+jest-mock: major
+jest-runtime: major
 ---
 
-Restore the implementations of mocks loaded from a manual CommonJS `__mocks__` module when `jest.resetAllMocks()` runs, including under the `resetMocks` config, while regular mocks keep their existing reset behavior and an individual `.mockReset()` call still opts a mock out of restoration.
+Restore the initial implementations of mock functions created when Jest evaluates a selected manual CommonJS mock, including permanent `whenCalledWith()` branches, when `jest.resetAllMocks()` runs or `resetMocks` is enabled. One-shot queues are still cleared.

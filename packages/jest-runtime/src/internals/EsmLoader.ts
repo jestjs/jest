@@ -313,7 +313,11 @@ export interface EsmLoaderOptions {
   jestGlobals: JestGlobals;
   shouldLoadAsEsm: (modulePath: string) => boolean;
   containsModuleSyntax: (source: string, filename: string) => boolean;
-  requireModule: (from: string, moduleName: string) => unknown;
+  requireModule: (
+    from: string,
+    moduleName: string,
+    manualMock?: boolean,
+  ) => unknown;
   requireModuleOrMock: (from: string, moduleName: string) => unknown;
   testState: TestState;
   testPath: string;
@@ -334,7 +338,11 @@ export class EsmLoader {
     source: string,
     filename: string,
   ) => boolean;
-  private readonly requireModule: (from: string, moduleName: string) => unknown;
+  private readonly requireModule: (
+    from: string,
+    moduleName: string,
+    manualMock?: boolean,
+  ) => unknown;
   private readonly requireModuleOrMock: (
     from: string,
     moduleName: string,
@@ -1604,7 +1612,7 @@ export class EsmLoader {
     // the CJS automock path.
     const mockModule = manualMockPath
       ? this.registries.withScratchRegistries(() =>
-          this.loadModuleForMockSync(from, manualMockPath, context, mode),
+          this.loadModuleForMockSync(from, manualMockPath, context, mode, true),
         )
       : this.buildAutomockSync(from, moduleName, context, mode, resolvedPath);
     if (mockModule === LOAD_ASYNC) return LOAD_ASYNC;
@@ -1628,6 +1636,7 @@ export class EsmLoader {
     modulePath: string,
     context: VMContext,
     mode: SyncEsmMode,
+    manualMock = false,
   ): ESModule | LoadAsync {
     if (modulePath.startsWith('data:')) {
       return this.tryLoadGraphSync(modulePath, '', mode);
@@ -1644,7 +1653,8 @@ export class EsmLoader {
           from,
           modulePath,
           context,
-          this.requireModule,
+          (from, modulePath) =>
+            this.requireModule(from, modulePath, manualMock),
           this.cjsExportsCache,
         );
         return evaluateSyntheticModule(synthetic);

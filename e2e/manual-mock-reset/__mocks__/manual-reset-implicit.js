@@ -7,11 +7,4 @@
 
 'use strict';
 
-exports.foo = () => 'real';
-exports.bar = () => 'real-bar';
-
-exports.Greeter = class Greeter {
-  greet() {
-    return 'real-greet';
-  }
-};
+exports.manualMarker = jest.fn(() => 'implicit-original');

@@ -154,6 +154,8 @@ Beware that `mockFn.mockClear()` will replace `mockFn.mock`, not just reset the 
 
 Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also replaces the mock implementation with an empty function, returning `undefined`.
 
+For a mock function recorded when Jest loads a manual CommonJS mock, this clears the implementation in the same way. A later [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) restores that mock's initial implementation, as described in that method.
+
 The [`resetMocks`](configuration#resetmocks-boolean) configuration option is available to reset mocks automatically before each test.
 
 ### `mockFn.mockRestore()`

@@ -164,6 +164,7 @@ export default class Runtime {
   private readonly jestGlobals: JestGlobals;
   private readonly testState: TestState;
   private readonly loggedReferenceErrors = new Set<string>();
+  private readonly selectedManualCjsMockPaths = new Set<string>();
 
   constructor(
     config: Config.ProjectConfig,
@@ -278,7 +279,12 @@ export default class Runtime {
       jestGlobals: this.jestGlobals,
       mockState: this.mockState,
       registries: this.registries,
-      requireModule: (from, moduleName) => this.requireModule(from, moduleName),
+      requireModule: (from, moduleName, manualMock = false) =>
+        manualMock
+          ? this.withSelectedManualCjsMockPath(moduleName, () =>
+              this.requireModule(from, moduleName),
+            )
+          : this.requireModule(from, moduleName),
       requireModuleOrMock: (from, moduleName) =>
         this.requireModuleOrMock(from, moduleName),
       resolution: this._resolution,
@@ -316,6 +322,8 @@ export default class Runtime {
       coreModule: this.coreModule,
       environment: this._environment,
       executor: this.executor,
+      isSelectedManualCjsMockPath: modulePath =>
+        this.selectedManualCjsMockPaths.has(modulePath),
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       registries: this.registries,
@@ -336,6 +344,8 @@ export default class Runtime {
       resolution: this._resolution,
       testState: this.testState,
       transformCache: this.transformCache,
+      withManualMockCreationScope: (capture, action) =>
+        this.withManualMockCreationScope(capture, action),
     });
 
     this.installGetBuiltinModule();
@@ -453,11 +463,13 @@ export default class Runtime {
     options?: TransformOptions,
     isRequireActual = false,
   ): T {
-    return this.cjsLoader.requireModule<T>(
-      from,
-      moduleName,
-      options,
-      isRequireActual,
+    return this.withManualMockCreationScope(false, () =>
+      this.cjsLoader.requireModule<T>(
+        from,
+        moduleName,
+        options,
+        isRequireActual,
+      ),
     );
   }
 
@@ -504,53 +516,30 @@ export default class Runtime {
     );
   }
 
-  // After a manual `__mocks__` module loads, record every mock found in its
-  // exports, including any on a class prototype, so `resetAllMocks()` can
-  // restore just those mocks to the implementation they were defined with.
-  // Only data properties are walked, so getters never run while marking.
-  // This covers the CommonJS manual-mock path only: factory mocks and the
-  // ESM manual path (`requireEsmMock`) are not marked, and mocks created on
-  // instances after the module loaded are not seen here either.
-  private _markManualMockExports(exports: unknown): void {
-    const seen = new Set<unknown>();
-    const visit = (value: unknown): void => {
-      if (
-        value === null ||
-        (typeof value !== 'object' && typeof value !== 'function') ||
-        seen.has(value)
-      ) {
-        return;
+  // The actual manual module selection, not the shape of its export graph,
+  // determines whether CJS evaluation captures newly created mocks. Older
+  // environments may use a jest-mock without this internal scope hook.
+  private withManualMockCreationScope<T>(capture: boolean, action: () => T): T {
+    return typeof this._moduleMocker.withManualMockCreationScope === 'function'
+      ? this._moduleMocker.withManualMockCreationScope(capture, action)
+      : action();
+  }
+
+  // The ESM-to-CJS wrapper loads through the public requireModule seam.
+  // Mark the selected path without changing its registry/require semantics.
+  private withSelectedManualCjsMockPath<T>(
+    modulePath: string,
+    action: () => T,
+  ): T {
+    const alreadySelected = this.selectedManualCjsMockPaths.has(modulePath);
+    this.selectedManualCjsMockPaths.add(modulePath);
+    try {
+      return action();
+    } finally {
+      if (!alreadySelected) {
+        this.selectedManualCjsMockPaths.delete(modulePath);
       }
-      seen.add(value);
-      if (this._moduleMocker.isMockFunction(value)) {
-        this._moduleMocker.markMockAsManualMock(value);
-        return;
-      }
-      const descriptors = Object.values(
-        Object.getOwnPropertyDescriptors(value),
-      );
-      for (const descriptor of descriptors) {
-        if ('value' in descriptor) {
-          visit(descriptor.value);
-        }
-      }
-      if (
-        typeof value !== 'function' ||
-        value.prototype == null ||
-        value.prototype === Object.prototype
-      ) {
-        return;
-      }
-      const protoDescriptors = Object.values(
-        Object.getOwnPropertyDescriptors(value.prototype),
-      );
-      for (const descriptor of protoDescriptors) {
-        if ('value' in descriptor) {
-          visit(descriptor.value);
-        }
-      }
-    };
-    visit(exports);
+    }
   }
 
   private _requireMockWithId<T>(
@@ -562,6 +551,16 @@ export default class Runtime {
       return this.registries.getMock(moduleID) as T;
     }
 
+    return this.withManualMockCreationScope(false, () => {
+      return this._loadMockWithId<T>(from, moduleName, moduleID);
+    });
+  }
+
+  private _loadMockWithId<T>(
+    from: string,
+    moduleName: string,
+    moduleID: string,
+  ): T {
     const mockRegistry = this.registries.getActiveMockRegistry();
 
     const factory = this.mockState.getCjsFactory(moduleID);
@@ -598,6 +597,7 @@ export default class Runtime {
           manualMockPath,
           undefined,
           mockRegistry as ModuleRegistry,
+          true,
         );
       } catch (error) {
         if (!(error instanceof CjsParseError)) throw error;
@@ -609,7 +609,6 @@ export default class Runtime {
       }
 
       mockRegistry.set(moduleID, localModule.exports);
-      this._markManualMockExports(localModule.exports);
     } else {
       // Look for a real module to generate an automock from
       mockRegistry.set(moduleID, this._generateMock(from, moduleName));

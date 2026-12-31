@@ -222,6 +222,12 @@ Run Jest with `-u` to update snapshots that contain these objects.
 
 ## Module & Runtime Changes
 
+### Resetting manual mocks
+
+[`jest.resetAllMocks()`](/docs/jest-object#jestresetallmocks) and the [`resetMocks`](/docs/configuration#resetmocks-boolean) configuration option now restore the initial implementations of mock functions created when Jest evaluates a selected manual CommonJS mock. In Jest 30, those mocks returned `undefined` after a reset, just like ordinary mock functions. One-shot queues are still cleared. See the [resetAllMocks documentation](/docs/jest-object#jestresetallmocks) for which mocks are restored.
+
+If a test needs an empty implementation for a manual mock, call [`.mockReset()`](/docs/mock-function-api#mockfnmockreset) in that test after resetting all mocks.
+
 ### jsdom 31
 
 `jest-environment-jsdom` uses jsdom 31, where Jest 30 used jsdom 26. See the [jsdom releases](https://github.com/jsdom/jsdom/releases) for what changed in jsdom. You may also need to change your setup:

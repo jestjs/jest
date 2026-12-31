@@ -7,9 +7,5 @@
 
 'use strict';
 
-exports.foo = jest.fn(() => 'original');
-exports.bar = jest.fn().mockReturnValue('bar-original');
-
-function Greeter() {}
-Greeter.prototype.greet = jest.fn(() => 'proto-original');
-exports.Greeter = Greeter;
+module.exports = () => 'real-root';
+module.exports.get = () => 'real-get';

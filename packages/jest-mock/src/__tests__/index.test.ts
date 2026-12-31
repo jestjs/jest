@@ -629,15 +629,74 @@ describe('moduleMocker', () => {
         expect(manual()).toBe('original');
       });
 
-      it('does not resurrect a manual mock after its own mockReset', () => {
-        const manual = moduleMocker.fn(() => 'original');
+      it.each(['mockReset', 'mockRestore'] as const)(
+        '%s clears a manual mock only until the next resetAllMocks',
+        reset => {
+          const manual = moduleMocker.fn(() => 'original');
+          moduleMocker.markMockAsManualMock(manual);
+          manual[reset]();
+          expect(manual()).toBeUndefined();
+          moduleMocker.resetAllMocks();
+          expect(manual.mock.calls).toEqual([]);
+          expect(manual()).toBe('original');
+        },
+      );
+
+      it('restores only module-defined persistent whenCalledWith branches', () => {
+        const manual = moduleMocker.fn((_key: string) => 'fallback');
+        const originalBranch = manual.whenCalledWith('key');
+        originalBranch.mockReturnValue('from module');
         moduleMocker.markMockAsManualMock(manual);
 
-        manual.mockReset();
-        expect(manual()).toBeUndefined();
+        originalBranch.mockReturnValue('overridden');
+        originalBranch.mockReturnValueOnce('once');
+        const laterBranch = manual.whenCalledWith('later');
+        laterBranch.mockReturnValue('from test');
+        manual.mockReturnValue('overridden fallback');
+        expect(manual('later')).toBe('from test');
+        moduleMocker.resetAllMocks();
+
+        expect(originalBranch.mock.calls).toEqual([]);
+        expect(laterBranch('later')).toBeUndefined();
+        expect(manual('key')).toBe('from module');
+        expect(manual('later')).toBe('fallback');
+        expect(originalBranch.mock.calls).toEqual([['key']]);
+        manual.whenCalledWith('key').mockReturnValue('second override');
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('from module');
+      });
+
+      it('resets retained branch handles before defaults have been read', () => {
+        const manual = moduleMocker.fn((_key: string) => 'fallback');
+        const branch = manual.whenCalledWith('key');
+        const nested = branch
+          .whenCalledWith('key')
+          .mockReturnValue('from module');
+        moduleMocker.markMockAsManualMock(manual);
 
         moduleMocker.resetAllMocks();
-        expect(manual()).toBeUndefined();
+        manual.mockReset();
+        expect(nested('key')).toBeUndefined();
+        expect(branch('key')).toBeUndefined();
+        expect(manual('key')).toBeUndefined();
+
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('from module');
+      });
+
+      it('does not rearm module-level one-shot implementations on reset', () => {
+        const manual = moduleMocker.fn((_key: string) => 'default');
+        const branch = manual.whenCalledWith('key');
+        branch.mockReturnValueOnce('once on matching arguments');
+        manual.mockReturnValueOnce('once for any arguments');
+        moduleMocker.markMockAsManualMock(manual);
+        moduleMocker.resetAllMocks();
+
+        expect(manual('key')).toBe('default');
+        branch.mockReturnValue('from test');
+        expect(manual('key')).toBe('from test');
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('default');
       });
 
       it('ignores non-mocks when marking manual mocks', () => {

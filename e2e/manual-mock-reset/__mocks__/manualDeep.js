@@ -7,11 +7,5 @@
 
 'use strict';
 
-exports.foo = () => 'real';
-exports.bar = () => 'real-bar';
-
-exports.Greeter = class Greeter {
-  greet() {
-    return 'real-greet';
-  }
-};
+exports.own = jest.fn(() => 'manual-original');
+exports.realGraph = jest.requireActual('../realGraph');

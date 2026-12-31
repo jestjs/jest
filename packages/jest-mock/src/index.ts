@@ -575,16 +575,16 @@ export class ModuleMocker {
   >();
   private _spyState: Set<SpyRestorer>;
   private _invocationCallCounter: number;
-  // Mocks loaded from a manual `__mocks__` module register here so
-  // `resetAllMocks()` can restore only them to the implementation they had
-  // when that module finished loading. The map is weak and the set holds
-  // `WeakRef`s (pruned on marking and on reset), so recording a manual mock
-  // never keeps it alive for the lifetime of the mocker.
-  private readonly _manualMockImpls = new WeakMap<
-    Function,
-    {fallbackImpl: Function | undefined; mockImpl: Function | undefined}
+  // A snapshot is materialized lazily after resetAllMocks replaces the live
+  // registry. Nothing needs to enumerate the weak keys.
+  private readonly _manualMockDefaults = new WeakMap<
+    Mock,
+    Pick<
+      MockFunctionConfig,
+      'fallbackImpl' | 'mockImpl' | 'whenCalledWithRegistrations'
+    >
   >();
-  private readonly _manualMocks = new Set<WeakRef<Mock>>();
+  private _manualMockCreationScope: Set<Mock> | undefined;
 
   /**
    * @see README.md
@@ -649,7 +649,9 @@ export class ModuleMocker {
   // would silently retain their prior impl and queued onces after the parent
   // is reset.
   private _resetWhenCalledWithSubMocks(f: Mock): void {
-    const config = getWeakMapEntry(this._mockConfigRegistry, f);
+    const config =
+      getWeakMapEntry(this._mockConfigRegistry, f) ??
+      getWeakMapEntry(this._manualMockDefaults, f);
     if (!config) return;
     for (const branch of config.whenCalledWithRegistrations) {
       branch.subMock.mockReset();
@@ -712,6 +714,14 @@ export class ModuleMocker {
     let config = getWeakMapEntry(this._mockConfigRegistry, f);
     if (!config) {
       config = this._defaultMockConfig();
+      const initial = getWeakMapEntry(this._manualMockDefaults, f);
+      if (initial) {
+        config.fallbackImpl = initial.fallbackImpl;
+        config.mockImpl = initial.mockImpl;
+        config.whenCalledWithRegistrations = [
+          ...initial.whenCalledWithRegistrations,
+        ];
+      }
       setWeakMapEntry(this._mockConfigRegistry, f, config);
     }
     return config;
@@ -896,6 +906,9 @@ export class ModuleMocker {
 
       const f = this._createMockFunction(metadata, mockConstructor) as Mock;
       f._isMockFunction = true;
+      if (restore === undefined) {
+        this._manualMockCreationScope?.add(f);
+      }
       // Only mocks with a whenCalledWith branch need a dispatcher. Keep its
       // identity across resets so we can distinguish it from a user implementation.
       let dispatcherImpl: Function | undefined;
@@ -923,11 +936,16 @@ export class ModuleMocker {
       f.mockReset = () => {
         f.mockClear();
         this._resetWhenCalledWithSubMocks(f);
-        this._mockConfigRegistry.delete(f);
-        // An explicit reset of this mock opts it out of manual-mock
-        // restoration: clearing it by hand should not be undone by the next
-        // `resetAllMocks()`.
-        this._forgetManualMock(f);
+        if (getWeakMapEntry(this._manualMockDefaults, f)) {
+          // Shadow the module's defaults only until the next resetAllMocks.
+          setWeakMapEntry(
+            this._mockConfigRegistry,
+            f,
+            this._defaultMockConfig(),
+          );
+        } else {
+          this._mockConfigRegistry.delete(f);
+        }
         return f;
       };
 
@@ -1069,6 +1087,9 @@ export class ModuleMocker {
         }
 
         const subMock = this._makeComponent({type: 'function'}) as Mock<T>;
+        // Module defaults capture branches through their owning mock. A branch
+        // added to an ordinary mock or spy must not become a manual default.
+        this._manualMockCreationScope?.delete(subMock);
         mockConfig.whenCalledWithRegistrations.push({matchers: args, subMock});
         return subMock;
       };
@@ -1722,6 +1743,31 @@ export class ModuleMocker {
   }
 
   /**
+   * Execute one synchronous module-creation scope. Manual CommonJS modules
+   * record their newly created non-spy mocks only after successful evaluation.
+   * Nested ordinary/factory module loads suspend the enclosing capture.
+   */
+  withManualMockCreationScope<T>(capture: boolean, action: () => T): T {
+    const previous = this._manualMockCreationScope;
+    if (!capture && previous === undefined) {
+      return action();
+    }
+    const created = capture ? new Set<Mock>() : undefined;
+    this._manualMockCreationScope = created;
+    try {
+      const result = action();
+      if (created) {
+        for (const mock of created) {
+          this.markMockAsManualMock(mock);
+        }
+      }
+      return result;
+    } finally {
+      this._manualMockCreationScope = previous;
+    }
+  }
+
+  /**
    * Internal hook for jest-runtime: record a mock created while loading a
    * manual `__mocks__` module, together with the implementation it has once
    * loading finished. Only these mocks get their initial implementation back
@@ -1732,60 +1778,24 @@ export class ModuleMocker {
     if (!this.isMockFunction(mock)) {
       return;
     }
-    const config = this._ensureMockConfig(mock);
-    this._manualMockImpls.set(mock, {
-      fallbackImpl: config.fallbackImpl,
-      mockImpl: config.mockImpl,
-    });
-    let alreadyMarked = false;
-    for (const reference of this._manualMocks) {
-      const marked = reference.deref();
-      if (marked === undefined) {
-        this._manualMocks.delete(reference);
-      } else if (marked === mock) {
-        alreadyMarked = true;
-      }
-    }
-    if (!alreadyMarked) {
-      this._manualMocks.add(new WeakRef(mock));
-    }
-  }
-
-  private _forgetManualMock(mock: Mock): void {
-    this._manualMockImpls.delete(mock);
-    for (const reference of this._manualMocks) {
-      if (reference.deref() === mock) {
-        this._manualMocks.delete(reference);
-      }
+    const pending = [mock];
+    while (pending.length > 0) {
+      const current = pending.pop()!;
+      if (getWeakMapEntry(this._manualMockDefaults, current)) continue;
+      const config = this._ensureMockConfig(current);
+      const branches = [...config.whenCalledWithRegistrations];
+      setWeakMapEntry(this._manualMockDefaults, current, {
+        fallbackImpl: config.fallbackImpl,
+        mockImpl: config.mockImpl,
+        whenCalledWithRegistrations: branches,
+      });
+      for (const {subMock} of branches) pending.push(subMock);
     }
   }
 
   resetAllMocks(): void {
-    const manualMocks: Array<{
-      initial: {
-        fallbackImpl: Function | undefined;
-        mockImpl: Function | undefined;
-      };
-      mock: Mock;
-    }> = [];
-    for (const reference of this._manualMocks) {
-      const mock = reference.deref();
-      if (mock === undefined) {
-        this._manualMocks.delete(reference);
-        continue;
-      }
-      const initial = this._manualMockImpls.get(mock);
-      if (initial) {
-        manualMocks.push({initial, mock});
-      }
-    }
     this._mockConfigRegistry = new WeakMap();
     this._mockState = new WeakMap();
-    for (const {initial, mock} of manualMocks) {
-      const config = this._ensureMockConfig(mock);
-      config.fallbackImpl = initial.fallbackImpl;
-      config.mockImpl = initial.mockImpl;
-    }
   }
 
   restoreAllMocks(): void {

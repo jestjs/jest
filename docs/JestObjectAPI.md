@@ -891,7 +891,15 @@ Returns the `jest` object for chaining.
 
 ### `jest.resetAllMocks()`
 
-Resets the state of all mocks. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function, with one exception: mocks loaded from a manual CommonJS `__mocks__` module are restored to the implementation they were defined with when that module loaded. Mocks from factory mocks, ESM manual mocks, and regular [`jest.fn()`](#jestfnimplementation) calls keep the usual reset behavior. Calling `.mockReset()` on a manual mock itself ends that restoration for that mock.
+Resets the state of all mocks. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function, with one exception: mock functions created by a manual CommonJS `__mocks__` module are restored to their initial implementations.
+
+Jest remembers non-spy mock functions created during the synchronous evaluation of a file it selected as a manual mock, and saves their implementations when that evaluation completes. This also applies when `require()` selects a CommonJS manual mock for an ESM package, and to mocks explicitly created with [`jest.createMockFromModule()`](#jestcreatemockfrommodulemodulename) during the evaluation. A getter that returns a mock already created by the manual mock file does not prevent restoration.
+
+Spies, native ESM manual mocks, factory mocks and automatically mocked dependencies keep their usual reset behavior. Mocks created by other modules and re-exported by the manual mock file are not restored, nor are mocks created later, for example by a getter accessed after the file has loaded. If a file in `__mocks__` was loaded directly as an ordinary module and its cached exports are later reused as a manual mock, its existing mocks are not recorded.
+
+For the recorded manual mocks, the reset restores permanent implementations of [`whenCalledWith()`](MockFunctionAPI.md#mockfnwhencalledwithargs) branches configured by the mock file. Call history and overrides or branches added by tests are cleared. One-shot queues are cleared even if they were configured in the manual mock file.
+
+Calling `.mockReset()` or `.mockRestore()` on one of these mock functions still clears its implementation immediately. The next `jest.resetAllMocks()` restores its initial implementation.
 
 Returns the `jest` object for chaining.
 
