@@ -252,6 +252,30 @@ describe('node crawler', () => {
     expect(removedFiles).toEqual(new Map());
   });
 
+  it('processes a file again when its size changed and its mtime did not', async () => {
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const files = createMap({
+      'fruits/strawberry.js': ['Strawberry', 32, 40, 1, '', null],
+      'fruits/tomato.js': ['Tomato', 33, 42, 1, '', null],
+    });
+
+    const {hasteMap} = await nodeCrawl({
+      data: {files},
+      extensions: ['js'],
+      ignore: pearMatcher,
+      rootDir,
+      roots: ['/project/fruits'],
+    });
+
+    expect(hasteMap.files).toEqual(
+      createMap({
+        'fruits/strawberry.js': ['', 32, 42, 0, '', null],
+        'fruits/tomato.js': ['Tomato', 33, 42, 1, '', null],
+      }),
+    );
+  });
+
   it('returns removed files', async () => {
     nodeCrawl = require('../node').nodeCrawl;
 
@@ -410,10 +434,42 @@ describe('node crawler', () => {
 
       const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
       expect(reads).toContain('node_modules-backup');
-      expect(reads).not.toContain('pears');
+      expect(reads).toContain('pears');
       expect(reads.includes('node_modules')).toBe(retainAllFiles);
     },
   );
+
+  it('does not read a directory that `ignoreDirectory` rejects', async () => {
+    const fs = require('graceful-fs');
+    const path = require('path');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const directories = ['apples', 'pears'].map(name => ({
+      isDirectory: () => true,
+      isFile: () => false,
+      isSymbolicLink: () => false,
+      name,
+    }));
+    fs.readdir.mockImplementation((dir, options, callback) => {
+      const entries = path.basename(dir) === 'project' ? directories : [];
+      process.nextTick(callback, null, entries);
+    });
+
+    await nodeCrawl({
+      data: {files: new Map()},
+      extensions: ['js'],
+      forceNodeFilesystemAPI: true,
+      ignore: pearMatcher,
+      ignoreDirectory: directoryPath =>
+        directoryPath.endsWith(`pears${path.sep}`),
+      rootDir,
+      roots: [rootDir],
+    });
+
+    const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
+    expect(reads).toContain('apples');
+    expect(reads).not.toContain('pears');
+  });
 
   it('completes with empty roots', async () => {
     nodeCrawl = require('../node').nodeCrawl;

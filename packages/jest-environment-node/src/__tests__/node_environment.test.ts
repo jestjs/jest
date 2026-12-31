@@ -102,22 +102,22 @@ describe('NodeEnvironment', () => {
   });
 });
 
-describe('globals cleanup', () => {
-  const makeEnvironment = (globalsCleanup: string) =>
-    new NodeEnvironment(
-      {
-        globalConfig: makeGlobalConfig(),
-        projectConfig: makeProjectConfig({
-          testEnvironmentOptions: {globalsCleanup},
-        }),
-      },
-      context,
-    );
+const makeCleanupEnvironment = (globalsCleanup?: string) =>
+  new NodeEnvironment(
+    {
+      globalConfig: makeGlobalConfig(),
+      projectConfig: makeProjectConfig({
+        testEnvironmentOptions: {globalsCleanup},
+      }),
+    },
+    context,
+  );
 
+describe('globals cleanup', () => {
   it.each(['on', 'soft', 'off'])(
     'leaves host globals intact after teardown in %s mode',
     async globalsCleanup => {
-      const env = makeEnvironment(globalsCleanup);
+      const env = makeCleanupEnvironment(globalsCleanup);
 
       await env.teardown();
 
@@ -127,24 +127,65 @@ describe('globals cleanup', () => {
       expect(typeof Reflect.get).toBe('function');
     },
   );
+
+  it.each([
+    ['off', 'on', 0],
+    ['on', 'off', 1],
+    // `soft` keeps the property, but reading it warns.
+    ['on', undefined, 1],
+    ['off', undefined, 1],
+  ])(
+    'after a file in %s mode, uses the %s mode of the next file',
+    async (first, second, remaining) => {
+      const emitWarning = jest
+        .spyOn(process, 'emitWarning')
+        .mockImplementation(() => {});
+      try {
+        await makeCleanupEnvironment(first).teardown();
+
+        const env = makeCleanupEnvironment(second);
+        const value = runInContext(
+          'globalThis.probe = {foo: 1}',
+          env.getVmContext()!,
+        );
+        await env.teardown();
+
+        expect(Object.keys(value)).toHaveLength(remaining);
+        void value.foo;
+        expect(emitWarning).toHaveBeenCalledTimes(second === undefined ? 1 : 0);
+      } finally {
+        emitWarning.mockRestore();
+      }
+    },
+  );
+
+  it.each([
+    ['off', 'on', 1, 0],
+    ['on', 'off', 0, 1],
+  ])(
+    'uses the mode of each environment that exists at the same time: %s and %s',
+    async (firstMode, secondMode, ...remaining) => {
+      const environments = [firstMode, secondMode].map(mode =>
+        makeCleanupEnvironment(mode),
+      );
+      const values = environments.map(env =>
+        runInContext('globalThis.probe = {foo: 1}', env.getVmContext()!),
+      );
+
+      for (const env of environments) {
+        await env.teardown();
+      }
+
+      expect(values.map(value => Object.keys(value).length)).toEqual(remaining);
+    },
+  );
 });
 
 describe('globals cleanup in on mode', () => {
-  const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
-  let previousMode: unknown;
   let env: NodeEnvironment;
 
   beforeEach(() => {
-    previousMode = Reflect.get(globalThis, deletionModeSymbol);
-    Reflect.set(globalThis, deletionModeSymbol, 'on');
-    env = new NodeEnvironment(
-      {globalConfig: makeGlobalConfig(), projectConfig: makeProjectConfig()},
-      context,
-    );
-  });
-
-  afterEach(() => {
-    Reflect.set(globalThis, deletionModeSymbol, previousMode);
+    env = makeCleanupEnvironment('on');
   });
 
   it.each([
@@ -267,14 +308,14 @@ describe('lazy globals', () => {
 
   // Node 26 exposes the builtin modules as lazy globals, which must not be
   // resolved just because an environment was constructed.
-  const loadEnvironmentWithLazyGlobal = () => {
+  const loadEnvironmentWithLazyGlobal = (value?: Record<string, unknown>) => {
     resolutions = 0;
     Object.defineProperty(globalThis, property, {
       configurable: true,
       enumerable: false,
       get() {
         resolutions++;
-        return {module: property};
+        return value ?? {module: property};
       },
     });
 
@@ -316,6 +357,29 @@ describe('lazy globals', () => {
     // @ts-expect-error: probe property
     expect(env.global[property]).toEqual({module: property});
     expect(resolutions).toBe(1);
+  });
+
+  it('keeps the properties of a lazy global if another environment has no cleanup', async () => {
+    const value = Object.assign(Object.create(null), {module: property});
+    const Environment = loadEnvironmentWithLazyGlobal(value);
+    const [env, otherEnv] = ['on', 'off'].map(
+      globalsCleanup =>
+        new Environment(
+          {
+            globalConfig: makeGlobalConfig(),
+            projectConfig: makeProjectConfig({
+              testEnvironmentOptions: {globalsCleanup},
+            }),
+          },
+          context,
+        ),
+    );
+
+    expect(runInContext(property, env.getVmContext()!)).toBe(value);
+    await env.teardown();
+    await otherEnv.teardown();
+
+    expect(Object.keys(value)).toEqual(['module']);
   });
 });
 

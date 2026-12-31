@@ -4,12 +4,16 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import chalk from 'chalk';
-
 /**
  * The symbol that is set on the global object to store the deletion mode.
  */
 const DELETION_MODE_SYMBOL = Symbol.for('$$jest-deletion-mode');
+
+/**
+ * The symbol that is set on the global object if one of the previous modes was
+ * not `off`.
+ */
+const HAD_DELETIONS_SYMBOL = Symbol.for('$$jest-had-deletions');
 
 /**
  * The symbol that is set on objects to protect them from deletion.
@@ -21,7 +25,7 @@ const PROTECT_SYMBOL = Symbol.for('$$jest-protect-from-deletion');
 
 /**
  *  - <b>off</b>: deletion is completely turned off.
- *  - <b>soft</b>: doesn't delete objects, but instead wraps their getter/setter with a deprecation warning.
+ *  - <b>soft</b>: doesn't delete objects, but instead wraps their getter/setter with a deprecation warning. Skips arrays.
  *  - <b>on</b>: actually delete objects (using `delete`).
  */
 export type DeletionMode = 'soft' | 'off' | 'on';
@@ -30,45 +34,41 @@ export type DeletionMode = 'soft' | 'off' | 'on';
  * Initializes the garbage collection utils with the given deletion mode.
  *
  * @param globalObject the global object on which to store the deletion mode.
- * @param deletionMode the deletion mode to use, or `undefined` when none was configured.
+ * @param deletionMode the deletion mode to use.
  *
- * @returns the mode that is in effect, which is the already initialized one if there is one.
+ * @returns the mode that is in effect.
  */
 export function initializeGarbageCollectionUtils(
   globalObject: typeof globalThis,
-  deletionMode?: DeletionMode,
+  deletionMode: DeletionMode = 'soft',
 ): DeletionMode {
-  const currentMode: DeletionMode | undefined = Reflect.get(
-    globalObject,
-    DELETION_MODE_SYMBOL,
-  );
-  if (currentMode) {
-    if (deletionMode !== undefined && currentMode !== deletionMode) {
-      console.warn(
-        chalk.yellow(
-          [
-            '[jest-util] garbage collection deletion mode already initialized, ignoring new mode',
-            `  Current: '${currentMode}'`,
-            `  Given: '${deletionMode}'`,
-          ].join('\n'),
-        ),
-      );
-    }
-    return currentMode;
+  const previousMode: DeletionMode =
+    Reflect.get(globalObject, DELETION_MODE_SYMBOL) ?? 'off';
+  if (previousMode !== 'off') {
+    Reflect.set(globalObject, HAD_DELETIONS_SYMBOL, true);
   }
-  const modeToUse = deletionMode ?? 'soft';
-  Reflect.set(globalObject, DELETION_MODE_SYMBOL, modeToUse);
-  return modeToUse;
+  Reflect.set(globalObject, DELETION_MODE_SYMBOL, deletionMode);
+  return deletionMode;
 }
 
 /**
  * Deletes all the properties from the given value (if it's an object),
  * unless the value was protected via {@link #protectProperties}.
+ * In `soft` mode, arrays are left as they are.
  *
  * @param value the given value.
+ * @param mode the deletion mode, by default the one that was initialized last.
  */
-export function deleteProperties(value: unknown): void {
-  if (getDeletionMode() === 'off' || !canDeleteProperties(value)) {
+export function deleteProperties(
+  value: unknown,
+  mode: DeletionMode = getDeletionMode(),
+): void {
+  if (mode === 'off' || !canDeleteProperties(value)) {
+    return;
+  }
+
+  // An accessor for each element of a large array takes seconds to define.
+  if (mode === 'soft' && Array.isArray(value)) {
     return;
   }
 
@@ -77,10 +77,20 @@ export function deleteProperties(value: unknown): void {
   if (isFullyProtected) {
     return;
   }
+
+  if (protectedProperties === undefined && Array.isArray(value)) {
+    // Deletes all elements at once. The loop below deletes other properties.
+    try {
+      Reflect.set(value, 'length', 0);
+    } catch {
+      // The `set` trap of a proxy can throw. The loop deletes the elements then.
+    }
+  }
+
   const protectedKeys = getProtectedKeys(value, protectedProperties);
   for (const key of Reflect.ownKeys(value)) {
     if (key !== PROTECT_SYMBOL && !protectedKeys.includes(key)) {
-      deleteProperty(value, key);
+      deleteProperty(value, key, mode);
     }
   }
 }
@@ -101,7 +111,12 @@ export function protectProperties<T>(
   properties: Array<keyof T> = [],
   depth = 2,
 ): boolean {
-  if (getDeletionMode() === 'off') {
+  // An environment with another mode can still use the value and delete its
+  // properties later.
+  if (
+    getDeletionMode() === 'off' &&
+    !Reflect.get(globalThis, HAD_DELETIONS_SYMBOL)
+  ) {
     return false;
   }
 
@@ -156,17 +171,21 @@ export function canDeleteProperties(value: unknown): value is object {
  * @param key the given key.
  * @param mode there are two possible modes of deletion:
  *  - <b>soft</b>: doesn't delete the object, but instead wraps its getter/setter with a deprecation warning.
- *  - <b>hard</b>: actually deletes the object (`delete`).
+ *  - <b>on</b>: actually deletes the object (`delete`).
  *
  * @returns whether the deletion was successful or not.
  */
-function deleteProperty(obj: object, key: string | symbol): boolean {
+function deleteProperty(
+  obj: object,
+  key: string | symbol,
+  mode: DeletionMode,
+): boolean {
   const descriptor = Reflect.getOwnPropertyDescriptor(obj, key);
   if (!descriptor?.configurable) {
     return false;
   }
 
-  if (getDeletionMode() === 'on') {
+  if (mode === 'on') {
     return Reflect.deleteProperty(obj, key);
   }
 

@@ -65,8 +65,8 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-// Read once per `format` call: reading a global is slow in a test file, and a
-// test can define `window` after this module loads.
+// Read once per `format` call: a test can define `window` after this module
+// loads, and globals are slow to read if the global object is contextified.
 let globalWindow: unknown;
 
 const readGlobalWindow = () =>
