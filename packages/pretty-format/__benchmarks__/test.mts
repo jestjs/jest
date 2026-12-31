@@ -50,6 +50,7 @@ function test(
   suite.add('util.inspect()', () => {
     util.inspect(value, {
       depth: null,
+      maxArrayLength: null,
       showHidden: true,
     });
   });
@@ -153,6 +154,19 @@ const element = React.createElement(
 test('react', ReactTestRenderer.create(element).toJSON(), {
   plugins: [ReactTestComponent],
 });
+
+const smallObjects = Array.from({length: 3000}, (_, id) => ({
+  id,
+  name: `user ${id}`,
+}));
+test('3000 small objects with all plugins', smallObjects, {
+  plugins: Object.values(plugins),
+});
+test(
+  '3000 small objects without a prototype with all plugins',
+  smallObjects.map(object => Object.assign(Object.create(null), object)),
+  {plugins: Object.values(plugins)},
+);
 
 test('massive', worldGeoJson);
 test('massive with all plugins', worldGeoJson, {

@@ -12,32 +12,19 @@
  * Without colors, code frames are not highlighted.
  */
 
+import * as assert from 'node:assert';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {type BenchNode, Suite} from 'bench-node';
+import {Suite} from 'bench-node';
 import fs from 'graceful-fs';
 import {
   formatErrorStack,
   getStackTraceLines,
   separateMessageFromStack,
 } from 'jest-message-util';
+import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 
-const formatMilliseconds = (nanoseconds: number) =>
-  (nanoseconds / 1e6).toFixed(3);
-
-const report = (results: Array<BenchNode.BenchmarkResult>) => {
-  console.log('| name | mean ms | min..max |');
-  console.log('| :--- | ---: | :--- |');
-
-  for (const {histogram, name, opsSec} of results) {
-    const mean = formatMilliseconds(1e9 / opsSec!);
-    const min = formatMilliseconds(histogram.min);
-    const max = formatMilliseconds(histogram.max);
-    console.log(`| ${name} | ${mean} | ${min}..${max} |`);
-  }
-};
-
-const suite = new Suite({reporter: report});
+const suite = new Suite({reporter: createTableReporter('ms')});
 
 const rootDir = fs.mkdtempSync(join(tmpdir(), 'jest-message-util-'));
 
@@ -73,7 +60,13 @@ for (const lineCount of [100, 2000]) {
   for (const line of [20, lineCount - 20]) {
     const stack = getStack('failed', filename, line);
     suite.add(`format error, line ${line} of ${lineCount}`, () => {
-      formatErrorStack(stack, config, {noStackTrace: false}, filename);
+      const formatted = formatErrorStack(
+        stack,
+        config,
+        {noStackTrace: false},
+        filename,
+      );
+      assert.ok(formatted.includes('getValue'));
     });
   }
 }
@@ -81,15 +74,18 @@ for (const lineCount of [100, 2000]) {
 const filename = join(rootDir, '100.test.js');
 const stack = getStack('failed', filename, 20);
 suite.add('format error, no code frame', () => {
-  formatErrorStack(
+  const formatted = formatErrorStack(
     stack,
     config,
     {noCodeFrame: true, noStackTrace: false},
     filename,
   );
+  assert.ok(formatted.includes('helper.js'));
 });
 suite.add('remove internal stack lines', () => {
-  getStackTraceLines(stack);
+  const lines = getStackTraceLines(stack);
+  assert.ok(lines.some(line => line.includes('helper.js')));
+  assert.ok(lines.every(line => !line.includes('node:internal')));
 });
 
 const longMessage = Array.from(
@@ -98,7 +94,8 @@ const longMessage = Array.from(
 ).join('\n');
 const longStack = getStack(longMessage, filename, 20);
 suite.add('separate message of 2000 lines from stack', () => {
-  separateMessageFromStack(longStack);
+  const {message} = separateMessageFromStack(longStack);
+  assert.ok(message.endsWith('"value 1999",'));
 });
 
 try {
