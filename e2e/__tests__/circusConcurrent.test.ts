@@ -88,6 +88,26 @@ describe('expect.assertions', () => {
       ]),
     );
   });
+
+  it('fails only the concurrent test without assertions if a `beforeEach` hook calls `expect.hasAssertions()`', () => {
+    const {json, exitCode, stderr} = runWithJson('circus-concurrent', [
+      'concurrent-has-assertions-hook.test.js',
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(json.numTotalTests).toBe(2);
+    expect(json.numPassedTests).toBe(1);
+    expect(json.numFailedTests).toBe(1);
+    expect(stderr).toMatch(
+      /Expected at least one assertion to be called but received none/,
+    );
+    expect(json.testResults[0].assertionResults).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({status: 'failed', title: 'no assertions'}),
+        expect.objectContaining({status: 'passed', title: 'ok sibling'}),
+      ]),
+    );
+  });
 });
 
 describe('reset options', () => {
