@@ -656,6 +656,36 @@ describe('subsetEquality()', () => {
         subsetEquality(primitiveInsteadOfRef, transitiveCircularObjA1),
       ).toBe(false);
     });
+
+    test('ignores extra properties of an object that links back to itself', () => {
+      type Node = {child?: Node; extra?: string; name?: string; parent?: Node};
+      const createTree = (childName: string, properties: Node = {}) => {
+        const root: Node = {...properties};
+        root.child = {name: childName, parent: root};
+        return root;
+      };
+      const received = createTree('a', {extra: 'not in the subset'});
+
+      expect(subsetEquality(received, createTree('a'))).toBe(true);
+      expect(subsetEquality(received, createTree('b'))).toBe(false);
+    });
+
+    test('compares a circular reference that leads to a different received object', () => {
+      type Node = {name: string; next?: Node};
+      const createLoop = (name: string) => {
+        const node: Node = {name};
+        node.next = node;
+        return node;
+      };
+      const subset = createLoop('a');
+
+      expect(subsetEquality({name: 'a', next: createLoop('a')}, subset)).toBe(
+        true,
+      );
+      expect(subsetEquality({name: 'a', next: createLoop('b')}, subset)).toBe(
+        false,
+      );
+    });
   });
 
   describe('matching subsets with symbols', () => {
@@ -786,6 +816,26 @@ describe('iterableEquality', () => {
     const b = new Set();
     b.add(b);
     expect(iterableEquality(a, b)).toBe(true);
+  });
+
+  test('compares a self-referencing Map nested inside a Set', () => {
+    const createSet = (value: number) => {
+      const map = new Map<string, unknown>();
+      map.set('self', map);
+      map.set('value', value);
+      return new Set([map]);
+    };
+
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+
+    expect(iterableEquality(createSet(1), createSet(1))).toBe(true);
+    expect(iterableEquality(createSet(1), createSet(-1))).toBe(false);
+    expect(
+      iterableEquality(createSet(1), createSet(-1), [equalByMagnitude]),
+    ).toBe(true);
   });
 
   test('returns true when given nested Sets', () => {

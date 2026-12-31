@@ -372,7 +372,7 @@ In contrast to the `diffLinesRaw` function, the `diffLinesUnified` and `diffLine
 
 The default options are for the report when an assertion fails from the `expect` package used by Jest.
 
-For other applications, you can provide an options object as a third argument:
+For other applications, you can provide an options object as the last argument:
 
 - `diff(a, b, options)`
 - `diffStringsUnified(a, b, options)`
@@ -399,6 +399,7 @@ For other applications, you can provide an options object as a third argument:
 | `emptyFirstOrLastLinePlaceholder` | `''`               |
 | `expand`                          | `true`             |
 | `includeChangeCounts`             | `false`            |
+| `isCommonLine`                    | `undefined`        |
 | `omitAnnotationLines`             | `false`            |
 | `patchColor`                      | `chalk.yellow`     |
 
@@ -668,4 +669,37 @@ const difference = diff(a, b, options);
 +   "b": "b2",
     "c": "c",
   }
+```
+
+### Example of option to reject common lines
+
+The `isCommonLine` option applies to the `diffLinesUnified2` function, and to the `diff` function if it compares objects, arrays, maps or sets. For `diff`, the indexes are those of the lines of the serialized values. The option is called in order with the indexes of each pair of lines that compare as equal. If it returns `false`, the lines are printed as changed. The option is not called if a `Display` array and its `Compare` array have different lengths.
+
+```js
+const aLines = ['# Usage', 'run the tests'];
+const bLines = ['# USAGE', 'Run the tests'];
+const toLowerCase = line => line.toLowerCase();
+
+const options = {
+  // Ignore case, except in headings
+  isCommonLine: (aIndex, bIndex) =>
+    aLines[aIndex] === bLines[bIndex] || !aLines[aIndex].startsWith('#'),
+};
+
+const difference = diffLinesUnified2(
+  aLines,
+  bLines,
+  aLines.map(toLowerCase),
+  bLines.map(toLowerCase),
+  options,
+);
+```
+
+```diff
+- Expected
++ Received
+
+- # Usage
++ # USAGE
+  Run the tests
 ```

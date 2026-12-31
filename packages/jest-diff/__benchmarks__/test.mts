@@ -10,25 +10,12 @@
  *   node --allow-natives-syntax packages/jest-diff/__benchmarks__/test.mts
  */
 
-import {type BenchNode, Suite} from 'bench-node';
+import * as assert from 'node:assert';
+import {Suite} from 'bench-node';
 import {diff, diffStringsUnified} from 'jest-diff';
+import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 
-const formatMilliseconds = (nanoseconds: number) =>
-  (nanoseconds / 1e6).toFixed(3);
-
-const report = (results: Array<BenchNode.BenchmarkResult>) => {
-  console.log('| name | mean ms | min..max |');
-  console.log('| :--- | ---: | :--- |');
-
-  for (const {histogram, name, opsSec} of results) {
-    const mean = formatMilliseconds(1e9 / opsSec!);
-    const min = formatMilliseconds(histogram.min);
-    const max = formatMilliseconds(histogram.max);
-    console.log(`| ${name} | ${mean} | ${min}..${max} |`);
-  }
-};
-
-const suite = new Suite({reporter: report});
+const suite = new Suite({reporter: createTableReporter('ms')});
 
 // Deterministic, so that results from different builds are comparable.
 const createRandom = (seed: number) => (max: number) => {
@@ -36,13 +23,20 @@ const createRandom = (seed: number) => (max: number) => {
   return seed % max;
 };
 
+// The first item always changes, unless the percentage is 0.
+const createIsChanged = (seed: number, percentChanged: number) => {
+  const random = createRandom(seed);
+  return (i: number) =>
+    random(100) < percentChanged || (i === 0 && percentChanged > 0);
+};
+
 const getUsers = (n: number, percentChanged: number) => {
-  const random = createRandom(1);
+  const isChanged = createIsChanged(1, percentChanged);
   return Array.from({length: n}, (_, i) => ({
     active: i % 3 === 0,
     address: {city: `city ${i % 10}`, zip: i},
     id: i,
-    name: random(100) < percentChanged ? `changed ${i}` : `user ${i}`,
+    name: isChanged(i) ? `changed ${i}` : `user ${i}`,
     roles: ['admin', 'editor'],
   }));
 };
@@ -53,30 +47,49 @@ const getText = (length: number, seed: number) => {
 };
 
 const changeText = (text: string, percentChanged: number) => {
-  const random = createRandom(3);
-  return Array.from(text, char =>
-    random(100) < percentChanged ? 'x' : char,
-  ).join('');
+  const isChanged = createIsChanged(3, percentChanged);
+  return Array.from(text, (char, i) => (isChanged(i) ? 'x' : char)).join('');
 };
 
 const getNumbers = (n: number, start: number) =>
   Array.from({length: n}, (_, i) => start + i);
+
+const assertChanges = (result: string | null) => {
+  assert.ok(result?.includes('+ Received'));
+};
 
 for (const n of [10, 200, 2000]) {
   const expected = getUsers(n, 0);
   for (const percent of [5, 50]) {
     const received = getUsers(n, percent);
     suite.add(`${n} objects, ${percent}% changed`, () => {
-      diff(expected, received, {expand: false});
+      assertChanges(diff(expected, received, {expand: false}));
     });
   }
+}
+
+// Lines that both sides have in a different order need a search for the longest
+// common subsequence.
+{
+  const expected = getUsers(200, 0);
+  const received = [...expected].reverse();
+  suite.add('200 objects, reversed', () => {
+    assertChanges(diff(expected, received, {expand: false}));
+  });
+}
+{
+  const expected = getUsers(2000, 0);
+  const received = [...expected.slice(200), ...expected.slice(0, 200)];
+  suite.add('2000 objects, first 200 moved to the end', () => {
+    assertChanges(diff(expected, received, {expand: false}));
+  });
 }
 
 for (const n of [200, 2000]) {
   const expected = getNumbers(n, 0);
   const received = getNumbers(n, n);
   suite.add(`${n} numbers, nothing in common`, () => {
-    diff(expected, received);
+    assertChanges(diff(expected, received));
   });
 }
 
@@ -84,11 +97,12 @@ for (const length of [100, 2000, 8000]) {
   const expected = getText(length, 1);
   const similar = changeText(expected, 2);
   const unrelated = getText(length, 2);
+  assert.notStrictEqual(similar, expected);
   suite.add(`${length} characters, 2% changed`, () => {
-    diffStringsUnified(expected, similar);
+    assertChanges(diffStringsUnified(expected, similar));
   });
   suite.add(`${length} characters, unrelated`, () => {
-    diffStringsUnified(expected, unrelated);
+    assertChanges(diffStringsUnified(expected, unrelated));
   });
 }
 
