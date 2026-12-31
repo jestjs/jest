@@ -24,8 +24,9 @@
  *   wrapped  the same, and the received value is nested one level deeper
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-snapshot` runs
- * inside the test file's vm context, where reads of globals are slow. A
- * benchmark that calls `SnapshotState` from plain Node misses that cost.
+ * inside the test file's vm context, and the test environment decides what a read
+ * of a global costs there. A benchmark that calls `SnapshotState` from plain Node
+ * misses that cost.
  *
  * To start the test, run:
  *   node packages/jest-snapshot/__benchmarks__/test.mts

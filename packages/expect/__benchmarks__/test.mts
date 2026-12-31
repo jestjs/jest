@@ -12,6 +12,9 @@
  * registered matcher, so each case also runs with many custom matchers, as a
  * library like `jest-extended` adds.
  *
+ * The time of a failing `toEqual` of many objects goes to the message, which
+ * `jest-matcher-utils`, `jest-diff` and `pretty-format` create.
+ *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
  */
@@ -61,7 +64,48 @@ async function runSuite(matchers: string) {
   return suite.run();
 }
 
+const getUsers = (n: number) =>
+  Array.from({length: n}, (_, id) => ({...getUser(), id}));
+
+function getNestedObject(depth: number, name: string) {
+  let value: Record<string, unknown> = {name};
+  for (let id = 0; id < depth; id++) {
+    value = {child: value, id};
+  }
+  return value;
+}
+
+async function runLargeFailuresSuite() {
+  const suite = new Suite({reporter: false});
+
+  for (const n of [200, 8000]) {
+    const received = getUsers(n);
+    const expected = getUsers(n);
+    expected[n / 2].name = 'other';
+
+    suite.add(`failing toEqual, ${n} objects`, () => {
+      assert.throws(
+        () => expect(received).toEqual(expected),
+        (error: Error) => error.message.includes('"name": "other"'),
+      );
+    });
+  }
+
+  const depth = 200;
+  const received = getNestedObject(depth, 'user');
+  const expected = getNestedObject(depth, 'other');
+  suite.add(`failing toMatchObject, ${depth} levels deep`, () => {
+    assert.throws(
+      () => expect(received).toMatchObject(expected),
+      JestAssertionError,
+    );
+  });
+
+  return suite.run();
+}
+
 const builtInResults = await runSuite('built-in matchers');
+const largeFailuresResults = await runLargeFailuresSuite();
 
 const customMatchers: Parameters<typeof expect.extend>[0] = {};
 for (let index = 0; index < CUSTOM_MATCHER_COUNT; index++) {
@@ -74,4 +118,8 @@ for (let index = 0; index < CUSTOM_MATCHER_COUNT; index++) {
 expect.extend(customMatchers);
 const customResults = await runSuite(`${CUSTOM_MATCHER_COUNT} custom matchers`);
 
-createTableReporter('µs')([...builtInResults, ...customResults]);
+createTableReporter('µs')([
+  ...builtInResults,
+  ...customResults,
+  ...largeFailuresResults,
+]);
