@@ -28,7 +28,7 @@ Run it when you change event dispatching, the test tree or how tests and hooks r
 
 ```bash
 node packages/jest-circus/__benchmarks__/test.mts # every case, with 10,000 and 50,000 tests
-node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, hooks, nested
+node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, fixtures, hooks, nested, nestedFixtures
 node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
 ```
 
