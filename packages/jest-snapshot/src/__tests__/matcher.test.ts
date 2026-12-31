@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {stripVTControlCharacters} from 'node:util';
+import type {SyncExpectationResult} from 'expect';
 import {type Context, toMatchInlineSnapshot, toMatchSnapshot} from '../';
 
 test('returns matcher name, expected, actual and snapshot path values', () => {
@@ -85,5 +87,63 @@ test('returns the snapshot path only for external failed property snapshots', ()
     received,
     undefined,
     testIdentity,
+  );
+});
+
+test('uses custom matcherName from context in toMatchSnapshot and toMatchInlineSnapshot', () => {
+  const match = jest.fn(() => ({
+    actual: 'actual',
+    count: 1,
+    expected: 'expected',
+    pass: false,
+  }));
+  const customContext = {
+    currentTestName: 'custom test',
+    matcherName: 'toMatchCustomSnapshot',
+    snapshotState: {
+      expand: false,
+      match,
+      snapshotFormat: {},
+      snapshotPath: '/path/to/test.snap',
+    },
+  } as unknown as Context;
+
+  const result = toMatchSnapshot.call(
+    customContext,
+    'actual',
+  ) as SyncExpectationResult & {name?: string};
+  expect(result.name).toBe('toMatchCustomSnapshot');
+  expect(stripVTControlCharacters(result.message())).toContain(
+    'expect(received).toMatchCustomSnapshot()',
+  );
+  expect(stripVTControlCharacters(result.message())).not.toContain(
+    'toMatchSnapshot',
+  );
+
+  expect(() =>
+    toMatchSnapshot.call(
+      customContext,
+      'actual',
+      null as unknown as object,
+      'hint',
+    ),
+  ).toThrow(
+    "To provide a hint without properties: toMatchCustomSnapshot('hint')",
+  );
+
+  expect(() =>
+    toMatchSnapshot.call({...customContext, isNot: true} as Context, 'actual'),
+  ).toThrow('toMatchCustomSnapshot');
+
+  const inlineResult = toMatchInlineSnapshot.call(
+    {...customContext, matcherName: 'toMatchCustomInlineSnapshot'} as Context,
+    'actual',
+  ) as SyncExpectationResult & {name?: string};
+  expect(inlineResult.name).toBe('toMatchCustomInlineSnapshot');
+  expect(stripVTControlCharacters(inlineResult.message())).toContain(
+    'expect(received).toMatchCustomInlineSnapshot()',
+  );
+  expect(stripVTControlCharacters(inlineResult.message())).not.toContain(
+    'toMatchInlineSnapshot',
   );
 });

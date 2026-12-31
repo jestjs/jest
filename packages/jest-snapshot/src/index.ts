@@ -159,7 +159,7 @@ export const toMatchSnapshot: MatcherFunctionWithContext<
   Context,
   [propertiesOrHint?: object | string, hint?: string]
 > = function (received, propertiesOrHint, hint) {
-  const matcherName = 'toMatchSnapshot';
+  const matcherName = this?.matcherName || 'toMatchSnapshot';
   let properties;
 
   const length = arguments.length;
@@ -182,8 +182,7 @@ export const toMatchSnapshot: MatcherFunctionWithContext<
         options.secondArgumentColor = BOLD_WEIGHT;
 
         if (propertiesOrHint == null) {
-          printedWithType +=
-            "\n\nTo provide a hint without properties: toMatchSnapshot('hint')";
+          printedWithType += `\n\nTo provide a hint without properties: ${matcherName}('hint')`;
         }
       }
 
@@ -216,7 +215,7 @@ export const toMatchInlineSnapshot: MatcherFunctionWithContext<
   Context,
   [propertiesOrSnapshot?: object | string, inlineSnapshot?: string]
 > = function (received, propertiesOrSnapshot, inlineSnapshot) {
-  const matcherName = 'toMatchInlineSnapshot';
+  const matcherName = this?.matcherName || 'toMatchInlineSnapshot';
   let properties;
 
   const length = arguments.length;
@@ -436,7 +435,7 @@ export const toThrowErrorMatchingSnapshot: MatcherFunctionWithContext<
   Context,
   [hint?: string, fromPromise?: boolean]
 > = function (received, hint, fromPromise) {
-  const matcherName = 'toThrowErrorMatchingSnapshot';
+  const matcherName = this?.matcherName || 'toThrowErrorMatchingSnapshot';
 
   // Future breaking change: Snapshot hint must be a string
   // if (hint !== undefined && typeof hint !== string) {}
@@ -457,7 +456,7 @@ export const toThrowErrorMatchingInlineSnapshot: MatcherFunctionWithContext<
   Context,
   [inlineSnapshot?: string, fromPromise?: boolean]
 > = function (received, inlineSnapshot, fromPromise) {
-  const matcherName = 'toThrowErrorMatchingInlineSnapshot';
+  const matcherName = this?.matcherName || 'toThrowErrorMatchingInlineSnapshot';
 
   if (inlineSnapshot !== undefined && typeof inlineSnapshot !== 'string') {
     const options: MatcherHintOptions = {
