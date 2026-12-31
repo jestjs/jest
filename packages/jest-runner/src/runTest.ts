@@ -232,7 +232,7 @@ async function runTestInternal(
     globalConfig.coverageProvider === 'v8' &&
     typeof environment.getVmContext === 'function';
 
-  const setupFilesStart = Date.now();
+  let setupFilesStart: number;
   try {
     // Modules loaded by `setupFiles` stay in the registry, and V8 only reports
     // calls made after collection starts.
@@ -240,6 +240,7 @@ async function runTestInternal(
       await runtime.collectV8Coverage();
     }
 
+    setupFilesStart = Date.now();
     for (const path of projectConfig.setupFiles) {
       const esm = runtime.unstable_shouldLoadAsEsm(path);
 
