@@ -11,6 +11,8 @@ import type Prompt from './lib/Prompt';
 import type {ScrollOptions} from './types';
 
 const {CLEAR, CURSOR_HIDE, CURSOR_SHOW} = specialChars;
+const ERASE_LINE = '\u001B[2K';
+const CURSOR_TO_LINE_START = '\u001B[G';
 
 const usage = (entity: string) =>
   `\n${chalk.bold('Pattern Mode Usage')}\n` +
@@ -54,8 +56,7 @@ export default abstract class PatternPrompt {
   }
 
   protected _onChange(_pattern: string, _options: ScrollOptions): void {
-    // Erase the line, and move the cursor to its start.
-    this._pipe.write('\u001B[2K');
-    this._pipe.write('\u001B[G');
+    this._pipe.write(ERASE_LINE);
+    this._pipe.write(CURSOR_TO_LINE_START);
   }
 }

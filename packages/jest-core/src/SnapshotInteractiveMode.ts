@@ -10,7 +10,7 @@ import type {AggregatedResult, AssertionLocation} from '@jest/test-result';
 import {pluralize, specialChars} from 'jest-util';
 import {KEYS} from 'jest-watcher';
 
-const {ARROW, CLEAR, ERASE_DOWN} = specialChars;
+const {ARROW, CLEAR, ERASE_DOWN, cursorUp} = specialChars;
 
 export default class SnapshotInteractiveMode {
   private readonly _pipe: NodeJS.WritableStream;
@@ -38,7 +38,7 @@ export default class SnapshotInteractiveMode {
   }
 
   private _clearTestSummary() {
-    this._pipe.write('\u001B[6A');
+    this._pipe.write(cursorUp(6));
     this._pipe.write(ERASE_DOWN);
   }
 

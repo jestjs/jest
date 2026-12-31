@@ -12,7 +12,7 @@ import {KEYS} from 'jest-watcher';
 
 type RunnerUpdateFunction = (failure?: AssertionLocation) => void;
 
-const {ARROW, CLEAR, ERASE_DOWN} = specialChars;
+const {ARROW, CLEAR, ERASE_DOWN, cursorUp} = specialChars;
 
 function describeKey(key: string, description: string) {
   return `${chalk.dim(`${ARROW}Press`)} ${key} ${chalk.dim(description)}`;
@@ -96,7 +96,7 @@ export default class FailedTestsInteractiveMode {
   }
 
   private _clearTestSummary() {
-    this._pipe.write('\u001B[6A');
+    this._pipe.write(cursorUp(6));
     this._pipe.write(ERASE_DOWN);
   }
 

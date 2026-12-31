@@ -22,3 +22,6 @@ export const CLEAR = isWindows
 export const CURSOR_HIDE = '\u001B[?25l';
 export const CURSOR_SHOW = '\u001B[?25h';
 export const ERASE_DOWN = '\u001B[J';
+
+export const cursorUp = (rows: number): string => `\u001B[${rows}A`;
+export const cursorDown = (rows: number): string => `\u001B[${rows}B`;

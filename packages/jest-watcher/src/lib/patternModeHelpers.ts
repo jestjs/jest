@@ -32,7 +32,7 @@ export function printRestoredPatternCaret(
 ): void {
   const inputText = `${chalk.dim(' pattern \u203A')} ${pattern}`;
 
-  // Rows and columns start at one.
+  // Move the cursor to the end of the text. Rows and columns start at one.
   pipe.write(`\u001B[${currentUsageRows};${stringLength(inputText) + 1}H`);
   pipe.write(CURSOR_RESTORE_POSITION);
 }

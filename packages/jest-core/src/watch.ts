@@ -325,7 +325,7 @@ export default async function watch(
         return;
       }
 
-      outputStream.write('\u001B[1B');
+      outputStream.write(specialChars.cursorDown(1));
       outputStream.write(specialChars.ERASE_DOWN);
     });
   }
@@ -509,7 +509,7 @@ export default async function watch(
         break;
       case 'w':
         if (!shouldDisplayWatchUsage && !isWatchUsageDisplayed) {
-          outputStream.write('\u001B[1A');
+          outputStream.write(specialChars.cursorUp(1));
           outputStream.write(specialChars.ERASE_DOWN);
           outputStream.write(usage(globalConfig, watchPlugins));
           isWatchUsageDisplayed = true;
