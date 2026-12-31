@@ -389,6 +389,15 @@ export class JestGlobals {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
+      if (
+        legacyFakeTimers &&
+        (fakeTimersConfig as Config.FakeTimersConfig | undefined)?.toFake !==
+          undefined
+      ) {
+        throw new TypeError(
+          'The `toFake` option of fake timers does not work with legacy fake timers. Add `legacyFakeTimers: false` to use modern ones.',
+        );
+      }
       const fakeTimersImpl = legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;

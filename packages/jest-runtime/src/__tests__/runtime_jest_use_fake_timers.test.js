@@ -43,6 +43,57 @@ describe('Runtime', () => {
     });
 
     it.each([
+      [{toFake: ['Date']}, {legacyFakeTimers: true}],
+      [{legacyFakeTimers: true, toFake: ['Date']}, {}],
+    ])(
+      'rejects the call %j with the project config %j, which uses legacy timers',
+      async (call, project) => {
+        const runtime = await createRuntime(__filename, {fakeTimers: project});
+        const root = runtime.requireModule(runtime.__mockRootPath);
+
+        expect(() => root.jest.useFakeTimers(call)).toThrow(
+          'The `toFake` option of fake timers does not work with legacy fake timers.',
+        );
+      },
+    );
+
+    it.each([
+      ['doNotFake', false],
+      ['toFake', true],
+    ])(
+      'uses the `%s` list of a test that mocks `includes`',
+      async (option, isDateFaked) => {
+        const runtime = await createRuntime(__filename);
+        const root = runtime.requireModule(runtime.__mockRootPath);
+        const {global} = runtime._environment;
+        const {Date} = global;
+        const includes = jest.fn(() => !isDateFaked);
+        global.Array.prototype.includes = includes;
+
+        root.jest.useFakeTimers({[option]: global.Array.of('Date')});
+        const result = global.Date !== Date;
+        root.jest.useRealTimers();
+
+        expect(result).toBe(isDateFaked);
+        expect(includes).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [{legacyFakeTimers: false, toFake: ['Date']}, {legacyFakeTimers: true}],
+      [{legacyFakeTimers: true}, {toFake: ['Date']}],
+    ])(
+      'accepts the call %j with the project config %j',
+      async (call, project) => {
+        const runtime = await createRuntime(__filename, {fakeTimers: project});
+        const root = runtime.requireModule(runtime.__mockRootPath);
+
+        root.jest.useFakeTimers(call);
+        root.jest.useRealTimers();
+      },
+    );
+
+    it.each([
       {
         call: {toFake: ['Date']},
         faked: {Date: true, setTimeout: false},

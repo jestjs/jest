@@ -42,14 +42,22 @@ function assertFakeableNames({
   doNotFake,
   toFake,
 }: Config.FakeTimersConfig): void {
-  if (doNotFake && toFake) {
+  if (doNotFake !== undefined && toFake !== undefined) {
     throw new TypeError(
       'The `doNotFake` and `toFake` options of fake timers cannot be used together.',
     );
   }
 
-  const option = toFake ? 'toFake' : 'doNotFake';
-  const names = toFake ?? doNotFake ?? [];
+  const option = toFake === undefined ? 'doNotFake' : 'toFake';
+  const names = toFake === undefined ? doNotFake : toFake;
+  if (names === undefined) {
+    return;
+  }
+  if (!Array.isArray(names)) {
+    throw new TypeError(
+      `The \`${option}\` option of fake timers must be an array of names.`,
+    );
+  }
 
   for (const name of names) {
     if (!FAKEABLE_APIS.has(name)) {
@@ -278,7 +286,10 @@ export default class FakeTimers {
     } as Config.FakeTimersConfig;
 
     // Either list replaces the one from the project config.
-    if (fakeTimersConfig.doNotFake || fakeTimersConfig.toFake) {
+    if (
+      fakeTimersConfig.doNotFake !== undefined ||
+      fakeTimersConfig.toFake !== undefined
+    ) {
       options.doNotFake = fakeTimersConfig.doNotFake;
       options.toFake = fakeTimersConfig.toFake;
     }
@@ -294,12 +305,14 @@ export default class FakeTimers {
         ? fakeTimersConfig.advanceTimers
         : undefined;
 
-    const {doNotFake = [], toFake} = fakeTimersConfig;
+    const {doNotFake, toFake} = fakeTimersConfig;
+    // Not `includes`, since a test can mock the methods of its arrays.
+    const names = new Set(toFake ?? doNotFake);
     const isFaked = (name: FakeableAPI) => {
       // `Intl` formats the current time by default, so it follows `Date`.
       const api = (name === 'Intl' ? 'Date' : name) as Config.FakeableAPI;
 
-      return toFake ? toFake.includes(api) : !doNotFake.includes(api);
+      return names.has(api) === (toFake !== undefined);
     };
 
     return {

@@ -1743,4 +1743,16 @@ describe('toFake', () => {
       'The `toFake` option of fake timers has an unknown name "setTimout"',
     );
   });
+
+  it.each(['doNotFake', 'toFake'])(
+    'keeps the current clock when `%s` is not an array',
+    option => {
+      createTimers().useFakeTimers({now: 42});
+
+      expect(() => timers.useFakeTimers({[option]: null})).toThrow(
+        `The \`${option}\` option of fake timers must be an array of names.`,
+      );
+      expect(Date.now()).toBe(42);
+    },
+  );
 });
