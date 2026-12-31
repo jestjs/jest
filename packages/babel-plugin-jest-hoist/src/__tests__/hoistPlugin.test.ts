@@ -914,6 +914,17 @@ function defineTests({
           `),
           error: /it holds other code than hoisted calls/,
         },
+      'conditional statement alone in its block and other code in another branch':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              if (process.env.MOCK_A) jest.mock('a');
+            } else setup();
+          `),
+          error: /it holds other code than hoisted calls/,
+        },
       'switch statement with a call and other code in a `case`': {
         code: formatResult(`
           require('x');

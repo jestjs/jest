@@ -567,19 +567,22 @@ function findCallWithoutOtherCode(
   if (t.isFunction(node)) {
     return undefined;
   }
-  // A conditional statement in a block is handled on its own.
+  const hasOtherCodeInBlock =
+    block?.type === 'BlockStatement' &&
+    block.body.some(statement => findOtherCode(statement));
+  // A conditional statement in a block moves to the top of that block, or
+  // is checked on its own when it holds other code.
   if (
     node !== root &&
     block?.type === 'BlockStatement' &&
     isConditional(node)
   ) {
-    return undefined;
+    const moves =
+      !findOtherCode(node) && findConditionalHoistedCall(node, t) != null;
+    return moves && !hasOtherCodeInBlock ? node : undefined;
   }
   if (hoistedStatements.has(node)) {
-    const hasOtherCode =
-      block?.type === 'BlockStatement' &&
-      block.body.some(statement => findOtherCode(statement));
-    return hasOtherCode || !findConditionalHoistedCall(node, t)
+    return hasOtherCodeInBlock || !findConditionalHoistedCall(node, t)
       ? undefined
       : node;
   }
