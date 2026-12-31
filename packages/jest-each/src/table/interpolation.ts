@@ -18,6 +18,7 @@ export const interpolateVariables = (
   title: string,
   template: Template,
   index: number,
+  {unescapePercent = false} = {},
 ): string => {
   // Sort keys longest-first so an overlapping key like `a|b` wins over `a`,
   // regardless of object property insertion order.
@@ -26,19 +27,21 @@ export const interpolateVariables = (
     .sort((a, b) => b.length - a.length);
 
   if (keys.length === 0) {
-    return title.replaceAll('$#', `${index}`);
+    const indexedTitle = title.replaceAll('$#', `${index}`);
+    return unescapePercent ? indexedTitle.replaceAll('%%', '%') : indexedTitle;
   }
 
-  // Replace the columns and `$#` in one pass, so text that came from a value
+  // Replace columns, `$#` and `%%` in one pass, so text that came from a value
   // is never read as a placeholder. A column named `#` keeps its value.
   const alternation = keys.map(escapeStrForRegex).join('|');
   // A column must not match inside a longer path segment.
   const placeholder = new RegExp(
-    `\\$(?:(${alternation})(?!\\w)(?:\\.\\w+)*|#)`,
+    `\\$(?:(${alternation})(?!\\w)(?:\\.\\w+)*|#)${unescapePercent ? '|%%' : ''}`,
     'g',
   );
 
   return title.replaceAll(placeholder, (match, key: string | undefined) => {
+    if (match === '%%') return '%';
     if (key === undefined) return `${index}`;
 
     // The suffix is empty or starts with a dot, so its first part is empty.

@@ -718,6 +718,31 @@ describe('jest-each', () => {
     ]);
   });
 
+  test('unescapes %% in the title but preserves it in object row values', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)([{format: '%s'}, {format: '%%s'}]);
+
+    rows.test('format $format with %%', noop);
+
+    expect(globals.test.mock.calls).toEqual([
+      ['format %s with %', expectFunction, undefined],
+      ['format %%s with %', expectFunction, undefined],
+    ]);
+  });
+
+  test('matches a column name containing %% before unescaping the title', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)([{'rate%': 1, 'rate%%': 2}]);
+
+    rows.test('$rate%% and %%', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      '2 and %',
+      expectFunction,
+      undefined,
+    );
+  });
+
   test('numbers object rows when %$ is the only placeholder', () => {
     const globalTestMocks = getGlobalTestMocks();
     const eachObject = each.withGlobal(globalTestMocks)([
