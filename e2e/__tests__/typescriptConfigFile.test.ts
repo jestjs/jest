@@ -158,6 +158,37 @@ describe('config loader', () => {
     expect(exitCode).toBe(1);
   });
 
+  test('has to have its dependencies installed', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', './loader.js'),
+      'loader.js': "require('missing-dependency');",
+      'package.json': '{}',
+    });
+
+    const {exitCode, stderr} = runJest(DIR, ['--showConfig']);
+
+    expect(stderr).toContain(
+      "Jest: Could not load the config loader './loader.js'",
+    );
+    expect(stderr).toContain("Cannot find module 'missing-dependency'");
+    expect(exitCode).toBe(1);
+  });
+
+  test('can return an imported CommonJS file with a default export', () => {
+    writeFiles(DIR, {
+      'jest.config.ts': config.replace('LOADER', './loader.js'),
+      'loader.js': "module.exports = () => import('./other.js');",
+      'other.js': `
+        Object.defineProperty(exports, '__esModule', {value: true});
+        exports.default = {displayName: 'from CommonJS'};`,
+      'package.json': '{}',
+    });
+
+    expect(getConfig(DIR).configs[0].displayName).toMatchObject({
+      name: 'from CommonJS',
+    });
+  });
+
   test('shows where a loader failed', () => {
     writeFiles(DIR, {
       'jest.config.ts': config.replace('LOADER', './loader.js'),

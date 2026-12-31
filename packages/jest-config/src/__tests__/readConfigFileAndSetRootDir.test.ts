@@ -10,7 +10,10 @@ import * as fs from 'graceful-fs';
 import {requireOrImportModule} from 'jest-util';
 import readConfigFileAndSetRootDir from '../readConfigFileAndSetRootDir';
 
-jest.mock('graceful-fs').mock('jest-util');
+jest.mock('graceful-fs').mock('jest-util', () => ({
+  isError: jest.requireActual<typeof import('jest-util')>('jest-util').isError,
+  requireOrImportModule: jest.fn(),
+}));
 
 describe('readConfigFileAndSetRootDir', () => {
   describe('JavaScript file', () => {
@@ -287,9 +290,17 @@ describe('TypeScript file', () => {
   });
 
   describe.each([
-    ['the loader', (value: unknown) => async () => value],
-    ['its config function', (value: unknown) => () => async () => value],
-  ])('throws if %s returns', (_, getLoader) => {
+    [
+      'the loader',
+      (value: unknown) => async () => value,
+      `The config loader '${loaderPath}' did not return a config object for ${path.join(rootDir, 'jest.config.ts')}.`,
+    ],
+    [
+      'the config function',
+      (value: unknown) => () => async () => value,
+      `The function that ${path.join(rootDir, 'jest.config.ts')} exports did not return a config object.`,
+    ],
+  ])('throws if %s returns', (_, getLoader, message) => {
     test.each([undefined, null, true, 'config', [[{testTimeout: 1000}]]])(
       '%j',
       async value => {
@@ -299,9 +310,7 @@ describe('TypeScript file', () => {
 
         await expect(
           readWithLoader(` * @jest-config-loader ${loaderPath}`),
-        ).rejects.toThrow(
-          `Jest: The config loader '${loaderPath}' did not return a config object.`,
-        );
+        ).rejects.toThrow(`Jest: ${message}`);
       },
     );
   });
@@ -316,8 +325,22 @@ describe('TypeScript file', () => {
     await expect(
       readWithLoader(' * @jest-config-loader missing-loader'),
     ).rejects.toThrow(
-      /^Jest: Could not find the config loader 'missing-loader' of .*jest\.config\.ts\. Make sure it is installed\.\n {2}Cannot (?:find|resolve) module 'missing-loader'[^\n]*$/,
+      /^Jest: Could not find the config loader 'missing-loader' of .*jest\.config\.ts\. Make sure it is installed\.\n {2}Error: Cannot (?:find|resolve) module 'missing-loader'[^\n]*$/,
     );
+  });
+
+  test('shows why the loader could not be loaded', async () => {
+    const cause = new Error("Cannot find module 'tsx'");
+    jest.mocked(requireOrImportModule).mockRejectedValueOnce(cause);
+
+    const error: Error = await readWithLoader(
+      ` * @jest-config-loader ${loaderPath}`,
+    ).catch(error => error);
+
+    expect(error.message).toMatch(
+      /^Jest: Could not load the config loader '.*' of .*jest\.config\.ts\nError: Cannot find module 'tsx'\n\s+at /,
+    );
+    expect(error.cause).toBe(cause);
   });
 
   test.each([
@@ -358,6 +381,13 @@ describe('TypeScript file', () => {
     [
       'transpiled',
       async () => ({__esModule: true, default: {testTimeout: 1000}}),
+    ],
+    [
+      'imported transpiled',
+      async () => ({
+        default: {__esModule: true, default: {testTimeout: 1000}},
+        [Symbol.toStringTag]: 'Module',
+      }),
     ],
   ])(
     'uses the default export if the loader returns the %s module',

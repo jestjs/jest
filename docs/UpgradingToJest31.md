@@ -40,7 +40,7 @@ Otherwise, write a [config loader](/docs/configuration#config-loaders). This one
 ```js title="jest-config-loader.cjs"
 const {register} = require('ts-node');
 
-module.exports = async (configPath, options) => {
+const load = async (configPath, options) => {
   const service = register({
     ...options,
     compilerOptions: {
@@ -60,6 +60,15 @@ module.exports = async (configPath, options) => {
     service.enabled(false);
   }
 };
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, since `ts-node` would compile a file twice if it is registered twice.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
 ```
 
 Then set it in the first comment of the config. Options for `ts-node` can stay in `@jest-config-loader-options`.
@@ -73,7 +82,7 @@ For `esbuild-register`, use this loader. The options are then those of esbuild.
 ```js title="jest-config-loader.cjs"
 const {register} = require('esbuild-register/dist/node');
 
-module.exports = async (configPath, options) => {
+const load = async (configPath, options) => {
   const {unregister} = register(options);
   try {
     const module = require(configPath);
@@ -82,6 +91,15 @@ module.exports = async (configPath, options) => {
   } finally {
     unregister();
   }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, so that each config is compiled with its own options.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
 };
 ```
 

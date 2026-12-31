@@ -10,7 +10,7 @@ import * as fs from 'graceful-fs';
 import stripJsonComments from 'strip-json-comments';
 import type {Config} from '@jest/types';
 import {extract, parse} from 'jest-docblock';
-import {requireOrImportModule} from 'jest-util';
+import {isError, requireOrImportModule} from 'jest-util';
 import {
   JEST_CONFIG_EXT_CTS,
   JEST_CONFIG_EXT_JSON,
@@ -35,6 +35,16 @@ const LOADER_DOCS = '  See https://jestjs.io/docs/configuration#config-loaders';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The CLI doesn't print the `cause`, so the message has the stack.
+const formatError = (error: unknown) =>
+  (isError(error) && error.stack) || String(error);
+
+// A loader can return what `require` or `import` gave it.
+const getDefaultExport = (config: any) =>
+  config?.__esModule || config?.[Symbol.toStringTag] === 'Module'
+    ? config.default
+    : config;
 
 function parseJsonConfig(fileContent: string, configPath: string) {
   try {
@@ -144,9 +154,16 @@ async function loadWithConfigLoader(
   }
 
   const options = parseLoaderOptions(configPath, loaderOptions);
-  const loader = await requireOrImportModule<ConfigLoader>(
-    resolveLoader(configPath, loaderName),
-  );
+  const loaderPath = resolveLoader(configPath, loaderName);
+  let loader: ConfigLoader;
+  try {
+    loader = await requireOrImportModule<ConfigLoader>(loaderPath);
+  } catch (error) {
+    throw new Error(
+      `Jest: Could not load the config loader '${loaderName}' of ${configPath}\n${formatError(error)}`,
+      {cause: error},
+    );
+  }
 
   if (typeof loader !== 'function') {
     throw new TypeError(
@@ -157,28 +174,29 @@ async function loadWithConfigLoader(
   let config: any;
   try {
     config = await loader(configPath, options);
-  } catch (error: any) {
+  } catch (error) {
     throw new Error(
-      `Jest: The config loader '${loaderName}' failed to load ${configPath}\n${
-        // The CLI doesn't print the `cause`.
-        error?.stack ?? error
-      }`,
+      `Jest: The config loader '${loaderName}' failed to load ${configPath}\n${formatError(error)}`,
       {cause: error},
     );
   }
 
-  // A loader can return what `require` or `import` gave it.
-  if (config?.__esModule || config?.[Symbol.toStringTag] === 'Module') {
-    config = config.default;
-  }
+  // Twice, since `import()` of a transpiled CommonJS file has the exports of the
+  // file as its default export.
+  config = getDefaultExport(getDefaultExport(config));
 
   if (typeof config === 'function') {
     config = await config();
+    if (!isObject(config)) {
+      throw new TypeError(
+        `Jest: The function that ${configPath} exports did not return a config object.`,
+      );
+    }
   }
 
   if (!isObject(config)) {
     throw new TypeError(
-      `Jest: The config loader '${loaderName}' did not return a config object.\n${LOADER_DOCS}`,
+      `Jest: The config loader '${loaderName}' did not return a config object for ${configPath}.\n${LOADER_DOCS}`,
     );
   }
 
@@ -190,7 +208,7 @@ function resolveLoader(configPath: string, loaderName: string) {
     return require.resolve(loaderName, {paths: [path.dirname(configPath)]});
   } catch (error) {
     // The other lines are the `require` stack.
-    const [reason] = (error as Error).message.split('\n', 1);
+    const [reason] = String(error).split('\n', 1);
     throw new Error(
       `Jest: Could not find the config loader '${loaderName}' of ${configPath}. Make sure it is installed.\n  ${reason}`,
       {cause: error},

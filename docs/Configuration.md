@@ -167,7 +167,7 @@ module.exports = defineConfig({
 
 ### Config loaders
 
-To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON. It returns the config, a function that returns the config, or a promise of either. For example, to use [`tsx`](https://npmjs.com/package/tsx):
+To load a config that Node.js cannot run, name a config loader in the first comment of the file, with `@jest-config-loader`. Jest then uses only that loader. A loader is a package, or a file relative to the config. Its default export is a function that gets the path of the config file and the `@jest-config-loader-options`, which are written as JSON. It returns the config, a function that returns the config, or a promise of either. With [`projects`](#projects-arraystring--projectconfig), Jest can call a loader again before the promise of an earlier call resolves. For example, to use [`tsx`](https://npmjs.com/package/tsx):
 
 ```js title="jest-config-loader.cjs"
 const tsx = require('tsx/cjs/api');
