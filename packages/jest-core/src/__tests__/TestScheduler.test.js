@@ -950,6 +950,55 @@ describe('bail with an event-emitting runner', () => {
   }, 5000);
 });
 
+test('reports test cases with the context of their own project if projects share a runner', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const onTestCaseStart = jest.fn();
+  const onTestCaseResult = jest.fn();
+  scheduler.addReporter({onTestCaseResult, onTestCaseStart});
+  const tests = ['first', 'second'].map(id => ({
+    context: {
+      config: makeProjectConfig({
+        id,
+        runner: 'jest-runner-emitting',
+        transform: [],
+      }),
+      hasteFS: {matchFiles: jest.fn(() => [])},
+    },
+    path: `./${id}.js`,
+  }));
+  const listeners = new Map();
+  const runner = {
+    on(name, listener) {
+      listeners.set(name, listener);
+      return () => listeners.delete(name);
+    },
+    async runTests(tests) {
+      for (const {path} of tests) {
+        await listeners.get('test-case-start')([path, {}]);
+        await listeners.get('test-case-result')([path, {}]);
+      }
+    },
+    supportsEventEmitters: true,
+  };
+  jest.doMock('jest-runner-emitting', () => jest.fn(() => runner), {
+    virtual: true,
+  });
+
+  await scheduler.scheduleTests(tests, new TestWatcher({isWatchMode: false}));
+
+  for (const reporterMethod of [onTestCaseStart, onTestCaseResult]) {
+    expect(
+      reporterMethod.mock.calls.map(([{context, path}]) => [
+        path,
+        context.config.id,
+      ]),
+    ).toEqual([
+      ['./first.js', 'first'],
+      ['./second.js', 'second'],
+    ]);
+  }
+});
+
 test('should not bail if less than `n` failures', async () => {
   const scheduler = await createTestScheduler(makeGlobalConfig({bail: 2}), {});
   const test = {
