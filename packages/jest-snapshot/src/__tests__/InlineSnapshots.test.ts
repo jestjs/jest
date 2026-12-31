@@ -10,27 +10,46 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import type {Frame} from 'jest-message-util';
 import {saveInlineSnapshots} from '../InlineSnapshots';
+import formatWithPrettier from '../formatWithPrettier';
+import type {InlineSnapshot} from '../types';
+import {processInlineSnapshotsWithBabel} from '../utils';
 
-const prettier = require('prettier') as typeof import('prettier-v2');
+type FormatFunction = (input: unknown, options: object) => unknown;
 
+const prettier = require('prettier') as typeof import('prettier');
+
+// The Node version of prettier loads itself with `import()`, which does not work
+// in a test. The standalone version formats the same way.
 jest.mock('prettier', () => {
-  const realPrettier =
-    jest.requireActual<typeof import('prettier-v2')>('prettier-v2');
-  const mockPrettier = {
-    format: realPrettier.format,
-    getFileInfo: {
-      sync: () => ({ignored: false, inferredParser: 'babel'}),
-    } as unknown as typeof prettier.getFileInfo,
-    resolveConfig: {
-      sync: jest.fn(),
-    } as unknown as typeof prettier.resolveConfig,
-    version: realPrettier.version,
-  } as typeof prettier;
-  return mockPrettier;
+  const standalone = jest.requireActual<{
+    __debug: Record<'formatAST' | 'parse', FormatFunction>;
+    format: FormatFunction;
+  }>('prettier/standalone');
+  const plugins = ['babel', 'estree', 'flow', 'typescript'].map(name =>
+    jest.requireActual(`prettier/plugins/${name}`),
+  );
+  const withPlugins =
+    (fn: FormatFunction): FormatFunction =>
+    (input, options) =>
+      fn(input, {...options, plugins});
+
+  return {
+    __debug: {
+      formatAST: withPlugins(standalone.__debug.formatAST),
+      parse: withPlugins(standalone.__debug.parse),
+    },
+    format: withPlugins(standalone.format),
+    getFileInfo: jest.fn(),
+    resolveConfig: jest.fn(),
+  };
 });
 
 beforeEach(() => {
-  jest.mocked(prettier.resolveConfig.sync).mockReset();
+  jest
+    .mocked(prettier.getFileInfo)
+    .mockReset()
+    .mockResolvedValue({ignored: false, inferredParser: 'babel'});
+  jest.mocked(prettier.resolveConfig).mockReset().mockResolvedValue(null);
 });
 
 let dir: string;
@@ -43,20 +62,34 @@ afterEach(() => {
   fs.rmSync(dir, {recursive: true});
 });
 
-test('saveInlineSnapshots() replaces empty function call with a template literal', () => {
+// Does the work of `saveInlineSnapshots` for one file without a worker, which
+// cannot load the source of this package.
+const saveWithPrettier = async (snapshots: Array<InlineSnapshot>) => {
+  const {file} = snapshots[0].frame;
+  const {snapshotMatcherNames, sourceFileWithSnapshots} =
+    processInlineSnapshotsWithBabel(snapshots, file, dir);
+
+  fs.writeFileSync(
+    file,
+    await formatWithPrettier(
+      'prettier',
+      file,
+      sourceFileWithSnapshots,
+      snapshotMatcherNames,
+    ),
+  );
+};
+
+test('saveInlineSnapshots() replaces empty function call with a template literal', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 11, file: filename, line: 1} as Frame,
-        snapshot: '1',
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 11, file: filename, line: 1} as Frame,
+      snapshot: '1',
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     'expect(1).toMatchInlineSnapshot(`1`);\n',
@@ -238,7 +271,7 @@ expect(a).toMatchInlineSnapshot(\`<div>hello</div>\`);
   );
 });
 
-test('saveInlineSnapshots() can use prettier to fix formatting for whole file', () => {
+test('saveInlineSnapshots() can use prettier to fix formatting for whole file', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -251,13 +284,11 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
 `.trim()}\n`,
   );
 
-  saveInlineSnapshots(
+  await saveWithPrettier(
     [2, 4, 5].map(line => ({
       frame: {column: 11, file: filename, line} as Frame,
       snapshot: '[1, 2]',
     })),
-    dir,
-    'prettier',
   );
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
@@ -271,26 +302,18 @@ expect(a).toMatchInlineSnapshot(\`[1, 2]\`);
 
 test.each([['babel'], ['flow'], ['typescript']])(
   'saveInlineSnapshots() replaces existing template literal - %s parser',
-  parser => {
+  async parser => {
     const filename = path.join(dir, 'my.test.js');
     fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot(`2`);\n');
 
-    jest.mocked(prettier.resolveConfig.sync).mockReturnValue({parser});
+    jest.mocked(prettier.resolveConfig).mockResolvedValue({parser});
 
-    saveInlineSnapshots(
-      [
-        {
-          frame: {column: 11, file: filename, line: 1} as Frame,
-          snapshot: '1',
-        },
-      ],
-      dir,
-      'prettier',
-    );
-
-    expect(
-      jest.mocked(prettier.resolveConfig.sync).mock.results[0].value,
-    ).toEqual({parser});
+    await saveWithPrettier([
+      {
+        frame: {column: 11, file: filename, line: 1} as Frame,
+        snapshot: '1',
+      },
+    ]);
 
     expect(fs.readFileSync(filename, 'utf8')).toBe(
       'expect(1).toMatchInlineSnapshot(`1`);\n',
@@ -298,42 +321,40 @@ test.each([['babel'], ['flow'], ['typescript']])(
   },
 );
 
-test('saveInlineSnapshots() replaces existing template literal with property matchers', () => {
+test('saveInlineSnapshots() replaces existing template literal with property matchers', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot({}, `2`);\n');
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 11, file: filename, line: 1} as Frame,
-        snapshot: '1',
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 11, file: filename, line: 1} as Frame,
+      snapshot: '1',
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     'expect(1).toMatchInlineSnapshot({}, `1`);\n',
   );
 });
 
-test.each(['prettier', null])(
-  'saveInlineSnapshots() creates template literal with property matchers',
-  prettierModule => {
+test.each([true, false])(
+  'saveInlineSnapshots() creates template literal with property matchers (prettier: %p)',
+  async withPrettier => {
     const filename = path.join(dir, 'my.test.js');
     fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot({});\n');
 
-    saveInlineSnapshots(
-      [
-        {
-          frame: {column: 11, file: filename, line: 1} as Frame,
-          snapshot: '1',
-        },
-      ],
-      dir,
-      prettierModule,
-    );
+    const snapshots = [
+      {
+        frame: {column: 11, file: filename, line: 1} as Frame,
+        snapshot: '1',
+      },
+    ];
+
+    if (withPrettier) {
+      await saveWithPrettier(snapshots);
+    } else {
+      saveInlineSnapshots(snapshots, dir, null);
+    }
 
     expect(fs.readFileSync(filename, 'utf8')).toBe(
       'expect(1).toMatchInlineSnapshot({}, `1`);\n',
@@ -358,7 +379,7 @@ test('saveInlineSnapshots() throws if frame does not match', () => {
         },
       ],
       dir,
-      'prettier',
+      null,
     );
 
   expect(save).toThrow(/Couldn't locate all inline snapshots./);
@@ -376,7 +397,7 @@ test('saveInlineSnapshots() throws if multiple calls to to the same location', (
         {frame, snapshot: '2'},
       ],
       dir,
-      'prettier',
+      null,
     );
 
   expect(save).toThrow(
@@ -384,43 +405,39 @@ test('saveInlineSnapshots() throws if multiple calls to to the same location', (
   );
 });
 
-test('saveInlineSnapshots() uses escaped backticks', () => {
+test('saveInlineSnapshots() uses escaped backticks', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect("`").toMatchInlineSnapshot();\n');
 
   const frame = {column: 13, file: filename, line: 1} as Frame;
-  saveInlineSnapshots([{frame, snapshot: '`'}], dir, 'prettier');
+  await saveWithPrettier([{frame, snapshot: '`'}]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     'expect("`").toMatchInlineSnapshot(`\\``);\n',
   );
 });
 
-test('saveInlineSnapshots() works with non-literals in expect call', () => {
+test('saveInlineSnapshots() works with non-literals in expect call', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, "expect({a: 'a'}).toMatchInlineSnapshot();\n");
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 18, file: filename, line: 1} as Frame,
-        snapshot: "{a: 'a'}",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 18, file: filename, line: 1} as Frame,
+      snapshot: "{a: 'a'}",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "expect({a: 'a'}).toMatchInlineSnapshot(`{a: 'a'}`);\n",
   );
 });
 
-test('saveInlineSnapshots() indents multi-line snapshots with spaces', () => {
+test('saveInlineSnapshots() indents multi-line snapshots with spaces', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -428,21 +445,17 @@ test('saveInlineSnapshots() indents multi-line snapshots with spaces', () => {
       "  expect({a: 'a'}).toMatchInlineSnapshot();\n" +
       '});\n',
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 20, file: filename, line: 2} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 20, file: filename, line: 2} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', () => {\n" +
@@ -455,7 +468,7 @@ test('saveInlineSnapshots() indents multi-line snapshots with spaces', () => {
   );
 });
 
-test('saveInlineSnapshots() does not re-indent error snapshots', () => {
+test('saveInlineSnapshots() does not re-indent error snapshots', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -471,21 +484,17 @@ test('saveInlineSnapshots() does not re-indent error snapshots', () => {
       "  expect({a: 'a'}).toMatchInlineSnapshot();\n" +
       '});\n',
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 20, file: filename, line: 10} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 20, file: filename, line: 10} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is an error test', () => {\n" +
@@ -506,7 +515,7 @@ test('saveInlineSnapshots() does not re-indent error snapshots', () => {
   );
 });
 
-test('saveInlineSnapshots() does not re-indent already indented snapshots', () => {
+test('saveInlineSnapshots() does not re-indent already indented snapshots', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -521,21 +530,17 @@ test('saveInlineSnapshots() does not re-indent already indented snapshots', () =
       '  `);\n' +
       '});\n',
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 20, file: filename, line: 2} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 20, file: filename, line: 2} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', () => {\n" +
@@ -555,7 +560,7 @@ test('saveInlineSnapshots() does not re-indent already indented snapshots', () =
   );
 });
 
-test('saveInlineSnapshots() indents multi-line snapshots with tabs', () => {
+test('saveInlineSnapshots() indents multi-line snapshots with tabs', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -563,22 +568,18 @@ test('saveInlineSnapshots() indents multi-line snapshots with tabs', () => {
       "  expect({a: 'a'}).toMatchInlineSnapshot();\n" +
       '});\n',
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
     useTabs: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 20, file: filename, line: 2} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 20, file: filename, line: 2} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', () => {\n" +
@@ -591,27 +592,75 @@ test('saveInlineSnapshots() indents multi-line snapshots with tabs', () => {
   );
 });
 
-test('saveInlineSnapshots() indents snapshots after prettier reformats', () => {
+test('saveInlineSnapshots() leaves a snapshot that Jest 30 indented by 1 space', async () => {
+  const filename = path.join(dir, 'my.test.js');
+  const oldSnapshot =
+    "  expect({a: 'a'}).toMatchInlineSnapshot(`\n" +
+    '   {\n' +
+    '     "a": "a",\n' +
+    '   }\n' +
+    '  `);\n';
+  fs.writeFileSync(
+    filename,
+    `it('is a test', () => {\n${oldSnapshot}  expect('b').toMatchInlineSnapshot();\n  expect('c').toMatchInlineSnapshot();\n});\nexpect('d').toMatchInlineSnapshot();\n`,
+  );
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
+    bracketSpacing: false,
+    singleQuote: true,
+  });
+
+  await saveWithPrettier([
+    {
+      frame: {column: 15, file: filename, line: 7} as Frame,
+      snapshot: '\n{\n  "b": "b",\n}\n',
+    },
+    {
+      // Only looks like an old one, because its text starts with spaces.
+      frame: {column: 15, file: filename, line: 8} as Frame,
+      snapshot: '\n   c\nc\n',
+    },
+    {
+      frame: {column: 13, file: filename, line: 10} as Frame,
+      snapshot: '\n d\nd\n',
+    },
+  ]);
+
+  expect(fs.readFileSync(filename, 'utf8')).toBe(
+    `it('is a test', () => {\n${oldSnapshot}` +
+      "  expect('b').toMatchInlineSnapshot(`\n" +
+      '    {\n' +
+      '      "b": "b",\n' +
+      '    }\n' +
+      '  `);\n' +
+      "  expect('c').toMatchInlineSnapshot(`\n" +
+      '       c\n' +
+      '    c\n' +
+      '  `);\n' +
+      '});\n' +
+      "expect('d').toMatchInlineSnapshot(`\n" +
+      '   d\n' +
+      '  d\n' +
+      '`);\n',
+  );
+});
+
+test('saveInlineSnapshots() indents snapshots after prettier reformats', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
     "it('is a test', () => expect({a: 'a'}).toMatchInlineSnapshot());\n",
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 40, file: filename, line: 1} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 40, file: filename, line: 1} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', () =>\n" +
@@ -623,27 +672,23 @@ test('saveInlineSnapshots() indents snapshots after prettier reformats', () => {
   );
 });
 
-test('saveInlineSnapshots() does not indent empty lines', () => {
+test('saveInlineSnapshots() does not indent empty lines', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
     "it('is a test', () => expect(`hello\n\nworld`).toMatchInlineSnapshot());\n",
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 9, file: filename, line: 3} as Frame,
-        snapshot: '\nhello\n\nworld\n',
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 9, file: filename, line: 3} as Frame,
+      snapshot: '\nhello\n\nworld\n',
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', () =>\n" +
@@ -655,7 +700,7 @@ test('saveInlineSnapshots() does not indent empty lines', () => {
   );
 });
 
-test('saveInlineSnapshots() indents awaited snapshots with spaces', () => {
+test('saveInlineSnapshots() indents awaited snapshots with spaces', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -664,21 +709,17 @@ test('saveInlineSnapshots() indents awaited snapshots with spaces', () => {
       '  await expect(a).resolves.toMatchInlineSnapshot();\n' +
       '});\n',
   );
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     bracketSpacing: false,
     singleQuote: true,
   });
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 28, file: filename, line: 3} as Frame,
-        snapshot: "\nObject {\n  a: 'a'\n}\n",
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 28, file: filename, line: 3} as Frame,
+      snapshot: "\nObject {\n  a: 'a'\n}\n",
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     "it('is a test', async () => {\n" +
@@ -692,7 +733,7 @@ test('saveInlineSnapshots() indents awaited snapshots with spaces', () => {
   );
 });
 
-test('saveInlineSnapshots() prioritize parser from project/editor configuration', () => {
+test('saveInlineSnapshots() prioritize parser from project/editor configuration', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(
     filename,
@@ -704,24 +745,18 @@ test('saveInlineSnapshots() prioritize parser from project/editor configuration'
       '});\n',
   );
 
-  jest.mocked(prettier.resolveConfig.sync).mockReturnValue({
+  jest.mocked(prettier.resolveConfig).mockResolvedValue({
     parser: 'flow',
   });
 
-  const prettierSpy = jest.spyOn(prettier.getFileInfo, 'sync');
+  await saveWithPrettier([
+    {
+      frame: {column: 15, file: filename, line: 5} as Frame,
+      snapshot: 'a',
+    },
+  ]);
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 15, file: filename, line: 5} as Frame,
-        snapshot: 'a',
-      },
-    ],
-    dir,
-    'prettier',
-  );
-
-  expect(prettierSpy).not.toHaveBeenCalled();
+  expect(prettier.getFileInfo).not.toHaveBeenCalled();
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     'const foo = {\n' +
       '  "1": "Some value",\n' +
@@ -732,22 +767,83 @@ test('saveInlineSnapshots() prioritize parser from project/editor configuration'
   );
 });
 
-test('saveInlineSnapshots() replaces string literal, not just template literal', () => {
+test('saveInlineSnapshots() replaces string literal, not just template literal', async () => {
   const filename = path.join(dir, 'my.test.js');
   fs.writeFileSync(filename, 'expect("a").toMatchInlineSnapshot("b");\n');
 
-  saveInlineSnapshots(
-    [
-      {
-        frame: {column: 13, file: filename, line: 1} as Frame,
-        snapshot: 'a',
-      },
-    ],
-    dir,
-    'prettier',
-  );
+  await saveWithPrettier([
+    {
+      frame: {column: 13, file: filename, line: 1} as Frame,
+      snapshot: 'a',
+    },
+  ]);
 
   expect(fs.readFileSync(filename, 'utf8')).toBe(
     'expect("a").toMatchInlineSnapshot(`a`);\n',
   );
+});
+
+test('saveInlineSnapshots() throws if the installed prettier is too old', () => {
+  const filename = path.join(dir, 'my.test.js');
+  const source = 'expect(1).toMatchInlineSnapshot();\n';
+  const oldPrettier = path.join(dir, 'old-prettier.js');
+  fs.writeFileSync(filename, source);
+  fs.writeFileSync(oldPrettier, "module.exports = {version: '2.8.8'};\n");
+
+  expect(() =>
+    saveInlineSnapshots(
+      [
+        {
+          frame: {column: 11, file: filename, line: 1} as Frame,
+          snapshot: '1',
+        },
+      ],
+      dir,
+      oldPrettier,
+    ),
+  ).toThrow('needs Prettier 3 or later, but found 2.8.8');
+  expect(fs.readFileSync(filename, 'utf8')).toBe(source);
+});
+
+test('saveInlineSnapshots() passes on an error that prettier throws', () => {
+  const brokenPrettier = path.join(dir, 'broken-prettier.js');
+  fs.writeFileSync(brokenPrettier, "throw new Error('broken');\n");
+
+  expect(() => saveInlineSnapshots([], dir, brokenPrettier)).toThrow('broken');
+});
+
+test('formatWithPrettier() throws if prettier has no parser for the file', async () => {
+  jest
+    .mocked(prettier.getFileInfo)
+    .mockResolvedValue({ignored: false, inferredParser: null});
+
+  await expect(
+    formatWithPrettier('prettier', path.join(dir, 'my.unknown'), '', []),
+  ).rejects.toThrow('Could not infer Prettier parser');
+});
+
+test('formatWithPrettier() uses the prettier of each project', async () => {
+  const createPrettier = (name: string) => {
+    const prettierPath = path.join(dir, `${name}.js`);
+    fs.writeFileSync(
+      prettierPath,
+      `module.exports = {
+        __debug: {
+          formatAST: async () => ({formatted: '${name}'}),
+          parse: async text => ({ast: {type: 'File'}, text}),
+        },
+        format: async text => text,
+        resolveConfig: async () => ({parser: 'babel'}),
+      };`,
+    );
+    return prettierPath;
+  };
+  const format = (prettierPath: string) =>
+    formatWithPrettier(prettierPath, path.join(dir, 'my.test.js'), '', []);
+  const first = createPrettier('first');
+  const second = createPrettier('second');
+
+  await expect(format(first)).resolves.toBe('first');
+  await expect(format(second)).resolves.toBe('second');
+  await expect(format(first)).resolves.toBe('first');
 });

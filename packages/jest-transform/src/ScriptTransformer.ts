@@ -48,6 +48,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import withShortStackTraces from './withShortStackTraces';
 import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
@@ -101,6 +102,9 @@ class ScriptTransformer {
     }
   >();
   private readonly _preserveSymlinks = shouldPreserveSymlinks();
+  // Not in the project cache: that outlives a watch run, and a directory link can
+  // point elsewhere by the next one.
+  private readonly _realDirectories = new Map<string, string>();
   private _transformsAreLoaded = false;
 
   constructor(
@@ -573,12 +577,34 @@ class ScriptTransformer {
     };
   }
 
+  // `lstat` is cheaper than `realpath`, but keeps the file name as given: its case,
+  // Unicode normalization or Windows short name can differ from the file on disk.
+  private _getRealPath(filepath: string): string {
+    if (this._preserveSymlinks) {
+      return filepath;
+    }
+
+    const stats = fs.lstatSync(filepath, {throwIfNoEntry: false});
+    if (stats == null || stats.isSymbolicLink()) {
+      return tryRealpath(filepath);
+    }
+
+    const directory = path.dirname(filepath);
+    let realDirectory = this._realDirectories.get(directory);
+    if (realDirectory == null) {
+      realDirectory = tryRealpath(directory);
+      this._realDirectories.set(directory, realDirectory);
+    }
+
+    return path.join(realDirectory, path.basename(filepath));
+  }
+
   transformSource(
     filepath: string,
     content: string,
     options: ReducedTransformOptions,
   ): TransformResult {
-    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
+    const filename = this._getRealPath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = this._getFileCachePath(filename, content, options);
@@ -607,13 +633,15 @@ class ScriptTransformer {
 
       assertSyncTransformer(transformer, this._getTransformPath(filename));
 
-      processed = transformer.process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      processed = withShortStackTraces(() =>
+        transformer.process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        }),
+      );
     }
 
     createDirectory(path.dirname(cacheFilePath));
@@ -634,7 +662,7 @@ class ScriptTransformer {
     content: string,
     options: ReducedTransformOptions,
   ): Promise<TransformResult> {
-    const filename = this._preserveSymlinks ? filepath : tryRealpath(filepath);
+    const filename = this._getRealPath(filepath);
     const {transformer, transformerConfig = {}} =
       this._getTransformer(filename) ?? {};
     const cacheFilePath = await this._getFileCachePathAsync(
@@ -672,13 +700,20 @@ class ScriptTransformer {
         'A transformer must always export either a `process` or `processAsync`',
       );
 
-      processed = await process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      const transform = () =>
+        process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        });
+
+      // The stack trace limit is global, and other code runs while the promise
+      // from `processAsync` is pending.
+      processed = await (transformer.processAsync
+        ? transform()
+        : withShortStackTraces(transform));
     }
 
     createDirectory(path.dirname(cacheFilePath));

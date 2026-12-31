@@ -10,28 +10,16 @@
  *   node --allow-natives-syntax packages/jest-matcher-utils/__benchmarks__/test.mts
  */
 
-import {type BenchNode, Suite} from 'bench-node';
+import * as assert from 'node:assert';
+import {Suite} from 'bench-node';
+import {expect} from 'expect';
 import {
   printDiffOrStringify,
   replaceMatchedToAsymmetricMatcher,
 } from 'jest-matcher-utils';
+import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 
-const formatMilliseconds = (nanoseconds: number) =>
-  (nanoseconds / 1e6).toFixed(3);
-
-const report = (results: Array<BenchNode.BenchmarkResult>) => {
-  console.log('| name | mean ms | min..max |');
-  console.log('| :--- | ---: | :--- |');
-
-  for (const {histogram, name, opsSec} of results) {
-    const mean = formatMilliseconds(1e9 / opsSec!);
-    const min = formatMilliseconds(histogram.min);
-    const max = formatMilliseconds(histogram.max);
-    console.log(`| ${name} | ${mean} | ${min}..${max} |`);
-  }
-};
-
-const suite = new Suite({reporter: report});
+const suite = new Suite({reporter: createTableReporter('ms')});
 
 class User {
   active: boolean;
@@ -57,11 +45,41 @@ const getInstances = (n: number, name: string) =>
 const getObjects = (n: number, name: string) =>
   getInstances(n, name).map(user => ({...user}));
 
+const assertCopied = (
+  received: Array<unknown>,
+  {replacedReceived}: {replacedReceived: unknown},
+) => {
+  const copy = replacedReceived as Array<unknown>;
+  assert.strictEqual(copy.length, received.length);
+  assert.notStrictEqual(copy.at(-1), received.at(-1));
+};
+
 for (const n of [10, 200, 2000, 8000]) {
   const expected = getObjects(n, 'expected');
   const received = getObjects(n, 'received');
   suite.add(`replace matchers, ${n} objects`, () => {
-    replaceMatchedToAsymmetricMatcher(expected, received);
+    assertCopied(
+      received,
+      replaceMatchedToAsymmetricMatcher(expected, received),
+    );
+  });
+}
+
+{
+  const anyNumber = expect.any(Number);
+  const expected = getObjects(200, 'expected').map(user => ({
+    ...user,
+    address: expect.objectContaining({zip: anyNumber}),
+    id: anyNumber,
+  }));
+  const received = getObjects(200, 'received');
+  suite.add('replace matchers, 200 objects with 2 matchers each', () => {
+    const {replacedReceived} = replaceMatchedToAsymmetricMatcher(
+      expected,
+      received,
+    );
+    const lastUser = (replacedReceived as Array<{id: unknown}>).at(-1);
+    assert.notStrictEqual(typeof lastUser?.id, 'number');
   });
 }
 
@@ -69,7 +87,10 @@ for (const n of [10, 200, 2000, 8000]) {
   const expected = getInstances(200, 'expected');
   const received = getInstances(200, 'received');
   suite.add('replace matchers, 200 class instances', () => {
-    replaceMatchedToAsymmetricMatcher(expected, received);
+    assertCopied(
+      received,
+      replaceMatchedToAsymmetricMatcher(expected, received),
+    );
   });
 }
 
@@ -77,7 +98,14 @@ for (const n of [10, 200, 2000, 8000]) {
   const expected = getObjects(200, 'expected');
   const received = getObjects(200, 'received');
   suite.add('print diff, 200 objects', () => {
-    printDiffOrStringify(expected, received, 'Expected', 'Received', false);
+    const message = printDiffOrStringify(
+      expected,
+      received,
+      'Expected',
+      'Received',
+      false,
+    );
+    assert.ok(message.includes('"name": "received"'));
   });
 }
 

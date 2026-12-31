@@ -68,7 +68,6 @@ export const makeDescribe = (
     mode: _mode,
     name: convertDescriptorToString(name),
     parent,
-    tests: [],
   };
 };
 
@@ -214,6 +213,7 @@ export const callAsyncCircusFn = (
   let completed = false;
 
   const {fn, asyncError} = testOrHook;
+  invariant(fn, 'Tests and hooks should have a function when they are called');
   const doneCallback = takesDoneCallback(fn);
   const context = getTestExecutionContext();
   const getTimeout = () =>
@@ -508,6 +508,10 @@ const _getError = (
 
   return new Error(formatThrown(error));
 };
+
+export const isNestedDescribe = (
+  describeBlock: Circus.DescribeBlock,
+): boolean => describeBlock.parent?.parent !== undefined;
 
 export const addErrorToEachTestUnderDescribe = (
   describeBlock: Circus.DescribeBlock,
