@@ -8,7 +8,7 @@
 
 const {jest: jestApi} = require('@jest/globals');
 
-// A zero-delay timer can now run before teardown. For tests of the
+// A zero-delay timer can run before teardown. For tests of the
 // post-teardown diagnostics, wait for the environment to be gone first.
 module.exports = function afterTest(callback) {
   if (
