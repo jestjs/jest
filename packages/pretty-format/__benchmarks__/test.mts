@@ -19,6 +19,8 @@ import {
   plugins,
   format as prettyFormat,
 } from 'pretty-format';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import worldGeoJson from './world.geo.json' with {type: 'json'};
 
 const {ReactTestComponent} = plugins;
@@ -50,6 +52,7 @@ function test(
   suite.add('util.inspect()', () => {
     util.inspect(value, {
       depth: null,
+      maxArrayLength: null,
       showHidden: true,
     });
   });
@@ -154,6 +157,19 @@ test('react', ReactTestRenderer.create(element).toJSON(), {
   plugins: [ReactTestComponent],
 });
 
+const smallObjects = Array.from({length: 3000}, (_, id) => ({
+  id,
+  name: `user ${id}`,
+}));
+test('3000 small objects with all plugins', smallObjects, {
+  plugins: Object.values(plugins),
+});
+test(
+  '3000 small objects without a prototype with all plugins',
+  smallObjects.map(object => Object.assign(Object.create(null), object)),
+  {plugins: Object.values(plugins)},
+);
+
 test('massive', worldGeoJson);
 test('massive with all plugins', worldGeoJson, {
   plugins: Object.values(plugins),
@@ -161,6 +177,11 @@ test('massive with all plugins', worldGeoJson, {
 
 for (const {name, suite} of suites) {
   console.log(`${name}: `);
-  await suite.run();
+  const [prettyFormatResult] = await suite.run();
   console.log();
+  reportResult({
+    name,
+    unit: 'µs',
+    value: getMean(prettyFormatResult) / 1e3,
+  });
 }

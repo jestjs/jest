@@ -392,6 +392,23 @@ describe('SearchSource', () => {
       const result = searchSource.filterPathsWin32(['not/exists']);
       expect(result).toEqual([path.resolve('not/exists')]);
     });
+    it('keeps the first match for each input in order, including duplicates', () => {
+      const result = searchSource.filterPathsWin32([
+        'packages\\@CORE\\MY-APP.TS',
+        'packages/*/*.ts',
+        'not/FOUND.ts',
+        'packages/*/*.ts',
+      ]);
+      expect(result).toEqual([
+        path.resolve('packages/@core/my-app.ts'),
+        path.resolve('packages/lib/my-lib.ts'),
+        path.resolve('not/FOUND.ts'),
+        path.resolve('packages/lib/my-lib.ts'),
+      ]);
+    });
+    it('returns an empty list for no inputs', () => {
+      expect(searchSource.filterPathsWin32([])).toEqual([]);
+    });
   });
 
   describe('findRelatedTests', () => {

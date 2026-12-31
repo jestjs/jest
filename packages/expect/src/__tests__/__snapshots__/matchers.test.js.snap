@@ -2018,6 +2018,42 @@ Received has type:  string
 Received has value: <r>"false"</>
 `;
 
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 1`] = `
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
+
+<b>Matcher error</>: <r>received</> value must be a string or an iterable
+
+Received has type:  object
+Received has value: <r>{"a": 1}</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 2`] = `
+<d>expect(</><r>received</><d>).</>not<d>.</>toContain<d>(</><g>expected</><d>) // indexOf</>
+
+<b>Matcher error</>: <r>received</> value must be a string or an iterable
+
+Received has type:  number
+Received has value: <r>1</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 3`] = `
+<d>expect(</><r>received</><d>).</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<b>Matcher error</>: <r>received</> value must be an iterable
+
+Received has type:  object
+Received has value: <r>{"a": 1}</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 4`] = `
+<d>expect(</><r>received</><d>).</>not<d>.</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<b>Matcher error</>: <r>received</> value must be an iterable
+
+Received has type:  boolean
+Received has value: <r>true</>
+`;
+
 exports[`.toContain(), .toContainEqual() error cases for toContainEqual 1`] = `
 <d>expect(</><r>received</><d>).</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
 

@@ -6,8 +6,8 @@ import {expect, it} from '@jest/globals';
 import CheckboxWithLabel from '../CheckboxWithLabel';
 
 it('CheckboxWithLabel changes the text after click', () => {
-  const checkboxLabelRef: React.RefObject<HTMLLabelElement> = React.createRef();
-  const checkboxInputRef: React.RefObject<HTMLInputElement> = React.createRef();
+  const checkboxLabelRef = React.createRef<HTMLLabelElement>();
+  const checkboxInputRef = React.createRef<HTMLInputElement>();
   // Render a checkbox with label in the document
   const container = document.createElement('div');
   document.body.append(container);
@@ -24,8 +24,8 @@ it('CheckboxWithLabel changes the text after click', () => {
     );
   });
 
-  const labelNode = checkboxLabelRef.current;
-  const inputNode = checkboxInputRef.current;
+  const labelNode = checkboxLabelRef.current!;
+  const inputNode = checkboxInputRef.current!;
 
   // Verify that it's Off by default
   expect(labelNode.textContent).toBe('Off');
