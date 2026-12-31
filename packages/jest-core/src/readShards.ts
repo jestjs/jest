@@ -314,6 +314,11 @@ async function readShard(
         testCoverage.addLayout(remapLayout(record.layout, remapper));
         break;
       case 'istanbul-hits':
+        // TODO: Known issue: high memory use. With a custom reporter, the hit
+        // counts of all test files stay in memory until the merge ends, even if
+        // the reporter never reads `coverage`. That can be more than 1 GB for
+        // thousands of test files. Keeping them in a temporary file, and reading
+        // them back in `readTestCoverage`, would avoid it.
         if (hasCustomReporter) {
           testCoverage.addHits(record.hits);
         }
