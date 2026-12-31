@@ -73,11 +73,11 @@ export class V8CoverageCollector {
     if (!this.instrumenter || !this.sources) {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
-    this.result = await this.instrumenter.stopInstrumenting();
     this.instrumenter.session.off(
       'Debugger.scriptParsed',
       this.recordOuterScript,
     );
+    this.result = await this.instrumenter.stopInstrumenting();
     this.addTransforms(this.sources);
   }
 
