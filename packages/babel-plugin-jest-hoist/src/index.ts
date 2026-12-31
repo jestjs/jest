@@ -151,6 +151,21 @@ function getReferencesOutsideFunctions(
   return [...ids];
 }
 
+// What the value of a variable reads: its `init`, and the default values and
+// computed keys of a destructuring pattern.
+function getReferencesOfDeclarator(
+  declarator: NodePath<VariableDeclarator>,
+): Array<NodePath<Identifier>> {
+  const init = declarator.get('init') as NodePath<Expression>;
+  const ids = new Set(getReferencesOutsideFunctions(init));
+  const pattern = declarator.get('id');
+  if (!pattern.isIdentifier()) {
+    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+    pattern.traverse(ReferenceOutsideFunctionsVisitor, {ids});
+  }
+  return [...ids];
+}
+
 const TYPE_ONLY_WRAPPERS = new Set<string>([
   'TSAsExpression',
   'TSNonNullExpression',
@@ -206,8 +221,7 @@ function collectDependencies(
   }
   collected.add(declarator.node);
 
-  const init = declarator.get('init') as NodePath<Expression>;
-  return getReferencesOutsideFunctions(init).every(id => {
+  return getReferencesOfDeclarator(declarator).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
     return !dependency || collectDependencies(dependency, collected);
   });
@@ -228,8 +242,7 @@ function hoistVariable(binding: Binding): boolean {
   }
   hoistedVariables.add(declarator.node);
 
-  const init = declarator.get('init') as NodePath<Expression>;
-  for (const id of getReferencesOutsideFunctions(init)) {
+  for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
     const collected = new Set<VariableDeclarator>();
     if (dependency && collectDependencies(dependency, collected)) {
@@ -328,15 +341,26 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
   for (const id of ids) {
     const {name} = id.node;
     const binding = id.scope.getBinding(name);
+    if (!binding || COVERAGE_VARIABLE.test(name)) {
+      continue;
+    }
+    const block = moduleName.scope.path;
+    // A `var` is in the scope of its function, but gets its value in the block.
+    const isVarOfBlock =
+      binding.kind === 'var' &&
+      binding.scope !== moduleName.scope &&
+      binding.path.findParent(path => path === block) != null;
+    const loop = binding.path.parentPath?.parentPath;
     if (
-      binding?.scope !== moduleName.scope ||
-      binding.kind === 'param' ||
-      // A function declaration has its value at the top of its scope.
-      binding.kind === 'hoisted' ||
-      // The call stays within the loop or the `catch` that declares these.
-      binding.path.isCatchClause() ||
-      binding.path.parentPath?.parentPath?.isFor() ||
-      COVERAGE_VARIABLE.test(name)
+      !isVarOfBlock &&
+      (binding.scope !== moduleName.scope ||
+        binding.kind === 'param' ||
+        // A function declaration has its value at the top of its scope.
+        binding.kind === 'hoisted' ||
+        // The call stays within the loop or the `catch` that declares these.
+        binding.path.isCatchClause() ||
+        (loop?.isFor() === true &&
+          moduleName.findParent(path => path === loop) != null))
     ) {
       continue;
     }
@@ -352,6 +376,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
 
     const collected = new Set<VariableDeclarator>();
     if (
+      !isVarOfBlock &&
       binding.path.isVariableDeclarator() &&
       collectDependencies(binding, collected)
     ) {

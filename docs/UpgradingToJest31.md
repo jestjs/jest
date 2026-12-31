@@ -412,6 +412,8 @@ if (isCI) {
 }
 ```
 
+A constant in the module name of the call is the exception. When its value has no side effects, as in `const name = './banana'`, it is hoisted with the statement.
+
 Put the condition in the statement itself. For a value from another module, call `require` there:
 
 ```js
@@ -426,7 +428,7 @@ if (require('./config').mockBanana) {
 
 Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
-A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error, unless its module name uses the loop variable.
 
 A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
 
@@ -438,7 +440,7 @@ if (process.env.CI) {
 }
 ```
 
-Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A constant with a value that has no side effects moves with the call. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
 
 ```js
 // Error: it holds other code than hoisted calls.

@@ -1344,6 +1344,27 @@ const index = 1;
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a constant in a conditional statement: module name from a constant in a conditional statement 1`] = `
+
+require('./a');
+
+const name = './a';
+if (process.env.CI) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const name = './a';
+if (process.env.CI) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from a constant of its scope: module name from a constant of its scope 1`] = `
 
 require('x');
@@ -1364,6 +1385,31 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a constant of the block of a conditional statement: module name from a constant of the block of a conditional statement 1`] = `
+
+require('./a');
+
+if (process.env.CI) {
+  const name = './a';
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.CI) {
+  const name = './a';
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
 
 `;
 
@@ -1388,6 +1434,30 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a destructured constant whose default reads a constant: module name from a destructured constant whose default reads a constant 1`] = `
+
+require('./a');
+
+const base = './a';
+const {name = base} = {};
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+const {name = base} = {};
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
 
 `;
 
@@ -3334,6 +3404,27 @@ const index = 1;
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist module name from a constant in a conditional statement: module name from a constant in a conditional statement 1`] = `
+
+require('./a');
+
+const name = './a';
+if (process.env.CI) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const name = './a';
+if (process.env.CI) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist module name from a constant of its scope: module name from a constant of its scope 1`] = `
 
 require('x');
@@ -3354,6 +3445,31 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a constant of the block of a conditional statement: module name from a constant of the block of a conditional statement 1`] = `
+
+require('./a');
+
+if (process.env.CI) {
+  const name = './a';
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.CI) {
+  const name = './a';
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
 
 `;
 
@@ -3378,6 +3494,30 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a destructured constant whose default reads a constant: module name from a destructured constant whose default reads a constant 1`] = `
+
+require('./a');
+
+const base = './a';
+const {name = base} = {};
+
+jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+const {name = base} = {};
+_getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./a');
 
 `;
 

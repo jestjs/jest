@@ -927,6 +927,68 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'module name from a `var` that its block declares': {
+        code: formatResult(`
+          try {
+            var name = './a';
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a loop variable after its loop': {
+        code: formatResult(`
+          for (var name of names) {
+          }
+          jest.mock(name, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a destructured constant whose default reads a value without a constant':
+        {
+          code: formatResult(`
+            const base = load();
+            const {name = base} = {};
+
+            jest.mock(name, () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+        },
+      'module name from a destructured constant whose default reads a constant':
+        {
+          code: formatResult(`
+            require('./a');
+
+            const base = './a';
+            const {name = base} = {};
+
+            jest.mock(name, () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name from a constant in a conditional statement': {
+        code: formatResult(`
+          require('./a');
+
+          const name = './a';
+          if (process.env.CI) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a constant of the block of a conditional statement': {
+        code: formatResult(`
+          require('./a');
+
+          if (process.env.CI) {
+            const name = './a';
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'module name from an import': {
         code: formatResult(`
           import {name} from './names';
