@@ -1,0 +1,8 @@
+{
+  "name": "loaded-types-only-file",
+  "version": "1.0.0",
+  "jest": {
+    "testEnvironment": "node",
+    "transform": {}
+  }
+}
