@@ -89,18 +89,61 @@ describe('walk', () => {
     expect(dirs).toContain(path.join(root, 'sub'));
   });
 
-  it('prunes subtrees matching exclude', async () => {
+  it('drops the files that `exclude` rejects', async () => {
     fs.mkdirSync(path.join(root, 'excluded'));
     fs.mkdirSync(path.join(root, 'included'));
     touch(path.join(root, 'excluded', 'no.ts'));
     touch(path.join(root, 'included', 'yes.ts'));
     const files: Array<string> = [];
     await walkAsync({
-      exclude: dirPath => dirPath.includes('excluded'),
+      exclude: filePath => filePath.includes('excluded'),
       onEntry: (kind, p) => kind === 'file' && files.push(p),
       root,
     });
     expect(files).toEqual([path.join(root, 'included', 'yes.ts')]);
+  });
+
+  it('keeps a file that `exclude` accepts in a directory that it rejects', async () => {
+    fs.mkdirSync(path.join(root, 'packages', 'keep'), {recursive: true});
+    fs.mkdirSync(path.join(root, 'packages', 'drop'));
+    touch(path.join(root, 'packages', 'keep', 'yes.ts'));
+    touch(path.join(root, 'packages', 'drop', 'no.ts'));
+    const keepDirectory = `packages${path.sep}keep${path.sep}`;
+    const files: Array<string> = [];
+    await walkAsync({
+      exclude: filePath =>
+        filePath.includes('packages') && !filePath.includes(keepDirectory),
+      onEntry: (kind, p) => kind === 'file' && files.push(p),
+      root,
+    });
+    expect(files).toEqual([path.join(root, 'packages', 'keep', 'yes.ts')]);
+  });
+
+  it('does not read a directory that `excludeDirectory` rejects', async () => {
+    fs.mkdirSync(path.join(root, 'sub', 'dist', 'deep'), {recursive: true});
+    touch(path.join(root, 'sub', 'dist', 'deep', 'no.ts'));
+    touch(path.join(root, 'sub', 'distribution.ts'));
+    const distDirectory = `${path.sep}dist${path.sep}`;
+    const files: Array<string> = [];
+    await walkAsync({
+      excludeDirectory: directoryPath => directoryPath.endsWith(distDirectory),
+      onEntry: (kind, p) => kind === 'file' && files.push(p),
+      root,
+    });
+    expect(files).toEqual([path.join(root, 'sub', 'distribution.ts')]);
+  });
+
+  it('does not read the directories named in `skipDirectories`', async () => {
+    fs.mkdirSync(path.join(root, 'sub', '.git'), {recursive: true});
+    touch(path.join(root, 'sub', '.git', 'no.ts'));
+    touch(path.join(root, 'sub', 'yes.ts'));
+    const files: Array<string> = [];
+    await walkAsync({
+      onEntry: (kind, p) => kind === 'file' && files.push(p),
+      root,
+      skipDirectories: new Set(['.git']),
+    });
+    expect(files).toEqual([path.join(root, 'sub', 'yes.ts')]);
   });
 
   it('skips symlinks', async () => {

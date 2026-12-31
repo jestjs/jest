@@ -385,6 +385,98 @@ Snapshot: <m>"delete"</>
 Received: <t>"insert"</>
 `;
 
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content lines after changed content are common if the value is wrapped 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 3</>
+
+<d>  Object {</>
+<m>-   "error": [Error: first line</>
+<t>+   "payload": Object {</>
+<t>+     "error": [Error: changed line</>
+<d>      second line],</>
+<d>      "id": 1,</>
+<t>+   },</>
+<d>  }</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content lines after content are common if the value is wrapped 1`] = `
+<m>- Snapshot  - 0</>
+<t>+ Received  + 2</>
+
+<d>  Object {</>
+<t>+   "payload": Object {</>
+<d>      "error": [Error: first line</>
+<d>      second line],</>
+<d>      "id": 1,</>
+<t>+   },</>
+<d>  }</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content removed leading spaces are a change 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "error": [Error: first line</>
+<m>-     second line],</>
+<t>+ second line],</>
+<d>  }</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content removed leading spaces are a change next to another change 1`] = `
+<m>- Snapshot  - 2</>
+<t>+ Received  + 2</>
+
+<d>  Object {</>
+<d>    "error": [Error: first line</>
+<m>-     second line],</>
+<m>-   "id": 1,</>
+<t>+ second line],</>
+<t>+   "id": 2,</>
+<d>  }</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content unchanged line is common 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "error": [Error: first line</>
+<d>      second line],</>
+<m>-   "id": 1,</>
+<t>+   "id": 2,</>
+<d>  }</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content unchanged line is common if it looks like an indented line 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 1</>
+
+<y>@@ -4,8 +4,8 @@</>
+<d>    },</>
+<d>    [Error: {</>
+<d>    },</>
+<d>  }],</>
+<d>    Object {</>
+<m>-     "id": 2,</>
+<t>+     "id": 3,</>
+<d>    },</>
+<d>  ]</>
+`;
+
+exports[`printSnapshotAndReceived ignore indentation leading spaces that are content unchanged line of a custom serializer is common 1`] = `
+<m>- Snapshot  - 1</>
+<t>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "css": .logo {</>
+<d>    color: green;</>
+<d>  },</>
+<m>-   "id": 1,</>
+<t>+   "id": 2,</>
+<d>  }</>
+`;
+
 exports[`printSnapshotAndReceived ignore indentation markup delete 1`] = `
 <m>- Snapshot  - 2</>
 <t>+ Received  + 0</>

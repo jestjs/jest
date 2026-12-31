@@ -39,6 +39,51 @@ const getGlobalTestMocks = () => {
 };
 
 describe('jest-each', () => {
+  test('reads getters once and respects toJSON in %j titles', () => {
+    let reads = 0;
+    const row = {
+      get id() {
+        return ++reads;
+      },
+    };
+    const cyclic: Record<string, unknown> = {toJSON: () => 'ok'};
+    cyclic.self = cyclic;
+    const shared = {value: 1n};
+    const globals = getGlobalTestMocks();
+    each
+      .withGlobal(globals)([[row, cyclic, [shared, shared]]])
+      .test('%j %j %j', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      '{"id":1} "ok" [{"value":"1n"},{"value":"1n"}]',
+      expectFunction,
+      undefined,
+    );
+    expect(reads).toBe(1);
+  });
+
+  test('stops at a cycle in %j but reports errors from toJSON', () => {
+    const invalid = {
+      toJSON() {
+        throw new TypeError('Converting circular structure to JSON');
+      },
+    };
+    const cyclic: Array<unknown> = [];
+    cyclic.push(cyclic, invalid);
+    const globals = getGlobalTestMocks();
+    const register = each.withGlobal(globals);
+
+    register([[cyclic], [{toJSON: () => cyclic}]]).test('%j', noop);
+    expect(globals.test).toHaveBeenCalledTimes(2);
+    expect(globals.test.mock.calls[0][0]).toBe('[Circular]');
+    expect(globals.test.mock.calls[1][0]).toBe('[Circular]');
+
+    register([[invalid]]).test('%j', noop);
+    expect(globals.test.mock.calls[2][1]).toThrow(
+      'Converting circular structure to JSON',
+    );
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],
@@ -624,6 +669,55 @@ describe('jest-each', () => {
     });
   }
 
+  test('uses the longest matching row key before following a nested path', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)([
+      {'user.name': 'Ada'},
+      {user: {name: 'Grace'}},
+      {user: {name: 'Lin'}, 'user.name': 'Sam'},
+    ]);
+
+    rows.test('Hello $user.name!', noop);
+
+    expect(globals.test.mock.calls).toEqual([
+      ['Hello Ada!', expectFunction, undefined],
+      ['Hello Grace!', expectFunction, undefined],
+      ['Hello Sam!', expectFunction, undefined],
+    ]);
+  });
+
+  test('prefers a nested path when a dotted row key is only a prefix', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)([
+      {user: {nameId: 'nested'}, 'user.name': 'literal'},
+      {
+        user: {nameId: 'nested'},
+        'user.name': 'literal',
+        'user.nameId': 'exact',
+      },
+    ]);
+
+    rows.test('Hello $user.nameId!', noop);
+
+    expect(globals.test.mock.calls).toEqual([
+      ['Hello nested!', expectFunction, undefined],
+      ['Hello exact!', expectFunction, undefined],
+    ]);
+  });
+
+  test('does not match row keys inside longer path segments', () => {
+    const globals = getGlobalTestMocks();
+    const register = each.withGlobal(globals);
+
+    register([{user: 'Ada'}]).test('$users $user2 $user_id $user!', noop);
+    register([{'user.name': 'Ada'}]).test('$user.names $user.name!', noop);
+
+    expect(globals.test.mock.calls).toEqual([
+      ['$users $user2 $user_id Ada!', expectFunction, undefined],
+      ['$user.names Ada!', expectFunction, undefined],
+    ]);
+  });
+
   test('numbers object rows when %$ is the only placeholder', () => {
     const globalTestMocks = getGlobalTestMocks();
     const eachObject = each.withGlobal(globalTestMocks)([
@@ -636,6 +730,54 @@ describe('jest-each', () => {
     expect(globalTestMocks.test.mock.calls).toEqual([
       ['case 1', expectFunction, undefined],
       ['case 2', expectFunction, undefined],
+    ]);
+  });
+
+  test('replaces every %# and %$ in the title', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([['a'], ['b']]);
+
+    eachObject.test('%# (%$): %s, again %# (%$)', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0 (1): a, again 0 (1)', expectFunction, undefined],
+      ['1 (2): b, again 1 (2)', expectFunction, undefined],
+    ]);
+  });
+
+  test('replaces every $# in the title of an array of objects', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([{a: 'x'}, {a: 'y'}]);
+
+    eachObject.test('$# $a, again $#', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0 x, again 0', expectFunction, undefined],
+      ['1 y, again 1', expectFunction, undefined],
+    ]);
+  });
+
+  test('leaves a $# inside a value of an array of objects as it is', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([{a: 'issue $#1'}]);
+
+    eachObject.test('$#: $a', noop);
+    eachObject.test('$a, row $#', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0: issue $#1', expectFunction, undefined],
+      ['issue $#1, row 0', expectFunction, undefined],
+    ]);
+  });
+
+  test('leaves a %# or %$ inside a value as it is', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)([['issue %#1 %$']]);
+
+    eachObject.test('%#: %s, %#', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0: issue %#1 %$, 0', expectFunction, undefined],
     ]);
   });
 

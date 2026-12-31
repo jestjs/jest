@@ -28,6 +28,7 @@ import {
   bForeground2,
   bForeground3,
 } from '../colors';
+import {addSerializer} from '../plugins';
 import {
   getReceivedColorForChalkInstance,
   getSnapshotColorForChalkInstance,
@@ -1360,6 +1361,70 @@ describe('printSnapshotAndReceived', () => {
       };
 
       expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+    });
+
+    describe('leading spaces that are content', () => {
+      const message = 'first line\n    second line';
+
+      test('unchanged line is common', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {error: new Error(message), id: 2};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('unchanged line is common if it looks like an indented line', () => {
+        const error = new Error('{\n  },\n}');
+        const expected = [{id: 1}, error, {id: 2}];
+        const received = [{id: 1}, error, {id: 3}];
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('unchanged line of a custom serializer is common', () => {
+        class Css {
+          constructor(readonly text: string) {}
+        }
+        addSerializer({
+          serialize: (css: Css) => css.text,
+          test: value => value instanceof Css,
+        });
+        const css = new Css('.logo {\n  color: green;\n}');
+
+        expect(
+          testWithStringify({css, id: 1}, {css, id: 2}, false),
+        ).toMatchSnapshot();
+      });
+
+      test('removed leading spaces are a change', () => {
+        const expected = {error: new Error(message)};
+        const received = {error: new Error('first line\nsecond line')};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('removed leading spaces are a change next to another change', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {error: new Error('first line\nsecond line'), id: 2};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('lines after changed content are common if the value is wrapped', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {
+          payload: {error: new Error('changed line\n    second line'), id: 1},
+        };
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
+
+      test('lines after content are common if the value is wrapped', () => {
+        const expected = {error: new Error(message), id: 1};
+        const received = {payload: expected};
+
+        expect(testWithStringify(expected, received, false)).toMatchSnapshot();
+      });
     });
 
     describe('object', () => {

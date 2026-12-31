@@ -12,7 +12,7 @@ import chalk from 'chalk';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
 /* eslint-disable import-x/default */
-import istanbulCoverage from 'istanbul-lib-coverage';
+import istanbulCoverage, {type CoverageMap} from 'istanbul-lib-coverage';
 import istanbulReport from 'istanbul-lib-report';
 import libSourceMaps from 'istanbul-lib-source-maps';
 import istanbulReports from 'istanbul-reports';
@@ -31,13 +31,16 @@ import {clearLine, isInteractive} from 'jest-util';
 import {type JestWorkerFarm, Worker} from 'jest-worker';
 import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
+import createPnpVirtualResolver from './createPnpVirtualResolver';
 import getWatermarks from './getWatermarks';
+import hasExecutableCode from './hasExecutableCode';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
 
 type V8Script = {
-  coverages: Array<V8CoverageResult[number]['result']>;
+  // Serialized function coverage and its occurrence count.
+  coverages: Map<string, number>;
   transform: RuntimeTransformResult | undefined;
   url: string;
 };
@@ -137,8 +140,9 @@ export default class CoverageReporter extends BaseReporter {
   private readonly _coverageMerger: CoverageMerger;
   private readonly _globalConfig: Config.GlobalConfig;
   private _preparedCoverage?: Promise<CoverageResult>;
+  private readonly _resolvePnpVirtual: (filePath: string) => string;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
-  private readonly _v8CoverageResults: Array<V8CoverageResult>;
+  private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
   static readonly filename = __filename;
 
@@ -148,13 +152,16 @@ export default class CoverageReporter extends BaseReporter {
     this._coverageMap = istanbulCoverage.createCoverageMap({});
     this._coverageMerger = new CoverageMerger(this._coverageMap);
     this._globalConfig = globalConfig;
+    this._resolvePnpVirtual = createPnpVirtualResolver(globalConfig.rootDir);
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
-    this._v8CoverageResults = [];
+    this._v8ScriptsByUrl = new Map();
   }
 
   override onTestResult(_test: Test, testResult: TestResult): void {
     if (testResult.v8Coverage) {
-      this._v8CoverageResults.push(testResult.v8Coverage);
+      for (const {codeTransformResult, result} of testResult.v8Coverage) {
+        this._addV8Coverage(codeTransformResult, result);
+      }
       return;
     }
 
@@ -163,9 +170,42 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  async getCoverageMap(
-    testContexts: Set<TestContext>,
-  ): Promise<istanbulCoverage.CoverageMap> {
+  // V8 offsets only line up when projects compile a file to the same code.
+  private _addV8Coverage(
+    codeTransformResult: RuntimeTransformResult | undefined,
+    result: V8CoverageResult[number]['result'],
+  ): void {
+    const url = this._resolvePnpVirtual(result.url);
+    const scripts = this._v8ScriptsByUrl.get(url) ?? [];
+    this._v8ScriptsByUrl.set(url, scripts);
+
+    let script = scripts.find(
+      ({transform}) => transform?.code === codeTransformResult?.code,
+    );
+
+    if (script) {
+      // Projects can compile a file to the same code, but not all with a map
+      if (
+        script.transform?.sourceMapPath !==
+          codeTransformResult?.sourceMapPath &&
+        !findSourceMapPath(script.transform)
+      ) {
+        script.transform = codeTransformResult;
+      }
+    } else {
+      script = {
+        coverages: new Map(),
+        transform: codeTransformResult,
+        url,
+      };
+      scripts.push(script);
+    }
+
+    const key = JSON.stringify(result.functions);
+    script.coverages.set(key, (script.coverages.get(key) ?? 0) + 1);
+  }
+
+  async getCoverageMap(testContexts: Set<TestContext>): Promise<CoverageMap> {
     const {map} = await this._prepareCoverage(testContexts);
     return map;
   }
@@ -261,14 +301,12 @@ export default class CoverageReporter extends BaseReporter {
       return;
     }
 
-    const filesWithV8Coverage = new Set(
-      this._v8CoverageResults.flat().map(({result}) => result.url),
-    );
+    const testedFiles = new Set([
+      ...this._v8ScriptsByUrl.keys(),
+      ...Object.keys(this._coverageMap.data ?? {}).map(this._resolvePnpVirtual),
+    ]);
     for (const filename of candidateConfigsByPath.keys()) {
-      if (
-        filesWithV8Coverage.has(filename) ||
-        this._coverageMap.data?.[filename]
-      ) {
+      if (testedFiles.has(filename)) {
         candidateConfigsByPath.delete(filename);
       }
     }
@@ -323,9 +361,7 @@ export default class CoverageReporter extends BaseReporter {
 
               if (result) {
                 if (result.kind === 'V8Coverage') {
-                  this._v8CoverageResults.push([
-                    {codeTransformResult: undefined, result: result.result},
-                  ]);
+                  this._addV8Coverage(undefined, result.result);
                 } else {
                   this._coverageMap.addFileCoverage(result.coverage);
                 }
@@ -589,45 +625,6 @@ export default class CoverageReporter extends BaseReporter {
     this._setError(new Error(errors.join('\n')));
   }
 
-  // V8 reports offsets into the compiled code, so results for the same file only
-  // line up if every project compiled it to the same code.
-  private _groupV8Scripts(): Array<V8Script> {
-    const scriptsByUrl = new Map<string, Array<V8Script>>();
-
-    for (const {
-      codeTransformResult,
-      result,
-    } of this._v8CoverageResults.flat()) {
-      const scripts = scriptsByUrl.get(result.url) ?? [];
-      scriptsByUrl.set(result.url, scripts);
-
-      const script = scripts.find(
-        ({transform}) => transform?.code === codeTransformResult?.code,
-      );
-
-      if (script) {
-        script.coverages.push(result);
-
-        // Projects can compile a file to the same code, but not all with a map
-        if (
-          script.transform?.sourceMapPath !==
-            codeTransformResult?.sourceMapPath &&
-          !findSourceMapPath(script.transform)
-        ) {
-          script.transform = codeTransformResult;
-        }
-      } else {
-        scripts.push({
-          coverages: [result],
-          transform: codeTransformResult,
-          url: result.url,
-        });
-      }
-    }
-
-    return scriptsByUrl.values().toArray().flat();
-  }
-
   private async _convertV8Script(
     script: V8Script,
     sourcesNotOnDisk: Map<string, string>,
@@ -637,8 +634,32 @@ export default class CoverageReporter extends BaseReporter {
     try {
       const sourceMap = readSourceMap(transform);
       const converter = await loadV8Converter(script, sourceMap);
+      // Merge once: staged merges can alter branch coverage. Two weighted
+      // copies preserve the merge's single-vs-repeated function behavior.
       const merged = mergeProcessCovs(
-        coverages.map(coverage => ({result: [coverage]})),
+        coverages
+          .entries()
+          .flatMap(([key, count]) => {
+            const functions: V8CoverageResult[number]['result']['functions'] =
+              JSON.parse(key);
+
+            return (count === 1 ? [1] : [1, count - 1]).map(multiplier => ({
+              result: [
+                {
+                  functions: functions.map(fn => ({
+                    ...fn,
+                    ranges: fn.ranges.map(range => ({
+                      ...range,
+                      count: range.count * multiplier,
+                    })),
+                  })),
+                  scriptId: '0',
+                  url,
+                },
+              ],
+            }));
+          })
+          .toArray(),
       );
       converter.applyCoverage(merged.result[0].functions);
       const coverageData = converter.toIstanbul();
@@ -646,15 +667,29 @@ export default class CoverageReporter extends BaseReporter {
       const hasSingleSource = sourceMap?.sources.length === 1;
 
       for (const [index, filePath] of Object.keys(coverageData).entries()) {
+        const realPath = this._resolvePnpVirtual(filePath);
+        if (realPath !== filePath) {
+          // Keep the original key until Istanbul merges entries by their paths.
+          coverageData[filePath].path = realPath;
+        }
         const source =
           sourceMap?.sourcesContent?.[index] ??
-          (hasSingleSource || filePath === url
+          (hasSingleSource || realPath === url
             ? transform?.originalCode
             : undefined);
 
-        if (source != null && !fs.existsSync(filePath)) {
-          sourcesNotOnDisk.set(filePath, source);
+        if (source != null && !fs.existsSync(realPath)) {
+          sourcesNotOnDisk.set(realPath, source);
         }
+      }
+
+      if (transform && !hasExecutableCode(transform.code)) {
+        return Object.fromEntries(
+          Object.values(coverageData).map(({path}) => [
+            path,
+            istanbulCoverage.createFileCoverage(path).data,
+          ]),
+        );
       }
 
       return coverageData;
@@ -670,9 +705,11 @@ export default class CoverageReporter extends BaseReporter {
       const sourcesNotOnDisk = new Map<string, string>();
 
       const convertedScripts = await Promise.all(
-        this._groupV8Scripts().map(script =>
-          this._convertV8Script(script, sourcesNotOnDisk),
-        ),
+        this._v8ScriptsByUrl
+          .values()
+          .toArray()
+          .flat()
+          .map(script => this._convertV8Script(script, sourcesNotOnDisk)),
       );
 
       for (const coverage of convertedScripts) {
@@ -693,11 +730,39 @@ export default class CoverageReporter extends BaseReporter {
       return {map, reportContext};
     }
 
-    const map = await this._sourceMapStore.transformCoverage(this._coverageMap);
+    const {sourceFinder} = this._sourceMapStore;
+    let map = await this._sourceMapStore.transformCoverage(this._coverageMap);
+    const virtualPaths = new Map<string, string>();
+
+    if (process.versions.pnp) {
+      // Wait for the source maps, as the code of a virtual path can differ
+      const mapWithVirtualPaths = map;
+      map = istanbulCoverage.createCoverageMap({});
+
+      for (const filePath of mapWithVirtualPaths.files()) {
+        const realPath = this._resolvePnpVirtual(filePath);
+        const {data} = mapWithVirtualPaths.fileCoverageFor(filePath);
+        map.addFileCoverage({...data, path: realPath});
+        if (realPath !== filePath) {
+          virtualPaths.set(realPath, filePath);
+        }
+      }
+    }
+
     const reportContext = istanbulReport.createContext({
       coverageMap: map,
       dir: this._globalConfig.coverageDirectory,
-      sourceFinder: this._sourceMapStore.sourceFinder,
+      sourceFinder: filePath => {
+        try {
+          return sourceFinder(filePath);
+        } catch (error) {
+          const virtualPath = virtualPaths.get(filePath);
+          if (virtualPath === undefined) {
+            throw error;
+          }
+          return sourceFinder(virtualPath);
+        }
+      },
       watermarks: getWatermarks(this._globalConfig),
     });
 
