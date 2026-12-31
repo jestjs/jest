@@ -519,6 +519,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         watchmanSockname: watchmanAvailability?.sockname,
       },
       watchmanAvailability?.installed ?? false,
+      () => this._watchWithoutWatchman(),
     );
   }
 
@@ -590,6 +591,14 @@ class HasteMap extends EventEmitter implements IHasteMap {
       this._options.cacheDirectory,
     );
     if (!useWatchman) {
+      await this._startWatchers(false, () => undefined);
+    }
+  }
+
+  // The watchman watcher fails where the watchman crawl does. The other
+  // watchers have to start before the crawl that replaces it.
+  private async _watchWithoutWatchman(): Promise<void> {
+    if (this._options.watch) {
       await this._startWatchers(false, () => undefined);
     }
   }
