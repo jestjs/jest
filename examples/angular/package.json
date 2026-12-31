@@ -21,6 +21,6 @@
     "@jest/globals": "workspace:*",
     "jest": "workspace:*",
     "jest-preset-angular": "^16.0.0",
-    "jsdom": "^26.1.0"
+    "jsdom": "^31.3.0"
   }
 }

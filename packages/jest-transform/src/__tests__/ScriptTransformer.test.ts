@@ -6,6 +6,7 @@
  *
  */
 
+import {tmpdir} from 'os';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -691,6 +692,130 @@ describe('ScriptTransformer', () => {
     );
     expect(cachePaths).toHaveLength(2);
     expect(cachePaths).toContain(firstCachePath);
+  });
+
+  describe('stack trace limit', () => {
+    const originalStackTraceLimit = Error.stackTraceLimit;
+
+    beforeEach(() => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'cache_fs_preprocessor', {}]],
+      };
+    });
+
+    afterEach(() => {
+      Error.stackTraceLimit = originalStackTraceLimit;
+    });
+
+    it.each([
+      {expected: 10, limit: 100},
+      {expected: 5, limit: 5},
+    ])(
+      'is $expected in sync `process` when the outer limit is $limit',
+      async ({expected, limit}) => {
+        let limitInProcess: number | undefined;
+        jest
+          .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+          .mockImplementation(() => {
+            limitInProcess = Error.stackTraceLimit;
+            return {code: 'processedCode'};
+          });
+        const scriptTransformer = await createScriptTransformer(config);
+
+        Error.stackTraceLimit = limit;
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+
+        expect(limitInProcess).toBe(expected);
+        expect(Error.stackTraceLimit).toBe(limit);
+      },
+    );
+
+    it('is 10 in sync `process` of an async transform', async () => {
+      let limitInProcess: number | undefined;
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(10);
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('is the outer limit in `processAsync`', async () => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'cache_fs_async_preprocessor', {}]],
+      };
+      let limitInProcess: number | undefined;
+      jest
+        .mocked(
+          (require('cache_fs_async_preprocessor') as AsyncTransformer)
+            .processAsync,
+        )
+        .mockImplementation(async () => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(100);
+    });
+
+    it('is restored when `process` throws', async () => {
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          throw new Error('cannot transform');
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+
+      expect(() =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions()),
+      ).toThrow('cannot transform');
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('does not hide the importing file when `process` throws', async () => {
+      const throwAtDepth = (depth: number): never => {
+        if (depth === 0) {
+          throw new Error('cannot transform');
+        }
+        return throwAtDepth(depth - 1);
+      };
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => throwAtDepth(20));
+      const scriptTransformer = await createScriptTransformer(config);
+      const importingFile = () =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+
+      Error.stackTraceLimit = 100;
+
+      expect(importingFile).toThrow(
+        expect.objectContaining({
+          message: 'cannot transform',
+          stack: expect.stringContaining('at importingFile '),
+        }),
+      );
+    });
   });
 
   it('in async mode, uses the supplied preprocessor', async () => {
@@ -2390,6 +2515,134 @@ describe('ScriptTransformer', () => {
     expect(instrumented.code).toContain('cov_');
   });
 
+  describe('real paths', () => {
+    let directory: string;
+    let nativePath: typeof import('path');
+
+    beforeEach(() => {
+      nativePath = jest.requireActual<typeof import('path')>('path');
+      jest.doMock('path', () => nativePath);
+      reset();
+
+      directory = fs.realpathSync.native(
+        fs.mkdtempSync(nativePath.join(tmpdir(), 'jest-transform-real-paths-')),
+      );
+      for (const packageName of ['first', 'second']) {
+        fs.mkdirSync(nativePath.join(directory, packageName));
+        fs.copyFileSync(
+          __filename,
+          nativePath.join(directory, packageName, 'index.js'),
+        );
+      }
+      // `junction` works on Windows without elevated privileges.
+      fs.symlinkSync(
+        nativePath.join(directory, 'first'),
+        nativePath.join(directory, 'linked-directory'),
+        'junction',
+      );
+      config = {
+        ...config,
+        cache: false,
+        transform: [['\\.js$', 'passthrough-preprocessor', {}]],
+      };
+    });
+
+    afterEach(() => {
+      jest.doMock('path', () => nativePath.posix);
+      fs.rmSync(directory, {recursive: true});
+    });
+
+    const getTransformedPaths = async (filename: string) => {
+      const process = jest.mocked(
+        (require('passthrough-preprocessor') as SyncTransformer).process,
+      );
+      process.mockClear();
+      process.mockReturnValue({code: ''});
+      const scriptTransformer = await createScriptTransformer(config);
+      const options = getTransformOptions(false);
+
+      scriptTransformer.transformSource(filename, '', options);
+      await scriptTransformer.transformSourceAsync(filename, '', options);
+
+      return process.mock.calls.map(([, transformedPath]) => transformedPath);
+    };
+
+    // Windows only lets privileged users create file symlinks.
+    (process.platform === 'win32' ? it.skip : it)(
+      'gives the transformer the real path of a symlinked file',
+      async () => {
+        const realFilename = nativePath.join(directory, 'first', 'index.js');
+        const link = nativePath.join(directory, 'linked-file.js');
+        fs.symlinkSync(realFilename, link);
+
+        expect(await getTransformedPaths(link)).toEqual([
+          realFilename,
+          realFilename,
+        ]);
+      },
+    );
+
+    it.each([
+      {execArgv: [], expectedDirectory: 'first'},
+      {
+        execArgv: ['--preserve-symlinks'],
+        expectedDirectory: 'linked-directory',
+      },
+    ])(
+      'gives the transformer a path in $expectedDirectory for a file in a symlinked directory with $execArgv',
+      async ({execArgv, expectedDirectory}) => {
+        const replacedExecArgv = jest.replaceProperty(
+          process,
+          'execArgv',
+          execArgv,
+        );
+
+        try {
+          const expected = nativePath.join(
+            directory,
+            expectedDirectory,
+            'index.js',
+          );
+
+          expect(
+            await getTransformedPaths(
+              nativePath.join(directory, 'linked-directory', 'index.js'),
+            ),
+          ).toEqual([expected, expected]);
+        } finally {
+          replacedExecArgv.restore();
+        }
+      },
+    );
+
+    it('follows a directory link that changed since an earlier transformer', async () => {
+      const link = nativePath.join(directory, 'linked-directory');
+      const filename = nativePath.join(link, 'index.js');
+      const realFilename = nativePath.join(directory, 'second', 'index.js');
+      await getTransformedPaths(filename);
+
+      fs.renameSync(link, nativePath.join(directory, 'earlier-link'));
+      fs.symlinkSync(nativePath.join(directory, 'second'), link, 'junction');
+
+      expect(await getTransformedPaths(filename)).toEqual([
+        realFilename,
+        realFilename,
+      ]);
+    });
+
+    (isCaseInsensitive(tmpdir()) ? it : it.skip)(
+      'keeps the case of the file name as given',
+      async () => {
+        const filename = nativePath.join(directory, 'first', 'Index.js');
+
+        expect(await getTransformedPaths(filename)).toEqual([
+          filename,
+          filename,
+        ]);
+      },
+    );
+  });
+
   describe('caller support flags', () => {
     const esmOptions = {...getCoverageOptions(), supportsStaticESM: true};
     const cjsOptions = {...getCoverageOptions(), supportsStaticESM: false};
@@ -2617,6 +2870,22 @@ describe('ScriptTransformer', () => {
     });
   });
 });
+
+function isCaseInsensitive(parentDirectory: string): boolean {
+  const {lstatSync, mkdtempSync, rmdirSync} =
+    jest.requireActual<typeof import('fs')>('fs');
+  const probe = mkdtempSync(`${parentDirectory}/jest-transform-case-`);
+  const swappedCase = probe.replace(
+    'jest-transform-case-',
+    'JEST-TRANSFORM-CASE-',
+  );
+
+  try {
+    return lstatSync(swappedCase, {throwIfNoEntry: false}) != null;
+  } finally {
+    rmdirSync(probe);
+  }
+}
 
 function getTransformOptions(instrument: boolean): ReducedTransformOptions {
   return {

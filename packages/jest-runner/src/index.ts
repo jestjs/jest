@@ -117,6 +117,14 @@ const ensureOptionsCanBeSent = (
   }
 };
 
+// `process.exit()` in a test that runs in band ends the whole run, before the
+// remaining tests and the reporters, so it must not look like a passing run.
+const failOnExit = (code: number) => {
+  if (code === 0) {
+    process.exitCode = 1;
+  }
+};
+
 export default class TestRunner extends EmittingTestRunner {
   readonly #eventEmitter = new Emittery<TestEvents>();
 
@@ -132,6 +140,7 @@ export default class TestRunner extends EmittingTestRunner {
 
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
+
     const mutex = pLimit(1);
     return tests.reduce(
       (promise, test) =>
@@ -144,6 +153,13 @@ export default class TestRunner extends EmittingTestRunner {
 
               await this.#eventEmitter.emit('test-file-start', [test]);
 
+              // In watch mode, the user can quit while tests are running.
+              if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+                process.on('exit', failOnExit);
+              }
+
+              // Not longer than the test file, because `--bail` ends the
+              // process after it with the configured exit code.
               return runTest(
                 test.path,
                 this._globalConfig,
@@ -151,7 +167,7 @@ export default class TestRunner extends EmittingTestRunner {
                 test.context.resolver,
                 this._context,
                 this.#sendMessageToJest,
-              );
+              ).finally(() => process.off('exit', failOnExit));
             })
             .then(
               result =>
