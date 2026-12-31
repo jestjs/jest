@@ -224,12 +224,20 @@ Object.setPrototypeOf(LazyHandler.prototype, null);
 
 // Kept, since a test can replace the global. A setup file that runs before this
 // module loads can too. Unlike mocks and polyfills, the native one has no
-// `prototype`.
-const NativeProxy =
-  (globalThis.Proxy as {prototype?: unknown} | undefined)?.prototype ===
-  undefined
-    ? (globalThis.Proxy as ProxyConstructor | undefined)
-    : undefined;
+// `prototype`. Neither do arrow functions, but those can't be constructed.
+const getNativeProxy = (): ProxyConstructor | undefined => {
+  const {Proxy} = globalThis as {
+    Proxy: ProxyConstructor & {prototype?: unknown};
+  };
+  try {
+    return Proxy.prototype === undefined && new Proxy({}, {})
+      ? Proxy
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const NativeProxy = getNativeProxy();
 
 // `expect()` creates every matcher on each call, but few calls use a modifier,
 // so the matchers of the modifiers are only created on first use. A getter for

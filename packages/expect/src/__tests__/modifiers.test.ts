@@ -294,6 +294,7 @@ describe('without the global `Proxy`', () => {
     ['removed', undefined],
     ['replaced with a mock', jest.fn(() => ({}))],
     ['replaced with an empty mock', jest.fn()],
+    ['replaced with an arrow function', () => ({})],
     [
       'replaced with a polyfill without traps',
       class {
