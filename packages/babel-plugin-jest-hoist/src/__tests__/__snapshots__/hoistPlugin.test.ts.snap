@@ -1,5 +1,54 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`babel 7 babel-plugin-jest-hoist \`while\`, \`do...while\` and \`for...in\` loops: \`while\`, \`do...while\` and \`for...in\` loops 1`] = `
+
+require('x');
+
+while (hasNext()) jest.mock('a');
+do jest.mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+while (hasNext()) _getJestObj().mock('a');
+do _getJestObj().mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist \`with\` statement: \`with\` statement 1`] = `
+
+
+require('x');
+
+with (globalThis.names) jest.mock('a');
+        
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+with (globalThis.names) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist TS typeof usage in jest.mock: TS typeof usage in jest.mock 1`] = `
 
 jest.mock('some-module', () => {
@@ -53,6 +102,35 @@ _getJestObj().mock(
 import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
   return _jest;
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist call in a function within a conditional statement: call in a function within a conditional statement 1`] = `
+
+const useMock = true;
+
+if (useMock) {
+  beforeEach(() => {
+    require('x');
+    jest.mock('a');
+  });
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) {
+  beforeEach(() => {
+    _getJestObj().mock('a');
+    require('x');
+  });
 }
 
 `;
@@ -157,6 +235,513 @@ require('x');
 /* istanbul ignore next */ if (first) require('y');
 
 /* c8 ignore stop */
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement above an import with the CommonJS transform: conditional statement above an import with the CommonJS transform 1`] = `
+
+import a from './a';
+
+if (process.env.MOCK) {
+  jest.mock('./a');
+}
+a();
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+if (process.env.MOCK) {
+  _getJestObj().mock('./a');
+}
+var _a = _interopRequireDefault(require('./a'));
+function _interopRequireDefault(e) {
+  return e && e.__esModule ? e : {default: e};
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+(0, _a.default)();
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement below \`Object.assign\` that sets another property: conditional statement below \`Object.assign\` that sets another property 1`] = `
+
+require('x');
+
+Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+Object.assign();
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  'npm-config': '1',
+});
+Object.assign();
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement in a conditional statement that holds other code: conditional statement in a conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  if (process.env.MOCK_A) jest.mock('a');
+  if (process.env.MOCK_B) {
+    jest.mock('b');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  if (process.env.MOCK_A) _getJestObj().mock('a');
+  if (process.env.MOCK_B) {
+    _getJestObj().mock('b');
+  }
+  setup();
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const value = 1;
+  jest.mock('a', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  const value = 1;
+  _getJestObj().mock('a', () => value);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that holds other code: conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  jest.mock('a');
+} else {
+  const mockFactory = getFactory();
+  jest.mock('b', () => jest.requireActual(mockFactory));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  setup();
+} else {
+  _getJestObj().mock('b', () => jest.requireActual(mockFactory));
+  const mockFactory = getFactory();
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads a global next to a function with a parameter of that name: conditional statement that reads a global next to a function with a parameter of that name 1`] = `
+
+require('x');
+
+function log(process) {}
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+function log(process) {}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads a parameter: conditional statement that reads a parameter 1`] = `
+
+function setup(useMock) {
+  require('x');
+  if (useMock) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup(useMock) {
+  if (useMock) _getJestObj().mock('a');
+  require('x');
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads a variable hoisted for a mock factory: conditional statement that reads a variable hoisted for a mock factory 1`] = `
+
+require('x');
+
+const value = 1;
+if (value) jest.mock('a');
+jest.mock('b', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+if (value) _getJestObj().mock('a');
+_getJestObj().mock('b', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads an import: conditional statement that reads an import 1`] = `
+
+import {useMock} from './config';
+import a from './a';
+
+if (useMock) jest.mock('./a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+if (useMock) _getJestObj().mock('./a');
+function _getJestObj() {
+  return _jest;
+}
+import {useMock} from './config';
+import a from './a';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement that reads another property than the code above it sets: conditional statement that reads another property than the code above it sets 1`] = `
+
+require('x');
+
+process.env.NODE_ENV = 'test';
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+process.env.NODE_ENV = 'test';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a call that uses a variable of its own block in its factory: conditional statement with a call that uses a variable of its own block in its factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const mockValue = load();
+  jest.mock('a', () => mockValue);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a', () => mockValue);
+  const mockValue = load();
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a factory that uses a \`@jest/globals\` import: conditional statement with a factory that uses a \`@jest/globals\` import 1`] = `
+
+import {expect, jest} from '@jest/globals';
+import a from './a';
+
+if (process.env.MOCK) jest.mock('./a', () => expect.anything());
+
+{
+  const b = require('./b');
+  if (process.env.MOCK) jest.mock('./b', () => jest.fn(expect));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+if (process.env.MOCK)
+  _getJestObj().mock('./a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+import a from './a';
+{
+  if (process.env.MOCK)
+    _getJestObj().mock('./b', () => _getJestObj().fn(_getJestGlobals().expect));
+  const b = require('./b');
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+if (process.argv.some(name => name === '--mock')) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.argv.some(name => name === '--mock')) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a helper function that another plugin adds for its test: conditional statement with a helper function that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (_helper(process.env.MOCK)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function _helper(value) {
+  return value;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
+
+require('x');
+
+const mockValue = load();
+if (process.env.MOCK) jest.mock('a', () => mockValue);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a', () => mockValue);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const mockValue = load();
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a variable that another plugin adds for its test: conditional statement with a variable that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((_temp = process.env.MOCK)) _getJestObj().mock('a');
+var _temp;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with and without a block: conditional statement with and without a block 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+if (process.env.MOCK) {
+  jest.mock('b');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+if (process.env.MOCK) {
+  _getJestObj().mock('b');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with names of other scopes that are variables of its block: conditional statement with names of other scopes that are variables of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+const error = 'y';
+let flag;
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  jest.mock('a');
+}
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+if (globalThis.flag) jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  _getJestObj().mock('a');
+}
+if (globalThis.flag) _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+const error = 'y';
+let flag;
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with the counters of the coverage plugin: conditional statement with the counters of the coverage plugin 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  cov_1().s[0]++;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  cov_1().s[0]++;
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
@@ -267,6 +852,59 @@ var navigation = {
   base,
   navigate: mockNavigate,
 };
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist default property of a named \`@jest/globals\` import within a mock factory: default property of a named \`@jest/globals\` import within a mock factory 1`] = `
+
+import {expect} from '@jest/globals';
+
+jest.mock('a', () => {
+  const {default: value} = expect;
+  return value;
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const {default: value} = _getJestGlobals().expect;
+  return value;
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist every branch of a conditional statement: every branch of a conditional statement 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+else if (process.env.UNMOCK) {
+  jest.unmock('a');
+} else jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+else if (process.env.UNMOCK) {
+  _getJestObj().unmock('a');
+} else _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
@@ -495,6 +1133,54 @@ require('a');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist import from \`@jest/globals\` with a \`mock\` prefix within a mock factory: import from \`@jest/globals\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {expect as mockExpect, jest} from '@jest/globals';
+
+jest.mock('a', () => mockExpect.anything());
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect as mockExpect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist imported \`jest\` within a mock factory inside a function: imported \`jest\` within a mock factory inside a function 1`] = `
+
+import {jest} from '@jest/globals';
+
+beforeEach(() => {
+  require('x');
+  jest.mock('a', () => ({fn: jest.fn()}));
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+beforeEach(() => {
+  _getJestObj().mock('a', () => ({
+    fn: _getJestObj().fn(),
+  }));
+  require('x');
+});
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist imported jest.mock within jest.mock: imported jest.mock within jest.mock 1`] = `
 
 import {jest} from '@jest/globals';
@@ -539,6 +1225,26 @@ function _getJestObj() {
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist imports of \`jest\` with a \`mock\` prefix within a mock factory: imports of \`jest\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
+
+mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('./a', () => [_getJestObj().fn(), _getJestObj().fn()]);
+function _getJestObj() {
+  return _jest;
+}
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
 
 `;
 
@@ -598,6 +1304,200 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist loop over its own values: loop over its own values 1`] = `
+
+require('x');
+
+for (const name of ['a', 'b']) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (const name of ['a', 'b']) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist loop with a variable named as one of its block: loop with a variable named as one of its block 1`] = `
+
+require('x');
+
+const index = 1;
+for (let index = 0; index < 1; index++) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (let index = 0; index < 1; index++) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const index = 1;
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+
+JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => ({
+  fn: _getJestObj().fn(),
+}));
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist nested conditional statements: nested conditional statements 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  if (process.env.DEEP) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  if (process.env.DEEP) _getJestObj().mock('a');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist nested mock factories that use \`expect\` from \`@jest/globals\`: nested mock factories that use \`expect\` from \`@jest/globals\` 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => expect.anything());
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestGlobals().expect.anything());
+  return _getJestGlobals().expect.anything();
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist nested mock factories that use an imported \`jest\`: nested mock factories that use an imported \`jest\` 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => jest.fn());
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestObj().fn());
+  return _getJestObj().fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist other imports from \`@jest/globals\` within a mock factory: other imports from \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+jest.mock('a', () => [
+  expect.anything(),
+  expect(1),
+  renamedTest,
+  JestGlobals.expect.anything(),
+  JestGlobals?.jest.fn(),
+]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => [
+  _getJestGlobals().expect.anything(),
+  (0, _getJestGlobals().expect)(1),
+  _getJestGlobals().test,
+  _getJestGlobals().expect.anything(),
+  _getJestGlobals()?.jest.fn(),
+]);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist read through a cast of a \`@jest/globals\` namespace within a mock factory: read through a cast of a \`@jest/globals\` namespace within a mock factory 1`] = `
+
+
+import * as JestGlobals from '@jest/globals';
+
+jest.mock('a', () => (JestGlobals as any).expect);
+          
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist required \`jest\` within \`jest\`: required \`jest\` within \`jest\` 1`] = `
 
 const {jest} = require('@jest/globals');
@@ -616,21 +1516,115 @@ jest.mock('some-module', () => {
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+exports[`babel 7 babel-plugin-jest-hoist shadowed \`expect\` within a mock factory: shadowed \`expect\` within a mock factory 1`] = `
 
-const useMock = true;
-if (useMock) jest.mock('./dep');
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const expect = {anything: () => 'own'};
+  return expect.anything();
+});
 
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const expect = {
+    anything: () => 'own',
+  };
+  return expect.anything();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist shadowed \`jest\` within a mock factory: shadowed \`jest\` within a mock factory 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const jest = {fn: () => 'own'};
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const jest = {
+    fn: () => 'own',
+  };
+  return jest.fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statements with a label: statements with a label 1`] = `
+
+require('x');
+
+first: jest.mock('a');
+second: if (process.env.MOCK) jest.mock('b');
+third: {
+  require('y');
+  jest.mock('c');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+first: _getJestObj().mock('a');
+second: if (process.env.MOCK) _getJestObj().mock('b');
 function _getJestObj() {
   const {jest} = require('@jest/globals');
   _getJestObj = () => jest;
   return jest;
 }
-const useMock = true;
-if (useMock) _getJestObj().mock('./dep');
+require('x');
+third: {
+  _getJestObj().mock('c');
+  require('y');
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist switch statement: switch statement 1`] = `
+
+require('x');
+
+switch (process.env.MODE) {
+  case 'a':
+    jest.mock('a');
+    break;
+  default:
+    jest.mock('b');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+switch (process.env.MODE) {
+  case 'a':
+    _getJestObj().mock('a');
+    break;
+  default:
+    _getJestObj().mock('b');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
@@ -814,6 +1808,55 @@ beforeEach(() => {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist \`while\`, \`do...while\` and \`for...in\` loops: \`while\`, \`do...while\` and \`for...in\` loops 1`] = `
+
+require('x');
+
+while (hasNext()) jest.mock('a');
+do jest.mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+while (hasNext()) _getJestObj().mock('a');
+do _getJestObj().mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist \`with\` statement: \`with\` statement 1`] = `
+
+
+require('x');
+
+with (globalThis.names) jest.mock('a');
+        
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+with (globalThis.names) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist TS typeof usage in jest.mock: TS typeof usage in jest.mock 1`] = `
 
 jest.mock('some-module', () => {
@@ -860,6 +1903,35 @@ _getJestObj().mock(
 import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
   return _jest;
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist call in a function within a conditional statement: call in a function within a conditional statement 1`] = `
+
+const useMock = true;
+
+if (useMock) {
+  beforeEach(() => {
+    require('x');
+    jest.mock('a');
+  });
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) {
+  beforeEach(() => {
+    _getJestObj().mock('a');
+    require('x');
+  });
 }
 
 `;
@@ -966,6 +2038,513 @@ require('x');
 /* istanbul ignore next */ if (first) require('y');
 
 /* c8 ignore stop */
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement above an import with the CommonJS transform: conditional statement above an import with the CommonJS transform 1`] = `
+
+import a from './a';
+
+if (process.env.MOCK) {
+  jest.mock('./a');
+}
+a();
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+if (process.env.MOCK) {
+  _getJestObj().mock('./a');
+}
+var _a = _interopRequireDefault(require('./a'));
+function _interopRequireDefault(e) {
+  return e && e.__esModule ? e : {default: e};
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+(0, _a.default)();
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement below \`Object.assign\` that sets another property: conditional statement below \`Object.assign\` that sets another property 1`] = `
+
+require('x');
+
+Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+Object.assign();
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  'npm-config': '1',
+});
+Object.assign();
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement in a conditional statement that holds other code: conditional statement in a conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  if (process.env.MOCK_A) jest.mock('a');
+  if (process.env.MOCK_B) {
+    jest.mock('b');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  if (process.env.MOCK_A) _getJestObj().mock('a');
+  if (process.env.MOCK_B) {
+    _getJestObj().mock('b');
+  }
+  setup();
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that declares a variable for its mock factory: conditional statement that declares a variable for its mock factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const value = 1;
+  jest.mock('a', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  const value = 1;
+  _getJestObj().mock('a', () => value);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that holds other code: conditional statement that holds other code 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  setup();
+  jest.mock('a');
+} else {
+  const mockFactory = getFactory();
+  jest.mock('b', () => jest.requireActual(mockFactory));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  setup();
+} else {
+  _getJestObj().mock('b', () => jest.requireActual(mockFactory));
+  const mockFactory = getFactory();
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads a global next to a function with a parameter of that name: conditional statement that reads a global next to a function with a parameter of that name 1`] = `
+
+require('x');
+
+function log(process) {}
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+function log(process) {}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads a parameter: conditional statement that reads a parameter 1`] = `
+
+function setup(useMock) {
+  require('x');
+  if (useMock) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup(useMock) {
+  if (useMock) _getJestObj().mock('a');
+  require('x');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads a variable hoisted for a mock factory: conditional statement that reads a variable hoisted for a mock factory 1`] = `
+
+require('x');
+
+const value = 1;
+if (value) jest.mock('a');
+jest.mock('b', () => value);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+if (value) _getJestObj().mock('a');
+_getJestObj().mock('b', () => value);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads an import: conditional statement that reads an import 1`] = `
+
+import {useMock} from './config';
+import a from './a';
+
+if (useMock) jest.mock('./a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+if (useMock) _getJestObj().mock('./a');
+function _getJestObj() {
+  return _jest;
+}
+import {useMock} from './config';
+import a from './a';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement that reads another property than the code above it sets: conditional statement that reads another property than the code above it sets 1`] = `
+
+require('x');
+
+process.env.NODE_ENV = 'test';
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+process.env.NODE_ENV = 'test';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a call that uses a variable of its own block in its factory: conditional statement with a call that uses a variable of its own block in its factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const mockValue = load();
+  jest.mock('a', () => mockValue);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a', () => mockValue);
+  const mockValue = load();
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a factory that uses a \`@jest/globals\` import: conditional statement with a factory that uses a \`@jest/globals\` import 1`] = `
+
+import {expect, jest} from '@jest/globals';
+import a from './a';
+
+if (process.env.MOCK) jest.mock('./a', () => expect.anything());
+
+{
+  const b = require('./b');
+  if (process.env.MOCK) jest.mock('./b', () => jest.fn(expect));
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+if (process.env.MOCK)
+  _getJestObj().mock('./a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+import a from './a';
+{
+  if (process.env.MOCK)
+    _getJestObj().mock('./b', () => _getJestObj().fn(_getJestGlobals().expect));
+  const b = require('./b');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+if (process.argv.some(name => name === '--mock')) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.argv.some(name => name === '--mock')) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a helper function that another plugin adds for its test: conditional statement with a helper function that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (_helper(process.env.MOCK)) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function _helper(value) {
+  return value;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a mock factory that reads a variable of its block: conditional statement with a mock factory that reads a variable of its block 1`] = `
+
+require('x');
+
+const mockValue = load();
+if (process.env.MOCK) jest.mock('a', () => mockValue);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a', () => mockValue);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const mockValue = load();
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a variable that another plugin adds for its test: conditional statement with a variable that another plugin adds for its test 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((_temp = process.env.MOCK)) _getJestObj().mock('a');
+var _temp;
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with and without a block: conditional statement with and without a block 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+if (process.env.MOCK) {
+  jest.mock('b');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+if (process.env.MOCK) {
+  _getJestObj().mock('b');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with names of other scopes that are variables of its block: conditional statement with names of other scopes that are variables of its block 1`] = `
+
+require('x');
+
+const name = 'x';
+const error = 'y';
+let flag;
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  jest.mock('a');
+}
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+if (globalThis.flag) jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (
+  process.argv.some(function (value) {
+    try {
+      var name = value.slice(2);
+      return name === 'mock';
+    } catch (error) {
+      return error.code === 'MOCK';
+    }
+  })
+) {
+  _getJestObj().mock('a');
+}
+if (globalThis.flag) _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const name = 'x';
+const error = 'y';
+let flag;
+function reset() {
+  flag = false;
+}
+{
+  let flag = true;
+  flag = !flag;
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with the counters of the coverage plugin: conditional statement with the counters of the coverage plugin 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  _getJestObj().mock('a');
+  cov_1().s[0]++;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  cov_1().s[0]++;
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
@@ -1076,6 +2655,59 @@ var navigation = {
   base,
   navigate: mockNavigate,
 };
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist default property of a named \`@jest/globals\` import within a mock factory: default property of a named \`@jest/globals\` import within a mock factory 1`] = `
+
+import {expect} from '@jest/globals';
+
+jest.mock('a', () => {
+  const {default: value} = expect;
+  return value;
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const {default: value} = _getJestGlobals().expect;
+  return value;
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist every branch of a conditional statement: every branch of a conditional statement 1`] = `
+
+require('x');
+
+if (process.env.MOCK) jest.mock('a');
+else if (process.env.UNMOCK) {
+  jest.unmock('a');
+} else jest.mock('b');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) _getJestObj().mock('a');
+else if (process.env.UNMOCK) {
+  _getJestObj().unmock('a');
+} else _getJestObj().mock('b');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
@@ -1304,6 +2936,54 @@ require('a');
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist import from \`@jest/globals\` with a \`mock\` prefix within a mock factory: import from \`@jest/globals\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {expect as mockExpect, jest} from '@jest/globals';
+
+jest.mock('a', () => mockExpect.anything());
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect.anything());
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect as mockExpect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist imported \`jest\` within a mock factory inside a function: imported \`jest\` within a mock factory inside a function 1`] = `
+
+import {jest} from '@jest/globals';
+
+beforeEach(() => {
+  require('x');
+  jest.mock('a', () => ({fn: jest.fn()}));
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+beforeEach(() => {
+  _getJestObj().mock('a', () => ({
+    fn: _getJestObj().fn(),
+  }));
+  require('x');
+});
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist imported jest.mock within jest.mock: imported jest.mock within jest.mock 1`] = `
 
 import {jest} from '@jest/globals';
@@ -1348,6 +3028,26 @@ function _getJestObj() {
 }
 import {jest} from '@jest/globals';
 jest.requireActual('some-module');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist imports of \`jest\` with a \`mock\` prefix within a mock factory: imports of \`jest\` with a \`mock\` prefix within a mock factory 1`] = `
+
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
+
+mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('./a', () => [_getJestObj().fn(), _getJestObj().fn()]);
+function _getJestObj() {
+  return _jest;
+}
+import {jest as mockJest} from '@jest/globals';
+import * as mockGlobals from '@jest/globals';
 
 `;
 
@@ -1407,6 +3107,200 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist loop over its own values: loop over its own values 1`] = `
+
+require('x');
+
+for (const name of ['a', 'b']) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (const name of ['a', 'b']) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist loop with a variable named as one of its block: loop with a variable named as one of its block 1`] = `
+
+require('x');
+
+const index = 1;
+for (let index = 0; index < 1; index++) jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (let index = 0; index < 1; index++) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+const index = 1;
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+
+JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => ({
+  fn: _getJestObj().fn(),
+}));
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist nested conditional statements: nested conditional statements 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  if (process.env.DEEP) jest.mock('a');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if (process.env.MOCK) {
+  if (process.env.DEEP) _getJestObj().mock('a');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist nested mock factories that use \`expect\` from \`@jest/globals\`: nested mock factories that use \`expect\` from \`@jest/globals\` 1`] = `
+
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => expect.anything());
+  return expect.anything();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestGlobals().expect.anything());
+  return _getJestGlobals().expect.anything();
+});
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist nested mock factories that use an imported \`jest\`: nested mock factories that use an imported \`jest\` 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  jest.mock('b', () => jest.fn());
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  _getJestObj().mock('b', () => _getJestObj().fn());
+  return _getJestObj().fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist other imports from \`@jest/globals\` within a mock factory: other imports from \`@jest/globals\` within a mock factory 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+jest.mock('a', () => [
+  expect.anything(),
+  expect(1),
+  renamedTest,
+  JestGlobals.expect.anything(),
+  JestGlobals?.jest.fn(),
+]);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => [
+  _getJestGlobals().expect.anything(),
+  (0, _getJestGlobals().expect)(1),
+  _getJestGlobals().test,
+  _getJestGlobals().expect.anything(),
+  _getJestGlobals()?.jest.fn(),
+]);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import {expect, jest, test as renamedTest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist read through a cast of a \`@jest/globals\` namespace within a mock factory: read through a cast of a \`@jest/globals\` namespace within a mock factory 1`] = `
+
+
+import * as JestGlobals from '@jest/globals';
+
+jest.mock('a', () => (JestGlobals as any).expect);
+          
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import * as _jestGlobals from '@jest/globals';
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => _getJestGlobals().expect);
+function _getJestGlobals() {
+  return _jestGlobals;
+}
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist required \`jest\` within \`jest\`: required \`jest\` within \`jest\` 1`] = `
 
 const {jest} = require('@jest/globals');
@@ -1425,21 +3319,115 @@ jest.mock('some-module', () => {
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+exports[`babel 8 babel-plugin-jest-hoist shadowed \`expect\` within a mock factory: shadowed \`expect\` within a mock factory 1`] = `
 
-const useMock = true;
-if (useMock) jest.mock('./dep');
+import {expect, jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const expect = {anything: () => 'own'};
+  return expect.anything();
+});
 
 
       ↓ ↓ ↓ ↓ ↓ ↓
 
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const expect = {
+    anything: () => 'own',
+  };
+  return expect.anything();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {expect, jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist shadowed \`jest\` within a mock factory: shadowed \`jest\` within a mock factory 1`] = `
+
+import {jest} from '@jest/globals';
+
+jest.mock('a', () => {
+  const jest = {fn: () => 'own'};
+  return jest.fn();
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a', () => {
+  const jest = {
+    fn: () => 'own',
+  };
+  return jest.fn();
+});
+function _getJestObj() {
+  return _jest;
+}
+import {jest} from '@jest/globals';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statements with a label: statements with a label 1`] = `
+
+require('x');
+
+first: jest.mock('a');
+second: if (process.env.MOCK) jest.mock('b');
+third: {
+  require('y');
+  jest.mock('c');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+first: _getJestObj().mock('a');
+second: if (process.env.MOCK) _getJestObj().mock('b');
 function _getJestObj() {
   const {jest} = require('@jest/globals');
   _getJestObj = () => jest;
   return jest;
 }
-const useMock = true;
-if (useMock) _getJestObj().mock('./dep');
+require('x');
+third: {
+  _getJestObj().mock('c');
+  require('y');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist switch statement: switch statement 1`] = `
+
+require('x');
+
+switch (process.env.MODE) {
+  case 'a':
+    jest.mock('a');
+    break;
+  default:
+    jest.mock('b');
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+switch (process.env.MODE) {
+  case 'a':
+    _getJestObj().mock('a');
+    break;
+  default:
+    _getJestObj().mock('b');
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 

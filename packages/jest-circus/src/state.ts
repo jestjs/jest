@@ -51,8 +51,8 @@ const initializeState = (state: Circus.State): Circus.State => {
   return state;
 };
 
-// A read of a global inside the vm context is slow, and this is read for every
-// event. The global is there for the environment's globals cleanup.
+// This is read for every event, and globals are slow to read if the global object
+// is contextified. The global is there for the environment's globals cleanup.
 let currentState: Circus.State;
 
 export const getState = (): Circus.State => currentState;

@@ -30,9 +30,9 @@
  *
  * Read the `modules` numbers: the total minus a run of the same project that
  * loads no modules. They still include resolving and compiling the modules. To
- * compare two revisions, alternate between them and rebuild each time. The cost
- * of the cache depends on the operating system and the file system, so name
- * both when you report numbers.
+ * compare two revisions, use `yarn compare-benchmark`. The cost of the cache
+ * depends on the operating system and the file system, so name both when you
+ * report numbers.
  */
 
 import * as assert from 'node:assert';
@@ -40,7 +40,9 @@ import {createRequire} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {measureJest} from '../../../benchmarks/measureJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -206,12 +208,12 @@ module.exports = {
   }
 }
 
-function runJest(
+function takeSample(
   project: string,
   workers: number,
   {load, warm}: {load: boolean; warm: boolean},
 ): Sample {
-  const {cpu, processes, wall} = measureJest(
+  const {cpu, processes, wall} = runJestWithCpuTime(
     project,
     [`--maxWorkers=${workers}`],
     {
@@ -229,29 +231,34 @@ function runJest(
   return {cpu, wall};
 }
 
-function median(values: Array<number>) {
-  return values.toSorted((left, right) => left - right)[
-    Math.floor(values.length / 2)
-  ];
-}
+const getSorted = (samples: Array<Sample>, key: keyof Sample) =>
+  samples.map(sample => sample[key]).sort((left, right) => left - right);
 
-function format(samples: Array<number>) {
-  const list = samples.map(sample => sample.toFixed(0)).join(' ');
-  return `${median(samples).toFixed(0)} ms (${list})`;
-}
+const format = (sortedSamples: Array<number>) =>
+  `${median(sortedSamples).toFixed(0)} ms (${formatSamples(sortedSamples)})`;
 
-function report(name: string, startup: Array<Sample>, runs: Array<Sample>) {
+function report(
+  title: string,
+  name: string,
+  startup: Array<Sample>,
+  runs: Array<Sample>,
+) {
   for (const key of ['wall', 'cpu'] as const) {
-    const total = runs.map(sample => sample[key]);
-    const startupOnly = startup.map(sample => sample[key]);
+    const total = getSorted(runs, key);
+    const startupOnly = getSorted(startup, key);
     const modules = median(total) - median(startupOnly);
     console.log(
       `${name} ${key.padEnd(4)}  modules ${modules.toFixed(0)} ms   total ${format(total)}   startup ${format(startupOnly)}`,
     );
+    reportResult({
+      name: `${title}, ${name}: modules ${key}`,
+      unit: 'ms',
+      value: modules,
+    });
   }
 }
 
-function reportCacheSize() {
+function reportCacheSize(title: string) {
   const sizes = fs
     .readdirSync(cacheDirectory, {recursive: true, withFileTypes: true})
     .filter(entry => entry.isFile())
@@ -260,6 +267,11 @@ function reportCacheSize() {
   console.log(
     `cache directory  ${megabytes.toFixed(1)} MB in ${sizes.length} files`,
   );
+  reportResult({
+    name: `${title}: cache directory`,
+    unit: 'MB',
+    value: megabytes,
+  });
 }
 
 function clearCache() {
@@ -273,11 +285,14 @@ function measure(name: string, scenario: Scenario) {
 
   function runRound() {
     clearCache();
-    const coldStartup = runJest(project, workers, {load: false, warm: false});
-    const warmStartup = runJest(project, workers, {load: false, warm: true});
+    const coldStartup = takeSample(project, workers, {
+      load: false,
+      warm: false,
+    });
+    const warmStartup = takeSample(project, workers, {load: false, warm: true});
     clearCache();
-    const cold = runJest(project, workers, {load: true, warm: false});
-    const warm = runJest(project, workers, {load: true, warm: true});
+    const cold = takeSample(project, workers, {load: true, warm: false});
+    const warm = takeSample(project, workers, {load: true, warm: true});
     return {cold, coldStartup, warm, warmStartup};
   }
 
@@ -286,17 +301,20 @@ function measure(name: string, scenario: Scenario) {
   const rounds = Array.from({length: ROUNDS}, runRound);
 
   console.log(`${name}: ${moduleCount} modules, ${workers} worker(s)`);
+  const title = `${name}, ${moduleCount} modules, ${workers} worker(s)`;
   report(
+    title,
     'cold',
     rounds.map(round => round.coldStartup),
     rounds.map(round => round.cold),
   );
   report(
+    title,
     'warm',
     rounds.map(round => round.warmStartup),
     rounds.map(round => round.warm),
   );
-  reportCacheSize();
+  reportCacheSize(title);
 }
 
 try {
