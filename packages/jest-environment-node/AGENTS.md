@@ -17,7 +17,7 @@ Key members every environment must provide:
 
 **Export conditions**: `['node', 'node-addons']` by default. Override via `testEnvironmentOptions.customExportConditions`.
 
-**Global object**: The context is created with `vm.constants.DONT_CONTEXTIFY`, so `global` is an ordinary global object. Don't pass an object to `createContext()`: Node then intercepts every access to a global, which makes reading one about 100 times slower.
+**Global object**: The context is created with `vm.constants.DONT_CONTEXTIFY`, so `global` is an ordinary global object. Don't pass an object to `createContext()`: Node then intercepts every access to a global, which makes reading one about 100 times slower. When you change how the global object is created, run `node packages/expect/__benchmarks__/sandbox.mts toEqual-array` before and after. It loads `build/`, so run `yarn build:js` before each run.
 
 **`GlobalsCleaner`**: Remembers the values that are on `global` at the end of the constructor. At teardown, it cleans up the values that aren't among them. This is how the built-ins and Jest's own globals survive while user-created globals are cleaned up. A value that a test overwrote or deleted before teardown isn't cleaned up.
 
