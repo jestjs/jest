@@ -9,11 +9,13 @@
  * Measures what passing assertions and a failing `toBe` cost. A failure also
  * creates an error with a stack and a message, which adds up in code that
  * retries until an assertion passes. `expect()` creates functions for every
- * registered matcher, so each case also runs with many custom matchers, as a
- * library like `jest-extended` adds.
+ * registered matcher, so each of these cases also runs with many custom
+ * matchers, as a library like `jest-extended` adds.
  *
- * The time of a failing `toEqual` of many objects goes to the message, which
- * `jest-matcher-utils`, `jest-diff` and `pretty-format` create.
+ * A failing `toEqual` of many objects and a failing `toMatchObject` of a deep
+ * object run only with the built-in matchers. The time of the `toEqual` goes to
+ * the message, which `jest-matcher-utils`, `jest-diff` and `pretty-format`
+ * create.
  *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/expect/__benchmarks__/test.mts

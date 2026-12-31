@@ -34,7 +34,8 @@ export type Exception = any; // Since in JS anything can be thrown as an error.
 export type FormattedError = string; // String representation of error.
 export type Hook = {
   asyncError: Error;
-  fn: HookFn;
+  /** `undefined` once the describe block has finished. */
+  fn: HookFn | undefined;
   type: HookType;
   parent: DescribeBlock;
   seenDone: boolean;
@@ -300,7 +301,8 @@ export type TestEntry = {
   asyncError: Exception; // Used if the test failure contains no usable stack trace
   errors: Array<TestError>;
   retryReasons: Array<TestError>;
-  fn: TestFn;
+  /** `undefined` once the describe block has finished. */
+  fn: TestFn | undefined;
   invocations: number;
   mode: TestMode;
   concurrent: boolean;

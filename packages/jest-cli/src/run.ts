@@ -62,7 +62,10 @@ async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check)
+    .check(argv => {
+      args.checkBooleanValues(rawArgv);
+      return args.check(argv as Config.Argv);
+    })
     .parse();
 }
 

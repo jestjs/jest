@@ -71,6 +71,7 @@ const runTestFile = async (
   const {globals, snapshotState} = await initialize({
     config,
     environment,
+    formatStack: Error.prepareStackTrace,
     globalConfig,
     localRequire: runtime.requireModule.bind(runtime),
     parentProcess: process,
