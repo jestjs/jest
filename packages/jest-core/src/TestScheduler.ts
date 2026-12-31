@@ -346,9 +346,6 @@ class TestScheduler {
                 testRunnerOptions,
               );
             }
-
-            // The parallel runner doesn't wait for its listeners.
-            await this._bailing;
           }
         } catch (error) {
           if (!watcher.isInterrupted()) {

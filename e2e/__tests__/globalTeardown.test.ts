@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import {createDirectory} from 'jest-util';
 import {cleanup, runYarnInstall, writeFiles} from '../Utils';
-import runJest, {json as runWithJson, runContinuous} from '../runJest';
+import runJest, {runContinuous, json as runWithJson} from '../runJest';
 
 const DIR = path.join(tmpdir(), 'jest-global-teardown');
 const project1DIR = path.join(tmpdir(), 'jest-global-teardown-project-1');
@@ -145,6 +145,9 @@ test('globalTeardown works with ESM modules', () => {
 });
 
 describe('after an error', () => {
+  // Without this, Jest runs a few fast test files in band.
+  const useWorkers = ['--workerIdleMemoryLimit=1GB'];
+
   const count = (output: string, text: string) => output.split(text).length - 1;
 
   const teardown = (name: string, error?: string) =>
@@ -153,43 +156,53 @@ describe('after an error', () => {
       ${error ? `throw new Error('${error}');` : ''}
     };`;
 
-  test('every globalTeardown runs, and every error is reported', () => {
-    const project = (name: string, error?: string) => ({
-      [`${name}/a.test.js`]: "test('passes', () => {});",
-      [`${name}/package.json`]: JSON.stringify({
-        jest: {globalTeardown: '<rootDir>/teardown.js'},
-      }),
-      [`${name}/teardown.js`]: teardown(name, error),
-    });
-    writeFiles(errorDir, {
-      ...project('one', 'one failed'),
-      ...project('two'),
-      ...project('three', 'three failed'),
-      'package.json': JSON.stringify({
-        jest: {
-          projects: ['<rootDir>/one', '<rootDir>/two', '<rootDir>/three'],
-        },
-      }),
-    });
+  test.each([
+    ['', "test('passes', () => {});", []],
+    [
+      ' after `--bail`',
+      "test('fails', () => { throw new Error('test failed'); });",
+      ['--bail'],
+    ],
+  ])(
+    'every globalTeardown runs%s, and every error is reported',
+    (_, testCode, args) => {
+      const project = (name: string, error?: string) => ({
+        [`${name}/a.test.js`]: testCode,
+        [`${name}/package.json`]: JSON.stringify({
+          jest: {globalTeardown: '<rootDir>/teardown.js'},
+        }),
+        [`${name}/teardown.js`]: teardown(name, error),
+      });
+      writeFiles(errorDir, {
+        ...project('one', 'one failed'),
+        ...project('two'),
+        ...project('three', 'three failed'),
+        'package.json': JSON.stringify({
+          jest: {
+            projects: ['<rootDir>/one', '<rootDir>/two', '<rootDir>/three'],
+          },
+        }),
+      });
 
-    const {exitCode, stderr, stdout} = runJest(errorDir);
+      const {exitCode, stderr, stdout} = runJest(errorDir, args);
 
-    expect(stdout.split('\n').sort()).toEqual([
-      'teardown one',
-      'teardown three',
-      'teardown two',
-    ]);
-    expect(stderr).toMatch(/globalTeardown - .*reason: one failed/);
-    expect(stderr).toMatch(/one[/\\]teardown\.js:3:/);
-    expect(stderr).toMatch(/globalTeardown - .*reason: three failed/);
-    expect(stderr).toMatch(/three[/\\]teardown\.js:3:/);
-    expect(exitCode).toBe(1);
-  });
+      expect(stdout.split('\n').sort()).toEqual([
+        'teardown one',
+        'teardown three',
+        'teardown two',
+      ]);
+      expect(stderr).toMatch(/globalTeardown - .*reason: one failed/);
+      expect(stderr).toMatch(/one[/\\]teardown\.js:3:/);
+      expect(stderr).toMatch(/globalTeardown - .*reason: three failed/);
+      expect(stderr).toMatch(/three[/\\]teardown\.js:3:/);
+      expect(exitCode).toBe(1);
+    },
+  );
 
   test.each([
     ['in band', ['--runInBand']],
-    ['with a worker', ['--maxWorkers=1', '--workerIdleMemoryLimit=1GB']],
-    ['with two workers', ['--maxWorkers=2']],
+    ['with a worker', ['--maxWorkers=1', ...useWorkers]],
+    ['with two workers', ['--maxWorkers=2', ...useWorkers]],
   ])('it runs once if it throws after `--bail` %s', (_, args) => {
     writeFiles(errorDir, {
       'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
@@ -222,14 +235,19 @@ describe('after an error', () => {
         },
       }),
       'teardown.js': `module.exports = async () => {
-        console.log('teardown ran');
+        console.log('teardown started');
         await new Promise(resolve => setTimeout(resolve, 1000));
+        console.log('teardown finished');
       };`,
     });
 
-    const {exitCode, stdout} = runJest(errorDir, ['--bail', '--maxWorkers=2']);
+    const {exitCode, stdout} = runJest(errorDir, [
+      '--bail',
+      '--maxWorkers=2',
+      ...useWorkers,
+    ]);
 
-    expect(stdout).toBe('teardown ran');
+    expect(stdout).toBe('teardown started\nteardown finished');
     expect(exitCode).toBe(3);
   });
 

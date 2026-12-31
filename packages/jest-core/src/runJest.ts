@@ -413,15 +413,7 @@ export default async function runJest({
   }
 
   let scheduler: Awaited<ReturnType<typeof createTestScheduler>> | undefined;
-  const runGlobalTeardown = async () => {
-    if (!hasTests || scheduler?.didRunGlobalTeardown) {
-      return;
-    }
-    performance.mark('jest/globalTeardown:start');
-    await runGlobalHook({allTests, globalConfig, moduleName: 'globalTeardown'});
-    performance.mark('jest/globalTeardown:end');
-  };
-
+  const errors: Array<unknown> = [];
   let results: AggregatedResult;
   try {
     if (changedFilesPromise) {
@@ -461,21 +453,35 @@ export default async function runJest({
   } catch (error) {
     // For example, a reporter threw. What `globalSetup` started still has to be
     // stopped.
-    try {
-      await runGlobalTeardown();
-    } catch (teardownError) {
-      throw new AggregateError(
-        [error, teardownError],
-        'Jest: Got an error during the run, and another one running globalTeardown',
-      );
-    }
-    throw error;
+    errors.push(error);
   }
 
-  await runGlobalTeardown();
+  if (hasTests && !scheduler?.didRunGlobalTeardown) {
+    performance.mark('jest/globalTeardown:start');
+    try {
+      await runGlobalHook({
+        allTests,
+        globalConfig,
+        moduleName: 'globalTeardown',
+      });
+    } catch (error) {
+      errors.push(error);
+    }
+    performance.mark('jest/globalTeardown:end');
+  }
+
+  if (errors.length > 1) {
+    throw new AggregateError(
+      errors,
+      'Jest: Got an error during the run, and another one running globalTeardown',
+    );
+  }
+  if (errors.length === 1) {
+    throw errors[0];
+  }
 
   performance.mark('jest/processResults:start');
-  await processResults(results, {
+  await processResults(results!, {
     collectHandles,
     json: globalConfig.json,
     onComplete,
