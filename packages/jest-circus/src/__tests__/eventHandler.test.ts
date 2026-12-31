@@ -93,7 +93,7 @@ test('filters both thrown errors and late beforeAll rejections by test name', as
         [{cause: reason}, hook.asyncError],
       ],
     },
-    {tests: [{errors: []}]},
+    {children: [{errors: []}]},
   ]);
 });
 
