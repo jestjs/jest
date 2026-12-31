@@ -1609,6 +1609,56 @@ require('./a');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a function in a constant that reads a constant: module name from a function in a constant that reads a constant 1`] = `
+
+const base = './a';
+const getName = () => base;
+require('./b');
+
+jest.mock(getName(), () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+const getName = () => base;
+_getJestObj().mock(getName(), () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./b');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a function that reads a constant: module name from a function that reads a constant 1`] = `
+
+const base = './a';
+function getName() {
+  return base;
+}
+require('./b');
+
+jest.mock(getName(), () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+_getJestObj().mock(getName(), () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function getName() {
+  return base;
+}
+require('./b');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from a loop variable and a \`catch\` parameter: module name from a loop variable and a \`catch\` parameter 1`] = `
 
 require('x');
@@ -3951,6 +4001,56 @@ function _getJestObj() {
   return jest;
 }
 require('./a');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a function in a constant that reads a constant: module name from a function in a constant that reads a constant 1`] = `
+
+const base = './a';
+const getName = () => base;
+require('./b');
+
+jest.mock(getName(), () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+const getName = () => base;
+_getJestObj().mock(getName(), () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./b');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a function that reads a constant: module name from a function that reads a constant 1`] = `
+
+const base = './a';
+function getName() {
+  return base;
+}
+require('./b');
+
+jest.mock(getName(), () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const base = './a';
+_getJestObj().mock(getName(), () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function getName() {
+  return base;
+}
+require('./b');
 
 `;
 

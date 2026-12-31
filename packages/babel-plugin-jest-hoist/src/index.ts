@@ -423,22 +423,46 @@ function readsVariableOfBlock(binding: Binding): boolean {
   });
 }
 
+function getReferencedIdentifiers(path: NodePath): Set<NodePath<Identifier>> {
+  const ids = new Set<NodePath<Identifier>>();
+  if (path.isReferencedIdentifier()) {
+    ids.add(path as NodePath<Identifier>);
+  } else {
+    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+    path.traverse(IDVisitor, {ids});
+  }
+  return ids;
+}
+
 // The module name runs with the hoisted call, so a variable of the same scope
 // that it uses must move with the call.
 function hoistVariablesOfModuleName(moduleName: NodePath): void {
-  const ids = new Set<NodePath<Identifier>>();
-  if (moduleName.isReferencedIdentifier()) {
-    ids.add(moduleName as NodePath<Identifier>);
-  } else {
-    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
-    moduleName.traverse(IDVisitor, {ids});
+  const checkedFunctions = new Set<Node>();
+
+  // A function of the same scope that the module name can call runs with the
+  // hoisted call, so what it reads needs a value there too.
+  function hoistVariablesOfFunction(fn: NodePath): void {
+    if (checkedFunctions.has(fn.node)) {
+      return;
+    }
+    checkedFunctions.add(fn.node);
+    for (const id of getReferencedIdentifiers(fn)) {
+      hoistVariableOfIdentifier(id);
+    }
   }
 
-  for (const id of ids) {
+  function hoistVariableOfIdentifier(id: NodePath<Identifier>): void {
     const {name} = id.node;
     const binding = id.scope.getBinding(name);
     if (!binding || COVERAGE_VARIABLE.test(name)) {
-      continue;
+      return;
+    }
+    if (
+      binding.scope === moduleName.scope &&
+      binding.path.isFunctionDeclaration()
+    ) {
+      hoistVariablesOfFunction(binding.path);
+      return;
     }
     const blockOfVar = getBlockOfVar(binding, moduleName);
     const loop = binding.path.parentPath?.parentPath;
@@ -453,7 +477,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         (loop?.isFor() === true &&
           moduleName.findParent(path => path === loop) != null))
     ) {
-      continue;
+      return;
     }
 
     // An import has a value at the top when the output keeps ES modules,
@@ -462,7 +486,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
       const program = binding.scope.getProgramParent().path.node as Program;
       const imports = importsInModuleNames.get(program) ?? [];
       importsInModuleNames.set(program, [...imports, {id: id.node, path: id}]);
-      continue;
+      return;
     }
 
     const collected = new Set<VariableDeclarator>();
@@ -484,7 +508,13 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         for (const node of collected) {
           hoistedVariables.add(node);
         }
-        continue;
+        for (const dependency of collectedBindings) {
+          const init = dependency.path.get('init');
+          if (!Array.isArray(init) && init.isFunction()) {
+            hoistVariablesOfFunction(init);
+          }
+        }
+        return;
       }
     }
 
@@ -495,6 +525,10 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         'or `jest.doMock`, which is not hoisted.\n',
       ReferenceError,
     );
+  }
+
+  for (const id of getReferencedIdentifiers(moduleName)) {
+    hoistVariableOfIdentifier(id);
   }
 }
 

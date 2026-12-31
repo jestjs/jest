@@ -1176,6 +1176,41 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'module name from a function that reads a constant': {
+        code: formatResult(`
+          const base = './a';
+          function getName() {
+            return base;
+          }
+          require('./b');
+
+          jest.mock(getName(), () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a function in a constant that reads a constant': {
+        code: formatResult(`
+          const base = './a';
+          const getName = () => base;
+          require('./b');
+
+          jest.mock(getName(), () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a function that reads a value without a constant': {
+        code: formatResult(`
+          const base = load();
+          function getName() {
+            return base;
+          }
+
+          jest.mock(getName(), () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
+      },
       'module name from a `var` that its block declares': {
         code: formatResult(`
           try {
