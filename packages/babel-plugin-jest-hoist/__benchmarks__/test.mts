@@ -8,7 +8,8 @@
 /**
  * Measures one pass of the plugin over a test file that is already parsed.
  * Parsing and printing are left out: they take most of a transform, and the
- * share of the plugin is smaller than their noise.
+ * share of the plugin is smaller than their noise. The time includes Babel's
+ * copy of the syntax tree and its traversal, which is most of `no mocks`.
  *
  * Each case runs with 10 and with 200 mocks. If the time per mock is clearly
  * higher at the larger size, a cost grows faster than the number of mocks.
@@ -31,7 +32,7 @@ const CASES = {
   'conditional mocks next to other code': (index: number) =>
     `if (process.env.MOCK_${index}) {\n  setup(${index});\n  jest.mock('./module${index}', () => ({value: ${index}}));\n}`,
   'mocks with a constant': (index: number) =>
-    `const mockValue${index} = {value: ${index}};\njest.mock('./module${index}', () => mockValue${index});`,
+    `const value${index} = {value: ${index}};\njest.mock('./module${index}', () => value${index});`,
   'no mocks': (index: number) => `setup(${index});`,
   'top-level mocks': (index: number) =>
     `jest.mock('./module${index}', () => ({value: ${index}}));`,
@@ -52,17 +53,28 @@ function createTestFile(name: Case, mockCount: number) {
 
 const babelOptions = {babelrc: false, configFile: false, plugins: [jestHoist]};
 
-function assertReplacesJest(name: Case, code: string, mockCount: number) {
+// A call next to other code stays in its block, below the imports.
+const CASES_WITHOUT_HOISTED_CALLS = new Set<Case>([
+  'conditional mocks next to other code',
+  'no mocks',
+]);
+
+function assertHoists(name: Case, code: string, mockCount: number) {
   const output = transformFromAstSync(parseSync(code, babelOptions)!, code, {
     ...babelOptions,
     compact: false,
   })!.code!;
-  const replacedCalls = output.match(/_getJestObj\(\)\.mock\(/g);
+  const aboveImports = output.slice(0, output.indexOf('import module0'));
 
   assert.strictEqual(
-    replacedCalls?.length ?? 0,
-    name === 'no mocks' ? 0 : mockCount,
-    `${name}: wrong number of calls with the getter`,
+    aboveImports.match(/_getJestObj\(\)\.mock\(/g)?.length ?? 0,
+    CASES_WITHOUT_HOISTED_CALLS.has(name) ? 0 : mockCount,
+    `${name}: wrong number of calls above the imports`,
+  );
+  assert.strictEqual(
+    aboveImports.match(/const value\d+ =/g)?.length ?? 0,
+    name === 'mocks with a constant' ? mockCount : 0,
+    `${name}: wrong number of constants above the imports`,
   );
 }
 
@@ -71,7 +83,7 @@ const suite = new Suite({reporter: createTableReporter('ms')});
 for (const name of Object.keys(CASES) as Array<Case>) {
   for (const mockCount of MOCK_COUNTS) {
     const code = createTestFile(name, mockCount);
-    assertReplacesJest(name, code, mockCount);
+    assertHoists(name, code, mockCount);
 
     const ast = parseSync(code, babelOptions)!;
     suite.add(`${name}, ${mockCount}`, () => {
