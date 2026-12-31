@@ -255,7 +255,16 @@ describe('after an error', () => {
     {
       name: 'throws a frozen error',
       teardownCode:
-        "module.exports = () => { throw Object.freeze(new Error('one failed')); };",
+        "module.exports = () => {\n  throw Object.freeze(new TypeError('one failed'));\n};",
+      transformCode: '',
+      // Where it was thrown, not where Jest copied it.
+      where: /TypeError: Jest: Got error .*\n\s+at .*one[/\\]teardown\.js:2:/,
+    },
+    {
+      name: 'throws a value that cannot be printed',
+      reason: /a value that cannot be printed/,
+      teardownCode:
+        "module.exports = () => { throw {toJSON() { throw new Error('no'); }}; };",
       transformCode: '',
     },
     {
@@ -263,7 +272,13 @@ describe('after an error', () => {
       teardownCode: 'module.exports = () => {};',
       transformCode: "throw new Error('one failed');",
     },
-  ])('the others run if one $name', ({teardownCode, transformCode}) => {
+  ])('the others run if one $name', testCase => {
+    const {
+      reason = /one failed/,
+      teardownCode,
+      transformCode,
+      where,
+    } = testCase;
     writeFiles(errorDir, {
       'one/a.test.js': "test('passes', () => {});",
       'one/package.json': JSON.stringify({
@@ -287,7 +302,12 @@ describe('after an error', () => {
     const {exitCode, stderr, stdout} = runJest(errorDir);
 
     expect(stdout).toBe('teardown two');
-    expect(stderr).toMatch(/globalTeardown - .*reason: .*one failed/);
+    expect(stderr).toMatch(
+      new RegExp(`globalTeardown - .*reason: .*${reason.source}`),
+    );
+    if (where) {
+      expect(stderr).toMatch(where);
+    }
     expect(exitCode).toBe(1);
   });
 

@@ -8,6 +8,7 @@
 import type {Test} from '@jest/test-result';
 import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
+import {separateMessageFromStack} from 'jest-message-util';
 import {isError} from 'jest-util';
 import prettyFormat from 'pretty-format';
 
@@ -87,23 +88,30 @@ function describeError(
   moduleName: string,
   modulePath: string,
 ): Error {
-  // The message of some errors is read-only.
-  if (
-    isError(error) &&
-    Reflect.set(
-      error,
-      'message',
-      `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`,
-    )
-  ) {
-    return error;
-  }
+  const getMessage = (reason: string) =>
+    `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${reason}`;
 
-  return new Error(
-    `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${prettyFormat(
-      error,
-      {maxDepth: 3},
-    )}`,
-    {cause: error},
-  );
+  // Reading or printing what was thrown can throw too.
+  try {
+    if (!isError(error)) {
+      return new Error(getMessage(prettyFormat(error, {maxDepth: 3})), {
+        cause: error,
+      });
+    }
+
+    const message = getMessage(error.message);
+    if (Reflect.set(error, 'message', message)) {
+      return error;
+    }
+
+    // The message of some errors is read-only.
+    const copy = new Error(message, {cause: error});
+    const {stack} = separateMessageFromStack(error.stack ?? '');
+    copy.stack = `${error.name}: ${message}\n${stack}`;
+    return copy;
+  } catch {
+    return new Error(getMessage('a value that cannot be printed'), {
+      cause: error,
+    });
+  }
 }
