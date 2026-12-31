@@ -270,12 +270,14 @@ function collectV8Coverage(testResults: Array<TestResult>) {
 }
 
 const saveRawCoverage = (reporter: ReturnType<typeof collectV8Coverage>) =>
-  Array.from(reporter.getRawCoverage(), coverage => JSON.stringify(coverage));
+  Array.from(reporter.unstable_getRawCoverage(), coverage =>
+    JSON.stringify(coverage),
+  );
 
 function loadRawCoverage(lines: Array<string>) {
   const reporter = collectV8Coverage([]);
   for (const line of lines) {
-    reporter.addRawCoverage(JSON.parse(line));
+    reporter.unstable_addRawCoverage(JSON.parse(line));
   }
   return reporter;
 }

@@ -447,7 +447,7 @@ describe('getCoverageMap', () => {
   });
 });
 
-describe('getRawCoverage', () => {
+describe('unstable_getRawCoverage', () => {
   const url = path.resolve('module.js');
   const code = `${'x'.repeat(100)}\n`;
   const getResult = (...counts) => ({
@@ -498,8 +498,10 @@ describe('getRawCoverage', () => {
 
     const mergingReporter = createReporter();
     for (const shard of [results.slice(0, 2), results.slice(2)]) {
-      for (const coverage of collect(shard).getRawCoverage()) {
-        mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(coverage)));
+      for (const coverage of collect(shard).unstable_getRawCoverage()) {
+        mergingReporter.unstable_addRawCoverage(
+          JSON.parse(JSON.stringify(coverage)),
+        );
       }
     }
     const merged = await mergingReporter.getCoverageMap(new Set());
@@ -512,7 +514,7 @@ describe('getRawCoverage', () => {
       getResult(1),
       getResult(0),
       getResult(1),
-    ]).getRawCoverage();
+    ]).unstable_getRawCoverage();
 
     expect(others).toEqual([]);
     expect(coverage.results.map(({count}) => count)).toEqual([2, 1]);
@@ -526,7 +528,7 @@ describe('getRawCoverage', () => {
     fs.writeFileSync(file, code);
     const {result} = getResult(1);
     const saved = [
-      ...collect([{result: {...result, url: file}}]).getRawCoverage(),
+      ...collect([{result: {...result, url: file}}]).unstable_getRawCoverage(),
     ];
     fs.rmSync(path.dirname(file), {recursive: true});
 
@@ -534,7 +536,7 @@ describe('getRawCoverage', () => {
     expect(saved[0]).not.toHaveProperty('transform');
 
     const reporter = createReporter();
-    reporter.addRawCoverage(saved[0]);
+    reporter.unstable_addRawCoverage(saved[0]);
     const map = await reporter.getCoverageMap(new Set());
     expect(map.files()).toEqual([file]);
   });
@@ -563,12 +565,14 @@ describe('getRawCoverage', () => {
     }
     const {result} = getResult(1);
     const reporter = collect([{result: {...result, url: file}}]);
-    const saved = [...reporter.getRawCoverage()];
+    const saved = [...reporter.unstable_getRawCoverage()];
     const expected = await reporter.getCoverageMap(new Set());
     fs.rmSync(directory, {recursive: true});
 
     const mergingReporter = createReporter();
-    mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(saved[0])));
+    mergingReporter.unstable_addRawCoverage(
+      JSON.parse(JSON.stringify(saved[0])),
+    );
     const merged = await mergingReporter.getCoverageMap(new Set());
 
     expect(expected.files()).toEqual([original]);
@@ -582,7 +586,9 @@ describe('getRawCoverage', () => {
       result: {...result, url: path.resolve('broken.js')},
     };
 
-    const saved = [...collect([broken, getResult(1)]).getRawCoverage()];
+    const saved = [
+      ...collect([broken, getResult(1)]).unstable_getRawCoverage(),
+    ];
 
     expect(saved).toEqual([
       {kind: 'unreadable', url: broken.result.url},
@@ -591,7 +597,7 @@ describe('getRawCoverage', () => {
 
     // It was tested, so it is not added as an untested file either
     const reporter = createReporter();
-    reporter.addRawCoverage(saved[0]);
+    reporter.unstable_addRawCoverage(saved[0]);
     const map = await reporter.getCoverageMap(
       new Set([
         {

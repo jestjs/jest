@@ -319,7 +319,7 @@ export default class CoverageReporter extends BaseReporter {
   }
 
   /** Coverage of the files that tests loaded, before it is converted. */
-  *getRawCoverage(): Generator<RawCoverage> {
+  *unstable_getRawCoverage(): Generator<RawCoverage> {
     for (const filePath of this._coverageMap.files()) {
       yield {
         data: this._coverageMap.fileCoverageFor(filePath).data,
@@ -349,7 +349,7 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  addRawCoverage(coverage: RawCoverage): void {
+  unstable_addRawCoverage(coverage: RawCoverage): void {
     if (coverage.kind === 'istanbul') {
       this._coverageMerger.merge({[coverage.data.path]: coverage.data});
       return;

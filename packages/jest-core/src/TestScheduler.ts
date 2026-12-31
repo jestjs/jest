@@ -433,7 +433,9 @@ class TestScheduler {
   ): Promise<void> {
     if (this._coverageReporter) {
       // The dispatcher adds the untested files, which only the merge can know.
-      this._shardWriter?.saveCoverage(this._coverageReporter.getRawCoverage());
+      this._shardWriter?.saveCoverage(
+        this._coverageReporter.unstable_getRawCoverage(),
+      );
     }
     await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
     this._shardWriter?.end({
@@ -542,7 +544,7 @@ class TestScheduler {
     );
     const savedCoverage = this._mergedShards?.coverage ?? [];
     for (const coverage of savedCoverage) {
-      this._coverageReporter.addRawCoverage(coverage);
+      this._coverageReporter.unstable_addRawCoverage(coverage);
     }
     this.addReporter(this._coverageReporter);
   }

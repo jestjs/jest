@@ -76,6 +76,7 @@ export type SummaryOptions = {
   runTime?: number;
 };
 
+/** The format can change in any release. */
 export type RawCoverage =
   | {kind: 'istanbul'; data: FileCoverageData}
   | {
