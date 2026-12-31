@@ -19,6 +19,7 @@ import type {
   Program,
   Statement,
   Super,
+  TSAsExpression,
   VariableDeclaration,
   VariableDeclarator,
 } from '@babel/types';
@@ -120,6 +121,112 @@ const IDVisitor = {
   ],
 };
 
+const ReferenceOutsideFunctionsVisitor = {
+  ...IDVisitor,
+  Function(path: NodePath) {
+    path.skip();
+  },
+};
+
+function getReferencesOutsideFunctions(
+  expression: NodePath<Expression>,
+): Array<NodePath<Identifier>> {
+  if (expression.isFunction()) {
+    return [];
+  }
+  if (expression.isIdentifier()) {
+    return [expression];
+  }
+  const ids = new Set<NodePath<Identifier>>();
+  // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+  expression.traverse(ReferenceOutsideFunctionsVisitor, {ids});
+  return [...ids];
+}
+
+const TYPE_ONLY_WRAPPERS = new Set<string>([
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+  'TypeCastExpression',
+]);
+
+function withoutTypeOnlyWrappers(expression: Expression): Expression {
+  let current = expression;
+  while (TYPE_ONLY_WRAPPERS.has(current.type)) {
+    current = (current as TSAsExpression).expression;
+  }
+  return current;
+}
+
+function isConstant(binding: Binding): boolean {
+  const init = binding.path.get('init');
+  return (
+    !Array.isArray(init) &&
+    init.isExpression() &&
+    binding.constant &&
+    binding.scope.isPure(withoutTypeOnlyWrappers(init.node), true)
+  );
+}
+
+// Collects a variable that a constant reads, and all that it reads in turn.
+// Returns `false` if one of them has no value at the top of the block, such as
+// a class or an import, so that none of them moves.
+function collectDependencies(
+  binding: Binding,
+  collected: Set<VariableDeclarator>,
+): boolean {
+  const declarator = binding.path;
+  if (!declarator.isVariableDeclarator()) {
+    return (
+      binding.kind === 'hoisted' ||
+      binding.kind === 'param' ||
+      declarator.isCatchClause()
+    );
+  }
+  if (hoistedVariables.has(declarator.node) || collected.has(declarator.node)) {
+    return true;
+  }
+  if (!isConstant(binding)) {
+    return false;
+  }
+  collected.add(declarator.node);
+
+  const init = declarator.get('init') as NodePath<Expression>;
+  return getReferencesOutsideFunctions(init).every(id => {
+    const dependency = binding.scope.bindings[id.node.name];
+    return !dependency || collectDependencies(dependency, collected);
+  });
+}
+
+// Marks a constant for a move to the top of its block, and with it the
+// variables of its scope that its value reads.
+function hoistVariable(binding: Binding): boolean {
+  const declarator = binding.path;
+  if (!declarator.isVariableDeclarator()) {
+    return false;
+  }
+  if (hoistedVariables.has(declarator.node)) {
+    return true;
+  }
+  if (!isConstant(binding)) {
+    return false;
+  }
+  hoistedVariables.add(declarator.node);
+
+  const init = declarator.get('init') as NodePath<Expression>;
+  for (const id of getReferencesOutsideFunctions(init)) {
+    const dependency = binding.scope.bindings[id.node.name];
+    const collected = new Set<VariableDeclarator>();
+    if (dependency && collectDependencies(dependency, collected)) {
+      for (const node of collected) {
+        hoistedVariables.add(node);
+      }
+    }
+  }
+  return true;
+}
+
 const FUNCTIONS = Object.create(null) as Record<
   string,
   <T extends Node>(
@@ -203,13 +310,7 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
         const binding = scope.bindings[name];
 
         if (binding?.path.isVariableDeclarator()) {
-          const {node} = binding.path;
-          const initNode = node.init;
-
-          if (initNode && binding.constant && scope.isPure(initNode, true)) {
-            hoistedVariables.add(node);
-            isAllowedIdentifier = true;
-          }
+          isAllowedIdentifier = hoistVariable(binding);
         }
       }
 
