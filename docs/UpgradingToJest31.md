@@ -123,6 +123,10 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 `--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
 
+### `--bail` with a number
+
+`--bail=<n>` now stops the run once `n` tests have failed, like the [`bail`](/docs/configuration#bail-number--boolean) option. In Jest 30 the number turned `--bail` off. `--bail <n>` works too; Jest 30 used that number as a test path pattern. If you want the pattern, put it before `--bail`. Other values, such as `--bail=oops` and an empty `--bail=`, are an error.
+
 ### Invalid `coverageThreshold` values
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
