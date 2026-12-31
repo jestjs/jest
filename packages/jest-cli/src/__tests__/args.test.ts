@@ -113,6 +113,15 @@ describe('checkBooleanValues', () => {
     ['-bi=1', 'The -i option must be true or false, but received "1".'],
     // Short for `-c -i=1`, not `--ci=1`.
     ['-ci=1', 'The -i option must be true or false, but received "1".'],
+    ['-i1', 'The -i option must be true or false, but received "1".'],
+    ['-bi1', 'The -i option must be true or false, but received "1".'],
+    ['-i-1', 'The -i option must be true or false, but received "-1".'],
+    ['-i-', 'The -i option must be true or false, but received "-".'],
+    ['-i1.5', 'The -i option must be true or false, but received "1.5".'],
+    ['-i1e3', 'The -i option must be true or false, but received "1e3".'],
+    ['-i-w=2', 'The -i option must be true or false, but received "-w=2".'],
+    // Short for `-n -o=-ci=1`, not `--no-ci=1`.
+    ['-no-ci=1', 'The -o option must be true or false, but received "-ci=1".'],
     // For example from a file with Windows line endings.
     [
       '--coverage=true\r',
@@ -147,9 +156,12 @@ describe('checkBooleanValues', () => {
     ['--no-ci'],
     ['--no-pass-with-no-tests'],
     ['--no-color=1'],
-    ['-no-ci=1'],
     ['-bi=true'],
     ['-iw=2'],
+    ['-w2'],
+    ['-iw2'],
+    ['-t-a'],
+    ['-t/a'],
     ['--bail=2'],
     ['--color=always'],
     ['--testTimeout=1'],

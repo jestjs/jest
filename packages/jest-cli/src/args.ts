@@ -108,7 +108,13 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
     }
 
     const [, names, property, value] =
-      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
+      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(
+        // `yargs` reads `-i1` and `-i-a` like `-i=1` and `-i=-a`.
+        arg.replace(
+          /^(-\w*?[a-z])(\d+(?:\.\d*)?(?:e-?\d+)?$|-$|[^\w.=].)/is,
+          '$1=$2',
+        ),
+      ) ?? [];
     if (!names) {
       continue;
     }
