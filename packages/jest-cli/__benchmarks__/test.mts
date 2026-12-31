@@ -26,16 +26,17 @@
  *
  * `wall` is the time until the process exits, `cpu` is the CPU time of the
  * process and its workers. Workers that have nothing to do show most clearly in
- * `cpu` and in the number of processes. To compare two revisions, alternate
- * between the two builds a few times: the differences can be as small as 5 ms.
+ * `cpu` and in the number of processes. To compare two revisions, use
+ * `yarn compare-benchmark`: the differences can be as small as 5 ms.
  */
 
 import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {measureJest} from '../../../benchmarks/measureJest.mts';
-import {formatSamples, median} from '../../../benchmarks/timeJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 type Case = {
   args: Array<string>;
@@ -125,12 +126,12 @@ function writeProject(name: string, {files}: Case) {
   }
 }
 
-function runJest(name: string, benchmarkCase: Case): Sample {
+function takeSample(name: string, benchmarkCase: Case): Sample {
   // Jest also stores how long the tests took there, and runs tests that it knows
   // to be fast without workers.
   fs.rmSync(cacheDirectory, {force: true, recursive: true});
 
-  const {cpu, processes, stderr, stdout, wall} = measureJest(
+  const {cpu, processes, stderr, stdout, wall} = runJestWithCpuTime(
     getProject(name),
     [
       '--no-watchman',
@@ -164,6 +165,7 @@ function report(name: string, samples: Array<Sample>) {
     console.log(
       `  ${key.padEnd(4)}  median ${median(sorted).toFixed(1)} ms (${formatSamples(sorted)})`,
     );
+    reportResult({name: `${name}: ${key}`, unit: 'ms', value: median(sorted)});
   }
 }
 
@@ -176,13 +178,13 @@ try {
   for (const [name, benchmarkCase] of cases) {
     writeProject(name, benchmarkCase);
     // Warms up the OS file cache.
-    runJest(name, benchmarkCase);
+    takeSample(name, benchmarkCase);
     samples.set(name, []);
   }
   // Taking turns spreads a slow moment of the machine over all cases.
   for (let run = 0; run < runs; run++) {
     for (const [name, benchmarkCase] of cases) {
-      samples.get(name)!.push(runJest(name, benchmarkCase));
+      samples.get(name)!.push(takeSample(name, benchmarkCase));
     }
   }
   for (const [name, caseSamples] of samples) {

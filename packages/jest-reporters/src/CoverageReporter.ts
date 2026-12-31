@@ -11,12 +11,10 @@ import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
 import chalk from 'chalk';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
-/* eslint-disable import-x/default */
 import istanbulCoverage, {type CoverageMap} from 'istanbul-lib-coverage';
 import istanbulReport from 'istanbul-lib-report';
 import libSourceMaps from 'istanbul-lib-source-maps';
 import istanbulReports from 'istanbul-reports';
-/* eslint-enable import-x/default */
 import v8toIstanbul from 'v8-to-istanbul';
 import type {
   AggregatedResult,
@@ -33,6 +31,7 @@ import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
 import createPnpVirtualResolver from './createPnpVirtualResolver';
 import getWatermarks from './getWatermarks';
+import hasExecutableCode from './hasExecutableCode';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
@@ -680,6 +679,15 @@ export default class CoverageReporter extends BaseReporter {
         if (source != null && !fs.existsSync(realPath)) {
           sourcesNotOnDisk.set(realPath, source);
         }
+      }
+
+      if (transform && !hasExecutableCode(transform.code)) {
+        return Object.fromEntries(
+          Object.values(coverageData).map(({path}) => [
+            path,
+            istanbulCoverage.createFileCoverage(path).data,
+          ]),
+        );
       }
 
       return coverageData;
