@@ -12,6 +12,7 @@
  * Without colors, code frames are not highlighted.
  */
 
+import * as assert from 'node:assert';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Suite} from 'bench-node';
@@ -59,7 +60,13 @@ for (const lineCount of [100, 2000]) {
   for (const line of [20, lineCount - 20]) {
     const stack = getStack('failed', filename, line);
     suite.add(`format error, line ${line} of ${lineCount}`, () => {
-      formatErrorStack(stack, config, {noStackTrace: false}, filename);
+      const formatted = formatErrorStack(
+        stack,
+        config,
+        {noStackTrace: false},
+        filename,
+      );
+      assert.ok(formatted.includes('getValue'));
     });
   }
 }
@@ -67,15 +74,18 @@ for (const lineCount of [100, 2000]) {
 const filename = join(rootDir, '100.test.js');
 const stack = getStack('failed', filename, 20);
 suite.add('format error, no code frame', () => {
-  formatErrorStack(
+  const formatted = formatErrorStack(
     stack,
     config,
     {noCodeFrame: true, noStackTrace: false},
     filename,
   );
+  assert.ok(formatted.includes('helper.js'));
 });
 suite.add('remove internal stack lines', () => {
-  getStackTraceLines(stack);
+  const lines = getStackTraceLines(stack);
+  assert.ok(lines.some(line => line.includes('helper.js')));
+  assert.ok(lines.every(line => !line.includes('node:internal')));
 });
 
 const longMessage = Array.from(
@@ -84,7 +94,8 @@ const longMessage = Array.from(
 ).join('\n');
 const longStack = getStack(longMessage, filename, 20);
 suite.add('separate message of 2000 lines from stack', () => {
-  separateMessageFromStack(longStack);
+  const {message} = separateMessageFromStack(longStack);
+  assert.ok(message.endsWith('"value 1999",'));
 });
 
 try {

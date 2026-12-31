@@ -26,6 +26,13 @@
  * cases, divided by the number of awaits. It is close to the noise as long as
  * promises are cheap, and can be negative.
  *
+ * `heap growth per file` comes from one more run, with `--expose-gc` and
+ * `--logHeapUsage`. It is how much the heap grows from one file to the next,
+ * over the second half of the files: the first files also pay for what Jest
+ * loads once. Jest keeps the result of each file until the run ends, so it is
+ * never zero. The tests open no handles, so a leak that needs an open socket or
+ * timer does not show.
+ *
  * Use Node 22 to look for an `AsyncLocalStorage` that a test file leaves enabled.
  * Before Node 24, each one adds work to every promise. On Node 24 and later it
  * costs nothing here, so a good result there does not rule it out. `jest-circus`
@@ -35,11 +42,9 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const STARTUP_FILES = 1;
 const DEFAULT_FILE_COUNTS = [100, 400];
@@ -72,13 +77,17 @@ const TEST_COUNT_REPORTER = path.resolve(
   import.meta.dirname,
   '../../../benchmarks/testCountReporter.mts',
 );
+const HEAP_USAGE_REPORTER = path.resolve(
+  import.meta.dirname,
+  '../../../benchmarks/heapUsageReporter.mts',
+);
 
 function writeFixture(cwd: string, name: Case, fileCount: number) {
   fs.mkdirSync(path.join(cwd, '__tests__'), {recursive: true});
 
   const manifest = {
     jest: {
-      reporters: ['default', TEST_COUNT_REPORTER],
+      reporters: ['default', TEST_COUNT_REPORTER, HEAP_USAGE_REPORTER],
       testEnvironment: 'node',
       transform: {},
     },
@@ -98,14 +107,28 @@ function writeFixture(cwd: string, name: Case, fileCount: number) {
   }
 }
 
+const fixturePath = (name: Case, fileCount: number) =>
+  path.join(root, `${name}-${fileCount}`);
+
+const createEnv = (fileCount: number) => ({
+  BENCHMARK_TESTS: String(fileCount * TESTS_PER_FILE),
+  // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
+  JEST_JASMINE: '',
+});
+
 function timeFiles(name: Case, fileCount: number) {
-  const cwd = path.join(root, `${name}-${fileCount}`);
+  const cwd = fixturePath(name, fileCount);
   writeFixture(cwd, name, fileCount);
-  return timeJest(cwd, {
-    BENCHMARK_TESTS: String(fileCount * TESTS_PER_FILE),
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
-  });
+  return sampleJestWallTimes(cwd, createEnv(fileCount));
+}
+
+function measureHeapGrowthPerFile(name: Case, fileCount: number) {
+  const heaps = runJestWithHeapUsage(
+    fixturePath(name, fileCount),
+    createEnv(fileCount),
+  );
+  const middle = Math.floor((heaps.length - 1) / 2);
+  return (heaps.at(-1)! - heaps[middle]) / (heaps.length - 1 - middle);
 }
 
 function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
@@ -113,6 +136,7 @@ function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
   const totalSamples = timeFiles(name, fileCount);
   const total = median(totalSamples);
   const perFile = (total - startup) / (fileCount - STARTUP_FILES);
+  const heapGrowthPerFile = measureHeapGrowthPerFile(name, fileCount);
 
   console.log(
     [
@@ -120,6 +144,7 @@ function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
       `total ${total.toFixed(0)} ms`,
       `startup ${startup.toFixed(0)} ms`,
       `per file ${perFile.toFixed(2)} ms`,
+      `heap growth per file ${heapGrowthPerFile.toFixed(0)} B`,
       `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
     ].join(' | '),
   );
