@@ -49,5 +49,10 @@ export type ChangedFilesResult = ChangedFiles | ChangedFilesFailure;
 
 export type RunOutcome =
   | ChangedFilesFailure
+  | {
+      kind: 'bailed';
+      /** `testResultsProcessor` has not run, and `openHandles` is not filled in. */
+      results: AggregatedResult;
+    }
   | {kind: 'completed'; results: AggregatedResult}
   | {kind: 'interrupted'; results: AggregatedResult};

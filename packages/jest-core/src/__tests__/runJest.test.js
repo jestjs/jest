@@ -10,10 +10,15 @@ import * as path from 'node:path';
 import exit from 'exit-x';
 import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
+import {hasBailed} from '../TestScheduler';
 import runJest from '../runJest';
 
 jest.mock('@jest/console');
 jest.mock('exit-x', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('../TestScheduler', () => ({
+  ...jest.requireActual('../TestScheduler'),
+  hasBailed: jest.fn(() => false),
+}));
 jest.mock(
   'test-results-processor',
   () => async results => ({...results, processed: true}),
@@ -166,6 +171,10 @@ describe('runJest with changed files', () => {
 });
 
 describe('runJest outcome', () => {
+  beforeEach(() => {
+    exit.mockClear();
+  });
+
   const run = ({
     changedFilesPromise,
     interrupted = false,
@@ -208,6 +217,24 @@ describe('runJest outcome', () => {
         testResultsProcessor: 'replacing-results-processor',
       }),
     ).resolves.toEqual({kind: 'interrupted', results: {replaced: true}});
+  });
+
+  test('is `bailed` with results that are not processed', async () => {
+    hasBailed.mockReturnValueOnce(true);
+    const onComplete = jest.fn();
+
+    const outcome = await run({
+      onComplete,
+      testResultsProcessor: 'test-results-processor',
+    });
+
+    expect(outcome).toEqual({
+      kind: 'bailed',
+      results: expect.objectContaining({numTotalTests: 0}),
+    });
+    expect(outcome.results).not.toHaveProperty('processed');
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
   });
 
   test('is the failure to find the changed files, without a run', async () => {

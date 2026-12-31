@@ -391,7 +391,7 @@ export default async function watch(
         startRun,
         testWatcher,
       });
-      await getResultsOrExit(outcome);
+      await getResultsOrExit(outcome, globalConfig);
     } catch (error) {
       // `onComplete` is not called when `runJest` throws before the end.
       isRunning = false;

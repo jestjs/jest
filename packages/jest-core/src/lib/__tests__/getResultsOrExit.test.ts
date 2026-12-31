@@ -6,8 +6,14 @@
  */
 
 import {stripVTControlCharacters as stripAnsi} from 'node:util';
+import exit from 'exit-x';
 import {makeEmptyAggregatedTestResult} from '@jest/test-result';
+import {makeGlobalConfig} from '@jest/test-utils';
 import getResultsOrExit, {exitIfChangedFilesFailed} from '../getResultsOrExit';
+
+jest.mock('exit-x', () => jest.fn());
+
+const globalConfig = makeGlobalConfig({testFailureExitCode: 7});
 
 const changedFilesFailure = {
   kind: 'changed-files-failed',
@@ -44,13 +50,28 @@ describe('getResultsOrExit', () => {
     async kind => {
       const results = makeEmptyAggregatedTestResult();
 
-      await expect(getResultsOrExit({kind, results})).resolves.toBe(results);
+      await expect(
+        getResultsOrExit({kind, results}, globalConfig),
+      ).resolves.toBe(results);
       expect(processExit).not.toHaveBeenCalled();
     },
   );
 
+  test('exits with `testFailureExitCode` after a bail and does not return', async () => {
+    const onReturn = jest.fn();
+    void getResultsOrExit(
+      {kind: 'bailed', results: makeEmptyAggregatedTestResult()},
+      globalConfig,
+    ).then(onReturn);
+    await new Promise(resolve => setImmediate(resolve));
+
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledWith(7);
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
   test('prints why the changed files are not known and exits with 1', async () => {
-    await getResultsOrExit(changedFilesFailure);
+    await getResultsOrExit(changedFilesFailure, globalConfig);
 
     expectChangedFilesExit();
   });

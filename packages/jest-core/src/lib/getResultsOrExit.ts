@@ -7,11 +7,13 @@
 
 import chalk from 'chalk';
 import type {AggregatedResult} from '@jest/test-result';
+import type {Config} from '@jest/types';
 import type {
   ChangedFilesFailure,
   ChangedFilesResult,
   RunOutcome,
 } from '../types';
+import exitAndWait from './exitAndWait';
 
 function exitWithChangedFilesFailure({message}: ChangedFilesFailure): never {
   console.error(chalk.red(`\n\n${message}`));
@@ -33,11 +35,14 @@ export async function exitIfChangedFilesFailed(
 
 export default async function getResultsOrExit(
   outcome: RunOutcome,
+  globalConfig: Config.GlobalConfig,
 ): Promise<AggregatedResult> {
   switch (outcome.kind) {
     case 'completed':
     case 'interrupted':
       return outcome.results;
+    case 'bailed':
+      return exitAndWait(globalConfig.testFailureExitCode);
     case 'changed-files-failed':
       return exitWithChangedFilesFailure(outcome);
   }
