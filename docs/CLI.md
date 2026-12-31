@@ -314,7 +314,7 @@ Merges the shards that were saved with [`--saveShard`](#--saveshardcoverageresul
 jest --mergeShards
 ```
 
-Put the files of all shards into one directory first, by default `<rootDir>/jest-shards`. Use [`--shardDirectory`](#--sharddirectorypath) for another directory.
+Put the files of all shards into one directory first, by default `<rootDir>/jest-shards`. They can also be in subdirectories of it. Use [`--shardDirectory`](#--sharddirectorypath) for another directory.
 
 What gets merged depends on what the shards saved, so `--coverage` is not needed. The command exits with an error if a shard is missing, or if the shards do not belong together.
 
@@ -349,7 +349,6 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
           path: jest-shards
           pattern: jest-shard-*
       - run: npx jest --mergeShards

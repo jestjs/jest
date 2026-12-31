@@ -73,12 +73,36 @@ test('fails without shards, and names missing, duplicated and mixed ones', async
 
   const copy = path.join(directory, 'copy.jsonl.gz');
   fs.copyFileSync(file, copy);
-  await expectError('The same shard was found more than once:\n  2/3: ');
+  await expectError(
+    `The same shard was found more than once:\n  2/3: ${copy}\n  2/3: ${file}`,
+  );
   fs.rmSync(copy);
 
   const other = await saveShard(1, 2);
   await expectError(
     `with different shard counts:\n  1/2: ${other}\n  2/3: ${file}`,
+  );
+});
+
+test('finds shards in subdirectories', async () => {
+  const moveTo = (file: string, ...subdirectory: Array<string>) => {
+    const target = path.join(directory, ...subdirectory, path.basename(file));
+    fs.mkdirSync(path.dirname(target), {recursive: true});
+    fs.renameSync(file, target);
+    return target;
+  };
+
+  const first = moveTo(await saveShard(1, 2), 'artifact-1');
+  await expectError(`Missing shard 2/2 in ${directory}`);
+
+  moveTo(await saveShard(2, 2), 'artifact-2', 'jest-shards');
+  await expect(readShards(getConfig(), contexts)).resolves.toMatchObject({
+    hasResults: true,
+  });
+
+  const duplicate = await saveShard(1, 2);
+  await expectError(
+    `The same shard was found more than once:\n  1/2: ${first}\n  1/2: ${duplicate}`,
   );
 });
 

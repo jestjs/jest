@@ -400,8 +400,9 @@ export default async function readShards(
 
   const fileNames = fs.existsSync(shardDirectory)
     ? fs
-        .readdirSync(shardDirectory)
+        .readdirSync(shardDirectory, {encoding: 'utf8', recursive: true})
         .filter(name => name.endsWith(SHARD_FILE_EXTENSION))
+        .sort()
     : [];
   if (fileNames.length === 0) {
     throw createError(
