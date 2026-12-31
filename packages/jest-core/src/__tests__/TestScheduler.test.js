@@ -18,6 +18,7 @@ import {
   SummaryReporter,
   VerboseReporter,
 } from '@jest/reporters';
+import {buildFailureTestResult} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import * as transform from '@jest/transform';
 import {TestWatcher} from 'jest-watcher';
@@ -321,6 +322,28 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
     scheduler = await createTestScheduler(makeGlobalConfig(), {});
     scheduler.addReporter(mockReporter);
   });
+
+  test.each([undefined, '', 'formatted by the runner'])(
+    'reports a custom runner error with failureMessage %p',
+    async failureMessage => {
+      const error = {message: 'failed to load the suite', stack: ''};
+      mockSerialRunner.runTests.mockImplementationOnce(
+        (_tests, _watcher, _onStart, onResult) =>
+          onResult(t, {
+            ...buildFailureTestResult(t.path, error),
+            failureMessage,
+          }),
+      );
+
+      await scheduler.scheduleTests([t], new TestWatcher({isWatchMode: false}));
+
+      const [, result] = mockReporter.onRunComplete.mock.calls[0];
+      expect(result.numFailedTestSuites).toBe(1);
+      expect(result.testResults[0].failureMessage).toContain(
+        failureMessage || error.message,
+      );
+    },
+  );
 
   test('during normal run', async () => {
     expect.hasAssertions();
