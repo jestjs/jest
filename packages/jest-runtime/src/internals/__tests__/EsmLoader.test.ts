@@ -746,13 +746,7 @@ function makeMockLoader(factory: () => unknown) {
 }
 
 function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((_resolve, _reject) => {
-    resolve = _resolve;
-    reject = _reject;
-  });
-  return {promise, reject, resolve};
+  return Promise.withResolvers<T>();
 }
 
 describe('EsmLoader async mock cache', () => {
@@ -1010,9 +1004,15 @@ describe('EsmLoader async mock cache', () => {
       expect(registries.getModuleMock('mid')).toBe(resolved);
       invariant(resolved, 'mock should have resolved');
       expect(resolved.status).toBe('evaluated');
-      expect(loader.requireEsmMock('/test.js', './dep.mjs', './dep.mjs')).toBe(
-        resolved.namespace,
+      const synchronous = loader.tryLoadGraphSync(
+        '/entry.mjs',
+        '',
+        'sync-required',
       );
+      expect(synchronous).not.toBe(LOAD_ASYNC);
+      invariant(synchronous !== LOAD_ASYNC, 'graph should load synchronously');
+      expect(synchronous.status).toBe('evaluated');
+      expect(registries.getModuleMock('mid')).toBe(resolved);
       expect(factory).toHaveBeenCalledTimes(1);
     },
   );
