@@ -6,15 +6,10 @@
  */
 
 import * as assert from 'node:assert';
-import {spawnSync} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-
-const JEST_BIN = path.resolve(
-  import.meta.dirname,
-  '../packages/jest-cli/bin/jest.js',
-);
+import {runJest} from './runJest.mts';
 
 const REPORT_CPU = `
 const {appendFileSync} = require('fs');
@@ -34,7 +29,7 @@ process.on('exit', () => {
  * in `args` or in the config, or Jest uses its normal one. `NODE_OPTIONS` from
  * `env` and from the shell is ignored.
  */
-export function measureJest(
+export function runJestWithCpuTime(
   cwd: string,
   args: Array<string>,
   env: NodeJS.ProcessEnv,
@@ -47,31 +42,12 @@ export function measureJest(
     const reportCpuFile = path.join(temporaryDirectory, 'reportCpu.js');
     fs.writeFileSync(reportCpuFile, REPORT_CPU);
 
-    const start = performance.now();
-    const {error, status, stderr, stdout} = spawnSync(
-      process.execPath,
-      [JEST_BIN, ...args],
-      {
-        cwd,
-        encoding: 'utf8',
-        env: {
-          ...process.env,
-          ...env,
-          BENCHMARK_CPU_FILE: cpuFile,
-          // Node reads a quoted path like a JSON string.
-          NODE_OPTIONS: `--require ${JSON.stringify(reportCpuFile)}`,
-        },
-      },
-    );
-    if (error) {
-      throw error;
-    }
-    const wall = performance.now() - start;
-    assert.strictEqual(
-      status,
-      0,
-      `the fixture in ${cwd} failed to run\n${stderr}`,
-    );
+    const {stderr, stdout, wall} = runJest(cwd, args, {
+      ...env,
+      BENCHMARK_CPU_FILE: cpuFile,
+      // Node reads a quoted path like a JSON string.
+      NODE_OPTIONS: `--require ${JSON.stringify(reportCpuFile)}`,
+    });
 
     const lines = fs.readFileSync(cpuFile, 'utf8').trim().split('\n');
     const cpuPerProcess = lines.filter(line => line !== 'started').map(Number);

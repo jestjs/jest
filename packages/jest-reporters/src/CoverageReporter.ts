@@ -12,12 +12,10 @@ import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
 import chalk from 'chalk';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
-/* eslint-disable import-x/default */
 import istanbulCoverage, {type CoverageMap} from 'istanbul-lib-coverage';
 import istanbulReport from 'istanbul-lib-report';
 import libSourceMaps from 'istanbul-lib-source-maps';
 import istanbulReports from 'istanbul-reports';
-/* eslint-enable import-x/default */
 import v8toIstanbul from 'v8-to-istanbul';
 import type {
   AggregatedResult,

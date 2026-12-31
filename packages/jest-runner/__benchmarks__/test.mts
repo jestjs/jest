@@ -42,12 +42,9 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  measureJestHeap,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const STARTUP_FILES = 1;
 const DEFAULT_FILE_COUNTS = [100, 400];
@@ -122,11 +119,11 @@ const createEnv = (fileCount: number) => ({
 function timeFiles(name: Case, fileCount: number) {
   const cwd = fixturePath(name, fileCount);
   writeFixture(cwd, name, fileCount);
-  return timeJest(cwd, createEnv(fileCount));
+  return sampleJestWallTimes(cwd, createEnv(fileCount));
 }
 
 function measureHeapGrowthPerFile(name: Case, fileCount: number) {
-  const heaps = measureJestHeap(
+  const heaps = runJestWithHeapUsage(
     fixturePath(name, fileCount),
     createEnv(fileCount),
   );
