@@ -15,7 +15,7 @@ import type {MergedSummary, RawCoverage} from '@jest/reporters';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {replaceRootDirInPath} from 'jest-config';
-import {invariant, pluralize} from 'jest-util';
+import {globsToMatcher, invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import type {ReplayEvent} from './ReplayRunner';
 import {
@@ -40,8 +40,8 @@ import remapCompiledCode from './remapCompiledCode';
 import {type CoverageLayout, TestCoverageReader} from './testCoverage';
 import getVersion from './version';
 
-const SEQUENCER_HINT =
-  'The `shard` method of a custom `testSequencer` has to put every test in exactly one shard.';
+const SPLIT_HINT =
+  'The tests have to be split in the same way on every machine. With a custom `testSequencer`, check its `shard` method.';
 
 // They do not use the coverage of single test files.
 const BUILT_IN_REPORTERS = new Set([
@@ -469,6 +469,12 @@ function checkTestLists([first, ...others]: Array<Shard>) {
 
 // A custom sequencer can split the same list differently on every machine.
 function checkShardTests(shards: Array<Shard>) {
+  const allTests = shards.flatMap(({header}) => header.shardTests);
+  // A test can be in the list twice, for example with `--runTestsByPath`
+  if (hashTestList(allTests) === shards[0].header.testListHash) {
+    return;
+  }
+
   const shardsByTest = new Map<string, Shard>();
 
   for (const shard of shards) {
@@ -477,19 +483,14 @@ function checkShardTests(shards: Array<Shard>) {
       const other = shardsByTest.get(key);
       if (other) {
         throw createError(
-          `${test[1]} is in shards ${getShardName(other)} and ${getShardName(shard)}. ${SEQUENCER_HINT}`,
+          `${test[1]} is in shards ${getShardName(other)} and ${getShardName(shard)}. ${SPLIT_HINT}`,
         );
       }
       shardsByTest.set(key, shard);
     }
   }
 
-  const allTests = shards.flatMap(({header}) => header.shardTests);
-  if (hashTestList(allTests) !== shards[0].header.testListHash) {
-    throw createError(
-      `Some tests are in none of the shards. ${SEQUENCER_HINT}`,
-    );
-  }
+  throw createError(`Some tests are in none of the shards. ${SPLIT_HINT}`);
 }
 
 function isPartSaved(shards: Array<Shard>, part: ShardPart): boolean {
@@ -562,14 +563,18 @@ function checkCoverageSettings(
   const coverageDirectories = shards.map(
     ({header}) => header.coverageDirectory + path.sep,
   );
-  const extensions = contexts.flatMap(({config}) =>
-    config.moduleFileExtensions.map(extension => `.${extension}`),
-  );
   // Shards in the same checkout see the output of earlier ones as changes, such
   // as snapshots, reports and saved shards.
   const canHaveCoverage = (filePath: string) =>
-    extensions.some(extension => filePath.endsWith(extension)) &&
-    coverageDirectories.every(directory => !filePath.startsWith(directory));
+    coverageDirectories.every(directory => !filePath.startsWith(directory)) &&
+    contexts.some(
+      ({config: {forceCoverageMatch, moduleFileExtensions}}) =>
+        globsToMatcher(forceCoverageMatch)(filePath) ||
+        moduleFileExtensions.some(
+          extension =>
+            extension !== 'json' && filePath.endsWith(`.${extension}`),
+        ),
+    );
 
   for (const setting of [
     'coverageProvider',

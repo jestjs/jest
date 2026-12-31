@@ -335,6 +335,17 @@ test('fails if a test is in no shard or in several', async () => {
   await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
 });
 
+test('accepts a test that is in the list twice', async () => {
+  const [test1, test2] = ['a.js', 'b.js'].map(name =>
+    path.join(directory, name),
+  );
+  const allTests = [test1, test2, test1];
+  await saveShard(1, 2, {}, {allTests, shardTests: [test1, test2]});
+  await saveShard(2, 2, {}, {allTests, shardTests: [test1]});
+
+  await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+});
+
 describe('test selection of the shards', () => {
   test.each([
     ['onlyFailures', {onlyFailures: true}],
@@ -508,12 +519,22 @@ describe('changed files that differ', () => {
   });
 
   test('fail with coverage, unless they cannot have coverage', async () => {
+    contexts = [
+      {
+        config: makeProjectConfig({
+          moduleFileExtensions: ['js', 'json'],
+          rootDir: directory,
+        }),
+      } as TestContext,
+    ];
     const options = {collectCoverage: true};
     const output = [
       'a.test.js.snap',
       'junit.xml',
+      'output.json',
       'shard-1-2.jsonl.gz.records.tmp',
       path.join('coverage-1', 'index.js'),
+      path.join('coverage-2', 'index.js'),
     ];
     await saveShard(
       1,
@@ -521,13 +542,63 @@ describe('changed files that differ', () => {
       {...options, coverageDirectory: path.join(directory, 'coverage-1')},
       {changedFiles: getChangedFiles('a.js')},
     );
-    await saveShard(2, 2, options, {
-      changedFiles: getChangedFiles('a.js', ...output),
-    });
+    await saveShard(
+      2,
+      2,
+      {...options, coverageDirectory: path.join(directory, 'coverage-2')},
+      {changedFiles: getChangedFiles('a.js', ...output)},
+    );
     await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
 
     await saveShard(2, 2, options, {changedFiles: getChangedFiles('b.js')});
     await expectError('ran with a different `changedFiles`');
+  });
+
+  test('fail with coverage if `forceCoverageMatch` has them', async () => {
+    contexts = [
+      {
+        config: makeProjectConfig({
+          forceCoverageMatch: ['**/data.json'],
+          rootDir: directory,
+        }),
+      } as TestContext,
+    ];
+    const options = {collectCoverage: true};
+    await saveShard(1, 2, options, {changedFiles: getChangedFiles('a.js')});
+    await saveShard(2, 2, options, {
+      changedFiles: getChangedFiles('a.js', 'data.json'),
+    });
+
+    await expectError('ran with a different `changedFiles`');
+  });
+
+  test('can be in the coverage directory of another checkout', async () => {
+    const rootDir = path.join(directory, 'saved');
+    const options = {
+      collectCoverage: true,
+      coverageDirectory: path.join(rootDir, 'coverage'),
+      rootDir,
+    };
+    const useCheckout = (checkout: string) => {
+      contexts = [
+        {config: makeProjectConfig({rootDir: checkout})} as TestContext,
+      ];
+    };
+    const changedFile = path.join(rootDir, 'a.js');
+    useCheckout(rootDir);
+    await saveShard(1, 2, options, {changedFiles: new Set([changedFile])});
+    await saveShard(2, 2, options, {
+      changedFiles: new Set([
+        changedFile,
+        path.join(rootDir, 'coverage', 'index.js'),
+      ]),
+    });
+    const currentRoot = path.join(directory, 'current');
+    useCheckout(currentRoot);
+
+    await expect(
+      readShards(getConfig({rootDir: currentRoot}), contexts),
+    ).resolves.toBeDefined();
   });
 });
 
