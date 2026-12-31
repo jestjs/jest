@@ -1,8 +1,0 @@
-{
-  "jest": {
-    "setupFiles": [
-      "<rootDir>/setup.js"
-    ],
-    "testEnvironment": "node"
-  }
-}

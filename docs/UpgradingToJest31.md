@@ -382,10 +382,6 @@ The Jest 29 docs suggested to install Prettier 2 as `prettier-2` for projects th
 
 If your Prettier config has no `tabWidth`, new inline snapshots are indented by 2 spaces inside the matcher call. Jest 30 indented them by 1. Existing snapshots still pass and keep their indentation until they are updated. The exception is a snapshot whose matcher call starts at the beginning of a line, outside of a test: it gets 2 more spaces the next time Jest writes a snapshot in that file.
 
-### Order of keys in snapshot files
-
-Jest sorts the keys of a snapshot file with `Intl.Collator`, where Jest 30 used the `natural-compare` package. Numbers in keys still sort by their value, so `name 2` comes before `name 10`, but some other keys can change places. A file gets the new order the next time Jest writes it, so a commit that adds or updates one snapshot can show other snapshots that moved.
-
 ## Module & Runtime Changes
 
 ### `.mts` is always ESM, `.cts` is always CommonJS

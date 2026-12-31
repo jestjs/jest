@@ -127,24 +127,6 @@ test('saveSnapshotFile() sorts numbers in keys by their value', () => {
   ]);
 });
 
-test('saveSnapshotFile() writes keys that collate as equal in the same order', () => {
-  const filename = path.join(__dirname, 'sorted.snap');
-  const writeFileSync = jest.mocked(fs.writeFileSync);
-
-  writeFileSync.mockReset();
-  for (const keys of [
-    ['a 02 1', 'a 2 1'],
-    ['a 2 1', 'a 02 1'],
-  ]) {
-    saveSnapshotFile(
-      Object.fromEntries(keys.map(key => [key, 'value'])),
-      filename,
-    );
-  }
-
-  expect(writeFileSync.mock.calls[0][1]).toBe(writeFileSync.mock.calls[1][1]);
-});
-
 test('getSnapshotData() throws when no snapshot version', () => {
   const filename = path.join(__dirname, 'old-snapshot.snap');
   jest

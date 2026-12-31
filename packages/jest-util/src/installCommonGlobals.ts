@@ -25,7 +25,6 @@ export default function installCommonGlobals(
   const {
     Array: sandboxArray,
     ArrayBuffer: sandboxArrayBuffer,
-    Intl: sandboxIntl,
     Object: sandboxObject,
   } = globalObject;
   // Keep a reference to some globals that Jest needs
@@ -68,10 +67,6 @@ export default function installCommonGlobals(
     [symbol.for('jest-native-array-buffer')]: {
       enumerable: false,
       get: () => sandboxArrayBuffer,
-    },
-    [symbol.for('jest-native-intl')]: {
-      enumerable: false,
-      get: () => sandboxIntl,
     },
     'jest-symbol-do-not-touch': {
       enumerable: false,

@@ -8,6 +8,7 @@
 import {dirname} from 'node:path';
 import chalk from 'chalk';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'graceful-fs';
+import naturalCompare from 'natural-compare-lite';
 import type {Config} from '@jest/types';
 import type {SnapshotData} from './types';
 
@@ -197,23 +198,12 @@ export const ensureDirectoryExists = (filePath: string): void => {
 export const normalizeNewlines = (string: string): string =>
   string.replaceAll(/\r\n|\r/g, '\n');
 
-// The first collator of a process takes milliseconds to create, and only a
-// save needs one.
-function createKeyComparator() {
-  const collator = new Intl.Collator('en', {numeric: true});
-
-  return function compareKeys(key: string, otherKey: string): number {
-    // Keys are unique, but the collator calls some equal, such as `a 02` and `a 2`.
-    return collator.compare(key, otherKey) || (key < otherKey ? -1 : 1);
-  };
-}
-
 export const saveSnapshotFile = (
   snapshotData: SnapshotData,
   snapshotPath: string,
 ): void => {
   const snapshots = Object.keys(snapshotData)
-    .sort(createKeyComparator())
+    .sort(naturalCompare)
     .map(
       key =>
         `exports[${printBacktickString(key)}] = ${printBacktickString(

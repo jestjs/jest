@@ -446,6 +446,13 @@ try {
         unit: 'µs',
         value: microsecondsPerUnit,
       });
+      if (unit === 'file') {
+        reportResult({
+          name: `${name}, ${size}: baseline`,
+          unit: 'ms',
+          value: baseline,
+        });
+      }
     }
   }
 } finally {
