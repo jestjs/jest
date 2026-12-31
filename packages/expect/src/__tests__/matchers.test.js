@@ -1662,6 +1662,19 @@ describe('.toContain(), .toContainEqual()', () => {
     expect(() => jestExpect('1').toContain(BigInt(1))).toThrow('toContain');
   });
 
+  test('error cases for a received value that is not iterable', () => {
+    expect(() =>
+      jestExpect({a: 1}).toContain('a'),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() => jestExpect(1).not.toContain(1)).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect({a: 1}).toContainEqual({a: 1}),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect(true).not.toContainEqual(true),
+    ).toThrowErrorMatchingSnapshot();
+  });
+
   for (const [list, v] of [
     [[1, 2, 3, 4], 1],
     [['a', 'b', 'c', 'd'], 'a'],
@@ -2440,6 +2453,11 @@ describe('toMatchObject()', () => {
       a: runInContext('/bar/', context),
     });
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
+  it('ignores extra non-index properties of arrays', () => {
+    jestExpect({a: /a/.exec('ab')}).toMatchObject({a: ['a']});
+    jestExpect({a: /a/.exec('ab')}).not.toMatchObject({a: ['b']});
   });
 
   it('toMatchObject ignores symbol key properties', () => {

@@ -35,6 +35,24 @@ afterEach(() => {
   fs.rmSync(root, {force: true, recursive: true});
 });
 
+test('accepts a single glob or an array of globs in project testMatch', async () => {
+  const projects = [
+    {testMatch: '**/*.unit.js'},
+    {testMatch: ['**/*.integration.js', '!**/fixtures/**']},
+  ];
+  fs.writeFileSync(
+    path.join(root, 'jest.config.json'),
+    JSON.stringify({projects}),
+  );
+
+  const {configs} = await readConfigs({$0: '', _: []}, [root]);
+
+  expect(configs.map(config => config.testMatch)).toEqual([
+    ['**/*.unit.js'],
+    ['**/*.integration.js', '!**/fixtures/**'],
+  ]);
+});
+
 test('expands each project from the command line once', async () => {
   const projects = names.map(name => path.join(root, name));
   const {configs, globalConfig} = await readConfigs(

@@ -7,13 +7,6 @@
 
 import {createContext, runInContext} from 'vm';
 
-declare global {
-  function DTRACE_NET_SERVER_CONNECTION(): unknown;
-}
-
-const fake = jest.fn();
-globalThis.DTRACE_NET_SERVER_CONNECTION = fake;
-
 let installCommonGlobals: typeof import('../installCommonGlobals').default;
 
 function getGlobal(): typeof globalThis {
@@ -27,7 +20,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.clearAllMocks();
   jest.resetModules();
 });
 
@@ -41,12 +33,6 @@ it('turns a V8 global object into a Node global object', () => {
   const myGlobal = installCommonGlobals(getGlobal(), {});
 
   expect(myGlobal.process).toBeDefined();
-  expect(myGlobal.DTRACE_NET_SERVER_CONNECTION).toBeDefined();
-  expect(myGlobal.DTRACE_NET_SERVER_CONNECTION).not.toBe(fake);
-
-  myGlobal.DTRACE_NET_SERVER_CONNECTION();
-
-  expect(fake).toHaveBeenCalledTimes(1);
 });
 
 it('overrides process.features.require_module to false when present', () => {

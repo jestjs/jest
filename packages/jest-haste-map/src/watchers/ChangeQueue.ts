@@ -31,6 +31,7 @@ export type Callbacks = {
   emit: (event: ChangeEvent) => void;
   hasListeners: () => boolean;
   ignore: (filePath: string) => boolean;
+  ignoreInCrawl: (filePath: string) => boolean;
   mocksPattern: RegExp | null;
   onError: (error: Error) => void;
   platforms: Array<string>;
@@ -45,6 +46,14 @@ export type Callbacks = {
   ) => void;
   rootDir: string;
 };
+
+// Watchman truncates an mtime to the millisecond, and `Stats.mtime` rounds it.
+// `Stats.mtimeMs` is a double, too coarse to truncate the same way.
+function hasSameMtime(metadata: FileMetaData, stat: Stats): boolean {
+  const mtime = metadata[H.MTIME];
+  const roundedMtime = stat.mtime.getTime();
+  return mtime === roundedMtime || mtime === roundedMtime - 1;
+}
 
 export class ChangeQueue {
   private readonly _callbacks: Callbacks;
@@ -83,13 +92,16 @@ export class ChangeQueue {
     }
   }
 
-  onChange(type: string, filePath: string, root: string, stat?: Stats): void {
-    const {ignore, rootDir} = this._callbacks;
+  onChange(
+    type: string,
+    filePath: string,
+    root: string,
+    stat?: Stats,
+    isFreshInstance = false,
+  ): void {
+    const {ignore, ignoreInCrawl, rootDir} = this._callbacks;
 
     filePath = path.join(root, normalizePathSep(filePath));
-    if (ignore(filePath)) {
-      return;
-    }
 
     if (stat?.isDirectory()) {
       this._enqueue(() => this._removeReplacedFiles(filePath));
@@ -103,15 +115,27 @@ export class ChangeQueue {
       return;
     }
 
+    // Asked of files only: `ignore` can reject the path of a directory and
+    // accept files in it.
+    if (ignore(filePath)) {
+      return;
+    }
+
     const relativeFilePath = fastPath.relative(rootDir, filePath);
     const fileMetadata = this._hasteMap.files.get(relativeFilePath);
+
+    // A restarted watchman server lists every file, also those the crawl skips.
+    if (isFreshInstance && !fileMetadata && ignoreInCrawl(filePath)) {
+      return;
+    }
 
     // The file has been accessed, not modified.
     if (
       type === 'change' &&
       fileMetadata &&
       stat &&
-      fileMetadata[H.MTIME] === stat.mtime.getTime()
+      hasSameMtime(fileMetadata, stat) &&
+      fileMetadata[H.SIZE] === stat.size
     ) {
       return;
     }
@@ -128,7 +152,7 @@ export class ChangeQueue {
       this._callbacks.rootDir,
       filePath,
     );
-    const dedupKey = `${type}:${filePath}:${stat ? stat.mtime.getTime() : ''}`;
+    const dedupKey = `${type}:${filePath}:${stat ? `${stat.mtime.getTime()}:${stat.size}` : ''}`;
     if (this._pendingEventKeys.has(dedupKey)) {
       return null;
     }
@@ -138,8 +162,10 @@ export class ChangeQueue {
     const metadata = this._hasteMap.files.get(relativeFilePath);
     if (
       type === 'add' &&
-      metadata?.[H.MTIME] === stat?.mtime.getTime() &&
-      metadata?.[H.SIZE] === stat?.size
+      metadata &&
+      stat &&
+      hasSameMtime(metadata, stat) &&
+      metadata[H.SIZE] === stat.size
     ) {
       return null;
     }

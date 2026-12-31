@@ -1,0 +1,6 @@
+{
+  "name": "peer-dependent",
+  "peerDependencies": {
+    "foo": "*"
+  }
+}

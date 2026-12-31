@@ -11,6 +11,7 @@ import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
 import {Worker} from 'jest-worker';
 import TestRunner from '../index';
+import runTest from '../runTest';
 
 let mockWorkerFarm;
 
@@ -27,6 +28,10 @@ jest.mock('jest-worker', () => ({
 }));
 
 jest.mock('../testWorker', () => {});
+jest.mock('../runTest', () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({})),
+}));
 
 test('injects the serializable module map into each worker in watch mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 2, watch: true});
@@ -105,4 +110,105 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
   );
 
   expect(process.env.JEST_WORKER_ID).toBe('1');
+});
+
+describe('functions in `testEnvironmentOptions`', () => {
+  const runWith = (
+    testEnvironmentOptions: Record<string, unknown>,
+    {serial = false, workerThreads = false} = {},
+  ) => {
+    const context = {
+      config: makeProjectConfig({testEnvironmentOptions}),
+      moduleMap: {toJSON: jest.fn()},
+    } as unknown as TestContext;
+    return new TestRunner(
+      {...makeGlobalConfig({maxWorkers: 2}), workerThreads},
+      {},
+    ).runTests(
+      [{context, path: './file.test.js'}],
+      new TestWatcher({isWatchMode: false}),
+      {serial},
+    );
+  };
+
+  beforeEach(() => {
+    jest.mocked(Worker).mockClear();
+    jest.mocked(runTest).mockClear();
+  });
+
+  test.each([
+    [{hook() {}}, 'testEnvironmentOptions.hook'],
+    [{hooks: {check: () => 42}}, 'testEnvironmentOptions.hooks.check'],
+    [{hooks: ['a', () => 42]}, 'testEnvironmentOptions.hooks.1'],
+    [
+      {hooks: Object.assign(Object.create(null), {check: () => 42})},
+      'testEnvironmentOptions.hooks.check',
+    ],
+  ])('throws for %p before it starts workers', async (options, name) => {
+    await expect(runWith(options)).rejects.toThrow(
+      `The \`${name}\` option is a function, which can't be sent to a worker.`,
+    );
+    expect(Worker).not.toHaveBeenCalled();
+  });
+
+  test('passes them to the test with `runInBand`', async () => {
+    await runWith(
+      {check: () => 42, hooks: [() => 'in an array']},
+      {serial: true},
+    );
+
+    expect(Worker).not.toHaveBeenCalled();
+    expect(runTest).toHaveBeenCalledTimes(1);
+    const {testEnvironmentOptions} = jest.mocked(runTest).mock.calls[0][2];
+    const {check, hooks} = testEnvironmentOptions as {
+      check: () => number;
+      hooks: Array<() => string>;
+    };
+    expect(check()).toBe(42);
+    expect(hooks[0]()).toBe('in an array');
+  });
+
+  test('accepts other values', async () => {
+    class Jar {
+      check = () => 42;
+    }
+    const cyclic: Record<string, unknown> = {url: 'http://localhost'};
+    cyclic.self = cyclic;
+
+    await runWith({cyclic, jar: new Jar(), list: [1, null, undefined]});
+
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
+
+  test('accepts an object that has its own JSON', async () => {
+    const toJSON = jest.fn();
+
+    await runWith({hooks: {check: () => 42, toJSON}});
+
+    expect(toJSON).not.toHaveBeenCalled();
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
+
+  test('throws for an object that has its own JSON with worker threads', async () => {
+    await expect(
+      runWith(
+        {hooks: {check: () => 42, toJSON: () => ({})}},
+        {workerThreads: true},
+      ),
+    ).rejects.toThrow(
+      "The `testEnvironmentOptions.hooks.check` option is a function, which can't be sent to a worker.",
+    );
+    expect(Worker).not.toHaveBeenCalled();
+  });
+
+  test('accepts hidden functions and does not run getters', async () => {
+    const getter = jest.fn();
+    const hooks = Object.defineProperty({}, 'hidden', {value: () => 42});
+    Object.defineProperty(hooks, 'check', {enumerable: true, get: getter});
+
+    await runWith({hooks});
+
+    expect(getter).not.toHaveBeenCalled();
+    expect(Worker).toHaveBeenCalledTimes(1);
+  });
 });
