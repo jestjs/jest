@@ -1780,42 +1780,6 @@ export default class MyRunner extends CallbackTestRunner {
 
 If you need to restrict your test-runner to only run in serial rather than being executed in parallel your class should have the property `isSerial` to be set as `true`.
 
-### `sandboxInjectedGlobals` \[array&lt;string&gt;]
-
-:::tip
-
-Renamed from `extraGlobals` in Jest 28.
-
-:::
-
-Default: `undefined`
-
-Names of globals (e.g. `Math`) that Jest passes to each module as local variables, so that reading them does not go through the global object. This makes reads faster in a test environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. `jest-environment-node` and `jest-environment-jsdom` have an ordinary global object, where reading a built-in such as `Math` is already fast.
-
-For example, if your tests call `Math` often in such an environment, you can pass it by setting `sandboxInjectedGlobals`.
-
-```js tab title="jest.config.js"
-const {defineConfig} = require('jest');
-
-module.exports = defineConfig({
-  sandboxInjectedGlobals: ['Math'],
-});
-```
-
-```ts tab title="jest.config.ts"
-import {defineConfig} from 'jest';
-
-export default defineConfig({
-  sandboxInjectedGlobals: ['Math'],
-});
-```
-
-:::note
-
-This option has no effect if you use [native ESM](ECMAScriptModules.md).
-
-:::
-
 ### `setupFiles` \[array]
 
 Default: `[]`

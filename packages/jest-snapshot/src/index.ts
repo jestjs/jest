@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import {existsSync, unlinkSync} from 'graceful-fs';
 import {EXTENSION, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
 import type {MatcherFunctionWithContext} from 'expect';
@@ -113,7 +113,7 @@ function stripAddedIndentation(inlineSnapshot: string) {
 }
 
 const fileExists = (filePath: string, fileSystem: FileSystem): boolean =>
-  fileSystem.exists(filePath) || fs.existsSync(filePath);
+  fileSystem.exists(filePath) || existsSync(filePath);
 
 export const cleanup = (
   fileSystem: FileSystem,
@@ -141,7 +141,7 @@ export const cleanup = (
 
     if (!fileExists(testPath, fileSystem)) {
       if (update === 'all') {
-        fs.unlinkSync(snapshotFile);
+        unlinkSync(snapshotFile);
       }
       return true;
     }

@@ -4784,10 +4784,10 @@ __metadata:
   dependencies:
     "@jest/types": "workspace:*"
     "@types/graceful-fs": "npm:^4.1.9"
-    "@types/natural-compare": "npm:^1.4.3"
+    "@types/natural-compare-lite": "npm:^1.4.2"
     chalk: "npm:^4.1.2"
     graceful-fs: "npm:^4.2.11"
-    natural-compare: "npm:^1.4.0"
+    natural-compare-lite: "npm:^1.4.1"
   languageName: unknown
   linkType: soft
 
@@ -7543,10 +7543,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/natural-compare@npm:^1.4.3":
-  version: 1.4.3
-  resolution: "@types/natural-compare@npm:1.4.3"
-  checksum: 10/885a382af08a50b320f06a5be6d9be93e9728f704a8c73523c6d9337cf33dc9cf0ff662b894b1bbf8ba3568f9e246668c1968d171d24dfcce608de752c4c87f7
+"@types/natural-compare-lite@npm:^1.4.2":
+  version: 1.4.2
+  resolution: "@types/natural-compare-lite@npm:1.4.2"
+  checksum: 10/aed5a637b6e53f1e3a1842fe097350759dad7b6ac3b8f49db3def646eb76d72802290da1f49dd2dbdc43572d07e76d72ccb09ee9c044b25183ebcb7a9714d364
   languageName: node
   linkType: hard
 
@@ -16863,6 +16863,13 @@ __metadata:
     napi-patch: ./lib/patch.js
     napi-postinstall: ./lib/cli.js
   checksum: 10/86d1fabad4e4afebb142b5bf0475fa1890241bd38f4ad66c31f6a790abda867634b832c143d1f967d843825b69c11a6665c5f2eddd9aa870347d05b2db748c2b
+  languageName: node
+  linkType: hard
+
+"natural-compare-lite@npm:^1.4.1":
+  version: 1.4.1
+  resolution: "natural-compare-lite@npm:1.4.1"
+  checksum: 10/6ddb5a7615b3d91af88194815f34255846b2f713b105271f529c8b992ffb18acf92308cc4f8390d293e6a5b14646f1249a5076faf70f84aac50d7679442a3027
   languageName: node
   linkType: hard
 

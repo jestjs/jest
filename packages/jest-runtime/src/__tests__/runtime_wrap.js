@@ -27,22 +27,6 @@ describe('Runtime', () => {
       ]);
     });
 
-    it('injects "extra globals"', async () => {
-      const runtime = await createRuntime(__filename, {
-        sandboxInjectedGlobals: ['Math'],
-      });
-
-      expect(runtime.executor.injectedModuleParameters).toEqual([
-        'module',
-        'exports',
-        'require',
-        '__dirname',
-        '__filename',
-        'jest',
-        'Math',
-      ]);
-    });
-
     it('avoid injecting `jest` if `injectGlobals = false`', async () => {
       const runtime = await createRuntime(__filename, {
         injectGlobals: false,
