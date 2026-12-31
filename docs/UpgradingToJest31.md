@@ -211,6 +211,14 @@ Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-proj
 
 A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
+### `beforeEach` and `afterEach` in concurrent tests
+
+With `jest-circus`, `beforeEach` and `afterEach` hooks run for every `test.concurrent` test. Jest 30 skipped them without a warning. This includes hooks in `setupFilesAfterEnv` files. If a `beforeEach` hook calls `expect.hasAssertions()`, a concurrent test that makes no assertion now fails.
+
+The hooks of tests that run at the same time overlap. If a concurrent test now fails, check its hooks for state that other tests use, such as a variable that `beforeEach` assigns, a database that `afterEach` clears, a call to `jest.clearAllMocks()`, or a call to `jest.useFakeTimers()`. Use `test` instead of `test.concurrent` for a test that needs such a hook.
+
+A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
