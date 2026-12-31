@@ -8,7 +8,7 @@
 
 import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
-import type {Binding, NodePath} from '@babel/traverse';
+import type {Binding, NodePath, Scope} from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
@@ -323,25 +323,28 @@ function readsVariableOfImport(
   return root.type === 'Identifier';
 }
 
-// `p.a = 1`, `p.list.push(1)`, `p.count++` and `delete p.a` for a reference `p`.
+// `p.a = 1`, `[p.a] = values`, `p.list.push(1)`, `delete p.a` and
+// `Object.assign(p, values)` for a reference `p`.
 function writesThroughReference(reference: NodePath): boolean {
   let target = reference;
   while (
-    target.parentPath?.isMemberExpression() === true &&
+    (target.parentPath?.isMemberExpression() === true ||
+      target.parentPath?.isOptionalMemberExpression() === true) &&
     target.key === 'object'
   ) {
     target = target.parentPath;
   }
   const {parentPath} = target;
-  if (target === reference || !parentPath) {
-    return false;
+  if (
+    !parentPath?.isCallExpression() &&
+    !parentPath?.isOptionalCallExpression()
+  ) {
+    return target !== reference && isWrittenTo(target);
   }
-  return (
-    (parentPath.isAssignmentExpression() && target.key === 'left') ||
-    parentPath.isUpdateExpression() ||
-    (parentPath.isUnaryExpression() && parentPath.node.operator === 'delete') ||
-    (parentPath.isCallExpression() && target.key === 'callee')
-  );
+  const isAssigned =
+    target.key === 0 &&
+    getStaticPath(parentPath.node.callee)?.join('.') === 'Object.assign';
+  return isAssigned || (target !== reference && target.key === 'callee');
 }
 
 // Code between an object or an array and the call can fill it, as in
@@ -382,8 +385,10 @@ function assertNoUseAboveCall(
     });
     const isChangedByFunction = binding.referencePaths
       .filter(writesThroughReference)
-      .map(reference => reference.getFunctionParent())
-      .some(fn => fn?.isFunctionDeclaration() === true);
+      .some(
+        reference =>
+          reference.findParent(path => path.isFunctionDeclaration()) != null,
+      );
     if (isChangedByFunction) {
       throw id.buildCodeFrameError(
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
@@ -427,7 +432,9 @@ function getBlockOfVar(
     ? declaration.parentPath.parentPath
     : declaration.parentPath;
   const functionPath = binding.scope.path;
-  if (container === functionPath || container.parentPath === functionPath) {
+  const isBodyOfFunction =
+    functionPath.isFunction() && container.parentPath === functionPath;
+  if (container === functionPath || isBodyOfFunction) {
     return undefined;
   }
   if (moduleName.findParent(path => path === container) == null) {
@@ -456,6 +463,23 @@ function readsVariableOfBlock(binding: Binding): boolean {
       dependency.scope.path.findParent(path => path === functionPath) != null
     );
   });
+}
+
+// Whether the call is in a conditional statement that is directly in the
+// block of `scope`, with no function in between.
+function isInConditionalOfScope(moduleName: NodePath, scope: Scope): boolean {
+  for (let path = moduleName.parentPath; path; path = path.parentPath) {
+    if (path.isFunction() || path.isClass()) {
+      return false;
+    }
+    if (
+      path.parentPath?.isBlock() === true &&
+      path.parentPath.scope === scope
+    ) {
+      return isConditional(path.node);
+    }
+  }
+  return false;
 }
 
 function getReferencedIdentifiers(path: NodePath): Set<NodePath<Identifier>> {
@@ -501,9 +525,15 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     }
     const blockOfVar = getBlockOfVar(binding, moduleName);
     const loop = binding.path.parentPath?.parentPath;
+    // A conditional statement that holds only hoisted calls moves as a whole,
+    // above the variables of the block that holds it.
+    const isAboveConditional =
+      binding.scope !== moduleName.scope &&
+      binding.path.isVariableDeclarator() &&
+      isInConditionalOfScope(moduleName, binding.scope);
     if (
       blockOfVar == null &&
-      (binding.scope !== moduleName.scope ||
+      ((!isAboveConditional && binding.scope !== moduleName.scope) ||
         binding.kind === 'param' ||
         // A function declaration has its value at the top of its scope.
         binding.kind === 'hoisted' ||
@@ -554,18 +584,33 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         }
         for (const dependency of collectedBindings) {
           const init = dependency.path.get('init');
-          if (!Array.isArray(init) && init.isFunction()) {
-            hoistVariablesOfFunction(init);
+          if (Array.isArray(init)) {
+            continue;
           }
+          if (init.isFunction()) {
+            hoistVariablesOfFunction(init);
+            continue;
+          }
+          // `{name: () => base}`: the module name can call such a function.
+          init.traverse({
+            Function(fn) {
+              hoistVariablesOfFunction(fn);
+              fn.skip();
+            },
+          });
         }
         return;
       }
+    }
+    // The check of the conditional statement in `post` reports this one.
+    if (isAboveConditional) {
+      return;
     }
 
     throw id.buildCodeFrameError(
       `The module name of \`jest.mock()\` uses \`${name}\`, which has no ` +
         'value yet where the hoisted call runs.\n' +
-        'Use a string, a constant with a value that has no side effects, ' +
+        'Use a string, a constant with a literal value, ' +
         'or `jest.doMock`, which is not hoisted.\n',
       ReferenceError,
     );
@@ -1436,8 +1481,10 @@ function getSiblingVariables(
     // A method can change its object, as `list.push('./a')` does.
     if (
       withMethodCalls &&
-      node.type === 'CallExpression' &&
-      node.callee.type === 'MemberExpression'
+      (node.type === 'CallExpression' ||
+        node.type === 'OptionalCallExpression') &&
+      (node.callee.type === 'MemberExpression' ||
+        node.callee.type === 'OptionalMemberExpression')
     ) {
       const path = getStaticPath(node.callee.object);
       if (path && !shadowed.has(path[0])) {
@@ -1552,9 +1599,17 @@ function readsObjectOfMethodCall(
   node: Node,
   parent: Node | null,
 ): boolean {
-  const isCallee = parent?.type === 'CallExpression' && parent.callee === node;
+  const isCallee =
+    (parent?.type === 'CallExpression' ||
+      parent?.type === 'OptionalCallExpression') &&
+    parent.callee === node;
+  // A method cannot change a string, so `name` alone is not such a read.
+  const isProperty = node.type !== 'Identifier';
   return (
-    !isCallee && path.length <= object.length + 1 && overlaps(object, path)
+    isProperty &&
+    !isCallee &&
+    path.length <= object.length + 1 &&
+    overlaps(object, path)
   );
 }
 

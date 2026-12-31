@@ -1258,6 +1258,86 @@ function defineTests({
         `),
         error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
       },
+      'module name from a `var` of a block at the top of the file': {
+        code: formatResult(`
+          require('./b');
+          {
+            var name = './a';
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` of a statement at the top of the file': {
+        code: formatResult(`
+          if (condition) var name = './b';
+          jest.mock(name ?? './a', () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a parameter after a method call on it': {
+        code: formatResult(`
+          names.forEach(name => {
+            const mockName = name.split('/').pop();
+            jest.mock(name, () => mockName);
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an object that a function declaration fills with `Object.assign`':
+        {
+          code: formatResult(`
+            const paths = {};
+            fill();
+
+            jest.mock(paths.a, () => 1);
+
+            function fill() {
+              Object.assign(paths, {a: './a'});
+            }
+          `),
+          error: /uses `paths`, which a function of the file changes/,
+        },
+      'module name from an object that a callback in a function declaration fills':
+        {
+          code: formatResult(`
+            const paths = {};
+            fill();
+
+            jest.mock(paths.a, () => 1);
+
+            function fill() {
+              names.forEach(name => {
+                [paths.a] = [name];
+              });
+            }
+          `),
+          error: /uses `paths`, which a function of the file changes/,
+        },
+      'module name from a function in an object that reads a value without a constant':
+        {
+          code: formatResult(`
+            const base = load();
+            const helpers = {name: () => base};
+
+            jest.mock(helpers.name(), () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
+        },
+      'module name from a constant above a conditional statement with braces': {
+        code: formatResult(`
+          require('./b');
+          const name = './a';
+
+          if (process.env.CI) {
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'module name from a `var` that its block declares': {
         code: formatResult(`
           try {
