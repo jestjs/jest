@@ -48,10 +48,12 @@ const saveShard = async (
   shardCount: number,
   options: Partial<Config.GlobalConfig> = {},
   {
+    allTests = [],
     changedFiles,
     openHandles,
     testResult,
   }: {
+    allTests?: Array<string>;
     changedFiles?: Set<string>;
     openHandles?: Array<Error>;
     testResult?: TestResult;
@@ -64,6 +66,9 @@ const saveShard = async (
       ...options,
     }),
     contexts,
+  );
+  writer.setTestList(
+    allTests.map(testPath => ({context: contexts[0], path: testPath})),
   );
   writer.open([], {changedFiles});
   if (testResult) {
@@ -261,6 +266,29 @@ describe('`coverageThreshold` of the shards', () => {
       global: {lines: 60},
     });
   });
+});
+
+test('fails if the shards were split from different lists of tests', async () => {
+  const getTests = (rootDir: string, ...names: Array<string>) => ({
+    allTests: names.map(name => path.join(rootDir, name)),
+  });
+  const otherRoot = path.join(directory, 'other');
+  await saveShard(1, 2, {}, getTests(directory, 'a.js', 'b.js'));
+
+  await saveShard(2, 2, {}, getTests(directory, 'a.js'));
+  await expectError(
+    'Shards 1/2 and 2/2 were split from different lists of tests',
+  );
+
+  contexts = [{config: makeProjectConfig({rootDir: otherRoot})} as TestContext];
+  await saveShard(
+    2,
+    2,
+    {rootDir: otherRoot},
+    getTests(otherRoot, 'b.js', 'a.js'),
+  );
+  contexts = [{config: makeProjectConfig({rootDir: directory})} as TestContext];
+  await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
 });
 
 describe('changed files that differ', () => {

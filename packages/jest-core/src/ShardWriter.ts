@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {createHash} from 'node:crypto';
 import * as path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {createGzip} from 'node:zlib';
@@ -65,6 +66,8 @@ export type ShardHeader = {
   showSeed: boolean;
   sourcesRelatedToTestsInChangedFiles?: Array<string>;
   startTime: number;
+  /** Of all tests, before they were split into shards. */
+  testListHash?: string;
   tests: Array<SavedTest>;
   type: 'header';
   updateSnapshot: Config.GlobalConfig['updateSnapshot'];
@@ -129,6 +132,7 @@ export default class ShardWriter implements Reporter {
   private _hasSavedCoverage: boolean;
   private _savedFile?: Promise<void>;
   private _summary?: RunSummary;
+  private _testListHash?: string;
   private _writeError?: unknown;
 
   constructor(globalConfig: Config.GlobalConfig, contexts: Array<TestContext>) {
@@ -161,6 +165,23 @@ export default class ShardWriter implements Reporter {
 
     fs.rmSync(this._filePath, {force: true});
     this._removeTemporaryFiles();
+  }
+
+  setTestList(allTests: Array<Test>): void {
+    const {rootDir} = this._globalConfig;
+    const testList = allTests.map(({context, path: testPath}) => [
+      this._contexts.indexOf(context),
+      path.relative(rootDir, testPath),
+    ]);
+
+    this._testListHash = createHash('sha256')
+      .update(
+        testList
+          .map(test => JSON.stringify(test))
+          .sort()
+          .join('\n'),
+      )
+      .digest('hex');
   }
 
   /** Must be called before the tests run. */
@@ -207,6 +228,7 @@ export default class ShardWriter implements Reporter {
         sourcesRelatedToTestsInChangedFiles &&
         [...sourcesRelatedToTestsInChangedFiles].sort(),
       startTime: Date.now(),
+      testListHash: this._testListHash,
       tests: this.saves('results')
         ? tests.map(test => this._describeTest(test))
         : [],

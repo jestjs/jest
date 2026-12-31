@@ -316,7 +316,7 @@ jest --mergeShards
 
 Put the files of all shards into one directory first, by default `<rootDir>/jest-shards`. They can also be in subdirectories of it. Use [`--shardDirectory`](#--sharddirectorypath) for another directory.
 
-What gets merged depends on what the shards saved, so `--coverage` is not needed. The command exits with an error if a shard is missing, or if the shards do not belong together.
+What gets merged depends on what the shards saved, so `--coverage` is not needed. The command exits with an error if a shard is missing, or if the shards do not belong together, for example because they were split from different lists of tests.
 
 Run it in a checkout of the same commit, with the same config and the same version of Jest as the shards. The checkout can be in another directory, but shards from Windows can only be merged on Windows, and shards from other systems only on those. Flags that change the config of a project, such as `--selectProjects`, `--coveragePathIgnorePatterns` or `--testPathIgnorePatterns`, have to be repeated.
 

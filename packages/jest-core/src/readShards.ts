@@ -351,6 +351,19 @@ function checkProjects(
   }
 }
 
+function checkTestLists([first, ...others]: Array<Shard>) {
+  const mismatch = others.find(
+    ({header}) => header.testListHash !== first.header.testListHash,
+  );
+
+  if (mismatch) {
+    throw createError(
+      `Shards ${getShardName(first)} and ${getShardName(mismatch)} were split from different lists of tests, so some tests can be missing. ` +
+        'Run every shard on the same commit, with the same config and the same selection of tests.',
+    );
+  }
+}
+
 function isPartSaved(shards: Array<Shard>, part: ShardPart): boolean {
   const without = shards.filter(({header}) => !header.parts.includes(part));
 
@@ -467,6 +480,7 @@ export default async function readShards(
 
   checkShardNumbers(shards, shardDirectory);
   checkProjects(shards, globalConfig, contexts);
+  checkTestLists(shards);
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {

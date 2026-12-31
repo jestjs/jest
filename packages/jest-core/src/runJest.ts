@@ -380,6 +380,7 @@ export default async function runJest({
         `Shard ${globalConfig.shard.shardIndex}/${globalConfig.shard.shardCount} requested, but test sequencer ${Sequencer.name} in ${globalConfig.testSequencer} has no shard method.`,
       );
     }
+    shardWriter?.setTestList(allTests);
     allTests = await sequencer.shard(allTests, globalConfig.shard);
   }
 

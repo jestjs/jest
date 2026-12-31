@@ -466,6 +466,24 @@ describe('in a small project', () => {
     return project;
   };
 
+  test('shards with another selection of tests cannot be merged', () => {
+    const project = createSmallProject(
+      Object.fromEntries(
+        ['a', 'b', 'c', 'd'].map(name => [
+          `${name}.test.js`,
+          `test('${name}', () => {});`,
+        ]),
+      ),
+    );
+    saveShard(project, '1/2');
+    saveShard(project, '2/2', ['a.test', '--passWithNoTests']);
+
+    const {exitCode, stderr} = merge(project);
+
+    expect(stderr).toContain('were split from different lists of tests');
+    expect(exitCode).toBe(1);
+  });
+
   test('--bail saves the shard when several workers fail at once', () => {
     const project = createSmallProject(
       Object.fromEntries(
@@ -549,16 +567,17 @@ describe('in a small project', () => {
   });
 
   test('--bail fails once if the shard cannot be saved', () => {
+    // Without cached durations from other tests, the larger file runs first
     const project = createSmallProject({
-      'a.test.js': `
+      'teardown.js': "module.exports = () => console.log('teardown');",
+      'unsaved.test.js': `
         test('fails', () => {
           const file = 'jest-shards/shard-1-1.jsonl.gz/file';
           require('fs').mkdirSync(require('path').join(__dirname, file), {recursive: true});
           throw new Error('failed');
         });
       `,
-      'b.test.js': "test('b', () => {});",
-      'teardown.js': "module.exports = () => console.log('teardown');",
+      'x.test.js': "test('x', () => {});",
     });
 
     const {exitCode, stderr, stdout} = saveShard(project, '1/1', [
@@ -569,7 +588,7 @@ describe('in a small project', () => {
     ]);
 
     expect(stderr).toContain('Could not save the shard to');
-    expect(stderr).not.toContain('b.test.js');
+    expect(stderr).not.toContain('x.test.js');
     expect(stdout.match(/teardown/g)).toHaveLength(1);
     expect(exitCode).toBe(1);
   });
