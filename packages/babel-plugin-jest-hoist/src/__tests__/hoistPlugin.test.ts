@@ -509,6 +509,33 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      '`while`, `do...while` and `for...in` loops': {
+        code: formatResult(`
+          require('x');
+
+          while (hasNext()) jest.mock('a');
+          do jest.mock('b');
+          while (hasNext());
+          for (const name in globalThis.mocks) {
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      '`with` statement': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          sourceType: 'script',
+        },
+        code: `
+          require('x');
+
+          with (globalThis.names) jest.mock('a');
+        `,
+        snapshot: true,
+      },
       'switch statement': {
         code: formatResult(`
           require('x');

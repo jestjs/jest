@@ -1,5 +1,54 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`babel 7 babel-plugin-jest-hoist \`while\`, \`do...while\` and \`for...in\` loops: \`while\`, \`do...while\` and \`for...in\` loops 1`] = `
+
+require('x');
+
+while (hasNext()) jest.mock('a');
+do jest.mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+while (hasNext()) _getJestObj().mock('a');
+do _getJestObj().mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist \`with\` statement: \`with\` statement 1`] = `
+
+
+require('x');
+
+with (globalThis.names) jest.mock('a');
+        
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+with (globalThis.names) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist TS typeof usage in jest.mock: TS typeof usage in jest.mock 1`] = `
 
 jest.mock('some-module', () => {
@@ -1268,6 +1317,55 @@ beforeEach(() => {
   _getJestObj().mock('someNode');
   require('x');
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist \`while\`, \`do...while\` and \`for...in\` loops: \`while\`, \`do...while\` and \`for...in\` loops 1`] = `
+
+require('x');
+
+while (hasNext()) jest.mock('a');
+do jest.mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  jest.mock(name, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+while (hasNext()) _getJestObj().mock('a');
+do _getJestObj().mock('b');
+while (hasNext());
+for (const name in globalThis.mocks) {
+  _getJestObj().mock(name, () => 1);
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist \`with\` statement: \`with\` statement 1`] = `
+
+
+require('x');
+
+with (globalThis.names) jest.mock('a');
+        
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+with (globalThis.names) _getJestObj().mock('a');
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
 
 `;
 
