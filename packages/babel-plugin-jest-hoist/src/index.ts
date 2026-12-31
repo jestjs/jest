@@ -663,18 +663,12 @@ const extractJestObjExprIfHoistable = (
   return null;
 };
 
-function isFactoryArgument(path: NodePath): boolean {
-  return (
-    path.listKey === 'arguments' &&
-    path.key === 1 &&
-    path.parentPath?.isCallExpression() === true &&
-    path.parentPath.get('callee').isMemberExpression()
-  );
-}
-
 // Returns a `this` or `super` of the class that a statement of a static block
 // reads when it runs. The code above the statement can set a property of it.
-function findThisOfStaticBlock(statement: NodePath): NodePath | undefined {
+function findThisOfStaticBlock(
+  statement: NodePath,
+  t: typeof babelCore.types,
+): NodePath | undefined {
   let found: NodePath | undefined;
   function stop(path: NodePath) {
     found = path;
@@ -685,7 +679,10 @@ function findThisOfStaticBlock(statement: NodePath): NodePath | undefined {
       path.skip();
     },
     Function(path) {
-      if (!path.isArrowFunctionExpression() || isFactoryArgument(path)) {
+      if (
+        !path.isArrowFunctionExpression() ||
+        isMockFactory(path.node, path.parent, t)
+      ) {
         path.skip();
       }
     },
@@ -1530,7 +1527,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                 throw buildError(use.node, describeUse(use.variable));
               }
               const thisOfStaticBlock = parent.isStaticBlock()
-                ? findThisOfStaticBlock(statement)
+                ? findThisOfStaticBlock(statement, t)
                 : undefined;
               if (thisOfStaticBlock) {
                 const name = thisOfStaticBlock.isSuper() ? 'super' : 'this';
@@ -1598,7 +1595,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             return;
           }
           const thisOfStaticBlock = parent.isStaticBlock()
-            ? findThisOfStaticBlock(statement)
+            ? findThisOfStaticBlock(statement, t)
             : undefined;
           if (thisOfStaticBlock) {
             const name = thisOfStaticBlock.isSuper() ? 'super' : 'this';

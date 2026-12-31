@@ -222,6 +222,28 @@ function defineTests({
         error:
           /`jest.mock` in a class static block is hoisted to the top of that block. This call cannot be hoisted: it uses `this`/,
       },
+      'call that reads `super` in a class static block': {
+        code: formatResult(`
+          class Setup extends Base {
+            static {
+              require('c');
+              jest.mock(super.file, () => 1);
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `super`/,
+      },
+      'conditional statement in a class static block that reads `this` in a function of another call':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                if (names.some(name => this.prefix === name)) jest.mock('c');
+              }
+            }
+          `),
+          error: /This statement cannot be hoisted: it uses `this`/,
+        },
       'call that reads a global in a class static block': {
         code: formatResult(`
           class Setup {
