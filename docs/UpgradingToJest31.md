@@ -138,7 +138,11 @@ These values now stop the run with an error:
 
 ### `sandboxInjectedGlobals` was removed
 
-Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if it is still there.
+Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
+
+Reads of globals are still slow in an environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. If you have a custom environment that passes an object to `vm.createContext()`, pass `vm.constants.DONT_CONTEXTIFY` instead, and set your globals on the object it returns. If you use `@jest/environment-jsdom-abstract`, update jsdom to 31.3.0 or later.
+
+The option also gave each module the value that a global had when the module was loaded. If a test replaces a global that was in the list, such as `globalThis.Math`, modules that are already loaded now see the replacement.
 
 ## Test Runner Behavior Changes
 

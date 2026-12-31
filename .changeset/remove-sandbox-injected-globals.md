@@ -6,4 +6,4 @@ jest-config: major
 jest-runtime: major
 ---
 
-Remove the `sandboxInjectedGlobals` option. Reading a global in a test file is as fast as reading an injected one now that `jest-environment-node` and `jest-environment-jsdom` run tests with an ordinary global object
+Remove the `sandboxInjectedGlobals` option. `jest-environment-node` and `jest-environment-jsdom` run tests with an ordinary global object, where reading a global is as fast as reading an injected one

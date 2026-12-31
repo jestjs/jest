@@ -33,7 +33,7 @@ const deprecatedOptions: DeprecatedOptions = {
 
   extraGlobals: () =>
     formatDeprecation(
-      'Option *extraGlobals* was removed. Reading a global in a test file is no longer slow.',
+      'Option *extraGlobals* was removed. In *jest-environment-node* and *jest-environment-jsdom*, reading a global is no longer slow.',
     ),
 
   init: () =>
@@ -59,7 +59,7 @@ const deprecatedOptions: DeprecatedOptions = {
 
   sandboxInjectedGlobals: () =>
     formatDeprecation(
-      'Option *sandboxInjectedGlobals* was removed. Reading a global in a test file is no longer slow.',
+      'Option *sandboxInjectedGlobals* was removed. In *jest-environment-node* and *jest-environment-jsdom*, reading a global is no longer slow.',
     ),
 
   scriptPreprocessor: (_options: {

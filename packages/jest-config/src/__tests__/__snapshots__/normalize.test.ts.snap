@@ -177,7 +177,7 @@ exports[`logs a deprecation warning when 'extraGlobals' option is passed 1`] = `
     Array [
       "<yellow><bold><bold>●</intensity><bold> Deprecation Warning</intensity>:</color>
 <yellow></color>
-<yellow>  Option <bold>"extraGlobals"</intensity> was removed. Reading a global in a test file is no longer slow.</color>
+<yellow>  Option <bold>"extraGlobals"</intensity> was removed. In <bold>"jest-environment-node"</intensity> and <bold>"jest-environment-jsdom"</intensity>, reading a global is no longer slow.</color>
 <yellow>  </color>
 <yellow>  Please update your configuration.</color>
 <yellow></color>
@@ -249,7 +249,7 @@ exports[`logs a deprecation warning when 'sandboxInjectedGlobals' option is pass
     Array [
       "<yellow><bold><bold>●</intensity><bold> Deprecation Warning</intensity>:</color>
 <yellow></color>
-<yellow>  Option <bold>"sandboxInjectedGlobals"</intensity> was removed. Reading a global in a test file is no longer slow.</color>
+<yellow>  Option <bold>"sandboxInjectedGlobals"</intensity> was removed. In <bold>"jest-environment-node"</intensity> and <bold>"jest-environment-jsdom"</intensity>, reading a global is no longer slow.</color>
 <yellow>  </color>
 <yellow>  Please update your configuration.</color>
 <yellow></color>
