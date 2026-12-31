@@ -261,7 +261,9 @@ Run Jest with `-u` to update snapshots that contain these objects.
 
 ### Snapshot hints must be strings
 
-`toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string.
+`toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string. Jest 30 converted other values to a string, and ignored falsy values such as `null` and `0`.
+
+To keep the name of a stored snapshot, pass `String(hint)`. If the hint was falsy, leave it out.
 
 ```js
 expect(value).toMatchSnapshot({id: expect.any(Number)}, 'created user');
