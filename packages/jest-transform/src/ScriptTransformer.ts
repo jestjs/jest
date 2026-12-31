@@ -903,9 +903,9 @@ class ScriptTransformer {
   async requireAndTranspileModule<ModuleType = unknown>(
     moduleName: string,
     callback?: (module: ModuleType) => void | Promise<void>,
-    options?: RequireAndTranspileModuleOptions,
+    options?: Partial<RequireAndTranspileModuleOptions>,
   ): Promise<ModuleType> {
-    options = {
+    const {applyInteropRequireDefault, resolver, ...transformOptions} = {
       applyInteropRequireDefault: true,
       instrument: false,
       supportsDynamicImport: false,
@@ -915,12 +915,16 @@ class ScriptTransformer {
       ...options,
     };
     let transforming = false;
-    const {applyInteropRequireDefault, ...transformOptions} = options;
     const revertHook = addTransformHook({
       extensions: this._config.moduleFileExtensions
         .filter(ext => ext !== 'mjs')
         .map(ext => `.${ext}`),
-      // Don't transform any dependency required by the transformer itself
+      // Don't map or transform any dependency required by the transformer itself.
+      // `moduleName` is resolved already, so don't map it either.
+      resolve: (from, name, conditions) =>
+        resolver && !transforming && name !== moduleName
+          ? resolver.resolveStubModuleName(from, name, {conditions})
+          : null,
       shouldTransform: filename =>
         !transforming && this.shouldTransform(filename),
       transform: (code, filename) => {

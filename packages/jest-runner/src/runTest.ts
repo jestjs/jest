@@ -114,7 +114,9 @@ async function runTestInternal(
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
   const TestEnvironment: typeof JestEnvironment =
-    await transformer.requireAndTranspileModule(testEnvironment);
+    await transformer.requireAndTranspileModule(testEnvironment, undefined, {
+      resolver,
+    });
   const testFramework: TestFramework =
     await transformer.requireAndTranspileModule(
       process.env.JEST_JASMINE === '1'

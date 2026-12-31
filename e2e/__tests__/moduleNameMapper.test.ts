@@ -66,3 +66,18 @@ test('moduleNameMapper with mocks of names mapped to one file', () => {
     "The mock of '@/image1.png' also applies to '@/image2.png', because `moduleNameMapper` maps both to '<rootDir>/stub.js'",
   );
 });
+
+test.each([
+  ['globalSetup', 'hook.js'],
+  ['globalSetup', 'hook.mjs'],
+  ['globalTeardown', 'hook.js'],
+  ['globalTeardown', 'hook.mjs'],
+  ['testEnvironment', 'environment.js'],
+])('moduleNameMapper applies to a %s in %s', (option, filename) => {
+  const {exitCode, stdout} = runJest('module-name-mapper-global-modules', [
+    `--${option}=<rootDir>/${filename}`,
+  ]);
+
+  expect(stdout).toBe(`${filename}: own code got stub, package got original`);
+  expect(exitCode).toBe(0);
+});

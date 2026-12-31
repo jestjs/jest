@@ -34,14 +34,13 @@ export default async function runGlobalHook({
         continue;
       }
 
-      const correctConfig = allTests.find(
+      const correctTest = allTests.find(
         t => t.context.config[moduleName] === modulePath,
       );
 
-      const projectConfig = correctConfig
-        ? correctConfig.context.config
-        : // Fallback to first config
-          allTests[0].context.config;
+      // Fallback to first config
+      const {config: projectConfig, resolver} = (correctTest ?? allTests[0])
+        .context;
 
       const transformer = await createScriptTransformer(projectConfig);
 
@@ -57,6 +56,7 @@ export default async function runGlobalHook({
 
             await globalModule(globalConfig, projectConfig);
           },
+          {resolver},
         );
       } catch (error) {
         if (

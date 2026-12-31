@@ -7,11 +7,16 @@
 
 import Module, {registerHooks} from 'node:module';
 import * as path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {compileFunction} from 'node:vm';
 
 type TransformHookOptions = {
   extensions: ReadonlyArray<string>;
+  resolve: (
+    from: string,
+    moduleName: string,
+    conditions: ReadonlyArray<string>,
+  ) => string | null;
   shouldTransform: (filename: string) => boolean;
   transform: (code: string, filename: string) => string;
 };
@@ -100,6 +105,7 @@ function addRequireExtensions(extensions: Iterable<string>): () => void {
  */
 export default function addTransformHook({
   extensions,
+  resolve,
   shouldTransform,
   transform,
 }: TransformHookOptions): () => void {
@@ -113,6 +119,8 @@ export default function addTransformHook({
   const hookedExtensions = new Set(
     extensions.filter(extension => !NON_JAVASCRIPT_EXTENSIONS.has(extension)),
   );
+
+  let resolving = false;
 
   const hooks = registerHooks({
     load(url, context, nextLoad) {
@@ -149,6 +157,40 @@ export default function addTransformHook({
         format: isCommonJS(code) ? 'commonjs' : 'module',
         source: code,
       };
+    },
+    resolve(specifier, context, nextResolve) {
+      if (
+        resolving ||
+        context.parentURL?.startsWith('file:') !== true ||
+        // A mapping is meant for the user's own code, and could break Jest
+        // itself or the packages that a test environment is made of.
+        context.parentURL.includes('/node_modules/')
+      ) {
+        return nextResolve(specifier, context);
+      }
+
+      let mapped: string | null;
+      try {
+        // Resolving can load modules itself, e.g. a custom resolver.
+        resolving = true;
+        mapped = resolve(
+          fileURLToPath(context.parentURL),
+          specifier,
+          context.conditions,
+        );
+        // `require` does not accept a URL, and `import` does not accept a path.
+        if (
+          mapped !== null &&
+          path.isAbsolute(mapped) &&
+          !context.conditions.includes('require')
+        ) {
+          mapped = pathToFileURL(mapped).href;
+        }
+      } finally {
+        resolving = false;
+      }
+
+      return nextResolve(mapped ?? specifier, context);
     },
   });
 
