@@ -2162,7 +2162,7 @@ When a test file finishes, Jest deletes the properties of the objects that the f
 The `globalsCleanup` option controls that deletion:
 
 - `'on'`: the properties are deleted. Code that reads such a property after its test file finished gets `undefined`.
-- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`.
+- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`. Arrays are left as they are, without a warning, although `'on'` empties them.
 - `'off'`: no cleanup and no warning.
 
 If you see a `JEST-01` warning, some code holds on to a global past the end of the test file that created it. Either release that reference, or turn the cleanup off:
