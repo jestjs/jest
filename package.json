@@ -81,7 +81,7 @@
     "strip-json-comments": "^3.1.1",
     "tempy": "^1.0.1",
     "tstyche": "^8.0.0",
-    "typescript": "^5.8.3",
+    "typescript": "^6.0.3",
     "typescript-eslint": "^8.38.0",
     "webpack": "^5.68.0",
     "webpack-node-externals": "^3.0.0",
