@@ -534,6 +534,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     // all files, even changes to node_modules.
     this._options.throwOnModuleCollision = false;
     this._options.retainAllFiles = true;
+    const ignoreInCrawl = this._ignoreFn;
     this._ignoreFn = buildIgnoreMatcher(this._options.ignorePattern, true);
     this._fileProcessor = new FileProcessor(
       {
@@ -557,6 +558,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       emit: event => this.emit('change', event),
       hasListeners: () => this.listenerCount('change') > 0,
       ignore: filePath => this._ignore(filePath),
+      ignoreInCrawl,
       mocksPattern: this._options.mocksPattern,
       onError: error =>
         this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
@@ -606,16 +608,24 @@ class HasteMap extends EventEmitter implements IHasteMap {
       useWatchman,
     });
 
-    await this._watcherDriver.start((type, filePath, root, stat) => {
-      if (this._changeQueue) {
-        this._changeQueue.onChange(type, filePath, root, stat);
-      } else {
-        this._pathsChangedDuringBuild.set(path.join(root, filePath), {
-          filePath,
-          root,
-        });
-      }
-    });
+    await this._watcherDriver.start(
+      (type, filePath, root, stat, isFreshInstance) => {
+        if (this._changeQueue) {
+          this._changeQueue.onChange(
+            type,
+            filePath,
+            root,
+            stat,
+            isFreshInstance,
+          );
+        } else {
+          this._pathsChangedDuringBuild.set(path.join(root, filePath), {
+            filePath,
+            root,
+          });
+        }
+      },
+    );
   }
 
   // The crawl saw some of these changes and missed others, so each path is

@@ -204,7 +204,7 @@ export const printPropertiesAndReceived = (
 
   if (isLineDiffable(properties) && isLineDiffable(received)) {
     const {replacedExpected, replacedReceived} =
-      replaceMatchedToAsymmetricMatcher(properties, received, [], []);
+      replaceMatchedToAsymmetricMatcher(properties, received);
     return diffLinesUnified(
       serialize(replacedExpected).split('\n'),
       serialize(getObjectSubset(replacedReceived, replacedExpected)).split(
