@@ -21,17 +21,17 @@
   "dependencies": {
     "@jest/environment": "workspace:*",
     "@jest/environment-jsdom-abstract": "workspace:*",
-    "@types/jsdom": "^21.1.7",
-    "jsdom": "^26.1.0"
+    "@types/jsdom": "^30.0.0",
+    "jsdom": "^31.3.0"
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*"
   },
   "peerDependencies": {
-    "canvas": "^3.0.0"
+    "@napi-rs/canvas": "^1.0.13"
   },
   "peerDependenciesMeta": {
-    "canvas": {
+    "@napi-rs/canvas": {
       "optional": true
     }
   },

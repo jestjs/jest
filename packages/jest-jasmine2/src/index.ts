@@ -7,6 +7,7 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment} from '@jest/environment';
+import type {JestExpect} from '@jest/expect';
 import {SourceMapSupport} from '@jest/source-map';
 import {
   type AssertionResult,
@@ -285,6 +286,39 @@ export default async function jasmine2(
     set(value) {
       this._DEFAULT_TIMEOUT_INTERVAL = value;
     },
+  });
+
+  const {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    fdescribe,
+    fit,
+    it,
+    test,
+    xdescribe,
+    xit,
+    xtest,
+  } = environment.global;
+
+  // Must run before `snapshotSerializers` and `setupFilesAfterEnv` load, as they can import `@jest/globals`.
+  runtime.setGlobalsForRuntime({
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect: expect as JestExpect,
+    fdescribe,
+    fit,
+    it,
+    test,
+    xdescribe,
+    xit,
+    xtest,
   });
 
   const snapshotState: SnapshotState = await runtime

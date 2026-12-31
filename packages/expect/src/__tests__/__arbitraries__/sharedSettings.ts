@@ -6,7 +6,7 @@
  *
  */
 
-import {fc} from '@fast-check/jest';
+import * as fc from 'fast-check';
 
 // settings for anything arbitrary
 export const anythingSettings = {

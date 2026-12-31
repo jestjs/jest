@@ -948,13 +948,13 @@ describe('Watch mode flows', () => {
 
     it('runs the tests once when several projects report the same change', async () => {
       const changeListeners = [];
-      const hasteMapInstance = {
+      const createHasteMapInstance = () => ({
         on: (event, listener) => {
           if (event === 'change') {
             changeListeners.push(listener);
           }
         },
-      };
+      });
       const change = {
         eventsQueue: [{filePath: path.join(__dirname, 'file1-test.js')}],
         hasteFS: {},
@@ -964,7 +964,7 @@ describe('Watch mode flows', () => {
         globalConfig,
         [contexts[0], contexts[0]],
         pipe,
-        [hasteMapInstance, hasteMapInstance],
+        [createHasteMapInstance(), createHasteMapInstance()],
         stdin,
       );
       finishRun();
@@ -981,6 +981,56 @@ describe('Watch mode flows', () => {
       } finally {
         jest.useRealTimers();
       }
+
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates every project that shares a haste map', async () => {
+      const createHasteMapInstance = () => ({on: jest.fn()});
+      const shared = createHasteMapInstance();
+      const other = createHasteMapInstance();
+      const projects = [contexts[0], contexts[0], contexts[0]].map(
+        (context, index) => ({
+          ...context,
+          config: {...context.config, id: String(index)},
+        }),
+      );
+      const otherProject = projects[1];
+      await watch(globalConfig, projects, pipe, [shared, other, shared], stdin);
+      expect(shared.on).toHaveBeenCalledTimes(1);
+      expect(other.on).toHaveBeenCalledTimes(1);
+
+      const change = {
+        eventsQueue: [{filePath: path.join(__dirname, 'file1-test.js')}],
+        hasteFS: {},
+        moduleMap: {},
+      };
+      shared.on.mock.calls[0][1](change);
+
+      expect(projects.map(({config}) => config.id)).toEqual(['0', '1', '2']);
+      expect(projects[0].hasteFS).toBe(change.hasteFS);
+      expect(projects[1]).toBe(otherProject);
+      expect(projects[2].hasteFS).toBe(change.hasteFS);
+    });
+
+    it('runs right after a change when all projects share a haste map', async () => {
+      const shared = {on: jest.fn()};
+      await watch(
+        globalConfig,
+        [{...contexts[0]}, {...contexts[0]}],
+        pipe,
+        [shared, shared],
+        stdin,
+      );
+      finishRun();
+      await waitForRuns();
+      runJestMock.mockClear();
+
+      shared.on.mock.calls[0][1]({
+        eventsQueue: [{filePath: path.join(__dirname, 'file1-test.js')}],
+        hasteFS: {},
+        moduleMap: {},
+      });
 
       expect(runJestMock).toHaveBeenCalledTimes(1);
     });
