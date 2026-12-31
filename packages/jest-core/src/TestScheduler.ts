@@ -164,6 +164,8 @@ class TestScheduler {
       if (!watcher.isWatchMode()) {
         try {
           await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+        } catch (error) {
+          console.error(error);
         } finally {
           await this._bail(tests);
         }

@@ -386,6 +386,35 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
     },
   );
 
+  test('prints onRunComplete errors before exiting on bail', async () => {
+    scheduler = await createTestScheduler(
+      makeGlobalConfig({bail: 1, testFailureExitCode: 77}),
+      {},
+    );
+    const error = new Error('completion reporter failed');
+    scheduler.addReporter({onRunComplete: jest.fn().mockRejectedValue(error)});
+    mockSerialRunner.runTests.mockImplementationOnce(
+      (_tests, _watcher, _onStart, onResult) =>
+        onResult(t, {numFailingTests: 1, snapshot: {}, testResults: [{}]}),
+    );
+
+    const exited = Promise.withResolvers();
+    exit.mockImplementationOnce(exited.resolve);
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const watcher = new TestWatcher({isWatchMode: false});
+      const run = scheduler.scheduleTests([t], watcher);
+
+      await expect(Promise.race([run, exited.promise])).resolves.toBe(77);
+      expect(log).toHaveBeenCalledWith(error);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(spyRunGlobalHook).toHaveBeenCalledTimes(1);
+      expect(exit).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   test('reports a file reporter error during bail', async () => {
     scheduler = await createTestScheduler(makeGlobalConfig({bail: 1}), {});
     const error = new Error('file reporter failed');
