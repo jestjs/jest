@@ -1316,6 +1316,31 @@ describe('getModuleID', () => {
   });
 });
 
+test('both lookups propagate failures loading the resolver factory', async () => {
+  const error = new Error('Cannot find native binding');
+  // The build loads unrs-resolver lazily when it first reads ResolverFactory.
+  jest.doMock('unrs-resolver', () => ({
+    get ResolverFactory() {
+      throw error;
+    },
+  }));
+
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const Resolver = require('../resolver').default;
+      const options = {basedir: __dirname};
+      expect(() => Resolver.findNodeModule('jest-util', options)).toThrow(
+        error,
+      );
+      await expect(
+        Resolver.findNodeModuleAsync('jest-util', options),
+      ).rejects.toBe(error);
+    });
+  } finally {
+    jest.dontMock('unrs-resolver');
+  }
+});
+
 describe('default resolver factory reuse', () => {
   const {ResolverFactory} = require('unrs-resolver') as {
     ResolverFactory: typeof import('unrs-resolver').ResolverFactory;
