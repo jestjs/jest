@@ -364,7 +364,7 @@ function assertNoUseAboveCall(
     ) {
       continue;
     }
-    const use = binding.referencePaths.find(reference => {
+    const isUsedAbove = binding.referencePaths.some(reference => {
       const {start} = reference.node;
       const user = reference.findParent(
         path =>
@@ -380,11 +380,11 @@ function assertNoUseAboveCall(
         start < callStart
       );
     });
-    const writer = binding.referencePaths
+    const isChangedByFunction = binding.referencePaths
       .filter(writesThroughReference)
       .map(reference => reference.getFunctionParent())
-      .find(fn => fn?.isFunctionDeclaration() === true);
-    if (writer) {
+      .some(fn => fn?.isFunctionDeclaration() === true);
+    if (isChangedByFunction) {
       throw id.buildCodeFrameError(
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
           'a function of the file changes. The hoisted call can run before that function.\n' +
@@ -393,7 +393,7 @@ function assertNoUseAboveCall(
         ReferenceError,
       );
     }
-    if (use) {
+    if (isUsedAbove) {
       throw id.buildCodeFrameError(
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
           'the code above the call also uses. The hoisted call runs before that code.\n' +
