@@ -48,6 +48,7 @@ type JestGlobalsReferences = {
 };
 type ImportInModuleName = {id: Identifier; path: NodePath<Identifier>};
 const importsInModuleNames = new WeakMap<Program, Array<ImportInModuleName>>();
+const statementsWithComputedModuleName = new WeakSet<Node>();
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -413,6 +414,14 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
 
     assertDoesNotAssignToJestGlobals(moduleFactory);
     hoistVariablesOfModuleName(args[0]);
+    if (!args[0].isStringLiteral()) {
+      const statement = args[0].findParent(path =>
+        path.isExpressionStatement(),
+      );
+      if (statement) {
+        statementsWithComputedModuleName.add(statement.node);
+      }
+    }
 
     const ids = new Set<NodePath<Identifier>>();
     const parentScope = moduleFactory.parentPath.scope;
@@ -1680,6 +1689,29 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                   t,
                   'call',
                 ),
+                ReferenceError,
+              );
+            }
+          }
+
+          // A module name can read a value that the code above the call sets,
+          // as in `process.env.FILE = 'a'; jest.mock(process.env.FILE, ...)`.
+          if (
+            getterName != null &&
+            statementsWithComputedModuleName.has(mockStmt.node)
+          ) {
+            const use = findUseOfSiblingVariable(
+              statement.node,
+              getSiblingVariables(statement, getterName, t).filter(
+                variable => variable.kind === 'set',
+              ),
+              t,
+            );
+            if (use) {
+              throw statement.hub.buildError(
+                use.node.loc ? use.node : statement.node,
+                `\`jest.mock\` is hoisted to the top of its block. This call cannot be hoisted: ${describeUse(use.variable)}.\n` +
+                  'Use a string, or `jest.doMock`, which is not hoisted.\n',
                 ReferenceError,
               );
             }

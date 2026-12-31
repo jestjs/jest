@@ -927,6 +927,37 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'module name that reads a value that the code above the call sets': {
+        code: formatResult(`
+          process.env.FILE = './a';
+
+          jest.mock(process.env.FILE, () => 1);
+        `),
+        error:
+          /`jest.mock` is hoisted to the top of its block. This call cannot be hoisted: it uses `process.env.FILE`, which the code above it sets/,
+      },
+      'module name that reads a value that the code above the call sets in a block':
+        {
+          code: formatResult(`
+            const config = {};
+
+            describe('a', () => {
+              config.file = './a';
+              jest.mock(config.file, () => 1);
+            });
+          `),
+          error: /it uses `config.file`, which the code above it sets/,
+        },
+      'module name that reads another value than the code above the call sets':
+        {
+          code: formatResult(`
+            process.env.OTHER = './b';
+
+            jest.mock(process.env.FILE, () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'module name from a `var` that its block declares': {
         code: formatResult(`
           try {

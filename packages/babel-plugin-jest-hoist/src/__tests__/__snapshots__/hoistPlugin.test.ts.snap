@@ -1601,6 +1601,25 @@ paths.c = './c';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name that reads another value than the code above the call sets: module name that reads another value than the code above the call sets 1`] = `
+
+process.env.OTHER = './b';
+
+jest.mock(process.env.FILE, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+_getJestObj().mock(process.env.FILE, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+process.env.OTHER = './b';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
 
 import * as JestGlobals from '@jest/globals';
@@ -3658,6 +3677,25 @@ function _getJestObj() {
   return jest;
 }
 paths.c = './c';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name that reads another value than the code above the call sets: module name that reads another value than the code above the call sets 1`] = `
+
+process.env.OTHER = './b';
+
+jest.mock(process.env.FILE, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+_getJestObj().mock(process.env.FILE, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+process.env.OTHER = './b';
 
 `;
 
