@@ -356,6 +356,16 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 Run Jest with `-u` to update snapshots that contain these objects.
 
+### Snapshot hints must be strings
+
+`toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string. Jest 30 converted other values to a string, and ignored falsy values such as `null` and `0`.
+
+To keep the name of a stored snapshot, pass `String(hint)`. If the hint was falsy, leave it out.
+
+```js
+expect(value).toMatchSnapshot({id: expect.any(Number)}, 'created user');
+```
+
 ### Inline snapshots need Prettier 3
 
 Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string--null) to write inline snapshots without it. Snapshots with several lines are then not indented.
