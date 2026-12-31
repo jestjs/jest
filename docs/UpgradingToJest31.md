@@ -24,6 +24,89 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Configuration Changes
 
+### TypeScript config files
+
+Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer uses `ts-node` when Node.js can't load the file, and `ts-node` and `esbuild-register` are no longer built in. If your config fails to load, first try to change it so that Node.js can run it:
+
+- For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
+- Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- Use `import type` for types, such as `import type {Config} from 'jest'`.
+- Replace enums and other TypeScript features that generate code.
+
+If Node.js can run the config, delete `@jest-config-loader ts-node` or `@jest-config-loader esbuild-register` and its options from the first comment of the file.
+
+Otherwise, write a [config loader](/docs/configuration#config-loaders). This one uses `ts-node`:
+
+```js title="jest-config-loader.cjs"
+const {register} = require('ts-node');
+
+const load = async (configPath, options) => {
+  const service = register({
+    ...options,
+    compilerOptions: {
+      ...options.compilerOptions,
+      module: 'CommonJS',
+      // Ignores the value in `tsconfig.json`, which may not work with CommonJS.
+      moduleResolution: null,
+    },
+    moduleTypes: {'**': 'cjs'},
+  });
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    // Call the function here, since it may load more TypeScript files.
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    service.enabled(false);
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, since `ts-node` would compile a file twice if it is registered twice.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+Then set it in the first comment of the config. Options for `ts-node` can stay in `@jest-config-loader-options`.
+
+```ts title="jest.config.ts"
+/** @jest-config-loader ./jest-config-loader.cjs */
+```
+
+For `esbuild-register`, use this loader. The options are then those of esbuild.
+
+```js title="jest-config-loader.cjs"
+const {register} = require('esbuild-register/dist/node');
+
+const load = async (configPath, options) => {
+  const {unregister} = register(options);
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    unregister();
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, so that each config is compiled with its own options.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+With several projects, use the same loader file for all of them. A copy in each package doesn't wait for the other copies.
+
+With these loaders, a config that exports a function can't read another config that uses the same loader, for example with `readInitialOptions` from `jest-config`. The two would wait for each other, and Node.js would exit with code 0 without running any tests.
+
 ### `ci` in the config file
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
