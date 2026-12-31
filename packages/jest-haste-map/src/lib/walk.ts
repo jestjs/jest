@@ -30,6 +30,9 @@ export interface WalkOptions extends Pick<FdirOptions, 'includeDirs'> {
   extensions?: ReadonlySet<string>;
   onEntry: (kind: WalkEntryKind, filePath: string, stats: fs.Stats) => void;
   onError?: (err: NodeJS.ErrnoException) => void;
+  // Called with the path of a directory, which ends in a separator. A
+  // directory that it rejects is not read.
+  excludeDirectory?: (directoryPath: string) => boolean;
   // Names of directories that are not read, at any depth.
   skipDirectories?: ReadonlySet<string>;
   // Optional stat cache shared across multiple walk() calls (e.g. one per root
@@ -48,6 +51,7 @@ export function walk(
     concurrency = DEFAULT_CONCURRENCY,
     enableSymlinks = false,
     exclude,
+    excludeDirectory,
     extensions,
     onEntry,
     onError,
@@ -59,9 +63,9 @@ export function walk(
 
   const builder = new Fdir({
     ...fdirOpts,
-    ...(skipDirectories && {
-      exclude: (dirName: string) => skipDirectories.has(dirName),
-    }),
+    exclude: (directoryName, directoryPath) =>
+      Boolean(skipDirectories?.has(directoryName)) ||
+      Boolean(excludeDirectory?.(directoryPath)),
     excludeSymlinks: !enableSymlinks,
     // Entries that a filter rejects never enter the stat pool.
     filters: [

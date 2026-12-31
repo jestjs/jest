@@ -20,7 +20,10 @@ import {crawl as crawlFiles} from './crawlers';
 import {CacheManager} from './lib/CacheManager';
 import {DuplicateError, FileProcessor} from './lib/FileProcessor';
 import {WorkerPool} from './lib/WorkerPool';
-import {buildIgnoreMatcher} from './lib/buildIgnoreMatcher';
+import {
+  buildDirectoryIgnoreMatcher,
+  buildIgnoreMatcher,
+} from './lib/buildIgnoreMatcher';
 import * as fastPath from './lib/fast_path';
 import getPlatformExtension from './lib/getPlatformExtension';
 import {isIgnorableFileError} from './lib/isIgnorableFileError';
@@ -514,6 +517,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         extensions: options.extensions,
         forceNodeFilesystemAPI: options.forceNodeFilesystemAPI,
         ignore: this._ignore.bind(this),
+        ignoreDirectory: buildDirectoryIgnoreMatcher(options.ignorePattern),
         retainAllFiles: options.retainAllFiles,
         rootDir: options.rootDir,
         roots: options.roots,

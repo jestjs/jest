@@ -14,6 +14,7 @@ import type {
   Options as ParcelOptions,
 } from '@parcel/watcher';
 import * as fs from 'graceful-fs';
+import {matchesEveryPathBelow} from '../lib/buildIgnoreMatcher';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
 import {VCS_DIRECTORIES} from '../lib/vcsDirectories';
 import {walk} from '../lib/walk';
@@ -51,14 +52,6 @@ function pickBackend(useWatchman: boolean): BackendType | undefined {
 }
 
 const VCS_DIRECTORY_NAMES = new Set(VCS_DIRECTORIES);
-
-// Parcel skips a directory whose path the pattern matches. A pattern with
-// `$`, `\b` or a lookahead can match a directory and not the files in it.
-const DEPENDS_ON_WHAT_FOLLOWS_RE = /\$|\\b|\(\?[=!]/i;
-
-function matchesEveryPathBelow(pattern: RegExp): boolean {
-  return !DEPENDS_ON_WHAT_FOLLOWS_RE.test(pattern.source);
-}
 
 // Both forms are needed: the bare glob prunes the directory itself from
 // parcel's initial scan, while the `/**` variant filters per-event paths —
@@ -99,6 +92,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     // globs are always appended: the path parcel matches has no leading
     // separator, so HasteMap's separator-anchored VCS alternation
     // (`/\.git/|…`) never matches the root's own `.git` directory.
+    // Parcel does not watch a directory whose path the pattern matches.
     this._parcelIgnore =
       opts.ignored instanceof RegExp &&
       opts.ignored.flags === '' &&

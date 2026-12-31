@@ -91,6 +91,7 @@ function find(
   roots: Array<string>,
   extensions: Array<string>,
   ignore: IgnoreMatcher,
+  ignoreDirectory: IgnoreMatcher | undefined,
   enableSymlinks: boolean,
   retainAllFiles: boolean,
   callback: Callback,
@@ -111,6 +112,7 @@ function find(
       {
         enableSymlinks,
         exclude: ignore,
+        excludeDirectory: ignoreDirectory,
         extensions: extensionSet,
         onEntry: (kind, filePath, stats) => {
           if (kind === 'file') {
@@ -211,6 +213,7 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
     extensions,
     forceNodeFilesystemAPI,
     ignore,
+    ignoreDirectory,
     retainAllFiles,
     rootDir,
     roots,
@@ -257,7 +260,15 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
         reject,
       );
     } else {
-      find(roots, extensions, ignore, enableSymlinks, retainAllFiles, callback);
+      find(
+        roots,
+        extensions,
+        ignore,
+        ignoreDirectory,
+        enableSymlinks,
+        retainAllFiles,
+        callback,
+      );
     }
   });
 }

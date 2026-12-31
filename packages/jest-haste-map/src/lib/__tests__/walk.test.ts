@@ -119,6 +119,20 @@ describe('walk', () => {
     expect(files).toEqual([path.join(root, 'packages', 'keep', 'yes.ts')]);
   });
 
+  it('does not read a directory that `excludeDirectory` rejects', async () => {
+    fs.mkdirSync(path.join(root, 'sub', 'dist', 'deep'), {recursive: true});
+    touch(path.join(root, 'sub', 'dist', 'deep', 'no.ts'));
+    touch(path.join(root, 'sub', 'distribution.ts'));
+    const distDirectory = `${path.sep}dist${path.sep}`;
+    const files: Array<string> = [];
+    await walkAsync({
+      excludeDirectory: directoryPath => directoryPath.endsWith(distDirectory),
+      onEntry: (kind, p) => kind === 'file' && files.push(p),
+      root,
+    });
+    expect(files).toEqual([path.join(root, 'sub', 'distribution.ts')]);
+  });
+
   it('does not read the directories named in `skipDirectories`', async () => {
     fs.mkdirSync(path.join(root, 'sub', '.git'), {recursive: true});
     touch(path.join(root, 'sub', '.git', 'no.ts'));

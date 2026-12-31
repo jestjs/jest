@@ -439,6 +439,38 @@ describe('node crawler', () => {
     },
   );
 
+  it('does not read a directory that `ignoreDirectory` rejects', async () => {
+    const fs = require('graceful-fs');
+    const path = require('path');
+    nodeCrawl = require('../node').nodeCrawl;
+
+    const directories = ['apples', 'pears'].map(name => ({
+      isDirectory: () => true,
+      isFile: () => false,
+      isSymbolicLink: () => false,
+      name,
+    }));
+    fs.readdir.mockImplementation((dir, options, callback) => {
+      const entries = path.basename(dir) === 'project' ? directories : [];
+      process.nextTick(callback, null, entries);
+    });
+
+    await nodeCrawl({
+      data: {files: new Map()},
+      extensions: ['js'],
+      forceNodeFilesystemAPI: true,
+      ignore: pearMatcher,
+      ignoreDirectory: directoryPath =>
+        directoryPath.endsWith(`pears${path.sep}`),
+      rootDir,
+      roots: [rootDir],
+    });
+
+    const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
+    expect(reads).toContain('apples');
+    expect(reads).not.toContain('pears');
+  });
+
   it('completes with empty roots', async () => {
     nodeCrawl = require('../node').nodeCrawl;
 
