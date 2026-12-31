@@ -4,7 +4,6 @@
     "noEmit": true,
     "module": "preserve",
     "jsx": "react-jsx",
-    "strict": false,
     "types": ["node"]
   },
   "include": ["./**/*"]
