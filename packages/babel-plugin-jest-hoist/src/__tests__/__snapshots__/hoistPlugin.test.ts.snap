@@ -1919,6 +1919,25 @@ describe('a', () => {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name that reads an object after a method call that does not change it: module name that reads an object after a method call that does not change it 1`] = `
+
+process.on('exit', handler);
+
+jest.mock(process.platform === 'win32' ? './a' : './b', () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+_getJestObj().mock(process.platform === 'win32' ? './a' : './b', () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+process.on('exit', handler);
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name that reads another value than the code above the call sets: module name that reads another value than the code above the call sets 1`] = `
 
 process.env.OTHER = './b';
@@ -4431,6 +4450,25 @@ describe('a', () => {
   _getJestObj().mock(path.join(__dirname, 'a'), () => 1);
   fs.mkdirSync(path.resolve('b'));
 });
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name that reads an object after a method call that does not change it: module name that reads an object after a method call that does not change it 1`] = `
+
+process.on('exit', handler);
+
+jest.mock(process.platform === 'win32' ? './a' : './b', () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+_getJestObj().mock(process.platform === 'win32' ? './a' : './b', () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+process.on('exit', handler);
 
 `;
 

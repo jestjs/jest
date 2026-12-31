@@ -1190,6 +1190,16 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
+      'module name that reads an object after a method call that does not change it':
+        {
+          code: formatResult(`
+            process.on('exit', handler);
+
+            jest.mock(process.platform === 'win32' ? './a' : './b', () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'module name from an object that a function declaration fills': {
         code: formatResult(`
           const paths = {};

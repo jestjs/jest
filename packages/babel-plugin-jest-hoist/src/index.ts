@@ -323,6 +323,34 @@ function readsVariableOfImport(
   return root.type === 'Identifier';
 }
 
+// The methods that change an array, a `Map` or a `Set`. What any other method
+// does to its object is not known, and most only read it.
+const CHANGING_METHODS = new Set<string>([
+  'add',
+  'clear',
+  'copyWithin',
+  'delete',
+  'fill',
+  'pop',
+  'push',
+  'reverse',
+  'set',
+  'shift',
+  'sort',
+  'splice',
+  'unshift',
+]);
+
+function isCallOfChangingMethod(callee: Node): boolean {
+  return (
+    (callee.type === 'MemberExpression' ||
+      callee.type === 'OptionalMemberExpression') &&
+    !callee.computed &&
+    callee.property.type === 'Identifier' &&
+    CHANGING_METHODS.has(callee.property.name)
+  );
+}
+
 // `p.a = 1`, `[p.a] = values`, `p.list.push(1)`, `delete p.a` and
 // `Object.assign(p, values)` for a reference `p`.
 function writesThroughReference(reference: NodePath): boolean {
@@ -344,7 +372,10 @@ function writesThroughReference(reference: NodePath): boolean {
   const isAssigned =
     target.key === 0 &&
     getStaticPath(parentPath.node.callee)?.join('.') === 'Object.assign';
-  return isAssigned || (target !== reference && target.key === 'callee');
+  return (
+    isAssigned ||
+    (target.key === 'callee' && isCallOfChangingMethod(target.node))
+  );
 }
 
 // Code between an object or an array and the call can fill it, as in
@@ -1483,10 +1514,9 @@ function getSiblingVariables(
       withMethodCalls &&
       (node.type === 'CallExpression' ||
         node.type === 'OptionalCallExpression') &&
-      (node.callee.type === 'MemberExpression' ||
-        node.callee.type === 'OptionalMemberExpression')
+      isCallOfChangingMethod(node.callee)
     ) {
-      const path = getStaticPath(node.callee.object);
+      const path = getStaticPath((node.callee as MemberExpression).object);
       if (path && !shadowed.has(path[0])) {
         variables.push({kind: 'called', path});
       }
