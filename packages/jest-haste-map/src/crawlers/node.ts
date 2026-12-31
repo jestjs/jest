@@ -9,6 +9,7 @@ import {spawn} from 'node:child_process';
 import * as fs from 'graceful-fs';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
+import {VCS_DIRECTORIES} from '../lib/vcsDirectories';
 import {walk} from '../lib/walk';
 import type {
   CrawlerOptions,
@@ -29,8 +30,6 @@ function getMtime(stats: fs.Stats): number {
 
 // `ignore` rejects every path inside these, and inside `node_modules` unless
 // all files are retained, so a crawl can skip them without changing the result.
-const VCS_DIRECTORIES = ['.git', '.hg', '.sl'];
-
 function directoriesToSkip(retainAllFiles: boolean): Array<string> {
   return retainAllFiles
     ? VCS_DIRECTORIES

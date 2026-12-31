@@ -26,6 +26,7 @@ import getPlatformExtension from './lib/getPlatformExtension';
 import {isIgnorableFileError} from './lib/isIgnorableFileError';
 import normalizePathSep from './lib/normalizePathSep';
 import {copyMap, createEmptyMap} from './lib/util';
+import {VCS_DIRECTORIES} from './lib/vcsDirectories';
 import {getWatchmanAvailability} from './lib/watchmanSockname';
 import type {
   DependencyExtractor,
@@ -107,9 +108,9 @@ export type {
   SerializableModuleMap,
 } from './types';
 
-const VCS_DIRECTORIES = ['.git', '.hg', '.sl']
-  .map(vcs => escapePathForRegex(path.sep + vcs + path.sep))
-  .join('|');
+const VCS_DIRECTORIES_SOURCE = VCS_DIRECTORIES.map(vcs =>
+  escapePathForRegex(path.sep + vcs + path.sep),
+).join('|');
 
 type WatchedPath = {filePath: string; root: string};
 
@@ -273,7 +274,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     if (options.ignorePattern) {
       if (options.ignorePattern instanceof RegExp) {
         this._options.ignorePattern = new RegExp(
-          `${options.ignorePattern.source}|${VCS_DIRECTORIES}`,
+          `${options.ignorePattern.source}|${VCS_DIRECTORIES_SOURCE}`,
           options.ignorePattern.flags,
         );
       } else {
@@ -282,7 +283,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         );
       }
     } else {
-      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES);
+      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES_SOURCE);
     }
 
     if (this._options.enableSymlinks && this._options.useWatchman) {

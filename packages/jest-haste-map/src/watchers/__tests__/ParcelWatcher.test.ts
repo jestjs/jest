@@ -559,6 +559,13 @@ describe('ParcelWatcher', () => {
       expect(await subscribedIgnore(/node_modules/i)).toEqual(VCS);
     });
 
+    it.each([/packages\/(?!keep\/)/, /\/dist$/, /\/dist\b/])(
+      'falls back to VCS globs for %s, which can match a directory and not its files',
+      async ignored => {
+        expect(await subscribedIgnore(ignored)).toEqual(VCS);
+      },
+    );
+
     it('falls back to VCS globs when ignored is undefined', async () => {
       expect(await subscribedIgnore(undefined)).toEqual(VCS);
     });

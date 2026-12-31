@@ -102,9 +102,6 @@ export class ChangeQueue {
     const {ignore, ignoreInCrawl, rootDir} = this._callbacks;
 
     filePath = path.join(root, normalizePathSep(filePath));
-    if (ignore(filePath)) {
-      return;
-    }
 
     if (stat?.isDirectory()) {
       this._enqueue(() => this._removeReplacedFiles(filePath));
@@ -115,6 +112,12 @@ export class ChangeQueue {
       if (type === 'delete') {
         this._enqueue(() => this._removeFilesIn(filePath));
       }
+      return;
+    }
+
+    // Asked of files only: `ignore` can reject the path of a directory and
+    // accept files in it.
+    if (ignore(filePath)) {
       return;
     }
 
@@ -149,7 +152,7 @@ export class ChangeQueue {
       this._callbacks.rootDir,
       filePath,
     );
-    const dedupKey = `${type}:${filePath}:${stat ? stat.mtime.getTime() : ''}`;
+    const dedupKey = `${type}:${filePath}:${stat ? `${stat.mtime.getTime()}:${stat.size}` : ''}`;
     if (this._pendingEventKeys.has(dedupKey)) {
       return null;
     }

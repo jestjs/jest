@@ -1596,6 +1596,23 @@ describe('HasteMap', () => {
     ).toEqual(defaultConfig.roots.map(() => false));
   });
 
+  it('closes the watchers it started when the node crawl fails too', async () => {
+    const watchman = require('../crawlers/watchman').watchmanCrawl;
+    const node = require('../crawlers/node').nodeCrawl;
+
+    watchman.mockImplementation(() => {
+      throw new Error('watchman error');
+    });
+    node.mockImplementation(() => Promise.reject(new Error('node error')));
+
+    const hasteMap = await HasteMap.create({...defaultConfig, watch: true});
+
+    await expect(hasteMap.build()).rejects.toThrow('Crawler retry failed');
+    for (const root of defaultConfig.roots) {
+      expect(mockEmitters[root].close).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('tries to crawl using node as a fallback when promise fails once', async () => {
     const watchman = require('../crawlers/watchman').watchmanCrawl;
     const node = require('../crawlers/node').nodeCrawl;

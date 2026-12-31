@@ -15,6 +15,7 @@ import type {
 } from '@parcel/watcher';
 import * as fs from 'graceful-fs';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
+import {VCS_DIRECTORIES} from '../lib/vcsDirectories';
 import {walk} from '../lib/walk';
 import {
   ADD_EVENT,
@@ -49,18 +50,23 @@ function pickBackend(useWatchman: boolean): BackendType | undefined {
   }
 }
 
-const VCS_DIRECTORIES = new Set(['.git', '.hg', '.sl']);
+const VCS_DIRECTORY_NAMES = new Set(VCS_DIRECTORIES);
+
+// Parcel skips a directory whose path the pattern matches. A pattern with
+// `$`, `\b` or a lookahead can match a directory and not the files in it.
+const DEPENDS_ON_WHAT_FOLLOWS_RE = /\$|\\b|\(\?[=!]/i;
+
+function matchesEveryPathBelow(pattern: RegExp): boolean {
+  return !DEPENDS_ON_WHAT_FOLLOWS_RE.test(pattern.source);
+}
+
 // Both forms are needed: the bare glob prunes the directory itself from
 // parcel's initial scan, while the `/**` variant filters per-event paths —
 // fs-events delivers paths inside the directory that only match the latter.
-const VCS_IGNORE_GLOBS = [
-  '**/.git',
-  '**/.git/**',
-  '**/.hg',
-  '**/.hg/**',
-  '**/.sl',
-  '**/.sl/**',
-];
+const VCS_IGNORE_GLOBS = VCS_DIRECTORIES.flatMap(name => [
+  `**/${name}`,
+  `**/${name}/**`,
+]);
 
 const MAX_RESUBSCRIBE_ATTEMPTS = 3;
 // Give transient conditions (fd exhaustion, inotify limits) a moment to
@@ -94,7 +100,9 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     // separator, so HasteMap's separator-anchored VCS alternation
     // (`/\.git/|…`) never matches the root's own `.git` directory.
     this._parcelIgnore =
-      opts.ignored instanceof RegExp && opts.ignored.flags === ''
+      opts.ignored instanceof RegExp &&
+      opts.ignored.flags === '' &&
+      matchesEveryPathBelow(opts.ignored)
         ? [opts.ignored, ...VCS_IGNORE_GLOBS]
         : VCS_IGNORE_GLOBS;
 
@@ -305,7 +313,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
           this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
         },
         root: directory,
-        skipDirectories: VCS_DIRECTORIES,
+        skipDirectories: VCS_DIRECTORY_NAMES,
       },
       () => undefined,
     );

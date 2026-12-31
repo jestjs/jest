@@ -187,6 +187,28 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  it('keeps a second event with the same mtime and another size', async () => {
+    const hasteMap = createEmptyMap();
+    const apple = path.join('src', 'Apple.js');
+    hasteMap.files.set(apple, ['Apple', 1000, 40, 1, '', null]);
+    const callbacks = makeCallbacks();
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+
+    queue.onChange('change', apple, ROOT, STAT);
+    await Promise.resolve();
+    queue.onChange('change', apple, ROOT, {...STAT, size: 43} as Stats);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    jest.advanceTimersByTime(INTERVAL);
+
+    const [event] = jest.mocked(callbacks.emit).mock.calls[0];
+    expect(event.hasteFS.getSize(path.join(ROOT, apple))).toBe(43);
+    queue.stop();
+  });
+
   it('keeps the last event of each path until something listens', async () => {
     const emit = jest.fn<(event: ChangeEvent) => void>();
     const hasListeners = jest.fn(() => false);
@@ -323,12 +345,13 @@ describe('ChangeQueue', () => {
     async function deleteDirectory(
       trackedFiles: Array<string>,
       directory: string,
+      overrides: Partial<Callbacks> = {},
     ) {
       const hasteMap = createEmptyMap();
       for (const file of trackedFiles) {
         hasteMap.files.set(file, [...METADATA]);
       }
-      const callbacks = makeCallbacks();
+      const callbacks = makeCallbacks(overrides);
 
       const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
       queue.start();
@@ -357,6 +380,22 @@ describe('ChangeQueue', () => {
       expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
       expect(event.hasteFS.exists(path.join(ROOT, nested))).toBe(false);
       expect(event.hasteFS.exists(path.join(ROOT, sibling))).toBe(true);
+    });
+
+    it('removes the tracked files inside a directory whose own path `ignore` rejects', async () => {
+      const inside = path.join('packages', 'keep', 'index.js');
+      const keepDirectory = path.join('packages', 'keep') + path.sep;
+
+      const [event] = await deleteDirectory(
+        [inside],
+        path.join('packages', 'keep'),
+        {
+          ignore: filePath =>
+            filePath.includes('packages') && !filePath.includes(keepDirectory),
+        },
+      );
+
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
     });
 
     it('removes the tracked files inside a directory named like a file', async () => {
