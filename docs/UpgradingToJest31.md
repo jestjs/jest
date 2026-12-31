@@ -384,6 +384,14 @@ Without Watchman, Jest finds files with the Node `fs` APIs, also when the config
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
 
+### `modulePathIgnorePatterns` are matched against files only
+
+Without Watchman, Jest matches [`modulePathIgnorePatterns`](/docs/configuration#modulepathignorepatterns-arraystring) against the path of each file, as it already did with Watchman and with the system `find`. In watch mode, the same holds for [`watchPathIgnorePatterns`](/docs/configuration#watchpathignorepatterns-arraystring). In Jest 30, the Node `fs` crawler also matched them against the path of each directory, and skipped a directory that matched with everything in it.
+
+A pattern that matches a directory and not the files in it no longer ignores those files. With `/dist$`, Jest 30 skipped `dist` unless it used Watchman or the system `find`, and Jest 31 finds `dist/index.test.js` and can run it as a test. Use a pattern that also matches the files, such as `/dist/`.
+
+A pattern that accepts some files in a directory that it rejects now works without Watchman too: with `<rootDir>/packages/(?!keep/)`, Jest finds the files in `packages/keep`.
+
 ### CommonJS dependencies run first in an ESM graph with top-level `await`
 
 On Node 24.9 and later, Jest links a native ESM graph with top-level `await` completely before it runs the ES modules. The CommonJS dependencies run before all the ES modules, as they already do in a graph without top-level `await`. A test file that uses `await import()` at the top level is such a graph.
