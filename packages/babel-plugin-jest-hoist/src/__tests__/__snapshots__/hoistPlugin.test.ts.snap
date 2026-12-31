@@ -1424,6 +1424,50 @@ const index = 1;
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a \`var\` of a block that holds the block of the call: module name from a \`var\` of a block that holds the block of the call 1`] = `
+
+if (condition) {
+  var name = './a';
+  if (other) {
+    require('./b');
+    jest.mock(name, () => 1);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+if (condition) {
+  var name = './a';
+  if (other) {
+    _getJestObj().mock(name, () => 1);
+    require('./b');
+  }
+}
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist module name from a \`var\` of a loop without braces: module name from a \`var\` of a loop without braces 1`] = `
+
+for (var name of names) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (var name of names) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from a constant in a conditional statement: module name from a constant in a conditional statement 1`] = `
 
 require('./a');
@@ -3698,6 +3742,50 @@ function _getJestObj() {
 }
 require('x');
 const index = 1;
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a \`var\` of a block that holds the block of the call: module name from a \`var\` of a block that holds the block of the call 1`] = `
+
+if (condition) {
+  var name = './a';
+  if (other) {
+    require('./b');
+    jest.mock(name, () => 1);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+if (condition) {
+  var name = './a';
+  if (other) {
+    _getJestObj().mock(name, () => 1);
+    require('./b');
+  }
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a \`var\` of a loop without braces: module name from a \`var\` of a loop without braces 1`] = `
+
+for (var name of names) jest.mock(name, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+for (var name of names) _getJestObj().mock(name, () => 1);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
 
 `;
 

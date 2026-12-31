@@ -301,8 +301,6 @@ const FUNCTIONS = Object.create(null) as Record<
   ) => boolean
 >;
 
-// The module name runs with the hoisted call, so a variable of the same scope
-// that it uses must move with the call.
 // An import transform replaces a use of an import. `_a.default` reads a
 // variable that is set below the hoisted call, `_a().default` loads the module.
 function readsVariableOfImport(
@@ -313,7 +311,11 @@ function readsVariableOfImport(
   if (replacement === id) {
     return !keepsImports;
   }
-  let root = replacement;
+  // A called import becomes `(0, _a.name)`.
+  let root =
+    replacement.type === 'SequenceExpression'
+      ? replacement.expressions.at(-1)!
+      : replacement;
   while (root.type === 'MemberExpression') {
     root = root.object;
   }
@@ -366,6 +368,40 @@ function assertNoUseAboveCall(
   }
 }
 
+// A `var` is in the scope of its function, but gets its value in the block
+// that declares it. The call moves above it, or is not in that block at all.
+function isVarOfBlockWithoutValue(
+  binding: Binding,
+  moduleName: NodePath,
+): boolean {
+  const declaration = binding.path.parentPath;
+  const functionScope =
+    moduleName.scope.getFunctionParent() ?? moduleName.scope.getProgramParent();
+  if (
+    binding.kind !== 'var' ||
+    binding.scope !== functionScope ||
+    !declaration?.isVariableDeclaration()
+  ) {
+    return false;
+  }
+  const container = declaration.parentPath.isExportNamedDeclaration()
+    ? declaration.parentPath.parentPath
+    : declaration.parentPath;
+  const functionPath = binding.scope.path;
+  if (container === functionPath || container.parentPath === functionPath) {
+    return false;
+  }
+  const holdsCall = moduleName.findParent(path => path === container) != null;
+  // The head of a loop sets its variable before each run of the body.
+  if (holdsCall && container.isFor()) {
+    return false;
+  }
+  const isBlockOfCall = container === moduleName.scope.path;
+  return !holdsCall || isBlockOfCall;
+}
+
+// The module name runs with the hoisted call, so a variable of the same scope
+// that it uses must move with the call.
 function hoistVariablesOfModuleName(moduleName: NodePath): void {
   const ids = new Set<NodePath<Identifier>>();
   if (moduleName.isReferencedIdentifier()) {
@@ -381,12 +417,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     if (!binding || COVERAGE_VARIABLE.test(name)) {
       continue;
     }
-    const block = moduleName.scope.path;
-    // A `var` is in the scope of its function, but gets its value in the block.
-    const isVarOfBlock =
-      binding.kind === 'var' &&
-      binding.scope !== moduleName.scope &&
-      binding.path.findParent(path => path === block) != null;
+    const isVarOfBlock = isVarOfBlockWithoutValue(binding, moduleName);
     const loop = binding.path.parentPath?.parentPath;
     if (
       !isVarOfBlock &&
@@ -415,7 +446,14 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     if (
       !isVarOfBlock &&
       binding.path.isVariableDeclarator() &&
-      collectDependencies(binding, collected)
+      collectDependencies(binding, collected) &&
+      Object.values(moduleName.scope.bindings).every(
+        dependency =>
+          !(
+            collected.has(dependency.path.node as VariableDeclarator) &&
+            isVarOfBlockWithoutValue(dependency, moduleName)
+          ),
+      )
     ) {
       assertNoUseAboveCall(moduleName, id, collected);
       for (const node of collected) {

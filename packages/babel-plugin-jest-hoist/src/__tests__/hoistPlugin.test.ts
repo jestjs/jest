@@ -1193,6 +1193,46 @@ function defineTests({
         `),
         error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
       },
+      'module name from a `var` of a loop without braces': {
+        code: formatResult(`
+          for (var name of names) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` that another block declares': {
+        code: formatResult(`
+          if (condition) {
+            var name = './a';
+          }
+          jest.mock(name, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a constant that reads a `var` that another block declares':
+        {
+          code: formatResult(`
+            if (condition) {
+              var base = './a';
+            }
+            const name = base;
+            jest.mock(name, () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+        },
+      'module name from a `var` of a block that holds the block of the call': {
+        code: formatResult(`
+          if (condition) {
+            var name = './a';
+            if (other) {
+              require('./b');
+              jest.mock(name, () => 1);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'module name from a destructured constant whose default reads a value without a constant':
         {
           code: formatResult(`
@@ -1256,6 +1296,16 @@ function defineTests({
         `),
         error:
           /The module name of `jest.mock\(\)` uses `name`, which is imported/,
+      },
+      'module name that calls an import with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          import {join} from 'path';
+
+          jest.mock(join(__dirname, 'a'), () => 1);
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `join`, which is imported/,
       },
       'module name from an import that the CommonJS transform loads lazily': {
         babelOptions: {
