@@ -64,6 +64,7 @@ export default {
     '/e2e/test-in-root',
     '/e2e/run-programmatically-multiple-projects',
     '/e2e/multi-project-babel',
+    '/e2e/merge-shards',
     '\\.snap$',
     '/packages/.*/build',
     '/packages/.*/src/__tests__/setPrettyPrint.ts',
