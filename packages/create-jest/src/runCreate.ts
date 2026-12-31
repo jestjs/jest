@@ -20,14 +20,47 @@ import type {ProjectPackageJson, PromptsResults} from './types';
 
 const {
   JEST_CONFIG_BASE_NAME,
-  JEST_CONFIG_EXT_MJS,
+  JEST_CONFIG_EXT_CJS,
+  JEST_CONFIG_EXT_CTS,
   JEST_CONFIG_EXT_JS,
+  JEST_CONFIG_EXT_MJS,
+  JEST_CONFIG_EXT_MTS,
   JEST_CONFIG_EXT_TS,
   JEST_CONFIG_EXT_ORDER,
   PACKAGE_JSON,
 } = constants;
 
 const getConfigFilename = (ext: string) => JEST_CONFIG_BASE_NAME + ext;
+
+const getNewConfigExt = (
+  useTypescript: boolean,
+  packageType: ProjectPackageJson['type'],
+) => {
+  if (useTypescript) {
+    // Node runs a `.ts` file in this package as CommonJS.
+    return packageType === 'commonjs'
+      ? JEST_CONFIG_EXT_MTS
+      : JEST_CONFIG_EXT_TS;
+  }
+  return packageType === 'module' ? JEST_CONFIG_EXT_MJS : JEST_CONFIG_EXT_JS;
+};
+
+const isEsmConfig = (
+  configPath: string,
+  useTypescript: boolean,
+  packageType: ProjectPackageJson['type'],
+) => {
+  switch (path.extname(configPath)) {
+    case JEST_CONFIG_EXT_MJS:
+    case JEST_CONFIG_EXT_MTS:
+      return true;
+    case JEST_CONFIG_EXT_CJS:
+    case JEST_CONFIG_EXT_CTS:
+      return false;
+    default:
+      return packageType === 'module' || (useTypescript && packageType == null);
+  }
+};
 
 export async function runCLI(): Promise<void> {
   try {
@@ -119,17 +152,17 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
     return;
   }
 
-  // Determine if Jest should use JS or TS for the config file
-  const jestConfigFileExt = results.useTypescript
-    ? JEST_CONFIG_EXT_TS
-    : projectPackageJson.type === 'module'
-      ? JEST_CONFIG_EXT_MJS
-      : JEST_CONFIG_EXT_JS;
+  const {type: packageType} = projectPackageJson;
 
   // Determine Jest config path
   const jestConfigPath =
     existingJestConfigExt == null
-      ? path.join(rootDir, getConfigFilename(jestConfigFileExt))
+      ? path.join(
+          rootDir,
+          getConfigFilename(
+            getNewConfigExt(results.useTypescript, packageType),
+          ),
+        )
       : getConfigFilename(existingJestConfigExt);
 
   const shouldModifyScripts = results.scripts;
@@ -148,8 +181,7 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
 
   const generatedConfig = generateConfigFile(
     results,
-    projectPackageJson.type === 'module' ||
-      jestConfigPath.endsWith(JEST_CONFIG_EXT_MJS),
+    isEsmConfig(jestConfigPath, results.useTypescript, packageType),
   );
 
   fs.writeFileSync(jestConfigPath, generatedConfig);

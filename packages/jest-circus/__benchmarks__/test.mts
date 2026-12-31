@@ -16,8 +16,9 @@
  *   nested      groups of 10 tests, each group inside 5 nested `describe` blocks
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-circus` runs
- * inside the test file's vm context, where reads of globals are slow. A
- * benchmark that calls it from plain Node misses that cost.
+ * inside the test file's vm context, and the test environment decides what a read
+ * of a global costs there. A benchmark that calls it from plain Node misses that
+ * cost.
  *
  * To start the test, run:
  *   node packages/jest-circus/__benchmarks__/test.mts
@@ -31,16 +32,19 @@
  * tests fails. `tests` is `total` minus `startup`, and includes what the rest
  * of Jest does per test, such as reporting its result. To compare two
  * revisions, read `tests`, and alternate between the two builds.
+ *
+ * `heap per test` comes from one more run of each size, with `--expose-gc` and
+ * `--logHeapUsage`. It is the heap when the file's tests are done, minus the
+ * same for the fixture with one test, so it counts what a test leaves behind
+ * until the file ends and not what it allocates while it runs.
  */
 
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];
@@ -99,13 +103,17 @@ const TEST_COUNT_REPORTER = path.resolve(
   import.meta.dirname,
   '../../../benchmarks/testCountReporter.mts',
 );
+const HEAP_USAGE_REPORTER = path.resolve(
+  import.meta.dirname,
+  '../../../benchmarks/heapUsageReporter.mts',
+);
 
 function writeFixture(cwd: string, name: string, testSource: string) {
   fs.mkdirSync(path.join(cwd, '__tests__'), {recursive: true});
 
   const manifest = {
     jest: {
-      reporters: ['default', TEST_COUNT_REPORTER],
+      reporters: ['default', TEST_COUNT_REPORTER, HEAP_USAGE_REPORTER],
       testEnvironment: 'node',
       transform: {},
     },
@@ -123,13 +131,17 @@ function writeFixture(cwd: string, name: string, testSource: string) {
   );
 }
 
-function timeTests(cwd: string, count: number) {
-  return timeJest(cwd, {
-    BENCHMARK_TESTS: String(count),
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
-  });
-}
+const createEnv = (count: number) => ({
+  BENCHMARK_TESTS: String(count),
+  // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
+  JEST_JASMINE: '',
+});
+
+const timeTests = (cwd: string, count: number) =>
+  sampleJestWallTimes(cwd, createEnv(count));
+
+const measureHeap = (cwd: string, count: number) =>
+  runJestWithHeapUsage(cwd, createEnv(count))[0];
 
 const args = process.argv.slice(2);
 const lastArg = args.at(-1);
@@ -161,12 +173,16 @@ try {
 
     const startupSamples = timeTests(cwd, STARTUP_TESTS);
     const startup = median(startupSamples);
+    const startupHeap = measureHeap(cwd, STARTUP_TESTS);
 
     for (const testCount of testCounts) {
       const totalSamples = timeTests(cwd, testCount);
       const total = median(totalSamples);
       const tests = total - startup;
       const microsecondsPerTest = (tests * 1000) / (testCount - STARTUP_TESTS);
+      const heapPerTest =
+        (measureHeap(cwd, testCount) - startupHeap) /
+        (testCount - STARTUP_TESTS);
 
       console.log(
         [
@@ -175,6 +191,7 @@ try {
           `startup ${startup.toFixed(0)} ms`,
           `tests ${tests.toFixed(0)} ms`,
           `per test ${microsecondsPerTest.toFixed(1)} µs`,
+          `heap per test ${heapPerTest.toFixed(0)} B`,
           `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
         ].join(' | '),
       );
