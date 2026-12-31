@@ -452,32 +452,38 @@ describe('toThrow', () => {
   });
 
   describe('aggregate-errors', () => {
-    const fetchFromApi1 = Promise.reject(new Error('API 1 failed'));
-    const fetchFromApi2 = Promise.reject(new Error('API 2 failed'));
-    const promiseAny = Promise.any([fetchFromApi1, fetchFromApi2]);
+    const rejectAll = () =>
+      Promise.any([
+        Promise.reject(new Error('API 1 failed')),
+        Promise.reject(new Error('API 2 failed')),
+      ]);
 
-    test('string', () => {
-      jestExpect(promiseAny).rejects.toThrow('All promises were rejected');
+    test('string', async () => {
+      await jestExpect(rejectAll()).rejects.toThrow(
+        'All promises were rejected',
+      );
     });
 
-    test('undefined', () => {
-      jestExpect(promiseAny).rejects.toThrow();
+    test('undefined', async () => {
+      await jestExpect(rejectAll()).rejects.toThrow();
     });
 
-    test('asymmetricMatch', () => {
-      jestExpect(promiseAny).rejects.toThrow(
+    test('asymmetricMatch', async () => {
+      await jestExpect(rejectAll()).rejects.toThrow(
         expect.objectContaining({
           message: 'All promises were rejected',
         }),
       );
     });
 
-    test('regexp', () => {
-      jestExpect(promiseAny).rejects.toThrow(/All promises were rejected/);
+    test('regexp', async () => {
+      await jestExpect(rejectAll()).rejects.toThrow(
+        /All promises were rejected/,
+      );
     });
 
-    test('class', () => {
-      jestExpect(promiseAny).rejects.toThrow(AggregateError);
+    test('class', async () => {
+      await jestExpect(rejectAll()).rejects.toThrow(AggregateError);
     });
   });
 
