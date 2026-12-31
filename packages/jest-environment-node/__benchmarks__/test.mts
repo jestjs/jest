@@ -32,13 +32,14 @@
  * the number of properties. `cleanup` is `total` minus the `total` of `off`,
  * which creates the same value. It includes the garbage collection that the
  * cleanup causes, and a small fixed cost, because `off` also skips the
- * protection of Node's own globals. To compare two revisions, read `cleanup`,
- * and alternate between the two builds.
+ * protection of Node's own globals. To compare two revisions, use
+ * `yarn compare-benchmark`.
  */
 
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -180,6 +181,7 @@ try {
           baseline = total;
         }
         const cleanup = total - baseline;
+        const microsecondsPerProperty = (cleanup * 1000) / propertyCount;
 
         const cells = [
           name,
@@ -187,10 +189,17 @@ try {
           mode,
           total.toFixed(0),
           mode === 'off' ? '' : cleanup.toFixed(0),
-          mode === 'off' ? '' : ((cleanup * 1000) / propertyCount).toFixed(2),
+          mode === 'off' ? '' : microsecondsPerProperty.toFixed(2),
           formatSamples(samples),
         ];
         console.log(`| ${cells.join(' | ')} |`);
+        if (mode !== 'off') {
+          reportResult({
+            name: `${name}, ${propertyCount} properties, ${mode}: per property`,
+            unit: 'µs',
+            value: microsecondsPerProperty,
+          });
+        }
       }
     }
   }
