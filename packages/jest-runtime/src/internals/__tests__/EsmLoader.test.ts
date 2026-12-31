@@ -722,10 +722,14 @@ describe('EsmLoader.dynamicImportFromCjs (legacy linkAndEvaluate)', () => {
 
 function makeMockLoader(factory: () => unknown) {
   const registries = new ModuleRegistries(module => module.namespace);
-  const {context, loader} = makeLoader({
+  const {context, loader, stubs} = makeLoader({
     mockState: {
       getEsmFactory: jest.fn(() => factory),
       shouldMockEsmAsync: jest.fn(async () => ({
+        moduleID: 'mock-id',
+        shouldMock: true,
+      })),
+      shouldMockEsmSync: jest.fn(() => ({
         moduleID: 'mock-id',
         shouldMock: true,
       })),
@@ -735,7 +739,9 @@ function makeMockLoader(factory: () => unknown) {
   return {
     importMock: () =>
       loader.dynamicImportFromCjs('./mock.mjs', '/test.js', context),
+    loader,
     registries,
+    stubs,
   };
 }
 
@@ -867,7 +873,66 @@ describe('EsmLoader async mock cache', () => {
     },
   );
 
-  testWithLinkedSyntheticModule(
+  for (const isolatedFallback of [false, true]) {
+    testWithSyncEsm(
+      `does not invoke an immediately rejecting factory twice on ${isolatedFallback ? 'isolated' : 'outer'} async fallback`,
+      async () => {
+        const failure = new Error('factory failed immediately');
+        const factory = jest.fn<() => Promise<{token: object}>>(async () => {
+          throw failure;
+        });
+        const {importMock, loader, registries, stubs} = makeMockLoader(factory);
+        stubs.resolution.resolveEsmAsync = jest.fn(async () => '/entry.mjs');
+        stubs.resolution.hasDistinctAsyncResolver = jest.fn(() => false);
+        stubs.transformCache.transform.mockReturnValue("import './mock.mjs';");
+        stubs.transformCache.setMutex = jest.fn();
+        stubs.transformCache.clearMutex = jest.fn();
+        if (isolatedFallback) {
+          stubs.mockState.shouldMockEsmAsync.mockImplementation(async () => {
+            registries.enterIsolated('isolateModulesAsync');
+            return {moduleID: 'mock-id', shouldMock: true};
+          });
+        }
+
+        await expect(
+          loader.loadAndEvaluate('/test.js', '/entry.mjs'),
+        ).rejects.toBe(failure);
+        expect(factory).toHaveBeenCalledTimes(1);
+        if (isolatedFallback) {
+          registries.exitIsolated();
+          stubs.mockState.shouldMockEsmAsync.mockResolvedValue({
+            moduleID: 'mock-id',
+            shouldMock: true,
+          });
+        }
+        expect(registries.hasModuleMock('mock-id')).toBe(false);
+        factory.mockResolvedValueOnce({token: {}});
+        expect((await importMock()).namespace).toHaveProperty('token', {});
+        expect(factory).toHaveBeenCalledTimes(2);
+      },
+    );
+  }
+
+  testWithVmEsm(
+    'evicts a rejected async factory started by a synchronous require',
+    async () => {
+      const failure = new Error('factory failed immediately');
+      const factory = jest.fn(async () => {
+        throw failure;
+      });
+      const {loader, registries, stubs} = makeMockLoader(factory);
+      stubs.transformCache.transform.mockReturnValue("import './mock.mjs';");
+
+      expect(() =>
+        loader.tryLoadGraphSync('/entry.mjs', '', 'sync-required'),
+      ).toThrow(expect.objectContaining({code: 'ERR_REQUIRE_ASYNC_MODULE'}));
+      await expect(registries.getModuleMock('mock-id')).rejects.toBe(failure);
+      expect(registries.hasModuleMock('mock-id')).toBe(false);
+      expect(factory).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  testWithVmEsm(
     'promotes an async factory started by the sync graph after it settles',
     async () => {
       const registries = new ModuleRegistries(module => module.namespace);

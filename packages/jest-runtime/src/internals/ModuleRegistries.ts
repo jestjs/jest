@@ -101,6 +101,12 @@ export class ModuleRegistries {
       this.moduleMockRegistry.has(moduleID)
     );
   }
+  deleteModuleMock(moduleID: string, module: JestModule): void {
+    const registry = this.isolation?.moduleMock.has(moduleID)
+      ? this.isolation.moduleMock
+      : this.moduleMockRegistry;
+    if (registry.get(moduleID) === module) registry.delete(moduleID);
+  }
 
   getActiveEsmRegistry(): Map<string, JestModule> {
     return this.isolation?.esm ?? this.esModuleRegistry;

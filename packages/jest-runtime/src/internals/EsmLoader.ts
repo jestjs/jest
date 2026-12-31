@@ -1247,6 +1247,7 @@ export class EsmLoader {
     moduleID: string,
     context: VMContext,
     exports: Promise<unknown>,
+    retainRejection = false,
   ): Promise<VMModule> {
     const registry = this.registries.getActiveModuleMockRegistry();
     const pending = exports
@@ -1267,7 +1268,9 @@ export class EsmLoader {
           return module;
         },
         error => {
-          if (registry.get(moduleID) === pending) registry.delete(moduleID);
+          // The sync-preferred caller has not adopted this promise yet.
+          if (!retainRejection && registry.get(moduleID) === pending)
+            registry.delete(moduleID);
           throw error;
         },
       );
@@ -1333,6 +1336,7 @@ export class EsmLoader {
         moduleID,
         context,
         Promise.resolve(result),
+        mode === 'sync-preferred',
       );
       if (mode === 'sync-required') {
         throw makeRequireAsyncError(moduleName, 'mock factory is async');
@@ -2245,7 +2249,8 @@ export class EsmLoader {
     moduleID: string,
     context: VMContext,
   ): Promise<T> {
-    if (this.registries.hasModuleMock(moduleID)) {
+    const cached = this.registries.getModuleMock(moduleID);
+    if (cached) {
       // A generated instance was built with the sync resolver hook - under a
       // distinct-hook resolver the import path excludes those, so fall
       // through to the factory error instead of reusing it. Factory
@@ -2254,7 +2259,12 @@ export class EsmLoader {
         this.mockState.getEsmFactory(moduleID) === undefined &&
         this.resolution.hasDistinctAsyncResolver();
       if (!generatedUnderSyncHook) {
-        return this.registries.getModuleMock(moduleID) as T;
+        try {
+          return (await cached) as T;
+        } catch (error) {
+          this.registries.deleteModuleMock(moduleID, cached);
+          throw error;
+        }
       }
     }
 
