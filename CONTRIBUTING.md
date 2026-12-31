@@ -150,7 +150,17 @@ $ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
 
 The comment at the top of each file shows the exact command and any arguments.
 
-If your change is meant to improve performance, include numbers from before and after it in the pull request. Run `yarn build:js` each time you switch between the two versions, and alternate between them a few times, since the results vary from run to run. Do not run anything else at the same time.
+If your change is meant to improve performance, include numbers from before and after it in the pull request. This command compares a base revision with your checkout, uncommitted changes included, and prints a Markdown table for the pull request:
+
+```bash
+$ yarn compare-benchmark --base upstream/main --rounds 5 jest-circus 10000 flat
+```
+
+Everything after the package goes to its benchmark, and `expect/sandbox` runs `sandbox.mts` in place of `test.mts`. The command installs and builds the base revision in a temporary worktree, and builds your checkout. Each round then runs your version of the benchmark once on each side. The worktree is removed at the end, also after an error or Ctrl+C.
+
+- Do not edit files or run anything else in the meantime.
+- If `upstream/main` has commits that your branch lacks, the table includes their effect too. Pass `--base $(git merge-base upstream/main HEAD)` to leave them out.
+- A difference is significant if its p-value is below 0.05 divided by the number of rows that have one, because each of them is another chance of a false difference. Use more rounds to find a small difference, or to check a surprising one.
 
 Run `yarn typecheck:benchmarks` after you change a benchmark. It needs the type declarations from `yarn build`.
 

@@ -27,8 +27,7 @@
  * number, a case runs with 2,000 and with 20,000 calls: if `per call` is clearly
  * higher at the larger size, a cost grows faster than the number of calls.
  * `startup` is the same fixture without calls, and `calls` is `total` minus
- * `startup`. To compare two revisions, read `calls`, and alternate between the
- * two builds.
+ * `startup`. To compare two revisions, use `yarn compare-benchmark`.
  *
  * Jest runs in one process here, so the cost of sending the messages from a
  * worker to the main process is not included.
@@ -38,6 +37,7 @@ import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -137,6 +137,7 @@ try {
       const totalSamples = timeCalls(name, callCount);
       const total = median(totalSamples);
       const calls = total - startup;
+      const microsecondsPerCall = (calls * 1000) / callCount;
 
       console.log(
         [
@@ -144,10 +145,15 @@ try {
           `total ${total.toFixed(0)} ms`,
           `startup ${startup.toFixed(0)} ms`,
           `calls ${calls.toFixed(0)} ms`,
-          `per call ${((calls * 1000) / callCount).toFixed(1)} µs`,
+          `per call ${microsecondsPerCall.toFixed(1)} µs`,
           `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${callCount} calls: per call`,
+        unit: 'µs',
+        value: microsecondsPerCall,
+      });
     }
   }
 } finally {

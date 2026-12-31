@@ -32,7 +32,7 @@ node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, hooks, n
 node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
 ```
 
-If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.
+If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Read the `tests` column, not `total`. Use `yarn compare-benchmark` to compare two revisions.
 
 `heap per test` is what a test still holds when the file's tests are done. Read it when you change what the test tree, a `TestEntry` or a per-test store keeps.
 
