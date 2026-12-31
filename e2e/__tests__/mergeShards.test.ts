@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import {tryRealpath} from 'jest-util';
-import {cleanup, copyDir, writeFiles} from '../Utils';
+import {cleanup, copyDir, run as runCommand, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
 const FIXTURE = path.resolve(__dirname, '../merge-shards');
@@ -339,6 +339,18 @@ test('merges only test results', () => {
   expect(fs.existsSync(path.join(project, 'coverage'))).toBe(false);
 });
 
+test('merges the projects that --selectProjects chose', () => {
+  const project = createProject();
+  const args = ['--selectProjects=plain', ONLY_PASSING];
+  saveShard(project, '1/2', args);
+  saveShard(project, '2/2', args);
+
+  const {exitCode, stderr} = merge(project, ['--selectProjects=plain']);
+
+  expect(stderr).toMatch(/Test Suites: 3 passed, 3 total/);
+  expect(exitCode).toBe(0);
+});
+
 test('shows the seeds of the shards', () => {
   const project = createProject();
   saveShard(project, '1/2', [ONLY_PASSING, '--seed=1', '--showSeed']);
@@ -517,6 +529,132 @@ describe('in a small project', () => {
 
     expect(stdout).not.toContain('filter setup');
     expect(exitCode).toBe(0);
+  });
+
+  test('keeps the retries of a test', () => {
+    const project = createSmallProject({
+      'a.test.js': `
+        let attempts = 0;
+        jest.retryTimes(1, {logErrorsBeforeRetry: true});
+        test('passes the second time', () => expect(++attempts).toBe(2));
+      `,
+    });
+    run(project, WRITE_OUTPUT);
+    const expected = readOutput(project);
+
+    saveShard(project, '1/1');
+    const {exitCode} = merge(project, WRITE_OUTPUT);
+
+    expect(exitCode).toBe(0);
+    expect(readOutput(project)).toEqual(expected);
+    expect(expected.testResults[0].assertionResults[0]).toMatchObject({
+      invocations: 2,
+      retryReasons: [expect.stringContaining('Expected: 2')],
+    });
+  });
+
+  test('fails if a custom reporter returns an error', () => {
+    const project = createSmallProject(
+      {
+        'a.test.js': "test('a', () => {});",
+        'reporter.js':
+          "module.exports = class { getLastError() { return new Error('from the reporter'); } };",
+      },
+      {reporters: ['default', '<rootDir>/reporter.js']},
+    );
+    saveShard(project, '1/1');
+
+    const {exitCode, stderr} = merge(project);
+
+    expect(stderr).toContain('Tests:       1 passed, 1 total');
+    expect(exitCode).toBe(1);
+  });
+
+  test.each(['babel', 'v8'])(
+    'merges %s coverage of a file that two projects compile differently',
+    provider => {
+      const getProject = (name: string) => ({
+        displayName: name,
+        rootDir: '<rootDir>',
+        testEnvironment: 'node',
+        testMatch: [`<rootDir>/${name}.test.js`],
+        transform: {'shared\\.js$': `<rootDir>/${name}Transformer.js`},
+      });
+      const getTransformer = (prefix: string) =>
+        `module.exports = {process: code => ({code: ${JSON.stringify(prefix)} + code})};`;
+      const project = createSmallProject(
+        {
+          'one.test.js': "test('one', () => { require('./shared')(true); });",
+          'oneTransformer.js': getTransformer('/* one */ '),
+          'shared.js': `
+            module.exports = value => {
+              if (value) {
+                return 1;
+              }
+              return 2;
+            };
+          `,
+          'two.test.js': "test('two', () => { require('./shared')(false); });",
+          'twoTransformer.js': getTransformer('/* another length */ '),
+        },
+        {projects: [getProject('one'), getProject('two')]},
+      );
+      const args = ['--coverage', `--coverageProvider=${provider}`];
+      // The version that is merged first gets the lower ids.
+      const readHits = () => {
+        const [
+          {b, branchMap, f: functions, fnMap, s: statements, statementMap},
+        ] = Object.values<any>(readCoverage(project));
+        return [
+          [statementMap, statements],
+          [fnMap, functions],
+          [branchMap, b],
+        ].map(([locations, hits]) =>
+          Object.entries(hits)
+            .map(([id, value]) => JSON.stringify([locations[id], value]))
+            .sort(),
+        );
+      };
+      run(project, args);
+      const expected = readHits();
+
+      saveShard(project, '1/2', args);
+      saveShard(project, '2/2', args);
+      cleanup(path.join(project, 'coverage'));
+      merge(project);
+
+      expect(readHits()).toEqual(expected);
+      expect(expected[0].length).toBeGreaterThan(0);
+    },
+  );
+
+  test('collects coverage from the files that changed', () => {
+    const project = createSmallProject({
+      '.gitignore': 'coverage\njest-shards',
+      'a.js': 'module.exports = () => 1;',
+      'a.test.js': "test('a', () => { require('./a')(); });",
+      'b.js': 'module.exports = () => 2;',
+      'b.test.js': "test('b', () => { require('./b')(); require('./a'); });",
+    });
+    runCommand('git init', project);
+    runCommand('git add .', project);
+    runCommand(
+      'git -c user.name=jest -c user.email=jest@example.com commit --no-gpg-sign -m first',
+      project,
+    );
+    fs.appendFileSync(path.join(project, 'a.js'), '\n// changed\n');
+    const args = ['--coverage', '--changedSince=HEAD'];
+    run(project, args);
+    const expected = readCoverage(project);
+
+    saveShard(project, '1/2', args);
+    saveShard(project, '2/2', args);
+    cleanup(path.join(project, 'coverage'));
+    const {exitCode} = merge(project);
+
+    expect(exitCode).toBe(0);
+    expect(readCoverage(project)).toEqual(expected);
+    expect(Object.keys(expected)).toEqual([path.join(project, 'a.js')]);
   });
 
   test('reads and writes --shardDirectory', () => {

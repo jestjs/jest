@@ -11,14 +11,13 @@ const fs = require('node:fs');
 const {inspect} = require('node:util');
 
 // Coverage reaches reporters only as the total in `onRunComplete`.
-const NOT_COMPARED = new Set([
-  'coverage',
+const NOT_COMPARED = new Set(['coverage', 'v8Coverage']);
+const TIMES = new Set([
   'duration',
   'perfStats',
   'startAt',
   'startTime',
   'startedAt',
-  'v8Coverage',
 ]);
 
 // How Jest itself runs a test file differs between in band and in a worker.
@@ -59,17 +58,39 @@ function describeErrors(value, seen = new Map()) {
 const describeValue = value =>
   inspect(describeErrors(value), {breakLength: 120, depth: 12, sorted: true});
 
+// Times differ between runs, so only their presence is compared.
+const describeTime = value =>
+  typeof value === 'object' && value !== null
+    ? Object.fromEntries(
+        Object.entries(value).map(([key, time]) => [key, typeof time]),
+      )
+    : typeof value;
+
 // JSON has no `undefined`, and a missing property reads the same.
 const comparable = value =>
   Object.fromEntries(
-    Object.entries(value).filter(
-      ([key, entry]) => entry !== undefined && !NOT_COMPARED.has(key),
-    ),
+    Object.entries(value)
+      .filter(([key, entry]) => entry !== undefined && !NOT_COMPARED.has(key))
+      .map(([key, entry]) => [
+        key,
+        TIMES.has(key) ? describeTime(entry) : entry,
+      ]),
   );
 
 module.exports = class RecordingReporter {
-  constructor() {
+  constructor({collectCoverage, coverageProvider, rootDir}, options, context) {
     this.calls = {};
+    this.created = describeValue({
+      changedFiles: context.changedFiles,
+      collectCoverage,
+      coverageProvider,
+      options,
+      rootDir,
+    });
+  }
+
+  onRunStart(results, {showStatus}) {
+    this.started = describeValue({...comparable(results), showStatus});
   }
 
   record(test, hook, value) {
@@ -93,7 +114,12 @@ module.exports = class RecordingReporter {
     this.record(test, 'onTestCaseResult', comparable(result));
   }
 
-  onTestFileResult(test, result) {
+  onTestFileResult(test, result, {testResults, ...totals}) {
+    // The order of the files differs, but not the totals after the last one.
+    this.totals = describeValue({
+      ...comparable(totals),
+      files: testResults.length,
+    });
     this.record(test, 'onTestFileResult', {
       ...this.recordFileResult(result),
       project: test.context.config.displayName,
@@ -111,6 +137,9 @@ module.exports = class RecordingReporter {
           .map(result => this.recordFileResult(result))
           .sort((a, b) => a.testFilePath.localeCompare(b.testFilePath)),
       }),
+      created: this.created,
+      started: this.started,
+      totals: this.totals,
     };
     fs.writeFileSync('recorded.json', JSON.stringify(recorded));
   }
