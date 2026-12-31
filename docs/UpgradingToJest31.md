@@ -24,6 +24,89 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Configuration Changes
 
+### TypeScript config files
+
+Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer uses `ts-node` when Node.js can't load the file, and `ts-node` and `esbuild-register` are no longer built in. If your config fails to load, first try to change it so that Node.js can run it:
+
+- For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
+- Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- Use `import type` for types, such as `import type {Config} from 'jest'`.
+- Replace enums and other TypeScript features that generate code.
+
+If Node.js can run the config, delete `@jest-config-loader ts-node` or `@jest-config-loader esbuild-register` and its options from the first comment of the file.
+
+Otherwise, write a [config loader](/docs/configuration#config-loaders). This one uses `ts-node`:
+
+```js title="jest-config-loader.cjs"
+const {register} = require('ts-node');
+
+const load = async (configPath, options) => {
+  const service = register({
+    ...options,
+    compilerOptions: {
+      ...options.compilerOptions,
+      module: 'CommonJS',
+      // Ignores the value in `tsconfig.json`, which may not work with CommonJS.
+      moduleResolution: null,
+    },
+    moduleTypes: {'**': 'cjs'},
+  });
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    // Call the function here, since it may load more TypeScript files.
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    service.enabled(false);
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, since `ts-node` would compile a file twice if it is registered twice.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+Then set it in the first comment of the config. Options for `ts-node` can stay in `@jest-config-loader-options`.
+
+```ts title="jest.config.ts"
+/** @jest-config-loader ./jest-config-loader.cjs */
+```
+
+For `esbuild-register`, use this loader. The options are then those of esbuild.
+
+```js title="jest-config-loader.cjs"
+const {register} = require('esbuild-register/dist/node');
+
+const load = async (configPath, options) => {
+  const {unregister} = register(options);
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    unregister();
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, so that each config is compiled with its own options.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+With several projects, use the same loader file for all of them. A copy in each package doesn't wait for the other copies.
+
+With these loaders, a config that exports a function can't read another config that uses the same loader, for example with `readInitialOptions` from `jest-config`. The two would wait for each other, and Node.js would exit with code 0 without running any tests.
+
 ### `ci` in the config file
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
@@ -130,6 +213,10 @@ With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeou
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
 
+### Functions in `testEnvironmentOptions`
+
+Workers can't receive functions, so in Jest 30 a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object) was missing from the options that the test environment got, or `null` if it was in an array, unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.
@@ -145,6 +232,12 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 - Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
+### Type-only files in `v8` coverage
+
+With `coverageProvider: 'v8'`, a file without executable code, such as one that only holds types, now has no statements in the coverage report. Jest 30 counted all its lines: as covered if a test loaded the file, and as uncovered if not.
+
+Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
 
 ### `process.exit()` in a test
 
@@ -248,6 +341,14 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 `Number`, `String`, `Boolean`, `BigInt` and `Symbol` objects are printed with the primitive they wrap. `new Number(1)` gives `[Number: 1]`, where Jest 30 gave `Number {}`. Properties added to such an object and the name of a subclass are no longer printed.
 
 Run Jest with `-u` to update snapshots that contain these objects.
+
+### Inline snapshots need Prettier 3
+
+Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string--null) to write inline snapshots without it. Snapshots with several lines are then not indented.
+
+The Jest 29 docs suggested to install Prettier 2 as `prettier-2` for projects that use Prettier 3, and to set `prettierPath` to it. Remove that option and the package.
+
+If your Prettier config has no `tabWidth`, new inline snapshots are indented by 2 spaces inside the matcher call. Jest 30 indented them by 1. Existing snapshots still pass and keep their indentation until they are updated. The exception is a snapshot whose matcher call starts at the beginning of a line, outside of a test: it gets 2 more spaces the next time Jest writes a snapshot in that file.
 
 ## Module & Runtime Changes
 

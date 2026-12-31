@@ -31,6 +31,7 @@ import BaseReporter from './BaseReporter';
 import CoverageMerger from './CoverageMerger';
 import createPnpVirtualResolver from './createPnpVirtualResolver';
 import getWatermarks from './getWatermarks';
+import hasExecutableCode from './hasExecutableCode';
 import type {ReporterContext} from './types';
 
 type CoverageWorker = typeof import('./CoverageWorker');
@@ -678,6 +679,15 @@ export default class CoverageReporter extends BaseReporter {
         if (source != null && !fs.existsSync(realPath)) {
           sourcesNotOnDisk.set(realPath, source);
         }
+      }
+
+      if (transform && !hasExecutableCode(transform.code)) {
+        return Object.fromEntries(
+          Object.values(coverageData).map(({path}) => [
+            path,
+            istanbulCoverage.createFileCoverage(path).data,
+          ]),
+        );
       }
 
       return coverageData;

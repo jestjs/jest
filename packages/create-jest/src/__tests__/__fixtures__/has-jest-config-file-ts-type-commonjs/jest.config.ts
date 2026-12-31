@@ -5,6 +5,4 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-test('dummy test', () => {
-  expect(1).toBe(1);
-});
+module.exports = {};
