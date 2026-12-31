@@ -146,6 +146,12 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### Type-only files in `v8` coverage
+
+With `coverageProvider: 'v8'`, a file without executable code, such as one that only holds types, now has no statements in the coverage report. Jest 30 counted all its lines: as covered if a test loaded the file, and as uncovered if not.
+
+Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
+
 ### Fake timers end with the test that turned them on
 
 With `jest-circus`, fake timers that a test or its `beforeEach` hooks turn on are turned off after the test and its `afterEach` hooks. In Jest 30 they stayed on for the rest of the file, unless something called `jest.useRealTimers()`. A test that failed before that call then broke the tests after it.
@@ -378,3 +384,5 @@ module.exports = {
 - `SnapshotState#clear` from `jest-snapshot` needs the `testIdentity` that was passed to `match`, and only discards the snapshots of that test. Custom test runners that call it without an argument now get an error.
 - `replaceMatchedToAsymmetricMatcher` from `jest-matcher-utils`, also available as `this.utils.replaceMatchedToAsymmetricMatcher` in custom matchers, no longer accepts the `expectedCycles` and `receivedCycles` arrays. Replace `replaceMatchedToAsymmetricMatcher(expected, received, [], [])` with `replaceMatchedToAsymmetricMatcher(expected, received)`. The result is the same, but TypeScript code that still passes the arrays no longer compiles.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
+- `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
+- `GlobalConfig.workerThreads` is required.
