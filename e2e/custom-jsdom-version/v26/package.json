@@ -1,0 +1,8 @@
+{
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  },
+  "jest": {
+    "testEnvironment": "./custom-jsdom-env.js"
+  }
+}

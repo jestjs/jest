@@ -7,15 +7,13 @@
 
 const {spawn} = require('child_process');
 
-test('something', () => {
-  const subprocess = spawn(
-    process.argv[0],
-    [require.resolve('../interval-code')],
-    {
-      detached: true,
-      stdio: 'ignore',
-    },
-  );
+test('unrefs a live child process', () => {
+  // Keep the child alive until Jest exits and closes its end of the IPC channel.
+  const subprocess = spawn(process.execPath, ['-e', 'process.channel.ref()'], {
+    detached: true,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  subprocess.channel.unref();
   subprocess.unref();
-  expect(true).toBe(true);
+  expect(subprocess.connected).toBe(true);
 });

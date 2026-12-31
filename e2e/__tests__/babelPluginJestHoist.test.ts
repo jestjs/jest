@@ -18,5 +18,15 @@ beforeEach(() => {
 it('successfully runs the tests inside `babel-plugin-jest-hoist/`', () => {
   const {json} = runWithJson(DIR, ['--no-cache', '--coverage']);
   expect(json.success).toBe(true);
-  expect(json.numTotalTestSuites).toBe(4);
+  expect(json.numTotalTestSuites).toBe(5);
+});
+
+it('hoists in an ES module', () => {
+  const {json} = runWithJson(
+    path.resolve(__dirname, '..', 'babel-plugin-jest-hoist-esm'),
+    ['--no-cache'],
+    {nodeOptions: '--experimental-vm-modules --no-warnings'},
+  );
+  expect(json.success).toBe(true);
+  expect(json.numPassedTests).toBe(2);
 });

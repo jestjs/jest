@@ -30,10 +30,14 @@ export const interpolateVariables = (
   }
 
   const alternation = keys.map(escapeStrForRegex).join('|');
+  // A column must not match inside a longer path segment.
+  const variable = new RegExp(`\\$(${alternation})(?!\\w)(?:\\.\\w+)*`, 'g');
 
   return title
-    .replaceAll(new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g'), match => {
-      const keyPath = match.slice(1).split('.');
+    .replaceAll(variable, (match, key: string) => {
+      // The suffix is empty or starts with a dot, so its first part is empty.
+      const keyPath = match.slice(key.length + 1).split('.');
+      keyPath[0] = key;
       const value = getPath(template, keyPath);
 
       return isPrimitive(value)

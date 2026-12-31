@@ -344,6 +344,60 @@ describe('init', () => {
     });
   });
 
+  // Node runs the file, so its syntax has to match how Node treats it.
+  describe('module syntax of the config file', () => {
+    it.each([
+      ['type-commonjs', true, 'jest.config.mts', 'esm'],
+      ['type-commonjs', false, 'jest.config.js', 'cjs'],
+      ['type-module', true, 'jest.config.ts', 'esm'],
+      ['type-module', false, 'jest.config.mjs', 'esm'],
+      ['only-package-json', true, 'jest.config.ts', 'esm'],
+      ['only-package-json', false, 'jest.config.js', 'cjs'],
+    ])(
+      'new config in %s with {useTypescript: %s}',
+      async (fixture, useTypescript, filename, syntax) => {
+        jest.mocked(prompts).mockResolvedValueOnce({useTypescript});
+
+        await runCreate(resolveFromFixture(fixture));
+
+        const configPath = jest.mocked(renameSync).mock.calls[0][1];
+        expect(path.basename(configPath as string)).toBe(filename);
+        expect(jest.mocked(writeFileSync).mock.calls[0][1]).toContain(
+          syntax === 'esm'
+            ? '\nexport default config;\n'
+            : '\nmodule.exports = config;\n',
+        );
+      },
+    );
+
+    it.each([
+      ['has-jest-config-file-cts', true, 'cjs'],
+      ['has-jest-config-file-cjs', false, 'cjs'],
+      ['has-jest-config-file-cjs', true, 'esm'],
+      ['has-jest-config-file-mts', true, 'esm'],
+      ['has-jest-config-file-mts', false, 'cjs'],
+      ['has-jest-config-file-mjs', false, 'esm'],
+      ['has-jest-config-file-ts', true, 'esm'],
+      ['has-jest-config-file-ts-type-commonjs', true, 'cjs'],
+    ])(
+      'existing config in %s with {useTypescript: %s}',
+      async (fixture, useTypescript, syntax) => {
+        jest
+          .mocked(prompts)
+          .mockResolvedValueOnce({continue: true})
+          .mockResolvedValueOnce({useTypescript});
+
+        await runCreate(resolveFromFixture(fixture));
+
+        expect(jest.mocked(writeFileSync).mock.calls[0][1]).toContain(
+          syntax === 'esm'
+            ? '\nexport default config;\n'
+            : '\nmodule.exports = config;\n',
+        );
+      },
+    );
+  });
+
   describe('has jest config in package.json', () => {
     it('should ask the user whether to override config or not', async () => {
       jest

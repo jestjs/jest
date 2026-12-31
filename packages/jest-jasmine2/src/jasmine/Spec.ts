@@ -188,12 +188,18 @@ export default class Spec {
     }
 
     const fns = this.beforeAndAfterFns();
-    let allFns = fns.befores.concat(this.queueableFn, fns.afters);
-    // A failed beforeAll already recorded its error on every affected spec.
-    if (this.result.failedExpectations.length > 0) {
+    // A failed `beforeAll` or `beforeEach` skips the remaining setup and the test
+    // itself, but the `afterEach` hooks still have to clean up.
+    const skipAfterFailure = (queueableFn: QueueableFn): QueueableFn => ({
+      ...queueableFn,
+      shouldSkip: () => this.result.failedExpectations.length > 0,
+    });
+    const allFns = [
+      ...fns.befores.map(skipAfterFailure),
       // Concurrent bodies start before beforeAll, so they still have to finish.
-      allFns = this.concurrent ? [this.queueableFn, ...fns.afters] : fns.afters;
-    }
+      this.concurrent ? this.queueableFn : skipAfterFailure(this.queueableFn),
+      ...fns.afters,
+    ];
 
     this.currentRun = this.queueRunnerFactory({
       queueableFns: allFns,

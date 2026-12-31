@@ -24,8 +24,11 @@ import type {ProjectPackageJson, PromptsResults} from './types';
 
 const {
   JEST_CONFIG_BASE_NAME,
-  JEST_CONFIG_EXT_MJS,
+  JEST_CONFIG_EXT_CJS,
+  JEST_CONFIG_EXT_CTS,
   JEST_CONFIG_EXT_JS,
+  JEST_CONFIG_EXT_MJS,
+  JEST_CONFIG_EXT_MTS,
   JEST_CONFIG_EXT_TS,
   JEST_CONFIG_EXT_ORDER,
   PACKAGE_JSON,
@@ -35,6 +38,36 @@ const getConfigFilename = (ext: string) => JEST_CONFIG_BASE_NAME + ext;
 
 // Also finds a symbolic link whose target doesn't exist
 const lstat = (file: string) => fs.lstatSync(file, {throwIfNoEntry: false});
+
+const getNewConfigExt = (
+  useTypescript: boolean,
+  packageType: ProjectPackageJson['type'],
+) => {
+  if (useTypescript) {
+    // Node runs a `.ts` file in this package as CommonJS.
+    return packageType === 'commonjs'
+      ? JEST_CONFIG_EXT_MTS
+      : JEST_CONFIG_EXT_TS;
+  }
+  return packageType === 'module' ? JEST_CONFIG_EXT_MJS : JEST_CONFIG_EXT_JS;
+};
+
+const isEsmConfig = (
+  configPath: string,
+  useTypescript: boolean,
+  packageType: ProjectPackageJson['type'],
+) => {
+  switch (path.extname(configPath)) {
+    case JEST_CONFIG_EXT_MJS:
+    case JEST_CONFIG_EXT_MTS:
+      return true;
+    case JEST_CONFIG_EXT_CJS:
+    case JEST_CONFIG_EXT_CTS:
+      return false;
+    default:
+      return packageType === 'module' || (useTypescript && packageType == null);
+  }
+};
 
 export async function runCLI(): Promise<void> {
   try {
@@ -134,12 +167,10 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
     return;
   }
 
+  const {type: packageType} = projectPackageJson;
+
   // Determine if Jest should use JS or TS for the config file
-  const newJestConfigExt = results.useTypescript
-    ? JEST_CONFIG_EXT_TS
-    : projectPackageJson.type === 'module'
-      ? JEST_CONFIG_EXT_MJS
-      : JEST_CONFIG_EXT_JS;
+  const newJestConfigExt = getNewConfigExt(results.useTypescript, packageType);
 
   // An existing file keeps its extension if that fits the new config
   const fittingExt = results.useTypescript ? /^\.[cm]?ts$/ : /^\.[cm]?js$/;
@@ -155,8 +186,7 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
 
   const generatedConfig = generateConfigFile(
     results,
-    projectPackageJson.type === 'module' ||
-      jestConfigPath.endsWith(JEST_CONFIG_EXT_MJS),
+    isEsmConfig(jestConfigPath, results.useTypescript, packageType),
   );
 
   const oldJestConfigPath =
