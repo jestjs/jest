@@ -307,6 +307,119 @@ it('keeps text coverage reporter when argv.json and outputFile are set', async (
   expect(options.coverageReporters).toEqual(['json', 'text', 'lcov', 'clover']);
 });
 
+describe('maxWorkers', () => {
+  let availableParallelism: jest.Spied<
+    typeof import('os').availableParallelism
+  >;
+
+  beforeEach(() => {
+    availableParallelism = jest
+      .spyOn(require('os') as typeof import('os'), 'availableParallelism')
+      .mockReturnValue(8);
+  });
+
+  afterEach(() => {
+    availableParallelism.mockRestore();
+  });
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores when the config sets `%s`',
+    async option => {
+      const {options} = await normalize(
+        {[option]: true, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      );
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores with the `--%s` flag',
+    async option => {
+      const {options} = await normalize({rootDir: '/root/path/foo'}, {
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+});
+
+describe('watch mode', () => {
+  const rootDir = '/root/path/foo';
+
+  describe.each(['listTests', 'collectTests'])('with `--%s`', command => {
+    it.each(['watch', 'watchAll'])(
+      'is off when the config sets `%s`',
+      async option => {
+        const {options} = await normalize({[option]: true, rootDir}, {
+          [command]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+
+    it.each(['watch', 'watchAll'])(
+      'is off with the `--%s` flag',
+      async option => {
+        const {options} = await normalize({rootDir}, {
+          [command]: true,
+          [option]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+  });
+
+  it.each([
+    ['onlyChanged', true],
+    ['lastCommit', true],
+    ['changedFilesWithAncestor', true],
+    ['changedSince', 'main'],
+    ['onlyFailures', true],
+  ])(
+    'rejects `--%s` when the config sets `watchAll`',
+    async (option, value) => {
+      await expect(
+        normalize({rootDir, watchAll: true}, {
+          [option]: value,
+        } as Config.Argv),
+      ).rejects.toThrow(
+        new RegExp(
+          `Both --${option} and --watchAll were specified.*is set in the Jest config`,
+          's',
+        ),
+      );
+    },
+  );
+
+  it('accepts `--onlyChanged` when `--watch` overrides `watchAll` from the config', async () => {
+    const {options} = await normalize({rootDir, watchAll: true}, {
+      onlyChanged: true,
+      watch: true,
+    } as Config.Argv);
+
+    expect(options.watch).toBe(true);
+  });
+
+  it('accepts `--onlyChanged` when only a project config sets `watchAll`', async () => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+
+    const {options} = await normalize(
+      {rootDir, watchAll: true},
+      {onlyChanged: true} as Config.Argv,
+      rootDir,
+      1,
+      true, // isProjectOptions
+    );
+
+    expect(options.onlyChanged).toBe(true);
+  });
+});
+
 describe('rootDir', () => {
   it('throws if the options is missing a rootDir property', async () => {
     expect.assertions(1);
@@ -2040,12 +2153,20 @@ describe('testPathPatterns', () => {
         expect(options.testPathPatterns.patterns).toEqual(['a/b']);
       });
 
-      it('ignores invalid regular expressions and logs a warning', async () => {
-        const argv = {[opt.property]: ['a(']} as Config.Argv;
-        const {options} = await normalize(initialOptions, argv);
+      it('throws for invalid regular expressions', async () => {
+        const argv = {[opt.property]: ['a', 'b(']} as Config.Argv;
 
-        expect(options.testPathPatterns.patterns).toEqual([]);
-        expect(jest.mocked(console.log).mock.calls[0][0]).toMatchSnapshot();
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /must be valid regular expressions, but received: .*a\|b\(/,
+        );
+      });
+
+      it('suggests --testMatch for globs', async () => {
+        const argv = {[opt.property]: ['**/*.test.js']} as Config.Argv;
+
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /To use a glob, pass it to .*--testMatch.* start it with .*\*\*\/.* or .*<rootDir>\//,
+        );
       });
 
       it(`joins multiple ${opt.name} if set`, async () => {
@@ -2056,6 +2177,28 @@ describe('testPathPatterns', () => {
       });
     });
   }
+
+  it.each(['runTestsByPath', 'findRelatedTests'])(
+    'accepts any path with --%s',
+    async option => {
+      const {options} = await normalize(initialOptions, {
+        _: ['b(.test.js'],
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.nonFlagArgs).toEqual(['b(.test.js']);
+      expect(options.testPathPatterns.patterns).toEqual([]);
+
+      // Without paths, Jest uses the patterns.
+      await expect(
+        normalize(initialOptions, {
+          _: [],
+          [option]: true,
+          testPathPatterns: ['b('],
+        } as unknown as Config.Argv),
+      ).rejects.toThrow('must be valid regular expressions');
+    },
+  );
 
   it('coerces <regexForTestFiles> patterns to strings', async () => {
     const argv = {_: [1]} as Config.Argv;
@@ -2282,13 +2425,22 @@ describe('extensionsToTreatAsEsm', () => {
     );
   });
 
-  it.each(['.js', '.mjs', '.cjs'])('throws on %s', async ext => {
+  it.each(['.js', '.mjs', '.cjs', '.cts'])('throws on %s', async ext => {
     await matchErrorSnapshot(async () =>
       normalize(
         {extensionsToTreatAsEsm: [ext], rootDir: '/root/'},
         {} as Config.Argv,
       ),
     );
+  });
+
+  it('accepts .mts, which is an ECMAScript Module either way', async () => {
+    const {options} = await normalize(
+      {extensionsToTreatAsEsm: ['.mts'], rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.extensionsToTreatAsEsm).toEqual(['.mts']);
   });
 });
 
@@ -2530,13 +2682,15 @@ it('parses workerIdleMemoryLimit', async () => {
   expect(options.workerIdleMemoryLimit).toBe(47_185_920);
 });
 
-it.each(['50MB2', '-1GB', '150%', '1.5'])(
+it.each(['50MB2', '-1GB', '150%', '1.5', '0.001KB', '0.000000000001%'])(
   'throws if workerIdleMemoryLimit is %p',
   async workerIdleMemoryLimit => {
     await expect(
       normalize({rootDir: '/root/', workerIdleMemoryLimit}, {} as Config.Argv),
     ).rejects.toThrow(
-      new RegExp(`workerIdleMemoryLimit.*"${workerIdleMemoryLimit}"`),
+      new RegExp(
+        `workerIdleMemoryLimit.*at least .*2.*"${workerIdleMemoryLimit}"`,
+      ),
     );
   },
 );

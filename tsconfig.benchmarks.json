@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/__benchmarks__/**/*.mts"]
+  "include": ["benchmarks/*.mts", "packages/*/__benchmarks__/**/*.mts"]
 }

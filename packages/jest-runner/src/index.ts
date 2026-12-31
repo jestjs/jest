@@ -9,6 +9,7 @@ import chalk from 'chalk';
 import Emittery from 'emittery';
 import pLimit from 'p-limit';
 import {
+  type SerializableError,
   type Test,
   type TestEvents,
   type TestFileEvent,
@@ -53,6 +54,78 @@ export type {
 
 type TestWorker = typeof import('./testWorker');
 
+const isObjectOrArray = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  // The config can come from another realm.
+  return (
+    Array.isArray(value) ||
+    prototype === null ||
+    Object.getPrototypeOf(prototype) === null
+  );
+};
+
+/** Returns the path of the first function in the options. */
+const findFunction = (
+  value: unknown,
+  path: string,
+  workerThreads: boolean | undefined,
+  seen = new Set<unknown>(),
+): string | undefined => {
+  if (typeof value === 'function') {
+    return path;
+  }
+  if (!isObjectOrArray(value) || seen.has(value)) {
+    return undefined;
+  }
+  seen.add(value);
+  // Doesn't run getters, which could return another value the next time.
+  const properties: Record<string, PropertyDescriptor> =
+    Object.getOwnPropertyDescriptors(value);
+  if (!workerThreads && typeof properties.toJSON?.value === 'function') {
+    // The object decides itself what a child process gets. Threads don't use
+    // JSON.
+    return undefined;
+  }
+  for (const [key, {enumerable, value: child}] of Object.entries(properties)) {
+    const found =
+      enumerable && findFunction(child, `${path}.${key}`, workerThreads, seen);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+// Workers get the config as a message, which can't contain functions. The test
+// environment would get `undefined` instead, or `null` in an array.
+const ensureOptionsCanBeSent = (
+  {testEnvironmentOptions}: Test['context']['config'],
+  workerThreads: boolean | undefined,
+) => {
+  const path = findFunction(
+    testEnvironmentOptions,
+    'testEnvironmentOptions',
+    workerThreads,
+  );
+  if (path) {
+    throw new Error(
+      `The \`${path}\` option is a function, which can't be sent to a worker. ` +
+        'Move it to a module, for example a custom `testEnvironment`, or run Jest with `--runInBand`.',
+    );
+  }
+};
+
+// `process.exit()` in a test that runs in band ends the whole run, before the
+// remaining tests and the reporters, so it must not look like a passing run.
+const failOnExit = (code: number) => {
+  if (code === 0) {
+    process.exitCode = 1;
+  }
+};
+
 export default class TestRunner extends EmittingTestRunner {
   readonly #eventEmitter = new Emittery<TestEvents>();
 
@@ -68,6 +141,7 @@ export default class TestRunner extends EmittingTestRunner {
 
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
+
     const mutex = pLimit(1);
     return tests.reduce(
       (promise, test) =>
@@ -80,6 +154,13 @@ export default class TestRunner extends EmittingTestRunner {
 
               await this.#eventEmitter.emit('test-file-start', [test]);
 
+              // In watch mode, the user can quit while tests are running.
+              if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+                process.on('exit', failOnExit);
+              }
+
+              // Not longer than the test file, because `--bail` ends the
+              // process after it with the configured exit code.
               return runTest(
                 test.path,
                 this._globalConfig,
@@ -87,7 +168,7 @@ export default class TestRunner extends EmittingTestRunner {
                 test.context.resolver,
                 this._context,
                 this.#sendMessageToJest,
-              );
+              ).finally(() => process.off('exit', failOnExit));
             })
             .then(
               result =>
@@ -103,12 +184,18 @@ export default class TestRunner extends EmittingTestRunner {
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
     const resolvers = new Map<string, SerializableResolver>();
     for (const test of tests) {
-      if (!resolvers.has(test.context.config.id)) {
-        resolvers.set(test.context.config.id, {
-          config: test.context.config,
-          serializableModuleMap: test.context.moduleMap.toJSON(),
-        });
+      if (resolvers.has(test.context.config.id)) {
+        continue;
       }
+
+      ensureOptionsCanBeSent(
+        test.context.config,
+        this._globalConfig.workerThreads,
+      );
+      resolvers.set(test.context.config.id, {
+        config: test.context.config,
+        serializableModuleMap: test.context.moduleMap.toJSON(),
+      });
     }
 
     const worker = new Worker(require.resolve('./testWorker'), {
@@ -134,14 +221,16 @@ export default class TestRunner extends EmittingTestRunner {
 
     // Send test suites to workers continuously instead of all at once to track
     // the start time of individual tests.
-    const runTestInWorker = (test: Test) =>
-      mutex(async () => {
+    const runTestInWorker = async (test: Test) => {
+      const run = async () => {
         if (watcher.isInterrupted()) {
-          // eslint-disable-next-line unicorn/error-message
-          throw new Error();
+          throw new CancelRun();
         }
 
         await this.#eventEmitter.emit('test-file-start', [test]);
+        if (watcher.isInterrupted()) {
+          throw new CancelRun();
+        }
 
         const promise = worker.worker({
           config: test.context.config,
@@ -174,36 +263,49 @@ export default class TestRunner extends EmittingTestRunner {
         }
 
         return promise;
-      });
+      };
 
-    const onInterrupt = new Promise((_resolve, reject) => {
-      watcher.on('change', state => {
-        if (state.interrupted) {
-          reject(new CancelRun());
-        }
-      });
-    });
+      const onSuccess = (result: TestResult) =>
+        this.#eventEmitter.emit('test-file-success', [
+          test,
+          unpackTestResult(result),
+        ]);
+      const onFailure = (error: SerializableError) =>
+        this.#eventEmitter.emit('test-file-failure', [
+          test,
+          unpackNestedErrors(error),
+        ]);
 
-    const runAllTests = Promise.all(
-      tests.map(test =>
-        runTestInWorker(test).then(
-          result =>
-            this.#eventEmitter.emit('test-file-success', [
-              test,
-              unpackTestResult(result),
-            ]),
-          error =>
-            this.#eventEmitter.emit('test-file-failure', [
-              test,
-              unpackNestedErrors(error),
-            ]),
+      if (!this._globalConfig.bail) {
+        return mutex(run).then(onSuccess, onFailure);
+      }
+
+      // Only failing results can trigger bail. For other results, return the
+      // report in an object so the slot is free while reporters finish.
+      const {report} = await mutex(() =>
+        run().then(
+          async result => {
+            const report = onSuccess(result);
+            if (result.numFailingTests > 0) {
+              await report;
+            }
+            return {report};
+          },
+          error => ({report: onFailure(error)}),
         ),
-      ),
-    );
+      );
+      return report;
+    };
 
     const cleanup = async () => {
       const {forceExited} = await worker.end();
-      if (forceExited) {
+      // A test can outlive the shutdown timeout on bail. In watch mode an
+      // interruption can also come from the user, so keep the usual warning.
+      const bailed =
+        this._globalConfig.bail &&
+        watcher.isInterrupted() &&
+        !watcher.isWatchMode();
+      if (forceExited && !bailed) {
         console.error(
           chalk.yellow(
             'A worker process has failed to exit gracefully and has been force exited. ' +
@@ -215,7 +317,25 @@ export default class TestRunner extends EmittingTestRunner {
       }
     };
 
-    return Promise.race([runAllTests, onInterrupt]).then(cleanup, cleanup);
+    const interrupt = Promise.withResolvers<void>();
+    const runAllTests = Promise.all(tests.map(runTestInWorker));
+    const finished = Promise.race([runAllTests, interrupt.promise]).then(
+      cleanup,
+      cleanup,
+    );
+    const unsubscribe = watcher.on('change', async state => {
+      if (!state.interrupted) {
+        return;
+      }
+      mutex.clearQueue();
+      interrupt.resolve();
+      // The scheduler awaits the interruption before starting coverage workers.
+      if (this._globalConfig.bail && !watcher.isWatchMode()) {
+        await finished;
+      }
+    });
+
+    return finished.finally(unsubscribe);
   }
 
   on<Name extends keyof TestEvents>(

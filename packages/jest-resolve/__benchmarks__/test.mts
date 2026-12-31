@@ -26,6 +26,8 @@ import {type BenchNode, Suite} from 'bench-node';
 import fs from 'graceful-fs';
 import {ResolverFactory} from 'unrs-resolver';
 import Resolver from 'jest-resolve';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 const nodeModules = path.join(repoRoot, 'node_modules');
@@ -82,7 +84,8 @@ function resolveAllViaRawFactory() {
 }
 
 function report(results: Array<BenchNode.BenchmarkResult>) {
-  for (const {histogram, name, opsSec} of results) {
+  for (const result of results) {
+    const {histogram, name, opsSec} = result;
     const nsPerRound = 1e9 / opsSec!;
     const [mean, min, max] = [nsPerRound, histogram.min, histogram.max].map(
       ns => (ns / specifiers.length).toFixed(0),
@@ -90,6 +93,11 @@ function report(results: Array<BenchNode.BenchmarkResult>) {
     console.log(
       `${name.padEnd(28)} ${(nsPerRound / 1e6).toFixed(2).padStart(8)} ms/round ${mean.padStart(6)} ns/resolution (${min}..${max})`,
     );
+    reportResult({
+      name: `${name}: per resolution`,
+      unit: 'ns',
+      value: getMean(result) / specifiers.length,
+    });
   }
 }
 

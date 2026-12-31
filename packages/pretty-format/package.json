@@ -27,10 +27,10 @@
     "ansi-styles": "^5.2.0"
   },
   "devDependencies": {
-    "@fast-check/jest": "^2.1.1",
     "@types/react": "^19.2.18",
     "@types/react-is": "^19.0.0",
     "@types/react-test-renderer": "^19.1.0",
+    "fast-check": "^4.11.1",
     "immutable": "^5.1.2",
     "jest-util": "workspace:*",
     "react": "^19.2.3",

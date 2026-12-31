@@ -23,6 +23,7 @@ function makeCallbacks(overrides: Partial<Callbacks> = {}): Callbacks {
     emit: jest.fn<(event: ChangeEvent) => void>(),
     hasListeners: () => true,
     ignore: jest.fn((_filePath: string) => false),
+    ignoreInCrawl: (filePath: string) => filePath.includes('node_modules'),
     mocksPattern: null,
     onError: jest.fn(),
     platforms: [],
@@ -69,6 +70,24 @@ describe('ChangeQueue', () => {
     queue.stop();
   });
 
+  it('keeps a change event when the size changed and the mtime did not', async () => {
+    const hasteMap = createEmptyMap();
+    const banana = path.join('src', 'Banana.js');
+    hasteMap.files.set(banana, ['Banana', 1000, 40, 1, '', null]);
+    const callbacks = makeCallbacks();
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('change', banana, ROOT, STAT);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+    await Promise.resolve();
+
+    expect(callbacks.emit).toHaveBeenCalledTimes(1);
+    queue.stop();
+  });
+
   it('drops an add event for a tracked file with the same mtime and size', async () => {
     const hasteMap = createEmptyMap();
     const banana = path.join('src', 'Banana.js');
@@ -83,6 +102,69 @@ describe('ChangeQueue', () => {
     jest.advanceTimersByTime(INTERVAL);
 
     expect(callbacks.emit).not.toHaveBeenCalled();
+    queue.stop();
+  });
+
+  it('drops an add event for a file that watchman tracked with a truncated mtime', async () => {
+    const hasteMap = createEmptyMap();
+    const banana = path.join('src', 'Banana.js');
+    hasteMap.files.set(banana, ['Banana', 1000, 42, 1, '', null]);
+    const callbacks = makeCallbacks();
+    const stat = {
+      isDirectory: () => false,
+      mtime: {getTime: () => 1001} as Date,
+      size: 42,
+    } as unknown as Stats;
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('add', banana, ROOT, stat);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    expect(callbacks.emit).not.toHaveBeenCalled();
+    queue.stop();
+  });
+
+  it('drops an add event from a restarted watchman server for a file the crawl skips', async () => {
+    const callbacks = makeCallbacks();
+    const queue = new ChangeQueue(createEmptyMap(), ['js'], callbacks);
+    queue.start();
+
+    queue.onChange(
+      'add',
+      path.join('node_modules', 'dep.js'),
+      ROOT,
+      STAT,
+      true,
+    );
+    queue.onChange('add', path.join('src', 'Apple.js'), ROOT, STAT, true);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    const event = jest.mocked(callbacks.emit).mock.calls[0][0];
+    expect(event.eventsQueue.map(change => change.filePath)).toEqual([
+      path.join(ROOT, 'src', 'Apple.js'),
+    ]);
+    queue.stop();
+  });
+
+  it('keeps an add event for a file the crawl skips', async () => {
+    const callbacks = makeCallbacks();
+    const queue = new ChangeQueue(createEmptyMap(), ['js'], callbacks);
+    queue.start();
+
+    queue.onChange('add', path.join('node_modules', 'dep.js'), ROOT, STAT);
+
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+
+    const event = jest.mocked(callbacks.emit).mock.calls[0][0];
+    expect(event.eventsQueue.map(change => change.filePath)).toEqual([
+      path.join(ROOT, 'node_modules', 'dep.js'),
+    ]);
     queue.stop();
   });
 
@@ -102,6 +184,28 @@ describe('ChangeQueue', () => {
 
     const [event] = jest.mocked(callbacks.emit).mock.calls[0];
     expect(event.eventsQueue).toHaveLength(1);
+    queue.stop();
+  });
+
+  it('keeps a second event with the same mtime and another size', async () => {
+    const hasteMap = createEmptyMap();
+    const apple = path.join('src', 'Apple.js');
+    hasteMap.files.set(apple, ['Apple', 1000, 40, 1, '', null]);
+    const callbacks = makeCallbacks();
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+
+    queue.onChange('change', apple, ROOT, STAT);
+    await Promise.resolve();
+    queue.onChange('change', apple, ROOT, {...STAT, size: 43} as Stats);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    jest.advanceTimersByTime(INTERVAL);
+
+    const [event] = jest.mocked(callbacks.emit).mock.calls[0];
+    expect(event.hasteFS.getSize(path.join(ROOT, apple))).toBe(43);
     queue.stop();
   });
 
@@ -241,12 +345,13 @@ describe('ChangeQueue', () => {
     async function deleteDirectory(
       trackedFiles: Array<string>,
       directory: string,
+      overrides: Partial<Callbacks> = {},
     ) {
       const hasteMap = createEmptyMap();
       for (const file of trackedFiles) {
         hasteMap.files.set(file, [...METADATA]);
       }
-      const callbacks = makeCallbacks();
+      const callbacks = makeCallbacks(overrides);
 
       const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
       queue.start();
@@ -275,6 +380,22 @@ describe('ChangeQueue', () => {
       expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
       expect(event.hasteFS.exists(path.join(ROOT, nested))).toBe(false);
       expect(event.hasteFS.exists(path.join(ROOT, sibling))).toBe(true);
+    });
+
+    it('removes the tracked files inside a directory whose own path `ignore` rejects', async () => {
+      const inside = path.join('packages', 'keep', 'index.js');
+      const keepDirectory = path.join('packages', 'keep') + path.sep;
+
+      const [event] = await deleteDirectory(
+        [inside],
+        path.join('packages', 'keep'),
+        {
+          ignore: filePath =>
+            filePath.includes('packages') && !filePath.includes(keepDirectory),
+        },
+      );
+
+      expect(event.hasteFS.exists(path.join(ROOT, inside))).toBe(false);
     });
 
     it('removes the tracked files inside a directory named like a file', async () => {

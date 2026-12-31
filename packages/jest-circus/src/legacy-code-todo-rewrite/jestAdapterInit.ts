@@ -29,6 +29,7 @@ import {
   buildSnapshotResolver,
 } from 'jest-snapshot';
 import globals from '..';
+import {type StackFormatter, setStackFormatter} from '../definitionStacks';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
@@ -52,6 +53,9 @@ const makeRetryErrorFormatter =
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
 
+export const isInConcurrentTest = (): boolean =>
+  getTestExecutionContext()?.test?.concurrent === true;
+
 let isSetUp = false;
 
 export const teardown = async (): Promise<void> => {
@@ -65,6 +69,7 @@ export const teardown = async (): Promise<void> => {
 export const initialize = async ({
   config,
   environment,
+  formatStack,
   runtime,
   globalConfig,
   localRequire,
@@ -75,6 +80,7 @@ export const initialize = async ({
 }: {
   config: Config.ProjectConfig;
   environment: JestEnvironment;
+  formatStack?: StackFormatter;
   runtime: Runtime;
   globalConfig: Config.GlobalConfig;
   localRequire: <T = unknown>(path: string) => T;
@@ -86,6 +92,8 @@ export const initialize = async ({
   globals: Global.TestFrameworkGlobals;
   snapshotState: SnapshotState;
 }> => {
+  setStackFormatter(formatStack);
+
   const testTimeout = config.testTimeout ?? globalConfig.testTimeout;
   if (testTimeout) {
     getRunnerState().testTimeout = testTimeout;
@@ -380,7 +388,13 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
     case 'test_start': {
       jestExpect.setState({
+        // Assertions made before the test, for example in `beforeAll`, don't
+        // count for it.
+        assertionCalls: 0,
         currentTestName: getTestID(event.test),
+        expectedAssertionsNumber: null,
+        isExpectingAssertions: false,
+        numPassingAsserts: 0,
         testFailing: event.test.failing,
       });
       break;
@@ -388,7 +402,6 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_started': {
       const context = event.test.concurrent && getTestExecutionContext();
       if (context) {
-        // The first runnable test consumes any assertions made in beforeAll.
         const matcherState = {
           ...jestExpect.getState(),
           currentTestName: getTestID(event.test),
