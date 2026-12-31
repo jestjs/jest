@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import {stripVTControlCharacters} from 'node:util';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import * as fs from 'graceful-fs';
+import {TestPathPatterns} from '@jest/pattern';
 import {
   type TestContext,
   type TestResult,
@@ -293,6 +294,45 @@ test('fails if the shards were split from different lists of tests', async () =>
   );
   contexts = [{config: makeProjectConfig({rootDir: directory})} as TestContext];
   await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+});
+
+describe('test selection of the shards', () => {
+  test.each([
+    ['onlyFailures', {onlyFailures: true}],
+    ['testNamePattern', {testNamePattern: 'fast'}],
+  ])('has to have the same `%s`', async (setting, options) => {
+    await saveShard(1, 2, options);
+    await saveShard(2, 2);
+
+    await expectError(`Shards 1/2 and 2/2 ran with a different \`${setting}\``);
+  });
+
+  test('is used for the merge, with paths of its checkout', async () => {
+    const savedRoot = path.join(directory, 'saved');
+    const currentRoot = path.join(directory, 'current');
+    contexts = [
+      {config: makeProjectConfig({rootDir: savedRoot})} as TestContext,
+    ];
+    await saveShard(1, 1, {
+      findRelatedTests: true,
+      nonFlagArgs: [path.join(savedRoot, 'a.js')],
+      rootDir: savedRoot,
+      testPathPatterns: new TestPathPatterns([path.join(savedRoot, 'a.js')]),
+    });
+    contexts = [
+      {config: makeProjectConfig({rootDir: currentRoot})} as TestContext,
+    ];
+
+    const {globalConfig} = await readShards(
+      getConfig({rootDir: currentRoot}),
+      contexts,
+    );
+
+    const expectedPath = path.join(currentRoot, 'a.js');
+    expect(globalConfig.findRelatedTests).toBe(true);
+    expect(globalConfig.nonFlagArgs).toEqual([expectedPath]);
+    expect(globalConfig.testPathPatterns.toPretty()).toBe(expectedPath);
+  });
 });
 
 describe('`collectCoverageFrom` of the merge', () => {

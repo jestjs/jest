@@ -489,6 +489,24 @@ describe('in a small project', () => {
     expect(exitCode).toBe(1);
   });
 
+  test('shows the selection of tests in the summary', () => {
+    const project = createSmallProject({
+      'a.test.js': "test('fast', () => {}); test('slow', () => {});",
+      'b.test.js': "test('fast', () => {});",
+      'c.test.js': "test('fast', () => {});",
+    });
+    const args = ['[ab].test', '-t=fast'];
+    const getSelection = ({stderr}: {stderr: string}) =>
+      /^Ran all test suites.*$/m.exec(stderr)?.[0];
+    const expected = getSelection(run(project, args));
+
+    saveShard(project, '1/2', args);
+    saveShard(project, '2/2', args);
+
+    expect(expected).toContain('matching [ab].test with tests matching "fast"');
+    expect(getSelection(merge(project))).toBe(expected);
+  });
+
   test('fails if a flag that decides which files count is missing', () => {
     const project = createSmallProject(
       {

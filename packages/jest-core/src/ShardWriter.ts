@@ -52,6 +52,19 @@ export type CoverageSettings = Pick<
   'collectCoverageFrom' | 'coverageProvider' | 'coverageThreshold'
 >;
 
+/** Filters that the summary and custom reporters can show. */
+export type TestSelection = Pick<
+  Config.GlobalConfig,
+  | 'changedSince'
+  | 'findRelatedTests'
+  | 'lastCommit'
+  | 'nonFlagArgs'
+  | 'onlyChanged'
+  | 'onlyFailures'
+  | 'runTestsByPath'
+  | 'testNamePattern'
+> & {testPathPatterns: Array<string>};
+
 /** The settings of a project that decide which files count for coverage. */
 export type ProjectCoverageSettings = Record<
   | 'coveragePathIgnorePatterns'
@@ -83,6 +96,7 @@ export type ShardHeader = {
   startTime: number;
   /** Of all tests, before they were split into shards. */
   testListHash?: string;
+  testSelection: TestSelection;
   tests: Array<SavedTest>;
   type: 'header';
   updateSnapshot: Config.GlobalConfig['updateSnapshot'];
@@ -124,6 +138,28 @@ export const getProjectList = (
     displayName: config.displayName?.name,
     rootDir: path.relative(rootDir, config.rootDir),
   }));
+
+const getTestSelection = ({
+  changedSince,
+  findRelatedTests,
+  lastCommit,
+  nonFlagArgs,
+  onlyChanged,
+  onlyFailures,
+  runTestsByPath,
+  testNamePattern,
+  testPathPatterns,
+}: Config.GlobalConfig): TestSelection => ({
+  changedSince,
+  findRelatedTests,
+  lastCommit,
+  nonFlagArgs,
+  onlyChanged,
+  onlyFailures,
+  runTestsByPath,
+  testNamePattern,
+  testPathPatterns: testPathPatterns.patterns,
+});
 
 export function getProjectCoverageSettings(
   rootDir: string,
@@ -271,6 +307,7 @@ export default class ShardWriter implements Reporter {
         [...sourcesRelatedToTestsInChangedFiles].sort(),
       startTime: Date.now(),
       testListHash: this._testListHash,
+      testSelection: getTestSelection(this._globalConfig),
       tests: this.saves('results')
         ? tests.map(test => this._describeTest(test))
         : [],

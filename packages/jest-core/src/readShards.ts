@@ -10,6 +10,7 @@ import {pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
+import {TestPathPatterns} from '@jest/pattern';
 import type {MergedSummary, RawCoverage} from '@jest/reporters';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
@@ -177,6 +178,11 @@ const remapHeader = (
   },
   sourcesRelatedToTestsInChangedFiles:
     header.sourcesRelatedToTestsInChangedFiles?.map(remapPath),
+  testSelection: {
+    ...header.testSelection,
+    nonFlagArgs: header.testSelection.nonFlagArgs.map(remapPath),
+    testPathPatterns: header.testSelection.testPathPatterns.map(remapPath),
+  },
   tests: header.tests.map(test => ({...test, path: remapPath(test.path)})),
 });
 
@@ -428,6 +434,23 @@ function mergeFileLists(
   return lists.length > 0 ? new Set(lists.flatMap(list => list!)) : undefined;
 }
 
+// These filters apply after the split, so the lists of tests are the same.
+function checkTestSelection([first, ...others]: Array<Shard>) {
+  for (const setting of ['onlyFailures', 'testNamePattern'] as const) {
+    const mismatch = others.find(
+      ({header}) =>
+        header.testSelection[setting] !== first.header.testSelection[setting],
+    );
+
+    if (mismatch) {
+      throw createError(
+        `Shards ${getShardName(first)} and ${getShardName(mismatch)} ran with a different \`${setting}\`, so some tests can be missing. ` +
+          'Run every shard with the same selection of tests.',
+      );
+    }
+  }
+}
+
 // `--findRelatedTests` appends its files if the globs already match them, so
 // they select nothing else.
 function selectsSameFiles(saved: Array<string>, current: Array<string>) {
@@ -554,6 +577,7 @@ export default async function readShards(
   checkShardNumbers(shards, shardDirectory);
   checkProjects(shards, globalConfig, contexts);
   checkTestLists(shards);
+  checkTestSelection(shards);
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {
@@ -573,7 +597,8 @@ export default async function readShards(
     );
   }
 
-  const {coverageSettings, seed, updateSnapshot} = shards[0].header;
+  const {coverageSettings, seed, testSelection, updateSnapshot} =
+    shards[0].header;
 
   return {
     changedFiles: mergeFileLists(shards, 'changedFiles'),
@@ -583,11 +608,13 @@ export default async function readShards(
     globalConfig: Object.freeze({
       ...globalConfig,
       ...coverageSettings,
+      ...testSelection,
       collectCoverage: hasCoverage,
       coverageThreshold:
         coverageThreshold ?? coverageSettings?.coverageThreshold,
       seed,
       showSeed: shards.some(({header}) => header.showSeed),
+      testPathPatterns: new TestPathPatterns(testSelection.testPathPatterns),
       updateSnapshot: shards.every(
         ({header}) => header.updateSnapshot === updateSnapshot,
       )
