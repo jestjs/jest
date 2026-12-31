@@ -2,6 +2,8 @@ name: Check Changesets
 
 on:
   pull_request:
+    # A run for `closed` skips every job and only cancels the PR's run in progress
+    types: [opened, synchronize, reopened, closed]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
@@ -16,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     # The version PR changes every released package, and deletes the changesets
     if: >-
-      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+      github.event.action != 'closed' && (github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository)
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -21,7 +21,7 @@ type RunOptions = {
   cacheDirectory: string;
   cwd: string;
   env: NodeJS.ProcessEnv;
-  jestArgs?: Array<string>;
+  jestArgs: Array<string>;
   nodeArgs?: Array<string>;
 };
 
@@ -29,7 +29,7 @@ function runJest({
   cacheDirectory,
   cwd,
   env,
-  jestArgs = [],
+  jestArgs,
   nodeArgs = [],
 }: RunOptions) {
   const result = spawnSync(
@@ -41,13 +41,17 @@ function runJest({
       '--no-cache',
       '--no-watchman',
       '--runInBand',
-      '--silent',
       ...jestArgs,
     ],
-    {cwd, env: {...process.env, ...env}, stdio: 'pipe'},
+    {
+      cwd,
+      env: {...process.env, ...env},
+      maxBuffer: Infinity,
+      stdio: 'pipe',
+    },
   );
   if (result.status === 0) {
-    return;
+    return result;
   }
 
   if (result.stderr) {
@@ -63,17 +67,30 @@ function runJest({
 const createCacheDirectory = () =>
   fs.mkdtempSync(path.join(os.tmpdir(), 'jest-benchmark-cache-'));
 
+type Options = {
+  /** Replaces `--silent`, which turns off the console of the tests. */
+  args?: Array<string>;
+  /** Runs after each run, outside the measured time. */
+  checkOutput?: (stdout: string, stderr: string) => void;
+};
+
 /** Runs the built CLI in `cwd`, and returns the wall times in ms, sorted. */
-export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
+export function timeJest(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  {args = ['--silent'], checkOutput}: Options = {},
+): Array<number> {
   const samples: Array<number> = [];
   const cacheDirectory = createCacheDirectory();
   try {
     // The first run is a warmup: it pays for the OS file cache the rest reuse.
     for (let run = 0; run <= RUNS; run++) {
       const start = process.hrtime.bigint();
-      runJest({cacheDirectory, cwd, env});
+      const result = runJest({cacheDirectory, cwd, env, jestArgs: args});
+      const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
+      checkOutput?.(result.stdout.toString(), result.stderr.toString());
       if (run > 0) {
-        samples.push(Number(process.hrtime.bigint() - start) / 1e6);
+        samples.push(elapsed);
       }
     }
   } finally {
@@ -99,7 +116,7 @@ export function measureJestHeap(
       cacheDirectory,
       cwd,
       env: {...env, BENCHMARK_HEAP_FILE: heapFile},
-      jestArgs: ['--logHeapUsage'],
+      jestArgs: ['--silent', '--logHeapUsage'],
       nodeArgs: ['--expose-gc'],
     });
     const heaps: Array<number> = JSON.parse(fs.readFileSync(heapFile, 'utf8'));
