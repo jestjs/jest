@@ -226,7 +226,8 @@ Run Jest with `-u` to update snapshots that contain these objects.
 
 Jest decides the module format of `.mts` and `.cts` files on the extension alone, as Node does. In Jest 30 both were CommonJS unless listed in `extensionsToTreatAsEsm`.
 
-- A `.mts` file loads as an ECMAScript Module, so a transformer has to emit ESM for it. `.mts` in `extensionsToTreatAsEsm` is still accepted.
+- A `.mts` file loads as an ECMAScript Module if you run Node with `--experimental-vm-modules`, so a transformer has to emit ESM for it. Without the flag, it still runs as CommonJS. `.mts` in `extensionsToTreatAsEsm` is still accepted.
+- CommonJS variables such as `__dirname` and `require` are not defined in an ES module, and neither is the `jest` global. Use `import.meta.dirname`, and import `jest` from `@jest/globals`. `jest.mock()` does not mock ES modules, so use [`jest.unstable_mockModule()`](ECMAScriptModules.md#module-mocking-in-esm) for those.
 - A `.cts` file loads as CommonJS. `.cts` in `extensionsToTreatAsEsm` is a configuration error.
 
 ### jsdom 31
