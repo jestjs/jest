@@ -326,7 +326,7 @@ test('snapshots needs update from a script that npm runs on publish', () => {
 });
 
 describe('flaky tests', () => {
-  const run = (testResults, displayName) => {
+  const run = (testResults, displayName, retriedSetups) => {
     requireReporter();
     new SummaryReporter(globalConfig).onRunComplete(new Set(), {
       ...makeEmptyAggregatedTestResult(),
@@ -336,7 +336,12 @@ describe('flaky tests', () => {
       numTotalTests: 1,
       startTime: 0,
       testResults: [
-        {displayName, testFilePath: 'root/dir/flaky.test.js', testResults},
+        {
+          displayName,
+          retriedSetups,
+          testFilePath: 'root/dir/flaky.test.js',
+          testResults,
+        },
       ],
     });
     return results.join('');
@@ -362,6 +367,55 @@ describe('flaky tests', () => {
     ]);
 
     expect(output).toMatchSnapshot();
+  });
+
+  test('lists a failed beforeAll once, before the tests of the file', () => {
+    const output = run(
+      [
+        {
+          ancestorTitles: ['a'],
+          failedAttempts: 1,
+          status: 'passed',
+          title: 'b',
+        },
+      ],
+      undefined,
+      [
+        {failedAttempts: 2, status: 'passed', titles: ['a']},
+        {failedAttempts: 1, status: 'failed', titles: ['broken']},
+      ],
+    );
+
+    expect(output).toMatch(
+      /flaky\.test\.js.* › a › beforeAll \(failed 2 times\)\n.*flaky\.test\.js.* › a › b \(failed 1 time\)\n\n/,
+    );
+    expect(output).not.toContain('broken');
+  });
+
+  test('sorts the test files', () => {
+    requireReporter();
+    const testResults = ['c', 'a', 'b'].map(name => ({
+      testFilePath: `root/${name}.test.js`,
+      testResults: [
+        {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'z'},
+        {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'y'},
+      ],
+    }));
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numTotalTestSuites: 3,
+      startTime: 0,
+      testResults,
+    });
+
+    expect(results.join('').match(/[abc]\.test\.js|› [yz]/g)).toEqual(
+      ['a', 'b', 'c'].flatMap(name => [
+        `${name}.test.js`,
+        '› z',
+        `${name}.test.js`,
+        '› y',
+      ]),
+    );
   });
 
   test('shows the project of a test', () => {

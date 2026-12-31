@@ -54,6 +54,7 @@ export const makeDescribe = (
   return {
     type: 'describeBlock', // eslint-disable-next-line sort-keys
     children: [],
+    failedSetups: 0,
     hooks: [],
     mode: _mode,
     name: convertDescriptorToString(name),
@@ -340,13 +341,41 @@ export const makeRunResult = (
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
   return {
+    retriedSetups: makeRetriedSetups(describeBlock),
     testResults: makeTestResults(describeBlock),
     unhandledErrors: unhandledErrorsDetailed.map(flattenErrorStack),
     unhandledErrorsDetailed,
   };
 };
 
-const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
+const hasFailedTest = (describeBlock: Circus.DescribeBlock): boolean =>
+  describeBlock.children.some(child =>
+    child.type === 'describeBlock'
+      ? hasFailedTest(child)
+      : child.errors.length > 0,
+  );
+
+const makeRetriedSetups = (
+  describeBlock: Circus.DescribeBlock,
+): Circus.RunResult['retriedSetups'] => {
+  const retriedSetups = describeBlock.children.flatMap(child =>
+    child.type === 'describeBlock' ? makeRetriedSetups(child) : [],
+  );
+  if (describeBlock.failedSetups > 0) {
+    retriedSetups.unshift({
+      failedAttempts: describeBlock.failedSetups,
+      status: hasFailedTest(describeBlock) ? 'failed' : 'passed',
+      titles: getTestNamesPath(describeBlock).filter(
+        name => name !== ROOT_DESCRIBE_BLOCK_NAME,
+      ),
+    });
+  }
+  return retriedSetups;
+};
+
+const getTestNamesPath = (
+  test: Circus.TestEntry | Circus.DescribeBlock,
+): Circus.TestNamesPath => {
   const titles = [];
   let parent: Circus.TestEntry | Circus.DescribeBlock | undefined = test;
   do {

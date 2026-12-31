@@ -68,6 +68,41 @@ describe('Test Retries', () => {
     ).toEqual({'control.test.js': 0, 'e2e.test.js': 3});
   });
 
+  it('lists a failed beforeAll once instead of every test in the block', () => {
+    const {json, stderr} = runWithJson('test-retries', [
+      '--runInBand',
+      'entireDescribeBeforeAll.test.js',
+      'entireDescribeFailedSetups.test.js',
+      'entireDescribeFailureBoundaries.test.js',
+    ]);
+    const lines = stderr.split('\n');
+    const start = lines.indexOf('Flaky tests that passed on a retry');
+
+    // Not the `beforeAll` that never passed.
+    expect(lines.slice(start + 1, lines.indexOf('', start))).toEqual([
+      '  __tests__/entireDescribeBeforeAll.test.js › beforeAll (failed 1 time)',
+      '  __tests__/entireDescribeFailedSetups.test.js › failed setup › beforeAll (failed 1 time)',
+      '  __tests__/entireDescribeFailedSetups.test.js › failed setup, then a failed test › beforeAll (failed 1 time)',
+      '  __tests__/entireDescribeFailedSetups.test.js › failed setup, then a failed test › flaky (failed 1 time)',
+      '  __tests__/entireDescribeFailureBoundaries.test.js › process error after a todo test › schedules a retry (failed 1 time)',
+    ]);
+
+    const result = json.testResults.find(({name}) =>
+      name.endsWith('entireDescribeFailedSetups.test.js'),
+    )!;
+    expect(
+      result.assertionResults.map(({failedAttempts}) => failedAttempts),
+    ).toEqual([0, 0, 0, 0, 1]);
+    expect(result.retriedSetups).toEqual([
+      {failedAttempts: 1, status: 'passed', titles: ['failed setup']},
+      {
+        failedAttempts: 1,
+        status: 'passed',
+        titles: ['failed setup, then a failed test'],
+      },
+    ]);
+  });
+
   it('has no list of flaky tests when none passed on a retry', () => {
     const {stderr} = runJest('test-retries', ['control.test.js']);
 

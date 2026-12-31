@@ -7,6 +7,7 @@
 
 import type * as ProcessModule from 'node:process';
 import type * as Global from './Global';
+import type {RetriedSetup} from './TestResult';
 
 type Process = typeof ProcessModule;
 
@@ -239,6 +240,7 @@ export type TestResult = {
 };
 
 export type RunResult = {
+  retriedSetups: Array<RetriedSetup>;
   unhandledErrors: Array<FormattedError>;
   unhandledErrorsDetailed: Array<Error>;
   testResults: TestResults;
@@ -287,6 +289,7 @@ export type State = {
 export type DescribeBlock = {
   type: 'describeBlock';
   children: Array<DescribeBlock | TestEntry>;
+  failedSetups: number; // attempts that were retried after a failed `beforeAll`
   hooks: Array<Hook>;
   mode: BlockMode;
   name: BlockName;

@@ -180,28 +180,51 @@ export default class SummaryReporter extends BaseReporter {
     aggregatedResults: AggregatedResult,
     globalConfig: Config.GlobalConfig,
   ) {
-    const flakyTests = aggregatedResults.testResults.flatMap(
-      ({displayName, testFilePath, testResults}) =>
-        testResults
+    const flakyTests = aggregatedResults.testResults
+      .flatMap(({displayName, retriedSetups = [], testFilePath, testResults}) =>
+        [
+          ...retriedSetups.map(({titles, ...setup}) => ({
+            ...setup,
+            titles: [...titles, 'beforeAll'],
+          })),
+          ...testResults.map(
+            ({ancestorTitles, failedAttempts, status, title}) => ({
+              failedAttempts,
+              status,
+              titles: [...ancestorTitles, title],
+            }),
+          ),
+        ]
           .filter(
             ({failedAttempts, status}) => failedAttempts && status === 'passed',
           )
-          .map(({ancestorTitles, failedAttempts = 0, title}) => {
-            const name = [...ancestorTitles, title].join(' \u203A ');
-            // The same file can run in several projects.
-            const project = displayName
-              ? `${printDisplayName({displayName} as Config.ProjectConfig)} `
-              : '';
-            return `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${name} (failed ${pluralize('time', failedAttempts)})`;
-          }),
-    );
+          .map(({failedAttempts = 0, titles}) => ({
+            displayName,
+            failedAttempts,
+            testFilePath,
+            titles,
+          })),
+      )
+      // The results are in the order in which the test files finished.
+      .sort((a, b) => a.testFilePath.localeCompare(b.testFilePath));
 
     if (flakyTests.length === 0) {
       return;
     }
 
     this.log(chalk.bold.yellow('Flaky tests that passed on a retry'));
-    for (const flakyTest of flakyTests) this.log(flakyTest);
+    for (const {
+      displayName,
+      failedAttempts,
+      testFilePath,
+      titles,
+    } of flakyTests) {
+      // The same file can run in several projects.
+      const project = displayName ? `${printDisplayName({displayName})} ` : '';
+      this.log(
+        `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${titles.join(' \u203A ')} (failed ${pluralize('time', failedAttempts)})`,
+      );
+    }
     this.log(''); // print empty line
   }
 

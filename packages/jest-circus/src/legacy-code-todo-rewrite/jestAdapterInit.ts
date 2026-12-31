@@ -359,6 +359,7 @@ export const runAndTransformResultsToJestFormat = async ({
       ...emptyTestResult.perfStats,
       ...setupAfterEnvPerfStats,
     },
+    retriedSetups: runResult.retriedSetups,
     testExecError,
     testFilePath: testPath,
     testResults: assertionResults,
