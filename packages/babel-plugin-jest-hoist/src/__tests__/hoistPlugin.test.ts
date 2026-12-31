@@ -9,6 +9,8 @@
 import Module from 'node:module';
 import {pathToFileURL} from 'node:url';
 import * as path from 'path';
+import type * as babelCore from '@babel/core';
+import type {PluginObj} from '@babel/core';
 import prettier from '@prettier/sync';
 import pluginTester from 'babel-plugin-tester';
 import type {Options} from 'prettier';
@@ -50,6 +52,88 @@ describe('babel 8', () => {
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
 });
+
+// Adds a counter in front of every statement of a block, as the coverage
+// plugin does.
+function addCoverageCounters({template}: typeof babelCore): PluginObj {
+  const buildCounter = template.statement('cov_1().s[0]++;');
+  return {
+    visitor: {
+      ExpressionStatement(statement) {
+        const isCounter = statement.node.expression.type === 'UpdateExpression';
+        if (!isCounter && statement.parentPath.isBlockStatement()) {
+          statement.insertBefore(buildCounter());
+        }
+      },
+    },
+  };
+}
+
+// Stores the test of an `if` in a variable, as the transform of `a ?? b` does
+// for old targets.
+function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      IfStatement(statement) {
+        const temporary = statement.scope.generateUidIdentifier('temp');
+        statement.scope.push({id: temporary});
+        statement.node.test = t.assignmentExpression(
+          '=',
+          t.cloneNode(temporary),
+          statement.node.test,
+        );
+      },
+    },
+  };
+}
+
+// Declares the variable of a `for...of` loop in the loop body, as the
+// transform of `for...of` does for old targets.
+function declareLoopVariableInBody({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      ForOfStatement(loop) {
+        const {left, body} = loop.node;
+        if (!t.isVariableDeclaration(left)) {
+          return;
+        }
+        const step = loop.scope.generateUidIdentifier('step');
+        const declaration = t.variableDeclaration('var', [
+          t.variableDeclarator(left.declarations[0].id, t.cloneNode(step)),
+        ]);
+        loop.node.left = t.variableDeclaration('const', [
+          t.variableDeclarator(step),
+        ]);
+        loop.node.body = t.blockStatement([declaration, body]);
+      },
+    },
+  };
+}
+
+// Wraps the test of an `if` in a call of a function that it adds to the file,
+// as the transform of `typeof` does for old targets.
+function addHelperCall({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      IfStatement(statement) {
+        const programScope = statement.scope.getProgramParent();
+        const helper = programScope.generateUidIdentifier('helper');
+        const value = t.identifier('value');
+        const declaration = t.functionDeclaration(
+          helper,
+          [value],
+          t.blockStatement([t.returnStatement(t.cloneNode(value))]),
+        );
+        (programScope.block as babelCore.types.Program).body.unshift(
+          declaration,
+        );
+        statement.node.test = t.callExpression(t.cloneNode(helper), [
+          statement.node.test,
+        ]);
+      },
+    },
+  };
+}
 
 function defineTests({
   babel,
@@ -125,6 +209,224 @@ function defineTests({
         snapshot: true,
       },
 
+      'call that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.file = 'c';
+              jest.mock(this.file, () => 1);
+            }
+          }
+        `),
+        error:
+          /`jest.mock` in a class static block is hoisted to the top of its own block. This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads `super` in a class static block': {
+        code: formatResult(`
+          class Setup extends Base {
+            static {
+              require('c');
+              jest.mock(super.file, () => 1);
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `super`/,
+      },
+      'conditional statement in a class static block that reads `this` in a function of another call':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                if (names.some(name => this.prefix === name)) jest.mock('c');
+              }
+            }
+          `),
+          error: /This statement cannot be hoisted: it uses `this`/,
+        },
+      'call that reads `this` in a block within a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              if (process.env.MOCK) {
+                this.file = 'c';
+                jest.mock(this.file, () => 1);
+              }
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads a global in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock(require.resolve('c'), () => 1);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a switch case': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MOCK) {
+            case 'a':
+              jest.mock('a');
+              break;
+            default:
+              jest.mock('b', () => value);
+              const value = 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('x');
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable in a switch case named as one outside of it': {
+        code: formatResult(`
+          const value = 1;
+          jest.mock('a', () => value);
+
+          switch (process.env.MOCK) {
+            default:
+              const value = 2;
+              jest.mock('b', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a switch case read by a constant below the switch': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              var base = 1;
+          }
+
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        error:
+          /reads `base`, which is declared in a `switch` case.\nThe constant is hoisted above the `switch`/,
+      },
+      'variable of a switch case read by a constant of the next case': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const base = 1;
+            case 'b':
+              jest.mock('a', () => value);
+              const value = base + 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of another switch case used by a mock factory': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const value = 1;
+              jest.mock('a', () => value);
+              break;
+            case 'b':
+              jest.mock('b', () => value);
+          }
+        `),
+        error: /Invalid variable access: value/,
+      },
+      'call that reads `this` in a function that it calls in a class static block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                require('c');
+                this.file = 'c';
+                jest.mock((() => this.file)(), () => 1);
+              }
+            }
+          `),
+          error: /This call cannot be hoisted: it uses `this`/,
+        },
+      'factory that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock('c', () => this.mockValue);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              if (process.env.MOCK) jest.mock('c');
+              jest.mock('d');
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block that reads `this`': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.useMock = true;
+              if (this.useMock) jest.mock('c');
+            }
+          }
+        `),
+        error: /This statement cannot be hoisted: it uses `this`/,
+      },
+      'conditional statement in a class static block that reads a variable of the block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                const useMock = load();
+                if (useMock) jest.mock('c');
+              }
+            }
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'switch statement with other code in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              switch (process.env.MOCK) {
+                case 'a':
+                  setup();
+                  jest.mock('a');
+              }
+            }
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
       'required `jest` within `jest`': {
         code: formatResult(`
           const {jest} = require('@jest/globals');
@@ -776,14 +1078,654 @@ function defineTests({
           formatResult,
           snapshot: true,
         },
-      'statement without a block that reads a constant of its block': {
+      'conditional statement with and without a block': {
         code: formatResult(`
-          const useMock = true;
-          if (useMock) jest.mock('./dep');
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          if (process.env.MOCK) {
+            jest.mock('b');
+          }
         `),
         formatResult,
         snapshot: true,
       },
+      'conditional statement above an import with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          import a from './a';
+
+          if (process.env.MOCK) {
+            jest.mock('./a');
+          }
+          a();
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'every branch of a conditional statement': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) jest.mock('a');
+          else if (process.env.UNMOCK) {
+            jest.unmock('a');
+          } else jest.mock('b');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'nested conditional statements': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            if (process.env.DEEP) jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statements with a label': {
+        code: formatResult(`
+          require('x');
+
+          first: jest.mock('a');
+          second: if (process.env.MOCK) jest.mock('b');
+          third: {
+            require('y');
+            jest.mock('c');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'loop over its own values': {
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      '`while`, `do...while` and `for...in` loops': {
+        code: formatResult(`
+          require('x');
+
+          while (hasNext()) jest.mock('a');
+          do jest.mock('b');
+          while (hasNext());
+          for (const name in globalThis.mocks) {
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      '`with` statement': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          sourceType: 'script',
+        },
+        code: `
+          require('x');
+
+          with (globalThis.names) jest.mock('a');
+        `,
+        snapshot: true,
+      },
+      'switch statement': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MODE) {
+            case 'a':
+              jest.mock('a');
+              break;
+            default:
+              jest.mock('b');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads an import': {
+        code: formatResult(`
+          import {useMock} from './config';
+          import a from './a';
+
+          if (useMock) jest.mock('./a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a parameter': {
+        code: formatResult(`
+          function setup(useMock) {
+            require('x');
+            if (useMock) jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that declares a variable for its mock factory': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            const value = 1;
+            jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a variable hoisted for a mock factory':
+        {
+          code: formatResult(`
+            require('x');
+
+            const value = 1;
+            if (value) jest.mock('a');
+            jest.mock('b', () => value);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop with a variable named as one of its block': {
+        code: formatResult(`
+          require('x');
+
+          const index = 1;
+          for (let index = 0; index < 1; index++) jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call in a function within a conditional statement': {
+        code: formatResult(`
+          const useMock = true;
+
+          if (useMock) {
+            beforeEach(() => {
+              require('x');
+              jest.mock('a');
+            });
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement without a block that reads a constant of its block':
+        {
+          code: formatResult(`
+            const useMock = true;
+            if (useMock) jest.mock('./dep');
+          `),
+          error:
+            /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+        },
+      'conditional statement with a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) {
+            jest.mock('./dep');
+          }
+        `),
+        error:
+          /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+      },
+      'conditional statement that reads an import with the CommonJS transform':
+        {
+          babelOptions: commonjsOptions,
+          code: formatResult(`
+            import a from './a';
+            import {useMock} from './config';
+
+            if (useMock) jest.unmock('./a');
+            a();
+          `),
+          error:
+            /it uses a value from `.\/config`, which is loaded in the same block.\nUse `jest.dontMock`/,
+        },
+      'conditional statement that sets a variable of its block': {
+        code: formatResult(`
+          require('x');
+
+          let entry;
+          while ((entry = next())) jest.mock('a');
+        `),
+        error: /it uses `entry`, which is declared in the same block/,
+      },
+      'conditional statement that reads a variable of its block in a function that it calls':
+        {
+          code: formatResult(`
+            require('x');
+
+            const useMock = true;
+            if ((() => useMock)()) jest.mock('a');
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'conditional statement with a mock factory that reads a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const mockValue = load();
+            if (process.env.MOCK) jest.mock('a', () => mockValue);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with the counters of the coverage plugin': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [addCoverageCounters],
+        },
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            jest.mock('a');
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement that reads a global next to a function with a parameter of that name':
+        {
+          code: formatResult(`
+            require('x');
+
+            function log(process) {}
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that reads another property than the code above it sets':
+        {
+          code: formatResult(`
+            require('x');
+
+            process.env.NODE_ENV = 'test';
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement that reads a property that the code above it sets':
+        {
+          code: formatResult(`
+            require('x');
+
+            process.env.MOCK = '1';
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
+        },
+      'conditional statement that reads a parameter that the code above it sets':
+        {
+          code: formatResult(`
+            function setup(options) {
+              require('x');
+
+              options = {mock: true, ...options};
+              if (options.mock) {
+                jest.mock('a');
+              }
+            }
+          `),
+          error: /it uses `options`, which the code above it sets/,
+        },
+      'conditional statement that reads a `var` declared in a `try` above it': {
+        code: formatResult(`
+          require('x');
+
+          try {
+            var config = load();
+          } catch {}
+          if (config) jest.mock('a');
+        `),
+        error: /it uses `config`, which is declared in the same block/,
+      },
+      'conditional statement that reads a variable of its block and declares one of that name':
+        {
+          code: formatResult(`
+            require('x');
+
+            const value = true;
+            if (value) {
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          `),
+          error: /it uses `value`, which is declared in the same block/,
+        },
+      'conditional statement with a call in a `try`': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            try {
+              jest.mock('a');
+            } catch {}
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
+      'conditional statement with a call alone in its branch and other code in another branch':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+            else console.log('real');
+          `),
+          error:
+            /cannot be hoisted: it holds other code than hoisted calls.\nUse `jest.doMock`/,
+        },
+      'conditional statement with a call alone in its block and other code in another block':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              jest.mock('a');
+            } else {
+              setup();
+            }
+          `),
+          error: /it holds other code than hoisted calls/,
+        },
+      'conditional statement alone in its block and other code in another branch':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              if (process.env.MOCK_A) jest.mock('a');
+            } else setup();
+          `),
+          error: /it holds other code than hoisted calls/,
+        },
+      'conditional statement with a factory that uses a `@jest/globals` import':
+        {
+          code: formatResult(`
+            import {expect, jest} from '@jest/globals';
+            import a from './a';
+
+            if (process.env.MOCK) jest.mock('./a', () => expect.anything());
+
+            {
+              const b = require('./b');
+              if (process.env.MOCK) jest.mock('./b', () => jest.fn(expect));
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'switch statement with a call and other code in a `case`': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MODE) {
+            case 'mock':
+              setup();
+              jest.mock('a');
+              break;
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
+      'conditional statement with a variable that another plugin adds for its test':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            plugins: [addTemporaryVariable],
+          },
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with a helper function that another plugin adds for its test':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            plugins: [addHelperCall],
+          },
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop with its variable declared in its body by another plugin': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [declareLoopVariableInBody],
+        },
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
+        `),
+        error:
+          /that holds other code is hoisted to the top of its own block. This call cannot be hoisted: it uses `name`, which is declared in the same block.\nUse `jest.doMock`/,
+      },
+      'conditional statement with a call that uses a variable of its own block in its module name':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const file = load();
+              jest.mock(file, () => 1);
+            }
+          `),
+          error: /This call cannot be hoisted: it uses `file`/,
+        },
+      'conditional statement with a call that uses a variable of its own block in its factory':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const mockValue = load();
+              jest.mock('a', () => mockValue);
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with names of other scopes that are variables of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            const error = 'y';
+            let flag;
+            if (
+              process.argv.some(function (value) {
+                try {
+                  var name = value.slice(2);
+                  return name === 'mock';
+                } catch (error) {
+                  return error.code === 'MOCK';
+                }
+              })
+            ) {
+              jest.mock('a');
+            }
+            function reset() {
+              flag = false;
+            }
+            {
+              let flag = true;
+              flag = !flag;
+            }
+            if (globalThis.flag) jest.mock('b');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement below `Object.assign` that sets another property':
+        {
+          code: formatResult(`
+            require('x');
+
+            Object.assign(process.env, {NODE_ENV: 'test', 'npm-config': '1'});
+            Object.assign();
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with a function parameter named as a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (process.argv.some(name => name === '--mock')) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement with a default parameter that reads a variable of its block':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (
+              process.argv.some(function (value, other = name) {
+                var name = value.slice(2);
+                return name === other;
+              })
+            ) {
+              jest.mock('a');
+            }
+          `),
+          error: /it uses `name`, which is declared in the same block/,
+        },
+      'conditional statement with a `switch` on a variable of its block that a `case` declares again':
+        {
+          code: formatResult(`
+            require('x');
+
+            const name = 'x';
+            if (
+              process.argv.some(value => {
+                switch (name) {
+                  default:
+                    let name = value.slice(2);
+                    return name === 'mock';
+                }
+              })
+            ) {
+              jest.mock('a');
+            }
+          `),
+          error: /it uses `name`, which is declared in the same block/,
+        },
+      'conditional statement that reads a variable of its block named `coverage`':
+        {
+          code: formatResult(`
+            require('x');
+
+            const coverage = Boolean(process.env.COVERAGE);
+            if (coverage) jest.mock('a');
+          `),
+          error: /it uses `coverage`, which is declared in the same block/,
+        },
+      'conditional statement that reads a property that the code above it deletes':
+        {
+          code: formatResult(`
+            require('x');
+
+            delete process.env.MOCK;
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
+        },
+      'conditional statement that reads an object that the code above it passes to `Object.assign`':
+        {
+          code: formatResult(`
+            require('x');
+
+            Object.assign(process.env, {MOCK: '1'});
+            if (process.env.MOCK) jest.mock('a');
+          `),
+          error: /it uses `process.env.MOCK`, which the code above it sets/,
+        },
+      'conditional statement that holds other code': {
+        code: formatResult(`
+          require('x');
+
+          if (process.env.MOCK) {
+            setup();
+            jest.mock('a');
+          } else {
+            const mockFactory = getFactory();
+            jest.mock('b', () => jest.requireActual(mockFactory));
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a conditional statement that holds other code':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              setup();
+              if (process.env.MOCK_A) jest.mock('a');
+              if (process.env.MOCK_B) {
+                jest.mock('b');
+              }
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement in a conditional statement that holds other code and a variable that it uses':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const useMock = setup();
+              if (useMock) jest.mock('a');
+            }
+          `),
+          error:
+            /cannot be hoisted: it uses `useMock`, which is declared in the same block.\nUse `jest.doMock`/,
+        },
+      'conditional statement with a call that has no form that stays in place':
+        {
+          code: formatResult(`
+            const deep = true;
+            if (deep) jest.deepUnmock('a');
+          `),
+          error: /Move the call out of the conditional statement/,
+        },
     },
     /* eslint-enable */
     titleNumbering: false,

@@ -192,7 +192,8 @@ export const options: {[key: string]: Options} = {
   bail: {
     alias: 'b',
     description:
-      'Exit the test suite immediately after `n` number of failing tests.',
+      'Stop the run once `n` tests have failed. Jest checks this after ' +
+      'each test file, so all tests of a file still run.',
     type: 'boolean',
   },
   cache: {

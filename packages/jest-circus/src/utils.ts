@@ -84,27 +84,31 @@ export const makeTest = (
   numPassingAsserts: 0,
   parent,
   retryReasons: [],
-  seenDone: false,
   startedAt: null,
   status: null,
   timeout,
   unhandledRejectionErrorByPromise: new Map(),
 });
 
-// Traverse the tree of describe blocks and return true if at least one describe
-// block has an enabled test.
-const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean => {
-  const {hasFocusedTests, testNamePattern} = getState();
-  return describeBlock.children.some(child =>
+export const isTestSkipped = (
+  test: Circus.TestEntry,
+  {hasFocusedTests, testNamePattern}: Circus.State,
+  parentSkipped = test.parent.mode === 'skip',
+): boolean =>
+  parentSkipped ||
+  test.mode === 'skip' ||
+  (hasFocusedTests && test.mode === undefined) ||
+  (testNamePattern != null && !testNamePattern.test(getTestID(test)));
+
+const isTestEnabled = (test: Circus.TestEntry, state = getState()): boolean =>
+  test.mode !== 'todo' && !isTestSkipped(test, state);
+
+const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean =>
+  describeBlock.children.some(child =>
     child.type === 'describeBlock'
       ? hasEnabledTest(child)
-      : !(
-          child.mode === 'skip' ||
-          (hasFocusedTests && child.mode !== 'only') ||
-          (testNamePattern && !testNamePattern.test(getTestID(child)))
-        ),
+      : isTestEnabled(child),
   );
-};
 
 type DescribeHooks = {
   beforeAll: Array<Circus.Hook>;
@@ -142,11 +146,6 @@ type TestHooks = {
 
 export const getEachHooksForTest = (test: Circus.TestEntry): TestHooks => {
   const result: TestHooks = {afterEach: [], beforeEach: []};
-  if (test.concurrent) {
-    // *Each hooks are not run for concurrent tests
-    return result;
-  }
-
   let block: Circus.DescribeBlock | undefined | null = test.parent;
 
   do {
@@ -201,8 +200,11 @@ export const callAsyncCircusFn = (
 ): Promise<unknown> => {
   let timeoutID: NodeJS.Timeout;
   let completed = false;
+  // Not on `testOrHook`: concurrent tests can run the same hook at once.
+  let seenDone = false;
 
   const {fn, asyncError} = testOrHook;
+  invariant(fn, 'Tests and hooks should have a function when they are called');
   const doneCallback = takesDoneCallback(fn);
   const context = getTestExecutionContext();
   const getTimeout = () =>
@@ -234,7 +236,7 @@ export const callAsyncCircusFn = (
         // We need to keep a stack here before the promise tick
         const errorAtDone = new ErrorWithStack(undefined, done);
 
-        if (!completed && testOrHook.seenDone) {
+        if (!completed && seenDone) {
           errorAtDone.message =
             'Expected done to be called once, but it was called multiple times.';
 
@@ -247,7 +249,7 @@ export const callAsyncCircusFn = (
           throw errorAtDone;
         }
         if (!completed) {
-          testOrHook.seenDone = true;
+          seenDone = true;
         }
 
         // Use `Promise.resolve` to allow the event loop to go a single tick in case `done` is called synchronously
@@ -482,18 +484,27 @@ const _getError = (
   return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
 };
 
+export const isNestedDescribe = (
+  describeBlock: Circus.DescribeBlock,
+): boolean => describeBlock.parent?.parent !== undefined;
+
+// Circus instances share event handlers, but each has its own getState().
+// Handlers need the dispatcher's state to apply the right test filters.
 export const addErrorToEachTestUnderDescribe = (
   describeBlock: Circus.DescribeBlock,
   error: Circus.Exception,
   asyncError?: Circus.Exception,
+  state = getState(),
 ): void => {
   for (const child of describeBlock.children) {
     switch (child.type) {
       case 'describeBlock':
-        addErrorToEachTestUnderDescribe(child, error, asyncError);
+        addErrorToEachTestUnderDescribe(child, error, asyncError, state);
         break;
       case 'test':
-        child.errors.push(asyncError ? [error, asyncError] : error);
+        if (isTestEnabled(child, state)) {
+          child.errors.push(asyncError ? [error, asyncError] : error);
+        }
         break;
     }
   }

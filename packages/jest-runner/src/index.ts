@@ -9,6 +9,7 @@ import chalk from 'chalk';
 import Emittery from 'emittery';
 import pLimit from 'p-limit';
 import {
+  type SerializableError,
   type Test,
   type TestEvents,
   type TestFileEvent,
@@ -220,14 +221,16 @@ export default class TestRunner extends EmittingTestRunner {
 
     // Send test suites to workers continuously instead of all at once to track
     // the start time of individual tests.
-    const runTestInWorker = (test: Test) =>
-      mutex(async () => {
+    const runTestInWorker = async (test: Test) => {
+      const run = async () => {
         if (watcher.isInterrupted()) {
-          // eslint-disable-next-line unicorn/error-message
-          throw new Error();
+          throw new CancelRun();
         }
 
         await this.#eventEmitter.emit('test-file-start', [test]);
+        if (watcher.isInterrupted()) {
+          throw new CancelRun();
+        }
 
         const promise = worker.worker({
           config: test.context.config,
@@ -260,36 +263,49 @@ export default class TestRunner extends EmittingTestRunner {
         }
 
         return promise;
-      });
+      };
 
-    const onInterrupt = new Promise((_resolve, reject) => {
-      watcher.on('change', state => {
-        if (state.interrupted) {
-          reject(new CancelRun());
-        }
-      });
-    });
+      const onSuccess = (result: TestResult) =>
+        this.#eventEmitter.emit('test-file-success', [
+          test,
+          unpackTestResult(result),
+        ]);
+      const onFailure = (error: SerializableError) =>
+        this.#eventEmitter.emit('test-file-failure', [
+          test,
+          unpackNestedErrors(error),
+        ]);
 
-    const runAllTests = Promise.all(
-      tests.map(test =>
-        runTestInWorker(test).then(
-          result =>
-            this.#eventEmitter.emit('test-file-success', [
-              test,
-              unpackTestResult(result),
-            ]),
-          error =>
-            this.#eventEmitter.emit('test-file-failure', [
-              test,
-              unpackNestedErrors(error),
-            ]),
+      if (!this._globalConfig.bail) {
+        return mutex(run).then(onSuccess, onFailure);
+      }
+
+      // Only failing results can trigger bail. For other results, return the
+      // report in an object so the slot is free while reporters finish.
+      const {report} = await mutex(() =>
+        run().then(
+          async result => {
+            const report = onSuccess(result);
+            if (result.numFailingTests > 0) {
+              await report;
+            }
+            return {report};
+          },
+          error => ({report: onFailure(error)}),
         ),
-      ),
-    );
+      );
+      return report;
+    };
 
     const cleanup = async () => {
       const {forceExited} = await worker.end();
-      if (forceExited) {
+      // A test can outlive the shutdown timeout on bail. In watch mode an
+      // interruption can also come from the user, so keep the usual warning.
+      const bailed =
+        this._globalConfig.bail &&
+        watcher.isInterrupted() &&
+        !watcher.isWatchMode();
+      if (forceExited && !bailed) {
         console.error(
           chalk.yellow(
             'A worker process has failed to exit gracefully and has been force exited. ' +
@@ -301,7 +317,25 @@ export default class TestRunner extends EmittingTestRunner {
       }
     };
 
-    return Promise.race([runAllTests, onInterrupt]).then(cleanup, cleanup);
+    const interrupt = Promise.withResolvers<void>();
+    const runAllTests = Promise.all(tests.map(runTestInWorker));
+    const finished = Promise.race([runAllTests, interrupt.promise]).then(
+      cleanup,
+      cleanup,
+    );
+    const unsubscribe = watcher.on('change', async state => {
+      if (!state.interrupted) {
+        return;
+      }
+      mutex.clearQueue();
+      interrupt.resolve();
+      // The scheduler awaits the interruption before starting coverage workers.
+      if (this._globalConfig.bail && !watcher.isWatchMode()) {
+        await finished;
+      }
+    });
+
+    return finished.finally(unsubscribe);
   }
 
   on<Name extends keyof TestEvents>(

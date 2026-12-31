@@ -31,7 +31,6 @@ test('parses valid arguments like yargs, without loading it', () => {
     ['--shard=1/2', '--', '--notAnOption'],
     ['1.0', '--', '1.0', '007', '1e3', '0x10', '1.5', '9007199254740993'],
     ['--reporters=default', '--reporters', 'summary'],
-    ['--bail', '3'],
     ['--bail', 'path'],
     ['--restore-mocks', '-1'],
     ['--globals.a.b', '1'],

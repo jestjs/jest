@@ -31,11 +31,16 @@ import {requireOrImportModule, tryRealpath} from 'jest-util';
 import {JestHook, type JestHookEmitter, type TestWatcher} from 'jest-watcher';
 import type FailedTestsCache from './FailedTestsCache';
 import SearchSource from './SearchSource';
-import {type TestSchedulerContext, createTestScheduler} from './TestScheduler';
+import {
+  type TestSchedulerContext,
+  createTestScheduler,
+  hasBailed,
+} from './TestScheduler';
 import collectNodeHandles, {
   type HandleCollectionResult,
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
+import exitAndWait from './lib/exitAndWait';
 import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
 import type {Filter, TestRunData} from './types';
@@ -412,10 +417,13 @@ export default async function runJest({
     performance.mark('jest/globalSetup:end');
   }
 
+  let changedFiles: TestSchedulerContext['changedFiles'];
+  let sourcesRelatedToTestsInChangedFiles: TestSchedulerContext['sourcesRelatedToTestsInChangedFiles'];
+
   if (changedFilesPromise) {
     const changedFilesInfo = await changedFilesPromise;
     if (changedFilesInfo.changedFiles) {
-      testSchedulerContext.changedFiles = changedFilesInfo.changedFiles;
+      changedFiles = changedFilesInfo.changedFiles;
       const relatedFiles = await Promise.all(
         contexts.map(async (_, index) => {
           const searchSource = searchSources[index];
@@ -426,7 +434,7 @@ export default async function runJest({
         }),
       );
       const sourcesRelatedToTestsInChangedFilesArray = relatedFiles.flat();
-      testSchedulerContext.sourcesRelatedToTestsInChangedFiles = new Set(
+      sourcesRelatedToTestsInChangedFiles = new Set(
         sourcesRelatedToTestsInChangedFilesArray,
       );
     }
@@ -435,22 +443,51 @@ export default async function runJest({
   const scheduler = await createTestScheduler(globalConfig, {
     startRun,
     ...testSchedulerContext,
+    changedFiles,
+    sourcesRelatedToTestsInChangedFiles,
   });
 
   performance.mark('jest/scheduleAndRun:start', {
     detail: {numTests: allTests.length},
   });
-  const results = await scheduler.scheduleTests(allTests, testWatcher);
+  let results: AggregatedResult;
+  try {
+    results = await scheduler.scheduleTests(allTests, testWatcher);
+  } catch (error) {
+    // A reporter whose `onRunComplete` throws after a bail must not skip the
+    // teardown.
+    if (hasBailed(scheduler)) {
+      performance.mark('jest/globalTeardown:start');
+      try {
+        await runGlobalHook({
+          allTests,
+          globalConfig,
+          moduleName: 'globalTeardown',
+        });
+        performance.mark('jest/globalTeardown:end');
+      } catch (teardownError) {
+        console.error(teardownError);
+      }
+    }
+    throw error;
+  }
   performance.mark('jest/scheduleAndRun:end');
 
-  performance.mark('jest/cacheResults:start');
-  sequencer.cacheResults(allTests, results);
-  performance.mark('jest/cacheResults:end');
+  const bailed = hasBailed(scheduler);
+  if (!bailed) {
+    performance.mark('jest/cacheResults:start');
+    sequencer.cacheResults(allTests, results);
+    performance.mark('jest/cacheResults:end');
+  }
 
   if (hasTests) {
     performance.mark('jest/globalTeardown:start');
     await runGlobalHook({allTests, globalConfig, moduleName: 'globalTeardown'});
     performance.mark('jest/globalTeardown:end');
+  }
+
+  if (bailed) {
+    return exitAndWait(globalConfig.testFailureExitCode);
   }
 
   performance.mark('jest/processResults:start');

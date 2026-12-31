@@ -19,6 +19,8 @@ import {
   plugins,
   format as prettyFormat,
 } from 'pretty-format';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import worldGeoJson from './world.geo.json' with {type: 'json'};
 
 const {ReactTestComponent} = plugins;
@@ -175,6 +177,11 @@ test('massive with all plugins', worldGeoJson, {
 
 for (const {name, suite} of suites) {
   console.log(`${name}: `);
-  await suite.run();
+  const [prettyFormatResult] = await suite.run();
   console.log();
+  reportResult({
+    name,
+    unit: 'µs',
+    value: getMean(prettyFormatResult) / 1e3,
+  });
 }

@@ -609,16 +609,17 @@ export const sparseArrayEquality = (
     return undefined;
   }
 
-  // A sparse array [, , 1] will have keys ["2"] whereas [undefined, undefined, 1] will have keys ["0", "1", "2"]
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // Holes have no key, but named properties can be added in any order.
+  const aKeys = keys(a);
   return (
+    aKeys.length === keys(b).length &&
+    aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    ) && equals(aKeys, bKeys)
+    )
   );
 };
 

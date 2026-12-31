@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import {existsSync, unlinkSync} from 'graceful-fs';
 import {
   type SnapshotData,
   getSnapshotData,
@@ -348,9 +348,9 @@ export default class SnapshotState {
         );
       }
       status.saved = true;
-    } else if (!hasExternalSnapshots && fs.existsSync(this._snapshotPath)) {
+    } else if (!hasExternalSnapshots && existsSync(this._snapshotPath)) {
       if (this._updateSnapshot === 'all') {
-        fs.unlinkSync(this._snapshotPath);
+        unlinkSync(this._snapshotPath);
       }
       status.deleted = true;
     }
@@ -405,7 +405,7 @@ export default class SnapshotState {
     const expected = isInline ? inlineSnapshot : this._snapshotData[key];
     const pass = expected === receivedSerialized;
     const hasSnapshot = expected !== undefined;
-    const snapshotIsPersisted = isInline || fs.existsSync(this._snapshotPath);
+    const snapshotIsPersisted = isInline || existsSync(this._snapshotPath);
 
     if (pass && !isInline) {
       // Executing a snapshot file as JavaScript and writing the strings back
