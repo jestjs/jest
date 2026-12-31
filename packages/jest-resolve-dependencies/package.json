@@ -19,14 +19,14 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "jest-haste-map": "workspace:*",
     "jest-regex-util": "workspace:*",
+    "jest-resolve": "workspace:*",
     "jest-snapshot": "workspace:*"
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
     "@jest/types": "workspace:*",
-    "jest-haste-map": "workspace:*",
-    "jest-resolve": "workspace:*",
     "jest-runtime": "workspace:*"
   },
   "engines": {

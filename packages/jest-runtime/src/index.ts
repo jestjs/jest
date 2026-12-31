@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {createHash} from 'node:crypto';
 import nativeModule from 'node:module';
 import * as path from 'node:path';
 import slash from 'slash';
@@ -81,6 +82,42 @@ type HasteMapOptions = {
   watchman: boolean;
   workerThreads?: boolean;
 };
+
+// Everything in the config that decides what a haste map contains.
+function getSharedHasteMapOptions(
+  config: Config.ProjectConfig,
+  watch?: boolean,
+) {
+  const ignorePatternParts = [
+    ...config.modulePathIgnorePatterns,
+    ...(watch ? config.watchPathIgnorePatterns : []),
+    // Only this directory, not another path that contains it.
+    config.cacheDirectory.startsWith(config.rootDir + path.sep) &&
+      `^${escapePathForRegex(config.cacheDirectory + path.sep)}`,
+  ].filter(Boolean);
+  const ignorePattern =
+    ignorePatternParts.length > 0
+      ? new RegExp(ignorePatternParts.join('|'))
+      : undefined;
+
+  return {
+    cacheDirectory: config.cacheDirectory,
+    computeSha1: config.haste.computeSha1,
+    dependencyExtractor: config.dependencyExtractor,
+    enableSymlinks: config.haste.enableSymlinks,
+    extensions: [SnapshotExtension, ...config.moduleFileExtensions],
+    forceNodeFilesystemAPI: config.haste.forceNodeFilesystemAPI,
+    hasteImplModulePath: config.haste.hasteImplModulePath,
+    hasteMapModulePath: config.haste.hasteMapModulePath,
+    ignorePattern,
+    mocksPattern: escapePathForRegex(`${path.sep}__mocks__${path.sep}`),
+    platforms: config.haste.platforms || ['ios', 'android'],
+    retainAllFiles: config.haste.retainAllFiles || false,
+    rootDir: config.rootDir,
+    roots: config.roots,
+    throwOnModuleCollision: config.haste.throwOnModuleCollision,
+  };
+}
 
 const defaultTransformOptions: TransformOptions = {
   isInternalModule: false,
@@ -353,41 +390,29 @@ export default class Runtime {
     config: Config.ProjectConfig,
     options?: HasteMapOptions,
   ): Promise<IHasteMap> {
-    const ignorePatternParts = [
-      ...config.modulePathIgnorePatterns,
-      ...(options && options.watch ? config.watchPathIgnorePatterns : []),
-      config.cacheDirectory.startsWith(config.rootDir + path.sep) &&
-        config.cacheDirectory,
-    ].filter(Boolean);
-    const ignorePattern =
-      ignorePatternParts.length > 0
-        ? new RegExp(ignorePatternParts.join('|'))
-        : undefined;
-
     return HasteMap.create({
-      cacheDirectory: config.cacheDirectory,
-      computeSha1: config.haste.computeSha1,
+      ...getSharedHasteMapOptions(config, options?.watch),
       console: options?.console,
-      dependencyExtractor: config.dependencyExtractor,
-      enableSymlinks: config.haste.enableSymlinks,
-      extensions: [SnapshotExtension, ...config.moduleFileExtensions],
-      forceNodeFilesystemAPI: config.haste.forceNodeFilesystemAPI,
-      hasteImplModulePath: config.haste.hasteImplModulePath,
-      hasteMapModulePath: config.haste.hasteMapModulePath,
-      id: config.id,
-      ignorePattern,
+      id: Runtime.getHasteMapId(config, options?.watch),
       maxWorkers: options?.maxWorkers || 1,
-      mocksPattern: escapePathForRegex(`${path.sep}__mocks__${path.sep}`),
-      platforms: config.haste.platforms || ['ios', 'android'],
       resetCache: options?.resetCache,
-      retainAllFiles: config.haste.retainAllFiles || false,
-      rootDir: config.rootDir,
-      roots: config.roots,
-      throwOnModuleCollision: config.haste.throwOnModuleCollision,
       useWatchman: options?.watchman,
       watch: options?.watch,
       workerThreads: options?.workerThreads,
     });
+  }
+
+  // Projects with the same id can use the same haste map.
+  static getHasteMapId(config: Config.ProjectConfig, watch?: boolean): string {
+    // A custom haste map can depend on the project.
+    if (config.haste.hasteMapModulePath) {
+      return config.id;
+    }
+    const {ignorePattern, ...options} = getSharedHasteMapOptions(config, watch);
+    return createHash('sha1')
+      .update(JSON.stringify([options, ignorePattern?.source]))
+      .digest('hex')
+      .slice(0, 32);
   }
 
   static createResolver(

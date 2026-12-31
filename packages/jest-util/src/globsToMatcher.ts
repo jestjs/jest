@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import picomatch from 'picomatch';
+import picomatch, {type PicomatchOptions} from 'picomatch';
 import replacePathSepForGlob from './replacePathSepForGlob';
 
 type Matcher = (str: string) => boolean;
@@ -34,7 +34,7 @@ const globsToMatchersMap = new Map<
  */
 export default function globsToMatcher(
   globs: Array<string>,
-  picomatchOptions?: picomatch.PicomatchOptions,
+  picomatchOptions?: PicomatchOptions,
 ): Matcher {
   if (globs.length === 0) {
     // Since there were no globs given, we can simply have a fast path here and

@@ -1339,6 +1339,28 @@ describe('moduleMocker', () => {
     },
   );
 
+  test('a spy on WeakMap.prototype.get records only the requested lookups', () => {
+    const key = {};
+    const map = new WeakMap([[key, 42]]);
+    const mocker = new ModuleMocker(globalThis);
+    const otherMock = mocker.fn();
+    let calls: Array<unknown>;
+    let value: number | undefined;
+    try {
+      const spy = mocker.spyOn(WeakMap.prototype, 'get');
+      map.get({});
+      spy.mockClear();
+      otherMock.mockReset();
+      value = map.get(key);
+      calls = spy.mock.calls;
+    } finally {
+      mocker.restoreAllMocks();
+    }
+
+    expect(calls).toEqual([[key]]);
+    expect(value).toBe(42);
+  });
+
   test('a spy on Function.prototype.call can be called', () => {
     const map = new WeakMap<object, number>();
     const key = {};
@@ -2005,6 +2027,16 @@ describe('moduleMocker', () => {
 
       first.mockRestore();
       expect(object.method()).toBe('second');
+    });
+
+    it('keeps a newer spy when the same index is passed as a string', () => {
+      const methods: [() => string] = [() => 'real'];
+      const first = moduleMocker.spyOn(methods, 0);
+      first.mockRestore();
+      moduleMocker.spyOn(methods, '0').mockReturnValue('second');
+
+      first.mockRestore();
+      expect(methods[0]()).toBe('second');
     });
 
     it('still resets the spy', () => {
@@ -2836,6 +2868,22 @@ describe('moduleMocker', () => {
     });
 
     describe('with restoreAllMocks', () => {
+      it.each([
+        [0, '0'],
+        ['0', 0],
+      ] as const)(
+        'restores an index replaced using %p then %p',
+        (first, next) => {
+          const values: [string] = ['real'];
+          moduleMocker.replaceProperty(values, first, 'first');
+          moduleMocker.replaceProperty(values, next, 'second');
+          expect(values[0]).toBe('second');
+
+          moduleMocker.restoreAllMocks();
+          expect(values[0]).toBe('real');
+        },
+      );
+
       it('restores the value from the first successful replacement', () => {
         const obj = {property: 1};
         Object.defineProperty(obj, 'property', {writable: false});
