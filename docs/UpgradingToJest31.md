@@ -55,7 +55,9 @@ These values now stop the run with an error:
 
 `testEnvironmentOptions.globalsCleanup` now defaults to `'on'`. When a test file finishes, Jest deletes the properties of the objects that the file put on the global scope. Code that reads such a property after its test file finished gets `undefined`.
 
-Jest 30 defaulted to `'soft'`, which kept the properties and emitted a `JEST-01` deprecation warning on access. If your suite printed that warning, release the reference it names, or turn the cleanup off:
+Jest 30 defaulted to `'soft'`, which kept the properties and emitted a `JEST-01` deprecation warning on access. It did not warn about most objects that a test file creates itself, such as plain objects, arrays and class instances, so a suite without warnings can still be affected.
+
+To find the code that reads these properties, set `globalsCleanup` to `'soft'` and look for the warning. `'soft'` does not warn about arrays, but `'on'` empties them. Release the reference that the warning names, or turn the cleanup off:
 
 ```js
 const {defineConfig} = require('jest');
