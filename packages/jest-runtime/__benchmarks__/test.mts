@@ -73,11 +73,8 @@ import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const MODES = [
   'cjs',
@@ -379,7 +376,7 @@ function writeFixture(root: string, mode: Mode) {
 }
 
 function timeRounds(cwd: string, mode: Mode, rounds: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_ROUNDS: String(rounds),
     // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
     JEST_JASMINE: '',
