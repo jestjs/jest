@@ -5,6 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {
+  type EncodedSourceMap,
+  type SourceMapSegment,
+  TraceMap,
+  decodedMappings,
+  encodedMappings,
+} from '@jridgewell/trace-mapping';
 import type {RawCoverage} from '@jest/reporters';
 import type {PathRemapper} from './createPathRemapper';
 import {getOriginalCode} from './testCoverage';
@@ -75,6 +82,41 @@ function shiftFunctions(functions: string, edits: Array<Edit>): string {
   return JSON.stringify(parsed);
 }
 
+function shiftSourceMap(
+  sourceMap: EncodedSourceMap,
+  code: string,
+  edits: Array<Edit>,
+): EncodedSourceMap {
+  // The blanked source map is at the end of the code, so nothing follows it
+  const pathEdits = edits.filter(({replacement}) => replacement !== '');
+  if (pathEdits.length === 0 || !sourceMap.mappings) {
+    return sourceMap;
+  }
+
+  const lines = code.split('\n');
+  let lineStart = 0;
+  const mappings = decodedMappings(new TraceMap(sourceMap)).map(
+    (segments, index) => {
+      const start = lineStart;
+      const shiftedStart = shiftOffset(start, pathEdits);
+      lineStart += (lines[index]?.length ?? 0) + 1;
+
+      return segments.map(
+        ([column, ...original]) =>
+          [
+            shiftOffset(start + column, pathEdits) - shiftedStart,
+            ...original,
+          ] as SourceMapSegment,
+      );
+    },
+  );
+
+  return {
+    ...sourceMap,
+    mappings: encodedMappings(new TraceMap({...sourceMap, mappings})),
+  };
+}
+
 /**
  * Makes the compiled code the same for every checkout directory, because V8
  * coverage can only be merged for the same code.
@@ -107,6 +149,7 @@ export default function remapCompiledCode(
       originalCode:
         transform.originalCode ??
         (sourceMap?.sourcesContent?.[0] == null ? code : undefined),
+      sourceMap: sourceMap && shiftSourceMap(sourceMap, code, edits),
     },
   };
 }

@@ -5,6 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {
+  TraceMap,
+  encodedMap,
+  originalPositionFor,
+} from '@jridgewell/trace-mapping';
 import {createPathRemapper} from '../createPathRemapper';
 import remapCompiledCode from '../remapCompiledCode';
 
@@ -79,6 +84,53 @@ test('removes a blanked source map, also in the same directory', () => {
   expect(code).toBe(`${FUNCTION}\n${comment}\n`);
   expect(functionCode).toBe(FUNCTION);
   expect(scriptRange.endOffset).toBe(code.length);
+});
+
+test('moves the positions in the source map after a path', () => {
+  const lines = [
+    `run("/app/a.js", ${FUNCTION}, "/app/b.js", ${FUNCTION});`,
+    FUNCTION,
+  ];
+  const columns = [0, lines[0].indexOf(FUNCTION), lines[0].lastIndexOf('f')];
+  const {transform} = remapCompiledCode(
+    {
+      id: 0,
+      kind: 'v8',
+      results: [],
+      transform: {
+        code: lines.join('\n'),
+        sourceMap: encodedMap(
+          new TraceMap({
+            mappings: [
+              columns.map((column, index) => [column, 0, index, index]),
+              [[0, 0, 3, 3]],
+            ],
+            names: [],
+            sources: ['a.js'],
+            sourcesContent: ['original'],
+            version: 3,
+          }),
+        ),
+      },
+      url: '/longer/repo/a.js',
+    },
+    createPathRemapper('/app', '/longer/repo'),
+  );
+
+  const [firstLine] = transform!.code.split('\n', 1);
+  const sourceMap = new TraceMap(transform!.sourceMap!);
+  const getOriginalColumn = (line: number, column: number) =>
+    originalPositionFor(sourceMap, {column, line}).column;
+
+  expect(firstLine).toContain('"/longer/repo/b.js"');
+  const first = firstLine.indexOf(FUNCTION);
+  const last = firstLine.lastIndexOf('f');
+  expect(getOriginalColumn(1, 0)).toBe(0);
+  expect(getOriginalColumn(1, first - 1)).toBe(0);
+  expect(getOriginalColumn(1, first)).toBe(1);
+  expect(getOriginalColumn(1, last - 1)).toBe(1);
+  expect(getOriginalColumn(1, last)).toBe(2);
+  expect(getOriginalColumn(2, 0)).toBe(3);
 });
 
 test('keeps strings of the original code and of other directories', () => {
