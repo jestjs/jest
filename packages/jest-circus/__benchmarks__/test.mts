@@ -16,8 +16,9 @@
  *   nested      groups of 10 tests, each group inside 5 nested `describe` blocks
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-circus` runs
- * inside the test file's vm context, where reads of globals are slow. A
- * benchmark that calls it from plain Node misses that cost.
+ * inside the test file's vm context, and the test environment decides what a read
+ * of a global costs there. A benchmark that calls it from plain Node misses that
+ * cost.
  *
  * To start the test, run:
  *   node packages/jest-circus/__benchmarks__/test.mts

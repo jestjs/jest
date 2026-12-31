@@ -1,5 +1,6 @@
 ---
+jest-circus: none
 pretty-format: none
 ---
 
-Correct a comment about the cost of reading a global
+Correct comments about the cost of reading a global
