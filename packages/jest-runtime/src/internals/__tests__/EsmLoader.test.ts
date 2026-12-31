@@ -913,6 +913,55 @@ describe('EsmLoader async mock cache', () => {
     );
   }
 
+  for (const distinctAsyncResolver of [false, true]) {
+    testWithVmEsm(
+      `shares an immediately rejecting factory across direct and indirect imports with ${distinctAsyncResolver ? 'distinct' : 'shared'} resolver hooks`,
+      async () => {
+        const failure = new Error('factory failed immediately');
+        const directRejection = deferred<void>();
+        const indirectImport = deferred<void>();
+        const factory = jest.fn<() => Promise<{token: object}>>(async () => {
+          throw failure;
+        });
+        const {importMock, loader, registries, stubs} = makeMockLoader(factory);
+        stubs.resolution.resolveEsmAsync = jest.fn(
+          async (from, name) => name ?? from,
+        );
+        stubs.resolution.hasDistinctAsyncResolver = jest.fn(
+          () => distinctAsyncResolver,
+        );
+        stubs.transformCache.transform.mockImplementation(modulePath =>
+          modulePath === '/entry.mjs'
+            ? "import './mock.mjs'; import '/indirect.mjs';"
+            : "import './mock.mjs';",
+        );
+        stubs.transformCache.setMutex = jest.fn();
+        stubs.transformCache.clearMutex = jest.fn();
+        stubs.mockState.shouldMockEsmAsync.mockImplementation(
+          async (from, name) => {
+            if (from === '/indirect.mjs') {
+              await directRejection.promise;
+              indirectImport.resolve();
+            }
+            return {moduleID: 'mock-id', shouldMock: name === './mock.mjs'};
+          },
+        );
+
+        await expect(
+          loader.loadAndEvaluate('/test.js', '/entry.mjs'),
+        ).rejects.toBe(failure);
+        directRejection.resolve();
+        await indirectImport.promise;
+        await Promise.resolve();
+        expect(factory).toHaveBeenCalledTimes(1);
+        expect(registries.hasModuleMock('mock-id')).toBe(false);
+        factory.mockResolvedValueOnce({token: {}});
+        expect((await importMock()).namespace).toHaveProperty('token', {});
+        expect(factory).toHaveBeenCalledTimes(2);
+      },
+    );
+  }
+
   testWithVmEsm(
     'evicts a rejected async factory started by a synchronous require',
     async () => {

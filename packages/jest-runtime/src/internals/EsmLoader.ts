@@ -1859,6 +1859,7 @@ export class EsmLoader {
   private async loadEsmModule(
     modulePath: string,
     suffix = '',
+    linkingMocks?: Map<string, JestModule>,
   ): Promise<ESModule> {
     // Three gates here. `supportsSyncEvaluate` is a Node-version check: the
     // sync core relies on `SyntheticModule` starting `'linked'` and on
@@ -1869,7 +1870,9 @@ export class EsmLoader {
     // distinct `async` hook next to its sync one never takes the sync walk
     // for imports at all - even a successful sync resolution may disagree
     // with the async hook `resolveModuleAsync` would pick.
+    // A recursive link with mocks must reuse its graph-local results.
     if (
+      (linkingMocks === undefined || linkingMocks.size === 0) &&
       supportsSyncEvaluate &&
       this.resolution.canResolveSync() &&
       !this.resolution.hasDistinctAsyncResolver()
@@ -2010,6 +2013,7 @@ export class EsmLoader {
     specifier: string,
     referencingIdentifier: string,
     context: VMContext,
+    linkingMocks?: Map<string, JestModule>,
   ): Promise<T> {
     if (
       this.testState.bailIfTornDown(
@@ -2046,6 +2050,7 @@ export class EsmLoader {
           specifier,
           dataDecision.moduleID,
           context,
+          linkingMocks,
         );
       }
       // The canonical serialization (whitespace stripped, non-ASCII
@@ -2101,6 +2106,7 @@ export class EsmLoader {
         specifierPath,
         decision.moduleID,
         context,
+        linkingMocks,
       );
     }
 
@@ -2114,7 +2120,7 @@ export class EsmLoader {
       this.resolution.isCoreModule(resolved) ||
       this.shouldLoadAsEsm(resolved)
     ) {
-      return this.loadEsmModule(resolved, suffix) as T;
+      return this.loadEsmModule(resolved, suffix, linkingMocks) as T;
     }
 
     return this.loadCjsAsEsm(
@@ -2141,6 +2147,9 @@ export class EsmLoader {
     }
 
     if (module.status === 'unlinked') {
+      // A failed mock may leave the runtime cache before a sibling asks for it.
+      // Keep the same result for every import edge in this link operation.
+      const linkingMocks = new Map<string, JestModule>();
       this.linkingMap.set(
         module,
         module.link(async (specifier, referencingModule, extra) => {
@@ -2148,6 +2157,7 @@ export class EsmLoader {
             specifier,
             referencingModule.identifier,
             referencingModule.context,
+            linkingMocks,
           );
           this.importAttributeValidator.validate(
             resolved.identifier,
@@ -2248,7 +2258,10 @@ export class EsmLoader {
     moduleName: string,
     moduleID: string,
     context: VMContext,
+    linkingMocks?: Map<string, JestModule>,
   ): Promise<T> {
+    const linkedMock = linkingMocks?.get(moduleID);
+    if (linkedMock) return linkedMock as T;
     const cached = this.registries.getModuleMock(moduleID);
     if (cached) {
       // A generated instance was built with the sync resolver hook - under a
@@ -2259,6 +2272,7 @@ export class EsmLoader {
         this.mockState.getEsmFactory(moduleID) === undefined &&
         this.resolution.hasDistinctAsyncResolver();
       if (!generatedUnderSyncHook) {
+        linkingMocks?.set(moduleID, cached);
         try {
           return (await cached) as T;
         } catch (error) {
@@ -2270,12 +2284,14 @@ export class EsmLoader {
 
     const factory = this.mockState.getEsmFactory(moduleID);
     if (factory) {
-      return this.cacheAsyncMock(
+      const pending = this.cacheAsyncMock(
         moduleName,
         moduleID,
         context,
         Promise.resolve().then(factory),
-      ) as T;
+      );
+      linkingMocks?.set(moduleID, pending);
+      return pending as T;
     }
 
     // Factory-less decision (automock or manual mock). The generated-mock
