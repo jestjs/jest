@@ -922,7 +922,7 @@ describe('diffLinesUnified2 edge cases', () => {
 
   test('isCommonLine rejects lines that compare as equal', () => {
     const aLines = ['# One', '# Two', 'text', 'deleted'];
-    const bLines = ['# ONE', '# TWO', 'Text'];
+    const bLines = ['inserted', '# ONE', '# TWO', 'Text'];
 
     const received = diffLinesUnified2(
       aLines,
@@ -938,6 +938,7 @@ describe('diffLinesUnified2 edge cases', () => {
     const expected = [
       '- # One',
       '- # Two',
+      '+ inserted',
       '+ # ONE',
       '+ # TWO',
       '  Text',

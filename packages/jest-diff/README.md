@@ -673,7 +673,7 @@ const difference = diff(a, b, options);
 
 ### Example of option to reject common lines
 
-The `isCommonLine` option applies only to the `diffLinesUnified2` function. It is called in order with the indexes of each pair of lines that compare as equal. If it returns `false`, the lines are printed as changed.
+The `isCommonLine` option applies only to the `diffLinesUnified2` function. It is called in order with the indexes of each pair of lines that compare as equal. If it returns `false`, the lines are printed as changed. It is not called if a `Display` array and its `Compare` array have different lengths.
 
 ```js
 const aLines = ['# Usage', 'run the tests'];
