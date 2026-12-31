@@ -6,12 +6,10 @@
  */
 
 import {runInNewContext} from 'node:vm';
-/* eslint-disable import-x/default */
 import istanbulCoverage, {
   type CoverageMapData,
   type FileCoverageData,
 } from 'istanbul-lib-coverage';
-/* eslint-enable import-x/default */
 import {createInstrumenter} from 'istanbul-lib-instrument';
 import CoverageMerger from '../CoverageMerger';
 

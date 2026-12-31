@@ -127,7 +127,10 @@ export default class ChildProcessWorker
 
     this.state = WorkerStates.STARTING;
 
-    const forceColor = stdoutSupportsColor ? {FORCE_COLOR: '1'} : {};
+    // A child whose output is a pipe can't detect color support itself.
+    const forceColor = stdoutSupportsColor
+      ? {FORCE_COLOR: process.env.FORCE_COLOR || '1'}
+      : {};
     const silent = this._options.silent ?? true;
 
     if (!silent) {

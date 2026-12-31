@@ -43,6 +43,29 @@ const getGlobalTestMocks =
   };
 
 describe('jest-each', () => {
+  test('follows a nested path after a heading containing a dot', () => {
+    const globals = getGlobalTestMocks();
+    const rows = each.withGlobal(globals)`
+      http | http.response
+      ${{responseCode: 201}} | ${{status: 404}}
+    `;
+
+    rows.test('returns $http.response.status.', noop);
+
+    expect(globals.test).toHaveBeenCalledWith(
+      'returns 404.',
+      expectFunction,
+      undefined,
+    );
+
+    rows.test('returns $http.responseCode.', noop);
+    expect(globals.test).toHaveBeenCalledWith(
+      'returns 201.',
+      expectFunction,
+      undefined,
+    );
+  });
+
   for (const keyPath of [
     ['test'],
     ['test', 'concurrent'],
@@ -587,6 +610,38 @@ describe('jest-each', () => {
       });
     });
   }
+
+  test('replaces every $# in the title', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)`
+      a
+      ${'x'}
+      ${'y'}
+    `;
+
+    eachObject.test('$# $a, again $#', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0 x, again 0', expectFunction, undefined],
+      ['1 y, again 1', expectFunction, undefined],
+    ]);
+  });
+
+  test('leaves a $# inside a value as it is', () => {
+    const globalTestMocks = getGlobalTestMocks();
+    const eachObject = each.withGlobal(globalTestMocks)`
+      a
+      ${'issue $#1'}
+    `;
+
+    eachObject.test('$#: $a', noop);
+    eachObject.test('$a, row $#', noop);
+
+    expect(globalTestMocks.test.mock.calls).toEqual([
+      ['0: issue $#1', expectFunction, undefined],
+      ['issue $#1, row 0', expectFunction, undefined],
+    ]);
+  });
 
   describe('done callback', () => {
     test.each([
