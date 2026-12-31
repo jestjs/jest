@@ -74,13 +74,15 @@ export function check(argv: Config.Argv): true {
     );
   }
 
+  // A repeated option is an array, and the last value is used.
+  const config = [argv.config].flat().at(-1);
   if (
-    argv.config &&
-    !isJSONString(argv.config) &&
+    config &&
+    !isJSONString(config) &&
     !new RegExp(
       `\\.(${constants.JEST_CONFIG_EXT_ORDER.map(e => e.slice(1)).join('|')})$`,
       'i',
-    ).test(argv.config)
+    ).test(config)
   ) {
     throw new Error(
       `The --config option requires a JSON string literal, or a file path with one of these extensions: ${constants.JEST_CONFIG_EXT_ORDER.join(

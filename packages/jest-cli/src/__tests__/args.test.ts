@@ -92,6 +92,17 @@ describe('check', () => {
     );
   });
 
+  it('checks only the last config if it is repeated', () => {
+    const repeated = (...config: Array<string>) =>
+      argv({config: config as unknown as string});
+
+    expect(() => check(repeated('jest.config.js', '{}'))).not.toThrow();
+    expect(() => check(repeated('x:1', 'jest.config.js'))).not.toThrow();
+    expect(() => check(repeated('jest.config.js', 'x:1'))).toThrow(
+      'The --config option requires a JSON string literal',
+    );
+  });
+
   it('raises an exception if config is not a supported file type', () => {
     const message =
       'The --config option requires a JSON string literal, or a file path with one of these extensions: .js, .ts, .mjs, .mts, .cjs, .cts, .json';

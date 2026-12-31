@@ -44,6 +44,14 @@ describe('buildArgv', () => {
     expect(argv).toMatchObject({seed: 2, t: 'b', testNamePattern: 'b'});
   });
 
+  test.each([
+    ['--config=jest.config.js --config={}', '{}'],
+    ['--config={} --config=jest.config.js', 'jest.config.js'],
+    ['-c jest.config.js --config={}', '{}'],
+  ])('uses the last config with %s', (args, config) => {
+    expect(buildArgv(args)).toMatchObject({c: config, config});
+  });
+
   test('returns only camelcased args', () => {
     const argv = buildArgv('--clear-mocks');
     expect(argv).not.toHaveProperty('clear-mocks');
