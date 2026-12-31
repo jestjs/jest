@@ -89,6 +89,12 @@ module.exports = ({template, types}) => {
       `),
       localName: 'jestArrayBuffer',
     },
+    Intl: {
+      declaration: template(`
+        var jestIntl = globalThis[Symbol.for('jest-native-intl')] || globalThis.Intl;
+      `),
+      localName: 'jestIntl',
+    },
     Object: {
       declaration: template(`
         var jestObject = globalThis[Symbol.for('jest-native-object')] || globalThis.Object;
