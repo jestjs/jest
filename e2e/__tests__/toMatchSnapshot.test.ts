@@ -337,6 +337,19 @@ test('handles property matchers', () => {
   }
 });
 
+test('ignores extra array properties in property matchers', () => {
+  const filename = 'array-property-matchers.test.js';
+  writeFiles(TESTS_DIR, {
+    [filename]: `test('array property matchers', () => {
+      expect({match: 'ab'.match(/a/)}).toMatchSnapshot({match: ['a']});
+    });
+    `,
+  });
+  const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false', filename]);
+  expect(stderr).toMatch('1 snapshot written from 1 test suite.');
+  expect(exitCode).toBe(0);
+});
+
 test('handles invalid property matchers', () => {
   const filename = 'handle-property-matchers.test.js';
   {
