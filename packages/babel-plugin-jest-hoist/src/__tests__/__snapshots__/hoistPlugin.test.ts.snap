@@ -488,33 +488,6 @@ process.env.NODE_ENV = 'test';
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist conditional statement with a call in a \`try\`: conditional statement with a call in a \`try\` 1`] = `
-
-require('x');
-
-if (process.env.MOCK) {
-  try {
-    jest.mock('a');
-  } catch {}
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
-if (process.env.MOCK) {
-  try {
-    _getJestObj().mock('a');
-  } catch {}
-}
-
-`;
-
 exports[`babel 7 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
 
 require('x');
@@ -1800,33 +1773,6 @@ function _getJestObj() {
 }
 require('x');
 process.env.NODE_ENV = 'test';
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist conditional statement with a call in a \`try\`: conditional statement with a call in a \`try\` 1`] = `
-
-require('x');
-
-if (process.env.MOCK) {
-  try {
-    jest.mock('a');
-  } catch {}
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-require('x');
-if (process.env.MOCK) {
-  try {
-    _getJestObj().mock('a');
-  } catch {}
-}
 
 `;
 

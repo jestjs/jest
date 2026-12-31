@@ -303,6 +303,14 @@ if (process.env.CI) {
 }
 ```
 
+Jest throws when the call has no other code in its own block, since it would not move above anything:
+
+```js
+// Error: it holds other code than hoisted calls.
+if (process.env.CI) jest.mock('./banana');
+else console.log('Using the real banana');
+```
+
 If the call must stay where it is, use [`jest.doMock()`](/docs/jest-object#jestdomockmodulename-factory-options) or [`jest.dontMock()`](/docs/jest-object#jestdontmockmodulename), which are not hoisted. They only affect modules that are loaded after the call. A module that the file imports at the top is already loaded, so load it with `require` or `import()` after the call.
 
 ### Custom resolvers are not called for Jest's own modules

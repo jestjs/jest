@@ -777,8 +777,44 @@ function defineTests({
             } catch {}
           }
         `),
-        formatResult,
-        snapshot: true,
+        error: /it holds other code than hoisted calls/,
+      },
+      'conditional statement with a call alone in its branch and other code in another branch':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) jest.mock('a');
+            else console.log('real');
+          `),
+          error:
+            /cannot be hoisted: it holds other code than hoisted calls.\nUse `jest.doMock`/,
+        },
+      'conditional statement with a call alone in its block and other code in another block':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              jest.mock('a');
+            } else {
+              setup();
+            }
+          `),
+          error: /it holds other code than hoisted calls/,
+        },
+      'switch statement with a call and other code in a `case`': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MODE) {
+            case 'mock':
+              setup();
+              jest.mock('a');
+              break;
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
       },
       'conditional statement with a variable that another plugin adds for its test':
         {

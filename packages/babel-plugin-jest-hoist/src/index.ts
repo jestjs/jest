@@ -455,6 +455,48 @@ function isCoverageCounter(node: Node): boolean {
   );
 }
 
+// Returns a hoisted call of the conditional statement `root` that has no other
+// code in its own block, so hoisting it in that block moves it above nothing.
+function findCallWithoutOtherCode(
+  root: Node,
+  node: Node,
+  block: Node | null,
+  t: typeof babelCore.types,
+): Node | undefined {
+  if (t.isFunction(node)) {
+    return undefined;
+  }
+  // A conditional statement in a block is handled on its own.
+  if (
+    node !== root &&
+    block?.type === 'BlockStatement' &&
+    isConditional(node)
+  ) {
+    return undefined;
+  }
+  if (hoistedStatements.has(node)) {
+    const hasOtherCode =
+      block?.type === 'BlockStatement' &&
+      block.body.some(statement => findOtherCode(statement));
+    return hasOtherCode || !findConditionalHoistedCall(node, t)
+      ? undefined
+      : node;
+  }
+  // A label and its statement are in the block of the label.
+  const blockOfChildren = node.type === 'LabeledStatement' ? block : node;
+  const keys = t.VISITOR_KEYS[node.type] ?? [];
+  for (const key of keys) {
+    const children = getChildren(node, key);
+    for (const child of children) {
+      const call = findCallWithoutOtherCode(root, child, blockOfChildren, t);
+      if (call) {
+        return call;
+      }
+    }
+  }
+  return undefined;
+}
+
 // Returns code of a conditional statement that is not a hoisted call, and so
 // cannot move to the top of the block with the statement.
 function findOtherCode(node: Node): Node | undefined {
@@ -971,10 +1013,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                 !statement.parentPath?.isBlock() ||
                 !isConditional(node) ||
                 statement.findParent(path => movingStatements.has(path.node)) ||
-                !findConditionalHoistedCall(node, t) ||
-                // With other code the statement stays in place, and a call in
-                // it moves to the top of its own block.
-                findOtherCode(node)
+                !findConditionalHoistedCall(node, t)
               ) {
                 return;
               }
@@ -984,6 +1023,19 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                   createNotHoistableMessage(node, reason, t),
                   ReferenceError,
                 );
+              }
+
+              // With other code the statement stays in place, and a call in
+              // it moves to the top of its own block.
+              const otherCode = findOtherCode(node);
+              if (otherCode) {
+                if (findCallWithoutOtherCode(node, node, null, t)) {
+                  throw buildError(
+                    otherCode,
+                    'it holds other code than hoisted calls',
+                  );
+                }
+                return;
               }
 
               const use = findUseOfSiblingVariable(
