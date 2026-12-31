@@ -504,7 +504,8 @@ describe('in a small project', () => {
           )});
           module.exports = class extends Sequencer {
             shard(tests, {shardIndex}) {
-              return this.sort(tests).slice(shardIndex - 1, shardIndex);
+              const name = ['a.test.js', 'b.test.js'][shardIndex - 1];
+              return tests.filter(test => test.path.endsWith(name));
             }
           };
         `,
