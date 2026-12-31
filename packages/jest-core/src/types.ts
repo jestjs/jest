@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {Test, TestContext} from '@jest/test-result';
+import type {AggregatedResult, Test, TestContext} from '@jest/test-result';
 
 export type Stats = {
   roots: number;
@@ -38,3 +38,7 @@ export type TestPathCasesWithPathPattern = TestPathCases & {
 export type Filter = (testPaths: Array<string>) => Promise<{
   filtered: Array<string>;
 }>;
+
+export type RunOutcome =
+  | {kind: 'completed'; results: AggregatedResult}
+  | {kind: 'interrupted'; results: AggregatedResult};

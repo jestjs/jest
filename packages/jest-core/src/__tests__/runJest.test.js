@@ -19,6 +19,9 @@ jest.mock(
   () => async results => ({...results, processed: true}),
   {virtual: true},
 );
+jest.mock('replacing-results-processor', () => () => ({replaced: true}), {
+  virtual: true,
+});
 jest.mock(
   'context-reporter',
   () =>
@@ -159,5 +162,57 @@ describe('runJest with changed files', () => {
     expect(firstContext.sourcesRelatedToTestsInChangedFiles).toEqual(new Set());
     expect(secondContext.changedFiles).toBeUndefined();
     expect(secondContext.sourcesRelatedToTestsInChangedFiles).toBeUndefined();
+  });
+});
+
+describe('runJest outcome', () => {
+  const run = ({interrupted = false, ...globalConfig}) =>
+    runJest({
+      contexts: [],
+      globalConfig: {
+        passWithNoTests: true,
+        reporters: [],
+        rootDir: '',
+        testPathPatterns: new TestPathPatterns([]),
+        testSequencer: require.resolve('@jest/test-sequencer'),
+        ...globalConfig,
+      },
+      outputStream: {write: jest.fn()},
+      startRun: jest.fn(),
+      testWatcher: {
+        isInterrupted: () => interrupted,
+        isWatchMode: () => false,
+      },
+    });
+
+  test('is `completed` with the processed results', async () => {
+    await expect(
+      run({testResultsProcessor: 'test-results-processor'}),
+    ).resolves.toEqual({
+      kind: 'completed',
+      results: expect.objectContaining({numTotalTests: 0, processed: true}),
+    });
+  });
+
+  test('is `interrupted` even if the processor replaces the results', async () => {
+    await expect(
+      run({
+        interrupted: true,
+        testResultsProcessor: 'replacing-results-processor',
+      }),
+    ).resolves.toEqual({kind: 'interrupted', results: {replaced: true}});
+  });
+
+  test('is `completed` with empty results for `listTests`', async () => {
+    const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+
+    try {
+      await expect(run({listTests: true})).resolves.toEqual({
+        kind: 'completed',
+        results: expect.objectContaining({numTotalTests: 0}),
+      });
+    } finally {
+      consoleSpy.mockRestore();
+    }
   });
 });

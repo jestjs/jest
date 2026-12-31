@@ -34,8 +34,6 @@ import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
 
-type OnCompleteCallback = (results: AggregatedResult) => void | undefined;
-
 export async function runCLI(
   argv: Config.Argv,
   projects: Array<string>,
@@ -97,15 +95,11 @@ export async function runCLI(
     );
   }
 
-  let results: AggregatedResult | undefined;
-  await _run10000(
+  const results = await _run10000(
     globalConfig,
     configsOfProjectsToRun,
     hasDeprecationWarnings,
     outputStream,
-    r => {
-      results = r;
-    },
   );
 
   if (globalConfig.watch || globalConfig.watchAll) {
@@ -191,8 +185,7 @@ const _run10000 = async (
   configs: Array<Config.ProjectConfig>,
   hasDeprecationWarnings: boolean,
   outputStream: WriteStream,
-  onComplete: OnCompleteCallback,
-) => {
+): Promise<AggregatedResult | undefined> => {
   // Queries to hg/git can take a while, so we need to start the process
   // as soon as possible, so by the time we need the result it's already there.
   const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
@@ -251,16 +244,16 @@ const _run10000 = async (
       hasteMapInstances,
       filter,
     );
-  } else {
-    await runWithoutWatch(
-      globalConfig,
-      contexts,
-      outputStream,
-      onComplete,
-      changedFilesPromise,
-      filter,
-    );
+    return undefined;
   }
+
+  return runWithoutWatch(
+    globalConfig,
+    contexts,
+    outputStream,
+    changedFilesPromise,
+    filter,
+  );
 };
 
 const runWatch = async (
@@ -304,25 +297,26 @@ const runWithoutWatch = async (
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
   outputStream: WriteStream,
-  onComplete: OnCompleteCallback,
   changedFilesPromise?: ChangedFilesPromise,
   filter?: Filter,
-) => {
-  const startRun = async (): Promise<void | null> => {
+): Promise<AggregatedResult> => {
+  const run = async (): Promise<AggregatedResult> => {
     if (!globalConfig.listTests) {
       preRunMessagePrint(outputStream);
     }
-    return runJest({
+    const {results} = await runJest({
       changedFilesPromise,
       contexts,
       failedTestsCache: undefined,
       filter,
       globalConfig,
-      onComplete,
       outputStream,
-      startRun,
+      startRun: async () => {
+        await run();
+      },
       testWatcher: new TestWatcher({isWatchMode: false}),
     });
+    return results;
   };
-  return startRun();
+  return run();
 };

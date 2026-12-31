@@ -44,7 +44,7 @@ import exitAndWait from './lib/exitAndWait';
 import {RunErrors, printRunError} from './lib/runErrors';
 import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
-import type {Filter, TestRunData} from './types';
+import type {Filter, RunOutcome, TestRunData} from './types';
 
 export const printCollectedTestTree = (
   testResults: Array<AssertionResult>,
@@ -180,7 +180,7 @@ type ProcessResultOptions = Pick<
 const processResults = async (
   runResults: AggregatedResult,
   options: ProcessResultOptions,
-) => {
+): Promise<AggregatedResult> => {
   const {
     outputFile,
     json: isJSON,
@@ -217,6 +217,7 @@ const processResults = async (
   }
 
   onComplete?.(runResults);
+  return runResults;
 };
 
 const testSchedulerContext: TestSchedulerContext = {
@@ -244,11 +245,11 @@ export default async function runJest({
   jestHooks?: JestHookEmitter;
   startRun: (globalConfig: Config.GlobalConfig) => void;
   changedFilesPromise?: ChangedFilesPromise;
-  onComplete: (testResults: AggregatedResult) => void;
+  onComplete?: (testResults: AggregatedResult) => void;
   failedTestsCache?: FailedTestsCache;
   filter?: Filter;
   printError?: (error: unknown) => void;
-}): Promise<void> {
+}): Promise<RunOutcome> {
   const errors = new RunErrors(printError);
 
   // Clear cache for required modules - there might be different resolutions
@@ -340,8 +341,9 @@ export default async function runJest({
       console.log(testsListOutput);
     }
 
-    onComplete?.(makeEmptyAggregatedTestResult());
-    return;
+    const results = makeEmptyAggregatedTestResult();
+    onComplete?.(results);
+    return {kind: 'completed', results};
   }
 
   const hasTests = allTests.length > 0;
@@ -363,8 +365,10 @@ export default async function runJest({
         console.log('No tests found.');
       }
 
-      await processResults(results, resultOptions);
-      return;
+      return {
+        kind: 'completed',
+        results: await processResults(results, resultOptions),
+      };
     }
 
     // Suppress reporters; circus collects tests without executing.
@@ -384,8 +388,10 @@ export default async function runJest({
       printCollectedResults(results, outputStream);
     }
 
-    await processResults(results, resultOptions);
-    return;
+    return {
+      kind: 'completed',
+      results: await processResults(results, resultOptions),
+    };
   }
 
   if (!hasTests) {
@@ -431,7 +437,7 @@ export default async function runJest({
 
   let changedFiles: TestSchedulerContext['changedFiles'];
   let sourcesRelatedToTestsInChangedFiles: TestSchedulerContext['sourcesRelatedToTestsInChangedFiles'];
-  let results: AggregatedResult;
+  let results!: AggregatedResult;
   let bailed = false;
   try {
     if (changedFilesPromise) {
@@ -506,8 +512,11 @@ export default async function runJest({
     return exitAndWait(globalConfig.testFailureExitCode);
   }
 
+  // A `testResultsProcessor` can replace the results.
+  const {wasInterrupted} = results;
+
   performance.mark('jest/processResults:start');
-  await processResults(results!, {
+  const processedResults = await processResults(results, {
     collectHandles,
     json: globalConfig.json,
     onComplete,
@@ -516,4 +525,9 @@ export default async function runJest({
     testResultsProcessor: globalConfig.testResultsProcessor,
   });
   performance.mark('jest/processResults:end');
+
+  return {
+    kind: wasInterrupted ? 'interrupted' : 'completed',
+    results: processedResults,
+  };
 }
