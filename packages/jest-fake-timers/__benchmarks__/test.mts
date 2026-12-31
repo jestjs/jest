@@ -45,6 +45,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -230,6 +231,11 @@ function measurePerTest(names: Array<string>) {
           `(total samples ${formatSamples(totalSamples)}, without samples ${formatSamples(baselineSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${testCount} tests: per test`,
+        unit: 'µs',
+        value: perTest,
+      });
     }
   }
 }
@@ -253,6 +259,11 @@ function measurePendingTimers(name: keyof typeof PENDING_TIMERS_CASES) {
         `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
       ].join(' | '),
     );
+    reportResult({
+      name: `${name}, ${pendingTimers} pending timers: per timer`,
+      unit: 'µs',
+      value: perTimer,
+    });
   }
 }
 

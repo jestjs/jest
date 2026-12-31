@@ -84,7 +84,6 @@ export const makeTest = (
   numPassingAsserts: 0,
   parent,
   retryReasons: [],
-  seenDone: false,
   startedAt: null,
   status: null,
   timeout,
@@ -142,11 +141,6 @@ type TestHooks = {
 
 export const getEachHooksForTest = (test: Circus.TestEntry): TestHooks => {
   const result: TestHooks = {afterEach: [], beforeEach: []};
-  if (test.concurrent) {
-    // *Each hooks are not run for concurrent tests
-    return result;
-  }
-
   let block: Circus.DescribeBlock | undefined | null = test.parent;
 
   do {
@@ -201,6 +195,8 @@ export const callAsyncCircusFn = (
 ): Promise<unknown> => {
   let timeoutID: NodeJS.Timeout;
   let completed = false;
+  // Not on `testOrHook`: concurrent tests can run the same hook at once.
+  let seenDone = false;
 
   const {fn, asyncError} = testOrHook;
   invariant(fn, 'Tests and hooks should have a function when they are called');
@@ -235,7 +231,7 @@ export const callAsyncCircusFn = (
         // We need to keep a stack here before the promise tick
         const errorAtDone = new ErrorWithStack(undefined, done);
 
-        if (!completed && testOrHook.seenDone) {
+        if (!completed && seenDone) {
           errorAtDone.message =
             'Expected done to be called once, but it was called multiple times.';
 
@@ -248,7 +244,7 @@ export const callAsyncCircusFn = (
           throw errorAtDone;
         }
         if (!completed) {
-          testOrHook.seenDone = true;
+          seenDone = true;
         }
 
         // Use `Promise.resolve` to allow the event loop to go a single tick in case `done` is called synchronously

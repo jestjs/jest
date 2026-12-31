@@ -73,6 +73,8 @@ import {type BenchNode, Suite} from 'bench-node';
 import fs, {type Stats} from 'graceful-fs';
 import {escapePathForRegex} from 'jest-regex-util';
 import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import type {FileMetaData, InternalHasteMap} from '../src/types';
 
 const require = createRequire(import.meta.url);
@@ -221,6 +223,14 @@ function report(results: Array<BenchNode.BenchmarkResult>) {
     'cost of the full pass a removal forces:',
     `${(withRemoval - withoutRemoval).toFixed(1)} ms`,
   );
+
+  for (const result of results) {
+    reportResult({
+      name: `build ${fileCount} files, ${result.name}`,
+      unit: 'ms',
+      value: getMean(result) / 1e6,
+    });
+  }
 }
 
 function writeFile(filePath: string) {

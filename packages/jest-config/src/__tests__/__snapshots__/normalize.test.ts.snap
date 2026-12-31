@@ -95,6 +95,16 @@ exports[`extensionsToTreatAsEsm throws on .cjs 1`] = `
 <red></color>"
 `;
 
+exports[`extensionsToTreatAsEsm throws on .cts 1`] = `
+"<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>
+<red></color>
+<red>  Option: <bold>extensionsToTreatAsEsm: ['.cts']</intensity> includes <bold>'.cts'</intensity> which is always treated as CommonJS.</color>
+<red></color>
+<red>  <bold>Configuration Documentation:</intensity></color>
+<red>  https://jestjs.io/docs/configuration</color>
+<red></color>"
+`;
+
 exports[`extensionsToTreatAsEsm throws on .js 1`] = `
 "<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>
 <red></color>

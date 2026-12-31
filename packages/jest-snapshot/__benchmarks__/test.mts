@@ -48,7 +48,7 @@
  * `per snapshot` or `per file` is clearly higher at the larger size, a cost
  * grows faster than the size. `per object` is always higher at the larger size,
  * because the line diff grows faster than its input. To compare two revisions,
- * read `snapshots`, and alternate between the two builds.
+ * use `yarn compare-benchmark`.
  *
  * Jest loads `jest-snapshot` and creates the state of a test file whether or
  * not the file has snapshots, so `baseline` includes that. To compare it
@@ -60,6 +60,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -423,7 +424,8 @@ try {
         object: objects,
         snapshot: files * tests * calls,
       };
-      const unitCount = unitCounts[benchmarkCase.unit];
+      const {unit} = benchmarkCase;
+      const microsecondsPerUnit = (snapshots * 1000) / unitCounts[unit];
       const size =
         objects > 0
           ? `1 snapshot of ${objects} objects`
@@ -435,10 +437,15 @@ try {
           `total ${total.toFixed(0)} ms`,
           `baseline ${baseline.toFixed(0)} ms`,
           `snapshots ${snapshots.toFixed(0)} ms`,
-          `per ${benchmarkCase.unit} ${((snapshots * 1000) / unitCount).toFixed(1)} µs`,
+          `per ${unit} ${microsecondsPerUnit.toFixed(1)} µs`,
           `(total samples ${formatSamples(totalSamples)}, baseline samples ${formatSamples(baselineSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${size}: per ${unit}`,
+        unit: 'µs',
+        value: microsecondsPerUnit,
+      });
     }
   }
 } finally {

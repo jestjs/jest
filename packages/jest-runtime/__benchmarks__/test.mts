@@ -50,12 +50,9 @@
  * and the number of test files in the others.
  *
  * A single number here means nothing: absolute timings move with the machine,
- * the Node version and whatever else is running. To compare two revisions,
- * swap `packages/jest-runtime/src` between them, and `packages/jest-resolve/src`
- * for `mapped`, and rebuild between measurements, alternating instead of
- * measuring each revision once, so drift lands on both sides. Read the
- * `modules` column, not `total` — `startup` is the same fixture loading no
- * modules, and it dominates a short run.
+ * the Node version and whatever else is running. To compare two revisions, use
+ * `yarn compare-benchmark`. Read the `modules` column, not `total` — `startup`
+ * is the same fixture loading no modules, and it dominates a short run.
  *
  * Measured on an M-series laptop, Node v26.7.0, 30 rounds, alternating twice
  * against the per-require work removed in #16376, reading the `modules`
@@ -65,14 +62,14 @@
  *     ESM   3031 ms -> 2937 ms   and   3018 ms -> 2962 ms
  *
  * about 5-6% of CJS module-loading time and 2-3% of ESM's. Re-runs of the same
- * pair minutes apart moved by more than that gap, which is why two
- * alternations are the minimum worth reporting.
+ * pair minutes apart moved by more than that gap.
  */
 
 import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -402,14 +399,20 @@ try {
     const floor = median(timeRounds(cwd, mode, 0));
     const samples = timeRounds(cwd, mode, iterations);
     const total = median(samples);
+    const modules = total - floor;
 
     console.log(
       `${mode}  total ${total.toFixed(0)} ms   startup ${floor.toFixed(
         0,
-      )} ms   modules ${(total - floor).toFixed(0)} ms   (samples ${formatSamples(
+      )} ms   modules ${modules.toFixed(0)} ms   (samples ${formatSamples(
         samples,
       )})`,
     );
+    reportResult({
+      name: `${mode}, ${iterations} rounds: modules`,
+      unit: 'ms',
+      value: modules,
+    });
   }
 } finally {
   fs.rmSync(root, {force: true, recursive: true});

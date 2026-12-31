@@ -211,6 +211,14 @@ Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-proj
 
 A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
+### `beforeEach` and `afterEach` in concurrent tests
+
+With `jest-circus`, `beforeEach` and `afterEach` hooks run for every `test.concurrent` test. Jest 30 skipped them without a warning. This includes hooks in `setupFilesAfterEnv` files. If a `beforeEach` hook calls `expect.hasAssertions()`, a concurrent test that makes no assertion now fails.
+
+The hooks of tests that run at the same time overlap. If a concurrent test now fails, check its hooks for state that other tests use, such as a variable that `beforeEach` assigns, a database that `afterEach` clears, a call to `jest.clearAllMocks()`, or a call to `jest.useFakeTimers()`. Use `test` instead of `test.concurrent` for a test that needs such a hook.
+
+A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -356,6 +364,16 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 Run Jest with `-u` to update snapshots that contain these objects.
 
+### Snapshot hints must be strings
+
+`toMatchSnapshot` and `toThrowErrorMatchingSnapshot` throw when the hint is not a string. Jest 30 converted other values to a string, and ignored falsy values such as `null` and `0`.
+
+To keep the name of a stored snapshot, pass `String(hint)`. If the hint was falsy, leave it out.
+
+```js
+expect(value).toMatchSnapshot({id: expect.any(Number)}, 'created user');
+```
+
 ### Inline snapshots need Prettier 3
 
 Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string--null) to write inline snapshots without it. Snapshots with several lines are then not indented.
@@ -369,6 +387,14 @@ If your Prettier config has no `tabWidth`, new inline snapshots are indented by 
 Jest sorts the keys of a snapshot file with `Intl.Collator`, where Jest 30 used the `natural-compare` package. Numbers in keys still sort by their value, so `name 2` comes before `name 10`, but some other keys can change places. A file gets the new order the next time Jest writes it, so a commit that adds or updates one snapshot can show other snapshots that moved.
 
 ## Module & Runtime Changes
+
+### `.mts` is always ESM, `.cts` is always CommonJS
+
+Jest decides the module format of `.mts` and `.cts` files on the extension alone, as Node does. In Jest 30 both were CommonJS unless listed in `extensionsToTreatAsEsm`.
+
+- A `.mts` file loads as an ECMAScript Module if you run Node with `--experimental-vm-modules`, so a transformer has to emit ESM for it. Without the flag, it still runs as CommonJS. `.mts` in `extensionsToTreatAsEsm` is still accepted.
+- CommonJS variables such as `__dirname` and `require` are not defined in an ES module, and neither is the `jest` global. Use `import.meta.dirname`, and import `jest` from `@jest/globals`. `jest.mock()` does not mock ES modules, so use [`jest.unstable_mockModule()`](ECMAScriptModules.md#module-mocking-in-esm) for those.
+- A `.cts` file loads as CommonJS. `.cts` in `extensionsToTreatAsEsm` is a configuration error.
 
 ### jsdom 31
 
@@ -389,6 +415,68 @@ import config from './config.json' with {type: 'json'};
 
 const {default: data} = await import('./data.json', {with: {type: 'json'}});
 ```
+
+### `jest.mock` in a conditional statement
+
+With `babel-jest`, a call that Jest hoists, such as [`jest.mock()`](/docs/jest-object#jestmockmodulename-factory-options), inside an `if`, a loop or a `switch` now moves to the top of its block together with that statement. It does not matter if the statement has braces:
+
+```js
+import banana from './banana';
+
+// Runs before `./banana` is loaded, with and without the braces.
+if (process.env.MOCK_BANANA) {
+  jest.mock('./banana');
+}
+```
+
+Jest 30 moved the statement only when it had no braces. With braces the call stayed below the imports, so the file's own import got the real module.
+
+Jest now throws when the statement uses a variable that the same block declares, or a value that the code above it sets. This includes an imported value, since imports are loaded below a hoisted statement:
+
+```js
+const isCI = Boolean(process.env.CI);
+
+// Error: it uses `isCI`, which is declared in the same block.
+if (isCI) {
+  jest.mock('./banana');
+}
+```
+
+Put the condition in the statement itself. For a value from another module, call `require` there:
+
+```js
+if (process.env.CI) {
+  jest.mock('./banana');
+}
+
+if (require('./config').mockBanana) {
+  jest.mock('./banana');
+}
+```
+
+Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
+
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+
+A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
+
+```js
+if (process.env.CI) {
+  console.log('Mocking banana');
+  // Runs before the `console.log`, but below the imports of the file.
+  jest.mock('./banana');
+}
+```
+
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+
+```js
+// Error: it holds other code than hoisted calls.
+if (process.env.CI) jest.mock('./banana');
+else console.log('Using the real banana');
+```
+
+If the call must stay where it is, use [`jest.doMock()`](/docs/jest-object#jestdomockmodulename-factory-options) or [`jest.dontMock()`](/docs/jest-object#jestdontmockmodulename), which are not hoisted. They only affect modules that are loaded after the call. A module that the file imports at the top is already loaded, so load it with `require` or `import()` after the call.
 
 ### Custom resolvers are not called for Jest's own modules
 
