@@ -246,6 +246,22 @@ describe('toThrow', () => {
     }
     const expected = new ErrorMessage('apple');
 
+    test.each([null, undefined])(
+      'reports %p as a thrown value when expecting an error',
+      async value => {
+        const throwValue = () => {
+          throw value;
+        };
+        const error = new Error(String(value));
+
+        jestExpect(throwValue).not.toThrow(error);
+        expect(() => jestExpect(throwValue).toThrow(error)).toThrow(
+          new RegExp(`Received value: .*${String(value)}`),
+        );
+        await jestExpect(Promise.reject(value)).rejects.not.toThrow(error);
+      },
+    );
+
     describe('pass', () => {
       test('isNot false', () => {
         jestExpect(() => {
