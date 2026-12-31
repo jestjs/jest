@@ -1790,9 +1790,9 @@ Renamed from `extraGlobals` in Jest 28.
 
 Default: `undefined`
 
-Test files run inside a [vm](https://nodejs.org/api/vm.html), which slows calls to global context properties (e.g. `Math`). With this option you can specify extra properties to be defined inside the vm for faster lookups.
+Names of globals (e.g. `Math`) that Jest passes to each module as local variables, so that reading them does not go through the global object. This makes reads faster in a test environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. `jest-environment-node` and `jest-environment-jsdom` have an ordinary global object, where reading a built-in such as `Math` is already fast.
 
-For example, if your tests call `Math` often, you can pass it by setting `sandboxInjectedGlobals`.
+For example, if your tests call `Math` often in such an environment, you can pass it by setting `sandboxInjectedGlobals`.
 
 ```js tab title="jest.config.js"
 const {defineConfig} = require('jest');

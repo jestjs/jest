@@ -66,6 +66,7 @@ async function parseWithYargs(
       if (bailError) {
         throw new Error(bailError);
       }
+      args.checkBooleanValues(rawArgv);
       return args.check(argv as Config.Argv);
     })
     .parse();
