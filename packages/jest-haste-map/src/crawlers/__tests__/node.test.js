@@ -410,7 +410,7 @@ describe('node crawler', () => {
 
       const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
       expect(reads).toContain('node_modules-backup');
-      expect(reads).not.toContain('pears');
+      expect(reads).toContain('pears');
       expect(reads.includes('node_modules')).toBe(retainAllFiles);
     },
   );

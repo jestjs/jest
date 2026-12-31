@@ -49,6 +49,7 @@ function pickBackend(useWatchman: boolean): BackendType | undefined {
   }
 }
 
+const VCS_DIRECTORIES = new Set(['.git', '.hg', '.sl']);
 // Both forms are needed: the bare glob prunes the directory itself from
 // parcel's initial scan, while the `/**` variant filters per-event paths —
 // fs-events delivers paths inside the directory that only match the latter.
@@ -304,6 +305,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
           this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
         },
         root: directory,
+        skipDirectories: VCS_DIRECTORIES,
       },
       () => undefined,
     );

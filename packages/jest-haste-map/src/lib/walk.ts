@@ -23,12 +23,15 @@ export interface WalkOptions extends Pick<FdirOptions, 'includeDirs'> {
   root: string;
   concurrency?: number;
   enableSymlinks?: boolean;
+  // Called for files only: a pattern can reject a directory path and still
+  // accept files inside it, so no directory is pruned on its answer.
   exclude?: (path: string) => boolean;
   // Files with another extension are skipped before the stat call.
   extensions?: ReadonlySet<string>;
   onEntry: (kind: WalkEntryKind, filePath: string, stats: fs.Stats) => void;
   onError?: (err: NodeJS.ErrnoException) => void;
-  skipNodeModules?: boolean;
+  // Names of directories that are not read, at any depth.
+  skipDirectories?: ReadonlySet<string>;
   // Optional stat cache shared across multiple walk() calls (e.g. one per root
   // in find()). A path already in the cache skips the lstat syscall. Hits are
   // best-effort: concurrent walks may both miss the same path if neither has
@@ -49,32 +52,24 @@ export function walk(
     onEntry,
     onError,
     root,
-    skipNodeModules = false,
+    skipDirectories,
     statCache,
     ...fdirOpts
   } = options;
 
-  // Wrap exclude to strip fdir's trailing path separator before delegating.
-  const normalizedExclude = exclude
-    ? (p: string) => exclude(p.replace(TRAILING_SEP_RE, ''))
-    : undefined;
-
   const builder = new Fdir({
     ...fdirOpts,
-    // The ignore matcher recognizes paths inside node_modules, but the
-    // directory itself loses its trailing separator before matching.
-    exclude: (dirName, dirPath) =>
-      (skipNodeModules && dirName === 'node_modules') ||
-      Boolean(normalizedExclude?.(dirPath)),
+    ...(skipDirectories && {
+      exclude: (dirName: string) => skipDirectories.has(dirName),
+    }),
     excludeSymlinks: !enableSymlinks,
     // Entries that a filter rejects never enter the stat pool.
     filters: [
-      // Applies to both file and dir entries (dirs also have a trailing sep,
-      // hence the shared normalizedExclude that strips it). fdir includes
-      // entries where the filter returns true, so we negate: include when NOT
-      // excluded.
-      ...(normalizedExclude
-        ? [(filePath: string) => !normalizedExclude(filePath)]
+      ...(exclude
+        ? [
+            (filePath: string, isDirectory: boolean) =>
+              isDirectory || !exclude(filePath),
+          ]
         : []),
       ...(extensions
         ? [
