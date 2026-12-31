@@ -1468,6 +1468,30 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a \`var\` that its block declares: module name from a \`var\` that its block declares 1`] = `
+
+try {
+  require('./b');
+  var name = './a';
+  jest.mock(name, () => 1);
+} catch {}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+try {
+  var name = './a';
+  _getJestObj().mock(name, () => 1);
+  require('./b');
+} catch {}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from a constant in a conditional statement: module name from a constant in a conditional statement 1`] = `
 
 require('./a');
@@ -3786,6 +3810,30 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a \`var\` that its block declares: module name from a \`var\` that its block declares 1`] = `
+
+try {
+  require('./b');
+  var name = './a';
+  jest.mock(name, () => 1);
+} catch {}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+try {
+  var name = './a';
+  _getJestObj().mock(name, () => 1);
+  require('./b');
+} catch {}
 
 `;
 

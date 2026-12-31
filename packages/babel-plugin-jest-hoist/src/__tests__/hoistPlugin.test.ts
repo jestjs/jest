@@ -1179,7 +1179,29 @@ function defineTests({
       'module name from a `var` that its block declares': {
         code: formatResult(`
           try {
+            require('./b');
             var name = './a';
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` that its block assigns again': {
+        code: formatResult(`
+          try {
+            var name = './a';
+            name = './b';
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a `var` that reads a `const` of its block': {
+        code: formatResult(`
+          try {
+            const base = './a';
+            var name = base;
             jest.mock(name, () => 1);
           } catch {}
         `),

@@ -327,14 +327,16 @@ function readsVariableOfImport(
 function assertNoUseAboveCall(
   moduleName: NodePath,
   id: NodePath<Identifier>,
-  collected: Set<VariableDeclarator>,
+  collectedBindings: Array<Binding>,
 ): void {
   const callStart = moduleName.getStatementParent()?.node.start;
-  for (const binding of Object.values(moduleName.scope.bindings)) {
+  const collected = new Set(
+    collectedBindings.map(binding => binding.path.node),
+  );
+  for (const binding of collectedBindings) {
     const declarator = binding.path.node;
     if (
       declarator.type !== 'VariableDeclarator' ||
-      !collected.has(declarator) ||
       (declarator.init?.type !== 'ObjectExpression' &&
         declarator.init?.type !== 'ArrayExpression')
     ) {
@@ -368,12 +370,14 @@ function assertNoUseAboveCall(
   }
 }
 
+type PlaceOfVar = 'block of the call' | 'other block';
+
 // A `var` is in the scope of its function, but gets its value in the block
-// that declares it. The call moves above it, or is not in that block at all.
-function isVarOfBlockWithoutValue(
+// that declares it. Another plugin makes one of a `const` for old targets.
+function getBlockOfVar(
   binding: Binding,
   moduleName: NodePath,
-): boolean {
+): PlaceOfVar | undefined {
   const declaration = binding.path.parentPath;
   const functionScope =
     moduleName.scope.getFunctionParent() ?? moduleName.scope.getProgramParent();
@@ -382,22 +386,41 @@ function isVarOfBlockWithoutValue(
     binding.scope !== functionScope ||
     !declaration?.isVariableDeclaration()
   ) {
-    return false;
+    return undefined;
   }
   const container = declaration.parentPath.isExportNamedDeclaration()
     ? declaration.parentPath.parentPath
     : declaration.parentPath;
   const functionPath = binding.scope.path;
   if (container === functionPath || container.parentPath === functionPath) {
-    return false;
+    return undefined;
   }
-  const holdsCall = moduleName.findParent(path => path === container) != null;
+  if (moduleName.findParent(path => path === container) == null) {
+    return 'other block';
+  }
   // The head of a loop sets its variable before each run of the body.
-  if (holdsCall && container.isFor()) {
+  if (container.isFor()) {
+    return undefined;
+  }
+  return container === moduleName.scope.path ? 'block of the call' : undefined;
+}
+
+// A `var` that moves to the top of its block must not read a `const` of a
+// block, which stays in place.
+function readsVariableOfBlock(binding: Binding): boolean {
+  const declarator = binding.path;
+  if (!declarator.isVariableDeclarator()) {
     return false;
   }
-  const isBlockOfCall = container === moduleName.scope.path;
-  return !holdsCall || isBlockOfCall;
+  const functionPath = binding.scope.path;
+  return getReferencesOfDeclarator(declarator).some(id => {
+    const dependency = id.scope.getBinding(id.node.name);
+    return (
+      dependency != null &&
+      dependency.scope !== binding.scope &&
+      dependency.scope.path.findParent(path => path === functionPath) != null
+    );
+  });
 }
 
 // The module name runs with the hoisted call, so a variable of the same scope
@@ -417,10 +440,10 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     if (!binding || COVERAGE_VARIABLE.test(name)) {
       continue;
     }
-    const isVarOfBlock = isVarOfBlockWithoutValue(binding, moduleName);
+    const blockOfVar = getBlockOfVar(binding, moduleName);
     const loop = binding.path.parentPath?.parentPath;
     if (
-      !isVarOfBlock &&
+      blockOfVar == null &&
       (binding.scope !== moduleName.scope ||
         binding.kind === 'param' ||
         // A function declaration has its value at the top of its scope.
@@ -444,22 +467,25 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
 
     const collected = new Set<VariableDeclarator>();
     if (
-      !isVarOfBlock &&
+      blockOfVar !== 'other block' &&
       binding.path.isVariableDeclarator() &&
-      collectDependencies(binding, collected) &&
-      Object.values(moduleName.scope.bindings).every(
-        dependency =>
-          !(
-            collected.has(dependency.path.node as VariableDeclarator) &&
-            isVarOfBlockWithoutValue(dependency, moduleName)
-          ),
-      )
+      collectDependencies(binding, collected)
     ) {
-      assertNoUseAboveCall(moduleName, id, collected);
-      for (const node of collected) {
-        hoistedVariables.add(node);
+      const collectedBindings = Object.values(binding.scope.bindings).filter(
+        dependency => collected.has(dependency.path.node as VariableDeclarator),
+      );
+      const canMove = collectedBindings.every(
+        dependency =>
+          getBlockOfVar(dependency, moduleName) !== 'other block' &&
+          !readsVariableOfBlock(dependency),
+      );
+      if (canMove) {
+        assertNoUseAboveCall(moduleName, id, collectedBindings);
+        for (const node of collected) {
+          hoistedVariables.add(node);
+        }
+        continue;
       }
-      continue;
     }
 
     throw id.buildCodeFrameError(
