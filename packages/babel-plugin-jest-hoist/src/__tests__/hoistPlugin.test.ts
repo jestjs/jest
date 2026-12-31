@@ -1204,6 +1204,15 @@ function defineTests({
         error:
           /The module name of `jest.mock\(\)` uses `paths`, which a function of the file changes/,
       },
+      'module name that reads a value that a destructuring assignment above the call sets':
+        {
+          code: formatResult(`
+            ({file: process.env.FILE} = values);
+
+            jest.mock(process.env.FILE, () => 1);
+          `),
+          error: /it uses `process.env.FILE`, which the code above it sets/,
+        },
       'module name that reads another value than the code above the call sets':
         {
           code: formatResult(`
@@ -1391,6 +1400,22 @@ function defineTests({
         `),
         error:
           /The module name of `jest.mock\(\)` uses `name`, which is imported/,
+      },
+      'module name from a lazy import with a type assertion': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          filename: path.resolve(__dirname, '../file.ts'),
+          plugins: [[pluginTransformCommonjs, {lazy: true}]],
+          presets: [presetTypescript],
+        },
+        code: formatResult(`
+          import {name} from 'names';
+
+          jest.mock(name as string, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
       },
       'module name that calls an import with the CommonJS transform': {
         babelOptions: commonjsOptions,

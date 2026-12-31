@@ -46,7 +46,7 @@ type JestGlobalsReferences = {
   jestObjects: Array<JestObjectPath>;
   others: Array<NodePath<Identifier>>;
 };
-type ImportInModuleName = {id: Identifier; path: NodePath<Identifier>};
+type ImportInModuleName = {id: Identifier; path: NodePath};
 const importsInModuleNames = new WeakMap<Program, Array<ImportInModuleName>>();
 const statementsWithComputedModuleName = new WeakSet<Node>();
 
@@ -308,14 +308,15 @@ function readsVariableOfImport(
   replacement: Node,
   keepsImports: boolean,
 ): boolean {
-  if (replacement === id) {
+  const expression = withoutTypeOnlyWrappers(replacement as Expression);
+  if (expression === id) {
     return !keepsImports;
   }
   // A called import becomes `(0, _a.name)`.
   let root =
-    replacement.type === 'SequenceExpression'
-      ? replacement.expressions.at(-1)!
-      : replacement;
+    expression.type === 'SequenceExpression'
+      ? expression.expressions.at(-1)!
+      : expression;
   while (root.type === 'MemberExpression') {
     root = root.object;
   }
@@ -519,7 +520,16 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
     if (binding.kind === 'module') {
       const program = binding.scope.getProgramParent().path.node as Program;
       const imports = importsInModuleNames.get(program) ?? [];
-      importsInModuleNames.set(program, [...imports, {id: id.node, path: id}]);
+      // TypeScript replaces a type assertion with the identifier in it, and
+      // the import transform then replaces what is in the place of both.
+      let path: NodePath = id;
+      while (
+        path.parentPath != null &&
+        TYPE_ONLY_WRAPPERS.has(path.parentPath.node.type)
+      ) {
+        path = path.parentPath;
+      }
+      importsInModuleNames.set(program, [...imports, {id: id.node, path}]);
       return;
     }
 
@@ -1344,10 +1354,7 @@ function getPropertyNames(node: Node): Array<string> | null {
 
 // `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`, for
 // `delete process.env.MOCK` and for `Object.assign(process.env, {MOCK: '1'})`.
-function getPathsThatNodeSets(
-  node: Node,
-  t: typeof babelCore.types,
-): Array<Array<string>> {
+function getPathsThatNodeSets(node: Node): Array<Array<string>> {
   let target: Node | undefined;
   if (node.type === 'AssignmentExpression') {
     target = node.left;
@@ -1371,10 +1378,34 @@ function getPathsThatNodeSets(
   if (!target) {
     return [];
   }
+  return getPathsOfTarget(target);
+}
+
+// The paths that an assignment to `target` sets, also those in a
+// destructuring pattern: `({a: process.env.MOCK} = values)`.
+function getPathsOfTarget(assigned: Node): Array<Array<string>> {
+  let target = assigned;
+  while (target.type === 'AssignmentPattern' || target.type === 'RestElement') {
+    target =
+      target.type === 'AssignmentPattern' ? target.left : target.argument;
+  }
   const path = getStaticPath(target);
-  return path
-    ? [path]
-    : Object.keys(t.getBindingIdentifiers(target)).map(name => [name]);
+  if (path) {
+    return [path];
+  }
+  if (target.type === 'ObjectPattern') {
+    return target.properties.flatMap(property =>
+      getPathsOfTarget(
+        property.type === 'RestElement' ? property.argument : property.value,
+      ),
+    );
+  }
+  if (target.type === 'ArrayPattern') {
+    return target.elements.flatMap(element =>
+      element ? getPathsOfTarget(element) : [],
+    );
+  }
+  return [];
 }
 
 // At the top of its block a statement runs above every statement next to it:
@@ -1397,7 +1428,7 @@ function getSiblingVariables(
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
       variables.push(...getDeclaredVariables(node, t));
     }
-    for (const path of getPathsThatNodeSets(node, t)) {
+    for (const path of getPathsThatNodeSets(node)) {
       if (!shadowed.has(path[0])) {
         variables.push({kind: 'set', path});
       }

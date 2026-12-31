@@ -1659,6 +1659,33 @@ require('./b');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from a lazy import with a type assertion: module name from a lazy import with a type assertion 1`] = `
+
+import {name} from 'names';
+
+jest.mock(name as string, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+_getJestObj().mock(_names().name, () => 1);
+function _names() {
+  const data = require('names');
+  _names = function () {
+    return data;
+  };
+  return data;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from a loop variable and a \`catch\` parameter: module name from a loop variable and a \`catch\` parameter 1`] = `
 
 require('x');
@@ -4073,6 +4100,33 @@ function getName() {
   return base;
 }
 require('./b');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from a lazy import with a type assertion: module name from a lazy import with a type assertion 1`] = `
+
+import {name} from 'names';
+
+jest.mock(name as string, () => 1);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+'use strict';
+
+_getJestObj().mock(_names().name, () => 1);
+function _names() {
+  const data = require('names');
+  _names = function () {
+    return data;
+  };
+  return data;
+}
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
 
 `;
 
