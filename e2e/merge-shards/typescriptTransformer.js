@@ -18,9 +18,27 @@ module.exports = {
       fileName,
     });
 
+    const compiledMap = JSON.parse(sourceMapText);
+    const map = {
+      ...compiledMap,
+      file: fileName,
+      // The added first line has no mappings
+      mappings: `;${compiledMap.mappings}`,
+      sources: [fileName],
+      sourcesContent: [sourceText],
+    };
+    const inlineMap = Buffer.from(JSON.stringify(map)).toString('base64');
+
+    // Both the code and the inline source map contain the absolute path
     return {
-      code: outputText.replace(/\/\/# sourceMappingURL=.*/, ''),
-      map: {...JSON.parse(sourceMapText), file: fileName, sources: [fileName]},
+      code: [
+        `const compiledFrom = ${JSON.stringify(fileName)};`,
+        outputText.replace(
+          /\/\/# sourceMappingURL=.*/,
+          `//# sourceMappingURL=data:application/json;base64,${inlineMap}`,
+        ),
+      ].join('\n'),
+      map,
     };
   },
 };

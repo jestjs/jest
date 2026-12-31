@@ -166,12 +166,16 @@ test.each(['babel', 'v8'])(
     cleanup(path.join(project, 'coverage'));
 
     fs.mkdirSync(path.join(project, 'jest-shards'));
-    for (const shard of [1, 2]) {
-      const checkout = createProject(`machine-${shard}/nested/checkout`);
-      saveShard(checkout, `${shard}/2`, args);
+    for (const [shard, parent] of [
+      [1, 'nested'],
+      [2, 'nested-longer'],
+      [3, 'nested'],
+    ]) {
+      const checkout = createProject(`machine-${shard}/${parent}/checkout`);
+      saveShard(checkout, `${shard}/3`, args);
       fs.copyFileSync(
-        shardFile(checkout, `${shard}-2`),
-        shardFile(project, `${shard}-2`),
+        shardFile(checkout, `${shard}-3`),
+        shardFile(project, `${shard}-3`),
       );
       cleanup(checkout);
     }
@@ -190,7 +194,7 @@ test.each(['babel', 'v8'])(
     const withoutCheckout = (value: unknown) =>
       JSON.parse(
         JSON.stringify(value).replaceAll(
-          /(?:machine-\d[/\\]+nested|merge)[/\\]+checkout/g,
+          /(?:machine-\d[/\\]+nested(?:-longer)?|merge)[/\\]+checkout/g,
           'checkout',
         ),
       );

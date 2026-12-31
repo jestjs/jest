@@ -9,7 +9,11 @@ import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {escapePathForRegex, escapeStrForRegex} from 'jest-regex-util';
 
+export type CodePath = {index: number; replacement: string; text: string};
+
 export type PathRemapper = {
+  /** Finds the strings in compiled code that start with the directory. */
+  findCodePaths: (code: string) => Array<CodePath>;
   /** Compares patterns of a config, which can contain the directory. */
   isSamePattern: (saved: string, current: string) => boolean;
   /** Remaps a path or a `file:` URL. */
@@ -62,6 +66,7 @@ export function createPathRemapper(
 ): PathRemapper {
   if (savedRoot === currentRoot) {
     return {
+      findCodePaths: () => [],
       isSamePattern: (saved, current) => saved === current,
       remapPath: filePath => filePath,
       remapStack: stack => stack,
@@ -86,6 +91,19 @@ export function createPathRemapper(
   const pathInStackPattern = new RegExp(
     String.raw`(?<=^|[\s(])${fromPattern}(${separator})`,
     `gm${flags}`,
+  );
+
+  // In a string of the code, `\` is written as `\\`
+  const codeSeparator = windows ? String.raw`(?:\\\\|/)` : '/';
+  const codePathPattern = new RegExp(
+    `${
+      String.raw`(?<=["'\`])` +
+      withoutTrailingSeparator(from)
+        .split(windows ? /[/\\]/ : '/')
+        .map(escapeStrForRegex)
+        .join(codeSeparator)
+    }(${codeSeparator})${String.raw`([^"'\`\n]*)`}`,
+    `g${flags}`,
   );
 
   const replacePath = (match: string, usedSeparator: string) => {
@@ -114,6 +132,18 @@ export function createPathRemapper(
   };
 
   return {
+    findCodePaths: code =>
+      Array.from(code.matchAll(codePathPattern), match => {
+        const [text, usedSeparator, rest] = match;
+        const directory = windows
+          ? toDirectory.replaceAll('\\', usedSeparator)
+          : toDirectory;
+        return {
+          index: match.index,
+          replacement: directory + usedSeparator + rest,
+          text,
+        };
+      }),
     isSamePattern: (saved, current) =>
       saved === current ||
       directorySpellings.some(spell => {

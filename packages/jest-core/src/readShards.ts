@@ -32,6 +32,7 @@ import {
   createPathRemapper,
   isWindowsPath,
 } from './createPathRemapper';
+import remapCompiledCode from './remapCompiledCode';
 import getVersion from './version';
 
 type Shard = {
@@ -117,10 +118,11 @@ function remapCoverage(
     return {...coverage, url: remapPath(coverage.url)};
   }
 
-  const {transform, url} = coverage;
+  const remapped = remapCompiledCode(coverage, remapper);
+  const {transform, url} = remapped;
 
   return {
-    ...coverage,
+    ...remapped,
     transform: transform && {
       ...transform,
       sourceMap:
