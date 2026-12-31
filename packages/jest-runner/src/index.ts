@@ -99,7 +99,7 @@ const findFunction = (
 };
 
 // Workers get the config as a message, which can't contain functions. The test
-// environment would get `undefined` instead.
+// environment would get `undefined` instead, or `null` in an array.
 const ensureOptionsCanBeSent = (
   {testEnvironmentOptions}: Test['context']['config'],
   workerThreads: boolean | undefined,
