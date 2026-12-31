@@ -260,6 +260,50 @@ describe('watchman watch', () => {
     );
   });
 
+  test('reports a file whose size changed and whose mtime did not', async () => {
+    mockFiles.set(STRAWBERRY_RELATIVE, ['Strawberry', 30, 40, 1, '', null]);
+    mockResponse = {
+      'list-capabilities': {
+        [undefined]: {
+          capabilities: ['field-content.sha1hex'],
+        },
+      },
+      query: {
+        [ROOT_MOCK]: {
+          clock: 'c:fake-clock:2',
+          files: [
+            {
+              exists: true,
+              mtime_ms: {toNumber: () => 30},
+              name: 'fruits/strawberry.js',
+              size: 45,
+            },
+          ],
+          is_fresh_instance: false,
+          version: '4.5.0',
+        },
+      },
+      'watch-project': WATCH_PROJECT_MOCK,
+    };
+
+    const {changedFiles} = await watchmanCrawl({
+      data: {
+        clocks: createMap({'': 'c:fake-clock:1'}),
+        files: mockFiles,
+      },
+      extensions: ['js', 'json'],
+      ignore: pearMatcher,
+      rootDir: ROOT_MOCK,
+      roots: ROOTS,
+    });
+
+    expect(changedFiles).toEqual(
+      createMap({
+        [STRAWBERRY_RELATIVE]: ['', 30, 45, 0, '', null],
+      }),
+    );
+  });
+
   test('resets the file map and tracks removedFiles when watchman is fresh', async () => {
     const mockTomatoSha1 = '321f6b7e8bf7f29aab89c5e41a555b1b0baa41a9';
 
