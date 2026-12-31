@@ -36,7 +36,12 @@ import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
-import {getTestID, parseSingleTestResult} from '../utils';
+import {
+  getCollectionError,
+  getTestID,
+  parseSingleTestResult,
+  untilNextEventLoopTurn,
+} from '../utils';
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
@@ -55,11 +60,16 @@ const makeRetryErrorFormatter =
 
 let isSetUp = false;
 
-export const teardown = async (): Promise<void> => {
+export const teardown = async ({runFinished = false} = {}): Promise<void> => {
   if (!isSetUp) {
     return;
   }
   isSetUp = false;
+  // Collection and files that throw while loading skip the wait in run_finish.
+  // Let Node report rejections before we remove the process listeners.
+  if (!runFinished) {
+    await untilNextEventLoopTurn();
+  }
   await dispatch({name: 'teardown'});
 };
 
@@ -275,6 +285,17 @@ export const collectTestsWithoutRunning = async ({
 
   await teardown();
 
+  const errors = getRunnerState().unhandledErrors.map(getCollectionError);
+  if (errors.length === 1) {
+    throw errors[0];
+  }
+  if (errors.length > 1) {
+    const error = new AggregateError(errors, 'Errors while collecting tests');
+    // Only the individual errors have useful stacks.
+    error.stack = error.message;
+    throw error;
+  }
+
   return makeCollectedTestResult(assertionResults, {
     displayName: config.displayName,
     testFilePath: testPath,
@@ -347,7 +368,7 @@ export const runAndTransformResultsToJestFormat = async ({
       .join('\n')}`;
   }
 
-  await teardown();
+  await teardown({runFinished: true});
 
   const emptyTestResult = createEmptyTestResult();
 

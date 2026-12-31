@@ -17,7 +17,9 @@ import {
 skipSuiteOnJasmine();
 
 test('prints useful error for requires after test is done w/o `waitForUnhandledRejections`', () => {
-  const {exitCode, stderr} = runJest('require-after-teardown');
+  const {exitCode, stderr} = runJest('require-after-teardown', [], {
+    env: {AFTER_TEARDOWN: 'true'},
+  });
 
   const {rest} = extractSummary(stderr);
   const normalized = replaceRepoRoot(

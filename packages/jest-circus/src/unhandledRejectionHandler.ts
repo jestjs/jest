@@ -9,17 +9,8 @@ import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
 import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
-import {addErrorToEachTestUnderDescribe} from './utils';
-
-// Global values can be overwritten by mocks or tests. We'll capture
-// the original values in the variables before we require any files.
-const {setTimeout} = globalThis;
-
-const untilNextEventLoopTurn = async () => {
-  return new Promise(resolve => {
-    setTimeout(resolve, 0);
-  });
-};
+import {shouldLogErrorsBeforeRetry} from './testExecutionContext';
+import {addErrorToEachTestUnderDescribe, untilNextEventLoopTurn} from './utils';
 
 const takeUnhandledRejectionErrors = (
   state: Circus.State,
@@ -99,10 +90,25 @@ const addPendingTestRejectionsUnderDescribe = (
   }
 };
 
+const collectPendingRejections = async (
+  state: Circus.State,
+  describeBlock: Circus.DescribeBlock,
+): Promise<void> => {
+  await untilNextEventLoopTurn();
+  addPendingHookRejectionsUnderDescribe(state, describeBlock);
+  addPendingTestRejectionsUnderDescribe(state, describeBlock);
+};
+
 export const unhandledRejectionHandler = (
   runtime: Runtime,
   waitForUnhandledRejections: boolean,
 ): Circus.EventHandler => {
+  const retries: Array<{
+    errorsByPromise: Circus.TestEntry['unhandledRejectionErrorByPromise'];
+    index: number;
+    test: Circus.TestEntry;
+  }> = [];
+
   return async (event, state) => {
     if (event.name === 'hook_start') {
       runtime.enterTestCode();
@@ -168,18 +174,41 @@ export const unhandledRejectionHandler = (
         const testError: Circus.Exception = [error, event.test.asyncError];
         test.errors.push(testError);
       }
-    } else if (event.name === 'run_describe_finish') {
-      if (waitForUnhandledRejections) {
-        await untilNextEventLoopTurn();
+    } else if (event.name === 'test_retry') {
+      // The next attempt reuses the test entry. Keep the old map alive so
+      // afterAll can still handle a rejection from the failed attempt.
+      const {test} = event;
+      if (shouldLogErrorsBeforeRetry()) {
+        retries.push({
+          errorsByPromise: test.unhandledRejectionErrorByPromise,
+          index: test.retryReasons.length,
+          test,
+        });
+      }
+      test.unhandledRejectionErrorByPromise = new Map();
+    } else if (
+      event.name === 'run_describe_finish' &&
+      (waitForUnhandledRejections ||
+        state.describeRetryOptions.has(event.describeBlock))
+    ) {
+      // A describe retry needs its own result before the next attempt.
+      await collectPendingRejections(state, event.describeBlock);
+    } else if (event.name === 'run_finish' || event.name === 'teardown') {
+      if (event.name === 'run_finish') {
+        // Include work left by afterAll and the environment's run_finish handler.
+        await collectPendingRejections(state, state.rootDescribeBlock);
       }
 
-      addPendingHookRejectionsUnderDescribe(state, event.describeBlock);
-      addPendingTestRejectionsUnderDescribe(state, event.describeBlock);
-    } else if (event.name === 'run_finish' || event.name === 'teardown') {
-      if (waitForUnhandledRejections) {
-        // We need to give event loop the time to actually execute `rejectionHandled`, `uncaughtException` or `unhandledRejection` events
-        await untilNextEventLoopTurn();
+      // Insert from the last attempt backwards to preserve earlier indices.
+      for (const {errorsByPromise, index, test} of retries.reverse()) {
+        const errors = takeUnhandledRejectionErrors(state, errorsByPromise);
+        test.retryReasons.splice(
+          index,
+          0,
+          ...errors.map(error => [error, test.asyncError]),
+        );
       }
+      retries.length = 0;
 
       state.unhandledErrors.push(
         ...takeUnhandledRejectionErrors(

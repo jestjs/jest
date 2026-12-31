@@ -8,6 +8,7 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {makeProjectConfig} from '@jest/test-utils';
 import type {Circus} from '@jest/types';
+import {UnhandledPromiseRejection} from '../../UnhandledPromiseRejection';
 import {getState as getRunnerState, resetState} from '../../state';
 import {makeDescribe, makeTest} from '../../utils';
 import {collectTestsWithoutRunning} from '../jestAdapterInit';
@@ -45,6 +46,36 @@ const collect = (testPath = '/test.js') =>
   collectTestsWithoutRunning({config: makeProjectConfig(), testPath});
 
 describe('collectTestsWithoutRunning', () => {
+  it('preserves the cause of an unhandled rejection in the load error', async () => {
+    const cause = new Error('rejected while loading');
+    getRunnerState().unhandledErrors.push(new UnhandledPromiseRejection(cause));
+
+    await expect(collect()).rejects.toMatchObject({
+      cause,
+      message: 'Unhandled promise rejection',
+    });
+  });
+
+  it('reports a non-Error rejection without a synthetic stack', async () => {
+    getRunnerState().unhandledErrors.push(
+      new UnhandledPromiseRejection('plain reason'),
+    );
+
+    await expect(collect()).rejects.toMatchObject({
+      cause: 'thrown: "plain reason"',
+    });
+  });
+
+  it('keeps all load errors without adding a stack from collection', async () => {
+    const first = new Error('first');
+    getRunnerState().unhandledErrors.push(first, 'second');
+
+    await expect(collect()).rejects.toMatchObject({
+      errors: [first, {stack: 'thrown: "second"'}],
+      stack: 'Errors while collecting tests',
+    });
+  });
+
   it('resolves status and counts per test mode to match a real run', async () => {
     const root = getRunnerState().rootDescribeBlock;
     addTest('runnable', root);

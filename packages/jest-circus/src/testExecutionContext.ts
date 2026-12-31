@@ -7,9 +7,11 @@
 
 import {AsyncLocalStorage} from 'node:async_hooks';
 import type {MatcherState} from '@jest/expect';
-import type {Circus} from '@jest/types';
+import type {Circus, Global} from '@jest/types';
+import {LOG_ERRORS_BEFORE_RETRY} from './types';
 
 type TestExecutionContext = {
+  attemptRejections?: Circus.TestEntry['unhandledRejectionErrorByPromise'];
   hook?: Circus.Hook;
   matcherState?: MatcherState;
   // Restarts the timer of the test or hook that is running.
@@ -36,6 +38,8 @@ export const runInTestExecutionContext = <T>(
   callback: () => T,
 ): T => {
   const id = nextContextId++;
+  // Node may report this attempt's rejection after a retry has started.
+  context.attemptRejections = context.test?.unhandledRejectionErrorByPromise;
   contexts.set(id, context);
   return testExecutionContext.run(id, callback);
 };
@@ -46,6 +50,9 @@ export const runInTestExecutionContext = <T>(
 export const disableTestExecutionContext = (): void => {
   testExecutionContext.disable();
 };
+
+export const shouldLogErrorsBeforeRetry = (): boolean =>
+  Boolean((globalThis as Global.Global)[LOG_ERRORS_BEFORE_RETRY]);
 
 export const startDescribeRetryAttempt = (): void => {
   activeDescribeRetryAttempts++;

@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import * as timers from 'node:timers/promises';
 import co from 'co';
 import isGeneratorFn from 'is-generator-fn';
 import slash from 'slash';
@@ -29,6 +30,15 @@ import {getTestExecutionContext} from './testExecutionContext';
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
 const jestEachBuildDir = slash(path.dirname(require.resolve('jest-each')));
+
+// Capture the host timers before tests can mock them. A jsdom window may
+// already be closed, in which case its timers never fire.
+const {setImmediate, setTimeout: delay} = timers;
+
+export const untilNextEventLoopTurn = async (): Promise<void> => {
+  // Either phase can run first. Keep the error listeners for both.
+  await Promise.all([setImmediate(), delay(0)]);
+};
 
 function takesDoneCallback(fn: Circus.AsyncFn): fn is Global.DoneTakingTestFn {
   return fn.length > 0;
@@ -448,6 +458,23 @@ export const getTestID = (test: Circus.TestEntry): string => {
   return testId;
 };
 
+const formatThrown = (value: unknown) =>
+  `thrown: ${prettyFormat(value, {maxDepth: 3})}`;
+
+// During collection no test or hook has run, so there is no async stack
+// to attach to a thrown value. Capturing one here would point into Circus.
+export const getCollectionError = (error: unknown): Error => {
+  if (error instanceof UnhandledPromiseRejection && !isError(error.cause)) {
+    return new UnhandledPromiseRejection(formatThrown(error.cause));
+  }
+  if (isError(error)) {
+    return error;
+  }
+  const thrown = new Error(formatThrown(error));
+  thrown.stack = thrown.message;
+  return thrown;
+};
+
 const _getError = (
   errors?: Circus.Exception | [Circus.Exception | undefined, Circus.Exception],
 ): Error => {
@@ -476,11 +503,10 @@ const _getError = (
   }
 
   if (asyncError) {
-    const message = `thrown: ${prettyFormat(error, {maxDepth: 3})}`;
-    return new Error(message, {cause: asyncError});
+    return new Error(formatThrown(error), {cause: asyncError});
   }
 
-  return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
+  return new Error(formatThrown(error));
 };
 
 export const isNestedDescribe = (

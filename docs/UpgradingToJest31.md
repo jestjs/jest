@@ -138,6 +138,16 @@ These values now stop the run with an error:
 
 ## Test Runner Behavior Changes
 
+### Unhandled rejections at the end of a test file
+
+`jest-circus` now waits one turn of the event loop at the end of every test file, after any `afterAll` hooks. Jest reports unhandled promise rejections and uncaught exceptions from that turn alongside any failed assertions. A suite that passed in Jest 30 can now fail.
+
+By default, `jest.retryTimes()` decides which tests to retry before this final wait. If a test fails only because of a rejection detected then, Jest won't retry it. To catch the rejection earlier, enable [`waitForUnhandledRejections`](/docs/configuration#waitforunhandledrejections-boolean) so Jest waits after each test and hook, or use `entireDescribe: true` so Jest checks for rejections before deciding whether to retry the whole `describe` block.
+
+With `--collectTests`, Jest now reports errors recorded during collection as load errors. These include unhandled promise rejections and hooks defined in a `describe` block that contains no tests.
+
+Await or return promises from your tests and hooks. If you expect a rejection, use `await expect(task).rejects.toThrow()`. Cancel timers that should not run after the test ends.
+
 ### The global object in `jest-environment-node`
 
 Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`. On Node 26, Jest 30 already threw this error. On older Node versions, it created a global.

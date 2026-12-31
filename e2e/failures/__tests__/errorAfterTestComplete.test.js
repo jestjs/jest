@@ -8,6 +8,6 @@
 'use strict';
 
 test('a failing test', done => {
-  setTimeout(() => done('fail async'), 5);
+  require('../../afterTest')(() => done('fail async'));
   done();
 });

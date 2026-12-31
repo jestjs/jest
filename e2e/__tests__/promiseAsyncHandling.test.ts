@@ -23,6 +23,112 @@ test('fails because of unhandled promise rejection in test', () => {
   expect(sortedSummary).toMatchSnapshot();
 });
 
+test.each(['test body', 'afterAll'])(
+  'reports the assertion and the unhandled rejection from a failing %s',
+  location => {
+    const {stderr, exitCode} = runJest(dir, [
+      'unhandledRejectionWithAssertion.test.js',
+      '--waitForUnhandledRejections=false',
+      `--testNamePattern=^${location}`,
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('Expected: 2');
+    expect(stderr).toContain('Received: 3');
+    expect(stderr.match(/Unhandled promise rejection/g)).toHaveLength(1);
+    expect(stderr).toMatch(/Cause:\s+Task failed/);
+  },
+);
+
+test.each([
+  ['unhandledRejectionAtEnd', 'passing test', 'Rejected in test'],
+  ['unhandledRejectionAtEnd', 'afterAll', 'Rejected in afterAll'],
+  ['unhandledRejectionOnLoad', 'passes', 'Rejected while loading'],
+  ['unhandledRejectionWithAssertion', 'expected failure', 'Task failed'],
+])(
+  'reports a rejection from %s (%s) even when tests pass',
+  (file, name, cause) => {
+    const {exitCode, stderr} = runJest(dir, [
+      `${file}.test.js`,
+      '--waitForUnhandledRejections=false',
+      `--testNamePattern=^${name}`,
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('Test Suites: 1 failed');
+    expect(stderr).toContain('Unhandled promise rejection');
+    expect(stderr).toContain(cause);
+  },
+);
+
+test('reports a rejection during test collection as a load error', () => {
+  const {exitCode, stdout} = runJest(dir, [
+    'unhandledRejectionOnLoad.test.js',
+    '--waitForUnhandledRejections=false',
+    '--collectTests',
+  ]);
+
+  expect(exitCode).toBe(1);
+  expect(stdout).toMatch(/Cause:\s+Rejected while loading/);
+  expect(stdout).toMatch(/Cause:\s+Original failure/);
+  expect(stdout.match(/Cause:/g)).toHaveLength(2);
+  expect(stdout).not.toContain('[cause]:');
+  expect(stdout).not.toContain('jestAdapterInit');
+  expect(stdout).toMatch(/unhandledRejectionOnLoad\.test\.js:\d+:\d+/);
+  expect(stdout).toContain('1 test suite(s) failed to load');
+});
+
+test('reports both a failed assertion and a throw from a timer', () => {
+  const {exitCode, stderr} = runJest(dir, [
+    'unhandledRejectionWithAssertion.test.js',
+    '--waitForUnhandledRejections=false',
+    '--testNamePattern=^stray timer',
+  ]);
+
+  expect(exitCode).toBe(1);
+  expect(stderr).toContain('Expected: 2');
+  expect(stderr).toContain('Received: 3');
+  expect(stderr).toContain('Timer failed');
+  expect(stderr).toContain('Test Suites: 1 failed');
+});
+
+test.each([false, true])(
+  'reports rejections after window.close() with waitForUnhandledRejections=%s',
+  wait => {
+    const {exitCode, stderr} = runJest(
+      dir,
+      [
+        'unhandledRejectionAtEnd.test.js',
+        '--env=jsdom',
+        `--waitForUnhandledRejections=${wait}`,
+        '--testNamePattern=^closed window',
+      ],
+      {timeout: 15_000},
+    );
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('Rejected after close');
+    expect(stderr).toContain('Test Suites: 1 failed');
+  },
+);
+
+test.each([false, true])(
+  'keeps the rejection on the failed attempt with entireDescribe=%s',
+  entireDescribe => {
+    const {exitCode, stderr} = runJest(
+      dir,
+      ['unhandledRejectionRetry.test.js', '--waitForUnhandledRejections=false'],
+      {env: {RETRY_DESCRIBE: String(entireDescribe)}},
+    );
+
+    expect(exitCode).toBe(0);
+    expect(stderr.match(/Unhandled promise rejection/g)).toHaveLength(1);
+    expect(stderr).toContain('First attempt');
+    expect(stderr).toContain('Timer from the first attempt');
+    expect(stderr).toContain('Expected: 2');
+  },
+);
+
 test('fails because of unhandled promise rejection in beforeAll hook', () => {
   const {stderr, exitCode} = runJest(dir, [
     'unhandledRejectionBeforeAll.test.js',

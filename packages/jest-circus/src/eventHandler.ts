@@ -15,8 +15,9 @@ import {
   disableTestExecutionContext,
   getTestExecutionContext,
   hasActiveDescribeRetryAttempt,
+  shouldLogErrorsBeforeRetry,
 } from './testExecutionContext';
-import {LOG_ERRORS_BEFORE_RETRY, TEST_TIMEOUT_SYMBOL} from './types';
+import {TEST_TIMEOUT_SYMBOL} from './types';
 import {
   addErrorToEachTestUnderDescribe,
   describeBlockHasTests,
@@ -223,10 +224,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       break;
     }
     case 'test_retry': {
-      const logErrorsBeforeRetry: boolean =
-        ((globalThis as Global.Global)[LOG_ERRORS_BEFORE_RETRY] as any) ||
-        false;
-      if (logErrorsBeforeRetry) {
+      if (shouldLogErrorsBeforeRetry()) {
         event.test.retryReasons.push(...event.test.errors);
       }
       event.test.errors = [];
@@ -283,8 +281,8 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       const context = getTestExecutionContext();
       if (event.promise) {
         let target = state.unhandledRejectionErrorByPromise;
-        if (context?.test) {
-          target = context.test.unhandledRejectionErrorByPromise;
+        if (context?.attemptRejections) {
+          target = context.attemptRejections;
         } else if (context?.hook) {
           const hookTarget = state.unhandledRejectionErrorByPromiseByHook.get(
             context.hook,
@@ -308,7 +306,15 @@ const eventHandler: Circus.EventHandler = (event, state) => {
           state.processErrorGeneration++;
         }
       } else if (context?.test) {
-        context.test.errors.push(event.error);
+        // A callback from a failed attempt can throw after its retry passed.
+        const {test} = context;
+        if (
+          context.attemptRejections === test.unhandledRejectionErrorByPromise
+        ) {
+          test.errors.push(event.error);
+        } else if (shouldLogErrorsBeforeRetry()) {
+          test.retryReasons.push(event.error);
+        }
       } else {
         // Nothing owns this error, so a discarded describe attempt cannot roll
         // it back — it has to stop the retry instead.
