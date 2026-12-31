@@ -897,6 +897,36 @@ function defineTests({
         `),
         error: /The module name of `jest.mock\(\)` uses `file`/,
       },
+      'module name from an object that the code above the call fills': {
+        code: formatResult(`
+          const paths = {};
+          paths.a = './a';
+
+          jest.mock(paths.a, () => 1);
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `paths`, which the code above the call also uses/,
+      },
+      'module name from an array that the code above the call fills': {
+        code: formatResult(`
+          const list = [];
+          list.push('./a');
+
+          jest.mock(list[0], () => 1);
+        `),
+        error: /uses `list`, which the code above the call also uses/,
+      },
+      'module name from an object that only hoisted calls use above the call': {
+        code: formatResult(`
+          const paths = {a: './a', b: './b'};
+          jest.mock(paths.a, () => 1);
+
+          jest.mock(paths.b, () => 2);
+          paths.c = './c';
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'module name from an import': {
         code: formatResult(`
           import {name} from './names';

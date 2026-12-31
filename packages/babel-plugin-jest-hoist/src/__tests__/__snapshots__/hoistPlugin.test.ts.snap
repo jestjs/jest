@@ -1505,6 +1505,32 @@ import {name} from './names';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from an object that only hoisted calls use above the call: module name from an object that only hoisted calls use above the call 1`] = `
+
+const paths = {a: './a', b: './b'};
+jest.mock(paths.a, () => 1);
+
+jest.mock(paths.b, () => 2);
+paths.c = './c';
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const paths = {
+  a: './a',
+  b: './b',
+};
+_getJestObj().mock(paths.a, () => 1);
+_getJestObj().mock(paths.b, () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+paths.c = './c';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist namespace import of \`@jest/globals\` within a mock factory: namespace import of \`@jest/globals\` within a mock factory 1`] = `
 
 import * as JestGlobals from '@jest/globals';
@@ -3466,6 +3492,32 @@ function _getJestObj() {
   return _jest;
 }
 import {name} from './names';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from an object that only hoisted calls use above the call: module name from an object that only hoisted calls use above the call 1`] = `
+
+const paths = {a: './a', b: './b'};
+jest.mock(paths.a, () => 1);
+
+jest.mock(paths.b, () => 2);
+paths.c = './c';
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const paths = {
+  a: './a',
+  b: './b',
+};
+_getJestObj().mock(paths.a, () => 1);
+_getJestObj().mock(paths.b, () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+paths.c = './c';
 
 `;
 

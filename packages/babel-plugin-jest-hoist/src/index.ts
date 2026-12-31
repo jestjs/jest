@@ -270,6 +270,52 @@ function readsVariableOfImport(
   return root.type === 'Identifier';
 }
 
+// Code between an object or an array and the call can fill it, as in
+// `const paths = {}; paths.a = './a';`, and that code stays below the call.
+function assertNoUseAboveCall(
+  moduleName: NodePath,
+  id: NodePath<Identifier>,
+  collected: Set<VariableDeclarator>,
+): void {
+  const callStart = moduleName.getStatementParent()?.node.start;
+  for (const binding of Object.values(moduleName.scope.bindings)) {
+    const declarator = binding.path.node;
+    if (
+      declarator.type !== 'VariableDeclarator' ||
+      !collected.has(declarator) ||
+      (declarator.init?.type !== 'ObjectExpression' &&
+        declarator.init?.type !== 'ArrayExpression')
+    ) {
+      continue;
+    }
+    const use = binding.referencePaths.find(reference => {
+      const {start} = reference.node;
+      const user = reference.findParent(
+        path =>
+          hoistedStatements.has(path.node) ||
+          (path.isVariableDeclarator() && collected.has(path.node)),
+      );
+      return (
+        !user &&
+        start != null &&
+        callStart != null &&
+        declarator.end != null &&
+        start > declarator.end &&
+        start < callStart
+      );
+    });
+    if (use) {
+      throw id.buildCodeFrameError(
+        `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
+          'the code above the call also uses. The hoisted call runs before that code.\n' +
+          'Use a string, a constant that only the call uses, ' +
+          'or `jest.doMock`, which is not hoisted.\n',
+        ReferenceError,
+      );
+    }
+  }
+}
+
 function hoistVariablesOfModuleName(moduleName: NodePath): void {
   const ids = new Set<NodePath<Identifier>>();
   if (moduleName.isReferencedIdentifier()) {
@@ -309,6 +355,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
       binding.path.isVariableDeclarator() &&
       collectDependencies(binding, collected)
     ) {
+      assertNoUseAboveCall(moduleName, id, collected);
       for (const node of collected) {
         hoistedVariables.add(node);
       }
