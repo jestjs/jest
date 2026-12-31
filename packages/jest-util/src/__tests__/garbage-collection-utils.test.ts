@@ -61,46 +61,74 @@ describe('protectProperties', () => {
   });
 });
 
-describe('initializeGarbageCollectionUtils', () => {
-  let globalObject: typeof globalThis;
-  let warn: jest.Spied<typeof console.warn>;
+describe('protectProperties in off mode', () => {
+  const symbols = [
+    Symbol.for('$$jest-deletion-mode'),
+    Symbol.for('$$jest-had-deletions'),
+  ];
+  let previousValues: Array<unknown>;
 
   beforeEach(() => {
-    globalObject = {} as typeof globalThis;
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    previousValues = symbols.map(symbol => Reflect.get(globalThis, symbol));
+    for (const symbol of symbols) {
+      Reflect.deleteProperty(globalThis, symbol);
+    }
   });
 
   afterEach(() => {
-    warn.mockRestore();
+    for (const [index, symbol] of symbols.entries()) {
+      Reflect.set(globalThis, symbol, previousValues[index]);
+    }
+  });
+
+  it('does nothing if no other mode was used', () => {
+    initializeGarbageCollectionUtils(globalThis, 'off');
+
+    expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(false);
+  });
+
+  it('protects the value from an older version of Jest, which only sets the mode', () => {
+    Reflect.set(globalThis, symbols[0], 'on');
+    initializeGarbageCollectionUtils(globalThis, 'off');
+
+    expect(protectProperties(makeUnprotectedObject({a: 1}))).toBe(true);
+  });
+
+  it.each(['on', 'soft'] as const)(
+    'protects the value from an environment in %s mode',
+    mode => {
+      initializeGarbageCollectionUtils(globalThis, mode);
+      initializeGarbageCollectionUtils(globalThis, 'off');
+      const value = makeUnprotectedObject({a: 1});
+
+      expect(protectProperties(value)).toBe(true);
+      deleteProperties(value, 'on');
+
+      expect(value.a).toBe(1);
+    },
+  );
+});
+
+describe('initializeGarbageCollectionUtils', () => {
+  let globalObject: typeof globalThis;
+
+  beforeEach(() => {
+    globalObject = {} as typeof globalThis;
   });
 
   it('defaults to soft when no mode is given', () => {
     expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
-    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('keeps the initialized mode when no mode is given', () => {
+  it('replaces the initialized mode', () => {
+    const mode = Symbol.for('$$jest-deletion-mode');
     initializeGarbageCollectionUtils(globalObject, 'on');
 
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
-    expect(warn).not.toHaveBeenCalled();
-  });
+    expect(initializeGarbageCollectionUtils(globalObject, 'off')).toBe('off');
+    expect(Reflect.get(globalObject, mode)).toBe('off');
 
-  it('does not warn when the same mode is given again', () => {
-    initializeGarbageCollectionUtils(globalObject, 'on');
-
-    expect(initializeGarbageCollectionUtils(globalObject, 'on')).toBe('on');
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('warns and keeps the initialized mode when a different mode is given', () => {
-    initializeGarbageCollectionUtils(globalObject, 'on');
-
-    expect(initializeGarbageCollectionUtils(globalObject, 'soft')).toBe('on');
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(
-      'garbage collection deletion mode already initialized',
-    );
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
+    expect(Reflect.get(globalObject, mode)).toBe('soft');
   });
 });
 
@@ -271,6 +299,15 @@ describe('deleteProperties in on mode', () => {
 
     expect(array[0]).toBe('foo');
     expect(array[1]).toBeUndefined();
+  });
+
+  it('leaves arrays as they are if the given mode is soft', () => {
+    const array = makeUnprotectedArray(['foo']);
+
+    deleteProperties(array, 'soft');
+
+    expect(array).toHaveLength(1);
+    expect(array[0]).toBe('foo');
   });
 
   it('keeps all elements of a fully protected array', () => {

@@ -1221,11 +1221,13 @@ If you also have specified [`rootDir`](#rootdir-string), the resolution of this 
 
 :::
 
-### `prettierPath` \[string]
+### `prettierPath` \[string | null]
 
 Default: `'prettier'`
 
-Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots.
+Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots. It must be version 3 or later.
+
+Set it to `null` to update inline snapshots without Prettier. Snapshots with several lines are then not indented.
 
 ### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
@@ -2146,7 +2148,7 @@ Jest also exposes `builtinEnvironments` through `jest-environment-node` and `jes
 
 Default: `{}`
 
-Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used.
+Test environment options that will be passed to the `testEnvironment`. The relevant options depend on the environment being used. Functions only work with [`--runInBand`](CLI.md#--runinband), because workers get the options as a message.
 
 #### Node Environment Options
 
@@ -2178,7 +2180,7 @@ module.exports = defineConfig({
 });
 ```
 
-The mode is set once per worker process, by the first test environment that worker creates. A per-file `@jest-environment-options` docblock therefore only takes effect if that file is the first one the worker runs.
+Each test file uses its own mode, so you can also set it for a single file with a [`@jest-environment-options`](#testenvironmentoptions-object) docblock.
 
 #### JSDOM Environment Options
 
