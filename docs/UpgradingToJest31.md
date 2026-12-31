@@ -261,6 +261,12 @@ With `coverageProvider: 'v8'`, a file without executable code, such as one that 
 
 Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
 
+### Code that `setupFiles` run in `v8` coverage
+
+With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/docs/configuration#setupfiles-array) run. Jest 30 started to collect coverage after the setup files, so it left out calls they made, and files that only they loaded.
+
+Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
