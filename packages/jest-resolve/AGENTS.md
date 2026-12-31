@@ -36,3 +36,5 @@ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
 ```
 
 The gap between `Resolver.findNodeModule` and the raw `ResolverFactory` is this package's own overhead. The absolute numbers depend on what is in `node_modules`, so compare runs from the same install.
+
+It does not cover `moduleNameMapper`. The `mapped` mode of the `jest-runtime` benchmark does: `node packages/jest-runtime/__benchmarks__/test.mts 10 mapped`.
