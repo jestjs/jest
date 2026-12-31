@@ -709,6 +709,50 @@ describe('moduleMocker', () => {
         ).not.toThrow();
       });
 
+      it('records mocks created in a manual mock creation scope', () => {
+        const manual = moduleMocker.withManualMockCreationScope(true, () =>
+          moduleMocker.fn(() => 'from scope'),
+        );
+
+        manual.mockReturnValue('override');
+        expect(manual()).toBe('override');
+
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('from scope');
+      });
+
+      it('suspends recording in nested scopes and after a scoped throw', () => {
+        const created: Array<ReturnType<typeof moduleMocker.fn>> = [];
+        moduleMocker.withManualMockCreationScope(true, () => {
+          created.push(
+            moduleMocker.withManualMockCreationScope(false, () =>
+              moduleMocker.fn(() => 'suspended'),
+            ),
+            moduleMocker.withManualMockCreationScope(true, () =>
+              moduleMocker.fn(() => 'nested'),
+            ),
+          );
+          expect(() =>
+            moduleMocker.withManualMockCreationScope(true, () => {
+              created.push(moduleMocker.fn(() => 'threw'));
+              throw new Error('boom');
+            }),
+          ).toThrow('boom');
+          created.push(moduleMocker.fn(() => 'kept'));
+        });
+
+        const [suspended, nested, threw, kept] = created;
+        suspended!.mockReturnValue('suspended override');
+        nested!.mockReturnValue('nested override');
+        kept!.mockReturnValue('kept override');
+
+        moduleMocker.resetAllMocks();
+        expect(suspended!()).toBeUndefined();
+        expect(nested!()).toBe('nested');
+        expect(threw!()).toBeUndefined();
+        expect(kept!()).toBe('kept');
+      });
+
       it('is not affected by restoreAllMocks', () => {
         const fn1 = moduleMocker.fn();
         fn1.mockImplementation(() => 'abcd');
