@@ -83,7 +83,8 @@ export default function getSummary(
   aggregatedResults: AggregatedResult,
   options?: SummaryOptions,
 ): string {
-  let runTime = (Date.now() - aggregatedResults.startTime) / 1000;
+  let runTime =
+    options?.runTime ?? (Date.now() - aggregatedResults.startTime) / 1000;
   if (options && options.roundTime) {
     runTime = Math.floor(runTime);
   }

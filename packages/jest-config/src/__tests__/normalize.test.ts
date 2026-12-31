@@ -2366,6 +2366,94 @@ describe('shards', () => {
 
     expect(options.shard).toEqual({shardCount: 2, shardIndex: 1});
   });
+
+  it.each([
+    [{saveShard: '', shard: '1/2'}, {saveShard: 'all'}],
+    [{saveShard: true, shard: '1/2'}, {saveShard: 'all'}],
+    [{saveShard: 'coverage', shard: '1/2'}, {saveShard: 'coverage'}],
+    [{mergeShards: true}, {mergeShards: true}],
+  ])('normalizes %j', async (argv, expected) => {
+    const {options} = await normalize({rootDir: '/root/'}, argv as Config.Argv);
+
+    expect(options).toMatchObject({
+      ...expected,
+      shardDirectory: path.resolve('/root/jest-shards'),
+    });
+  });
+
+  it('resolves `shardDirectory` from `rootDir`', async () => {
+    const {options} = await normalize({rootDir: '/root/'}, {
+      mergeShards: true,
+      shardDirectory: '<rootDir>/saved',
+    } as Config.Argv);
+
+    expect(options.shardDirectory).toBe(path.resolve('/root/saved'));
+  });
+
+  it('saves nothing with `--no-saveShard`', async () => {
+    const {options} = await normalize({rootDir: '/root/'}, {
+      saveShard: false,
+    } as unknown as Config.Argv);
+
+    expect(options.saveShard).toBeUndefined();
+  });
+
+  it.each([
+    [
+      {saveShard: 'src', shard: '1/2'},
+      'takes no value, "all", "coverage" or "results", but received "src"',
+    ],
+    [{saveShard: ''}, 'The --saveShard option requires --shard'],
+    [
+      {mergeShards: true, shard: '1/2'},
+      'Both --mergeShards and --shard were specified',
+    ],
+  ])('rejects %j', async (argv, message) => {
+    await expect(
+      normalize({rootDir: '/root/'}, argv as Config.Argv),
+    ).rejects.toThrow(message);
+  });
+
+  it.each(['watch', 'watchAll', 'listTests', 'collectTests'])(
+    'rejects --%s when shards are saved or merged',
+    async key => {
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          [key]: true,
+          mergeShards: true,
+        } as unknown as Config.Argv),
+      ).rejects.toThrow(`Both --mergeShards and \`${key}\` were specified`);
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          [key]: true,
+          saveShard: '',
+          shard: '1/2',
+        } as unknown as Config.Argv),
+      ).rejects.toThrow(`Both --saveShard and \`${key}\` were specified`);
+    },
+  );
+
+  it('rejects `watchAll` in the config', async () => {
+    await expect(
+      normalize({rootDir: '/root/', watchAll: true}, {
+        mergeShards: true,
+      } as Config.Argv),
+    ).rejects.toThrow('Both --mergeShards and `watchAll` were specified');
+  });
+
+  it('ignores `watchAll` in the config of a project', async () => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+
+    await expect(
+      normalize(
+        {rootDir: '/root/', watchAll: true} as Config.InitialOptions,
+        {mergeShards: true} as Config.Argv,
+        null,
+        0,
+        true,
+      ),
+    ).resolves.toBeDefined();
+  });
 });
 
 describe('logs a deprecation warning', () => {

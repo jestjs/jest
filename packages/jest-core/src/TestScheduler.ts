@@ -42,8 +42,11 @@ import {
 } from 'jest-snapshot';
 import {ErrorWithStack, invariant, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
+import ReplayRunner from './ReplayRunner';
 import ReporterDispatcher from './ReporterDispatcher';
+import type ShardWriter from './ShardWriter';
 import exitAndWait from './lib/exitAndWait';
+import type {MergedShards} from './readShards';
 import runGlobalHook from './runGlobalHook';
 import {shouldRunInBand} from './testSchedulerHelper';
 
@@ -83,25 +86,38 @@ type TestRunnerConstructor = new (
 
 export type TestSchedulerContext = ReporterContext & TestRunnerContext;
 
+export type TestSchedulerShards = {
+  /** Replayed instead of running the tests. */
+  mergedShards?: MergedShards;
+  shardWriter?: ShardWriter;
+};
+
 export async function createTestScheduler(
   globalConfig: Config.GlobalConfig,
   context: TestSchedulerContext,
+  shards: TestSchedulerShards = {},
 ): Promise<TestScheduler> {
-  return new TestScheduler(globalConfig, context);
+  return new TestScheduler(globalConfig, context, shards);
 }
 
 class TestScheduler {
   private readonly _context: TestSchedulerContext;
   private readonly _dispatcher: ReporterDispatcher;
   private readonly _globalConfig: Config.GlobalConfig;
+  private readonly _mergedShards?: MergedShards;
+  private readonly _shardWriter?: ShardWriter;
+  private _coverageReporter?: CoverageReporter;
 
   constructor(
     globalConfig: Config.GlobalConfig,
     context: TestSchedulerContext,
+    {mergedShards, shardWriter}: TestSchedulerShards,
   ) {
     this._context = context;
     this._dispatcher = new ReporterDispatcher();
     this._globalConfig = globalConfig;
+    this._mergedShards = mergedShards;
+    this._shardWriter = shardWriter;
   }
 
   addReporter(reporter: Reporter): void {
@@ -119,7 +135,7 @@ class TestScheduler {
     await this._setupReporters(tests);
 
     const timings: Array<number> = [];
-    const testContexts = new Set<TestContext>();
+    const testContexts = new Set<TestContext>(this._mergedShards?.testContexts);
     for (const test of tests) {
       testContexts.add(test.context);
       if (test.duration) {
@@ -128,11 +144,18 @@ class TestScheduler {
     }
 
     const aggregatedResults = createAggregatedResults(tests.length);
-    const estimatedTime = Math.ceil(
-      getEstimatedTime(timings, this._globalConfig.maxWorkers) / 1000,
-    );
+    if (this._mergedShards) {
+      aggregatedResults.startTime = this._mergedShards.startTime;
+    }
+    const estimatedTime = this._mergedShards
+      ? 0
+      : Math.ceil(
+          getEstimatedTime(timings, this._globalConfig.maxWorkers) / 1000,
+        );
 
-    const runInBand = shouldRunInBand(tests, timings, this._globalConfig);
+    const runInBand =
+      this._mergedShards !== undefined ||
+      shouldRunInBand(tests, timings, this._globalConfig);
 
     const {bail} = this._globalConfig;
     let bailRun: Promise<void> | undefined;
@@ -163,7 +186,9 @@ class TestScheduler {
       await Promise.allSettled(pendingReports);
       if (!watcher.isWatchMode()) {
         try {
-          await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+          await this._completeRun(testContexts, aggregatedResults, {
+            bailed: true,
+          });
         } catch (error) {
           console.error(error);
         } finally {
@@ -261,7 +286,7 @@ class TestScheduler {
       return reportResult(test, testResult);
     };
 
-    const updateSnapshotState = async () => {
+    const removeSnapshotFiles = async () => {
       const contextsWithSnapshotResolvers = await Promise.all(
         [...testContexts].map(
           async context =>
@@ -269,18 +294,30 @@ class TestScheduler {
         ),
       );
 
-      for (const [context, snapshotResolver] of contextsWithSnapshotResolvers) {
-        const status = cleanupSnapshots(
-          context.hasteFS,
-          this._globalConfig.updateSnapshot,
-          snapshotResolver,
-          context.config.testPathIgnorePatterns,
-        );
+      return new Map(
+        contextsWithSnapshotResolvers.map(([context, snapshotResolver]) => [
+          context,
+          cleanupSnapshots(
+            context.hasteFS,
+            this._globalConfig.updateSnapshot,
+            snapshotResolver,
+            context.config.testPathIgnorePatterns,
+          ).filesRemovedList,
+        ]),
+      );
+    };
 
-        aggregatedResults.snapshot.filesRemoved += status.filesRemoved;
+    const updateSnapshotState = async () => {
+      const filesRemovedByContext =
+        this._mergedShards?.removedSnapshotFiles ??
+        (await removeSnapshotFiles());
+
+      for (const [context, filesRemoved] of filesRemovedByContext) {
+        this._shardWriter?.saveRemovedSnapshotFiles(context, filesRemoved);
+        aggregatedResults.snapshot.filesRemoved += filesRemoved.length;
         aggregatedResults.snapshot.filesRemovedList = [
           ...(aggregatedResults.snapshot.filesRemovedList || []),
-          ...status.filesRemovedList,
+          ...filesRemoved,
         ];
       }
       const updateAll = this._globalConfig.updateSnapshot === 'all';
@@ -302,8 +339,28 @@ class TestScheduler {
     const contextsByTestRunner = new WeakMap<JestTestRunner, TestContext>();
 
     try {
+      if (this._mergedShards) {
+        const {contexts, events} = this._mergedShards;
+        await new ReplayRunner(contexts, tests, events).runTests({
+          onTestCaseResult: (test, result) =>
+            this._dispatcher.onTestCaseResult(test, result),
+          onTestCaseStart: (test, info) =>
+            this._dispatcher.onTestCaseStart(test, info),
+          onTestFileResult: (test, testResult) => {
+            addResult(aggregatedResults, testResult);
+            return this._dispatcher.onTestFileResult(
+              test,
+              testResult,
+              aggregatedResults,
+            );
+          },
+          onTestFileStart,
+        });
+      }
+
+      const contextsToRun = this._mergedShards ? [] : [...testContexts];
       await Promise.all(
-        [...testContexts].map(async context => {
+        contextsToRun.map(async context => {
           const {config} = context;
           const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
           if (testRunners[runnerKey]) {
@@ -405,7 +462,7 @@ class TestScheduler {
 
     await updateSnapshotState();
     aggregatedResults.wasInterrupted = watcher.isInterrupted();
-    await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    await this._completeRun(testContexts, aggregatedResults, {bailed: false});
 
     const anyTestFailures = !(
       aggregatedResults.numFailedTests === 0 &&
@@ -420,6 +477,24 @@ class TestScheduler {
     );
 
     return aggregatedResults;
+  }
+
+  private async _completeRun(
+    testContexts: Set<TestContext>,
+    aggregatedResults: AggregatedResult,
+    {bailed}: {bailed: boolean},
+  ): Promise<void> {
+    if (this._coverageReporter) {
+      // The dispatcher adds the untested files, which only the merge can know.
+      this._shardWriter?.saveCoverage(
+        this._coverageReporter.unstable_getRawCoverage(),
+      );
+    }
+    await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+    this._shardWriter?.end({
+      bailed,
+      duration: Date.now() - aggregatedResults.startTime,
+    });
   }
 
   private _partitionTests(
@@ -449,6 +524,16 @@ class TestScheduler {
   }
 
   async _setupReporters(tests: Array<Test>) {
+    if (this._shardWriter) {
+      // First, because the other reporters can change the results.
+      this.addReporter(this._shardWriter);
+    }
+
+    if (this._mergedShards && !this._mergedShards.hasResults) {
+      this._addCoverageReporter();
+      return;
+    }
+
     const {collectCoverage: coverage, notify} = this._globalConfig;
     const verbose =
       this._globalConfig.verbose || tests.some(t => t.context.config.verbose);
@@ -491,12 +576,31 @@ class TestScheduler {
     }
 
     if (coverage) {
-      this.addReporter(new CoverageReporter(this._globalConfig, this._context));
+      this._addCoverageReporter();
     }
 
     if (summaryOptions != null) {
-      this.addReporter(new SummaryReporter(this._globalConfig, summaryOptions));
+      this.addReporter(
+        new SummaryReporter(
+          this._globalConfig,
+          summaryOptions,
+          this._mergedShards?.summary,
+        ),
+      );
     }
+  }
+
+  private _addCoverageReporter() {
+    this._coverageReporter = new CoverageReporter(
+      this._globalConfig,
+      this._context,
+    );
+    this._shardWriter?.setCoverageReporter(this._coverageReporter);
+    const savedCoverage = this._mergedShards?.coverage ?? [];
+    for (const coverage of savedCoverage) {
+      this._coverageReporter.unstable_addRawCoverage(coverage);
+    }
+    this.addReporter(this._coverageReporter);
   }
 
   private async _addCustomReporter(
@@ -528,7 +632,15 @@ class TestScheduler {
       });
       performance.mark('jest/globalTeardown:end');
     }
-    return exitAndWait(this._globalConfig.testFailureExitCode);
+
+    let exitCode = this._globalConfig.testFailureExitCode;
+    try {
+      await this._shardWriter?.commit();
+    } catch (error) {
+      console.error(error);
+      exitCode ||= 1;
+    }
+    return exitAndWait(exitCode);
   }
 }
 

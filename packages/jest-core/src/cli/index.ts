@@ -195,7 +195,9 @@ const _run10000 = async (
 ) => {
   // Queries to hg/git can take a while, so we need to start the process
   // as soon as possible, so by the time we need the result it's already there.
-  const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+  const changedFilesPromise = globalConfig.mergeShards
+    ? undefined
+    : getChangedFilesPromise(globalConfig, configs);
   if (changedFilesPromise) {
     performance.mark('jest/getChangedFiles:start');
     changedFilesPromise.finally(() => {
@@ -206,7 +208,11 @@ const _run10000 = async (
   // Filter may need to do an HTTP call or something similar to setup.
   // We will wait on an async response from this before using the filter.
   let filter: Filter | undefined;
-  if (globalConfig.filter && !globalConfig.skipFilter) {
+  if (
+    globalConfig.filter &&
+    !globalConfig.skipFilter &&
+    !globalConfig.mergeShards
+  ) {
     const rawFilter = require(globalConfig.filter);
     let filterSetupPromise: Promise<unknown | undefined> | undefined;
     if (rawFilter.setup) {

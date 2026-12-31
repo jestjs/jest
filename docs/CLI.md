@@ -306,6 +306,66 @@ Alias: `-w`. Specifies the maximum number of workers the worker-pool will spawn 
 
 For environments with variable CPUs available, you can use percentage based configuration: `--maxWorkers=50%`
 
+### `--mergeShards`
+
+Merges the shards that were saved with [`--saveShard`](#--saveshardcoverageresults), instead of running tests. Jest prints the results of all shards, calls the reporters, creates one coverage report, and checks [`coverageThreshold`](Configuration.md#coveragethreshold-object) for all shards together:
+
+```bash
+jest --mergeShards
+```
+
+Put the files of all shards into one directory first, by default `<rootDir>/jest-shards`. They can also be in subdirectories of it. Use [`--shardDirectory`](#--sharddirectorypath) for another directory.
+
+What gets merged depends on what the shards saved, so `--coverage` is not needed. The command exits with an error if a shard is missing, or if the shards do not belong together, for example because they were split from different lists of tests or ran with a different [`--testNamePattern`](#--testnamepatternregex).
+
+Run it in a checkout of the same commit, with the same config and the same version of Jest as the shards. The checkout can be in another directory, but shards from Windows can only be merged on Windows, and shards from other systems only on those. Flags that change the config of a project, such as `--selectProjects`, `--coveragePathIgnorePatterns` or `--testPathIgnorePatterns`, have to be repeated. With coverage, the merge fails if it has other settings than the shards for which files count. If it has no [`collectCoverageFrom`](Configuration.md#collectcoveragefrom-array), it uses the one of the shards. The summary and the reporters get the selection of tests of the shards, such as test paths and `--testNamePattern`.
+
+The merge has to run even if a shard failed. For example with GitHub Actions:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npx jest --coverage --shard=${{ matrix.shard }}/3 --saveShard
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: jest-shard-${{ matrix.shard }}
+          path: jest-shards
+
+  merge:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          path: jest-shards
+          pattern: jest-shard-*
+      - run: npx jest --mergeShards
+```
+
+If the shards saved only test results, the merge fails if coverage is on and a [`coverageThreshold`](Configuration.md#coveragethreshold-object) is set, because it has nothing to check. Use `--coverage=false` to merge only the test results.
+
+If the shards saved only coverage, the merge calls no custom reporters and no [`testResultsProcessor`](Configuration.md#testresultsprocessor-string), and failed tests in the shards do not fail it.
+
+Files that no test loads are added to the coverage by the merge. A generated file that is not in the checkout of the merge is therefore missing from the report, unless a test loaded it.
+
+:::warning
+
+Do not merge shards from untrusted code, such as a pull request from a fork, in a job that has access to secrets. A manipulated shard can make the coverage report include any file that the job can read.
+
+:::
+
 ### `--noStackTrace`
 
 Disables stack trace in test results output.
@@ -424,6 +484,38 @@ The default regex matching works fine on small runs, but becomes slow if provide
 
 :::
 
+### `--saveShard[=<coverage|results>]`
+
+Saves the test results and the coverage of a [`--shard`](#--shard) run to a file, so that [`--mergeShards`](#--mergeshards) can merge all shards afterwards. Coverage is only saved if it is collected.
+
+```bash
+# on each machine
+jest --shard=1/3 --coverage --saveShard
+
+# once, with the files of all shards
+jest --mergeShards
+```
+
+Use `--saveShard=coverage` or `--saveShard=results` to save only one of them. `--saveShard=all` is the same as no value. Every shard has to save the same.
+
+The file is compressed, and is written to `<rootDir>/jest-shards`, for example as `shard-1-3.jsonl.gz`, or to [`--shardDirectory`](#--sharddirectorypath). Add the directory to `.gitignore`. A shard that saves its coverage does not check [`coverageThreshold`](Configuration.md#coveragethreshold-object), because the merge checks it. The threshold is saved too, and the merge uses it if it has none of its own. The coverage report of such a shard lacks the files that match [`collectCoverageFrom`](Configuration.md#collectcoveragefrom-array) but were not loaded by its tests. The merge adds those that no shard loaded.
+
+A shard that finds no tests is only saved with [`--passWithNoTests`](#--passwithnotests).
+
+:::note
+
+Do not put a test path directly after `--saveShard`, because it would be read as its value: use `jest src --shard=1/3 --saveShard`.
+
+:::
+
+:::note
+
+Reporters run in every shard and again in the merge, so an upload or an annotation happens twice unless you use other reporters for the shards.
+
+In the merge, `coverage` and `v8Coverage` of a test file are only set if the shards saved both coverage and test results. The `sourceMapPath` of V8 coverage is `null`, because the file is on the machine that ran the shard, but `sourceMap` has its content. `startTime` is that of the earliest shard, and `seed` is that of the first one.
+
+:::
+
 ### `--seed=<num>`
 
 Sets a seed value that can be retrieved in a test file via [`jest.getSeed()`](JestObjectAPI.md#jestgetseed). The seed value must be between `-0x80000000` and `0x7fffffff` inclusive (`-2147483648` (`-(2 ** 31)`) and `2147483647` (`2 ** 31 - 1`) in decimal).
@@ -456,7 +548,7 @@ The test suite shard to execute in a format of `(?<shardIndex>\d+)/(?<shardCount
 
 `shardIndex` and `shardCount` have to be 1-based, positive numbers, and `shardIndex` has to be lower than or equal to `shardCount`.
 
-When `shard` is specified the configured [`testSequencer`](Configuration.md#testsequencer-string) has to implement a `shard` method.
+When `shard` is specified the configured [`testSequencer`](Configuration.md#testsequencer-string) has to implement a `shard` method. [`--mergeShards`](#--mergeshards) fails if that method did not put every test in exactly one shard.
 
 For example, to split the suite into three shards, each running one third of the tests:
 
@@ -465,6 +557,12 @@ jest --shard=1/3
 jest --shard=2/3
 jest --shard=3/3
 ```
+
+To get one report for all shards, and to check `coverageThreshold` for all of them together, see [`--saveShard`](#--saveshardcoverageresults).
+
+### `--shardDirectory=<path>`
+
+The directory where [`--saveShard`](#--saveshardcoverageresults) writes its file, and where [`--mergeShards`](#--mergeshards) reads the files of all shards. A relative path is resolved from `rootDir`. Defaults to `<rootDir>/jest-shards`.
 
 ### `--showConfig`
 

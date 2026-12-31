@@ -25,6 +25,7 @@ import {
 } from 'jest-message-util';
 import {specialChars} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import isConsolePrinted from './isConsolePrinted';
 
 type AnnotationOptions = {
   file?: string;
@@ -334,7 +335,7 @@ export default class GitHubActionsReporter extends BaseReporter {
       if (
         consoleLog &&
         !this.options.silent &&
-        !(config.verbose ?? this.globalConfig.verbose)
+        !isConsolePrinted(config, this.globalConfig)
       ) {
         this.log(getConsoleOutput(consoleLog, config, this.globalConfig));
       }
@@ -437,7 +438,7 @@ export default class GitHubActionsReporter extends BaseReporter {
       if (
         consoleLog &&
         !this.options.silent &&
-        !(context.context.config.verbose ?? this.globalConfig.verbose)
+        !isConsolePrinted(context.context.config, this.globalConfig)
       ) {
         this.log(
           getConsoleOutput(

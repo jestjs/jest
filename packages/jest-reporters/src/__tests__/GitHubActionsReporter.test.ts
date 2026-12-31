@@ -5,15 +5,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {
-  AggregatedResult,
-  AssertionResult,
-  Status,
-  Test,
-  TestCaseResult,
-  TestResult,
+import {
+  type AggregatedResult,
+  type AssertionResult,
+  type Status,
+  type Test,
+  type TestCaseResult,
+  type TestResult,
+  createEmptyTestResult,
 } from '@jest/test-result';
-import {makeGlobalConfig, normalizeIcons} from '@jest/test-utils';
+import {
+  makeGlobalConfig,
+  makeProjectConfig,
+  normalizeIcons,
+} from '@jest/test-utils';
 import BaseGitHubActionsReporter from '../GitHubActionsReporter';
 
 afterEach(() => {
@@ -153,6 +158,42 @@ describe('annotations', () => {
 });
 
 describe('logs', () => {
+  test.each([
+    {failureMessage: null, name: 'passes'},
+    {failureMessage: 'failed', name: 'fails'},
+  ])(
+    'prints the console output of a merged shard with `verbose` if the test file $name',
+    ({failureMessage}) => {
+      const gha = new GitHubActionsReporter(
+        {...makeGlobalConfig({verbose: true}), mergeShards: true},
+        {silent: false},
+      );
+      const testResult = {
+        ...createEmptyTestResult(),
+        console: [{message: 'from the test', origin: '', type: 'log'}],
+        failureMessage,
+        numFailingTests: failureMessage ? 1 : 0,
+        testFilePath: '/a.test.js',
+      } as TestResult;
+
+      gha.onTestResult(
+        {
+          context: {config: makeProjectConfig({rootDir: '/'})},
+          path: '/a.test.js',
+        } as Test,
+        testResult,
+        {
+          numFailedTestSuites: failureMessage ? 1 : 0,
+          numPassedTestSuites: failureMessage ? 0 : 1,
+          numTotalTestSuites: 1,
+          testResults: [testResult],
+        } as AggregatedResult,
+      );
+
+      expect(mockedStderrWrite.mock.calls.join('')).toContain('from the test');
+    },
+  );
+
   test('can be instantiated', () => {
     const gha = new GitHubActionsReporter(makeGlobalConfig());
     expect(gha).toBeTruthy();

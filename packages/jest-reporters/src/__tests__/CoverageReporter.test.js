@@ -495,6 +495,202 @@ describe('getCoverageMap', () => {
   });
 });
 
+describe('unstable_getRawCoverage', () => {
+  const url = path.resolve('module.js');
+  const code = `${'x'.repeat(100)}\n`;
+  const getResult = (...counts) => ({
+    codeTransformResult: {code, originalCode: code, sourceMapPath: null},
+    result: {
+      functions: [
+        {
+          functionName: 'branches',
+          isBlockCoverage: true,
+          ranges: [
+            {count: 1, endOffset: 90, startOffset: 0},
+            ...counts.map((count, index) => ({
+              count,
+              endOffset: index * 20 + 30,
+              startOffset: index * 20 + 10,
+            })),
+          ],
+        },
+      ],
+      scriptId: '1',
+      url,
+    },
+  });
+  const createReporter = () =>
+    new CoverageReporter({collectCoverage: true, coverageProvider: 'v8'}, {});
+  const collect = results => {
+    const reporter = createReporter();
+    for (const result of results) {
+      reporter.onTestResult({}, {v8Coverage: [result]});
+    }
+    return reporter;
+  };
+
+  beforeEach(() => {
+    jest.resetModules();
+    CoverageReporter = require('../CoverageReporter').default;
+  });
+
+  test('gives the coverage of a full run when it is added to another reporter', async () => {
+    // The first two add up to equal counts in neighbouring blocks
+    const results = [
+      getResult(1, 0),
+      getResult(0, 1),
+      getResult(0, 1),
+      getResult(0, 1),
+    ];
+    const expected = await collect(results).getCoverageMap(new Set());
+
+    const mergingReporter = createReporter();
+    for (const shard of [results.slice(0, 2), results.slice(2)]) {
+      for (const coverage of collect(shard).unstable_getRawCoverage()) {
+        mergingReporter.unstable_addRawCoverage(
+          JSON.parse(JSON.stringify(coverage)),
+        );
+      }
+    }
+    const merged = await mergingReporter.getCoverageMap(new Set());
+
+    expect(merged.toJSON()).toEqual(expected.toJSON());
+  });
+
+  test('contains what the references to the coverage of a test file name', () => {
+    const reporter = createReporter();
+    const testResults = [getResult(1), getResult(0), getResult(1)].map(
+      result => ({v8Coverage: [result]}),
+    );
+
+    const references = testResults.map(testResult => {
+      const reference = reporter.unstable_addV8Coverage(testResult);
+      reporter.onTestResult({}, testResult);
+      return reference;
+    });
+
+    const [{id, results}] = reporter.unstable_getRawCoverage();
+    expect(references).toEqual([[[id, 0]], [[id, 1]], [[id, 0]]]);
+    expect(results).toEqual([
+      {count: 2, functions: JSON.stringify(getResult(1).result.functions)},
+      {count: 1, functions: JSON.stringify(getResult(0).result.functions)},
+    ]);
+  });
+
+  test('is not added again for the test files of a merge', () => {
+    const reporter = new CoverageReporter(
+      {collectCoverage: true, coverageProvider: 'v8', mergeShards: true},
+      {},
+    );
+    const [saved] = collect([getResult(1)]).unstable_getRawCoverage();
+
+    reporter.unstable_addRawCoverage(saved);
+    reporter.onTestResult({}, {v8Coverage: [getResult(1)]});
+
+    expect([...reporter.unstable_getRawCoverage()]).toEqual([saved]);
+  });
+
+  test('contains equal coverage of a script once', () => {
+    const [coverage, ...others] = collect([
+      getResult(1),
+      getResult(0),
+      getResult(1),
+    ]).unstable_getRawCoverage();
+
+    expect(others).toEqual([]);
+    expect(coverage.results.map(({count}) => count)).toEqual([2, 1]);
+  });
+
+  test('keeps the code of a script that Jest did not transform', async () => {
+    const file = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'jest-raw-coverage-')),
+      'generated.js',
+    );
+    fs.writeFileSync(file, code);
+    const {result} = getResult(1);
+    const saved = [
+      ...collect([{result: {...result, url: file}}]).unstable_getRawCoverage(),
+    ];
+    fs.rmSync(path.dirname(file), {recursive: true});
+
+    expect(saved).toEqual([expect.objectContaining({source: code})]);
+    expect(saved[0]).not.toHaveProperty('transform');
+
+    const reporter = createReporter();
+    reporter.unstable_addRawCoverage(saved[0]);
+    const map = await reporter.getCoverageMap(new Set());
+    expect(map.files()).toEqual([file]);
+  });
+
+  test('keeps the external source map of a script that Jest did not transform', async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'jest-raw-coverage-'),
+    );
+    const file = path.join(directory, 'dist', 'module.js');
+    const original = path.join(directory, 'src', 'module.ts');
+    for (const [name, content] of [
+      [file, `${code}//# sourceMappingURL=module.js.map`],
+      [original, code],
+      [
+        `${file}.map`,
+        JSON.stringify({
+          mappings: 'AAAA',
+          names: [],
+          sources: ['../src/module.ts'],
+          version: 3,
+        }),
+      ],
+    ]) {
+      fs.mkdirSync(path.dirname(name), {recursive: true});
+      fs.writeFileSync(name, content);
+    }
+    const {result} = getResult(1);
+    const reporter = collect([{result: {...result, url: file}}]);
+    const saved = [...reporter.unstable_getRawCoverage()];
+    const expected = await reporter.getCoverageMap(new Set());
+    fs.rmSync(directory, {recursive: true});
+
+    const mergingReporter = createReporter();
+    mergingReporter.unstable_addRawCoverage(
+      JSON.parse(JSON.stringify(saved[0])),
+    );
+    const merged = await mergingReporter.getCoverageMap(new Set());
+
+    expect(expected.files()).toEqual([original]);
+    expect(merged.toJSON()).toEqual(expected.toJSON());
+  });
+
+  test('gives only the path of a script with a broken source map', async () => {
+    const {codeTransformResult, result} = getResult(1);
+    const broken = {
+      codeTransformResult: {...codeTransformResult, sourceMapPath: __filename},
+      result: {...result, url: path.resolve('broken.js')},
+    };
+
+    const saved = [
+      ...collect([broken, getResult(1)]).unstable_getRawCoverage(),
+    ];
+
+    expect(saved).toEqual([
+      {kind: 'unreadable', url: broken.result.url},
+      expect.objectContaining({kind: 'v8', url}),
+    ]);
+
+    // It was tested, so it is not added as an untested file either
+    const reporter = createReporter();
+    reporter.unstable_addRawCoverage(saved[0]);
+    const map = await reporter.getCoverageMap(
+      new Set([
+        {
+          config: {collectCoverageFrom: ['broken.js']},
+          hasteFS: {matchFilesWithGlob: () => [broken.result.url]},
+        },
+      ]),
+    );
+    expect(map.files()).toEqual([]);
+  });
+});
+
 describe('onRunComplete', () => {
   let mockAggResults;
 
@@ -1010,11 +1206,11 @@ describe('onRunComplete', () => {
   describe('workers for untested files', () => {
     const files = ['a.js', 'b.js', 'c.js'].map(name => path.resolve('/', name));
 
-    async function run({candidates = files, maxWorkers, setUp}) {
+    async function run({candidates = files, maxWorkers, saveShard, setUp}) {
       const {Worker} = require('jest-worker');
       Worker.mockClear();
       const testReporter = new CoverageReporter(
-        {collectCoverage: true, coverageReporters: [], maxWorkers},
+        {collectCoverage: true, coverageReporters: [], maxWorkers, saveShard},
         {},
       );
       testReporter.log = jest.fn();
@@ -1036,6 +1232,19 @@ describe('onRunComplete', () => {
         covered.map(file => [file, {}]),
       );
     };
+
+    test.each([
+      ['all', 0],
+      ['coverage', 0],
+      ['results', 1],
+    ])(
+      'leaves the files to the merge if a shard saves its coverage: %s',
+      async (saveShard, expected) => {
+        const Worker = await run({maxWorkers: 8, saveShard});
+
+        expect(Worker).toHaveBeenCalledTimes(expected);
+      },
+    );
 
     test('starts none when every file has Babel coverage', async () => {
       const Worker = await run({

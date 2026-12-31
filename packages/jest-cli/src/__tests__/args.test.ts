@@ -54,6 +54,15 @@ describe('check', () => {
     );
   });
 
+  it.each(['saveShard', 'shardDirectory'])(
+    'raises an exception if %s is specified more than once',
+    key => {
+      expect(() => check(argv({[key]: ['a', 'b']}))).toThrow(
+        `The --${key} option was specified more than once.`,
+      );
+    },
+  );
+
   it('raises an exception if maxWorkers is specified with no number', () => {
     expect(() => check(argv({maxWorkers: undefined}))).toThrow(
       'The --maxWorkers (-w) option requires a number or string to be specified',

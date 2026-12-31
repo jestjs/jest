@@ -96,6 +96,12 @@ export function check(argv: Config.Argv): true {
     }
   }
 
+  for (const key of ['saveShard', 'shardDirectory']) {
+    if (Array.isArray(argv[key])) {
+      throw new TypeError(`The --${key} option was specified more than once.`);
+    }
+  }
+
   return true;
 }
 
@@ -428,6 +434,12 @@ export const options: {[key: string]: Options} = {
     requiresArg: true,
     type: 'string',
   },
+  mergeShards: {
+    description:
+      'Merge the shards saved with `--saveShard` instead of running tests. ' +
+      'Runs the reporters and checks `coverageThreshold` for all shards together.',
+    type: 'boolean',
+  },
   moduleDirectories: {
     description:
       'An array of directory names to be searched recursively ' +
@@ -612,6 +624,13 @@ export const options: {[key: string]: Options} = {
     requiresArg: true,
     type: 'string',
   },
+  saveShard: {
+    description:
+      'Save the results and the coverage of a `--shard` run for ' +
+      '`--mergeShards`. Use `--saveShard=coverage` or `--saveShard=results` ' +
+      'to save only one of them.',
+    type: 'string',
+  },
   seed: {
     description:
       'Sets a seed value that can be retrieved in a tests file via `jest.getSeed()`. If this option is not specified Jest will randomly generate the value. The seed value must be between `-0x80000000` and `0x7fffffff` inclusive.',
@@ -646,6 +665,14 @@ export const options: {[key: string]: Options} = {
     description:
       'Shard tests and execute only the selected shard, specify in ' +
       'the form "current/all". 1-based, for example "3/5".',
+    requiresArg: true,
+    type: 'string',
+  },
+  shardDirectory: {
+    description:
+      'The directory where `--saveShard` writes its file, and where ' +
+      '`--mergeShards` reads the files of all shards. Defaults to ' +
+      '`<rootDir>/jest-shards`.',
     requiresArg: true,
     type: 'string',
   },
