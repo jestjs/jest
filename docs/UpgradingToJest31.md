@@ -386,6 +386,68 @@ import config from './config.json' with {type: 'json'};
 const {default: data} = await import('./data.json', {with: {type: 'json'}});
 ```
 
+### `jest.mock` in a conditional statement
+
+With `babel-jest`, a call that Jest hoists, such as [`jest.mock()`](/docs/jest-object#jestmockmodulename-factory-options), inside an `if`, a loop or a `switch` now moves to the top of its block together with that statement. It does not matter if the statement has braces:
+
+```js
+import banana from './banana';
+
+// Runs before `./banana` is loaded, with and without the braces.
+if (process.env.MOCK_BANANA) {
+  jest.mock('./banana');
+}
+```
+
+Jest 30 moved the statement only when it had no braces. With braces the call stayed below the imports, so the file's own import got the real module.
+
+Jest now throws when the statement uses a variable that the same block declares, or a value that the code above it sets. This includes an imported value, since imports are loaded below a hoisted statement:
+
+```js
+const isCI = Boolean(process.env.CI);
+
+// Error: it uses `isCI`, which is declared in the same block.
+if (isCI) {
+  jest.mock('./banana');
+}
+```
+
+Put the condition in the statement itself. For a value from another module, call `require` there:
+
+```js
+if (process.env.CI) {
+  jest.mock('./banana');
+}
+
+if (require('./config').mockBanana) {
+  jest.mock('./banana');
+}
+```
+
+Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
+
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+
+A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
+
+```js
+if (process.env.CI) {
+  console.log('Mocking banana');
+  // Runs before the `console.log`, but below the imports of the file.
+  jest.mock('./banana');
+}
+```
+
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+
+```js
+// Error: it holds other code than hoisted calls.
+if (process.env.CI) jest.mock('./banana');
+else console.log('Using the real banana');
+```
+
+If the call must stay where it is, use [`jest.doMock()`](/docs/jest-object#jestdomockmodulename-factory-options) or [`jest.dontMock()`](/docs/jest-object#jestdontmockmodulename), which are not hoisted. They only affect modules that are loaded after the call. A module that the file imports at the top is already loaded, so load it with `require` or `import()` after the call.
+
 ### Custom resolvers are not called for Jest's own modules
 
 Jest no longer calls a custom [`resolver`](/docs/configuration#resolver-string) for the modules that its own packages load inside the test environment, such as the dependencies of `jest-circus` and `expect`. It finds them with the default resolver.
