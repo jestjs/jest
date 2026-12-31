@@ -24,8 +24,9 @@ export const UNCACHED_IN_BAND_ARGS = [
 ];
 
 /**
- * Runs the built CLI once in `cwd`, with `env` on top of the environment of this
- * process. Returns its output and the wall time in ms. Throws if the run fails.
+ * Runs the built CLI once in `cwd`, with `env` on top of the environment of
+ * this process. Returns its output and the wall time in ms. Throws if the run
+ * fails.
  */
 export function runJest(
   cwd: string,
@@ -41,11 +42,12 @@ export function runJest(
   });
   const wall = performance.now() - start;
 
-  // Decoding here, not in `spawnSync`, keeps it out of `wall`. There is no output
-  // if the process did not start.
+  // Decoding here, not in `spawnSync`, keeps it out of `wall`. There is no
+  // output if the process did not start.
   const stderr = result.stderr?.toString() ?? '';
   if (result.status !== 0) {
-    throw new Error(`the fixture in ${cwd} failed to run\n${stderr}`, {
+    const reason = result.signal ? ` (killed by ${result.signal})` : '';
+    throw new Error(`the fixture in ${cwd} failed to run${reason}\n${stderr}`, {
       cause: result.error,
     });
   }

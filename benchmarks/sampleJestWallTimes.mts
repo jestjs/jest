@@ -54,9 +54,3 @@ export function sampleJestWallTimes(
   }
   return samples.sort((left, right) => left - right);
 }
-
-export const median = (sortedSamples: Array<number>) =>
-  sortedSamples[Math.floor(sortedSamples.length / 2)];
-
-export const formatSamples = (samples: Array<number>) =>
-  samples.map(sample => sample.toFixed(0)).join(' ');

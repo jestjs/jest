@@ -45,11 +45,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
-import {
-  formatSamples,
-  median,
-  sampleJestWallTimes,
-} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const CASES = ['match', 'skip', 'write', 'changed', 'wrapped'] as const;
 type Case = (typeof CASES)[number];
@@ -176,7 +173,8 @@ module.exports = class ResultReporter {
         },
       );
       if (isDiffCase) {
-        // \`sampleJestWallTimes\` needs a zero exit code, and this failure is expected.
+        // This failure is expected, and \`sampleJestWallTimes\` needs a zero
+        // exit code.
         results.snapshot.failure = false;
       }
       if (name === 'write' && snapshots > 0) {

@@ -43,11 +43,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
-import {
-  formatSamples,
-  median,
-  sampleJestWallTimes,
-} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];

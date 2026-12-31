@@ -34,11 +34,8 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  sampleJestWallTimes,
-} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const PRETTY_FORMAT = path.resolve(
   import.meta.dirname,

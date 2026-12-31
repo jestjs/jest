@@ -41,10 +41,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
-import {
-  formatSamples,
-  median,
-} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -210,7 +207,7 @@ module.exports = {
   }
 }
 
-function runJest(
+function takeSample(
   project: string,
   workers: number,
   {load, warm}: {load: boolean; warm: boolean},
@@ -272,11 +269,14 @@ function measure(name: string, scenario: Scenario) {
 
   function runRound() {
     clearCache();
-    const coldStartup = runJest(project, workers, {load: false, warm: false});
-    const warmStartup = runJest(project, workers, {load: false, warm: true});
+    const coldStartup = takeSample(project, workers, {
+      load: false,
+      warm: false,
+    });
+    const warmStartup = takeSample(project, workers, {load: false, warm: true});
     clearCache();
-    const cold = runJest(project, workers, {load: true, warm: false});
-    const warm = runJest(project, workers, {load: true, warm: true});
+    const cold = takeSample(project, workers, {load: true, warm: false});
+    const warm = takeSample(project, workers, {load: true, warm: true});
     return {cold, coldStartup, warm, warmStartup};
   }
 

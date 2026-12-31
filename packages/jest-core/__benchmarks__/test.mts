@@ -16,9 +16,10 @@
  * searching the index for its tests, and what `jest-runtime` and
  * `@jest/transform` keep per project.
  *
- * `sampleJestWallTimes` passes `--no-cache`, so every run crawls the files again:
- * once if the projects share the index, and once per project if they don't. It
- * also turns off Watchman and the workers, so this measures neither of them.
+ * `sampleJestWallTimes` passes `--no-cache`, so every run crawls the files
+ * again: once if the projects share the index, and once per project if they
+ * don't. It also turns off Watchman and the workers, so this measures neither
+ * of them.
  *
  * This spawns the built CLI, so run `yarn build:js` first.
  *
@@ -40,11 +41,8 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  sampleJestWallTimes,
-} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const PROJECTS = 26;
 const FILES_PER_DIRECTORY = 100;
