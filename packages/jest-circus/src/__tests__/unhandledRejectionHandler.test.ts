@@ -20,7 +20,6 @@ const makeHook = (
   asyncError: new Error(`${type} callsite`),
   fn: () => {},
   parent,
-  seenDone: false,
   timeout: undefined,
   type,
 });

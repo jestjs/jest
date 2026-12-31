@@ -20,6 +20,8 @@
 import {type BenchNode, Suite} from 'bench-node';
 import {diffLines as diffBaseline} from 'diff';
 import diffImproved from '@jest/diff-sequences';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 
 const measure = async ({fn, name}: {fn: () => void; name: string}) => {
   const suite = new Suite({reporter: false});
@@ -78,6 +80,7 @@ const formatResult = ({histogram, opsSec}: BenchNode.BenchmarkResult) =>
   `${(1 / opsSec!).toExponential(4)} | ${formatSeconds(histogram.min)}..${formatSeconds(histogram.max)}`;
 
 const writeRow = (
+  n: number,
   name: string,
   percent: number,
   statsImproved: BenchNode.BenchmarkResult,
@@ -90,27 +93,38 @@ const writeRow = (
       4,
     )} | ${formatResult(statsImproved)} | ${formatResult(statsBaseline)} |`,
   );
+  reportResult({
+    name: `${name} ${percent}% of ${n} items`,
+    unit: 'µs',
+    value: getMean(statsImproved) / 1e3,
+  });
 };
 
-const testDeleteInsert = async (tenths: number, more: string, less: string) => {
+const testDeleteInsert = async (
+  n: number,
+  tenths: number,
+  more: string,
+  less: string,
+) => {
   // For improved `diff-sequences` package, delete is often slower than insert.
   const statsDeleteImproved = await testImproved(more, less);
   const statsDeleteBaseline = await testBaseline(more, less);
-  writeRow('delete', tenths * 10, statsDeleteImproved, statsDeleteBaseline);
+  writeRow(n, 'delete', tenths * 10, statsDeleteImproved, statsDeleteBaseline);
 
   const statsInsertBaseline = await testBaseline(less, more);
   const statsInsertImproved = await testImproved(less, more);
-  writeRow('insert', tenths * 10, statsInsertImproved, statsInsertBaseline);
+  writeRow(n, 'insert', tenths * 10, statsInsertImproved, statsInsertBaseline);
 };
 
 const testChange = async (
+  n: number,
   tenths: number,
   expected: string,
   received: string,
 ) => {
   const statsImproved = await testImproved(expected, received);
   const statsBaseline = await testBaseline(expected, received);
-  writeRow('change', tenths * 10, statsImproved, statsBaseline);
+  writeRow(n, 'change', tenths * 10, statsImproved, statsBaseline);
 };
 
 const getItems = (n: number, callback: (index: number) => string | false) => {
@@ -132,7 +146,7 @@ const testRepeat = async (n: number) => {
   const received = getItems(n, i => String((i * i * i) % 11));
   const statsImproved = await testImproved(expected, received);
   const statsBaseline = await testBaseline(expected, received);
-  writeRow('repeat', 100, statsImproved, statsBaseline);
+  writeRow(n, 'repeat', 100, statsImproved, statsBaseline);
 };
 
 // Simulate change of property name which is usually not same line.
@@ -150,23 +164,27 @@ const testLength = async (n: number) => {
 
   for (const tenth of [2, 4, 8]) {
     await testDeleteInsert(
+      n,
       tenth,
       all,
       getItems(n, i => i % 10 >= tenth && String(i)),
     );
   }
   await testChange(
+    n,
     1,
     all,
     getItems(n, i => (i % 10 === 0 ? `x${i}` : String(i))),
   );
-  await testChange(2, all, getItems(n, change2));
+  await testChange(n, 2, all, getItems(n, change2));
   await testChange(
+    n,
     5,
     all,
     getItems(n, i => (i % 2 === 0 ? `x${i}` : String(i))),
   );
   await testChange(
+    n,
     10,
     all,
     getItems(n, i => `x${i}`),
