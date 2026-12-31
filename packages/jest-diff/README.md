@@ -14,6 +14,8 @@ Three named exports compare **arrays of strings** line-by-line:
 - `diffLinesUnified` and `diffLinesUnified2` return a string.
 - `diffLinesRaw` returns an array of `Diff` objects.
 
+The `printDiffLines` named export formats an **array of `Diff` objects** as a string.
+
 ## Installation
 
 To add this package as a dependency of a project, run either of the following commands:
@@ -368,6 +370,38 @@ Which you might format as follows:
 
 In contrast to the `diffLinesRaw` function, the `diffLinesUnified` and `diffLinesUnified2` functions **automatically** convert array arguments computed by string `split` method, so callers do **not** need a `splitLine0` function.
 
+## Usage of printDiffLines
+
+Given an **array of `Diff` objects**, one for each line, `printDiffLines(diffs, options?)` does the following:
+
+- **format** the changed or common lines using the `chalk` package
+
+You might call this function to change the result of `diffLinesRaw` before you format it.
+
+### Example of printDiffLines
+
+```js
+import {DIFF_EQUAL, diffLinesRaw, printDiffLines} from 'jest-diff';
+
+const aLines = ['delete', 'common', 'changed from'];
+const bLines = ['common', 'changed to', 'insert'];
+
+const diffs = diffLinesRaw(aLines, bLines);
+const changes = diffs.filter(diff => diff[0] !== DIFF_EQUAL);
+
+const difference = printDiffLines(changes);
+```
+
+```diff
+- Expected
++ Received
+
+- delete
+- changed from
++ changed to
++ insert
+```
+
 ## Options
 
 The default options are for the report when an assertion fails from the `expect` package used by Jest.
@@ -378,6 +412,7 @@ For other applications, you can provide an options object as a third argument:
 - `diffStringsUnified(a, b, options)`
 - `diffLinesUnified(aLines, bLines, options)`
 - `diffLinesUnified2(aLinesDisplay, bLinesDisplay, aLinesCompare, bLinesCompare, options)`
+- `printDiffLines(diffs, options)`
 
 ### Properties of options object
 

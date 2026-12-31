@@ -15,7 +15,12 @@ import {
 } from 'pretty-format';
 import {DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT, Diff} from './cleanupSemantic';
 import {NO_DIFF_MESSAGE, SIMILAR_MESSAGE} from './constants';
-import {diffLinesRaw, diffLinesUnified, diffLinesUnified2} from './diffLines';
+import {
+  diffLinesRaw,
+  diffLinesUnified,
+  diffLinesUnified2,
+  printDiffLines,
+} from './diffLines';
 import {escapeControlCharacters} from './escapeControlCharacters';
 import {normalizeDiffOptions} from './normalizeDiffOptions';
 import {diffStringsRaw, diffStringsUnified} from './printDiffs';
@@ -23,7 +28,7 @@ import type {DiffOptions} from './types';
 
 export type {DiffOptions, DiffOptionsColor} from './types';
 
-export {diffLinesRaw, diffLinesUnified, diffLinesUnified2};
+export {diffLinesRaw, diffLinesUnified, diffLinesUnified2, printDiffLines};
 export {diffStringsRaw, diffStringsUnified};
 export {DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT, Diff};
 

@@ -8,7 +8,7 @@
 import {stripVTControlCharacters as stripAnsi} from 'util';
 import chalk from 'chalk';
 import {alignedAnsiStyleSerializer} from '@jest/test-utils';
-import {diff} from '../';
+import {DIFF_EQUAL, diff, diffLinesRaw, printDiffLines} from '../';
 import {NO_DIFF_MESSAGE} from '../constants';
 import {diffLinesUnified, diffLinesUnified2} from '../diffLines';
 import {noColor} from '../normalizeDiffOptions';
@@ -1234,5 +1234,32 @@ describe('options', () => {
       ].join('\n');
       expect(diff(a, b, {...optionsBe, compareKeys})).toBe(expected);
     });
+  });
+});
+
+describe('printDiffLines', () => {
+  const diffs = diffLinesRaw(
+    ['delete', 'common', 'changed from'],
+    ['common', 'changed to', 'insert'],
+  );
+
+  test('formats only the given lines', () => {
+    const changes = diffs.filter(diff => diff[0] !== DIFF_EQUAL);
+    const expected = [
+      '- delete',
+      '- changed from',
+      '+ changed to',
+      '+ insert',
+    ].join('\n');
+    expect(printDiffLines(changes, optionsBe)).toBe(expected);
+  });
+
+  test('has the same default options as diffLinesUnified', () => {
+    expect(printDiffLines(diffs)).toBe(
+      diffLinesUnified(
+        ['delete', 'common', 'changed from'],
+        ['common', 'changed to', 'insert'],
+      ),
+    );
   });
 });

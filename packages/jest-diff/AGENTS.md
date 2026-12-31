@@ -3,7 +3,7 @@
 ## What lives here
 
 - `index.ts` — `diff(a, b, options)` picks a comparison by type. Objects are formatted with `pretty-format` and compared line by line.
-- `diffLines.ts` — line diffs. `diffLinesUnified2` compares one pair of line arrays and prints another, which is how `diff` ignores indentation. If the lengths of a pair differ, it compares the display lines instead.
+- `diffLines.ts` — line diffs. `diffLinesUnified2` compares one pair of line arrays and prints another, which is how `diff` ignores indentation. If the lengths of a pair differ, it compares the display lines instead. `printDiffLines` formats line diffs that a caller already has.
 - `printDiffs.ts` — character diffs of two strings, with changed substrings highlighted. Without a common substring it falls back to a line diff.
 - `getAlignedDiffs.ts` — turns character diffs into lines. It assumes that the caller appended a newline to both strings.
 - `cleanupSemantic.ts` — adapted from Google's `diff-match-patch`. The header lists the changes made here.

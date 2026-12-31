@@ -85,14 +85,19 @@ const printAnnotation = (
   return `${aColor(a)}\n${bColor(b)}\n\n`;
 };
 
+// Format an array of line diffs as comparison lines.
 export const printDiffLines = (
   diffs: Array<Diff>,
-  options: DiffOptionsNormalized,
-): string =>
-  printAnnotation(options, countChanges(diffs)) +
-  (options.expand
-    ? joinAlignedDiffsExpand(diffs, options)
-    : joinAlignedDiffsNoExpand(diffs, options));
+  options?: DiffOptions,
+): string => {
+  const optionsNormalized = normalizeDiffOptions(options);
+  return (
+    printAnnotation(optionsNormalized, countChanges(diffs)) +
+    (optionsNormalized.expand
+      ? joinAlignedDiffsExpand(diffs, optionsNormalized)
+      : joinAlignedDiffsNoExpand(diffs, optionsNormalized))
+  );
+};
 
 // Compare two arrays of strings line-by-line. Format as comparison lines.
 export const diffLinesUnified = (
@@ -105,7 +110,7 @@ export const diffLinesUnified = (
       isEmptyString(aLines) ? [] : aLines.map(escapeControlCharacters),
       isEmptyString(bLines) ? [] : bLines.map(escapeControlCharacters),
     ),
-    normalizeDiffOptions(options),
+    options,
   );
 
 // Given two pairs of arrays of strings:
@@ -159,7 +164,7 @@ export const diffLinesUnified2 = (
     }
   }
 
-  return printDiffLines(diffs, normalizeDiffOptions(options));
+  return printDiffLines(diffs, options);
 };
 
 // Equal lines have the same id.
