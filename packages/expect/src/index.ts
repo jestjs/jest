@@ -105,6 +105,27 @@ const getPromiseMatcher = (name: string, matcher: RawMatcherFn) => {
   return null;
 };
 
+// Returns a function that goes through the current matchers. It keeps them, since
+// `expect.extend` can replace one before a modifier is used. This runs on every
+// `expect()` call, where a copy of the object or a list of entries is slower.
+const createMatcherLoop = () => {
+  const allMatchers = getMatchers();
+  const names = Object.keys(allMatchers);
+  const matchers: Array<RawMatcherFn> = [];
+  let count = 0;
+  for (const name of names) {
+    // Not `push`, since a test can check the calls of a spy on it.
+    matchers[count++] = allMatchers[name];
+  }
+
+  return (callback: (name: string, matcher: RawMatcherFn) => void) => {
+    let i = 0;
+    for (const name of names) {
+      callback(name, matchers[i++]);
+    }
+  };
+};
+
 export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   if (rest.length > 0) {
     throw new Error('Expect takes at most one argument.');
@@ -118,24 +139,13 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
       ? new JestAssertionError()
       : undefined;
 
-  const allMatchers = getMatchers();
-  // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
-  const names = Object.keys(allMatchers);
-  // Kept, since `expect.extend` can replace a matcher before a modifier is used.
-  // Not `map`, since a test can check the calls of a spy on it.
-  const matcherFns: Array<RawMatcherFn> = [];
-  let count = 0;
-  for (const name of names) {
-    matcherFns[count++] = allMatchers[name];
-  }
+  const forEachMatcher = createMatcherLoop();
 
   const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
     // With its own `not`, since a test can add one to `Object.prototype`.
     createLazily({not: undefined}, matchers => {
       matchers.not = {};
-      let i = 0;
-      for (const name of names) {
-        const matcher = matcherFns[i++];
+      forEachMatcher((name, matcher) => {
         const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
         matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
         matchers.not[name] = makeMatcher(
@@ -145,24 +155,22 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
           actual,
           err,
         );
-      }
+      });
     });
 
   const expectation: any = {
     not: createLazily({}, matchers => {
-      let i = 0;
-      for (const name of names) {
-        matchers[name] = makeThrowingMatcher(matcherFns[i++], true, '', actual);
-      }
+      forEachMatcher((name, matcher) => {
+        matchers[name] = makeThrowingMatcher(matcher, true, '', actual);
+      });
     }),
     rejects: createPromiseMatchers(makeRejectMatcher),
     resolves: createPromiseMatchers(makeResolveMatcher),
   };
 
-  let i = 0;
-  for (const name of names) {
-    expectation[name] = makeThrowingMatcher(matcherFns[i++], false, '', actual);
-  }
+  forEachMatcher((name, matcher) => {
+    expectation[name] = makeThrowingMatcher(matcher, false, '', actual);
+  });
 
   return expectation;
 };
@@ -214,9 +222,14 @@ class LazyHandler {
 // Otherwise a property that a test adds to `Object.prototype` could be a trap.
 Object.setPrototypeOf(LazyHandler.prototype, null);
 
-// Kept, since a test can remove the global. A setup file that runs before this
-// module loads can too.
-const OriginalProxy = globalThis.Proxy as ProxyConstructor | undefined;
+// Kept, since a test can replace the global. A setup file that runs before this
+// module loads can too. Unlike mocks and polyfills, the native one has no
+// `prototype`.
+const NativeProxy =
+  (globalThis.Proxy as {prototype?: unknown} | undefined)?.prototype ===
+  undefined
+    ? (globalThis.Proxy as ProxyConstructor | undefined)
+    : undefined;
 
 // `expect()` creates every matcher on each call, but few calls use a modifier,
 // so the matchers of the modifiers are only created on first use. A getter for
@@ -224,8 +237,8 @@ const OriginalProxy = globalThis.Proxy as ProxyConstructor | undefined;
 // find its expectation behind a proxy, and one per expectation gives each its
 // own hidden class in V8, which uses a lot of memory.
 const createLazily = (target: object, fill: (target: any) => void) => {
-  if (OriginalProxy) {
-    return new OriginalProxy(target, new LazyHandler(target, fill));
+  if (NativeProxy) {
+    return new NativeProxy(target, new LazyHandler(target, fill));
   }
   fill(target);
   return target;

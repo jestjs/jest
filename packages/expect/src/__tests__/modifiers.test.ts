@@ -290,12 +290,35 @@ describe('without the global `Proxy`', () => {
     expect(mock).not.toHaveBeenCalled();
   });
 
-  test('modifiers work if it is removed before `expect` loads', async () => {
-    (globalThis as any).Proxy = undefined;
+  test.each<[string, unknown]>([
+    ['removed', undefined],
+    ['replaced with a mock', jest.fn(() => ({}))],
+    ['replaced with an empty mock', jest.fn()],
+    [
+      'replaced with a polyfill without traps',
+      class {
+        constructor(target: object) {
+          return {...target};
+        }
+      },
+    ],
+  ])('modifiers work if it is %s before `expect` loads', async (_, proxy) => {
+    (globalThis as any).Proxy = proxy;
     let isolatedExpect: any;
     jest.isolateModules(() => {
       isolatedExpect = require('../').expect;
     });
+
+    await useModifiers(isolatedExpect);
+  });
+
+  test('modifiers work if a setup file spied on it and a test restored it', async () => {
+    const spy = jest.spyOn(globalThis, 'Proxy');
+    let isolatedExpect: any;
+    jest.isolateModules(() => {
+      isolatedExpect = require('../').expect;
+    });
+    spy.mockRestore();
 
     await useModifiers(isolatedExpect);
   });
