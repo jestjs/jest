@@ -135,9 +135,15 @@ describe('async jasmine', () => {
     expect(json.testResults[0].message).toMatch(/concurrent test fails/);
     expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
       '[[beforeAll]]',
+      '[[beforeEach]]',
+      '[[beforeEach]]',
+      '[[beforeEach]]',
       '[[test]]',
       '[[test]]',
       '[[test]]',
+      '[[afterEach]]',
+      '[[afterEach]]',
+      '[[afterEach]]',
       '[[afterAll]]',
     ]);
   });

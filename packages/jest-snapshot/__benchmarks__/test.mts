@@ -24,8 +24,9 @@
  *   wrapped  the same, and the received value is nested one level deeper
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-snapshot` runs
- * inside the test file's vm context, where reads of globals are slow. A
- * benchmark that calls `SnapshotState` from plain Node misses that cost.
+ * inside the test file's vm context, and the test environment decides what a read
+ * of a global costs there. A benchmark that calls `SnapshotState` from plain Node
+ * misses that cost.
  *
  * To start the test, run:
  *   node packages/jest-snapshot/__benchmarks__/test.mts
@@ -35,8 +36,8 @@
  * snapshots. `snapshots` is `total` minus `baseline`. If `per snapshot` is
  * clearly higher at the larger size, a cost grows faster than the number of
  * snapshots. `per object` is always higher at the larger size, because the line
- * diff grows faster than its input. To compare two revisions, read `snapshots`,
- * and alternate between the two builds.
+ * diff grows faster than its input. To compare two revisions, use
+ * `yarn compare-benchmark`.
  */
 
 import * as assert from 'node:assert';
@@ -44,11 +45,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const CASES = ['match', 'skip', 'write', 'changed', 'wrapped'] as const;
 type Case = (typeof CASES)[number];
@@ -175,7 +174,8 @@ module.exports = class ResultReporter {
         },
       );
       if (isDiffCase) {
-        // \`timeJest\` needs a zero exit code, and this failure is expected.
+        // This failure is expected, and \`sampleJestWallTimes\` needs a zero
+        // exit code.
         results.snapshot.failure = false;
       }
       if (name === 'write' && snapshots > 0) {
@@ -237,7 +237,10 @@ function timeCase(cwd: string, name: Case, count: number) {
   };
 
   fs.rmSync(snapshotPath, {force: true});
-  const baselineSamples = timeJest(cwd, {...env, BENCHMARK_SNAPSHOTS: 'false'});
+  const baselineSamples = sampleJestWallTimes(cwd, {
+    ...env,
+    BENCHMARK_SNAPSHOTS: 'false',
+  });
 
   const snapshotData = isDiffCase(name)
     ? {'diff 1': getUsersSnapshot(count)}
@@ -253,7 +256,10 @@ function timeCase(cwd: string, name: Case, count: number) {
     fs.rmSync(snapshotPath);
   }
 
-  const totalSamples = timeJest(cwd, {...env, BENCHMARK_SNAPSHOTS: 'true'});
+  const totalSamples = sampleJestWallTimes(cwd, {
+    ...env,
+    BENCHMARK_SNAPSHOTS: 'true',
+  });
 
   const actualFile = fs.readFileSync(
     name === 'write' ? writtenPath : snapshotPath,
@@ -286,6 +292,7 @@ try {
       const baseline = median(baselineSamples);
       const total = median(totalSamples);
       const snapshots = total - baseline;
+      const microsecondsPerUnit = (snapshots * 1000) / count;
 
       console.log(
         [
@@ -293,10 +300,15 @@ try {
           `total ${total.toFixed(0)} ms`,
           `baseline ${baseline.toFixed(0)} ms`,
           `snapshots ${snapshots.toFixed(0)} ms`,
-          `per ${unit} ${((snapshots * 1000) / count).toFixed(1)} µs`,
+          `per ${unit} ${microsecondsPerUnit.toFixed(1)} µs`,
           `(total samples ${formatSamples(totalSamples)}, baseline samples ${formatSamples(baselineSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${count} ${unit}s: per ${unit}`,
+        unit: 'µs',
+        value: microsecondsPerUnit,
+      });
     }
   }
 } finally {

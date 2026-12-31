@@ -42,12 +42,10 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  measureJestHeap,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const STARTUP_FILES = 1;
 const DEFAULT_FILE_COUNTS = [100, 400];
@@ -120,11 +118,11 @@ const createEnv = (fileCount: number) => ({
 function timeFiles(name: Case, fileCount: number) {
   const cwd = fixturePath(name, fileCount);
   writeFixture(cwd, name, fileCount);
-  return timeJest(cwd, createEnv(fileCount));
+  return sampleJestWallTimes(cwd, createEnv(fileCount));
 }
 
 function measureHeapGrowthPerFile(name: Case, fileCount: number) {
-  const heaps = measureJestHeap(
+  const heaps = runJestWithHeapUsage(
     fixturePath(name, fileCount),
     createEnv(fileCount),
   );
@@ -149,6 +147,16 @@ function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
       `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
     ].join(' | '),
   );
+  reportResult({
+    name: `${name}, ${fileCount} files: per file`,
+    unit: 'ms',
+    value: perFile,
+  });
+  reportResult({
+    name: `${name}, ${fileCount} files: heap growth per file`,
+    unit: 'B',
+    value: heapGrowthPerFile,
+  });
   return perFile;
 }
 
@@ -182,6 +190,11 @@ try {
     console.log(
       `per await with ${fileCount} files: ${microsecondsPerAwait.toFixed(2)} µs`,
     );
+    reportResult({
+      name: `${fileCount} files: per await`,
+      unit: 'µs',
+      value: microsecondsPerAwait,
+    });
   }
 
   if (Number(process.versions.node.split('.', 1)[0]) >= 24) {

@@ -27,18 +27,16 @@
  *   node packages/expect/__benchmarks__/sandbox.mts toBe
  *
  * The argument is the case. `startup` is the same fixture with one call, and
- * `calls` is `total` minus `startup`. To compare two revisions, read `per call`,
- * and alternate between the two builds.
+ * `calls` is `total` minus `startup`. To compare two revisions, run
+ * `yarn compare-benchmark` with `expect/sandbox`.
  */
 
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const PRETTY_FORMAT = path.resolve(
   import.meta.dirname,
@@ -161,7 +159,7 @@ ${testSource}`,
 }
 
 function timeCalls(cwd: string, count: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_CALLS: String(count),
     BENCHMARK_TESTS: '1',
   });
@@ -206,6 +204,11 @@ try {
         `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
       ].join(' | '),
     );
+    reportResult({
+      name: `${name}, ${callCount} calls: per call`,
+      unit: 'µs',
+      value: microsecondsPerCall,
+    });
   }
 } finally {
   fs.rmSync(root, {force: true, recursive: true});

@@ -6,25 +6,25 @@
  *
  */
 
-import type {TestContext} from '@jest/test-result';
+import {setImmediate} from 'node:timers/promises';
+import {type TestContext, createEmptyTestResult} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
 import {Worker} from 'jest-worker';
 import TestRunner from '../index';
 import runTest from '../runTest';
 
-let mockWorkerFarm;
+const mockWorkerFarm = {
+  end: jest.fn(() => Promise.resolve({forceExited: false})),
+  getStderr: jest.fn(),
+  getStdout: jest.fn(),
+  worker: jest
+    .fn<typeof import('../testWorker').worker>()
+    .mockResolvedValue(createEmptyTestResult()),
+};
 
 jest.mock('jest-worker', () => ({
-  Worker: jest.fn(
-    worker =>
-      (mockWorkerFarm = {
-        end: jest.fn().mockResolvedValue({forceExited: false}),
-        getStderr: jest.fn(),
-        getStdout: jest.fn(),
-        worker: jest.fn((data, callback) => require(worker)(data, callback)),
-      }),
-  ),
+  Worker: jest.fn(() => mockWorkerFarm),
 }));
 
 jest.mock('../testWorker', () => {});
@@ -32,6 +32,10 @@ jest.mock('../runTest', () => ({
   __esModule: true,
   default: jest.fn(async () => ({})),
 }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
 test('injects the serializable module map into each worker in watch mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 2, watch: true});
@@ -95,6 +99,131 @@ test.each([
       expect.any(String),
       expect.objectContaining({numWorkers: expected}),
     );
+  },
+);
+
+function setupBailRun({maxWorkers = 2, watch = false} = {}) {
+  const globalConfig = makeGlobalConfig({bail: 1, maxWorkers, watch});
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+  const watcher = new TestWatcher({isWatchMode: watch});
+  const runner = new TestRunner(globalConfig, {});
+  const run = (...paths: Array<string>) =>
+    runner.runTests(
+      paths.map(path => ({context, path})),
+      watcher,
+      {serial: false},
+    );
+  return {run, runner, watcher};
+}
+
+test('does not start a queued test when the scheduler bails', async () => {
+  const {run, runner, watcher} = setupBailRun();
+  mockWorkerFarm.worker.mockResolvedValueOnce({
+    ...createEmptyTestResult(),
+    numFailingTests: 1,
+  });
+  const started: Array<string> = [];
+  runner.on('test-file-start', async ([test]) => {
+    started.push(test.path);
+    if (test.path === 'second') {
+      // The scheduler can bail while a start reporter is still running.
+      await watcher.once('change');
+    }
+  });
+  runner.on('test-file-success', async ([, result]) => {
+    if (result.numFailingTests > 0) {
+      await watcher.setState({interrupted: true});
+    }
+  });
+
+  await run('first', 'second', 'queued');
+
+  expect(started).toEqual(['first', 'second']);
+  expect(mockWorkerFarm.worker).toHaveBeenCalledTimes(1);
+  expect(mockWorkerFarm.end).toHaveBeenCalledTimes(1);
+});
+
+test('reuses the worker while a passing result is being reported with bail enabled', async () => {
+  const {run, runner} = setupBailRun({maxWorkers: 1});
+  const report = Promise.withResolvers<void>();
+  runner.on('test-file-success', async ([test]) => {
+    if (test.path === 'first') {
+      await report.promise;
+    }
+  });
+
+  const running = run('first', 'second');
+  try {
+    await setImmediate();
+    expect(mockWorkerFarm.worker).toHaveBeenCalledTimes(2);
+    expect(mockWorkerFarm.end).not.toHaveBeenCalled();
+  } finally {
+    report.resolve();
+    await running;
+  }
+});
+
+test('waits for worker shutdown before a bail interruption resolves', async () => {
+  const {run, runner, watcher} = setupBailRun();
+  const events: Array<string> = [];
+  mockWorkerFarm.worker.mockResolvedValueOnce({
+    ...createEmptyTestResult(),
+    numFailingTests: 1,
+  });
+  mockWorkerFarm.end.mockImplementationOnce(async () => {
+    await setImmediate();
+    events.push('ended');
+    return {forceExited: false};
+  });
+  let interruption: Promise<void> | undefined;
+  runner.on('test-file-success', () => {
+    interruption = watcher.setState({interrupted: true}).then(() => {
+      events.push('interrupted');
+    });
+    return interruption;
+  });
+
+  await run('first');
+  await interruption;
+  expect(events).toEqual(['ended', 'interrupted']);
+});
+
+test.each([
+  {interrupted: true, warnings: 0, watch: false},
+  {interrupted: true, warnings: 1, watch: true},
+  {interrupted: false, warnings: 1, watch: false},
+])(
+  'prints $warnings force-exit warnings with bail, interrupted=$interrupted and watch=$watch',
+  async ({interrupted, warnings, watch}) => {
+    const {run, runner, watcher} = setupBailRun({watch});
+    mockWorkerFarm.end.mockResolvedValueOnce({forceExited: true});
+    if (interrupted) {
+      mockWorkerFarm.worker.mockResolvedValueOnce({
+        ...createEmptyTestResult(),
+        numFailingTests: 1,
+      });
+      runner.on('test-file-success', () =>
+        watcher.setState({interrupted: true}),
+      );
+    }
+
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await run('first');
+      expect(log).toHaveBeenCalledTimes(warnings);
+      if (warnings) {
+        expect(log).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'A worker process has failed to exit gracefully',
+          ),
+        );
+      }
+    } finally {
+      log.mockRestore();
+    }
   },
 );
 
