@@ -349,6 +349,31 @@ describe('SourceMapCache', () => {
         statMock.mockReturnValue({mtimeMs} as fs.Stats);
       }
 
+      function mockModifiedTimes(modifiedTimes: Map<string, number>) {
+        statMock.mockImplementation((filePath => {
+          const mtimeMs = modifiedTimes.get(filePath as string);
+          return mtimeMs == null ? undefined : {mtimeMs};
+        }) as typeof fs.statSync);
+      }
+
+      function mockInlineMap(source: string) {
+        const inline = encodeURIComponent(
+          JSON.stringify({...decodedMap, sources: [source]}),
+        );
+        mockFileContents(
+          () =>
+            `code();\n//# sourceMappingURL=data:application/json,${inline}\n`,
+        );
+      }
+
+      function mockExternalMap(source: string) {
+        mockFileContents(filePath =>
+          filePath === generatedPath
+            ? 'code();\n//# sourceMappingURL=out.js.map\n'
+            : JSON.stringify({...decodedMap, sources: [source]}),
+        );
+      }
+
       afterEach(() => {
         statMock.mockReset();
       });
@@ -376,6 +401,127 @@ describe('SourceMapCache', () => {
         );
 
         expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('reads a file with an inline map once', () => {
+        mockModifiedTime(1);
+        mockInlineMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+        expect(readFileMock).toHaveBeenCalledTimes(1);
+      });
+
+      test('reads a file and its external map once', () => {
+        mockModifiedTime(1);
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+        expect(readFileMock).toHaveBeenCalledTimes(2);
+      });
+
+      test('uses the new inline map after the file was written', () => {
+        mockModifiedTime(1);
+        mockInlineMap('old.ts');
+        createCache(new Map()).get(generatedPath);
+
+        mockModifiedTime(2);
+        mockInlineMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('uses the new external map after only the map was written', () => {
+        mockModifiedTimes(
+          new Map([
+            [adjacentMapPath, 1],
+            [generatedPath, 1],
+          ]),
+        );
+        mockExternalMap('old.ts');
+        createCache(new Map()).get(generatedPath);
+
+        mockModifiedTimes(
+          new Map([
+            [adjacentMapPath, 2],
+            [generatedPath, 1],
+          ]),
+        );
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('finds an external map that was missing before', () => {
+        mockModifiedTimes(new Map([[generatedPath, 1]]));
+        mockExternalMap('input.ts');
+        existsSyncMock.mockImplementation(
+          filePath => filePath !== adjacentMapPath,
+        );
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+        expect(readFileMock).toHaveBeenCalledTimes(1);
+
+        mockModifiedTimes(
+          new Map([
+            [adjacentMapPath, 1],
+            [generatedPath, 1],
+          ]),
+        );
+        existsSyncMock.mockReturnValue(true);
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('stops using an external map that was removed', () => {
+        mockModifiedTimes(
+          new Map([
+            [adjacentMapPath, 1],
+            [generatedPath, 1],
+          ]),
+        );
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+
+        mockModifiedTimes(new Map([[generatedPath, 1]]));
+        existsSyncMock.mockImplementation(
+          filePath => filePath !== adjacentMapPath,
+        );
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+      });
+
+      test('reads an external map again after a failed read', () => {
+        mockModifiedTime(1);
+        mockFileContents(filePath => {
+          if (filePath === adjacentMapPath) {
+            throw new Error('EMFILE: too many open files');
+          }
+          return 'code();\n//# sourceMappingURL=out.js.map\n';
+        });
+
+        expect(createCache(new Map()).get(generatedPath)).toBeNull();
+
+        mockExternalMap('input.ts');
+
+        expect(sourceOf(createCache(new Map())).source).toBe(originalPath);
+      });
+
+      test('reports a broken map for every cache', () => {
+        mockModifiedTime(1);
+        mockFileContents(filePath =>
+          filePath === generatedPath
+            ? 'code();\n//# sourceMappingURL=out.js.map\n'
+            : '{not json',
+        );
+
+        createCache(new Map()).get(generatedPath);
+        createCache(new Map()).get(generatedPath);
+
+        expect(reportUnparsableMock).toHaveBeenCalledTimes(2);
       });
 
       test('reads a file it cannot stat every time', () => {

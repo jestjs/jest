@@ -291,8 +291,6 @@ export type DescribeBlock = {
   mode: BlockMode;
   name: BlockName;
   parent?: DescribeBlock;
-  /** @deprecated Please get from `children` array instead */
-  tests: Array<TestEntry>;
 };
 
 export type TestError =

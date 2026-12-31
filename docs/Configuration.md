@@ -315,6 +315,12 @@ This option requires `collectCoverage` to be set to `true` or Jest to be invoked
 
 :::
 
+:::note
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path, such as `.yarn/__virtual__/foo-virtual-1234/1/packages/foo/src/index.js`, when another workspace imports it. The patterns have to match that path too, or the report misses the hits from those imports. For example, use `**/packages/*/src/**` instead of `packages/*/src/**`. If `rootDir` is the workspace itself, the virtual path starts with `../`, which `**/` does not match. Add a pattern such as `../../.yarn/__virtual__/*/*/packages/foo/src/**`.
+
+:::
+
 <details>
   <summary>Help:</summary>
 
@@ -2154,7 +2160,7 @@ When a test file finishes, Jest deletes the properties of the objects that the f
 The `globalsCleanup` option controls that deletion:
 
 - `'on'`: the properties are deleted. Code that reads such a property after its test file finished gets `undefined`.
-- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`.
+- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`. Arrays are left as they are, without a warning, although `'on'` empties them.
 - `'off'`: no cleanup and no warning.
 
 If you see a `JEST-01` warning, some code holds on to a global past the end of the test file that created it. Either release that reference, or turn the cleanup off:
