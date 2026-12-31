@@ -30,13 +30,13 @@ export async function run(
   } catch (error: any) {
     clearLine(process.stderr);
     clearLine(process.stdout);
-    const {flattenErrorStack, hasNestedErrors} =
+    const {flattenErrorStack} =
       require('jest-message-util') as typeof import('jest-message-util');
+    // Several global teardowns can fail.
+    const hasSeveralErrors = Array.isArray(error?.errors);
     console.error(
       chalk.red(
-        hasNestedErrors(error)
-          ? flattenErrorStack(error)
-          : error?.stack || error,
+        hasSeveralErrors ? flattenErrorStack(error) : error?.stack || error,
       ),
     );
 
