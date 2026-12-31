@@ -7,6 +7,7 @@
 
 import type {RawCoverage} from '@jest/reporters';
 import type {PathRemapper} from './createPathRemapper';
+import {getOriginalCode} from './testCoverage';
 
 type V8RawCoverage = Extract<RawCoverage, {kind: 'v8'}>;
 type V8Function = {ranges: Array<{endOffset: number; startOffset: number}>};
@@ -88,9 +89,7 @@ export default function remapCompiledCode(
   }
 
   const {code, sourceMap} = transform;
-  const originalCode =
-    transform.originalCode ?? sourceMap?.sourcesContent?.[0] ?? code;
-  const edits = findEdits(code, originalCode, remapper);
+  const edits = findEdits(code, getOriginalCode(transform), remapper);
   if (edits.length === 0) {
     return coverage;
   }

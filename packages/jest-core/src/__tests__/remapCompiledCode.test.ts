@@ -31,6 +31,7 @@ const remap = (
   ];
   const {results, transform} = remapCompiledCode(
     {
+      id: 0,
       kind: 'v8',
       results: [{count: 3, functions: JSON.stringify(functions)}],
       transform: {code, originalCode},

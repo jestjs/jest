@@ -512,7 +512,7 @@ Do not put a test path directly after `--saveShard`, because it would be read as
 
 Reporters run in every shard and again in the merge, so an upload or an annotation happens twice unless you use other reporters for the shards.
 
-In the merge, they get the coverage as `coverageMap` in `onRunComplete`, but `coverage` and `v8Coverage` of a single test file are not saved. `startTime` is that of the earliest shard, and `seed` is that of the first one.
+In the merge, `coverage` and `v8Coverage` of a test file are only set if the shards saved both coverage and test results. The `sourceMapPath` of V8 coverage is `null`, because the file is on the machine that ran the shard, but `sourceMap` has its content. `startTime` is that of the earliest shard, and `seed` is that of the first one.
 
 :::
 

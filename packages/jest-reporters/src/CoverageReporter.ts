@@ -43,8 +43,9 @@ type CoverageWorker = typeof import('./CoverageWorker');
 type V8Transform = RuntimeTransformResult & {sourceMap?: EncodedSourceMap};
 
 type V8Script = {
-  // Serialized function coverage and its occurrence count.
-  coverages: Map<string, number>;
+  // By serialized function coverage
+  coverages: Map<string, {count: number; index: number}>;
+  id: number;
   /** Only set for a script of a saved shard that Jest did not transform. */
   source?: string;
   transform: V8Transform | undefined;
@@ -240,6 +241,8 @@ export default class CoverageReporter extends BaseReporter {
   private readonly _resolvePnpVirtual: (filePath: string) => string;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
   private readonly _unreadableFiles: Set<string>;
+  private readonly _addedV8Results: WeakSet<TestResult>;
+  private _v8ScriptCount: number;
   private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
   static readonly filename = __filename;
@@ -253,13 +256,20 @@ export default class CoverageReporter extends BaseReporter {
     this._resolvePnpVirtual = createPnpVirtualResolver(globalConfig.rootDir);
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
     this._unreadableFiles = new Set();
+    this._addedV8Results = new WeakSet();
+    this._v8ScriptCount = 0;
     this._v8ScriptsByUrl = new Map();
   }
 
   override onTestResult(_test: Test, testResult: TestResult): void {
+    // `unstable_addRawCoverage` has added the coverage of all shards already
+    if (this._globalConfig.mergeShards) {
+      return;
+    }
+
     if (testResult.v8Coverage) {
-      for (const {codeTransformResult, result} of testResult.v8Coverage) {
-        this._addV8Coverage(codeTransformResult, result);
+      if (!this._addedV8Results.has(testResult)) {
+        this.unstable_addV8Coverage(testResult);
       }
       return;
     }
@@ -269,13 +279,43 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
+  /**
+   * Adds the coverage of a test file before `onTestResult` does. Returns the
+   * `id` and the index in `results` that it has in the raw coverage.
+   */
+  unstable_addV8Coverage(
+    testResult: TestResult,
+  ): Array<[script: number, result: number]> {
+    this._addedV8Results.add(testResult);
+
+    return (testResult.v8Coverage ?? []).map(({codeTransformResult, result}) =>
+      this._addV8Coverage(codeTransformResult, result),
+    );
+  }
+
   private _addV8Coverage(
     codeTransformResult: V8Transform | undefined,
     {functions, url}: V8CoverageResult[number]['result'],
-  ): void {
-    const {coverages} = this._findV8Script(url, codeTransformResult);
-    const key = JSON.stringify(functions);
-    coverages.set(key, (coverages.get(key) ?? 0) + 1);
+  ): [script: number, result: number] {
+    const script = this._findV8Script(url, codeTransformResult);
+    return [
+      script.id,
+      this._addV8Functions(script, JSON.stringify(functions), 1),
+    ];
+  }
+
+  private _addV8Functions(
+    {coverages}: V8Script,
+    functions: string,
+    count: number,
+  ): number {
+    let coverage = coverages.get(functions);
+    if (!coverage) {
+      coverage = {count: 0, index: coverages.size};
+      coverages.set(functions, coverage);
+    }
+    coverage.count += count;
+    return coverage.index;
   }
 
   // V8 offsets only line up when projects compile a file to the same code.
@@ -308,6 +348,7 @@ export default class CoverageReporter extends BaseReporter {
     } else {
       script = {
         coverages: new Map(),
+        id: this._v8ScriptCount++,
         source,
         transform: codeTransformResult,
         url,
@@ -340,7 +381,8 @@ export default class CoverageReporter extends BaseReporter {
       yield {
         kind: 'v8',
         ...rawCode,
-        results: Array.from(script.coverages, ([functions, count]) => ({
+        id: script.id,
+        results: Array.from(script.coverages, ([functions, {count}]) => ({
           count,
           functions,
         })),
@@ -365,9 +407,9 @@ export default class CoverageReporter extends BaseReporter {
       originalCode: transform.originalCode ?? getSavedOriginalCode(transform),
       sourceMapPath: null,
     };
-    const {coverages} = this._findV8Script(url, codeTransformResult, source);
+    const script = this._findV8Script(url, codeTransformResult, source);
     for (const {count, functions} of results) {
-      coverages.set(functions, (coverages.get(functions) ?? 0) + count);
+      this._addV8Functions(script, functions, count);
     }
   }
 
@@ -813,7 +855,7 @@ export default class CoverageReporter extends BaseReporter {
       const merged = mergeProcessCovs(
         coverages
           .entries()
-          .flatMap(([key, count]) => {
+          .flatMap(([key, {count}]) => {
             const functions: V8CoverageResult[number]['result']['functions'] =
               JSON.parse(key);
 

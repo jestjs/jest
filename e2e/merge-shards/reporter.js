@@ -10,7 +10,24 @@
 const fs = require('node:fs');
 const {inspect} = require('node:util');
 
-// Coverage reaches reporters only as the total in `onRunComplete`.
+// The hash includes the path of the checkout. V8 results also have the code,
+// which contains paths, and the ID of the script in its process.
+const describeCoverage = ({coverage, v8Coverage}) => ({
+  coverage:
+    coverage &&
+    Object.entries(coverage).map(([key, {hash, ...data}]) => [
+      key,
+      // Workers send coverage as JSON, which drops `undefined`
+      JSON.parse(JSON.stringify(data)),
+    ]),
+  v8Coverage: v8Coverage?.map(({codeTransformResult, result}) => ({
+    functions: result.functions.map(({functionName}) => functionName),
+    originalCode: codeTransformResult?.originalCode,
+    url: result.url,
+  })),
+});
+
+// Described separately in `onTestFileResult`
 const NOT_COMPARED = new Set(['coverage', 'v8Coverage']);
 const TIMES = new Set([
   'duration',
@@ -122,6 +139,7 @@ module.exports = class RecordingReporter {
     });
     this.record(test, 'onTestFileResult', {
       ...this.recordFileResult(result),
+      ...describeCoverage(result),
       project: test.context.config.displayName,
     });
   }

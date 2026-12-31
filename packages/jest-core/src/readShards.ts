@@ -16,6 +16,7 @@ import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {globsToMatcher, invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
+import type {ReplayEvent} from './ReplayRunner';
 import {
   type EndRecord,
   type ProjectCoverageSettings,
@@ -34,12 +35,13 @@ import {
   isWindowsPath,
 } from './createPathRemapper';
 import remapCompiledCode from './remapCompiledCode';
+import {type CoverageLayout, TestCoverageReader} from './testCoverage';
 import getVersion from './version';
 
 type Shard = {
   coverage: Array<RawCoverage>;
   end?: EndRecord;
-  events: Array<SavedEvent>;
+  events: Array<ReplayEvent>;
   filePath: string;
   header: ShardHeader;
   removedSnapshotFiles: Array<{files: Array<string>; project: number}>;
@@ -49,7 +51,7 @@ export type MergedShards = {
   changedFiles?: Set<string>;
   contexts: Array<TestContext>;
   coverage: Array<RawCoverage>;
-  events: Array<SavedEvent>;
+  events: Array<ReplayEvent>;
   /** The current config, with the settings that the shards decide. */
   globalConfig: Config.GlobalConfig;
   hasResults: boolean;
@@ -92,27 +94,30 @@ function remapSourceMap<
   };
 }
 
+function remapLayout<T extends CoverageLayout>(
+  layout: T,
+  remapper: PathRemapper,
+): T {
+  const {inputSourceMap} = layout as {
+    inputSourceMap?: Parameters<typeof remapSourceMap>[0];
+  };
+
+  return {
+    ...layout,
+    path: remapper.remapPath(layout.path),
+    ...(inputSourceMap && {
+      inputSourceMap: remapSourceMap(inputSourceMap, remapper),
+    }),
+  };
+}
+
 function remapCoverage(
   coverage: RawCoverage,
   remapper: PathRemapper,
 ): RawCoverage {
   const {remapPath} = remapper;
   if (coverage.kind === 'istanbul') {
-    const {data} = coverage;
-    const {inputSourceMap} = data as {
-      inputSourceMap?: Parameters<typeof remapSourceMap>[0];
-    };
-
-    return {
-      data: {
-        ...data,
-        path: remapPath(data.path),
-        ...(inputSourceMap && {
-          inputSourceMap: remapSourceMap(inputSourceMap, remapper),
-        }),
-      },
-      kind: 'istanbul',
-    };
+    return {data: remapLayout(coverage.data, remapper), kind: 'istanbul'};
   }
 
   if (coverage.kind === 'unreadable') {
@@ -250,6 +255,7 @@ async function readShard(
 ): Promise<Shard> {
   let shard: Shard | undefined;
   let remapper: PathRemapper | undefined;
+  const testCoverage = new TestCoverageReader();
 
   for await (const line of readLines(filePath)) {
     const record = parseRecord(line, filePath);
@@ -276,8 +282,22 @@ async function readShard(
     switch (record.type) {
       case 'header':
         throw createError(`${filePath} is damaged.`);
-      case 'coverage':
-        shard.coverage.push(remapCoverage(record.coverage, remapper));
+      case 'coverage': {
+        const coverage = remapCoverage(record.coverage, remapper);
+        shard.coverage.push(coverage);
+        if (coverage.kind === 'v8') {
+          testCoverage.addScript(coverage);
+        }
+        break;
+      }
+      case 'istanbul-layout':
+        testCoverage.addLayout(remapLayout(record.layout, remapper));
+        break;
+      case 'istanbul-hits':
+        testCoverage.addHits(record.hits);
+        break;
+      case 'istanbul-coverage':
+        shard.coverage.push(testCoverage.readTotal(record.layout, record.hits));
         break;
       case 'removed-snapshot-files':
         shard.removedSnapshotFiles.push({
@@ -294,6 +314,16 @@ async function readShard(
           })),
         };
         break;
+      case 'test-file-result': {
+        const {coverage, ...event} = record;
+        shard.events.push({
+          ...remapEvent(event, remapper, silent),
+          // Rebuilt when it is needed, because it can be large
+          readCoverage:
+            coverage && (() => testCoverage.readTestCoverage(coverage)),
+        });
+        break;
+      }
       default:
         shard.events.push(remapEvent(record, remapper, silent));
     }

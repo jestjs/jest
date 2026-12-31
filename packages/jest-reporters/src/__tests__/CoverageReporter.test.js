@@ -509,6 +509,39 @@ describe('unstable_getRawCoverage', () => {
     expect(merged.toJSON()).toEqual(expected.toJSON());
   });
 
+  test('contains what the references to the coverage of a test file name', () => {
+    const reporter = createReporter();
+    const testResults = [getResult(1), getResult(0), getResult(1)].map(
+      result => ({v8Coverage: [result]}),
+    );
+
+    const references = testResults.map(testResult => {
+      const reference = reporter.unstable_addV8Coverage(testResult);
+      reporter.onTestResult({}, testResult);
+      return reference;
+    });
+
+    const [{id, results}] = reporter.unstable_getRawCoverage();
+    expect(references).toEqual([[[id, 0]], [[id, 1]], [[id, 0]]]);
+    expect(results).toEqual([
+      {count: 2, functions: JSON.stringify(getResult(1).result.functions)},
+      {count: 1, functions: JSON.stringify(getResult(0).result.functions)},
+    ]);
+  });
+
+  test('is not added again for the test files of a merge', () => {
+    const reporter = new CoverageReporter(
+      {collectCoverage: true, coverageProvider: 'v8', mergeShards: true},
+      {},
+    );
+    const [saved] = collect([getResult(1)]).unstable_getRawCoverage();
+
+    reporter.unstable_addRawCoverage(saved);
+    reporter.onTestResult({}, {v8Coverage: [getResult(1)]});
+
+    expect([...reporter.unstable_getRawCoverage()]).toEqual([saved]);
+  });
+
   test('contains equal coverage of a script once', () => {
     const [coverage, ...others] = collect([
       getResult(1),

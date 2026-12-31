@@ -32,7 +32,8 @@ module.exports = {
     // Both the code and the inline source map contain the absolute path
     return {
       code: [
-        `const compiledFrom = ${JSON.stringify(fileName)};`,
+        // Without the comment, Istanbul saves a position that depends on the path
+        `/* istanbul ignore next */ const compiledFrom = ${JSON.stringify(fileName)};`,
         outputText.replace(
           /\/\/# sourceMappingURL=.*/,
           `//# sourceMappingURL=data:application/json;base64,${inlineMap}`,

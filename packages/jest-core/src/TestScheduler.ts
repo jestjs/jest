@@ -542,6 +542,7 @@ class TestScheduler {
       this._globalConfig,
       this._context,
     );
+    this._shardWriter?.setCoverageReporter(this._coverageReporter);
     const savedCoverage = this._mergedShards?.coverage ?? [];
     for (const coverage of savedCoverage) {
       this._coverageReporter.unstable_addRawCoverage(coverage);

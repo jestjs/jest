@@ -10,7 +10,12 @@ import * as path from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {createGzip} from 'node:zlib';
 import * as fs from 'graceful-fs';
-import type {RawCoverage, Reporter, ReporterContext} from '@jest/reporters';
+import type {
+  CoverageReporter,
+  RawCoverage,
+  Reporter,
+  ReporterContext,
+} from '@jest/reporters';
 import {
   type AssertionResult,
   type PackedValue,
@@ -24,6 +29,11 @@ import {
 import type {Circus, Config} from '@jest/types';
 import {invariant, isError} from 'jest-util';
 import {ValidationError} from 'jest-validate';
+import {
+  IstanbulCoverageWriter,
+  type IstanbulRecord,
+  type SavedTestCoverage,
+} from './testCoverage';
 import getVersion from './version';
 
 export const SHARD_FORMAT_VERSION = 1;
@@ -114,7 +124,12 @@ export type SavedEvent =
       test: SavedTest;
       type: 'test-case-result';
     }
-  | {result: SavedTestResult; test: SavedTest; type: 'test-file-result'};
+  | {
+      coverage?: SavedTestCoverage;
+      result: SavedTestResult;
+      test: SavedTest;
+      type: 'test-file-result';
+    };
 
 type RunSummary = {bailed: boolean; duration: number};
 
@@ -127,6 +142,7 @@ export type ShardRecord =
   | ShardHeader
   | SavedEvent
   | EndRecord
+  | IstanbulRecord
   | {files: Array<string>; project: number; type: 'removed-snapshot-files'}
   | {coverage: RawCoverage; type: 'coverage'};
 
@@ -203,6 +219,8 @@ export default class ShardWriter implements Reporter {
   private readonly _globalConfig: Config.GlobalConfig;
   private readonly _parts: Array<ShardPart>;
   private readonly _temporaryPath: string;
+  private readonly _istanbulCoverage: IstanbulCoverageWriter;
+  private _coverageReporter?: CoverageReporter;
   private _file?: number;
   private _hasSavedCoverage: boolean;
   private _savedFile?: Promise<void>;
@@ -230,6 +248,9 @@ export default class ShardWriter implements Reporter {
     this._temporaryPath = `${this._filePath}.records.tmp`;
     this._compressedPath = `${this._filePath}.tmp`;
     this._parts = [];
+    this._istanbulCoverage = new IstanbulCoverageWriter(record =>
+      this._write(record),
+    );
     this._hasSavedCoverage = false;
     if (saveShard !== 'results' && collectCoverage) {
       this._parts.push('coverage');
@@ -240,6 +261,10 @@ export default class ShardWriter implements Reporter {
 
     fs.rmSync(this._filePath, {force: true});
     this._removeTemporaryFiles();
+  }
+
+  setCoverageReporter(coverageReporter: CoverageReporter): void {
+    this._coverageReporter = coverageReporter;
   }
 
   setTestList(allTests: Array<Test>): void {
@@ -342,9 +367,9 @@ export default class ShardWriter implements Reporter {
 
   onTestFileResult(test: Test, testResult: TestResult): void {
     this._writeEvent({
+      coverage: this._saveTestCoverage(testResult),
       result: {
         ...testResult,
-        // Saved once per source file by `saveCoverage`
         coverage: undefined,
         testExecError: packTestExecError(testResult.testExecError),
         testResults: testResult.testResults.map(packAssertionResult),
@@ -372,7 +397,12 @@ export default class ShardWriter implements Reporter {
 
     this._hasSavedCoverage = true;
     for (const coverage of coverages) {
-      this._write({coverage, type: 'coverage'});
+      if (
+        coverage.kind !== 'istanbul' ||
+        !this._istanbulCoverage.writeTotal(coverage.data)
+      ) {
+        this._write({coverage, type: 'coverage'});
+      }
     }
   }
 
@@ -432,6 +462,24 @@ export default class ShardWriter implements Reporter {
   private _removeTemporaryFiles(): void {
     fs.rmSync(this._temporaryPath, {force: true});
     fs.rmSync(this._compressedPath, {force: true});
+  }
+
+  private _saveTestCoverage(
+    testResult: TestResult,
+  ): SavedTestCoverage | undefined {
+    if (!this.saves('coverage') || !this.saves('results')) {
+      return undefined;
+    }
+    if (testResult.v8Coverage && this._coverageReporter) {
+      return {
+        kind: 'v8',
+        results: this._coverageReporter.unstable_addV8Coverage(testResult),
+      };
+    }
+    return (
+      testResult.coverage &&
+      this._istanbulCoverage.writeTestCoverage(testResult.coverage)
+    );
   }
 
   private _describeTest({context, duration, path}: Test): SavedTest {

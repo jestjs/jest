@@ -22,6 +22,10 @@ import type {
   SavedTestResult,
 } from './ShardWriter';
 
+export type ReplayEvent = SavedEvent & {
+  readCoverage?: () => Pick<TestResult, 'coverage' | 'v8Coverage'>;
+};
+
 type ReplayListeners = {
   onTestCaseResult: (test: Test, result: TestCaseResult) => Promise<void>;
   onTestCaseStart: (
@@ -53,13 +57,13 @@ const unpackTestResult = (result: SavedTestResult): TestResult => ({
 /** Emits the events of saved shards in place of running the tests. */
 export default class ReplayRunner {
   private readonly _contexts: Array<TestContext>;
-  private readonly _events: Array<SavedEvent>;
+  private readonly _events: Array<ReplayEvent>;
   private readonly _tests: Map<string, Test>;
 
   constructor(
     contexts: Array<TestContext>,
     tests: Array<Test>,
-    events: Array<SavedEvent>,
+    events: Array<ReplayEvent>,
   ) {
     this._contexts = contexts;
     this._events = events;
@@ -90,10 +94,10 @@ export default class ReplayRunner {
           );
           break;
         case 'test-file-result':
-          await listeners.onTestFileResult(
-            this._findTest(event.test),
-            unpackTestResult(event.result),
-          );
+          await listeners.onTestFileResult(this._findTest(event.test), {
+            ...unpackTestResult(event.result),
+            ...event.readCoverage?.(),
+          });
           break;
       }
     }

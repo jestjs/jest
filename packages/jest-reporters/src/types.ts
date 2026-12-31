@@ -81,6 +81,8 @@ export type RawCoverage =
   | {kind: 'istanbul'; data: FileCoverageData}
   | {
       kind: 'v8';
+      /** What `unstable_addV8Coverage` refers to. */
+      id: number;
       /**
        * `count` is how often tests collected exactly the same coverage.
        * `functions` stays serialized, because there can be many of them.
