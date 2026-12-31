@@ -18,14 +18,12 @@
     "@jest/core": "workspace:*",
     "@jest/test-result": "workspace:*",
     "@jest/types": "workspace:*",
-    "@types/yargs": "^17.0.33",
     "chalk": "^4.1.2",
     "exit-x": "^0.2.2",
     "import-local": "^3.2.0",
     "jest-config": "workspace:*",
     "jest-util": "workspace:*",
     "jest-validate": "workspace:*",
-    "yargs": "^18.2.1",
     "yargs-parser": "^22.0.0"
   },
   "devDependencies": {

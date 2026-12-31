@@ -5,9 +5,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {Options} from 'yargs';
 import type {Config} from '@jest/types';
 import {constants, isJSONString} from 'jest-config';
+
+export type Option = {
+  alias?: string;
+  choices?: Array<string>;
+  description: string;
+  requiresArg?: boolean;
+  string?: boolean;
+  type?: 'array' | 'boolean' | 'number' | 'string';
+};
 
 export function check(argv: Config.Argv): true {
   if (
@@ -100,11 +108,11 @@ export function check(argv: Config.Argv): true {
 }
 
 export const usage =
-  'Usage: $0 [--config=<pathToConfigFile>] [TestPathPatterns]';
+  'Usage: jest [--config=<pathToConfigFile>] [TestPathPatterns]';
 export const docs = 'Documentation: https://jestjs.io/docs/cli';
 
 // The default values are all set in jest-config
-export const options: {[key: string]: Options} = {
+export const options: Record<string, Option> = {
   all: {
     description:
       'The opposite of `onlyChanged`. If `onlyChanged` is set by ' +

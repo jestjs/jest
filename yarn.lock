@@ -4928,7 +4928,6 @@ __metadata:
     "@types/istanbul-lib-coverage": "npm:^2.0.6"
     "@types/istanbul-reports": "npm:^3.0.4"
     "@types/node": "npm:*"
-    "@types/yargs": "npm:^17.0.33"
     chalk: "npm:^4.1.2"
   languageName: unknown
   linkType: soft
@@ -7904,7 +7903,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/yargs@npm:^17.0.33, @types/yargs@npm:^17.0.8":
+"@types/yargs@npm:^17.0.8":
   version: 17.0.35
   resolution: "@types/yargs@npm:17.0.35"
   dependencies:
@@ -14389,7 +14388,6 @@ __metadata:
     "@jest/core": "workspace:*"
     "@jest/test-result": "workspace:*"
     "@jest/types": "workspace:*"
-    "@types/yargs": "npm:^17.0.33"
     "@types/yargs-parser": "npm:^21.0.3"
     chalk: "npm:^4.1.2"
     exit-x: "npm:^0.2.2"
@@ -14397,7 +14395,6 @@ __metadata:
     jest-config: "workspace:*"
     jest-util: "workspace:*"
     jest-validate: "workspace:*"
-    yargs: "npm:^18.2.1"
     yargs-parser: "npm:^22.0.0"
   peerDependencies:
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
@@ -14906,7 +14903,6 @@ __metadata:
   dependencies:
     "@jest/get-type": "workspace:*"
     "@jest/types": "workspace:*"
-    "@types/yargs": "npm:^17.0.33"
     camelcase: "npm:^6.3.0"
     chalk: "npm:^4.1.2"
     leven: "npm:^3.1.0"
@@ -23068,7 +23064,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yargs@npm:^18.0.0, yargs@npm:^18.2.1":
+"yargs@npm:^18.0.0":
   version: 18.2.1
   resolution: "yargs@npm:18.2.1"
   dependencies:

@@ -7,7 +7,6 @@
 
 import camelcase from 'camelcase';
 import chalk from 'chalk';
-import type {Options} from 'yargs';
 import type {Config} from '@jest/types';
 import type {
   DeprecatedOptionFunc,
@@ -74,17 +73,16 @@ const validateDeprecatedOptions = (
 
 export default function validateCLIOptions(
   argv: Config.Argv,
-  options: Record<string, Options> & {
+  options: Record<string, {alias?: string}> & {
     deprecationEntries?: DeprecatedOptions;
   } = {},
   rawArgv: Array<string> = [],
 ): boolean {
-  const yargsSpecialOptions = ['$0', '_', 'help', 'h'];
+  const specialOptions = ['$0', '_', 'help', 'h'];
 
   const allowedOptions = Object.keys(options).reduce(
-    (acc, option) =>
-      acc.add(option).add((options[option].alias as string) || option),
-    new Set(yargsSpecialOptions),
+    (acc, option) => acc.add(option).add(options[option].alias || option),
+    new Set(specialOptions),
   );
 
   const deprecationEntries = options.deprecationEntries ?? {};
@@ -93,7 +91,7 @@ export default function validateCLIOptions(
   >((acc, entry) => {
     acc[entry] = deprecationEntries[entry];
     if (options[entry]) {
-      const alias = options[entry].alias as string;
+      const {alias} = options[entry];
       if (alias) {
         acc[alias] = deprecationEntries[entry];
       }
