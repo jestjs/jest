@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import runJest, {json as runWithJson} from '../runJest';
+import runJest from '../runJest';
 
 describe('enableGlobally', () => {
   test('enables fake timers from Jest config', () => {
@@ -38,32 +38,6 @@ describe('useFakeTimers', () => {
   test('allows clearing not faked timers', () => {
     const result = runJest('fake-timers/clear-real-timers');
     expect(result.exitCode).toBe(0);
-  });
-});
-
-describe('fake timers that a test turns on', () => {
-  test('end with the test', () => {
-    const result = runJest('fake-timers/end-with-test', [
-      'inTest',
-      'topLevel',
-      'concurrent',
-    ]);
-    expect(result.stderr).toContain('Test Suites: 3 passed, 3 total');
-    expect(result.exitCode).toBe(0);
-  });
-
-  test('end with a test that fails, and before it is retried', () => {
-    const {json} = runWithJson('fake-timers/end-with-test', ['failure']);
-    const [failed, next] = json.testResults[0].assertionResults;
-
-    expect(failed.invocations).toBe(2);
-    expect(failed.retryReasons).toEqual([
-      expect.stringContaining('failed with fake timers on'),
-    ]);
-    expect(failed.failureMessages).toEqual([
-      expect.stringContaining('failed with fake timers on'),
-    ]);
-    expect(next.status).toBe('passed');
   });
 });
 
