@@ -5,9 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import stringLength from 'string-length';
+import {specialChars} from 'jest-util';
+
+// Terminal.app only knows the older sequences.
+const isAppleTerminal = process.env.TERM_PROGRAM === 'Apple_Terminal';
+const CURSOR_SAVE_POSITION = isAppleTerminal ? '\u001B7' : '\u001B[s';
+const CURSOR_RESTORE_POSITION = isAppleTerminal ? '\u001B8' : '\u001B[u';
 
 export function printPatternCaret(
   pattern: string,
@@ -15,9 +20,9 @@ export function printPatternCaret(
 ): void {
   const inputText = `${chalk.dim(' pattern \u203A')} ${pattern}`;
 
-  pipe.write(ansiEscapes.eraseDown);
+  pipe.write(specialChars.ERASE_DOWN);
   pipe.write(inputText);
-  pipe.write(ansiEscapes.cursorSavePosition);
+  pipe.write(CURSOR_SAVE_POSITION);
 }
 
 export function printRestoredPatternCaret(
@@ -27,8 +32,7 @@ export function printRestoredPatternCaret(
 ): void {
   const inputText = `${chalk.dim(' pattern \u203A')} ${pattern}`;
 
-  pipe.write(
-    ansiEscapes.cursorTo(stringLength(inputText), currentUsageRows - 1),
-  );
-  pipe.write(ansiEscapes.cursorRestorePosition);
+  // Move the cursor to the end of the text. Rows and columns start at one.
+  pipe.write(`\u001B[${currentUsageRows};${stringLength(inputText) + 1}H`);
+  pipe.write(CURSOR_RESTORE_POSITION);
 }
