@@ -920,6 +920,34 @@ describe('diffLinesUnified2 edge cases', () => {
     expect(received).toBe(expected);
   });
 
+  test('isCommonLine rejects lines that compare as equal', () => {
+    const aLines = ['# One', '# Two', 'text', 'deleted'];
+    const bLines = ['inserted', '# ONE', '# TWO', 'Text'];
+
+    const received = diffLinesUnified2(
+      aLines,
+      bLines,
+      aLines.map(line => line.toLowerCase()),
+      bLines.map(line => line.toLowerCase()),
+      {
+        ...optionsBe,
+        isCommonLine: (aIndex, bIndex) =>
+          aLines[aIndex] === bLines[bIndex] || !aLines[aIndex].startsWith('#'),
+      },
+    );
+    const expected = [
+      '- # One',
+      '- # Two',
+      '+ inserted',
+      '+ # ONE',
+      '+ # TWO',
+      '  Text',
+      '- deleted',
+    ].join('\n');
+
+    expect(received).toBe(expected);
+  });
+
   describe('lengths not equal', () => {
     // Fall back to diff of display lines.
 
