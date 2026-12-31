@@ -247,7 +247,7 @@ describe('coverageThreshold', () => {
       expect(exitCode).toBe(0);
     }
 
-    const passing = merge(project, [threshold(65)]);
+    const passing = merge(project);
     expect(passing.stderr).not.toContain('threshold');
     expect(passing.exitCode).toBe(0);
 
@@ -257,6 +257,19 @@ describe('coverageThreshold', () => {
     );
     expect(failing.stderr).not.toContain('--mergeShards');
     expect(failing.exitCode).toBe(1);
+
+    cleanup(path.join(project, 'jest-shards'));
+    saveShard(project, '1/1', [
+      '--coverage',
+      '--coverageProvider=babel',
+      ONLY_PASSING,
+      threshold(90),
+    ]);
+    const failingFromShard = merge(project);
+    expect(failingFromShard.stderr).toContain(
+      'does not meet "global" threshold (90%)',
+    );
+    expect(failingFromShard.exitCode).toBe(1);
   });
 
   test.each([[[]], [['--saveShard=results']]])(

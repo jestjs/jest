@@ -48,7 +48,7 @@ export type SavedTestResult = Omit<
 
 export type CoverageSettings = Pick<
   Config.GlobalConfig,
-  'collectCoverageFrom' | 'coverageProvider'
+  'collectCoverageFrom' | 'coverageProvider' | 'coverageThreshold'
 >;
 
 export type ShardHeader = {
@@ -177,6 +177,7 @@ export default class ShardWriter implements Reporter {
     const {
       collectCoverageFrom,
       coverageProvider,
+      coverageThreshold,
       rootDir,
       seed,
       shard,
@@ -189,7 +190,7 @@ export default class ShardWriter implements Reporter {
     this._write({
       changedFiles: changedFiles && [...changedFiles].sort(),
       coverageSettings: this.saves('coverage')
-        ? {collectCoverageFrom, coverageProvider}
+        ? {collectCoverageFrom, coverageProvider, coverageThreshold}
         : undefined,
       formatVersion: SHARD_FORMAT_VERSION,
       jestVersion: getVersion(),

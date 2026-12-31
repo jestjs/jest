@@ -35,7 +35,7 @@ afterEach(() => {
 const getConfig = (
   options: Partial<Config.GlobalConfig> = {},
 ): Config.GlobalConfig => ({
-  ...makeGlobalConfig({rootDir: directory}),
+  ...makeGlobalConfig({coverageThreshold: undefined, rootDir: directory}),
   shardDirectory: directory,
   ...options,
 });
@@ -205,6 +205,62 @@ test('fails for a shard from another kind of system', async () => {
   const file = await saveShard(1, 1, {rootDir});
 
   await expectError(`${file} was saved in ${rootDir}, but this run is in`);
+});
+
+describe('`coverageThreshold` of the shards', () => {
+  const getThreshold = (lines: number) => ({
+    [path.join(directory, 'src')]: {lines},
+    global: {lines},
+  });
+  const saveBoth = async (first: number, second: number) => {
+    for (const [index, lines] of [first, second].entries()) {
+      await saveShard(index + 1, 2, {
+        collectCoverage: true,
+        coverageThreshold: getThreshold(lines),
+      });
+    }
+  };
+  const getMergedThreshold = async (options?: Partial<Config.GlobalConfig>) => {
+    const {globalConfig} = await readShards(getConfig(options), contexts);
+    return globalConfig.coverageThreshold;
+  };
+
+  test('is used if the merge has none', async () => {
+    await saveBoth(80, 80);
+
+    expect(await getMergedThreshold()).toEqual(getThreshold(80));
+    expect(
+      await getMergedThreshold({coverageThreshold: getThreshold(90)}),
+    ).toEqual(getThreshold(90));
+  });
+
+  test('has to be the same, unless the merge has one', async () => {
+    await saveBoth(80, 90);
+
+    await expectError('ran with a different `coverageThreshold`');
+    expect(
+      await getMergedThreshold({coverageThreshold: getThreshold(70)}),
+    ).toEqual(getThreshold(70));
+  });
+
+  test('is remapped to another checkout directory', async () => {
+    await saveShard(1, 1, {
+      collectCoverage: true,
+      coverageThreshold: {
+        [path.join(directory, 'saved', 'src')]: {lines: 80},
+        './lib': {lines: 70},
+        global: {lines: 60},
+      },
+      rootDir: path.join(directory, 'saved'),
+    });
+    const rootDir = path.join(directory, 'current');
+
+    expect(await getMergedThreshold({rootDir})).toEqual({
+      [path.join(rootDir, 'src')]: {lines: 80},
+      './lib': {lines: 70},
+      global: {lines: 60},
+    });
+  });
 });
 
 describe('changed files that differ', () => {

@@ -163,6 +163,13 @@ const remapHeader = (
     ...header.coverageSettings,
     collectCoverageFrom:
       header.coverageSettings.collectCoverageFrom.map(remapPath),
+    coverageThreshold:
+      header.coverageSettings.coverageThreshold &&
+      (Object.fromEntries(
+        Object.entries(header.coverageSettings.coverageThreshold).map(
+          ([group, threshold]) => [remapPath(group), threshold],
+        ),
+      ) as Config.GlobalConfig['coverageThreshold']),
   },
   sourcesRelatedToTestsInChangedFiles:
     header.sourcesRelatedToTestsInChangedFiles?.map(remapPath),
@@ -365,11 +372,11 @@ function mergeFileLists(
   return lists.length > 0 ? new Set(lists.flatMap(list => list!)) : undefined;
 }
 
-// Decides which files count for coverage. The output of a shard that ran in the
-// same checkout before is untracked, but not a change.
+// The output of a shard that ran in the same checkout before is untracked, but
+// not a change.
 function checkCoverageSettings(
   shards: Array<Shard>,
-  coverageDirectory: string,
+  {coverageDirectory, coverageThreshold}: Config.GlobalConfig,
 ) {
   const [first, ...others] = shards;
   const isShardOutput = (filePath: string) =>
@@ -381,6 +388,7 @@ function checkCoverageSettings(
     'collectCoverageFrom',
     'changedFiles',
     'sourcesRelatedToTestsInChangedFiles',
+    ...(coverageThreshold ? [] : (['coverageThreshold'] as const)),
   ] as const) {
     const getValue = ({header}: Shard) =>
       stableStringify(
@@ -435,12 +443,7 @@ export default async function readShards(
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
 ): Promise<MergedShards> {
-  const {
-    collectCoverage,
-    coverageDirectory,
-    coverageThreshold,
-    shardDirectory,
-  } = globalConfig;
+  const {collectCoverage, coverageThreshold, shardDirectory} = globalConfig;
   invariant(shardDirectory);
 
   const fileNames = fs.existsSync(shardDirectory)
@@ -467,7 +470,7 @@ export default async function readShards(
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {
-    checkCoverageSettings(shards, coverageDirectory);
+    checkCoverageSettings(shards, globalConfig);
   } else if (collectCoverage && coverageThreshold) {
     throw createError(
       '`coverageThreshold` cannot be checked, because the shards contain no coverage.\n' +
@@ -493,6 +496,8 @@ export default async function readShards(
       ...globalConfig,
       ...coverageSettings,
       collectCoverage: hasCoverage,
+      coverageThreshold:
+        coverageThreshold ?? coverageSettings?.coverageThreshold,
       seed,
       showSeed: shards.some(({header}) => header.showSeed),
       updateSnapshot: shards.every(
