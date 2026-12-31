@@ -166,7 +166,6 @@ const addTest = (parent: Circus.DescribeBlock) => {
     false,
   );
   parent.children.push(circusTest);
-  parent.tests.push(circusTest);
   return circusTest;
 };
 
