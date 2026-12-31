@@ -17,8 +17,19 @@ const JEST_BIN = path.resolve(
   '../packages/jest-cli/bin/jest.js',
 );
 
+type Options = {
+  /** Replaces `--silent`, which turns off the console of the tests. */
+  args?: Array<string>;
+  /** Runs after each run, outside the measured time. */
+  checkOutput?: (stdout: string, stderr: string) => void;
+};
+
 /** Runs the built CLI in `cwd`, and returns the wall times in ms, sorted. */
-export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
+export function timeJest(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  {args = ['--silent'], checkOutput}: Options = {},
+): Array<number> {
   const samples: Array<number> = [];
   // `--no-cache` turns off reading. Jest still writes its file index and the test
   // timings.
@@ -37,9 +48,14 @@ export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
           '--no-cache',
           '--no-watchman',
           '--runInBand',
-          '--silent',
+          ...args,
         ],
-        {cwd, env: {...process.env, ...env}, stdio: 'pipe'},
+        {
+          cwd,
+          env: {...process.env, ...env},
+          maxBuffer: Infinity,
+          stdio: 'pipe',
+        },
       );
       if (result.status !== 0) {
         if (result.stderr) {
@@ -49,8 +65,10 @@ export function timeJest(cwd: string, env: NodeJS.ProcessEnv): Array<number> {
           cause: result.error,
         });
       }
+      const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
+      checkOutput?.(result.stdout.toString(), result.stderr.toString());
       if (run > 0) {
-        samples.push(Number(process.hrtime.bigint() - start) / 1e6);
+        samples.push(elapsed);
       }
     }
   } finally {

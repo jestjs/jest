@@ -146,6 +146,10 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
 
+### `process.exit()` in a test
+
+A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
+
 ### Coverage for Yarn Plug'n'Play virtual paths
 
 With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path when another workspace imports it. If tests also loaded it from its real path, Jest 30 reported the file more than once, each time with only part of the hits. Jest now adds up the hits under the real path, with both coverage providers.
@@ -368,3 +372,5 @@ module.exports = {
 - `SnapshotState#clear` from `jest-snapshot` needs the `testIdentity` that was passed to `match`, and only discards the snapshots of that test. Custom test runners that call it without an argument now get an error.
 - `replaceMatchedToAsymmetricMatcher` from `jest-matcher-utils`, also available as `this.utils.replaceMatchedToAsymmetricMatcher` in custom matchers, no longer accepts the `expectedCycles` and `receivedCycles` arrays. Replace `replaceMatchedToAsymmetricMatcher(expected, received, [], [])` with `replaceMatchedToAsymmetricMatcher(expected, received)`. The result is the same, but TypeScript code that still passes the arrays no longer compiles.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
+- `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
+- `GlobalConfig.workerThreads` is required.
