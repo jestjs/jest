@@ -40,8 +40,10 @@ export default function takeBailCount(rawArgv: Array<string>): {
       break;
     }
 
-    // `-b2` is short for `-b=2`.
-    const match = BAIL_OPTION.exec(arg.replace(/^(-[a-z]*b)(?=\d)/, '$1='));
+    // `-b2` is short for `-b=2`, and `-b-1` for `-b=-1`.
+    const match = BAIL_OPTION.exec(
+      arg.replace(/^(-[a-z]*b)(?=\d|[^\w.=])/, '$1='),
+    );
     if (!match) {
       if (GROUP_WITH_BAIL.test(arg)) {
         // In `-bi`, `b` has no number, and the last `--bail` counts.

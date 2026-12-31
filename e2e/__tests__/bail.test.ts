@@ -15,7 +15,7 @@ const DIR = path.resolve(tmpdir(), 'bail-count');
 beforeEach(() => {
   cleanup(DIR);
   writeFiles(DIR, {
-    // Runs first, because it is the largest.
+    // Without the cache, this runs first, because it is the largest.
     '__tests__/a.test.js': `
       test('a1', () => { throw new Error('a1'); });
       test('a2', () => { throw new Error('a2'); });
@@ -39,7 +39,11 @@ test.each([
   [['--bail=0'], 'Test Suites: 3 failed, 3 total'],
   [['--bail=1', '--no-bail'], 'Test Suites: 3 failed, 3 total'],
 ])('%j', (args, summary) => {
-  const {exitCode, stderr} = runJest(DIR, ['--runInBand', ...args]);
+  const {exitCode, stderr} = runJest(DIR, [
+    '--runInBand',
+    '--no-cache',
+    ...args,
+  ]);
 
   expect(stderr).toContain(summary);
   expect(exitCode).toBe(1);
@@ -52,7 +56,7 @@ test('keeps the path pattern after the number', () => {
   expect(exitCode).toBe(1);
 });
 
-test.each(['--bail=oops', '--bail.foo=1'])(
+test.each(['--bail=oops', '--bail.foo=1', '-b-1'])(
   'prints an error without a stack trace for %s',
   arg => {
     const {exitCode, stderr} = runJest(DIR, [arg]);
