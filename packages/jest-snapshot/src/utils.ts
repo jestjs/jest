@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'node:fs';
+import {readFileSync} from 'node:fs';
 import type {ParseResult, PluginItem} from '@babel/core';
 import type {
   File,
@@ -228,7 +228,7 @@ export const processInlineSnapshotsWithBabel = (
   sourceFileWithSnapshots: string;
 } => {
   const {generate, parseSync} = getBabel();
-  const sourceFile = fs.readFileSync(sourceFilePath, 'utf8');
+  const sourceFile = readFileSync(sourceFilePath, 'utf8');
 
   // TypeScript projects may not have a babel config; make sure they can be parsed anyway.
   const presets = [require.resolve('babel-preset-current-node-syntax')];

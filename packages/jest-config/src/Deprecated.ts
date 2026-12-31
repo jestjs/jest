@@ -31,11 +31,10 @@ const deprecatedOptions: DeprecatedOptions = {
 
     Please update your configuration.`,
 
-  extraGlobals: (_options: {extraGlobals?: string}) => `  Option ${chalk.bold(
-    '"extraGlobals"',
-  )} was replaced by ${chalk.bold('"sandboxInjectedGlobals"')}.
-
-  Please update your configuration.`,
+  extraGlobals: () =>
+    formatDeprecation(
+      'Option *extraGlobals* was removed. In *jest-environment-node* and *jest-environment-jsdom*, reading a global is no longer slow.',
+    ),
 
   init: () =>
     `  Option ${chalk.bold(
@@ -57,6 +56,11 @@ const deprecatedOptions: DeprecatedOptions = {
   )}, which support multiple preprocessors.
 
   Please update your configuration.`,
+
+  sandboxInjectedGlobals: () =>
+    formatDeprecation(
+      'Option *sandboxInjectedGlobals* was removed. In *jest-environment-node* and *jest-environment-jsdom*, reading a global is no longer slow.',
+    ),
 
   scriptPreprocessor: (_options: {
     scriptPreprocessor?: string;

@@ -67,10 +67,17 @@ Run it when you change `SnapshotState`, how `@jest/snapshot-utils` loads and sav
 
 ```bash
 node packages/jest-snapshot/__benchmarks__/test.mts # every case
-node packages/jest-snapshot/__benchmarks__/test.mts skip # or match, write, changed, wrapped
+node packages/jest-snapshot/__benchmarks__/test.mts skip # one case
 ```
 
-`changed` and `wrapped` print the diff of one large snapshot that does not match. If `per snapshot` is clearly higher at the larger size, a cost grows faster than the number of snapshots. `per object` is always higher at the larger size, because the line diff grows faster than its input. Compare the `snapshots` column at the larger size, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
+Each case runs at two sizes. If `per snapshot` or `per file` is clearly higher at the larger size, a cost grows faster than the size. `per object` is always higher at the larger size, because the line diff grows faster than its input. Read the `snapshots` column at the larger size, not `total`. Use `yarn compare-benchmark` to compare two revisions.
+
+- For a cost per assertion, read `calls`, and `calls-ci` for a run on CI, where `updateSnapshot` is `'none'`. One test makes all the snapshots there, so the cost of running tests does not hide it.
+- For a cost that grows with the printed value, read `large`.
+- For a cost per test file, read `files`. Its `baseline` includes loading `jest-snapshot` and creating the state, which Jest does for every test file.
+- For the cost of printing a diff, read `changed` and `wrapped`. They have one large snapshot that does not match.
+
+The benchmark does not cover inline snapshots, property matchers or `-u`.
 
 ## Tests
 
