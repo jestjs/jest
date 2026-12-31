@@ -84,6 +84,7 @@ export async function buildArgv(
   // Not after `--no-bail`.
   if (bail !== undefined && argv.bail) {
     argv.bail = bail;
+    argv.b = bail;
   }
 
   // maxWorkers is a scalar option, so repeated values should use the last one.
