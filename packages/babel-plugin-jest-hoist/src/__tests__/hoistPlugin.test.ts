@@ -1336,6 +1336,30 @@ function defineTests({
           `),
           error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
         },
+      'module name from an array above a loop that holds other code': {
+        code: formatResult(`
+          const names = ['./a', './b'];
+
+          for (let index = 0; index < names.length; index++) {
+            log(index);
+            jest.mock(names[index], () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an object that the code above fills, in a conditional statement without other code':
+        {
+          code: formatResult(`
+            const paths = {};
+            paths.a = './a';
+
+            if (condition) {
+              jest.mock(paths.a, () => 1);
+            }
+          `),
+          error: /it uses `paths`, which is declared in the same block/,
+        },
       'module name from a constant above a conditional statement with braces': {
         code: formatResult(`
           require('./b');

@@ -1826,6 +1826,31 @@ function setup(name) {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from an array above a loop that holds other code: module name from an array above a loop that holds other code 1`] = `
+
+const names = ['./a', './b'];
+
+for (let index = 0; index < names.length; index++) {
+  log(index);
+  jest.mock(names[index], () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const names = ['./a', './b'];
+for (let index = 0; index < names.length; index++) {
+  _getJestObj().mock(names[index], () => 1);
+  log(index);
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from an import that the CommonJS transform loads lazily: module name from an import that the CommonJS transform loads lazily 1`] = `
 
 import {name} from 'names';
@@ -4356,6 +4381,31 @@ function setup(name) {
   _getJestObj().mock(process.env.MODULE, () => 2);
   _getJestObj().mock(getName(), () => 3);
   require('x');
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from an array above a loop that holds other code: module name from an array above a loop that holds other code 1`] = `
+
+const names = ['./a', './b'];
+
+for (let index = 0; index < names.length; index++) {
+  log(index);
+  jest.mock(names[index], () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const names = ['./a', './b'];
+for (let index = 0; index < names.length; index++) {
+  _getJestObj().mock(names[index], () => 1);
+  log(index);
 }
 
 `;

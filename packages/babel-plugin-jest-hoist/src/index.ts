@@ -380,11 +380,10 @@ function writesThroughReference(reference: NodePath): boolean {
 
 // Code between an object or an array and the call can fill it, as in
 // `const paths = {}; paths.a = './a';`, and that code stays below the call.
-function assertNoUseAboveCall(
+function findUseAboveCall(
   moduleName: NodePath,
-  id: NodePath<Identifier>,
   collectedBindings: Array<Binding>,
-): void {
+): string | undefined {
   const callStart = moduleName.getStatementParent()?.node.start;
   const collected = new Set(
     collectedBindings.map(binding => binding.path.node),
@@ -421,24 +420,23 @@ function assertNoUseAboveCall(
           reference.findParent(path => path.isFunctionDeclaration()) != null,
       );
     if (isChangedByFunction) {
-      throw id.buildCodeFrameError(
+      return (
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
-          'a function of the file changes. The hoisted call can run before that function.\n' +
-          'Use a string, a constant that only the call uses, ' +
-          'or `jest.doMock`, which is not hoisted.\n',
-        ReferenceError,
+        'a function of the file changes. The hoisted call can run before that function.\n' +
+        'Use a string, a constant that only the call uses, ' +
+        'or `jest.doMock`, which is not hoisted.\n'
       );
     }
     if (isUsedAbove) {
-      throw id.buildCodeFrameError(
+      return (
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
-          'the code above the call also uses. The hoisted call runs before that code.\n' +
-          'Use a string, a constant that only the call uses, ' +
-          'or `jest.doMock`, which is not hoisted.\n',
-        ReferenceError,
+        'the code above the call also uses. The hoisted call runs before that code.\n' +
+        'Use a string, a constant that only the call uses, ' +
+        'or `jest.doMock`, which is not hoisted.\n'
       );
     }
   }
+  return undefined;
 }
 
 type PlaceOfVar = 'block of the call' | 'other block';
@@ -609,7 +607,15 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
           !readsVariableOfBlock(dependency),
       );
       if (canMove) {
-        assertNoUseAboveCall(moduleName, id, collectedBindings);
+        const useAboveCall = findUseAboveCall(moduleName, collectedBindings);
+        // A conditional statement with other code stays in place, below the
+        // code that fills the object. One that moves is checked in `post`.
+        if (useAboveCall != null && isAboveConditional) {
+          return;
+        }
+        if (useAboveCall != null) {
+          throw id.buildCodeFrameError(useAboveCall, ReferenceError);
+        }
         for (const node of collected) {
           hoistedVariables.add(node);
         }
