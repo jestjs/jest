@@ -283,7 +283,51 @@ describe('ParcelWatcher', () => {
 
       unsubscribed.resolve();
       await flush();
-      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(3);
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('subscribes again when the old subscription fails to close', async () => {
+      mockSubscriptions({
+        unsubscribe: () => Promise.reject(new Error('cannot unsubscribe')),
+      });
+      await waitReady(makeWatcher());
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes on with the next watcher when an error listener throws', async () => {
+      const subscribe = jest.mocked(parcelWatcher.subscribe);
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+      const reportError = subscribeCallback;
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+      const onError = jest.fn(() => {
+        throw new Error('listener failed');
+      });
+      watcher.on('error', onError);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        subscribe.mockRejectedValueOnce(new Error('backend gone'));
+      }
+
+      jest.useFakeTimers({doNotFake: ['setImmediate']});
+      reportError(new Error('events were dropped'), []);
+      reportOtherError(new Error('events were dropped'), []);
+      await flush();
+      await jest.advanceTimersByTimeAsync(2000);
+      await flush();
+      jest.useRealTimers();
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(subscribe).toHaveBeenLastCalledWith(
+        path.resolve('/other'),
+        expect.any(Function),
+        expect.anything(),
+      );
+      expect(subscribe).toHaveBeenCalledTimes(6);
     });
 
     it('keeps the other subscriptions until the new one is ready', async () => {

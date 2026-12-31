@@ -87,6 +87,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   private _subscription: AsyncSubscription | null = null;
   private _closed = false;
   private _resubscribed: Promise<void> = Promise.resolve();
+  private _resubscribeQueued = false;
   private _skipRetryDelay: (() => void) | undefined;
 
   constructor(root: string, opts: WatcherOptions) {
@@ -164,7 +165,13 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   }
 
   private _queueResubscribe(cause: Error): void {
-    lastResubscribe = lastResubscribe.then(() => this._resubscribe(cause));
+    if (this._resubscribeQueued) {
+      return;
+    }
+    this._resubscribeQueued = true;
+    lastResubscribe = lastResubscribe
+      .then(() => this._resubscribe(cause))
+      .catch(() => undefined);
     this._resubscribed = lastResubscribe;
   }
 
@@ -179,7 +186,10 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     );
     const oldSubscription = this._subscription;
     this._subscription = null;
-    await oldSubscription?.unsubscribe().catch(() => undefined);
+    try {
+      await oldSubscription?.unsubscribe();
+    } catch {}
+    this._resubscribeQueued = false;
     if (this._closed) {
       return;
     }
