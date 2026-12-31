@@ -28,4 +28,4 @@ node packages/jest-fake-timers/__benchmarks__/test.mts # every case, at two size
 node packages/jest-fake-timers/__benchmarks__/test.mts all # or few, advance, advance-legacy, step
 ```
 
-`all` and `few` show the cost per test of `useFakeTimers()` in `beforeEach`. `advance`, `advance-legacy` and `step` show the cost per timer. If that cost is clearly higher at the larger size, it grows faster than the number of tests or pending timers. `advance-legacy` and `step` always show this, because they search all pending timers for each timer that fires. Compare results from the same Node version, and alternate between the two revisions at least twice.
+`all` and `few` show the cost per test of `useFakeTimers()` in `beforeEach`. `advance`, `advance-legacy` and `step` show the cost per timer. If that cost is clearly higher at the larger size, it grows faster than the number of tests or pending timers. `advance-legacy` and `step` always show this, because they search all pending timers for each timer that fires. Compare results from the same Node version. `yarn compare-benchmark` does that for two revisions.

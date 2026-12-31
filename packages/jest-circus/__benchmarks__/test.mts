@@ -39,7 +39,7 @@
  * tests. `startup` is the same fixture with one test, because a file without
  * tests fails. `tests` is `total` minus `startup`, and includes what the rest
  * of Jest does per test, such as reporting its result. To compare two
- * revisions, read `tests`, and alternate between the two builds.
+ * revisions, use `yarn compare-benchmark`.
  *
  * `heap per test` comes from one more run of each size, with `--expose-gc` and
  * `--logHeapUsage`. It is the heap when the file's tests are done, minus the
@@ -50,6 +50,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
@@ -229,6 +230,16 @@ try {
           `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${testCount} tests: per test`,
+        unit: 'µs',
+        value: microsecondsPerTest,
+      });
+      reportResult({
+        name: `${name}, ${testCount} tests: heap per test`,
+        unit: 'B',
+        value: heapPerTest,
+      });
     }
   }
 } finally {
