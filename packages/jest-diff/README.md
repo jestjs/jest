@@ -378,6 +378,8 @@ Given an **array of `Diff` objects**, one for each line, `printDiffLines(diffs, 
 
 You might call this function to change the result of `diffLinesRaw` before you format it.
 
+In contrast to the `diffLinesUnified` function, `diffLinesRaw` and `printDiffLines` do **not** escape control characters, so they are printed as they are.
+
 ### Example of printDiffLines
 
 ```js
@@ -406,7 +408,7 @@ const difference = printDiffLines(changes);
 
 The default options are for the report when an assertion fails from the `expect` package used by Jest.
 
-For other applications, you can provide an options object as a third argument:
+For other applications, you can provide an options object as the last argument:
 
 - `diff(a, b, options)`
 - `diffStringsUnified(a, b, options)`
