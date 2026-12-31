@@ -35,7 +35,12 @@ import {
 } from '@jest/test-result';
 import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
-import {formatExecError, separateMessageFromStack} from 'jest-message-util';
+import {
+  flattenErrorStack,
+  formatExecError,
+  hasNestedErrors,
+  separateMessageFromStack,
+} from 'jest-message-util';
 import type {JestTestRunner, TestRunnerContext} from 'jest-runner';
 import {
   buildSnapshotResolver,
@@ -342,7 +347,7 @@ class TestScheduler {
               );
             }
 
-            // The parallel runner ignores errors of its listeners.
+            // The parallel runner doesn't wait for its listeners.
             await this._bailing;
           }
         } catch (error) {
@@ -500,22 +505,38 @@ class TestScheduler {
     aggregatedResults: AggregatedResult,
     allTests: Array<Test>,
   ): Promise<void> {
+    const errors: Array<any> = [];
     try {
       await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-    } finally {
-      // Perform global teardown if client configures `bail`
-      if (allTests.length > 0) {
-        this.didRunGlobalTeardown = true;
-        performance.mark('jest/globalTeardown:start');
-        await runGlobalHook({
-          allTests,
-          globalConfig: this._globalConfig,
-          moduleName: 'globalTeardown',
-        });
-        performance.mark('jest/globalTeardown:end');
-        exit(this._globalConfig.testFailureExitCode);
-      }
+    } catch (error) {
+      errors.push(error);
     }
+
+    // Perform global teardown if client configures `bail`
+    this.didRunGlobalTeardown = true;
+    performance.mark('jest/globalTeardown:start');
+    try {
+      await runGlobalHook({
+        allTests,
+        globalConfig: this._globalConfig,
+        moduleName: 'globalTeardown',
+      });
+    } catch (error) {
+      errors.push(error);
+    }
+    performance.mark('jest/globalTeardown:end');
+
+    // Throwing them would report them as failures of the next test file.
+    for (const error of errors) {
+      console.error(
+        chalk.red(
+          hasNestedErrors(error)
+            ? flattenErrorStack(error)
+            : error?.stack || error,
+        ),
+      );
+    }
+    exit(errors.length > 0 ? 1 : this._globalConfig.testFailureExitCode);
   }
 }
 

@@ -466,8 +466,7 @@ export default async function runJest({
     } catch (teardownError) {
       throw new AggregateError(
         [error, teardownError],
-        `${error}\n${teardownError}`,
-        {cause: teardownError},
+        'Jest: Got an error during the run, and another one running globalTeardown',
       );
     }
     throw error;

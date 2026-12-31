@@ -30,11 +30,15 @@ export async function run(
   } catch (error: any) {
     clearLine(process.stderr);
     clearLine(process.stdout);
-    if (error?.stack) {
-      console.error(chalk.red(error.stack));
-    } else {
-      console.error(chalk.red(error));
-    }
+    const {flattenErrorStack, hasNestedErrors} =
+      require('jest-message-util') as typeof import('jest-message-util');
+    console.error(
+      chalk.red(
+        hasNestedErrors(error)
+          ? flattenErrorStack(error)
+          : error?.stack || error,
+      ),
+    );
 
     exit(1);
     throw error;

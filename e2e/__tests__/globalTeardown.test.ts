@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as fs from 'graceful-fs';
 import {createDirectory} from 'jest-util';
 import {cleanup, runYarnInstall, writeFiles} from '../Utils';
-import runJest, {json as runWithJson} from '../runJest';
+import runJest, {json as runWithJson, runContinuous} from '../runJest';
 
 const DIR = path.join(tmpdir(), 'jest-global-teardown');
 const project1DIR = path.join(tmpdir(), 'jest-global-teardown-project-1');
@@ -145,6 +145,8 @@ test('globalTeardown works with ESM modules', () => {
 });
 
 describe('after an error', () => {
+  const count = (output: string, text: string) => output.split(text).length - 1;
+
   const teardown = (name: string, error?: string) =>
     `module.exports = () => {
       console.log('teardown ${name}');
@@ -178,12 +180,14 @@ describe('after an error', () => {
       'teardown two',
     ]);
     expect(stderr).toMatch(/globalTeardown - .*reason: one failed/);
+    expect(stderr).toMatch(/one[/\\]teardown\.js:3:/);
     expect(stderr).toMatch(/globalTeardown - .*reason: three failed/);
+    expect(stderr).toMatch(/three[/\\]teardown\.js:3:/);
     expect(exitCode).toBe(1);
   });
 
   test.each([
-    ['in band', ['--runInBand', 'a.test.js']],
+    ['in band', ['--runInBand']],
     ['with a worker', ['--maxWorkers=1', '--workerIdleMemoryLimit=1GB']],
     ['with two workers', ['--maxWorkers=2']],
   ])('it runs once if it throws after `--bail` %s', (_, args) => {
@@ -191,7 +195,10 @@ describe('after an error', () => {
       'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'b.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'package.json': JSON.stringify({
-        jest: {globalTeardown: '<rootDir>/teardown.js'},
+        jest: {
+          globalTeardown: '<rootDir>/teardown.js',
+          testFailureExitCode: 3,
+        },
       }),
       'teardown.js': teardown('ran', 'teardown failed'),
     });
@@ -199,7 +206,8 @@ describe('after an error', () => {
     const {exitCode, stderr, stdout} = runJest(errorDir, ['--bail', ...args]);
 
     expect(stdout).toBe('teardown ran');
-    expect(stderr).toContain('reason: teardown failed');
+    expect(count(stderr, 'reason: teardown failed')).toBe(1);
+    expect(stderr).toContain('teardown.js:3:');
     expect(exitCode).toBe(1);
   });
 
@@ -208,7 +216,10 @@ describe('after an error', () => {
       'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'b.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'package.json': JSON.stringify({
-        jest: {globalTeardown: '<rootDir>/teardown.js'},
+        jest: {
+          globalTeardown: '<rootDir>/teardown.js',
+          testFailureExitCode: 3,
+        },
       }),
       'teardown.js': `module.exports = async () => {
         console.log('teardown ran');
@@ -219,7 +230,7 @@ describe('after an error', () => {
     const {exitCode, stdout} = runJest(errorDir, ['--bail', '--maxWorkers=2']);
 
     expect(stdout).toBe('teardown ran');
-    expect(exitCode).toBe(1);
+    expect(exitCode).toBe(3);
   });
 
   test.each([
@@ -262,33 +273,78 @@ describe('after an error', () => {
     expect(exitCode).toBe(1);
   });
 
-  test.each([
-    ['', undefined],
-    [' and reports both errors', 'teardown failed'],
-  ])('it runs if a reporter throws%s', (_, teardownError) => {
+  const writeReporterThatThrows = (value: string, teardownError?: string) =>
     writeFiles(errorDir, {
-      'a.test.js': "test('passes', () => {});",
+      'a.test.js': "test('fails', () => { throw new Error('test failed'); });",
       'package.json': JSON.stringify({
         jest: {
           globalTeardown: '<rootDir>/teardown.js',
           reporters: ['<rootDir>/reporter.js'],
+          testFailureExitCode: 3,
         },
       }),
       'reporter.js': `module.exports = class {
         onRunComplete() {
-          throw new Error('reporter failed');
+          throw ${value};
         }
       };`,
       'teardown.js': teardown('ran', teardownError),
     });
 
-    const {exitCode, stderr, stdout} = runJest(errorDir);
+  describe.each([
+    ['', []],
+    [' after `--bail`', ['--bail']],
+  ])('if a reporter throws%s', (_, args) => {
+    test('it runs', () => {
+      writeReporterThatThrows("new Error('reporter failed')");
 
-    expect(stdout).toBe('teardown ran');
-    expect(stderr).toContain('reporter failed');
-    if (teardownError) {
-      expect(stderr).toContain(`reason: ${teardownError}`);
-    }
-    expect(exitCode).toBe(1);
+      const {exitCode, stderr, stdout} = runJest(errorDir, args);
+
+      expect(stdout).toBe('teardown ran');
+      expect(count(stderr, 'reporter failed')).toBe(1);
+      expect(stderr).toContain('reporter.js:3:');
+      expect(exitCode).toBe(1);
+    });
+
+    test('it runs, and both errors are reported', () => {
+      writeReporterThatThrows(
+        "new Error('reporter failed')",
+        'teardown failed',
+      );
+
+      const {exitCode, stderr, stdout} = runJest(errorDir, args);
+
+      expect(stdout).toBe('teardown ran');
+      expect(count(stderr, 'reporter failed')).toBe(1);
+      expect(stderr).toContain('reporter.js:3:');
+      expect(count(stderr, 'reason: teardown failed')).toBe(1);
+      expect(stderr).toContain('teardown.js:3:');
+      expect(exitCode).toBe(1);
+    });
+
+    test('it runs, and a value that is not an error is reported', () => {
+      writeReporterThatThrows("'reporter failed'");
+
+      const {exitCode, stderr, stdout} = runJest(errorDir, args);
+
+      expect(stdout).toBe('teardown ran');
+      expect(count(stderr, 'reporter failed')).toBe(1);
+      expect(exitCode).toBe(1);
+    });
+  });
+
+  test('it runs in watch mode, and both errors are reported', async () => {
+    writeReporterThatThrows("new Error('reporter failed')", 'teardown failed');
+
+    const testRun = runContinuous(errorDir, ['--watchAll', '--no-watchman']);
+    await testRun.waitUntil(({stderr}) => stderr.includes('teardown.js:3:'));
+    const {stderr, stdout} = testRun.getCurrentOutput();
+    await testRun.end();
+
+    expect(stdout.trim()).toBe('teardown ran');
+    // In the message and in the code frame.
+    expect(count(stderr, 'reporter failed')).toBe(2);
+    expect(stderr).toContain('reporter.js:3:');
+    expect(count(stderr, 'reason: teardown failed')).toBe(1);
   });
 });

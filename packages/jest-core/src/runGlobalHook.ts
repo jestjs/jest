@@ -74,7 +74,7 @@ export default async function runGlobalHook({
   if (teardownErrors.length > 1) {
     throw new AggregateError(
       teardownErrors,
-      teardownErrors.map(error => error.message).join('\n'),
+      `Jest: Got ${teardownErrors.length} errors running globalTeardown`,
     );
   }
   if (teardownErrors.length === 1) {
