@@ -322,6 +322,27 @@ function readsVariableOfImport(
   return root.type === 'Identifier';
 }
 
+// `p.a = 1`, `p.list.push(1)`, `p.count++` and `delete p.a` for a reference `p`.
+function writesThroughReference(reference: NodePath): boolean {
+  let target = reference;
+  while (
+    target.parentPath?.isMemberExpression() === true &&
+    target.key === 'object'
+  ) {
+    target = target.parentPath;
+  }
+  const {parentPath} = target;
+  if (target === reference || !parentPath) {
+    return false;
+  }
+  return (
+    (parentPath.isAssignmentExpression() && target.key === 'left') ||
+    parentPath.isUpdateExpression() ||
+    (parentPath.isUnaryExpression() && parentPath.node.operator === 'delete') ||
+    (parentPath.isCallExpression() && target.key === 'callee')
+  );
+}
+
 // Code between an object or an array and the call can fill it, as in
 // `const paths = {}; paths.a = './a';`, and that code stays below the call.
 function assertNoUseAboveCall(
@@ -358,6 +379,19 @@ function assertNoUseAboveCall(
         start < callStart
       );
     });
+    const writer = binding.referencePaths
+      .filter(writesThroughReference)
+      .map(reference => reference.getFunctionParent())
+      .find(fn => fn?.isFunctionDeclaration() === true);
+    if (writer) {
+      throw id.buildCodeFrameError(
+        `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
+          'a function of the file changes. The hoisted call can run before that function.\n' +
+          'Use a string, a constant that only the call uses, ' +
+          'or `jest.doMock`, which is not hoisted.\n',
+        ReferenceError,
+      );
+    }
     if (use) {
       throw id.buildCodeFrameError(
         `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
@@ -1192,7 +1226,7 @@ function findOtherCode(node: Node): Node | undefined {
 // is `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`.
 type SiblingVariable = {
   path: Array<string>;
-  kind: 'declared' | 'set';
+  kind: 'called' | 'declared' | 'set';
   requiredModule?: string;
 };
 
@@ -1349,6 +1383,7 @@ function getSiblingVariables(
   statement: NodePath,
   getterName: string,
   t: typeof babelCore.types,
+  withMethodCalls = false,
 ): Array<SiblingVariable> {
   const siblings = statement.container as Array<Node>;
   const variables = siblings
@@ -1365,6 +1400,17 @@ function getSiblingVariables(
     for (const path of getPathsThatNodeSets(node, t)) {
       if (!shadowed.has(path[0])) {
         variables.push({kind: 'set', path});
+      }
+    }
+    // A method can change its object, as `list.push('./a')` does.
+    if (
+      withMethodCalls &&
+      node.type === 'CallExpression' &&
+      node.callee.type === 'MemberExpression'
+    ) {
+      const path = getStaticPath(node.callee.object);
+      if (path && !shadowed.has(path[0])) {
+        variables.push({kind: 'called', path});
       }
     }
     const keys = t.VISITOR_KEYS[node.type] ?? [];
@@ -1467,6 +1513,20 @@ function overlaps(path: Array<string>, other: Array<string>): boolean {
   return path.slice(0, length).every((name, index) => name === other[index]);
 }
 
+// `list[0]` and `config.dir` read what `list.push()` and `config.load()` can
+// change. A call such as `path.join()` after `path.resolve()` does not.
+function readsObjectOfMethodCall(
+  object: Array<string>,
+  path: Array<string>,
+  node: Node,
+  parent: Node | null,
+): boolean {
+  const isCallee = parent?.type === 'CallExpression' && parent.callee === node;
+  return (
+    !isCallee && path.length <= object.length + 1 && overlaps(object, path)
+  );
+}
+
 type UseOfSiblingVariable = {node: Node; variable: SiblingVariable};
 
 function findUseOfSiblingVariable(
@@ -1493,7 +1553,11 @@ function findUseOfSiblingVariable(
           (t.isReferenced(node, parent) || setsVariable(parent, node)));
       const variable =
         isUse && !shadowed.has(path[0])
-          ? variables.find(candidate => overlaps(candidate.path, path))
+          ? variables.find(candidate =>
+              candidate.kind === 'called'
+                ? readsObjectOfMethodCall(candidate.path, path, node, parent)
+                : overlaps(candidate.path, path),
+            )
           : undefined;
       if (variable) {
         use = {node, variable};
@@ -1533,6 +1597,9 @@ function describeUse({kind, path, requiredModule}: SiblingVariable): string {
     return `it uses a value from \`${requiredModule}\`, which is loaded in the same block`;
   }
   const name = path.join('.');
+  if (kind === 'called') {
+    return `it uses \`${name}\`, and the code above it calls a method of \`${name}\``;
+  }
   return kind === 'declared'
     ? `it uses \`${name}\`, which is declared in the same block`
     : `it uses \`${name}\`, which the code above it sets`;
@@ -1924,15 +1991,16 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           }
 
           // A module name can read a value that the code above the call sets,
-          // as in `process.env.FILE = 'a'; jest.mock(process.env.FILE, ...)`.
+          // as in `process.env.FILE = 'a'; jest.mock(process.env.FILE, ...)`,
+          // or an object that it fills with a method call.
           if (
             getterName != null &&
             statementsWithComputedModuleName.has(mockStmt.node)
           ) {
             const use = findUseOfSiblingVariable(
               statement.node,
-              getSiblingVariables(statement, getterName, t).filter(
-                variable => variable.kind === 'set',
+              getSiblingVariables(statement, getterName, t, true).filter(
+                variable => variable.kind !== 'declared',
               ),
               t,
             );

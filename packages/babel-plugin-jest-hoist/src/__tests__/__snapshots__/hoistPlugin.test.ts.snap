@@ -1799,6 +1799,28 @@ paths.c = './c';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name that calls a method of an object that the code above the call uses: module name that calls a method of an object that the code above the call uses 1`] = `
+
+describe('a', () => {
+  fs.mkdirSync(path.resolve('b'));
+  jest.mock(path.join(__dirname, 'a'), () => 1);
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+describe('a', () => {
+  _getJestObj().mock(path.join(__dirname, 'a'), () => 1);
+  fs.mkdirSync(path.resolve('b'));
+});
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name that reads another value than the code above the call sets: module name that reads another value than the code above the call sets 1`] = `
 
 process.env.OTHER = './b';
@@ -4191,6 +4213,28 @@ function _getJestObj() {
   return jest;
 }
 paths.c = './c';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name that calls a method of an object that the code above the call uses: module name that calls a method of an object that the code above the call uses 1`] = `
+
+describe('a', () => {
+  fs.mkdirSync(path.resolve('b'));
+  jest.mock(path.join(__dirname, 'a'), () => 1);
+});
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+describe('a', () => {
+  _getJestObj().mock(path.join(__dirname, 'a'), () => 1);
+  fs.mkdirSync(path.resolve('b'));
+});
 
 `;
 

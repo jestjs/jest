@@ -1166,6 +1166,44 @@ function defineTests({
           `),
           error: /it uses `config.file`, which the code above it sets/,
         },
+      'module name that reads an array that the code above the call fills with a method':
+        {
+          code: formatResult(`
+            const list = [];
+
+            describe('a', () => {
+              list.push('./a');
+              jest.mock(list[0], () => 1);
+            });
+          `),
+          error:
+            /it uses `list`, and the code above it calls a method of `list`/,
+        },
+      'module name that calls a method of an object that the code above the call uses':
+        {
+          code: formatResult(`
+            describe('a', () => {
+              fs.mkdirSync(path.resolve('b'));
+              jest.mock(path.join(__dirname, 'a'), () => 1);
+            });
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name from an object that a function declaration fills': {
+        code: formatResult(`
+          const paths = {};
+          fill();
+
+          jest.mock(paths.a, () => 1);
+
+          function fill() {
+            paths.a = './a';
+          }
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `paths`, which a function of the file changes/,
+      },
       'module name that reads another value than the code above the call sets':
         {
           code: formatResult(`
