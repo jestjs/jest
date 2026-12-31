@@ -152,6 +152,36 @@ test('releases what a describe block closes over when the block finishes', async
   expect(retainedFixtures).toEqual([undefined]);
 });
 
+test('releases what tests and hooks in a nested describe use', async () => {
+  let fixtureReference!: WeakRef<object>;
+  let retainedFixture: object | undefined;
+
+  circusDescribe('uses a fixture', () => {
+    let fixture: object;
+    circusBeforeAll(() => {
+      fixture = {};
+      fixtureReference = new WeakRef(fixture);
+    });
+    circusDescribe('nested', () => {
+      circusBeforeEach(() => {
+        expect(fixture).toBeDefined();
+      });
+      circusTest('test', () => {
+        expect(fixture).toBeDefined();
+      });
+    });
+  });
+  circusTest('later test', async () => {
+    await collectGarbage();
+    retainedFixture = fixtureReference.deref();
+  });
+
+  const result = await run();
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(retainedFixture).toBeUndefined();
+});
+
 test('event handlers get test and hook functions until the describe block finishes', async () => {
   const testFn = () => {};
   const hookFn = () => {};

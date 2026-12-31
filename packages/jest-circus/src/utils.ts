@@ -483,6 +483,10 @@ const _getError = (
   return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
 };
 
+export const isNestedDescribe = (
+  describeBlock: Circus.DescribeBlock,
+): boolean => describeBlock.parent?.parent !== undefined;
+
 export const addErrorToEachTestUnderDescribe = (
   describeBlock: Circus.DescribeBlock,
   error: Circus.Exception,
