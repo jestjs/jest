@@ -5,8 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+const loadedLate = require('../loadedLate');
 const {covered} = require('../module');
 
 test('covered', () => {
   expect(covered()).toBe('covered');
+  expect(loadedLate.covered()).toBe('covered');
 });

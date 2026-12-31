@@ -196,30 +196,35 @@ describe('V8CoverageCollector', () => {
     ]);
   });
 
-  test('getResult() leaves out scripts loaded outside the sandbox before collection', async () => {
+  test('getResult() leaves out scripts loaded outside the sandbox before and during collection', async () => {
+    const loadScript = (scriptId: string, isDefault: boolean) => {
+      mockSession.emit('Debugger.scriptParsed', {
+        params: {executionContextAuxData: {isDefault}, scriptId},
+      });
+    };
     mockStartInstrumenting.mockImplementation(async () => {
-      for (const [scriptId, isDefault] of [
-        ['1', true],
-        ['2', false],
-      ]) {
-        mockSession.emit('Debugger.scriptParsed', {
-          params: {executionContextAuxData: {isDefault}, scriptId},
-        });
-      }
+      loadScript('1', true);
+      loadScript('2', false);
     });
-    mockStopInstrumenting.mockResolvedValue([
-      {functions: [], scriptId: '1', url: insideUrl},
-      {functions: [], scriptId: '2', url: insideUrl},
-    ]);
+    mockStopInstrumenting.mockResolvedValue(
+      ['1', '2', '3', '4'].map(scriptId => ({
+        functions: [],
+        scriptId,
+        url: insideUrl,
+      })),
+    );
 
     const {cache, entries} = makeTransformCache();
     entries.set(insidePath, transform('a'));
     const collector = new V8CoverageCollector(v8Options, config, cache);
     await collector.start();
+    loadScript('3', true);
+    loadScript('4', false);
     await collector.stop();
 
     expect(collector.getResult().map(({result}) => result.scriptId)).toEqual([
       '2',
+      '4',
     ]);
   });
 

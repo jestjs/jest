@@ -16,5 +16,6 @@ module.exports = class extends TestEnvironment {
 
   handleTestEvent() {
     uncovered();
+    require('./loadedLate').uncovered();
   }
 };

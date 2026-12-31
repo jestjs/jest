@@ -29,7 +29,7 @@ export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
   private readonly config: Config.ProjectConfig;
   private readonly transformCache: TransformCache;
-  private instrumenter: CoverageInstrumenter | undefined;
+  private instrumenter: InstrumenterWithSession | undefined;
   private readonly outerScriptIds = new Set<string>();
   private result: V8Coverage | undefined;
   private sources: Map<string, TransformResult> | undefined;
@@ -45,33 +45,39 @@ export class V8CoverageCollector {
   }
 
   async start(): Promise<void> {
-    this.instrumenter = new CoverageInstrumenter();
+    this.instrumenter = new CoverageInstrumenter() as InstrumenterWithSession;
     this.sources = new Map();
     this.outerScriptIds.clear();
 
-    const {session} = this.instrumenter as InstrumenterWithSession;
-    const recordOuterScript = ({
-      params,
-    }: InspectorNotification<Debugger.ScriptParsedEventDataType>) => {
-      const contextData = params.executionContextAuxData as
-        {isDefault?: boolean} | undefined;
-      if (contextData?.isDefault) {
-        this.outerScriptIds.add(params.scriptId);
-      }
-    };
-
-    // Enabling the debugger announces every script that is already loaded. The
-    // ones in the default context belong to Jest, e.g. a custom environment.
-    session.on('Debugger.scriptParsed', recordOuterScript);
+    // Enabling the debugger announces every script that is already loaded, and
+    // later ones as they load, e.g. from the `setup` of a custom environment.
+    this.instrumenter.session.on(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     await this.instrumenter.startInstrumenting();
-    session.off('Debugger.scriptParsed', recordOuterScript);
   }
+
+  private readonly recordOuterScript = ({
+    params,
+  }: InspectorNotification<Debugger.ScriptParsedEventDataType>): void => {
+    const contextData = params.executionContextAuxData as
+      {isDefault?: boolean} | undefined;
+    // Tests run in a context of their own, never in the default one.
+    if (contextData?.isDefault) {
+      this.outerScriptIds.add(params.scriptId);
+    }
+  };
 
   async stop(): Promise<void> {
     if (!this.instrumenter || !this.sources) {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
     this.result = await this.instrumenter.stopInstrumenting();
+    this.instrumenter.session.off(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     this.addTransforms(this.sources);
   }
 
@@ -147,6 +153,7 @@ export class V8CoverageCollector {
 
   reset(): void {
     this.sources?.clear();
+    this.outerScriptIds.clear();
     this.result = undefined;
     this.instrumenter = undefined;
   }

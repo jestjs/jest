@@ -4,6 +4,7 @@
   "jest": {
     "testEnvironment": "<rootDir>/environment.js",
     "collectCoverageFrom": [
+      "loadedLate.js",
       "module.js"
     ]
   }
