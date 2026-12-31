@@ -32,7 +32,7 @@ export default {
   modulePathIgnorePatterns: [
     '<rootDir>/\\.claude/',
     'examples/.*',
-    'packages/.*/build',
+    'packages/.*/build/',
     'packages/.*/tsconfig.*',
     'packages/jest-runtime/src/__tests__/test_root.*',
     'packages/jest-runtime/src/__tests__/test_esm_*',
@@ -66,7 +66,7 @@ export default {
     '/e2e/multi-project-babel',
     '/e2e/merge-shards',
     '\\.snap$',
-    '/packages/.*/build',
+    '/packages/.*/build/',
     '/packages/.*/src/__tests__/setPrettyPrint.ts',
     '/packages/jest-core/src/__tests__/test_root',
     '/packages/jest-haste-map/src/__tests__/haste_impl.js',

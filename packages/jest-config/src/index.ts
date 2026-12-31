@@ -24,6 +24,7 @@ export {replaceRootDirInPath} from './utils';
 export {default as defaults} from './Defaults';
 export {default as descriptions} from './Descriptions';
 export {constants};
+export type {ConfigLoader} from './readConfigFileAndSetRootDir';
 
 type ReadConfig = {
   configPath: string | null | undefined;
