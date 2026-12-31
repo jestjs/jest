@@ -57,15 +57,7 @@ function _getJestObj() {
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist call that reads a value in a switch case and a static block: call that reads a value in a switch case and a static block 1`] = `
-
-switch (process.env.MODE) {
-  case 'a':
-    require('a');
-    const file = 'a';
-    jest.mock(file, () => 1);
-    jest.mock('b', () => 1, {virtual: true});
-}
+exports[`babel 7 babel-plugin-jest-hoist call that reads a value in a class static block: call that reads a value in a class static block 1`] = `
 
 class Setup {
   static {
@@ -83,15 +75,6 @@ function _getJestObj() {
   const {jest} = require('@jest/globals');
   _getJestObj = () => jest;
   return jest;
-}
-switch (process.env.MODE) {
-  case 'a':
-    _getJestObj().mock('b', () => 1, {
-      virtual: true,
-    });
-    require('a');
-    const file = 'a';
-    _getJestObj().mock(file, () => 1);
 }
 class Setup {
   static {
@@ -665,35 +648,7 @@ jest.mock('some-module', () => {
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
-
-const useMock = true;
-if (useMock) jest.mock('./dep');
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-const useMock = true;
-if (useMock) _getJestObj().mock('./dep');
-
-`;
-
-exports[`babel 7 babel-plugin-jest-hoist statements without a block in a switch case and a static block: statements without a block in a switch case and a static block 1`] = `
-
-let useMock = false;
-
-switch (process.env.MODE) {
-  case 'a':
-    require('a');
-    useMock = true;
-    if (useMock) jest.mock('a');
-    jest.mock('b');
-}
+exports[`babel 7 babel-plugin-jest-hoist statement without a block in a class static block: statement without a block in a class static block 1`] = `
 
 class Setup {
   static {
@@ -712,14 +667,6 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
-let useMock = false;
-switch (process.env.MODE) {
-  case 'a':
-    _getJestObj().mock('b');
-    require('a');
-    useMock = true;
-    if (useMock) _getJestObj().mock('a');
-}
 class Setup {
   static {
     _getJestObj().mock('d');
@@ -728,6 +675,24 @@ class Setup {
     if (this.useMock) _getJestObj().mock('c');
   }
 }
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
 
 `;
 
@@ -874,13 +839,13 @@ function _getJestObj() {
 }
 switch (process.env.MOCK) {
   case 'a':
-    _getJestObj().mock('a');
     require('x');
+    _getJestObj().mock('a');
     break;
   default:
     const value = 1;
-    _getJestObj().mock('b', () => value);
     require('y');
+    _getJestObj().mock('b', () => value);
 }
 
 `;
@@ -1052,15 +1017,7 @@ function _getJestObj() {
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist call that reads a value in a switch case and a static block: call that reads a value in a switch case and a static block 1`] = `
-
-switch (process.env.MODE) {
-  case 'a':
-    require('a');
-    const file = 'a';
-    jest.mock(file, () => 1);
-    jest.mock('b', () => 1, {virtual: true});
-}
+exports[`babel 8 babel-plugin-jest-hoist call that reads a value in a class static block: call that reads a value in a class static block 1`] = `
 
 class Setup {
   static {
@@ -1078,15 +1035,6 @@ function _getJestObj() {
   const {jest} = require('@jest/globals');
   _getJestObj = () => jest;
   return jest;
-}
-switch (process.env.MODE) {
-  case 'a':
-    _getJestObj().mock('b', () => 1, {
-      virtual: true,
-    });
-    require('a');
-    const file = 'a';
-    _getJestObj().mock(file, () => 1);
 }
 class Setup {
   static {
@@ -1662,35 +1610,7 @@ jest.mock('some-module', () => {
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
-
-const useMock = true;
-if (useMock) jest.mock('./dep');
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-const useMock = true;
-if (useMock) _getJestObj().mock('./dep');
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist statements without a block in a switch case and a static block: statements without a block in a switch case and a static block 1`] = `
-
-let useMock = false;
-
-switch (process.env.MODE) {
-  case 'a':
-    require('a');
-    useMock = true;
-    if (useMock) jest.mock('a');
-    jest.mock('b');
-}
+exports[`babel 8 babel-plugin-jest-hoist statement without a block in a class static block: statement without a block in a class static block 1`] = `
 
 class Setup {
   static {
@@ -1709,14 +1629,6 @@ function _getJestObj() {
   _getJestObj = () => jest;
   return jest;
 }
-let useMock = false;
-switch (process.env.MODE) {
-  case 'a':
-    _getJestObj().mock('b');
-    require('a');
-    useMock = true;
-    if (useMock) _getJestObj().mock('a');
-}
 class Setup {
   static {
     _getJestObj().mock('d');
@@ -1725,6 +1637,24 @@ class Setup {
     if (this.useMock) _getJestObj().mock('c');
   }
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist statement without a block that reads a constant of its block: statement without a block that reads a constant of its block 1`] = `
+
+const useMock = true;
+if (useMock) jest.mock('./dep');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const useMock = true;
+if (useMock) _getJestObj().mock('./dep');
 
 `;
 
@@ -1871,13 +1801,13 @@ function _getJestObj() {
 }
 switch (process.env.MOCK) {
   case 'a':
-    _getJestObj().mock('a');
     require('x');
+    _getJestObj().mock('a');
     break;
   default:
     const value = 1;
-    _getJestObj().mock('b', () => value);
     require('y');
+    _getJestObj().mock('b', () => value);
 }
 
 `;

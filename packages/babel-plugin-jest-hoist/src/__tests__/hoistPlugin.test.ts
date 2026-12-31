@@ -125,16 +125,8 @@ function defineTests({
         snapshot: true,
       },
 
-      'call that reads a value in a switch case and a static block': {
+      'call that reads a value in a class static block': {
         code: formatResult(`
-          switch (process.env.MODE) {
-            case 'a':
-              require('a');
-              const file = 'a';
-              jest.mock(file, () => 1);
-              jest.mock('b', () => 1, {virtual: true});
-          }
-
           class Setup {
             static {
               require('c');
@@ -203,18 +195,8 @@ function defineTests({
         `),
         error: /Invalid variable access: value/,
       },
-      'statements without a block in a switch case and a static block': {
+      'statement without a block in a class static block': {
         code: formatResult(`
-          let useMock = false;
-
-          switch (process.env.MODE) {
-            case 'a':
-              require('a');
-              useMock = true;
-              if (useMock) jest.mock('a');
-              jest.mock('b');
-          }
-
           class Setup {
             static {
               require('c');

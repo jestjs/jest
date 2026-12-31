@@ -554,13 +554,14 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             path.node.body.unshift(...item.vars, ...item.calls);
           },
         },
+        // A call stays in place in a `case`, and its variables stay above it.
         SwitchCase: {
           enter() {
             stack.push({calls: [], vars: []});
           },
           exit(path) {
             const item = stack.pop()!;
-            path.node.consequent.unshift(...item.vars, ...item.calls);
+            path.node.consequent.unshift(...item.vars);
           },
         },
         CallExpression(callExpr: NodePath<CallExpression>) {
@@ -575,16 +576,11 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           // the enclosing control-flow statement, whose parent is a block.
           // Hoisting that statement would evaluate its condition before the
           // declarations it depends on, so only hoist a plain expression
-          // statement that sits directly in a block, a `switch` case or a
-          // class static block.
+          // statement that sits directly in a block or a class static block.
           if (
             !parent ||
             !mockStmt?.isExpressionStatement() ||
-            !(
-              parent.isBlock() ||
-              parent.isStaticBlock() ||
-              parent.isSwitchCase()
-            )
+            !(parent.isBlock() || parent.isStaticBlock())
           ) {
             return;
           }
