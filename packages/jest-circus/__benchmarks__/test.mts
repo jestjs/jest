@@ -7,13 +7,21 @@
 
 /**
  * Measures the fixed cost of each test, most of all in `jest-circus`. Every
- * case is one generated test file with many empty tests:
+ * case is one generated test file with many tests that do close to nothing:
  *
- *   concurrent  all tests in one `describe`, each an async `test.concurrent`
- *   flat        all tests in one `describe`
- *   hooks       all tests in one `describe` with a `beforeEach` and an
- *               `afterEach`
- *   nested      groups of 10 tests, each group inside 5 nested `describe` blocks
+ *   concurrent      all tests in one `describe`, each an async
+ *                   `test.concurrent`
+ *   fixtures        groups of 10 tests, each group in a `describe` with its own
+ *                   80 KB fixture from a `beforeAll`
+ *   flat            all tests in one `describe`
+ *   hooks           all tests in one `describe` with a `beforeEach` and an
+ *                   `afterEach`
+ *   nested          groups of 10 tests, each group inside 5 nested `describe`
+ *                   blocks
+ *   nestedFixtures  as `fixtures`, with the tests in a nested `describe`
+ *
+ * The two fixture cases are there for memory: a fixture that stays reachable
+ * until the file ends adds 8 KB per test to the heap.
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-circus` runs
  * inside the test file's vm context, and the test environment decides what a read
@@ -49,6 +57,28 @@ import {formatSamples, median} from '../../../benchmarks/samples.mts';
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];
 
+// A helper that defines the tests would be on their stacks, and keep the fixture.
+const createFixtureGroups = (wrapTests: (tests: string) => string) => `
+const TESTS_PER_GROUP = 10;
+const FIXTURE_LENGTH = 10_000;
+
+for (let start = 0; start < testCount; start += TESTS_PER_GROUP) {
+  const end = Math.min(start + TESTS_PER_GROUP, testCount);
+  describe('group ' + start, () => {
+    let fixture;
+    beforeAll(() => {
+      fixture = new Array(FIXTURE_LENGTH).fill(1.5);
+    });
+    ${wrapTests(`
+    for (let index = start; index < end; index++) {
+      test('test ' + index, () => {
+        if (fixture.length !== FIXTURE_LENGTH) throw new Error('no fixture');
+      });
+    }`)}
+  });
+}
+`;
+
 const CASES = {
   concurrent: `
 describe('concurrent', () => {
@@ -57,6 +87,7 @@ describe('concurrent', () => {
   }
 });
 `,
+  fixtures: createFixtureGroups(tests => tests),
   flat: `
 describe('flat', () => {
   for (let index = 0; index < testCount; index++) {
@@ -97,6 +128,9 @@ for (let start = 0; start < testCount; start += TESTS_PER_GROUP) {
   });
 }
 `,
+  nestedFixtures: createFixtureGroups(
+    tests => `describe('nested', () => {${tests}});`,
+  ),
 };
 
 const TEST_COUNT_REPORTER = path.resolve(
@@ -186,7 +220,7 @@ try {
 
       console.log(
         [
-          `${name.padEnd(10)} ${String(testCount).padStart(6)} tests`,
+          `${name.padEnd(14)} ${String(testCount).padStart(6)} tests`,
           `total ${total.toFixed(0)} ms`,
           `startup ${startup.toFixed(0)} ms`,
           `tests ${tests.toFixed(0)} ms`,

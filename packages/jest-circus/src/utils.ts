@@ -203,6 +203,7 @@ export const callAsyncCircusFn = (
   let completed = false;
 
   const {fn, asyncError} = testOrHook;
+  invariant(fn, 'Tests and hooks should have a function when they are called');
   const doneCallback = takesDoneCallback(fn);
   const context = getTestExecutionContext();
   const getTimeout = () =>
@@ -481,6 +482,10 @@ const _getError = (
 
   return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
 };
+
+export const isNestedDescribe = (
+  describeBlock: Circus.DescribeBlock,
+): boolean => describeBlock.parent?.parent !== undefined;
 
 export const addErrorToEachTestUnderDescribe = (
   describeBlock: Circus.DescribeBlock,

@@ -223,6 +223,10 @@ With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeou
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
 
+### Test and hook functions in `handleTestEvent`
+
+`jest-circus` releases the functions of a `describe` block's tests and hooks when the block finishes, so most of the variables they use can be garbage collected before the test file ends. A custom environment that reads `test.fn` or `hook.fn` in a later event, such as `run_finish`, gets `undefined`. Read it in an earlier event, such as `test_start` or `hook_start`. The types include `undefined` in every event, so TypeScript code needs a check there too.
+
 ### Functions in `testEnvironmentOptions`
 
 Workers can't receive functions, so in Jest 30 a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object) was missing from the options that the test environment got, or `null` if it was in an array, unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
