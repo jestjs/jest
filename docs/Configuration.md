@@ -1213,7 +1213,7 @@ If you also have specified [`rootDir`](#rootdir-string), the resolution of this 
 
 :::
 
-### `prettierPath` \[string]
+### `prettierPath` \[string | null]
 
 Default: `'prettier'`
 
