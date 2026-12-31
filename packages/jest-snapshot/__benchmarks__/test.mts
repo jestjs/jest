@@ -48,8 +48,8 @@ import {saveSnapshotFile} from '@jest/snapshot-utils';
 import {
   formatSamples,
   median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+  sampleJestWallTimes,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 const CASES = ['match', 'skip', 'write', 'changed', 'wrapped'] as const;
 type Case = (typeof CASES)[number];
@@ -176,7 +176,7 @@ module.exports = class ResultReporter {
         },
       );
       if (isDiffCase) {
-        // \`timeJest\` needs a zero exit code, and this failure is expected.
+        // \`sampleJestWallTimes\` needs a zero exit code, and this failure is expected.
         results.snapshot.failure = false;
       }
       if (name === 'write' && snapshots > 0) {
@@ -240,7 +240,10 @@ function timeCase(cwd: string, name: Case, count: number) {
   };
 
   fs.rmSync(snapshotPath, {force: true});
-  const baselineSamples = timeJest(cwd, {...env, BENCHMARK_SNAPSHOTS: 'false'});
+  const baselineSamples = sampleJestWallTimes(cwd, {
+    ...env,
+    BENCHMARK_SNAPSHOTS: 'false',
+  });
 
   const snapshotData = isDiffCase(name)
     ? {'diff 1': getUsersSnapshot(count)}
@@ -256,7 +259,10 @@ function timeCase(cwd: string, name: Case, count: number) {
     fs.rmSync(snapshotPath);
   }
 
-  const totalSamples = timeJest(cwd, {...env, BENCHMARK_SNAPSHOTS: 'true'});
+  const totalSamples = sampleJestWallTimes(cwd, {
+    ...env,
+    BENCHMARK_SNAPSHOTS: 'true',
+  });
 
   const actualFile = fs.readFileSync(
     name === 'write' ? writtenPath : snapshotPath,

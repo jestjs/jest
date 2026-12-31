@@ -42,8 +42,8 @@ import fs from 'graceful-fs';
 import {
   formatSamples,
   median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+  sampleJestWallTimes,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 const DEFAULT_PROPERTY_COUNTS = [200_000, 1_000_000];
 
@@ -175,7 +175,7 @@ try {
         const cwd = path.join(root, `${name}-${mode}`);
         writeFixture(cwd, name, mode, ballastSource);
 
-        const samples = timeJest(cwd, {
+        const samples = sampleJestWallTimes(cwd, {
           BENCHMARK_PROPERTIES: String(propertyCount),
         });
         const total = median(samples);

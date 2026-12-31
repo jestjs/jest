@@ -37,8 +37,8 @@ import fs from 'graceful-fs';
 import {
   formatSamples,
   median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+  sampleJestWallTimes,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 const PRETTY_FORMAT = path.resolve(
   import.meta.dirname,
@@ -161,7 +161,7 @@ ${testSource}`,
 }
 
 function timeCalls(cwd: string, count: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_CALLS: String(count),
     BENCHMARK_TESTS: '1',
     // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.

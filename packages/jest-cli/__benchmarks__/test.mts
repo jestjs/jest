@@ -34,8 +34,11 @@ import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {measureJest} from '../../../benchmarks/measureJest.mts';
-import {formatSamples, median} from '../../../benchmarks/timeJest.mts';
+import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
+import {
+  formatSamples,
+  median,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 type Case = {
   args: Array<string>;
@@ -130,7 +133,7 @@ function runJest(name: string, benchmarkCase: Case): Sample {
   // to be fast without workers.
   fs.rmSync(cacheDirectory, {force: true, recursive: true});
 
-  const {cpu, processes, stderr, stdout, wall} = measureJest(
+  const {cpu, processes, stderr, stdout, wall} = runJestWithCpuTime(
     getProject(name),
     [
       '--no-watchman',

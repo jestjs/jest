@@ -40,7 +40,7 @@ import {createRequire} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {measureJest} from '../../../benchmarks/measureJest.mts';
+import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -211,7 +211,7 @@ function runJest(
   workers: number,
   {load, warm}: {load: boolean; warm: boolean},
 ): Sample {
-  const {cpu, processes, wall} = measureJest(
+  const {cpu, processes, wall} = runJestWithCpuTime(
     project,
     [`--maxWorkers=${workers}`],
     {

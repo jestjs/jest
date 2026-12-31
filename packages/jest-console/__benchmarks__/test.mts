@@ -41,8 +41,8 @@ import fs from 'graceful-fs';
 import {
   formatSamples,
   median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+  sampleJestWallTimes,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 const DEFAULT_CALL_COUNTS = [2000, 20_000];
 
@@ -81,7 +81,7 @@ function timeCalls(name: Case, callCount: number) {
   const entry =
     /^ +console\.log\n +message (\d+)\n\n +at .*benchmark\.test\.js:5:13\)$/gm;
 
-  return timeJest(
+  return sampleJestWallTimes(
     root,
     {
       BENCHMARK_CALLS: String(callCount),

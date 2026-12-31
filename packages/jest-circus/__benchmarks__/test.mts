@@ -42,12 +42,12 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
 import {
   formatSamples,
-  measureJestHeap,
   median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+  sampleJestWallTimes,
+} from '../../../benchmarks/sampleJestWallTimes.mts';
 
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];
@@ -141,10 +141,10 @@ const createEnv = (count: number) => ({
 });
 
 const timeTests = (cwd: string, count: number) =>
-  timeJest(cwd, createEnv(count));
+  sampleJestWallTimes(cwd, createEnv(count));
 
 const measureHeap = (cwd: string, count: number) =>
-  measureJestHeap(cwd, createEnv(count))[0];
+  runJestWithHeapUsage(cwd, createEnv(count))[0];
 
 const args = process.argv.slice(2);
 const lastArg = args.at(-1);
