@@ -63,14 +63,14 @@ In CI mode, a snapshot that's **missing from the file** is a **failure** rather 
 
 ## Benchmark
 
-Run it when you change `SnapshotState`, or how `@jest/snapshot-utils` loads and saves snapshot files. It spawns the built CLI, so run `yarn build:js` first:
+Run it when you change `SnapshotState`, how `@jest/snapshot-utils` loads and saves snapshot files, or how `printSnapshot.ts` prints a diff. It spawns the built CLI, so run `yarn build:js` first:
 
 ```bash
 node packages/jest-snapshot/__benchmarks__/test.mts # every case
-node packages/jest-snapshot/__benchmarks__/test.mts skip # or match, write
+node packages/jest-snapshot/__benchmarks__/test.mts skip # or match, write, changed, wrapped
 ```
 
-If `per snapshot` is clearly higher at 10,000 snapshots than at 2,000, a cost grows faster than the number of snapshots. Compare the `snapshots` column at 10,000, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
+`changed` and `wrapped` print the diff of one large snapshot that does not match. If `per snapshot` is clearly higher at the larger size, a cost grows faster than the number of snapshots. `per object` is always higher at the larger size, because the line diff grows faster than its input. Compare the `snapshots` column at the larger size, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
 
 ## Tests
 
