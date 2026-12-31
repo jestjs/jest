@@ -41,7 +41,7 @@ import collectNodeHandles, {
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
 import exitAndWait from './lib/exitAndWait';
-import {printRunError, throwPrintedError} from './lib/runErrors';
+import {RunErrors, printRunError} from './lib/runErrors';
 import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
 import type {Filter, TestRunData} from './types';
@@ -235,6 +235,7 @@ export default async function runJest({
   onComplete,
   failedTestsCache,
   filter,
+  printError = printRunError,
 }: {
   globalConfig: Config.GlobalConfig;
   contexts: Array<TestContext>;
@@ -246,7 +247,10 @@ export default async function runJest({
   onComplete: (testResults: AggregatedResult) => void;
   failedTestsCache?: FailedTestsCache;
   filter?: Filter;
+  printError?: (error: unknown) => void;
 }): Promise<void> {
+  const errors = new RunErrors(printError);
+
   // Clear cache for required modules - there might be different resolutions
   // from Jest's config loading to running the tests
   Resolver.clearDefaultResolverCache();
@@ -425,12 +429,6 @@ export default async function runJest({
     performance.mark('jest/globalSetup:end');
   }
 
-  const errors: Array<unknown> = [];
-  // Printed right away, because a teardown that runs later can hang or exit.
-  const onError = (error: unknown) => {
-    errors.push(error);
-    printRunError(error);
-  };
   let results: AggregatedResult;
   let bailed = false;
   try {
@@ -474,14 +472,14 @@ export default async function runJest({
   } catch (error) {
     // For example, a reporter threw. What `globalSetup` started still has to be
     // stopped.
-    onError(error);
+    errors.add(error);
   }
 
   if (hasTests) {
     performance.mark('jest/globalTeardown:start');
     // A teardown that calls `process.exit(0)` must not hide an error.
     const failOnExit = () => {
-      if (errors.length > 0) {
+      if (errors.hasErrors) {
         process.exitCode ||= 1;
       }
     };
@@ -490,15 +488,15 @@ export default async function runJest({
       allTests,
       globalConfig,
       moduleName: 'globalTeardown',
-      onError,
+      onError: error => errors.add(error),
+      // This teardown can hang or exit, so print what went wrong before it.
+      onStart: () => errors.print(),
     });
     process.off('exit', failOnExit);
     performance.mark('jest/globalTeardown:end');
   }
 
-  if (errors.length > 0) {
-    throwPrintedError(errors[0]);
-  }
+  errors.throwFirst();
 
   if (bailed) {
     return exitAndWait(globalConfig.testFailureExitCode);

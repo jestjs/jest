@@ -17,12 +17,15 @@ export default async function runGlobalHook({
   globalConfig,
   moduleName,
   onError,
+  onStart,
 }: {
   allTests: Array<Test>;
   globalConfig: Config.GlobalConfig;
   moduleName: 'globalSetup' | 'globalTeardown';
   // The next modules run unless this throws.
   onError: (error: Error) => void;
+  // Called before each module runs.
+  onStart?: () => void;
 }): Promise<void> {
   const globalModulePaths = new Set(
     allTests.map(test => test.context.config[moduleName]),
@@ -37,6 +40,8 @@ export default async function runGlobalHook({
       if (!modulePath) {
         continue;
       }
+
+      onStart?.();
 
       const correctConfig = allTests.find(
         t => t.context.config[moduleName] === modulePath,

@@ -468,24 +468,65 @@ describe('after an error', () => {
     });
   });
 
-  test('`runCLI` rejects with the first error', () => {
-    writeReporterThatThrows("new Error('reporter failed')", 'teardown failed');
-    const core = require.resolve('@jest/core');
-    writeFiles(errorDir, {
-      'run.js': `const {isPrintedError, runCLI} = require(${JSON.stringify(core)});
+  describe('`runCLI` rejects, and `isPrintedError` tells if Jest printed the error', () => {
+    const runScript = (moduleName: string) => {
+      writeFiles(errorDir, {
+        'run.js': `const {isPrintedError, runCLI} = require(${JSON.stringify(
+          require.resolve(moduleName),
+        )});
         runCLI({}, [__dirname]).catch(error => {
           console.log(error.message, isPrintedError(error));
           console.log(isPrintedError(new Error('reporter failed')));
         });`,
+      });
+      return execa.sync(process.execPath, ['run.js'], {cwd: errorDir});
+    };
+
+    test.each(['@jest/core', 'jest'])('with the first error of `%s`', name => {
+      writeReporterThatThrows(
+        "new Error('reporter failed')",
+        'teardown failed',
+      );
+
+      const {stderr, stdout} = runScript(name);
+
+      expect(stdout).toBe('teardown ran\nreporter failed true\nfalse');
+      expect(count(stderr, 'reporter failed')).toBe(1);
+      expect(count(stderr, 'reason: teardown failed')).toBe(1);
     });
 
-    const {stdout} = execa.sync(process.execPath, ['run.js'], {cwd: errorDir});
+    test('without a teardown, Jest does not print it', () => {
+      writeReporterThatThrows("new Error('reporter failed')");
+      writeFiles(errorDir, {
+        'package.json': JSON.stringify({
+          jest: {reporters: ['<rootDir>/reporter.js']},
+        }),
+      });
 
-    expect(stdout).toBe('teardown ran\nreporter failed true\nfalse');
+      const {stderr, stdout} = runScript('@jest/core');
+
+      expect(stdout).toBe('reporter failed false\nfalse');
+      expect(stderr).not.toContain('reporter failed');
+    });
+
+    test('if only the last teardown throws, Jest does not print it', () => {
+      writeReporterThatThrows("new Error('unused')", 'teardown failed');
+      writeFiles(errorDir, {'reporter.js': 'module.exports = class {};'});
+
+      const {stderr, stdout} = runScript('@jest/core');
+
+      expect(stdout).toMatch(
+        /^teardown ran\nJest: Got error .*reason: teardown failed false\nfalse$/,
+      );
+      expect(stderr).not.toContain('teardown failed');
+    });
   });
 
   test('it runs in watch mode, and both errors are reported once', async () => {
-    writeReporterThatThrows("new Error('reporter failed')", 'teardown failed');
+    writeReporterThatThrows(
+      "new Error('reporter failed', {cause: new Error('the cause')})",
+      'teardown failed',
+    );
     const teardownError = 'reason: teardown failed';
 
     const testRun = runContinuous(errorDir, ['--watchAll', '--no-watchman']);
@@ -498,9 +539,39 @@ describe('after an error', () => {
 
     expect(stdout).toContain('teardown ran');
     const [firstRun, secondRun] = stderr.split(teardownError);
-    expect(count(firstRun, 'reporter failed')).toBe(1);
-    expect(firstRun).toContain('reporter.js:3:');
-    expect(count(secondRun, 'reporter failed')).toBe(1);
-    expect(secondRun).toContain('teardown.js:3:');
+    for (const output of [firstRun, secondRun]) {
+      // In the message, and in the code frames of the error and its cause.
+      expect(count(output, 'reporter failed')).toBe(3);
+      expect(output).toMatch(/> 3 \| +throw new Error\('reporter failed'/);
+      expect(output).toMatch(/Cause:\n\s+the cause/);
+    }
+  });
+
+  test('in watch mode, the same error of a later run is printed too', async () => {
+    writeReporterThatThrows("'same failure'");
+    writeFiles(errorDir, {
+      'package.json': JSON.stringify({
+        jest: {
+          globalTeardown: '<rootDir>/teardown.js',
+          reporters: ['<rootDir>/reporter.js'],
+          testResultsProcessor: '<rootDir>/processor.js',
+        },
+      }),
+      'processor.js': "module.exports = () => { throw 'same failure'; };",
+      'reporter.js': `module.exports = class {
+        onRunComplete() {
+          if (!globalThis.hasThrown) {
+            globalThis.hasThrown = true;
+            throw 'same failure';
+          }
+        }
+      };`,
+    });
+
+    const testRun = runContinuous(errorDir, ['--watchAll', '--no-watchman']);
+    await testRun.waitUntil(({stdout}) => stdout.includes('teardown ran'));
+    writeFiles(errorDir, {'a.test.js': "test('passes', () => {});"});
+    await testRun.waitUntil(({stderr}) => count(stderr, 'same failure') > 1);
+    await testRun.end();
   });
 });

@@ -383,6 +383,7 @@ export default async function watch(
           failedTestsCache.setTestResults(results.testResults);
         },
         outputStream,
+        printError,
         startRun,
         testWatcher,
       });
@@ -391,19 +392,23 @@ export default async function watch(
       isRunning = false;
 
       // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
-      // continuous watch mode execution. We need to reprint them to the
-      // terminal and give just a little bit of extra space so they fit below
-      // `preRunMessagePrint` message nicely.
+      // continuous watch mode execution.
       if (!isPrintedError(error)) {
-        console.error(
-          `\n\n${formatExecError(error as any, contexts[0].config, {
-            noStackTrace: false,
-          })}`,
-        );
+        printError(error);
       }
     }
 
     startRunForChangesDuringRun();
+  };
+
+  const printError = (error: unknown) => {
+    // We need to reprint errors to the terminal and give just a little bit of
+    // extra space so they fit below `preRunMessagePrint` message nicely.
+    console.error(
+      `\n\n${formatExecError(error as any, contexts[0].config, {
+        noStackTrace: false,
+      })}`,
+    );
   };
 
   const interruptRun = () => {
