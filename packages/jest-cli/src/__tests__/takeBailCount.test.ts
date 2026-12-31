@@ -16,6 +16,8 @@ test.each([
   [['-ib', '2'], 2, ['-i', '--bail=true']],
   [['-ib2'], 2, ['-i', '--bail=true']],
   [['-ib=2'], 2, ['-i', '--bail=true']],
+  [["--bail='2'"], 2, ['--bail=true']],
+  [['-ib="2"'], 2, ['-i', '--bail=true']],
   [['-iob', '2', 'false'], 2, ['-io', '--bail=true', 'false']],
   [['--bail=0'], 0, ['--bail=true']],
   [['--bail=2', '--bail=3'], 3, ['--bail=true', '--bail=true']],
@@ -38,6 +40,8 @@ test.each([
   [['--bail', 'foo', '2']],
   [['--bail', '--', '2']],
   [['--bail=true']],
+  [['--bail=true', '2']],
+  [['-nb', '2']],
   [["--bail='false'"]],
   [['--bails=2']],
   [['--bail2']],
@@ -72,6 +76,11 @@ test('keeps the number before options that only look similar', () => {
 
 test.each([
   ['--bail=', ''],
+  ["--bail='2", "'2"],
+  ['--bail=1\n2', '1\n2'],
+  ['--bail.foo=1', '--bail.foo=1'],
+  ['--bail.foo', '--bail.foo'],
+  ['-ib.foo=1', '-ib.foo=1'],
   ['--bail=oops', 'oops'],
   ['--bail=2.5', '2.5'],
   ['--bail=-1', '-1'],
@@ -79,7 +88,8 @@ test.each([
   ['-ib2x', '2x'],
   ['-ib=', ''],
 ])('rejects %s', (arg, value) => {
-  expect(() => takeBailCount([arg])).toThrow(
-    `The --bail option must be a number, true or false, but received "${value}".`,
-  );
+  expect(takeBailCount(['-i', arg])).toEqual({
+    args: ['-i', arg],
+    error: `The --bail option must be a number, true or false, but received ${JSON.stringify(value)}.`,
+  });
 });

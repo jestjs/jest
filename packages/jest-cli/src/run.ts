@@ -43,7 +43,10 @@ export async function run(
 }
 
 // Prints the help, the version, or what is wrong with the arguments.
-async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
+async function parseWithYargs(
+  rawArgv: Array<string>,
+  bailError?: string,
+): Promise<Config.Argv> {
   // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
   const {version: coreVersion} = require('@jest/core/package.json') as {
     version: string;
@@ -59,7 +62,12 @@ async function parseWithYargs(rawArgv: Array<string>): Promise<Config.Argv> {
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check)
+    .check(argv => {
+      if (bailError) {
+        throw new Error(bailError);
+      }
+      return args.check(argv as Config.Argv);
+    })
     .parse();
 }
 
@@ -67,10 +75,10 @@ export async function buildArgv(
   maybeArgv?: Array<string>,
 ): Promise<Config.Argv> {
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const {args: argvWithoutCount, bail} = takeBailCount(rawArgv);
+  const {args: argvWithoutCount, bail, error} = takeBailCount(rawArgv);
   const argv: Config.Argv =
-    parseValidArgv(argvWithoutCount) ??
-    (await parseWithYargs(argvWithoutCount));
+    (error ? null : parseValidArgv(argvWithoutCount)) ??
+    (await parseWithYargs(argvWithoutCount, error));
 
   // Not after `--no-bail`.
   if (bail !== undefined && argv.bail) {

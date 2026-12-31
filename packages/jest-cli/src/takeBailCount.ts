@@ -5,15 +5,30 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// `-ib` is short for `-i -b`. Only the last letter of a group can have a value,
-// which is after a `=`, or a number right after the letter.
-const BAIL_OPTION = /^(?:--bail(?==|$)|-([efiou]*)b)(?:=(.*)|(\d.*))?$/;
+import {options} from './args';
 
-// `--bail` works without a value, so it is a boolean for `yargs`, which reads
-// `--bail=2` as `false` and the `2` in `--bail 2` as a test path pattern.
+// `-ib` is short for `-i -b`. Only options without a value can come before `b`.
+const flags = Object.values(options)
+  .filter(({type}) => type === 'boolean')
+  .flatMap(({alias = []}) => alias)
+  .join('');
+const BAIL_OPTION = new RegExp(
+  `^(?:--bail|-(?<otherFlags>[${flags}]*)b)(?<property>\\.[^=]*)?(?:=(?<value>.*))?$`,
+  's',
+);
+const GROUP_WITH_BAIL = new RegExp(`^-[${flags}]*b`);
+
+const isCount = (value = '') => /^\d+$/.test(value);
+
+/**
+ * `--bail` works without a value, so it is a boolean for `yargs`, which reads
+ * `--bail=2` as `false` and the `2` in `--bail 2` as a test path pattern. This
+ * returns the number, and arguments for `yargs` that don't have it.
+ */
 export default function takeBailCount(rawArgv: Array<string>): {
   args: Array<string>;
   bail?: number;
+  error?: string;
 } {
   const args: Array<string> = [];
   let bail: number | undefined;
@@ -25,36 +40,47 @@ export default function takeBailCount(rawArgv: Array<string>): {
       break;
     }
 
-    const match = BAIL_OPTION.exec(arg);
-    const ownValue = match?.[2] ?? match?.[3];
-    const value = match ? (ownValue ?? rawArgv[i + 1]) : undefined;
-    if (value !== undefined && /^\d+$/.test(value)) {
-      bail = Number(value);
-      if (match?.[1]) {
-        args.push(`-${match[1]}`);
-      }
-      // Last and with a value, so that `yargs` doesn't use the next argument as
-      // one.
-      args.push('--bail=true');
-      if (ownValue === undefined) {
-        i++;
-      }
-    } else {
-      if (
-        ownValue !== undefined &&
-        !/^(['"]?)(?:true|false)\1$/.test(ownValue)
-      ) {
-        throw new Error(
-          `The --bail option must be a number, true or false, but received "${ownValue}".`,
-        );
-      }
-      // `-bi` is a group too, but `b` can only take a value at the end of one.
-      if (match || /^-[efiou]*b/.test(arg)) {
-        // The last one counts, and this one has no number.
+    // `-b2` is short for `-b=2`.
+    const match = BAIL_OPTION.exec(arg.replace(/^(-[a-z]*b)(?=\d)/, '$1='));
+    if (!match) {
+      if (GROUP_WITH_BAIL.test(arg)) {
+        // In `-bi`, `b` has no number, and the last `--bail` counts.
         bail = undefined;
       }
       args.push(arg);
+      continue;
     }
+
+    const {property} = match.groups!;
+    // `yargs` removes quotes around a value.
+    const value = match.groups!.value?.replace(/^(['"])(.*)\1$/s, '$2');
+
+    if (
+      property ||
+      (value !== undefined && !/^(?:\d+|true|false)$/.test(value))
+    ) {
+      return {
+        args: rawArgv,
+        error: `The --bail option must be a number, true or false, but received ${JSON.stringify(property ? arg : value)}.`,
+      };
+    }
+
+    if (isCount(value)) {
+      bail = Number(value);
+    } else if (value === undefined && isCount(rawArgv[i + 1])) {
+      i++;
+      bail = Number(rawArgv[i]);
+    } else {
+      bail = undefined;
+      args.push(arg);
+      continue;
+    }
+
+    if (match.groups!.otherFlags) {
+      args.push(`-${match.groups!.otherFlags}`);
+    }
+    // With a value, so that `yargs` doesn't use the next argument as one.
+    args.push('--bail=true');
   }
 
   return {args, bail};
