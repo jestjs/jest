@@ -35,6 +35,9 @@ import SearchSource from './SearchSource';
 import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
 import createContext from './lib/createContext';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from './lib/getResultsOrExit';
 import isValidPath from './lib/isValidPath';
 import {isPrintedError} from './lib/runErrors';
 import updateGlobalConfig from './lib/updateGlobalConfig';
@@ -347,9 +350,10 @@ export default async function watch(
     hasChangesDuringRun = false;
     const configs = contexts.map(context => context.config);
     const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+    void exitIfChangedFilesFailed(changedFilesPromise);
 
     try {
-      await runJest({
+      const outcome = await runJest({
         changedFilesPromise,
         contexts,
         failedTestsCache,
@@ -387,6 +391,7 @@ export default async function watch(
         startRun,
         testWatcher,
       });
+      await getResultsOrExit(outcome);
     } catch (error) {
       // `onComplete` is not called when `runJest` throws before the end.
       isRunning = false;

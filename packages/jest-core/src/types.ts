@@ -6,6 +6,7 @@
  */
 
 import type {AggregatedResult, Test, TestContext} from '@jest/test-result';
+import type {ChangedFiles} from 'jest-changed-files';
 
 export type Stats = {
   roots: number;
@@ -39,6 +40,14 @@ export type Filter = (testPaths: Array<string>) => Promise<{
   filtered: Array<string>;
 }>;
 
+export type ChangedFilesFailure = {
+  kind: 'changed-files-failed';
+  message: string;
+};
+
+export type ChangedFilesResult = ChangedFiles | ChangedFilesFailure;
+
 export type RunOutcome =
+  | ChangedFilesFailure
   | {kind: 'completed'; results: AggregatedResult}
   | {kind: 'interrupted'; results: AggregatedResult};

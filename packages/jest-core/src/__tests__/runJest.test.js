@@ -166,8 +166,14 @@ describe('runJest with changed files', () => {
 });
 
 describe('runJest outcome', () => {
-  const run = ({interrupted = false, ...globalConfig}) =>
+  const run = ({
+    changedFilesPromise,
+    interrupted = false,
+    onComplete,
+    ...globalConfig
+  }) =>
     runJest({
+      changedFilesPromise,
       contexts: [],
       globalConfig: {
         passWithNoTests: true,
@@ -177,6 +183,7 @@ describe('runJest outcome', () => {
         testSequencer: require.resolve('@jest/test-sequencer'),
         ...globalConfig,
       },
+      onComplete,
       outputStream: {write: jest.fn()},
       startRun: jest.fn(),
       testWatcher: {
@@ -201,6 +208,16 @@ describe('runJest outcome', () => {
         testResultsProcessor: 'replacing-results-processor',
       }),
     ).resolves.toEqual({kind: 'interrupted', results: {replaced: true}});
+  });
+
+  test('is the failure to find the changed files, without a run', async () => {
+    const failure = {kind: 'changed-files-failed', message: 'bad revision'};
+    const onComplete = jest.fn();
+
+    await expect(
+      run({changedFilesPromise: Promise.resolve(failure), onComplete}),
+    ).resolves.toEqual(failure);
+    expect(onComplete).not.toHaveBeenCalled();
   });
 
   test('is `completed` with empty results for `listTests`', async () => {

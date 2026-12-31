@@ -13,7 +13,6 @@ import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import type {AggregatedResult, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
-import type {ChangedFilesPromise} from 'jest-changed-files';
 import {readConfigs} from 'jest-config';
 import type {IHasteMap} from 'jest-haste-map';
 import Runtime from 'jest-runtime';
@@ -26,10 +25,13 @@ import getProjectNamesMissingWarning from '../getProjectNamesMissingWarning';
 import getSelectProjectsMessage from '../getSelectProjectsMessage';
 import createContext from '../lib/createContext';
 import exitAndWait from '../lib/exitAndWait';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from '../lib/getResultsOrExit';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
 import runJest from '../runJest';
-import type {Filter} from '../types';
+import type {ChangedFilesResult, Filter} from '../types';
 import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
@@ -189,6 +191,7 @@ const _run10000 = async (
   // Queries to hg/git can take a while, so we need to start the process
   // as soon as possible, so by the time we need the result it's already there.
   const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+  void exitIfChangedFilesFailed(changedFilesPromise);
   if (changedFilesPromise) {
     performance.mark('jest/getChangedFiles:start');
     changedFilesPromise.finally(() => {
@@ -297,14 +300,14 @@ const runWithoutWatch = async (
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
   outputStream: WriteStream,
-  changedFilesPromise?: ChangedFilesPromise,
+  changedFilesPromise?: Promise<ChangedFilesResult>,
   filter?: Filter,
 ): Promise<AggregatedResult> => {
   const run = async (): Promise<AggregatedResult> => {
     if (!globalConfig.listTests) {
       preRunMessagePrint(outputStream);
     }
-    const {results} = await runJest({
+    const outcome = await runJest({
       changedFilesPromise,
       contexts,
       failedTestsCache: undefined,
@@ -316,7 +319,7 @@ const runWithoutWatch = async (
       },
       testWatcher: new TestWatcher({isWatchMode: false}),
     });
-    return results;
+    return getResultsOrExit(outcome);
   };
   return run();
 };

@@ -51,13 +51,16 @@ jest.doMock(
       const pendingRun = runJestMock.apply(null, args);
 
       if (pendingRun instanceof Promise) {
-        return pendingRun.then(() => onComplete(results));
+        return pendingRun.then(outcome => {
+          onComplete(results);
+          return outcome ?? {kind: 'completed', results};
+        });
       }
 
       // Call the callback
       onComplete(results);
 
-      return Promise.resolve();
+      return Promise.resolve({kind: 'completed', results});
     },
 );
 
