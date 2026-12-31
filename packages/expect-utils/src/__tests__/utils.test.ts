@@ -669,6 +669,23 @@ describe('subsetEquality()', () => {
       expect(subsetEquality(received, createTree('a'))).toBe(true);
       expect(subsetEquality(received, createTree('b'))).toBe(false);
     });
+
+    test('compares a circular reference that leads to a different received object', () => {
+      type Node = {name: string; next?: Node};
+      const createLoop = (name: string) => {
+        const node: Node = {name};
+        node.next = node;
+        return node;
+      };
+      const subset = createLoop('a');
+
+      expect(subsetEquality({name: 'a', next: createLoop('a')}, subset)).toBe(
+        true,
+      );
+      expect(subsetEquality({name: 'a', next: createLoop('b')}, subset)).toBe(
+        false,
+      );
+    });
   });
 
   describe('matching subsets with symbols', () => {
