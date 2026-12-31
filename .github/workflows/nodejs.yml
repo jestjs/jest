@@ -5,32 +5,34 @@ on:
     branches:
       - main
   pull_request:
+    # A run for `closed` skips every job and only cancels the PR's run in progress
+    types: [opened, synchronize, reopened, closed]
   merge_group:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
   contents: read # to fetch code (actions/checkout)
 
 jobs:
-  # Every other job needs one of these, so all of them skip the release PR
+  # Every other job needs one of these, so all of them skip the release PR and closed PRs
   prepare-yarn-cache-ubuntu:
     if: >-
-      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+      github.event.action != 'closed' && (github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository)
     uses: $/.github/workflows/prepare-cache.yml
     with:
       os: ubuntu-latest
   prepare-yarn-cache-macos:
     if: >-
-      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+      github.event.action != 'closed' && (github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository)
     uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
     if: >-
-      github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+      github.event.action != 'closed' && (github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository)
     uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest
@@ -52,16 +54,17 @@ jobs:
         run: yarn --immutable
       - name: build
         run: yarn build
-      - name: ts integration
-        run: yarn test-ts --selectProjects ts-integration
-      - name: type tests
-        run: yarn test-types --target '>=5.7 <6.0' # For documentation, see: https://tstyche.org/guides/typescript-versions
-      - name: verify TypeScript@5.7 compatibility
-        run: yarn verify-old-ts
-      - name: run ESLint with type info
-        run: yarn lint-ts-files
-      - name: Run tests depending on type information
-        run: yarn test-with-type-info
+      - parallel:
+          - name: ts integration
+            run: yarn test-ts --selectProjects ts-integration
+          - name: type tests
+            run: yarn test-types --target '>=5.7 <6.0' # For documentation, see: https://tstyche.org/guides/typescript-versions
+          - name: verify TypeScript@5.7 compatibility
+            run: yarn verify-old-ts
+          - name: run ESLint with type info
+            run: yarn lint-ts-files
+          - name: Run tests depending on type information
+            run: yarn test-with-type-info
 
   static-checks:
     name: Static Checks (Lint, Typecheck, Yarn Validate)
@@ -82,24 +85,27 @@ jobs:
         run: yarn build:ts
       - name: build JavaScript
         run: yarn build:js
-      - name: typecheck examples
-        run: yarn typecheck:examples
-      - name: typecheck scripts
-        run: yarn typecheck:scripts
-      - name: typecheck tests
-        run: yarn typecheck:tests
-      - name: verify Yarn PnP compatibility
-        run: yarn verify-pnp
-      - name: run eslint
-        run: yarn lint
-      - name: run prettier
-        run: yarn lint:prettier:ci
-      - name: check copyright headers
-        run: yarn check-copyright-headers
-      - name: 'Check for unmet constraints (fix w/ "yarn constraints --fix")'
-        run: yarn constraints
-      - name: 'Check for duplicate dependencies (fix w/ "yarn dedupe")'
-        run: yarn dedupe --check
+      - parallel:
+          - name: typecheck benchmarks
+            run: yarn typecheck:benchmarks
+          - name: typecheck examples
+            run: yarn typecheck:examples
+          - name: typecheck scripts
+            run: yarn typecheck:scripts
+          - name: typecheck tests
+            run: yarn typecheck:tests
+          - name: verify Yarn PnP compatibility
+            run: yarn verify-pnp
+          - name: run eslint
+            run: yarn lint
+          - name: run prettier
+            run: yarn lint:prettier:ci
+          - name: check copyright headers
+            run: yarn check-copyright-headers
+          - name: 'Check for unmet constraints (fix w/ "yarn constraints --fix")'
+            run: yarn constraints
+          - name: 'Check for duplicate dependencies (fix w/ "yarn dedupe")'
+            run: yarn dedupe --check
 
   test-ubuntu:
     uses: $/.github/workflows/test.yml
@@ -123,7 +129,7 @@ jobs:
     with:
       os: macos-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
   test-windows:
     uses: $/.github/workflows/test.yml
@@ -136,7 +142,7 @@ jobs:
     with:
       os: windows-latest
       shard: ${{ matrix.shard }}
-      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x"]' }}
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
       jasmine: ${{ github.event_name != 'pull_request' }}
 
   test-leak:
@@ -170,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [22.x, 24.x, 26.x]
+        node-version: [22.x, 24.x, 26.x, 27.x]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,6 +186,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
+          allow-alpha: true
           cache: yarn
       - name: install
         run: yarn --immutable
@@ -198,7 +205,7 @@ jobs:
       - name: map coverage
         run: node ./scripts/mapCoverage.mjs
         if: always()
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: always()
         with:
           directory: ./coverage
@@ -212,6 +219,21 @@ jobs:
           file: coverage-cobertura/cobertura-coverage.xml
           label: jest-runtime-vm-modules/node-${{ matrix.node-version }}
           language: TypeScript
+
+  test-runtime-vm-modules-macos:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-macos
+    name: macOS with --experimental-vm-modules (jest-runtime)
+    with:
+      os: macos-latest
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
+  test-runtime-vm-modules-windows:
+    uses: $/.github/workflows/test-runtime-vm-modules.yml
+    needs: prepare-yarn-cache-windows
+    name: Windows with --experimental-vm-modules (jest-runtime)
+    with:
+      os: windows-latest
+      node-versions: ${{ github.event_name == 'pull_request' && '["26.x"]' || '["22.x", "24.x", "26.x", "27.x"]' }}
 
   test-watchman:
     name: Node LTS on Ubuntu with watchman
@@ -285,7 +307,7 @@ jobs:
       - name: map coverage
         run: node ./scripts/mapCoverage.mjs
         if: always()
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: always()
         with:
           directory: ./coverage

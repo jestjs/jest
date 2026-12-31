@@ -20,21 +20,13 @@
   },
   "peerDependencies": {
     "@babel/core": "^7.11.0 || ^8.0.0-0",
-    "@types/node": "*",
-    "esbuild-register": ">=3.4.0",
-    "ts-node": ">=9.0.0"
+    "@types/node": "*"
   },
   "peerDependenciesMeta": {
     "@babel/core": {
       "optional": true
     },
     "@types/node": {
-      "optional": true
-    },
-    "esbuild-register": {
-      "optional": true
-    },
-    "ts-node": {
       "optional": true
     }
   },
@@ -57,7 +49,6 @@
     "jest-runner": "workspace:*",
     "jest-util": "workspace:*",
     "jest-validate": "workspace:*",
-    "parse-json": "^5.2.0",
     "pretty-format": "workspace:*",
     "slash": "^3.0.0",
     "strip-json-comments": "^3.1.1"
@@ -66,11 +57,9 @@
     "@babel/core": "^7.27.4",
     "@jest/test-utils": "workspace:*",
     "@types/graceful-fs": "^4.1.9",
+    "@types/node": "*",
     "@types/parse-json": "^4.0.2",
-    "esbuild": "^0.28.0",
-    "esbuild-register": "^3.6.0",
     "semver": "^7.7.2",
-    "ts-node": "^10.5.0",
     "typescript": "^5.8.3"
   },
   "engines": {

@@ -79,6 +79,16 @@ describe('Runtime requireModule', () => {
     expect(exports.parent).toBeNull();
   });
 
+  it('keeps `module.parent` after the module registry is reset', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children[0].parent).toBe(parentModule);
+  });
+
   it('resolve module.parent.require correctly', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(
@@ -369,6 +379,30 @@ describe('Runtime requireModule', () => {
     expect(() =>
       runtime.requireModule(runtime.__mockRootPath, 'throwing'),
     ).toThrow('throwing');
+  });
+
+  it('handles directory paths with and without a trailing separator in module.createRequire', async () => {
+    const runtime = await createRuntime(__filename);
+    const Module = runtime.requireModule(runtime.__mockRootPath, 'node:module');
+    const directory = path.dirname(runtime.__mockRootPath);
+    const url = pathToFileURL(directory + path.sep);
+    const request = './create_require_module';
+
+    for (const base of [`${directory}/`, url, url.href]) {
+      const customRequire = Module.createRequire(base);
+      expect(customRequire(request).foo).toBe('foo');
+      expect(customRequire.resolve(request)).toBe(
+        path.join(directory, 'create_require_module.js'),
+      );
+      expect(customRequire.resolve.paths(request)).toEqual([directory]);
+    }
+
+    expect(
+      Module.createRequire(`${directory}\\`).resolve.paths(request),
+    ).toEqual([path.sep === '\\' ? directory : path.dirname(directory)]);
+    expect(Module.createRequire(directory).resolve.paths(request)).toEqual([
+      path.dirname(directory),
+    ]);
   });
 
   it('overrides module.createRequire', async () => {

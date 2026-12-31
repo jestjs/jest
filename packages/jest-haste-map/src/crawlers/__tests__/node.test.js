@@ -48,11 +48,8 @@ jest.mock('graceful-fs', () => {
           isSymbolicLink() {
             return slash(path).endsWith('symlink');
           },
-          mtime: {
-            getTime() {
-              return mtime++;
-            },
-          },
+          // Node gives fractions here, and rounds them for `mtime`.
+          mtimeMs: mtime++ - 0.4,
           size,
         }),
       0,
@@ -380,6 +377,43 @@ describe('node crawler', () => {
     );
     expect(removedFiles).toEqual(new Map());
   });
+
+  it.each([false, true])(
+    'prunes node_modules according to retainAllFiles (%s)',
+    async retainAllFiles => {
+      const fs = require('graceful-fs');
+      const path = require('path');
+      nodeCrawl = require('../node').nodeCrawl;
+
+      const directories = ['node_modules', 'node_modules-backup', 'pears'].map(
+        name => ({
+          isDirectory: () => true,
+          isFile: () => false,
+          isSymbolicLink: () => false,
+          name,
+        }),
+      );
+      fs.readdir.mockImplementation((dir, options, callback) => {
+        const entries = path.basename(dir) === 'project' ? directories : [];
+        process.nextTick(callback, null, entries);
+      });
+
+      await nodeCrawl({
+        data: {files: new Map()},
+        extensions: ['js'],
+        forceNodeFilesystemAPI: true,
+        ignore: pearMatcher,
+        retainAllFiles,
+        rootDir,
+        roots: [rootDir],
+      });
+
+      const reads = fs.readdir.mock.calls.map(([dir]) => path.basename(dir));
+      expect(reads).toContain('node_modules-backup');
+      expect(reads).not.toContain('pears');
+      expect(reads.includes('node_modules')).toBe(retainAllFiles);
+    },
+  );
 
   it('completes with empty roots', async () => {
     nodeCrawl = require('../node').nodeCrawl;

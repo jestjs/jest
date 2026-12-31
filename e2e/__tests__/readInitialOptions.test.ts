@@ -50,8 +50,12 @@ describe('readInitialOptions', () => {
   test.each([
     ['js-config', 'jest.config.js', 'jest.config.js'],
     ['pkg-config', 'package.json', 'package.json'],
-    ['ts-node-config', 'jest.config.ts', 'jest.config.ts'],
-    ['ts-esbuild-register-config', 'jest.config.ts', 'jest.config.ts'],
+    ['ts-config', 'jest.config.ts', 'jest.config.ts'],
+    [
+      'ts-custom-loader-config',
+      'jest.config.ts',
+      'jest.config.ts with options',
+    ],
     ['mjs-config', 'jest.config.mjs', 'jest.config.mjs'],
     ['json-config', 'jest.config.json', 'jest.config.json'],
     ['async-config', 'jest.config.js', 'async-config'],

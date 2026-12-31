@@ -66,6 +66,62 @@ test('run for "onlyChanged" and "changedSince"', () => {
   );
 });
 
+describe('without a repository', () => {
+  beforeEach(() => {
+    writeFiles(DIR, {
+      '.watchmanconfig': '',
+      '__tests__/file1.test.js': "test('file1', () => {});",
+      'package.json': '{}',
+    });
+  });
+
+  test.each([
+    ['--onlyChanged'],
+    ['--lastCommit'],
+    ['--changedSince=main'],
+    ['--changedFilesWithAncestor'],
+  ])('%s fails', flag => {
+    const {exitCode, stderr, stdout} = runJest(DIR, [flag]);
+
+    expect(stderr).toContain('Jest can only find uncommitted changed files');
+    expect(stderr).toContain('Run with `--passWithNoTests`');
+    expect(stdout).toBe('');
+    expect(exitCode).toBe(1);
+  });
+
+  test('`--listTests` fails instead of printing an empty list', () => {
+    const {exitCode, stdout} = runJest(DIR, ['-o', '--listTests']);
+
+    expect(stdout).toBe('');
+    expect(exitCode).toBe(1);
+  });
+
+  test('`--passWithNoTests` passes', () => {
+    const {exitCode, stderr} = runJest(DIR, ['-o', '--passWithNoTests']);
+
+    expect(stderr).toContain('Jest can only find uncommitted changed files');
+    expect(exitCode).toBe(0);
+  });
+
+  test('`--passWithNoTests` keeps the message out of the test list', () => {
+    const {exitCode, stdout} = runJest(DIR, [
+      '-o',
+      '--passWithNoTests',
+      '--listTests',
+    ]);
+
+    expect(stdout).toBe('');
+    expect(exitCode).toBe(0);
+  });
+
+  test('`--watch` fails with its own message', () => {
+    const {exitCode, stderr} = runJest(DIR, ['--watch']);
+
+    expect(stderr).toContain('--watch is not supported without git/hg');
+    expect(exitCode).toBe(1);
+  });
+});
+
 test('run only changed files', () => {
   writeFiles(DIR, {
     '.watchmanconfig': '',
@@ -76,8 +132,8 @@ test('run only changed files', () => {
   let stderr;
   let stdout;
 
-  ({stdout} = runJest(DIR, ['-o']));
-  expect(stdout).toMatch(/Jest can only find uncommitted changed files/);
+  ({stderr} = runJest(DIR, ['-o']));
+  expect(stderr).toMatch(/Jest can only find uncommitted changed files/);
 
   gitInit(DIR);
   run(`${GIT} add .`, DIR);
@@ -256,8 +312,8 @@ test('onlyChanged in config is overwritten by --all or testPathPatterns', () => 
   let stderr;
   let stdout;
 
-  ({stdout} = runJest(DIR));
-  expect(stdout).toMatch(/Jest can only find uncommitted changed files/);
+  ({stderr} = runJest(DIR));
+  expect(stderr).toMatch(/Jest can only find uncommitted changed files/);
 
   gitInit(DIR);
   run(`${GIT} add .`, DIR);

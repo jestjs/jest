@@ -27,9 +27,10 @@ it('treats <rootDir> as a literal path in testMatch', async () => {
     );
     writeFiles(rootDir, {
       'package.json': JSON.stringify({
-        jest: {testMatch: [pattern]},
+        jest: {testMatch: [pattern, '!<rootDir>/src/generated/**']},
       }),
       'src/example.spec.js': '',
+      'src/generated/skip.spec.js': '',
       'src/other.test.js': '',
     });
 

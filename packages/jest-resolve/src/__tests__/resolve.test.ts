@@ -1143,6 +1143,64 @@ describe('getMockModuleAsync', () => {
   );
 });
 
+describe('getModuleLookups', () => {
+  const makeResolver = (options: Partial<ResolverConfig> = {}) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      ...options,
+    } as ResolverConfig);
+
+  it('returns the same lookups for equal options', () => {
+    const resolver = makeResolver();
+
+    expect(resolver.getModuleLookups({conditions: ['require']})).toBe(
+      resolver.getModuleLookups({conditions: ['require']}),
+    );
+    expect(resolver.getModuleLookups({conditions: ['require']})).not.toBe(
+      resolver.getModuleLookups({conditions: ['import']}),
+    );
+  });
+
+  it('keeps importers and names apart', () => {
+    const {mocks, modules} = makeResolver().getModuleLookups({});
+    modules.set('/a', 'foo', '/foo.js');
+    mocks.set('/a', 'foo', null);
+
+    expect(modules.get('/a', 'foo')).toBe('/foo.js');
+    expect(modules.get('/a', 'bar')).toBeUndefined();
+    expect(modules.get('/b', 'foo')).toBeUndefined();
+    expect(mocks.get('/a', 'foo')).toBeNull();
+  });
+
+  it('does not share lookups between resolvers', () => {
+    expect(makeResolver().getModuleLookups({})).not.toBe(
+      makeResolver().getModuleLookups({}),
+    );
+  });
+
+  it('starts over after the default resolver cache is cleared', () => {
+    const resolver = makeResolver();
+    const lookups = resolver.getModuleLookups({});
+
+    Resolver.clearDefaultResolverCache();
+
+    expect(resolver.getModuleLookups({})).not.toBe(lookups);
+  });
+
+  it('shares nothing that a custom resolver answers', () => {
+    const resolver = makeResolver({
+      resolver: require.resolve('../__mocks__/userResolver'),
+    });
+
+    expect(resolver.getModuleLookups({})).not.toBe(
+      resolver.getModuleLookups({}),
+    );
+    expect(resolver.getModuleLookups({skipCustomResolver: true})).toBe(
+      resolver.getModuleLookups({skipCustomResolver: true}),
+    );
+  });
+});
+
 describe('getModuleID', () => {
   let moduleMap: IModuleMap;
 
@@ -1209,6 +1267,24 @@ describe('getModuleID', () => {
     );
 
     expect(asyncID).toBe(syncID);
+  });
+
+  test('does not apply moduleNameMapper to the ID of a file itself', async () => {
+    const from = require.resolve('../');
+    const resolver = new Resolver(moduleMap, {
+      extensions: ['.js'],
+      moduleNameMapper: [{moduleName: '$1', regex: /^(.*)$/}],
+    } as ResolverConfig);
+    const unmappedID = new Resolver(moduleMap, {
+      extensions: ['.js'],
+    } as ResolverConfig).getModuleID(new Map(), from, undefined, {});
+
+    expect(resolver.getModuleID(new Map(), from, undefined, {})).toBe(
+      unmappedID,
+    );
+    await expect(
+      resolver.getModuleIDAsync(new Map(), from, undefined, {}),
+    ).resolves.toBe(unmappedID);
   });
 
   test('async caches data: URI IDs', async () => {
@@ -1507,8 +1583,9 @@ describe('preserveSymlinks', () => {
 
   beforeAll(() => {
     // `app/node_modules/dep` is a symlink to the real `packages/dep` module.
-    // `realpathSync` avoids macOS `/var` -> `/private/var` discrepancies.
-    tempDir = fs.realpathSync(
+    // `realpathSync.native` avoids macOS `/var` -> `/private/var` discrepancies,
+    // and expands short names such as `RUNNER~1` on Windows.
+    tempDir = fs.realpathSync.native(
       fs.mkdtempSync(path.join(tmpdir(), 'jest-resolve-preserve-symlinks-')),
     );
     const realModuleDir = path.join(tempDir, 'packages', 'dep');
@@ -1578,23 +1655,23 @@ describe('preserveSymlinks', () => {
     expect(findDep()).toBe(symlinkedModuleEntry);
   });
 
-  it('preserves symlinks when started with --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks'];
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
+  it.each([
+    {execArgv: [], expectedEntry: () => realModuleEntry},
+    {
+      execArgv: ['--preserve-symlinks'],
+      expectedEntry: () => symlinkedModuleEntry,
+    },
+  ])(
+    'looks up module paths from the directory Node uses with $execArgv',
+    ({execArgv, expectedEntry}) => {
+      process.execArgv = execArgv;
+      const resolver = new Resolver(ModuleMap.create('/'), {
+        moduleDirectories: ['node_modules'],
+      } as ResolverConfig);
 
-  it('preserves symlinks when --preserve-symlinks is set via NODE_OPTIONS', () => {
-    process.env.NODE_OPTIONS = '--preserve-symlinks';
-    expect(findDep()).toBe(symlinkedModuleEntry);
-  });
-
-  it('ignores NODE_PRESERVE_SYMLINKS values other than "1"', () => {
-    process.env.NODE_PRESERVE_SYMLINKS = '2';
-    expect(findDep()).toBe(realModuleEntry);
-  });
-
-  it('does not treat --preserve-symlinks-main as --preserve-symlinks', () => {
-    process.execArgv = ['--preserve-symlinks-main'];
-    expect(findDep()).toBe(realModuleEntry);
-  });
+      expect(
+        resolver.getModulePaths(path.dirname(symlinkedModuleEntry))[0],
+      ).toBe(path.join(path.dirname(expectedEntry()), 'node_modules'));
+    },
+  );
 });

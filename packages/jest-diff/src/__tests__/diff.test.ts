@@ -198,6 +198,21 @@ describe('falls back to not call toJSON', () => {
       const b = {line: 2, toJSON};
       expect(stripped(a, b)).toBe(NO_DIFF_MESSAGE);
     });
+    test('and then a getter throws', () => {
+      const error = new TypeError('catch me if you can');
+      const a = {
+        get line() {
+          throw error;
+        },
+      };
+      let thrown: unknown;
+      try {
+        diff(a, {line: 1});
+      } catch (error_) {
+        thrown = error_;
+      }
+      expect(thrown).toBe(error);
+    });
   });
 });
 
@@ -744,6 +759,22 @@ test('collapses big diffs to patch format', () => {
   expect(result).toMatchSnapshot();
 });
 
+test('ignores indentation but keeps spaces that are part of a string', () => {
+  const a = {text: 'line 1\n  line 2'};
+  const b = {nested: {text: 'line 1\nline 2'}};
+  expect(diff(a, b, unexpandedBe)).toBe(
+    [
+      '  Object {',
+      '+   "nested": Object {',
+      '      "text": "line 1',
+      '-   line 2",',
+      '+ line 2",',
+      '+   },',
+      '  }',
+    ].join('\n'),
+  );
+});
+
 describe('context', () => {
   const testDiffContextLines = (contextLines?: number) => {
     const validContextLines =
@@ -885,6 +916,34 @@ describe('diffLinesUnified2 edge cases', () => {
       optionsBe,
     );
     const expected = '+ Line 1\n  Line 2\n+ Line 3';
+
+    expect(received).toBe(expected);
+  });
+
+  test('isCommonLine rejects lines that compare as equal', () => {
+    const aLines = ['# One', '# Two', 'text', 'deleted'];
+    const bLines = ['inserted', '# ONE', '# TWO', 'Text'];
+
+    const received = diffLinesUnified2(
+      aLines,
+      bLines,
+      aLines.map(line => line.toLowerCase()),
+      bLines.map(line => line.toLowerCase()),
+      {
+        ...optionsBe,
+        isCommonLine: (aIndex, bIndex) =>
+          aLines[aIndex] === bLines[bIndex] || !aLines[aIndex].startsWith('#'),
+      },
+    );
+    const expected = [
+      '- # One',
+      '- # Two',
+      '+ inserted',
+      '+ # ONE',
+      '+ # TWO',
+      '  Text',
+      '- deleted',
+    ].join('\n');
 
     expect(received).toBe(expected);
   });

@@ -6,6 +6,7 @@
  */
 
 import * as os from 'node:os';
+import * as path from 'node:path';
 import {fdir as Fdir, type Options as FdirOptions} from 'fdir';
 import * as fs from 'graceful-fs';
 
@@ -23,8 +24,11 @@ export interface WalkOptions extends Pick<FdirOptions, 'includeDirs'> {
   concurrency?: number;
   enableSymlinks?: boolean;
   exclude?: (path: string) => boolean;
+  // Files with another extension are skipped before the stat call.
+  extensions?: ReadonlySet<string>;
   onEntry: (kind: WalkEntryKind, filePath: string, stats: fs.Stats) => void;
   onError?: (err: NodeJS.ErrnoException) => void;
+  skipNodeModules?: boolean;
   // Optional stat cache shared across multiple walk() calls (e.g. one per root
   // in find()). A path already in the cache skips the lstat syscall. Hits are
   // best-effort: concurrent walks may both miss the same path if neither has
@@ -41,9 +45,11 @@ export function walk(
     concurrency = DEFAULT_CONCURRENCY,
     enableSymlinks = false,
     exclude,
+    extensions,
     onEntry,
     onError,
     root,
+    skipNodeModules = false,
     statCache,
     ...fdirOpts
   } = options;
@@ -55,18 +61,28 @@ export function walk(
 
   const builder = new Fdir({
     ...fdirOpts,
-    // Used for directory pruning (prevents fdir from recursing into subtrees).
-    // fdir calls exclude(dirName, dirPath) — dirName is the basename and dirPath
-    // is the full path, so dirName is unused (it's a subset of dirPath).
-    exclude: normalizedExclude
-      ? (_dirName: string, dirPath: string) => normalizedExclude(dirPath)
-      : undefined,
+    // The ignore matcher recognizes paths inside node_modules, but the
+    // directory itself loses its trailing separator before matching.
+    exclude: (dirName, dirPath) =>
+      (skipNodeModules && dirName === 'node_modules') ||
+      Boolean(normalizedExclude?.(dirPath)),
     excludeSymlinks: !enableSymlinks,
-    // Also used as an output filter so ignored paths never enter the stat pool.
-    // Applies to both file and dir entries (dirs also have a trailing sep, hence
-    // the shared normalizedExclude that strips it). fdir includes entries where
-    // the filter returns true, so we negate: include when NOT excluded.
-    filters: normalizedExclude ? [path => !normalizedExclude(path)] : [],
+    // Entries that a filter rejects never enter the stat pool.
+    filters: [
+      // Applies to both file and dir entries (dirs also have a trailing sep,
+      // hence the shared normalizedExclude that strips it). fdir includes
+      // entries where the filter returns true, so we negate: include when NOT
+      // excluded.
+      ...(normalizedExclude
+        ? [(filePath: string) => !normalizedExclude(filePath)]
+        : []),
+      ...(extensions
+        ? [
+            (filePath: string, isDirectory: boolean) =>
+              isDirectory || extensions.has(path.extname(filePath).slice(1)),
+          ]
+        : []),
+    ],
     fs,
     includeBasePath: true,
     // resolveSymlinks: false — `fdir`'s resolveSymlinks calls realpath and emits

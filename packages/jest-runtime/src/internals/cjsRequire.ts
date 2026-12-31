@@ -131,7 +131,10 @@ export class RequireBuilder {
       if (module) {
         return module;
       }
-    } else if (options.paths) {
+    } else if (
+      options.paths &&
+      (options.paths.length > 0 || !this.resolution.isCoreModule(moduleName))
+    ) {
       const module = this.resolution.resolveCjsStub(
         from,
         moduleName,
@@ -262,7 +265,12 @@ export class CoreModuleProvider {
         throw error;
       }
 
-      return this.requireBuilder.forFilename(filename);
+      // Node uses a synthetic filename only for paths ending in a separator.
+      const hasTrailingSeparator =
+        filename.endsWith('/') || filename.endsWith(path.sep);
+      return this.requireBuilder.forFilename(
+        hasTrailingSeparator ? path.join(filename, 'noop.js') : filename,
+      );
     };
 
     class Module extends nativeModule.Module {}

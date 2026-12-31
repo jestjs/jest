@@ -115,6 +115,32 @@ export class ModuleRegistries {
     return this.isolation?.cjs ?? this.moduleRegistry;
   }
 
+  // A manual mock picked up without `jest.mock()` (one for a node module)
+  // loads through the CJS registry rather than the mock registry. Give it the
+  // same cascade as `getMock`, so an isolation block reuses the instance
+  // loaded outside it instead of evaluating the mock file again.
+  getOuterCjsModule(
+    modulePath: string,
+  ): InitialModule | Module | JestModule | undefined {
+    return this.isolation ? this.moduleRegistry.get(modulePath) : undefined;
+  }
+
+  // The same for a manual mock that is an ES module: it loads through
+  // `requireEsm` into the ESM registry instead. The overlay still wins, and
+  // only an evaluated entry is returned, so a pending or failed outer load is
+  // never handed out.
+  getOuterEsmModule(modulePath: string): VMModule | undefined {
+    if (!this.isolation || !path.isAbsolute(modulePath)) {
+      return undefined;
+    }
+    const key = pathToFileURL(modulePath).href;
+    if (this.isolation.esm.has(key)) {
+      return undefined;
+    }
+    const entry = this.esModuleRegistry.get(key);
+    return isLiveEsm(entry) ? entry : undefined;
+  }
+
   getInternalCjsRegistry(): ModuleRegistry {
     return this.internalModuleRegistry;
   }
@@ -283,14 +309,19 @@ export class ModuleRegistries {
     parent.children.push(child);
   }
 
-  // A module that outlives its test file would otherwise keep every module it
-  // loaded, and through `module.main` every module the file loaded.
+  // A module that outlives its test file would otherwise keep its parent, its
+  // children, and through `module.main` every module the file loaded.
   releaseChildren(): void {
     for (const reference of this.parentModules) {
       const parent = reference.deref();
-      if (parent) {
-        Reflect.set(parent, 'children', []);
+      if (!parent) {
+        continue;
       }
+
+      for (const child of parent.children) {
+        Reflect.set(child, 'parent', null);
+      }
+      Reflect.set(parent, 'children', []);
     }
     this.parentModules.clear();
   }
