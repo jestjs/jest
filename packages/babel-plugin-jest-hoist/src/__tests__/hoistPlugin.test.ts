@@ -1236,6 +1236,22 @@ function defineTests({
           `),
           error: /it holds other code than hoisted calls/,
         },
+      'conditional statement with a factory that uses a `@jest/globals` import':
+        {
+          code: formatResult(`
+            import {expect, jest} from '@jest/globals';
+            import a from './a';
+
+            if (process.env.MOCK) jest.mock('./a', () => expect.anything());
+
+            {
+              const b = require('./b');
+              if (process.env.MOCK) jest.mock('./b', () => jest.fn(expect));
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'switch statement with a call and other code in a `case`': {
         code: formatResult(`
           require('x');
