@@ -413,6 +413,9 @@ function isDefaultKey(key: Node, computed: boolean): boolean {
   if (key.type === 'StringLiteral') {
     return key.value === 'default';
   }
+  if (key.type === 'TemplateLiteral') {
+    return key.quasis.length === 1 && key.quasis[0].value.cooked === 'default';
+  }
   return !computed && key.type === 'Identifier' && key.name === 'default';
 }
 
@@ -420,13 +423,16 @@ function isDefaultProperty(member: Member): boolean {
   return isDefaultKey(member.node.property, member.node.computed);
 }
 
-// `const {default: value} = JestGlobals`
+// `const {default: value} = JestGlobals`, also as the default of a parameter
 function readsDefaultProperty(namespace: NodePath): boolean {
   const parent = namespace.parentPath;
   let pattern: Node | null | undefined;
   if (parent?.isVariableDeclarator() && namespace.key === 'init') {
     pattern = parent.node.id;
-  } else if (parent?.isAssignmentExpression() && namespace.key === 'right') {
+  } else if (
+    (parent?.isAssignmentExpression() || parent?.isAssignmentPattern()) &&
+    namespace.key === 'right'
+  ) {
     pattern = parent.node.left;
   }
   return (

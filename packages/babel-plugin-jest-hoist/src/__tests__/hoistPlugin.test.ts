@@ -448,6 +448,27 @@ function defineTests({
           `),
           error: /cannot use `JestGlobals.default`/,
         },
+      'default property with a template literal key of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => JestGlobals[\`default\`]);
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property in a parameter default of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              const read = ({default: globals} = JestGlobals) => globals;
+              return read();
+            });
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
       'default property through an optional chain of a `@jest/globals` namespace within a mock factory':
         {
           code: formatResult(`
