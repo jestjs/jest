@@ -346,6 +346,54 @@ describe('getCoverageMap', () => {
       },
     );
 
+    test('reports a V8 file without executable code under the real path', async () => {
+      const sourceMapPath = path.join(directory, 'types.map');
+      fs.writeFileSync(
+        sourceMapPath,
+        JSON.stringify({
+          ...sourceMap,
+          mappings: '',
+          sourcesContent: ['export type A = string;'],
+        }),
+      );
+      const reporter = new CoverageReporter(
+        {coverageProvider: 'v8', rootDir},
+        {},
+      );
+      const code = 'export {};';
+      reporter.onTestResult(
+        {},
+        {
+          v8Coverage: [
+            {
+              codeTransformResult: {
+                code,
+                originalCode: 'export type A = string;',
+                sourceMapPath,
+              },
+              result: {
+                functions: [
+                  {
+                    functionName: '',
+                    isBlockCoverage: true,
+                    ranges: [
+                      {count: 1, endOffset: code.length, startOffset: 0},
+                    ],
+                  },
+                ],
+                scriptId: '1',
+                url: path.resolve('compiled.js'),
+              },
+            },
+          ],
+        },
+      );
+
+      const map = await reporter.getCoverageMap(new Set());
+      expect(map.files()).toEqual([url]);
+      expect(map.fileCoverageFor(url).s).toEqual({});
+    });
+
     test('resolves a shared V8 file once across test results', async () => {
       const reporter = new CoverageReporter(
         {coverageProvider: 'v8', rootDir},

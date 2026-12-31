@@ -788,6 +788,26 @@ describe('iterableEquality', () => {
     expect(iterableEquality(a, b)).toBe(true);
   });
 
+  test('compares a self-referencing Map nested inside a Set', () => {
+    const createSet = (value: number) => {
+      const map = new Map<string, unknown>();
+      map.set('self', map);
+      map.set('value', value);
+      return new Set([map]);
+    };
+
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+
+    expect(iterableEquality(createSet(1), createSet(1))).toBe(true);
+    expect(iterableEquality(createSet(1), createSet(-1))).toBe(false);
+    expect(
+      iterableEquality(createSet(1), createSet(-1), [equalByMagnitude]),
+    ).toBe(true);
+  });
+
   test('returns true when given nested Sets', () => {
     expect(
       iterableEquality(
