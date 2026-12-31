@@ -8,6 +8,7 @@
 import {describe, expect, test} from 'tstyche';
 import type {
   Config,
+  ConfigLoader,
   GlobalConfig as ExportedGlobalConfig,
   ProjectConfig as ExportedProjectConfig,
 } from 'jest';
@@ -17,6 +18,28 @@ describe('Config', () => {
     type InitialOptions = import('@jest/types').Config.InitialOptions;
 
     expect<Config>().type.toBe<InitialOptions>();
+  });
+});
+
+describe('ConfigLoader', () => {
+  test('gets the path of the config and the options', () => {
+    expect<Parameters<ConfigLoader>>().type.toBe<
+      [configPath: string, options: Record<string, unknown>]
+    >();
+  });
+
+  test('returns a config, a function that returns it, or a promise', () => {
+    expect<ConfigLoader>().type.toBeAssignableFrom(() => ({verbose: true}));
+    expect<ConfigLoader>().type.toBeAssignableFrom(async () => ({
+      verbose: true,
+    }));
+    expect<ConfigLoader>().type.toBeAssignableFrom(() => () => ({
+      verbose: true,
+    }));
+    expect<ConfigLoader>().type.toBeAssignableFrom(async () => async () => ({
+      verbose: true,
+    }));
+    expect<ConfigLoader>().type.not.toBeAssignableFrom(() => 'config');
   });
 });
 

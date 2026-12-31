@@ -585,6 +585,34 @@ describe('HasteMap', () => {
     ).resolves.not.toThrow();
   });
 
+  it('lets the crawler skip a directory only when the ignore pattern rejects all of it', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+    const kiwiDirectory = path.join('/project', 'Kiwi') + path.sep;
+
+    const withPrefixPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi/,
+      useWatchman: false,
+    });
+    await withPrefixPattern.build();
+    const {ignoreDirectory} = node.mock.lastCall[0];
+    expect(ignoreDirectory(kiwiDirectory)).toBe(true);
+    expect(ignoreDirectory(path.join('/project', 'fruits') + path.sep)).toBe(
+      false,
+    );
+
+    const withEndPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi$/,
+      useWatchman: false,
+    });
+    await withEndPattern.build();
+    expect(node.mock.lastCall[0].ignoreDirectory).toBeUndefined();
+  });
+
   it('crawls with the Node fs APIs unless `forceNodeFilesystemAPI` is false', async () => {
     const node = require('../crawlers/node').nodeCrawl;
     node.mockImplementation(({data}) =>
@@ -1565,6 +1593,52 @@ describe('HasteMap', () => {
     );
 
     expect(console.warn.mock.calls[0][0]).toMatchSnapshot();
+  });
+
+  it('watches without watchman when the watchman crawl fails', async () => {
+    const watchman = require('../crawlers/watchman').watchmanCrawl;
+    const node = require('../crawlers/node').nodeCrawl;
+
+    watchman.mockImplementation(() => {
+      throw new Error('watchman error');
+    });
+    let watchersBeforeNodeCrawl;
+    node.mockImplementation(options => {
+      watchersBeforeNodeCrawl = mockWatcherConstructor.mock.calls.length;
+      return Promise.resolve({
+        hasteMap: options.data,
+        removedFiles: new Map(),
+      });
+    });
+    mockWatcherConstructor.mockClear();
+
+    const hasteMap = await HasteMap.create({...defaultConfig, watch: true});
+    await hasteMap.build();
+    await hasteMap.end();
+
+    expect(watchersBeforeNodeCrawl).toBe(defaultConfig.roots.length);
+    expect(
+      mockWatcherConstructor.mock.calls.map(
+        ([, options]) => options.useWatchman,
+      ),
+    ).toEqual(defaultConfig.roots.map(() => false));
+  });
+
+  it('closes the watchers it started when the node crawl fails too', async () => {
+    const watchman = require('../crawlers/watchman').watchmanCrawl;
+    const node = require('../crawlers/node').nodeCrawl;
+
+    watchman.mockImplementation(() => {
+      throw new Error('watchman error');
+    });
+    node.mockImplementation(() => Promise.reject(new Error('node error')));
+
+    const hasteMap = await HasteMap.create({...defaultConfig, watch: true});
+
+    await expect(hasteMap.build()).rejects.toThrow('Crawler retry failed');
+    for (const root of defaultConfig.roots) {
+      expect(mockEmitters[root].close).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('tries to crawl using node as a fallback when promise fails once', async () => {

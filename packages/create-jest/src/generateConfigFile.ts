@@ -100,7 +100,7 @@ const config: Config = {`;
     useTypescript ? tsDeclaration : jsDeclaration,
     properties.join('\n\n'),
     '};\n',
-    useTypescript || generateEsm ? esmExport : cjsExport,
+    generateEsm ? esmExport : cjsExport,
     '',
   ].join('\n');
 };

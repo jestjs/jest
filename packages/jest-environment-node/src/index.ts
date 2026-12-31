@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {type Context, createContext, runInContext} from 'node:vm';
+import {type Context, constants, createContext, runInContext} from 'node:vm';
 import type {
   EnvironmentContext,
   JestEnvironment,
@@ -16,7 +16,6 @@ import type {Config, Global} from '@jest/types';
 import {ModuleMocker} from 'jest-mock';
 import {
   type DeletionMode,
-  canDeleteProperties,
   deleteProperties,
   initializeGarbageCollectionUtils,
   installCommonGlobals,
@@ -47,8 +46,7 @@ type GlobalProperties = Array<keyof typeof globalThis>;
 
 // Storage proxies (Node 25+) emit a warning on any Reflect.get access when
 // --localstorage-file is not set. We install them as non-caching passthrough
-// getters so they never land in GlobalProxy.propertyToValue and are never
-// inspected by deleteProperties at teardown.
+// getters, which GlobalsCleaner doesn't read.
 const storageGlobals = new Set(['localStorage', 'sessionStorage']);
 
 // Reading the property descriptor of any of these makes Node load undici.
@@ -119,7 +117,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
   moduleMocker: ModuleMocker | null;
   customExportConditions = ['node', 'node-addons'];
   private readonly _configuredExportConditions?: Array<string>;
-  private _globalProxy: GlobalProxy;
+  private _globalsCleaner: GlobalsCleaner | null;
 
   // while `context` is unused, it should always be passed
   constructor(config: JestEnvironmentConfig, _context: EnvironmentContext) {
@@ -130,8 +128,9 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       readGlobalsCleanupConfig(projectConfig),
     );
 
-    this._globalProxy = new GlobalProxy();
-    this.context = createContext(this._globalProxy.proxy());
+    // Node intercepts every read of a global in a contextified object, even of
+    // built-ins such as `Object`, which makes each one about 100 times slower.
+    this.context = createContext(constants.DONT_CONTEXTIFY);
     // V8 lazily initializes Temporal in the host realm if global cleanup protection
     // inspects its descriptor first. This breaks instanceof checks in the test realm:
     // Date.prototype.toTemporalInstant() returns a test-realm Instant, but Temporal.Instant
@@ -215,7 +214,8 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       }
     }
 
-    // Protecting nested values would reach the sandbox's `Object.prototype`, and
+    // Protects the global object itself, which a test can put on another global
+    // inside a proxy. Protecting nested values would reach `Object.prototype`, and
     // every object created by a test would inherit that protection.
     protectProperties(global, [], 0);
     global.global = global;
@@ -271,7 +271,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       global,
     });
 
-    this._globalProxy.envSetupCompleted();
+    this._globalsCleaner = new GlobalsCleaner(global, globalsCleanupMode);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -287,7 +287,8 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
     this.context = null;
     this.fakeTimers = null;
     this.fakeTimersModern = null;
-    this._globalProxy.clear();
+    this._globalsCleaner?.clear();
+    this._globalsCleaner = null;
   }
 
   exportConditions(): Array<string> {
@@ -302,111 +303,41 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
 export const TestEnvironment = NodeEnvironment;
 
 /**
- * Creates a new empty global object and wraps it with a {@link Proxy}.
- *
- * The purpose is to register any property set on the global object,
- * and {@link #deleteProperties} on them at environment teardown,
- * to clean up memory and prevent leaks.
+ * Finds the values that a test file put on the global object, and deletes their
+ * properties at environment teardown, to clean up memory and prevent leaks.
  */
-class GlobalProxy implements ProxyHandler<typeof globalThis> {
-  private global: typeof globalThis = Object.create(
-    Object.getPrototypeOf(globalThis),
-  );
-  private globalProxy: typeof globalThis = new Proxy(this.global, this);
-  private isEnvSetup = false;
-  private propertyToValue = new Map<string | symbol, unknown>();
-  private leftovers: Array<{property: string | symbol; value: unknown}> = [];
-
-  constructor() {
-    this.register = this.register.bind(this);
-  }
-
-  proxy(): typeof globalThis {
-    return this.globalProxy;
-  }
+class GlobalsCleaner {
+  private readonly global: Global.Global;
+  private readonly deletionMode: DeletionMode;
+  private readonly initialValues: Set<unknown>;
 
   /**
-   * Marks that the environment setup has completed, and properties set on
-   * the global object from now on should be deleted at teardown.
+   * Values that are on the global object at this point are never cleaned up,
+   * even if a test replaces them and puts them back, as fake timers do.
    */
-  envSetupCompleted(): void {
-    this.isEnvSetup = true;
+  constructor(global: Global.Global, deletionMode: DeletionMode) {
+    this.global = global;
+    this.deletionMode = deletionMode;
+    this.initialValues = new Set(this.getValues());
   }
 
   /**
-   * Deletes any property that was set on the global object, except for:
-   * 1. Properties that were set before {@link #envSetupCompleted} was invoked.
-   * 2. Properties protected by {@link #protectProperties}.
+   * Deletes the properties of all other values on the global object, except for
+   * those protected by {@link #protectProperties}.
    */
   clear(): void {
-    for (const {value} of [
-      ...this.propertyToValue.entries().map(([property, value]) => ({
-        property,
-        value,
-      })),
-      ...this.leftovers,
-    ]) {
-      deleteProperties(value);
+    for (const value of this.getValues()) {
+      if (!this.initialValues.has(value)) {
+        deleteProperties(value, this.deletionMode);
+      }
     }
-    this.propertyToValue.clear();
-    this.leftovers = [];
-    this.global = {} as typeof globalThis;
-    this.globalProxy = {} as typeof globalThis;
   }
 
-  defineProperty(
-    target: typeof globalThis,
-    property: string | symbol,
-    attributes: PropertyDescriptor,
-  ): boolean {
-    const newAttributes = {...attributes};
-
-    if ('set' in newAttributes && newAttributes.set !== undefined) {
-      const originalSet = newAttributes.set;
-      const register = this.register;
-      newAttributes.set = value => {
-        originalSet(value);
-        const newValue = Reflect.get(target, property);
-        register(property, newValue);
-      };
-    }
-
-    const result = Reflect.defineProperty(target, property, newAttributes);
-
-    if ('value' in newAttributes) {
-      this.register(property, newAttributes.value);
-    }
-
-    return result;
-  }
-
-  deleteProperty(
-    target: typeof globalThis,
-    property: string | symbol,
-  ): boolean {
-    const result = Reflect.deleteProperty(target, property);
-    const value = this.propertyToValue.get(property);
-    if (value) {
-      this.leftovers.push({property, value});
-      this.propertyToValue.delete(property);
-    }
-    return result;
-  }
-
-  private register(property: string | symbol, value: unknown) {
-    const currentValue = this.propertyToValue.get(property);
-    if (value === currentValue) {
-      return;
-    }
-
-    if (!this.isEnvSetup && canDeleteProperties(value)) {
-      protectProperties(value);
-    }
-    if (currentValue) {
-      this.leftovers.push({property, value: currentValue});
-    }
-
-    this.propertyToValue.set(property, value);
+  private getValues(): Array<unknown> {
+    // Reads the descriptors, as reading an accessor could load a lazy global.
+    return Reflect.ownKeys(this.global).map(
+      key => Reflect.getOwnPropertyDescriptor(this.global, key)?.value,
+    );
   }
 }
 

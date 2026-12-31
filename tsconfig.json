@@ -18,8 +18,6 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
 
-    /* This needs to be false so our types are possible to consume without setting this */
-    "esModuleInterop": false,
     "isolatedModules": true,
     "skipLibCheck": false,
     "resolveJsonModule": true

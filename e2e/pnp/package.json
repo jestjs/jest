@@ -1,6 +1,10 @@
 {
   "dependencies": {
+    "consumer": "workspace:*",
     "foo": "portal:./lib",
     "undeclared": "portal:./undeclared-dependency"
-  }
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
