@@ -24,6 +24,89 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 ## Configuration Changes
 
+### TypeScript config files
+
+Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer uses `ts-node` when Node.js can't load the file, and `ts-node` and `esbuild-register` are no longer built in. If your config fails to load, first try to change it so that Node.js can run it:
+
+- For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
+- Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- Use `import type` for types, such as `import type {Config} from 'jest'`.
+- Replace enums and other TypeScript features that generate code.
+
+If Node.js can run the config, delete `@jest-config-loader ts-node` or `@jest-config-loader esbuild-register` and its options from the first comment of the file.
+
+Otherwise, write a [config loader](/docs/configuration#config-loaders). This one uses `ts-node`:
+
+```js title="jest-config-loader.cjs"
+const {register} = require('ts-node');
+
+const load = async (configPath, options) => {
+  const service = register({
+    ...options,
+    compilerOptions: {
+      ...options.compilerOptions,
+      module: 'CommonJS',
+      // Ignores the value in `tsconfig.json`, which may not work with CommonJS.
+      moduleResolution: null,
+    },
+    moduleTypes: {'**': 'cjs'},
+  });
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    // Call the function here, since it may load more TypeScript files.
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    service.enabled(false);
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, since `ts-node` would compile a file twice if it is registered twice.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+Then set it in the first comment of the config. Options for `ts-node` can stay in `@jest-config-loader-options`.
+
+```ts title="jest.config.ts"
+/** @jest-config-loader ./jest-config-loader.cjs */
+```
+
+For `esbuild-register`, use this loader. The options are then those of esbuild.
+
+```js title="jest-config-loader.cjs"
+const {register} = require('esbuild-register/dist/node');
+
+const load = async (configPath, options) => {
+  const {unregister} = register(options);
+  try {
+    const module = require(configPath);
+    const config = module.default ?? module;
+    return typeof config === 'function' ? await config() : config;
+  } finally {
+    unregister();
+  }
+};
+
+// Jest reads the configs of several projects at the same time. Load them one
+// by one, so that each config is compiled with its own options.
+let previous = Promise.resolve();
+module.exports = (configPath, options) => {
+  const config = previous.then(() => load(configPath, options));
+  previous = config.catch(() => {});
+  return config;
+};
+```
+
+With several projects, use the same loader file for all of them. A copy in each package doesn't wait for the other copies.
+
+With these loaders, a config that exports a function can't read another config that uses the same loader, for example with `readInitialOptions` from `jest-config`. The two would wait for each other, and Node.js would exit with code 0 without running any tests.
+
 ### `ci` in the config file
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
@@ -75,7 +158,13 @@ Snapshots of affected tests are stored under the new title. Run Jest with `-u` t
 
 A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
 
-Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
+Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` is replaced with the index instead of adding values to the end (see [Repeated index placeholders](#repeated-index-placeholders-in-each-titles)).
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### Repeated index placeholders in `.each` titles
+
+Every `%#`, `%$` and `$#` in a title is now replaced, not just the first. With the row `{a: 'x'}`, `'$# $a, again $#'` gives `0 x, again 0`, where Jest 30 gave `0 x, again $#`. A `$#` inside a value stays as it is: with the row `{a: 'issue $#1'}`, `'$a, row $#'` gives `issue $#1, row 0`, where Jest 30 gave `issue 01, row $#`.
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
@@ -362,6 +451,14 @@ The resolver still handles everything your tests and source files load, includin
 Without Watchman, Jest finds files with the Node `fs` APIs, also when the config sets [`haste`](/docs/configuration#haste-object). In Jest 30, a config with `haste` but without `forceNodeFilesystemAPI` used the system `find` on Linux and macOS.
 
 File extensions are then matched case-sensitively. Jest no longer finds files such as `Example.JS` for mocks, for coverage of untested files, or as tests when your `testMatch` or `testRegex` matches them. Rename the files, or add `JS` to [`moduleFileExtensions`](/docs/configuration#modulefileextensions-arraystring).
+
+### `modulePathIgnorePatterns` are matched against files only
+
+Without Watchman, Jest matches [`modulePathIgnorePatterns`](/docs/configuration#modulepathignorepatterns-arraystring) against the path of each file, as it already did with Watchman and with the system `find`. In watch mode, the same holds for [`watchPathIgnorePatterns`](/docs/configuration#watchpathignorepatterns-arraystring). In Jest 30, the Node `fs` crawler also matched them against the path of each directory, and skipped a directory that matched with everything in it.
+
+A pattern that matches a directory and not the files in it no longer ignores those files. With `/dist$`, Jest 30 skipped `dist` unless it used Watchman or the system `find`, and Jest 31 finds `dist/index.test.js` and can run it as a test. Use a pattern that also matches the files, such as `/dist/`.
+
+A pattern that accepts some files in a directory that it rejects now works without Watchman too: with `<rootDir>/packages/(?!keep/)`, Jest finds the files in `packages/keep`.
 
 ### CommonJS dependencies run first in an ESM graph with top-level `await`
 
