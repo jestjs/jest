@@ -23,7 +23,6 @@ import Resolver, {
   resolveWatchPlugin,
 } from 'jest-resolve';
 import {
-  clearLine,
   globsToMatcher,
   replacePathSepForGlob,
   requireOrImportModule,
@@ -497,7 +496,10 @@ const normalizeReporters = ({
   });
 };
 
-const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
+const buildTestPathPatterns = (
+  argv: Config.Argv,
+  argsArePaths: boolean | undefined,
+): TestPathPatterns => {
   const patterns = [];
 
   if (argv._) {
@@ -510,17 +512,17 @@ const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
   const testPathPatterns = new TestPathPatterns(patterns);
 
   if (!testPathPatterns.isValid()) {
-    clearLine(process.stdout);
+    // A path such as `a[.test.js` can be an invalid pattern. Jest doesn't use
+    // the patterns when it gets paths.
+    if (argsArePaths && argv._?.length > 0) {
+      return new TestPathPatterns([]);
+    }
 
-    // eslint-disable-next-line no-console
-    console.log(
-      chalk.red(
-        `  Invalid testPattern ${testPathPatterns.toPretty()} supplied. ` +
-          'Running all tests instead.',
-      ),
+    throw createConfigError(
+      `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
+        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. It has to match the absolute path, so start it with ${chalk.bold('**/')} or ${chalk.bold('<rootDir>/')}.\n` +
+        '  To match special characters literally, add a backslash before them.',
     );
-
-    return new TestPathPatterns([]);
   }
 
   return testPathPatterns;
@@ -1169,7 +1171,10 @@ export default async function normalize(
   }
 
   newOptions.nonFlagArgs = argv._?.map(arg => `${arg}`);
-  const testPathPatterns = buildTestPathPatterns(argv);
+  const testPathPatterns = buildTestPathPatterns(
+    argv,
+    newOptions.runTestsByPath || newOptions.findRelatedTests,
+  );
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 

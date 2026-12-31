@@ -37,3 +37,13 @@ Constructor receives `(globalConfig, reporterOptions, reporterContext)`. `Summar
 - Write to `stderr`, not `stdout`. `BaseReporter.log()` writes to `stderr`; preserve `stdout` for test output.
 - Don't throw from reporter methods — catch and use `_setError()` instead.
 - `reporterContext.startRun(globalConfig)` triggers a re-run in watch mode only; don't call it outside watch mode.
+
+## Benchmark
+
+Run it when you change `CoverageMerger`, `CoverageReporter`, or `copyCoverage` and `V8CoverageCollector` in `jest-runtime` (`packages/jest-runtime/src/internals/`). Run `yarn build:js` once first:
+
+```bash
+node --allow-natives-syntax packages/jest-reporters/__benchmarks__/test.mts
+```
+
+It loads all of them from `src` through Babel, so edits to them need no new build. Other packages load from `build/`. The coverage comes from generated modules. Before it measures, the script checks the merged counts for both providers, and that `CoverageMerger` doesn't call Istanbul's merge. It also checks which scripts `V8CoverageCollector` keeps, and which files a glob in `coverageThreshold` matches.

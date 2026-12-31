@@ -59,6 +59,20 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 - **Throwing-getter regression on `globalThis` scans**: iterating `Object.keys(scope)` and reading `scope[key]` crashes if a user installed a throwing getter. Use `'key' in scope` (the `has` trap, not `get`) as the gate.
 - **ESM helpers from `@jest/test-utils`**: `testWithVmEsm` (needs `--experimental-vm-modules`) and `testWithSyncEsm` (Node 24.9+, gates on `hasAsyncGraph`). `yarn jest packages/jest-runtime` does **not** include the ESM suite — use `yarn jest-runtime-vm-modules`. The unit tests of the jsdom environments run only there, on Node 24.9+.
 
+## Benchmarks
+
+Some packages have a benchmark in `packages/<name>/__benchmarks__/test.mts`. The Benchmarks section of `CONTRIBUTING.md` says how to run, compare and type check them.
+
+**When to run one**: before and after a change that is meant to improve performance, or that touches code a benchmark covers. Put both sets of numbers in the PR description. Numbers from a busy machine only show that the benchmark works.
+
+**When to add or extend one**:
+
+- A performance change to code that no case covers needs a new case. Extend the package's `test.mts` before you add another file.
+- Benchmark work that repeats per test, assertion, module or file, or that grows with the size of the input. Use a small and a large input, so that a cost that grows faster than the input shows.
+- Code that runs once per process needs no benchmark of its own. Run `packages/jest-cli/__benchmarks__/test.mts`, which times whole runs of small projects. `benchmarks/test-file-overhead` is for the cost per test file: it runs 500 of them, which hides a one-time cost.
+
+**Before you write or change one**, read `benchmarks/AGENTS.md`.
+
 ## Linting
 
 Lint changed files after every edit:

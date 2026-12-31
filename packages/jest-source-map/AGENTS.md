@@ -46,3 +46,13 @@ Node's own support is not an alternative: `--enable-source-maps` and `module.set
 **Indexed maps need `AnyMap`.** Bundlers emit maps with a top-level `sections` array; `TraceMap` throws on those, and the `catch` around it would silently leave every frame in such a file at its generated position.
 
 **Fixtures with committed compiler output** (`e2e/source-map-not-transformed/lib/boom.js`) encode their columns in an inline map, so they are excluded from ESLint and Prettier. Reformatting them makes the map point at the wrong columns.
+
+## Benchmark
+
+Run it when you change how maps are found, read, parsed or kept, or how a stack is formatted. Run `yarn build:js` once first:
+
+```bash
+node --allow-natives-syntax packages/jest-source-map/__benchmarks__/test.mts
+```
+
+It loads this package from `src` through Babel, so edits to it need no new build. It measures the first stack in a file, a stack in the same file from the next test file, and later stacks from the same test file. If one of the last two costs about as much as the first, the map is parsed again.

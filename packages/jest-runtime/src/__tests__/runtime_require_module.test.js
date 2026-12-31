@@ -381,6 +381,30 @@ describe('Runtime requireModule', () => {
     ).toThrow('throwing');
   });
 
+  it('handles directory paths with and without a trailing separator in module.createRequire', async () => {
+    const runtime = await createRuntime(__filename);
+    const Module = runtime.requireModule(runtime.__mockRootPath, 'node:module');
+    const directory = path.dirname(runtime.__mockRootPath);
+    const url = pathToFileURL(directory + path.sep);
+    const request = './create_require_module';
+
+    for (const base of [`${directory}/`, url, url.href]) {
+      const customRequire = Module.createRequire(base);
+      expect(customRequire(request).foo).toBe('foo');
+      expect(customRequire.resolve(request)).toBe(
+        path.join(directory, 'create_require_module.js'),
+      );
+      expect(customRequire.resolve.paths(request)).toEqual([directory]);
+    }
+
+    expect(
+      Module.createRequire(`${directory}\\`).resolve.paths(request),
+    ).toEqual([path.sep === '\\' ? directory : path.dirname(directory)]);
+    expect(Module.createRequire(directory).resolve.paths(request)).toEqual([
+      path.dirname(directory),
+    ]);
+  });
+
   it('overrides module.createRequire', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(runtime.__mockRootPath, 'module');
