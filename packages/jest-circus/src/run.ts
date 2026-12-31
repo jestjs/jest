@@ -108,8 +108,12 @@ const _runTestsForDescribeBlock = async (
   await _runDescribeBlockWithRetries(describeBlock, runContext);
 
   // A retry of an enclosing describe calls these functions again.
-  if (!runContext.insideDescribeRetry) {
-    releaseFunctions(describeBlock);
+  if (runContext.insideDescribeRetry) {
+    return;
+  }
+  releaseFunctions(describeBlock);
+  if (getState().describeRetryOptions.has(describeBlock)) {
+    releaseNestedFunctions(describeBlock);
   }
 };
 
@@ -120,11 +124,20 @@ const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
     hook.fn = undefined;
   }
   for (const child of describeBlock.children) {
-    if (child.type === 'describeBlock') {
-      releaseFunctions(child);
-    } else {
+    if (child.type === 'test') {
       child.fn = undefined;
     }
+  }
+};
+
+const releaseNestedFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const child of describeBlock.children) {
+    if (child.type !== 'describeBlock') {
+      continue;
+    }
+
+    releaseFunctions(child);
+    releaseNestedFunctions(child);
   }
 };
 

@@ -263,6 +263,33 @@ test('calls nested hooks and tests again on every attempt', async () => {
   ]);
 });
 
+test('releases nested functions when the retried describe finishes', async () => {
+  let nestedTest!: Circus.TestEntry;
+  let nestedHook!: Circus.Hook;
+  let functionsAfterRetries: Array<unknown> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('retrying describe', () => {
+      circusDescribe('nested', () => {
+        circusBeforeAll(() => {});
+        circusTest('nested test', () => {});
+      });
+    });
+    circusTest('later test', () => {
+      functionsAfterRetries = [nestedTest.fn, nestedHook.fn];
+    });
+
+    const retriedBlock = getDescribeBlock('retrying describe');
+    const nestedBlock = retriedBlock.children[0] as Circus.DescribeBlock;
+    nestedTest = nestedBlock.children[0] as Circus.TestEntry;
+    nestedHook = nestedBlock.hooks[0];
+    getState().describeRetryOptions.set(retriedBlock, {numRetries: 1});
+  });
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(functionsAfterRetries).toEqual([undefined, undefined]);
+});
+
 test('shuffles each describe once at its existing lifecycle point', async () => {
   let attempt = 0;
   const attemptOrders: Array<Array<string>> = [];

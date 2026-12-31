@@ -132,7 +132,7 @@ If tests now time out, look for a call with a low value, or with `Infinity`, whi
 
 ### Test and hook functions in `handleTestEvent`
 
-`jest-circus` releases the functions of a `describe` block's tests and hooks when the block finishes, so variables they use can be garbage collected before the test file ends. A custom environment that reads `test.fn` or `hook.fn` in a later event, such as `run_finish`, gets `undefined`. Read it in an earlier event, such as `test_start` or `hook_start`.
+`jest-circus` releases the functions of a `describe` block's tests and hooks when the block finishes, so variables they use can be garbage collected before the test file ends. A custom environment that reads `test.fn` or `hook.fn` in a later event, such as `run_finish`, gets `undefined`. Read it in an earlier event, such as `test_start` or `hook_start`. The types include `undefined` in every event, so TypeScript code needs a check there too.
 
 ### `coverageMap` in custom reporters
 

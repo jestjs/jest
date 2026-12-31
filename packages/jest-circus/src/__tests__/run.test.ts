@@ -19,7 +19,12 @@ import {
   test as circusTest,
 } from '../index';
 import run from '../run';
-import {getState, resetState} from '../state';
+import {
+  addEventHandler,
+  getState,
+  removeEventHandler,
+  resetState,
+} from '../state';
 import {RETRY_TIMES} from '../types';
 
 let originalRetryTimes: unknown;
@@ -145,4 +150,35 @@ test('releases what a describe block closes over when the block finishes', async
 
   expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
   expect(retainedFixtures).toEqual([undefined]);
+});
+
+test('event handlers get test and hook functions until the describe block finishes', async () => {
+  const testFn = () => {};
+  const hookFn = () => {};
+  circusDescribe('describe', () => {
+    circusBeforeAll(hookFn);
+    circusTest('test', testFn);
+  });
+  const describeBlock = getState().rootDescribeBlock
+    .children[0] as Circus.DescribeBlock;
+  const testEntry = describeBlock.children[0] as Circus.TestEntry;
+  const [hook] = describeBlock.hooks;
+
+  const functionsByEvent: Record<string, Array<unknown>> = {};
+  const handler: Circus.EventHandler = ({name}) => {
+    if (name === 'test_start' || name === 'run_finish') {
+      functionsByEvent[name] = [testEntry.fn, hook.fn];
+    }
+  };
+  addEventHandler(handler);
+  try {
+    await run();
+  } finally {
+    removeEventHandler(handler);
+  }
+
+  expect(functionsByEvent).toEqual({
+    run_finish: [undefined, undefined],
+    test_start: [testFn, hookFn],
+  });
 });
