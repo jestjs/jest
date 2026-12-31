@@ -12,13 +12,13 @@ import {
   DIFF_DELETE,
   DIFF_EQUAL,
   DIFF_INSERT,
-  type Diff,
+  Diff,
   type DiffOptionsColor,
   diffLinesRaw,
   diffLinesUnified,
-  diffLinesUnified2,
   diffStringsRaw,
   diffStringsUnified,
+  printDiffLines,
 } from 'jest-diff';
 import {
   BOLD_WEIGHT,
@@ -238,41 +238,62 @@ type LinePair = {
   b: Array<string>;
 };
 
-// Gives each pair of common lines its own marker, and every other line a unique
-// one. The line diff of such markers takes linear time.
-//
 // Wrapping a value moves all its indented lines by the same number of spaces,
 // so a common line that moves by another number has changed content.
-const alignLines = (display: LinePair, compare: LinePair): LinePair => {
-  const aligned: LinePair = {a: [], b: []};
+const diffIndentedLines = (
+  display: LinePair,
+  compare: LinePair,
+): Array<Diff> => {
+  const diffs: Array<Diff> = [];
+  // Held back until the next common line, so that deleted lines come first.
+  let insertDiffs: Array<Diff> = [];
   const shifts = new Set<number>();
+  let aIndex = 0;
+  let bIndex = 0;
 
   for (const diff of diffLinesRaw(compare.a, compare.b)) {
-    const aIndex = aligned.a.length;
-    const bIndex = aligned.b.length;
-    let isCommon = diff[0] === DIFF_EQUAL;
+    const aLine = display.a[aIndex];
+    const bLine = display.b[bIndex];
 
-    if (isCommon) {
-      const shift = display.b[bIndex].length - display.a[aIndex].length;
-      const isIndented = display.a[aIndex] !== compare.a[aIndex];
-      if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
-        isCommon = false;
-      } else if (isIndented) {
-        shifts.add(shift);
+    switch (diff[0]) {
+      case DIFF_DELETE:
+        shifts.clear();
+        diff[1] = aLine;
+        diffs.push(diff);
+        aIndex += 1;
+        break;
+
+      case DIFF_INSERT:
+        shifts.clear();
+        diff[1] = bLine;
+        insertDiffs.push(diff);
+        bIndex += 1;
+        break;
+
+      default: {
+        const shift = bLine.length - aLine.length;
+        if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
+          diffs.push(new Diff(DIFF_DELETE, aLine));
+          insertDiffs.push(new Diff(DIFF_INSERT, bLine));
+        } else {
+          const isIndented = aLine !== compare.a[aIndex];
+          if (isIndented) {
+            shifts.add(shift);
+          }
+          for (const insertDiff of insertDiffs) {
+            diffs.push(insertDiff);
+          }
+          insertDiffs = [];
+          diff[1] = bLine;
+          diffs.push(diff);
+        }
+        aIndex += 1;
+        bIndex += 1;
       }
-    } else {
-      shifts.clear();
-    }
-
-    if (diff[0] !== DIFF_INSERT) {
-      aligned.a.push(isCommon ? `common ${aIndex}` : `a ${aIndex}`);
-    }
-    if (diff[0] !== DIFF_DELETE) {
-      aligned.b.push(isCommon ? `common ${aIndex}` : `b ${bIndex}`);
     }
   }
 
-  return aligned;
+  return [...diffs, ...insertDiffs];
 };
 
 export const printSnapshotAndReceived = (
@@ -344,7 +365,7 @@ export const printSnapshotAndReceived = (
   }
 
   if (isLineDiffable(received)) {
-    const aLines2 = a.split('\n');
+    const aLines2 = a === '' ? [] : a.split('\n');
     const bLines2 = b.split('\n');
 
     // Fall through to fix a regression for custom serializers
@@ -357,31 +378,30 @@ export const printSnapshotAndReceived = (
       if (aLines0 !== null && bLines0.length === bLines2.length) {
         // Compare lines without indentation. `dedentLines` also removes leading
         // spaces that are content, so prefer the serialized line if there is one.
-        const unindented = new Map(
-          bLines2.map((line, i) => [line, bLines0[i]]),
-        );
-        const bCompare = bLines2.map(line => unindented.get(line)!);
-        const bCompareSet = new Set(bCompare);
-        const hasMovedLine = aLines2.some(
-          (line, i) => !unindented.has(line) && bCompareSet.has(aLines0[i]),
-        );
-        const aCompare = aLines2.map(
-          (line, i) => unindented.get(line) ?? aLines0[i],
-        );
-        const display = {a: aLines2, b: bLines2};
-        let compare = {a: aCompare, b: bCompare};
-        if (hasMovedLine) {
-          compare = alignLines(display, compare);
+        const unindented = new Map<string, string>();
+        for (const [i, line] of bLines0.entries()) {
+          if (line.startsWith('  ')) {
+            unindented.set(bLines2[i], line);
+          }
         }
 
-        if (compare.a.join('\n') !== compare.b.join('\n')) {
-          return diffLinesUnified2(
-            aLines2,
-            bLines2,
-            compare.a,
-            compare.b,
-            options,
-          );
+        const getCompareLines = (
+          lines2: Array<string>,
+          lines0: Array<string>,
+        ) =>
+          unindented.size === 0
+            ? lines0
+            : lines2.map((line, i) => unindented.get(line) ?? lines0[i]);
+
+        const diffs = diffIndentedLines(
+          {a: aLines2, b: bLines2},
+          {
+            a: getCompareLines(aLines2, aLines0),
+            b: getCompareLines(bLines2, bLines0),
+          },
+        );
+        if (diffs.some(diff => diff[0] !== DIFF_EQUAL)) {
+          return printDiffLines(diffs, options);
         }
       }
     }
