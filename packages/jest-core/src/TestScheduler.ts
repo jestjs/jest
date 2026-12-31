@@ -534,7 +534,7 @@ class TestScheduler {
           moduleName: 'globalTeardown',
         });
       } catch (error: any) {
-        // Throwing it would report it as a failure of the next test file.
+        // Throwing it would make `runJest` run the teardown again.
         console.error(
           chalk.red(
             hasNestedErrors(error)
