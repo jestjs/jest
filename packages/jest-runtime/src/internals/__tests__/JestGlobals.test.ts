@@ -206,6 +206,14 @@ describe('JestGlobals.envGlobals', () => {
     expect(ns.test).toBe('test-marker');
   });
 
+  test('returns globals installed in the environment after an earlier read', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+    expect(jestGlobals.envGlobals().beforeEach).toBeUndefined();
+    const beforeEachHook = jest.fn();
+    stubs.environment.global.beforeEach = beforeEachHook;
+    expect(jestGlobals.envGlobals().beforeEach).toBe(beforeEachHook);
+  });
+
   test('returns the override (defensively copied) when set', () => {
     const {jestGlobals} = makeJestGlobals();
     const override = {

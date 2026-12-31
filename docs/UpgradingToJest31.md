@@ -40,13 +40,36 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid `coverageProvider`, `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
+
+These values now stop the run with an error:
+
+- A [`coverageProvider`](/docs/configuration#coverageprovider-string) other than `babel` and `v8`. With `V8`, Jest 30 collected no coverage, and any `coverageThreshold` passed.
+- `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
+- A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
+- A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
+
 ## Test Runner Behavior Changes
+
+### The global object in `jest-environment-node`
+
+Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`. On Node 26, Jest 30 already threw this error. On older Node versions, it created a global.
+
+In strict mode, assigning to a global that has only a getter now throws a `TypeError`. Before, Jest ignored the assignment. To replace such a global, use `Object.defineProperty`, or define it with a setter.
 
 ### Dots after a `$variable` in `.each` titles
 
 A `.` that follows a `$variable` and is not part of its key path stays in the title. `v$major.$minor` gives `v1.2`, where Jest 30 gave `v12`.
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### Dotted keys and partial matches in `.each` titles
+
+Jest now uses the longest matching row key, including literal dots, before following a nested path. For the row `{user: {name: 'Lin'}, 'user.name': 'Sam'}`, `$user.name` gives `Sam`, where Jest 30 gave `Lin`. Rename the dotted key to keep using the nested value.
+
+A key no longer matches if the next character is an ASCII letter, a digit or an underscore. With only a `user` key, `$users` stays in the title. Likewise, with only a `'user.name'` key, `$user.names` stays in the title. Jest 30 printed the whole row in both cases.
+
+Snapshots of affected tests are stored under the new title. Run Jest with `-u` to update them.
 
 ### `%` inside values in `.each` titles
 
@@ -56,6 +79,17 @@ Two other titles change. `%c` stays in the title and does not use up a value, an
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### Invalid test path patterns
+
+Test path patterns are regular expressions, so globs such as `jest '**/*.test.js'` and patterns such as `jest 'a('` are not valid. They now fail, also with `--testPathPatterns`. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+
+To use a glob, pass it to `--testMatch`. It has to match the absolute path, so start it with `**/` or `<rootDir>/`:
+
+```bash
+# Instead of `jest 'src/**/*.test.js'`
+jest --testMatch '<rootDir>/src/**/*.test.js'
+```
+
 ### `--testLocationInResults` columns
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
@@ -64,7 +98,15 @@ Snapshots of these tests are stored under the new title. Run Jest with `-u` to u
 
 With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.
 
-An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there counts for the next test that starts, so both tests can fail their `expect.assertions()` check. To fix this, collect the value in the callback and assert on it in the test.
+An assertion counts for a concurrent test only if it runs in the async context of that test. A callback of something created in `beforeAll`, such as the request handler of an HTTP server, can run outside that context. An assertion there doesn't count for the concurrent test, so its `expect.assertions()` check can fail. To fix this, collect the value in the callback and assert on it in the test.
+
+### Assertions in `beforeAll` and `afterAll`
+
+With `jest-circus`, assertions in `beforeAll` and `afterAll` hooks, and outside of tests, no longer count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30 they counted for the next test that ran, so the same test could pass alone and fail with the rest of its file. If a test counts such an assertion in `expect.assertions()`, lower the number. A test that calls `expect.hasAssertions()` needs an assertion of its own. Assertions in `beforeEach` still count.
+
+`numPassingAsserts` in the test results, which reporters can read, leaves out these assertions too.
+
+In the same way, `expect.assertions()` and `expect.hasAssertions()` in a `beforeAll` or `afterAll` hook now check the hook itself. In Jest 30 they applied to the next test. To check each test, call them in `beforeEach`.
 
 ### Invalid `maxWorkers` values
 
@@ -87,6 +129,10 @@ If tests now time out, raise the project's `testTimeout` or remove it.
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+
+### Functions in `testEnvironmentOptions`
+
+Workers can't receive functions, so in Jest 30 a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object) was missing from the options that the test environment got, or `null` if it was in an array, unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
 
 ### Generator functions as tests and hooks
 
@@ -118,6 +164,22 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 - Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
+### Type-only files in `v8` coverage
+
+With `coverageProvider: 'v8'`, a file without executable code, such as one that only holds types, now has no statements in the coverage report. Jest 30 counted all its lines: as covered if a test loaded the file, and as uncovered if not.
+
+Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
+
+### `process.exit()` in a test
+
+A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
+
+### Coverage for Yarn Plug'n'Play virtual paths
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path when another workspace imports it. If tests also loaded it from its real path, Jest 30 reported the file more than once, each time with only part of the hits. Jest now adds up the hits under the real path, with both coverage providers.
+
+Coverage percentages can change. The total can also go down, because a well-covered file no longer counts twice, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. A threshold for a path below `.yarn/__virtual__` needs the real path instead.
 
 ### Unknown `jest.useFakeTimers` options
 
@@ -212,7 +274,25 @@ Fix the file, or run Jest with `--updateSnapshot` to write it again.
 
 Run Jest with `-u` to update snapshots that contain these objects.
 
+### Inline snapshots need Prettier 3
+
+Jest formats a file with [Prettier](https://prettier.io/) after it writes inline snapshots to it. This needs Prettier 3 or later. With an older version, a test run that writes inline snapshots now fails. Update Prettier, or set [`prettierPath: null`](/docs/configuration#prettierpath-string--null) to write inline snapshots without it. Snapshots with several lines are then not indented.
+
+The Jest 29 docs suggested to install Prettier 2 as `prettier-2` for projects that use Prettier 3, and to set `prettierPath` to it. Remove that option and the package.
+
+If your Prettier config has no `tabWidth`, new inline snapshots are indented by 2 spaces inside the matcher call. Jest 30 indented them by 1. Existing snapshots still pass and keep their indentation until they are updated. The exception is a snapshot whose matcher call starts at the beginning of a line, outside of a test: it gets 2 more spaces the next time Jest writes a snapshot in that file.
+
 ## Module & Runtime Changes
+
+### jsdom 31
+
+`jest-environment-jsdom` uses jsdom 31, where Jest 30 used jsdom 26. See the [jsdom releases](https://github.com/jsdom/jsdom/releases) for what changed in jsdom. You may also need to change your setup:
+
+- The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
+- Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
+
+To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.
 
 ### JSON imports need an import attribute
 
@@ -322,4 +402,8 @@ module.exports = {
 - `buildSnapshotResolver` from `jest-snapshot` no longer accepts a custom loader. Replace `buildSnapshotResolver(config, localRequire)` with `buildSnapshotResolver(config)`. Jest now loads the resolver outside the test sandbox, so `jest.mock()` and `moduleNameMapper` no longer apply to its imports.
 - `SourceMapSupport#getCallsite` returns a plain object with `functionName`, `scriptName`, `lineNumber` and `columnNumber`, like [`util.getCallSites()`](https://nodejs.org/api/util.html#utilgetcallsitesframecount-options). Replace `getFileName()`, `getLineNumber()` and `getColumnNumber()` with `scriptName`, `lineNumber` and `columnNumber`.
 - `@jest/source-map` no longer exports `getCallsite`. Use `SourceMapSupport#getCallsite`. A mapped position reports a 1-indexed column.
+- `SnapshotState#clear` from `jest-snapshot` needs the `testIdentity` that was passed to `match`, and only discards the snapshots of that test. Custom test runners that call it without an argument now get an error.
+- `replaceMatchedToAsymmetricMatcher` from `jest-matcher-utils`, also available as `this.utils.replaceMatchedToAsymmetricMatcher` in custom matchers, no longer accepts the `expectedCycles` and `receivedCycles` arrays. Replace `replaceMatchedToAsymmetricMatcher(expected, received, [], [])` with `replaceMatchedToAsymmetricMatcher(expected, received)`. The result is the same, but TypeScript code that still passes the arrays no longer compiles.
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
+- `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
+- `GlobalConfig.workerThreads` is required.
