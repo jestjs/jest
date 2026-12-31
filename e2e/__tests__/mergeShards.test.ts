@@ -325,15 +325,16 @@ test('merges only test results', () => {
     ]);
   }
   cleanup(path.join(project, 'coverage'));
-  const {exitCode, stdout} = merge(project, [
-    '--coverage',
-    '--coverageThreshold={"global":{"statements":100}}',
-  ]);
+  const threshold = '--coverageThreshold={"global":{"statements":100}}';
 
-  expect(stdout).toBe(
-    'Merged test results from 2 shards\n' +
-      '`coverageThreshold` was not checked, because the shards contain no coverage.',
+  const withCoverage = merge(project, ['--coverage', threshold]);
+  expect(withCoverage.stderr).toContain(
+    '`coverageThreshold` cannot be checked',
   );
+  expect(withCoverage.exitCode).toBe(1);
+
+  const {exitCode, stdout} = merge(project, ['--coverage=false', threshold]);
+  expect(stdout).toBe('Merged test results from 2 shards');
   expect(exitCode).toBe(1);
   expect(readJson(project, 'recorded.json')).toEqual(expected);
   expect(fs.existsSync(path.join(project, 'coverage'))).toBe(false);

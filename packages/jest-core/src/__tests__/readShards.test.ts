@@ -175,6 +175,22 @@ test('fails if only some shards saved a part', async () => {
   await expectError('Test results are missing from shard 2/2');
 });
 
+test('fails if a threshold cannot be checked, unless coverage is off', async () => {
+  await saveShard(1, 1);
+  const coverageThreshold = {global: {lines: 90}};
+  const config = getConfig({collectCoverage: true, coverageThreshold});
+
+  await expect(readShards(config, contexts)).rejects.toThrow(
+    '`coverageThreshold` cannot be checked',
+  );
+  await expect(
+    readShards({...config, collectCoverage: false}, contexts),
+  ).resolves.toBeDefined();
+  await expect(
+    readShards({...config, coverageThreshold: undefined}, contexts),
+  ).resolves.toBeDefined();
+});
+
 test('fails if the coverage settings differ', async () => {
   await saveShard(1, 2, {collectCoverage: true, coverageProvider: 'babel'});
   await saveShard(2, 2, {collectCoverage: true, coverageProvider: 'v8'});

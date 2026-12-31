@@ -354,6 +354,8 @@ jobs:
       - run: npx jest --mergeShards
 ```
 
+If the shards saved only test results, the merge fails if coverage is on and a [`coverageThreshold`](Configuration.md#coveragethreshold-object) is set, because it has nothing to check. Use `--coverage=false` to merge only the test results.
+
 If the shards saved only coverage, the merge calls no custom reporters and no [`testResultsProcessor`](Configuration.md#testresultsprocessor-string), and failed tests in the shards do not fail it.
 
 Files that no test loads are added to the coverage by the merge. A generated file that is not in the checkout of the merge is therefore missing from the report, unless a test loaded it.

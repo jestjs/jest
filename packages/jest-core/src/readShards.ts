@@ -8,7 +8,6 @@
 import * as path from 'node:path';
 import {pipeline} from 'node:stream';
 import {createGunzip} from 'node:zlib';
-import chalk from 'chalk';
 import stableStringify from 'fast-json-stable-stringify';
 import * as fs from 'graceful-fs';
 import type {MergedSummary, RawCoverage} from '@jest/reporters';
@@ -436,7 +435,12 @@ export default async function readShards(
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
 ): Promise<MergedShards> {
-  const {coverageDirectory, shardDirectory} = globalConfig;
+  const {
+    collectCoverage,
+    coverageDirectory,
+    coverageThreshold,
+    shardDirectory,
+  } = globalConfig;
   invariant(shardDirectory);
 
   const fileNames = fs.existsSync(shardDirectory)
@@ -464,6 +468,11 @@ export default async function readShards(
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {
     checkCoverageSettings(shards, coverageDirectory);
+  } else if (collectCoverage && coverageThreshold) {
+    throw createError(
+      '`coverageThreshold` cannot be checked, because the shards contain no coverage.\n' +
+        'Run every shard with `--coverage --saveShard`, or merge only the test results with `--coverage=false`.',
+    );
   }
 
   const bailed = shards.filter(({end}) => end!.bailed);
@@ -533,9 +542,6 @@ export function describeMergedShards({
     ...(hasResults ? ['test results'] : []),
     ...(globalConfig.collectCoverage ? ['coverage'] : []),
   ];
-  const message = `Merged ${parts.join(' and ')} from ${pluralize('shard', shardCount)}`;
 
-  return globalConfig.coverageThreshold && !globalConfig.collectCoverage
-    ? `${message}\n${chalk.yellow('`coverageThreshold` was not checked, because the shards contain no coverage.')}`
-    : message;
+  return `Merged ${parts.join(' and ')} from ${pluralize('shard', shardCount)}`;
 }
