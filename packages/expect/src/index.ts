@@ -130,7 +130,8 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   }
 
   const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
-    createLazily(matchers => {
+    // With its own `not`, since a test can add one to `Object.prototype`.
+    createLazily({not: undefined}, matchers => {
       matchers.not = {};
       let i = 0;
       for (const name of names) {
@@ -148,7 +149,7 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
     });
 
   const expectation: any = {
-    not: createLazily(matchers => {
+    not: createLazily({}, matchers => {
       let i = 0;
       for (const name of names) {
         matchers[name] = makeThrowingMatcher(matcherFns[i++], true, '', actual);
@@ -222,8 +223,7 @@ const OriginalProxy = globalThis.Proxy as ProxyConstructor | undefined;
 // each modifier would not work as well: one that all expectations share can't
 // find its expectation behind a proxy, and one per expectation gives each its
 // own hidden class in V8, which uses a lot of memory.
-const createLazily = (fill: (target: any) => void) => {
-  const target = {};
+const createLazily = (target: object, fill: (target: any) => void) => {
   if (OriginalProxy) {
     return new OriginalProxy(target, new LazyHandler(target, fill));
   }

@@ -190,6 +190,28 @@ test.each([
   await wrap(jestExpect(Promise.reject(1))).rejects.not.toBe(2);
 });
 
+test.each(['resolves', 'rejects'] as const)(
+  '`.%s` keeps its own `.not` while `Object.prototype` has an accessor for it',
+  modifier => {
+    const shared = {};
+    Object.defineProperty(Object.prototype, 'not', {
+      configurable: true,
+      get: () => shared,
+      set() {},
+    });
+    let nots: Array<unknown>;
+    try {
+      nots = [1, 2].map(value => (jestExpect(value)[modifier] as any).not);
+    } finally {
+      delete (Object.prototype as any).not;
+    }
+
+    expect(shared).toEqual({});
+    expect(nots[0]).not.toBe(nots[1]);
+    expect(nots[0]).toHaveProperty('toBe');
+  },
+);
+
 test.each([...modifiers, 'get', 'set', 'value', 'writable'])(
   'modifiers work while `Object.prototype` has `%s`',
   name => {
