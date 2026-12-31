@@ -97,8 +97,8 @@ const interpolateEscapedPlaceholders = (title: string) =>
 
 const interpolateTitleIndexAndNumber = (title: string, index: number) =>
   title
-    .replace(INDEX_PLACEHOLDER, String(index))
-    .replace(NUMBER_PLACEHOLDER, String(index + 1));
+    .replaceAll(INDEX_PLACEHOLDER, String(index))
+    .replaceAll(NUMBER_PLACEHOLDER, String(index + 1));
 
 // `util.format('%j', …)` throws on a `bigint`, so serialize here instead and
 // render bigints the way a JavaScript literal reads. Cyclic values keep the

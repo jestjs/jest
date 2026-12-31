@@ -158,7 +158,13 @@ Snapshots of affected tests are stored under the new title. Run Jest with `-u` t
 
 A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
 
-Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
+Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` is replaced with the index instead of adding values to the end (see [Repeated index placeholders](#repeated-index-placeholders-in-each-titles)).
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### Repeated index placeholders in `.each` titles
+
+Every `%#`, `%$` and `$#` in a title is now replaced, not just the first. With the row `{a: 'x'}`, `'$# $a, again $#'` gives `0 x, again 0`, where Jest 30 gave `0 x, again $#`. A `$#` inside a value stays as it is: with the row `{a: 'issue $#1'}`, `'$a, row $#'` gives `issue $#1, row 0`, where Jest 30 gave `issue 01, row $#`.
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
