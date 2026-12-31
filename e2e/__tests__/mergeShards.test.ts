@@ -8,6 +8,7 @@
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
+import {isJestJasmineRun} from '@jest/test-utils';
 import {tryRealpath} from 'jest-util';
 import {cleanup, copyDir, run as runCommand, writeFiles} from '../Utils';
 import runJest from '../runJest';
@@ -531,7 +532,10 @@ describe('in a small project', () => {
     expect(exitCode).toBe(0);
   });
 
-  test('keeps the retries of a test', () => {
+  // `jest.retryTimes` only works with `jest-circus`
+  const testOnCircus = isJestJasmineRun() ? test.skip : test;
+
+  testOnCircus('keeps the retries of a test', () => {
     const project = createSmallProject({
       'a.test.js': `
         let attempts = 0;
