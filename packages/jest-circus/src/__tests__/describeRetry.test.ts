@@ -107,19 +107,19 @@ describe('failed attempts', () => {
     retries: Record<string, number>,
     defineTests: () => void,
   ) => {
+    const setRetries = (block: Circus.DescribeBlock) => {
+      if (block.name in retries) {
+        getState().describeRetryOptions.set(block, {
+          numRetries: retries[block.name],
+        });
+      }
+      for (const child of block.children) {
+        if (child.type === 'describeBlock') setRetries(child);
+      }
+    };
     const {retriedSetups, testResults} = await runIsolated(() => {
       defineTests();
-      const blocks = [getState().rootDescribeBlock];
-      for (const block of blocks) {
-        if (block.name in retries) {
-          getState().describeRetryOptions.set(block, {
-            numRetries: retries[block.name],
-          });
-        }
-        for (const child of block.children) {
-          if (child.type === 'describeBlock') blocks.push(child);
-        }
-      }
+      setRetries(getState().rootDescribeBlock);
     });
     return {
       retriedSetups,

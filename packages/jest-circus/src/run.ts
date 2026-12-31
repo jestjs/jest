@@ -180,7 +180,7 @@ const clearTestErrors = (
   for (const [test, errorStart] of retryAttempt.errorsBeforeAttempt) {
     const errors = test.errors.slice(errorStart);
     // With an earlier error, a block around this one failed, not this attempt.
-    if (errors.length > 0 && errorStart === 0) {
+    if (errorStart === 0 && errors.length > 0) {
       const describeBlock = failedSetups.get(test);
       if (describeBlock) {
         blocksWithFailedSetup.add(describeBlock);
