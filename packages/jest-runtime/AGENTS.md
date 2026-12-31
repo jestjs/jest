@@ -87,4 +87,4 @@ node packages/jest-runtime/__benchmarks__/test.mts 30 mixed
 
 Without a mode, all of them run with the same number.
 
-Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It uses `timeJest` from `benchmarks/timeJest.mts` because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.
+Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It uses `sampleJestWallTimes` from `benchmarks/sampleJestWallTimes.mts` because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.

@@ -3,14 +3,11 @@
  *
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
- *
- * @jest-config-loader esbuild-register
  */
 
-interface Config {
-  jestConfig: string;
-}
+require('../types');
+const {covered} = require('../module');
 
-export default {
-  jestConfig: 'jest.config.ts',
-} as Config;
+test('covered', () => {
+  expect(covered()).toBe('covered');
+});

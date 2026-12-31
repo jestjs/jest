@@ -5,11 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-const config = {
-  displayName: 'Config from modern ts file',
-  testEnvironment: 'node',
-  testEnvironmentOptions: {
-    globalsCleanup: 'on',
-  },
-};
-export default config;
+interface Config {
+  jestConfig: string;
+}
+
+export default {
+  jestConfig: 'jest.config.ts',
+} as Config;

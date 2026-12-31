@@ -3,14 +3,14 @@
 import {afterEach, beforeEach, expect, it, jest} from '@jest/globals';
 import {isLocalhost} from '../utils';
 
-let replacedEnv: jest.Replaced<typeof process.env> | undefined = undefined;
+let replacedEnv: jest.Replaced<typeof process.env>;
 
 beforeEach(() => {
   replacedEnv = jest.replaceProperty(process, 'env', {});
 });
 
 afterEach(() => {
-  replacedEnv?.restore();
+  replacedEnv.restore();
 });
 
 it('isLocalhost should detect localhost environment', () => {

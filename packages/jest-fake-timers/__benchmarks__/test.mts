@@ -45,11 +45,8 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const TEST_COUNTS = [2000, 10_000];
 const PENDING_TIMER_COUNTS = [1000, 10_000];
@@ -189,7 +186,7 @@ function writeFixture(name: string, testSource: string) {
 }
 
 function timeTests(cwd: string, testCount: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_TESTS: String(testCount),
     // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
     JEST_JASMINE: '',
@@ -197,7 +194,7 @@ function timeTests(cwd: string, testCount: number) {
 }
 
 function timeTimers(cwd: string, pendingTimers: number, timersPerRun: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_PENDING_TIMERS: String(pendingTimers),
     BENCHMARK_TESTS: '1',
     BENCHMARK_TIMERS: String(timersPerRun),
