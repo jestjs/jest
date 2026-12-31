@@ -694,6 +694,130 @@ describe('ScriptTransformer', () => {
     expect(cachePaths).toContain(firstCachePath);
   });
 
+  describe('stack trace limit', () => {
+    const originalStackTraceLimit = Error.stackTraceLimit;
+
+    beforeEach(() => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'cache_fs_preprocessor', {}]],
+      };
+    });
+
+    afterEach(() => {
+      Error.stackTraceLimit = originalStackTraceLimit;
+    });
+
+    it.each([
+      {expected: 10, limit: 100},
+      {expected: 5, limit: 5},
+    ])(
+      'is $expected in sync `process` when the outer limit is $limit',
+      async ({expected, limit}) => {
+        let limitInProcess: number | undefined;
+        jest
+          .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+          .mockImplementation(() => {
+            limitInProcess = Error.stackTraceLimit;
+            return {code: 'processedCode'};
+          });
+        const scriptTransformer = await createScriptTransformer(config);
+
+        Error.stackTraceLimit = limit;
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+
+        expect(limitInProcess).toBe(expected);
+        expect(Error.stackTraceLimit).toBe(limit);
+      },
+    );
+
+    it('is 10 in sync `process` of an async transform', async () => {
+      let limitInProcess: number | undefined;
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(10);
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('is the outer limit in `processAsync`', async () => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'cache_fs_async_preprocessor', {}]],
+      };
+      let limitInProcess: number | undefined;
+      jest
+        .mocked(
+          (require('cache_fs_async_preprocessor') as AsyncTransformer)
+            .processAsync,
+        )
+        .mockImplementation(async () => {
+          limitInProcess = Error.stackTraceLimit;
+          return {code: 'processedCode'};
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+      await scriptTransformer.transformAsync(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+
+      expect(limitInProcess).toBe(100);
+    });
+
+    it('is restored when `process` throws', async () => {
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => {
+          throw new Error('cannot transform');
+        });
+      const scriptTransformer = await createScriptTransformer(config);
+
+      Error.stackTraceLimit = 100;
+
+      expect(() =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions()),
+      ).toThrow('cannot transform');
+      expect(Error.stackTraceLimit).toBe(100);
+    });
+
+    it('does not hide the importing file when `process` throws', async () => {
+      const throwAtDepth = (depth: number): never => {
+        if (depth === 0) {
+          throw new Error('cannot transform');
+        }
+        return throwAtDepth(depth - 1);
+      };
+      jest
+        .mocked((require('cache_fs_preprocessor') as SyncTransformer).process)
+        .mockImplementation(() => throwAtDepth(20));
+      const scriptTransformer = await createScriptTransformer(config);
+      const importingFile = () =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+
+      Error.stackTraceLimit = 100;
+
+      expect(importingFile).toThrow(
+        expect.objectContaining({
+          message: 'cannot transform',
+          stack: expect.stringContaining('at importingFile '),
+        }),
+      );
+    });
+  });
+
   it('in async mode, uses the supplied preprocessor', async () => {
     config = {...config, transform: [['\\.js$', 'test_preprocessor', {}]]};
     const scriptTransformer = await createScriptTransformer(config);

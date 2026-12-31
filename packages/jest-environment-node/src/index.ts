@@ -271,7 +271,7 @@ export default class NodeEnvironment implements JestEnvironment<Timer> {
       global,
     });
 
-    this._globalsCleaner = new GlobalsCleaner(global);
+    this._globalsCleaner = new GlobalsCleaner(global, globalsCleanupMode);
   }
 
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -308,14 +308,16 @@ export const TestEnvironment = NodeEnvironment;
  */
 class GlobalsCleaner {
   private readonly global: Global.Global;
+  private readonly deletionMode: DeletionMode;
   private readonly initialValues: Set<unknown>;
 
   /**
    * Values that are on the global object at this point are never cleaned up,
    * even if a test replaces them and puts them back, as fake timers do.
    */
-  constructor(global: Global.Global) {
+  constructor(global: Global.Global, deletionMode: DeletionMode) {
     this.global = global;
+    this.deletionMode = deletionMode;
     this.initialValues = new Set(this.getValues());
   }
 
@@ -326,7 +328,7 @@ class GlobalsCleaner {
   clear(): void {
     for (const value of this.getValues()) {
       if (!this.initialValues.has(value)) {
-        deleteProperties(value);
+        deleteProperties(value, this.deletionMode);
       }
     }
   }

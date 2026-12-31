@@ -69,6 +69,7 @@ const DEFAULT_GLOBAL_CONFIG: Config.GlobalConfig = {
   watchAll: false,
   watchPlugins: [],
   watchman: false,
+  workerThreads: false,
 };
 
 const DEFAULT_PROJECT_CONFIG: Config.ProjectConfig = {

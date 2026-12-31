@@ -1,0 +1,9 @@
+{
+  "name": "consumer",
+  "dependencies": {
+    "peer-dependent": "workspace:*"
+  },
+  "peerDependencies": {
+    "foo": "*"
+  }
+}
