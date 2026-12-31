@@ -63,6 +63,14 @@ A `.` that follows a `$variable` and is not part of its key path stays in the ti
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
+### Dotted keys and partial matches in `.each` titles
+
+Jest now uses the longest matching row key, including literal dots, before following a nested path. For the row `{user: {name: 'Lin'}, 'user.name': 'Sam'}`, `$user.name` gives `Sam`, where Jest 30 gave `Lin`. Rename the dotted key to keep using the nested value.
+
+A key no longer matches if the next character is an ASCII letter, a digit or an underscore. With only a `user` key, `$users` stays in the title. Likewise, with only a `'user.name'` key, `$user.names` stays in the title. Jest 30 printed the whole row in both cases.
+
+Snapshots of affected tests are stored under the new title. Run Jest with `-u` to update them.
+
 ### `%` inside values in `.each` titles
 
 A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
@@ -70,6 +78,17 @@ A `%` inside a printed value no longer counts as a placeholder. `test.each([[{fo
 Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### Invalid test path patterns
+
+Test path patterns are regular expressions, so globs such as `jest '**/*.test.js'` and patterns such as `jest 'a('` are not valid. They now fail, also with `--testPathPatterns`. Jest 30 printed a message and ran all tests, which with `--updateSnapshot` also updated every snapshot.
+
+To use a glob, pass it to `--testMatch`. It has to match the absolute path, so start it with `**/` or `<rootDir>/`:
+
+```bash
+# Instead of `jest 'src/**/*.test.js'`
+jest --testMatch '<rootDir>/src/**/*.test.js'
+```
 
 ### `--testLocationInResults` columns
 
@@ -126,6 +145,12 @@ With `coverageProvider: 'babel'`, coverage includes every file your config selec
 - Both packages: files below a `node_modules` folder, when `coveragePathIgnorePatterns` allows them.
 
 Coverage percentages can change, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. To leave files out, add their paths to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring). Keep `/node_modules/` in that list unless you want coverage for dependencies.
+
+### Coverage for Yarn Plug'n'Play virtual paths
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path when another workspace imports it. If tests also loaded it from its real path, Jest 30 reported the file more than once, each time with only part of the hits. Jest now adds up the hits under the real path, with both coverage providers.
+
+Coverage percentages can change. The total can also go down, because a well-covered file no longer counts twice, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. A threshold for a path below `.yarn/__virtual__` needs the real path instead.
 
 ### Unknown `jest.useFakeTimers` options
 
