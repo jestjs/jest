@@ -272,10 +272,11 @@ class ObjectContaining extends AsymmetricMatcher<
 
   asymmetricMatch(other: any) {
     // Ensures that the argument passed to the objectContaining method is an object
-    if (typeof this.sample !== 'object') {
+    if (typeof this.sample !== 'object' || this.sample === null) {
       throw new TypeError(
-        `You must provide an object to ${this.toString()}, not '${typeof this
-          .sample}'.`,
+        `You must provide an object to ${this.toString()}, not '${
+          this.sample === null ? 'null' : typeof this.sample
+        }'.`,
       );
     }
 
