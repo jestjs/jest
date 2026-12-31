@@ -347,26 +347,30 @@ describe('after an error', () => {
   ])(
     'the error of one is printed if the next one calls `process.exit(%i)`',
     (code, expected) => {
-      writeFiles(errorDir, {
-        'one/a.test.js': "test('passes', () => {});",
-        'one/package.json': JSON.stringify({
+      const project = (name: string) => ({
+        [`${name}/a.test.js`]: "test('passes', () => {});",
+        [`${name}/package.json`]: JSON.stringify({
           jest: {globalTeardown: '<rootDir>/teardown.js'},
         }),
-        'one/teardown.js': teardown('one', 'one failed'),
+        // The projects can run in any order.
+        [`${name}/teardown.js`]: `module.exports = () => {
+          if (globalThis.hasThrown) process.exit(${code});
+          globalThis.hasThrown = true;
+          throw new Error('the first one failed');
+        };`,
+      });
+      writeFiles(errorDir, {
+        ...project('one'),
+        ...project('two'),
         'package.json': JSON.stringify({
           jest: {projects: ['<rootDir>/one', '<rootDir>/two']},
         }),
-        'two/a.test.js': "test('passes', () => {});",
-        'two/package.json': JSON.stringify({
-          jest: {globalTeardown: '<rootDir>/teardown.js'},
-        }),
-        'two/teardown.js': `module.exports = () => { process.exit(${code}); };`,
       });
 
       const {exitCode, stderr} = runJest(errorDir);
 
-      expect(count(stderr, 'reason: one failed')).toBe(1);
-      expect(stderr).toMatch(/one[/\\]teardown\.js:3:/);
+      expect(count(stderr, 'reason: the first one failed')).toBe(1);
+      expect(stderr).toMatch(/(?:one|two)[/\\]teardown\.js:4:/);
       expect(exitCode).toBe(expected);
     },
   );
@@ -475,8 +479,8 @@ describe('after an error', () => {
           require.resolve(moduleName),
         )});
         runCLI({}, [__dirname]).catch(error => {
-          console.log(error.message, isPrintedError(error));
-          console.log(isPrintedError(new Error('reporter failed')));
+          console.log(error.message + ' ' + isPrintedError(error));
+          console.log(String(isPrintedError(new Error('reporter failed'))));
         });`,
       });
       return execa.sync(process.execPath, ['run.js'], {cwd: errorDir});
