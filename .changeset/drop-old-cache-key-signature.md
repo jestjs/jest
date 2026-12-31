@@ -1,5 +1,5 @@
 ---
-'@jest/create-cache-key-function': major
+'@jest/create-cache-key-function': minor
 ---
 
-Remove support for the `getCacheKey` arguments of Jest 26 and older
+Deprecate the `getCacheKey` arguments of Jest 26 and older
