@@ -135,14 +135,12 @@ if (useMock) {
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist call that reads a value in a class static block: call that reads a value in a class static block 1`] = `
+exports[`babel 7 babel-plugin-jest-hoist call that reads a global in a class static block: call that reads a global in a class static block 1`] = `
 
 class Setup {
   static {
     require('c');
-    this.file = 'c';
-    jest.mock(this.file, () => 1);
-    jest.mock('d', () => 1, {virtual: true});
+    jest.mock(require.resolve('c'), () => 1);
   }
 }
 
@@ -156,40 +154,8 @@ function _getJestObj() {
 }
 class Setup {
   static {
-    _getJestObj().mock('d', () => 1, {
-      virtual: true,
-    });
+    _getJestObj().mock(require.resolve('c'), () => 1);
     require('c');
-    this.file = 'c';
-    _getJestObj().mock(this.file, () => 1);
-  }
-}
-
-`;
-
-exports[`babel 7 babel-plugin-jest-hoist call that reads a value in a function that it calls in a class static block: call that reads a value in a function that it calls in a class static block 1`] = `
-
-class Setup {
-  static {
-    require('c');
-    this.file = 'c';
-    jest.mock((() => this.file)(), () => 1);
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Setup {
-  static {
-    require('c');
-    this.file = 'c';
-    _getJestObj().mock((() => this.file)(), () => 1);
   }
 }
 
@@ -351,6 +317,34 @@ Object.assign(process.env, {
   'npm-config': '1',
 });
 Object.assign();
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist conditional statement in a class static block: conditional statement in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('c');
+    if (process.env.MOCK) jest.mock('c');
+    jest.mock('d');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    if (process.env.MOCK) _getJestObj().mock('c');
+    _getJestObj().mock('d');
+    require('c');
+  }
+}
 
 `;
 
@@ -1103,6 +1097,32 @@ exports.second = exports.first = renamed;
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist factory that reads \`this\` in a class static block: factory that reads \`this\` in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('c');
+    jest.mock('c', () => this.mockValue);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    _getJestObj().mock('c', () => this.mockValue);
+    require('c');
+  }
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist function used by a mock factory that reads a variable that is not constant: function used by a mock factory that reads a variable that is not constant 1`] = `
 
 const base = require('x');
@@ -1628,36 +1648,6 @@ import {jest} from '@jest/globals';
 
 `;
 
-exports[`babel 7 babel-plugin-jest-hoist statement without a block in a class static block: statement without a block in a class static block 1`] = `
-
-class Setup {
-  static {
-    require('c');
-    this.useMock = true;
-    if (this.useMock) jest.mock('c');
-    jest.mock('d');
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Setup {
-  static {
-    _getJestObj().mock('d');
-    require('c');
-    this.useMock = true;
-    if (this.useMock) _getJestObj().mock('c');
-  }
-}
-
-`;
-
 exports[`babel 7 babel-plugin-jest-hoist statements with a label: statements with a label 1`] = `
 
 require('x');
@@ -1816,8 +1806,8 @@ switch (process.env.MOCK) {
   case 'a':
     const base = 1;
   case 'b':
-    const value = base + 1;
     jest.mock('a', () => value);
+    const value = base + 1;
 }
 
 
@@ -1875,8 +1865,8 @@ switch (process.env.MOCK) {
     jest.mock('a');
     break;
   default:
-    const value = 1;
     jest.mock('b', () => value);
+    const value = 1;
 }
 
 
@@ -2144,14 +2134,12 @@ if (useMock) {
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist call that reads a value in a class static block: call that reads a value in a class static block 1`] = `
+exports[`babel 8 babel-plugin-jest-hoist call that reads a global in a class static block: call that reads a global in a class static block 1`] = `
 
 class Setup {
   static {
     require('c');
-    this.file = 'c';
-    jest.mock(this.file, () => 1);
-    jest.mock('d', () => 1, {virtual: true});
+    jest.mock(require.resolve('c'), () => 1);
   }
 }
 
@@ -2165,40 +2153,8 @@ function _getJestObj() {
 }
 class Setup {
   static {
-    _getJestObj().mock('d', () => 1, {
-      virtual: true,
-    });
+    _getJestObj().mock(require.resolve('c'), () => 1);
     require('c');
-    this.file = 'c';
-    _getJestObj().mock(this.file, () => 1);
-  }
-}
-
-`;
-
-exports[`babel 8 babel-plugin-jest-hoist call that reads a value in a function that it calls in a class static block: call that reads a value in a function that it calls in a class static block 1`] = `
-
-class Setup {
-  static {
-    require('c');
-    this.file = 'c';
-    jest.mock((() => this.file)(), () => 1);
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Setup {
-  static {
-    require('c');
-    this.file = 'c';
-    _getJestObj().mock((() => this.file)(), () => 1);
   }
 }
 
@@ -2362,6 +2318,34 @@ Object.assign(process.env, {
   'npm-config': '1',
 });
 Object.assign();
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement in a class static block: conditional statement in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('c');
+    if (process.env.MOCK) jest.mock('c');
+    jest.mock('d');
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    if (process.env.MOCK) _getJestObj().mock('c');
+    _getJestObj().mock('d');
+    require('c');
+  }
+}
 
 `;
 
@@ -3114,6 +3098,32 @@ exports.second = exports.first = renamed;
 
 `;
 
+exports[`babel 8 babel-plugin-jest-hoist factory that reads \`this\` in a class static block: factory that reads \`this\` in a class static block 1`] = `
+
+class Setup {
+  static {
+    require('c');
+    jest.mock('c', () => this.mockValue);
+  }
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+class Setup {
+  static {
+    _getJestObj().mock('c', () => this.mockValue);
+    require('c');
+  }
+}
+
+`;
+
 exports[`babel 8 babel-plugin-jest-hoist function used by a mock factory that reads a variable that is not constant: function used by a mock factory that reads a variable that is not constant 1`] = `
 
 const base = require('x');
@@ -3639,36 +3649,6 @@ import {jest} from '@jest/globals';
 
 `;
 
-exports[`babel 8 babel-plugin-jest-hoist statement without a block in a class static block: statement without a block in a class static block 1`] = `
-
-class Setup {
-  static {
-    require('c');
-    this.useMock = true;
-    if (this.useMock) jest.mock('c');
-    jest.mock('d');
-  }
-}
-
-
-      ↓ ↓ ↓ ↓ ↓ ↓
-
-function _getJestObj() {
-  const {jest} = require('@jest/globals');
-  _getJestObj = () => jest;
-  return jest;
-}
-class Setup {
-  static {
-    _getJestObj().mock('d');
-    require('c');
-    this.useMock = true;
-    if (this.useMock) _getJestObj().mock('c');
-  }
-}
-
-`;
-
 exports[`babel 8 babel-plugin-jest-hoist statements with a label: statements with a label 1`] = `
 
 require('x');
@@ -3827,8 +3807,8 @@ switch (process.env.MOCK) {
   case 'a':
     const base = 1;
   case 'b':
-    const value = base + 1;
     jest.mock('a', () => value);
+    const value = base + 1;
 }
 
 
@@ -3886,8 +3866,8 @@ switch (process.env.MOCK) {
     jest.mock('a');
     break;
   default:
-    const value = 1;
     jest.mock('b', () => value);
+    const value = 1;
 }
 
 

@@ -209,14 +209,25 @@ function defineTests({
         snapshot: true,
       },
 
-      'call that reads a value in a class static block': {
+      'call that reads `this` in a class static block': {
         code: formatResult(`
           class Setup {
             static {
               require('c');
               this.file = 'c';
               jest.mock(this.file, () => 1);
-              jest.mock('d', () => 1, {virtual: true});
+            }
+          }
+        `),
+        error:
+          /`jest.mock` in a class static block is hoisted to the top of that block. This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads a global in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock(require.resolve('c'), () => 1);
             }
           }
         `),
@@ -232,8 +243,8 @@ function defineTests({
               jest.mock('a');
               break;
             default:
-              const value = 1;
               jest.mock('b', () => value);
+              const value = 1;
           }
         `),
         formatResult,
@@ -285,8 +296,8 @@ function defineTests({
             case 'a':
               const base = 1;
             case 'b':
-              const value = base + 1;
               jest.mock('a', () => value);
+              const value = base + 1;
           }
         `),
         formatResult,
@@ -305,7 +316,7 @@ function defineTests({
         `),
         error: /Invalid variable access: value/,
       },
-      'call that reads a value in a function that it calls in a class static block':
+      'call that reads `this` in a function that it calls in a class static block':
         {
           code: formatResult(`
             class Setup {
@@ -316,22 +327,70 @@ function defineTests({
               }
             }
           `),
-          formatResult,
-          snapshot: true,
+          error: /This call cannot be hoisted: it uses `this`/,
         },
-      'statement without a block in a class static block': {
+      'factory that reads `this` in a class static block': {
         code: formatResult(`
           class Setup {
             static {
               require('c');
-              this.useMock = true;
-              if (this.useMock) jest.mock('c');
+              jest.mock('c', () => this.mockValue);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              if (process.env.MOCK) jest.mock('c');
               jest.mock('d');
             }
           }
         `),
         formatResult,
         snapshot: true,
+      },
+      'conditional statement in a class static block that reads `this`': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.useMock = true;
+              if (this.useMock) jest.mock('c');
+            }
+          }
+        `),
+        error: /This statement cannot be hoisted: it uses `this`/,
+      },
+      'conditional statement in a class static block that reads a variable of the block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                const useMock = load();
+                if (useMock) jest.mock('c');
+              }
+            }
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'switch statement with other code in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              switch (process.env.MOCK) {
+                case 'a':
+                  setup();
+                  jest.mock('a');
+              }
+            }
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
       },
       'required `jest` within `jest`': {
         code: formatResult(`
