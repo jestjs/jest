@@ -143,6 +143,10 @@ describe('DeepMerge with property matchers', () => {
   const matcherArray = expect.any(Array);
   const matcherBoolean = expect.any(Boolean);
   const matcherAnything = expect.anything();
+  const matcherObjectContaining = expect.objectContaining({
+    id: expect.any(Number),
+  });
+  const matcherObjectNotContaining = expect.not.objectContaining({name: 'one'});
 
   it.each(
     /* eslint-disable sort-keys */
@@ -315,6 +319,19 @@ describe('DeepMerge with property matchers', () => {
           matcherAnything,
           matcherAnything,
         ],
+      ],
+
+      [
+        'an array of objects with matchers for whole objects',
+        // Target
+        [
+          {id: 1, name: 'one'},
+          {id: 2, name: 'two'},
+        ],
+        // Matchers
+        [matcherObjectContaining, matcherObjectNotContaining],
+        // Expected
+        [matcherObjectContaining, matcherObjectNotContaining],
       ],
 
       [
