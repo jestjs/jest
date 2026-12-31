@@ -337,10 +337,23 @@ export default async function runJest({
   const hasTests = allTests.length > 0;
 
   if (globalConfig.collectTests) {
+    const resultOptions = {
+      json: globalConfig.json,
+      onComplete,
+      outputFile: globalConfig.outputFile,
+      outputStream,
+      testResultsProcessor: globalConfig.testResultsProcessor,
+    };
     if (!hasTests) {
-      // eslint-disable-next-line no-console
-      console.log('No tests found.');
-      onComplete?.(makeEmptyAggregatedTestResult());
+      const results = makeEmptyAggregatedTestResult();
+      results.startTime = Date.now();
+
+      if (!globalConfig.json) {
+        // eslint-disable-next-line no-console
+        console.log('No tests found.');
+      }
+
+      await processResults(results, resultOptions);
       return;
     }
 
@@ -361,13 +374,7 @@ export default async function runJest({
       printCollectedResults(results, outputStream);
     }
 
-    await processResults(results, {
-      json: globalConfig.json,
-      onComplete,
-      outputFile: globalConfig.outputFile,
-      outputStream,
-      testResultsProcessor: globalConfig.testResultsProcessor,
-    });
+    await processResults(results, resultOptions);
     return;
   }
 

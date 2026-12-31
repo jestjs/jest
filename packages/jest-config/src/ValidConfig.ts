@@ -320,10 +320,7 @@ export const initialProjectOptions: Required<Config.InitialProjectOptions> = {
     userAgent: 'Agent/007',
   },
   testLocationInResults: false,
-  testMatch: [
-    '**/__tests__/**/*.?([mc])[jt]s?(x)',
-    '**/?(*.)+(spec|test).?([mc])[jt]s?(x)',
-  ],
+  testMatch: initialOptions.testMatch,
   testPathIgnorePatterns: [NODE_MODULES_REGEXP],
   testRegex: multipleValidOptions(
     '(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$',

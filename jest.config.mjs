@@ -6,7 +6,13 @@
  */
 
 import {createRequire} from 'node:module';
+import * as vm from 'node:vm';
 const require = createRequire(import.meta.url);
+
+// `jsdom` has ESM-only dependencies, and `require(esm)` inside the sandbox needs
+// Node 24.9+ with `--experimental-vm-modules`
+const supportsRequireEsm =
+  typeof vm.SourceTextModule?.prototype.hasAsyncGraph === 'function';
 
 /** @type {import('jest').Config} */
 export default {
@@ -40,6 +46,7 @@ export default {
     'e2e/node-url-manual-mocks/__mocks__',
   ],
   projects: ['<rootDir>', '<rootDir>/examples/*/'],
+  setupFiles: ['<rootDir>/testSetupFile.js'],
   snapshotFormat: {
     printBasicPrototype: true,
   },
@@ -76,6 +83,7 @@ export default {
     '/packages/jest-snapshot/src/__tests__/fixtures/',
     '/e2e/__tests__/iterator-to-null-test.ts',
     '/e2e/__tests__/tsIntegration.test.ts', // this test needs types to be build, it runs in a separate CI job through `jest.config.ts.mjs`
+    ...(supportsRequireEsm ? [] : ['/packages/jest-environment-jsdom.*/']),
   ],
   testTimeout: 70_000,
   transform: {

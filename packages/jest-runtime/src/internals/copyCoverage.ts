@@ -17,9 +17,13 @@ export function copyCoverage<T>(value: T): T {
     return value;
   }
   if (Array.isArray(value)) {
-    return Array.from({length: value.length}, (_, index) =>
-      copyCoverage(value[index]),
-    ) as T;
+    // `Array.from` is much slower for the many small arrays of coverage.
+    const items: Array<unknown> = [];
+    const {length} = value;
+    for (let index = 0; index < length; index++) {
+      items.push(copyCoverage(value[index]));
+    }
+    return items as T;
   }
   const copy: Record<string, unknown> = {};
   for (const key in value) {

@@ -1,0 +1,11 @@
+{
+  "jest": {
+    "setupFiles": [
+      "./setup.js"
+    ],
+    "testEnvironment": "node",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
+  }
+}
