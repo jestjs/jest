@@ -87,6 +87,29 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Declares the variable of a `for...of` loop in the loop body, as the
+// transform of `for...of` does for old targets.
+function declareLoopVariableInBody({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      ForOfStatement(loop) {
+        const {left, body} = loop.node;
+        if (!t.isVariableDeclaration(left)) {
+          return;
+        }
+        const step = loop.scope.generateUidIdentifier('step');
+        const declaration = t.variableDeclaration('var', [
+          t.variableDeclarator(left.declarations[0].id, t.cloneNode(step)),
+        ]);
+        loop.node.left = t.variableDeclaration('const', [
+          t.variableDeclarator(step),
+        ]);
+        loop.node.body = t.blockStatement([declaration, body]);
+      },
+    },
+  };
+}
+
 // Wraps the test of an `if` in a call of a function that it adds to the file,
 // as the transform of `typeof` does for old targets.
 function addHelperCall({types: t}: typeof babelCore): PluginObj {
@@ -842,6 +865,45 @@ function defineTests({
             require('x');
 
             if (process.env.MOCK) jest.mock('a');
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'loop with its variable declared in its body by another plugin': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [declareLoopVariableInBody],
+        },
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
+        `),
+        error:
+          /that holds other code is hoisted to the top of its own block. This call cannot be hoisted: it uses `name`, which is declared in the same block.\nUse `jest.doMock`/,
+      },
+      'conditional statement with a call that uses a variable of its own block in its module name':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const file = load();
+              jest.mock(file, () => 1);
+            }
+          `),
+          error: /This call cannot be hoisted: it uses `file`/,
+        },
+      'conditional statement with a call that uses a variable of its own block in its factory':
+        {
+          code: formatResult(`
+            require('x');
+
+            if (process.env.MOCK) {
+              const mockValue = load();
+              jest.mock('a', () => mockValue);
+            }
           `),
           formatResult,
           snapshot: true,

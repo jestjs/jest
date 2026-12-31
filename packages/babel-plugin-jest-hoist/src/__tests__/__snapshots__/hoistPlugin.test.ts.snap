@@ -488,6 +488,31 @@ process.env.NODE_ENV = 'test';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional statement with a call that uses a variable of its own block in its factory: conditional statement with a call that uses a variable of its own block in its factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const mockValue = load();
+  jest.mock('a', () => mockValue);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a', () => mockValue);
+  const mockValue = load();
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement with a function parameter named as a variable of its block: conditional statement with a function parameter named as a variable of its block 1`] = `
 
 require('x');
@@ -1773,6 +1798,31 @@ function _getJestObj() {
 }
 require('x');
 process.env.NODE_ENV = 'test';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional statement with a call that uses a variable of its own block in its factory: conditional statement with a call that uses a variable of its own block in its factory 1`] = `
+
+require('x');
+
+if (process.env.MOCK) {
+  const mockValue = load();
+  jest.mock('a', () => mockValue);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('x');
+if (process.env.MOCK) {
+  _getJestObj().mock('a', () => mockValue);
+  const mockValue = load();
+}
 
 `;
 

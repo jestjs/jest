@@ -885,6 +885,7 @@ function createNotHoistableMessage(
   statement: Node,
   reason: string,
   t: typeof babelCore.types,
+  moves: 'statement' | 'call' = 'statement',
 ): string {
   const call = findConditionalHoistedCall(statement, t);
   const property =
@@ -894,14 +895,15 @@ function createNotHoistableMessage(
       ? call.callee.property.name
       : 'mock';
   const notHoisted = NOT_HOISTED_FUNCTIONS[property];
-  return (
-    `\`jest.${property}\` in a conditional statement is hoisted together with that statement. ` +
-    `This statement cannot be hoisted: ${reason}.\n${
-      notHoisted
-        ? `Use \`jest.${notHoisted}\`, which is not hoisted, to keep the call in place.\n`
-        : 'Move the call out of the conditional statement.\n'
-    }`
-  );
+  const rule =
+    moves === 'statement'
+      ? 'is hoisted together with that statement. This statement'
+      : 'that holds other code is hoisted to the top of its own block. This call';
+  return `\`jest.${property}\` in a conditional statement ${rule} cannot be hoisted: ${reason}.\n${
+    notHoisted
+      ? `Use \`jest.${notHoisted}\`, which is not hoisted, to keep the call in place.\n`
+      : 'Move the call out of the conditional statement.\n'
+  }`;
 }
 
 const IMPORTS_AND_EXPORTS = new Set<string>([
@@ -1083,6 +1085,28 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           // A call in a conditional statement moves with that statement.
           if (!statement.parentPath?.isBlock()) {
             return;
+          }
+
+          // In a conditional statement that stays in place, the call moves
+          // above the other code of its block.
+          if (getterName != null && conditionalJestGetters.has(callExpr.node)) {
+            const use = findUseOfSiblingVariable(
+              statement.node,
+              getSiblingVariables(statement, getterName, t),
+              t,
+            );
+            if (use) {
+              throw statement.hub.buildError(
+                use.node.loc ? use.node : statement.node,
+                createNotHoistableMessage(
+                  statement.node,
+                  describeUse(use.variable),
+                  t,
+                  'call',
+                ),
+                ReferenceError,
+              );
+            }
           }
 
           stack.at(-1)!.calls.push(statement.node as Statement);
