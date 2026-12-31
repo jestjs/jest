@@ -244,6 +244,19 @@ function defineTests({
           `),
           error: /This statement cannot be hoisted: it uses `this`/,
         },
+      'call that reads `this` in a block within a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              if (process.env.MOCK) {
+                this.file = 'c';
+                jest.mock(this.file, () => 1);
+              }
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `this`/,
+      },
       'call that reads a global in a class static block': {
         code: formatResult(`
           class Setup {

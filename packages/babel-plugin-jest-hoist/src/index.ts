@@ -663,6 +663,14 @@ const extractJestObjExprIfHoistable = (
   return null;
 };
 
+// True for a statement of a static block, also in a block within it.
+function isInStaticBlock(statement: NodePath): boolean {
+  const owner = statement.findParent(
+    path => path.isStaticBlock() || path.isFunction() || path.isProgram(),
+  );
+  return owner?.isStaticBlock() === true;
+}
+
 // Returns a `this` or `super` of the class that a statement of a static block
 // reads when it runs. The code above the statement can set a property of it.
 function findThisOfStaticBlock(
@@ -1526,7 +1534,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               if (use) {
                 throw buildError(use.node, describeUse(use.variable));
               }
-              const thisOfStaticBlock = parent.isStaticBlock()
+              const thisOfStaticBlock = isInStaticBlock(statement)
                 ? findThisOfStaticBlock(statement, t)
                 : undefined;
               if (thisOfStaticBlock) {
@@ -1594,7 +1602,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           if (!parent || !(parent.isBlock() || parent.isStaticBlock())) {
             return;
           }
-          const thisOfStaticBlock = parent.isStaticBlock()
+          const thisOfStaticBlock = isInStaticBlock(statement)
             ? findThisOfStaticBlock(statement, t)
             : undefined;
           if (thisOfStaticBlock) {
