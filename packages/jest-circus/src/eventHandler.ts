@@ -7,6 +7,7 @@
 
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {markAsFailCallError} from './failCallErrors';
 import {
   injectGlobalErrorHandlers,
   restoreGlobalErrorHandlers,
@@ -25,6 +26,9 @@ import {
   makeTest,
 } from './utils';
 
+let isTornDown = false;
+let activeBeforeAll: ReturnType<typeof getTestExecutionContext>;
+
 const eventHandler: Circus.EventHandler = (event, state) => {
   switch (event.name) {
     case 'include_test_location_in_result': {
@@ -32,6 +36,9 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       break;
     }
     case 'hook_start': {
+      if (event.hook.type === 'beforeAll') {
+        activeBeforeAll = getTestExecutionContext();
+      }
       event.hook.seenDone = false;
       break;
     }
@@ -171,7 +178,12 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       currentDescribeBlock.children.push(test);
       break;
     }
+    case 'hook_success': {
+      activeBeforeAll = undefined;
+      break;
+    }
     case 'hook_failure': {
+      activeBeforeAll = undefined;
       const {test, describeBlock, error, hook} = event;
       const {asyncError, type} = hook;
 
@@ -270,6 +282,36 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         state.originalGlobalErrorHandlers,
       );
       disableTestExecutionContext();
+      isTornDown = true;
+      break;
+    }
+    case 'fail': {
+      const {error} = event;
+      if (isTornDown) {
+        // The results are already reported, so throwing is the only way left to
+        // make the call visible.
+        throw new Error(
+          `\`fail\` was called after the test environment was torn down\n\n${error.message}`,
+          {cause: error},
+        );
+      }
+
+      const context = getTestExecutionContext();
+      // A shared server can retain the context of a finished beforeAll.
+      // The last concurrent test to start need not own its request.
+      const running = state.currentlyRunningTest;
+      const test = context?.test ?? (running?.concurrent ? null : running);
+      if (test) {
+        markAsFailCallError(error);
+        test.errors.push(error);
+      } else if (
+        context === activeBeforeAll &&
+        context?.hook?.type === 'beforeAll'
+      ) {
+        addErrorToEachTestUnderDescribe(context.hook.parent, error);
+      } else {
+        state.unhandledErrors.push(error);
+      }
       break;
     }
     case 'error': {

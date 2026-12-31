@@ -3,7 +3,7 @@ id: api
 title: Globals
 ---
 
-In your test files, Jest puts each of these methods and objects into the global environment. You don't have to require or import anything to use them. However, if you prefer explicit imports, you can do `import {describe, expect, test} from '@jest/globals'`.
+In your test files, Jest puts these methods and objects into the global environment, except for [`fail`](#failreason), which you must import from `@jest/globals`. If you prefer explicit imports for the other methods too, you can do `import {describe, expect, test} from '@jest/globals'`.
 
 import TypeScriptExamplesNote from './_TypeScriptExamplesNote.md';
 
@@ -467,6 +467,34 @@ test('will be run', () => {
   expect(1 / 0).toBe(Infinity);
 });
 ```
+
+### `fail(reason)`
+
+Marks the current test as failed. Import `fail` from `@jest/globals` even if you use the other methods on this page as globals. `reason` is optional and can be an error or any other value, which is then printed in the failure message.
+
+Use it for code that should never run, such as an event handler:
+
+```js
+import {createReadStream} from 'node:fs';
+import {fail, test} from '@jest/globals';
+
+test('reads the file without errors', done => {
+  const stream = createReadStream('data.txt');
+
+  stream.on('error', error => {
+    fail(error);
+    done();
+  });
+  stream.on('end', done);
+  stream.resume();
+});
+```
+
+`fail` does not throw, so the test continues after the call, and a surrounding `try...catch` cannot hide the failure. Use `return` or `throw` if the rest of the test should not run. Only a call after the test file is done throws an error, because the results have already been reported. A `try...catch` can hide that error.
+
+In a `beforeAll` hook, `fail` marks every test in the `describe` block as failed. In an `afterAll` hook, or outside of tests and hooks, it fails the test file.
+
+With `test.concurrent`, a shared callback may run outside the context of any one test. For example, if an HTTP server started in `beforeAll` calls `fail` while handling a request, Jest reports a failure for the test file instead of guessing which test sent the request.
 
 ### `test(name, fn, timeout)`
 

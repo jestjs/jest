@@ -5,11 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {expect, jest} from '@jest/globals';
+import type {expect, fail, jest} from '@jest/globals';
 import type {Global} from '@jest/types';
 
 export interface EnvironmentGlobals extends Global.TestFrameworkGlobals {
   expect: typeof expect;
+  fail?: typeof fail;
 }
 
 export interface JestGlobalsWithJest extends EnvironmentGlobals {

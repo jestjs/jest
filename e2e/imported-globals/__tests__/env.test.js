@@ -7,6 +7,7 @@
 
 import {
   expect as importedExpect,
+  fail as importedFail,
   jest as importedJest,
   test as importedTest,
 } from '@jest/globals';
@@ -19,4 +20,8 @@ importedTest('they match the globals', () => {
   expect(importedExpect).toBe(expect);
   expect(importedJest).toBe(jest);
   expect(importedTest).toBe(test);
+});
+
+importedTest('fail can be imported', () => {
+  importedExpect(typeof importedFail).toBe('function');
 });
