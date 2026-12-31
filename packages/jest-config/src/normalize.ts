@@ -1158,7 +1158,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1418,10 +1417,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {

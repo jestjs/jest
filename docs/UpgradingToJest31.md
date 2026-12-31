@@ -123,6 +123,10 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 `--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
 
+### `--bail` with a number
+
+`--bail=<n>` now stops the run once `n` tests have failed, like the [`bail`](/docs/configuration#bail-number--boolean) option. In Jest 30 the number turned `--bail` off. `--bail <n>` works too; Jest 30 used that number as a test path pattern. If you want the pattern, put it before `--bail`. Other values, such as `--bail=oops` and an empty `--bail=`, are an error.
+
 ### Invalid `coverageThreshold` values
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
@@ -135,6 +139,14 @@ These values now stop the run with an error:
 - `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
+
+### `sandboxInjectedGlobals` was removed
+
+Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
+
+Reads of globals are still slow in an environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. If you have a custom environment that passes an object to `vm.createContext()`, pass `vm.constants.DONT_CONTEXTIFY` instead, and set your globals on the object it returns. If you use `@jest/environment-jsdom-abstract`, update jsdom to 31.3.0 or later.
+
+The option also gave each module the value that a global had when the module was loaded. If a test replaces a global that was in the list, such as `globalThis.Math`, modules that are already loaded now see the replacement.
 
 ## Test Runner Behavior Changes
 

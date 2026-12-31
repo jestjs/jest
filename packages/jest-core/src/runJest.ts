@@ -429,13 +429,15 @@ export default async function runJest({
     performance.mark('jest/globalSetup:end');
   }
 
+  let changedFiles: TestSchedulerContext['changedFiles'];
+  let sourcesRelatedToTestsInChangedFiles: TestSchedulerContext['sourcesRelatedToTestsInChangedFiles'];
   let results: AggregatedResult;
   let bailed = false;
   try {
     if (changedFilesPromise) {
       const changedFilesInfo = await changedFilesPromise;
       if (changedFilesInfo.changedFiles) {
-        testSchedulerContext.changedFiles = changedFilesInfo.changedFiles;
+        changedFiles = changedFilesInfo.changedFiles;
         const relatedFiles = await Promise.all(
           contexts.map(async (_, index) => {
             const searchSource = searchSources[index];
@@ -446,7 +448,7 @@ export default async function runJest({
           }),
         );
         const sourcesRelatedToTestsInChangedFilesArray = relatedFiles.flat();
-        testSchedulerContext.sourcesRelatedToTestsInChangedFiles = new Set(
+        sourcesRelatedToTestsInChangedFiles = new Set(
           sourcesRelatedToTestsInChangedFilesArray,
         );
       }
@@ -455,6 +457,8 @@ export default async function runJest({
     const scheduler = await createTestScheduler(globalConfig, {
       startRun,
       ...testSchedulerContext,
+      changedFiles,
+      sourcesRelatedToTestsInChangedFiles,
     });
 
     performance.mark('jest/scheduleAndRun:start', {

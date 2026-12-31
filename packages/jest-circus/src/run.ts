@@ -29,6 +29,7 @@ import {
   getEachHooksForTest,
   getTestID,
   isNestedDescribe,
+  isTestSkipped,
   makeRunResult,
 } from './utils';
 
@@ -471,16 +472,8 @@ const _runTestInContext = async (
   parentSkipped: boolean,
 ): Promise<void> => {
   await dispatch({name: 'test_start', test});
-  const testContext = Object.create(null);
-  const {hasFocusedTests, testNamePattern} = getState();
 
-  const isSkipped =
-    parentSkipped ||
-    test.mode === 'skip' ||
-    (hasFocusedTests && test.mode === undefined) ||
-    (testNamePattern && !testNamePattern.test(getTestID(test)));
-
-  if (isSkipped) {
+  if (isTestSkipped(test, getState(), parentSkipped)) {
     await dispatch({name: 'test_skip', test});
     return;
   }
@@ -492,6 +485,7 @@ const _runTestInContext = async (
 
   await dispatch({name: 'test_started', test});
 
+  const testContext = Object.create(null);
   const {afterEach, beforeEach} = getEachHooksForTest(test);
 
   for (const hook of beforeEach) {
