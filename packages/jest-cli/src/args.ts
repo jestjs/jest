@@ -96,41 +96,9 @@ export function check(argv: Config.Argv): true {
     }
   }
 
-  if (argv.saveShard !== undefined) {
-    if (!['', 'coverage', 'results'].includes(argv.saveShard)) {
-      throw new Error(
-        `The --saveShard option takes no value, "coverage" or "results", but received "${argv.saveShard}".\n` +
-          'Example usage: jest --shard=1/3 --saveShard\n' +
-          'Example usage: jest --shard=1/3 --saveShard=coverage',
-      );
-    }
-
-    if (!argv.shard) {
-      throw new Error(
-        'The --saveShard option requires --shard to be specified.\n' +
-          'Example usage: jest --shard=1/3 --saveShard',
-      );
-    }
-  }
-
-  if (argv.mergeShards && argv.shard) {
-    throw new Error(
-      'Both --mergeShards and --shard were specified, only one is allowed. ' +
-        'Run every shard first, and merge them in a separate run.',
-    );
-  }
-
-  for (const shardOption of ['saveShard', 'mergeShards']) {
-    for (const key of ['watch', 'watchAll', 'listTests', 'collectTests']) {
-      if (
-        argv[shardOption] !== undefined &&
-        argv[shardOption] !== false &&
-        argv[key]
-      ) {
-        throw new Error(
-          `Both --${shardOption} and --${key} were specified, but cannot be used together.`,
-        );
-      }
+  for (const key of ['saveShard', 'shardDirectory']) {
+    if (Array.isArray(argv[key])) {
+      throw new TypeError(`The --${key} option was specified more than once.`);
     }
   }
 

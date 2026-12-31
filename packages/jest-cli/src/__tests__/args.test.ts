@@ -54,39 +54,11 @@ describe('check', () => {
     );
   });
 
-  it.each(['', 'coverage', 'results'])(
-    'accepts %j as the value of saveShard',
-    saveShard => {
-      expect(check(argv({saveShard, shard: '1/2'}))).toBe(true);
-    },
-  );
-
-  it('raises an exception if saveShard has another value', () => {
-    expect(() => check(argv({saveShard: 'src', shard: '1/2'}))).toThrow(
-      'takes no value, "coverage" or "results", but received "src"',
-    );
-  });
-
-  it('raises an exception if saveShard is specified without shard', () => {
-    expect(() => check(argv({saveShard: ''}))).toThrow(
-      'The --saveShard option requires --shard to be specified',
-    );
-  });
-
-  it('raises an exception if mergeShards and shard are both specified', () => {
-    expect(() => check(argv({mergeShards: true, shard: '1/2'}))).toThrow(
-      'Both --mergeShards and --shard were specified',
-    );
-  });
-
-  it.each(['watch', 'watchAll', 'listTests', 'collectTests'])(
-    'raises an exception if saveShard or mergeShards is specified with %s',
+  it.each(['saveShard', 'shardDirectory'])(
+    'raises an exception if %s is specified more than once',
     key => {
-      expect(() =>
-        check(argv({[key]: true, saveShard: '', shard: '1/2'})),
-      ).toThrow(`Both --saveShard and --${key} were specified`);
-      expect(() => check(argv({[key]: true, mergeShards: true}))).toThrow(
-        `Both --mergeShards and --${key} were specified`,
+      expect(() => check(argv({[key]: ['a', 'b']}))).toThrow(
+        `The --${key} option was specified more than once.`,
       );
     },
   );

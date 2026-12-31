@@ -58,6 +58,7 @@ import {
   replaceRootDirInPath,
   resolve,
 } from './utils';
+import validateShardOptions from './validateShardOptions';
 
 const ERROR = `${BULLET}Validation Error`;
 const PRESET_EXTENSIONS = ['.json', '.js', '.cjs', '.mjs'];
@@ -1389,12 +1390,17 @@ export default async function normalize(
     newOptions.shard = parseShardPair(argv.shard);
   }
 
-  if (argv.saveShard !== undefined) {
+  // `--no-saveShard` gives `false`.
+  if (typeof argv.saveShard === 'string') {
     newOptions.saveShard = (argv.saveShard ||
       'all') as Config.GlobalConfig['saveShard'];
   }
 
   newOptions.mergeShards = argv.mergeShards;
+
+  if (!isProjectOptions) {
+    validateShardOptions(newOptions);
+  }
 
   if (newOptions.saveShard || newOptions.mergeShards) {
     newOptions.shardDirectory = path.resolve(
