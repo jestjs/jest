@@ -18,6 +18,7 @@ import {
   describe as circusDescribe,
   test as circusTest,
 } from '../index';
+import {setStackFormatter} from '../definitionStacks';
 import run from '../run';
 import {
   addEventHandler,
@@ -211,6 +212,40 @@ test('ignores a stack formatter from a test that throws', async () => {
   expect(result.testResults).toEqual([
     expect.objectContaining({errors: [], status: 'done'}),
   ]);
+});
+
+test('shortens the stacks of nested tests and hooks that no failure uses', async () => {
+  const defineNested = (name: string, testFn: () => void) => {
+    circusDescribe(name, () => {
+      circusDescribe('nested', () => {
+        circusBeforeAll(() => {});
+        circusTest('test', testFn);
+      });
+    });
+  };
+  defineNested('passes', () => {});
+  defineNested('fails', () => {
+    throw new Error('failure');
+  });
+
+  setStackFormatter((error, frames) =>
+    [error.name, ...frames.map(frame => frame.getFileName())].join('\n'),
+  );
+  try {
+    await run();
+  } finally {
+    setStackFormatter(undefined);
+  }
+
+  const countFrames = (error: Error) => error.stack!.split('\n').length - 1;
+  const [passed, failed] = getState().rootDescribeBlock.children.map(child => {
+    const nested = (child as Circus.DescribeBlock)
+      .children[0] as Circus.DescribeBlock;
+    const nestedTest = nested.children[0] as Circus.TestEntry;
+    return [nested.hooks[0].asyncError, nestedTest.asyncError].map(countFrames);
+  });
+  expect(passed).toEqual([10, 10]);
+  expect(Math.min(...failed)).toBeGreaterThan(10);
 });
 
 test('event handlers get test and hook functions until the describe block finishes', async () => {

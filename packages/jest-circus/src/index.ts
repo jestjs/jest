@@ -8,8 +8,7 @@
 import type {Circus, Global} from '@jest/types';
 import {bind as bindEach} from 'jest-each';
 import {ErrorWithStack, convertDescriptorToString, isPromise} from 'jest-util';
-import {dispatchSync, getState} from './state';
-import {isNestedDescribe} from './utils';
+import {dispatchSync} from './state';
 
 export {
   setState,
@@ -19,29 +18,6 @@ export {
   removeEventHandler,
 } from './state';
 export {default as run} from './run';
-
-const NESTED_STACK_FRAMES = 10;
-
-// The stack of a nested test or hook is formatted even if nothing fails, and
-// the cost grows with the number of frames.
-const captureDefinition = (
-  definedBy: (...args: Array<any>) => unknown,
-): Error => {
-  const {stackTraceLimit} = Error;
-  if (
-    stackTraceLimit <= NESTED_STACK_FRAMES ||
-    !isNestedDescribe(getState().currentDescribeBlock)
-  ) {
-    return new ErrorWithStack(undefined, definedBy);
-  }
-
-  Error.stackTraceLimit = NESTED_STACK_FRAMES;
-  try {
-    return new ErrorWithStack(undefined, definedBy);
-  } finally {
-    Error.stackTraceLimit = stackTraceLimit;
-  }
-};
 
 type THook = (fn: Circus.HookFn, timeout?: number) => void;
 type DescribeFn = (
@@ -121,7 +97,7 @@ const _addHook = (
   hookFn: THook,
   timeout?: number,
 ) => {
-  const asyncError = captureDefinition(hookFn);
+  const asyncError = new ErrorWithStack(undefined, hookFn);
 
   if (typeof fn !== 'function') {
     asyncError.message =
@@ -217,7 +193,7 @@ const test: Global.It = (() => {
     ) => void,
     timeout?: number,
     failing?: boolean,
-    asyncError: Error = captureDefinition(testFn),
+    asyncError: Error = new ErrorWithStack(undefined, testFn),
   ) => {
     try {
       testName = convertDescriptorToString(testName);

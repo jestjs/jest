@@ -9,6 +9,7 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {formatShortStacks, formatStacks} from './definitionStacks';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -121,34 +122,48 @@ const _runTestsForDescribeBlock = async (
 // The state outlives the describe, so it would keep everything these functions
 // close over in memory until the test file ends.
 const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
-  const isNested = isNestedDescribe(describeBlock);
   for (const hook of describeBlock.hooks) {
     hook.fn = undefined;
-    if (isNested) {
-      releaseStackFrames(hook.asyncError);
-    }
   }
   for (const child of describeBlock.children) {
+    if (child.type === 'test') {
+      child.fn = undefined;
+    }
+  }
+  if (isNestedDescribe(describeBlock)) {
+    releaseStackFrames(describeBlock);
+  }
+};
+
+const releaseStackFrames = (describeBlock: Circus.DescribeBlock): void => {
+  const {children, hooks} = describeBlock;
+  const failed: Array<Circus.Exception> = [];
+  const passed: Array<Circus.Exception> = [];
+
+  if (hooks.length > 0) {
+    const mayHaveFailedHook =
+      getState().unhandledErrors.length > 0 ||
+      getTestsForDescribeBlock(describeBlock).some(hasFailedAttempt);
+    const hookErrors = mayHaveFailedHook ? failed : passed;
+    hookErrors.push(...hooks.map(hook => hook.asyncError));
+  }
+  for (const child of children) {
     if (child.type !== 'test') {
       continue;
     }
 
-    child.fn = undefined;
-    if (isNested) {
-      releaseStackFrames(child.asyncError);
-    }
+    const testErrors = hasFailedAttempt(child) ? failed : passed;
+    testErrors.push(child.asyncError);
   }
+
+  // The rows of a `test.failing.each` share one error, so a failed row must
+  // format it first.
+  formatStacks(failed);
+  formatShortStacks(passed);
 };
 
-// Until V8 formats a stack, it keeps the function of every frame, such as the
-// callbacks of the enclosing describes, and the variables they close over.
-const releaseStackFrames = (error: Circus.Exception): void => {
-  try {
-    void error?.stack;
-  } catch {
-    // The formatter in `Error.prepareStackTrace` can come from a test.
-  }
-};
+const hasFailedAttempt = (test: Circus.TestEntry): boolean =>
+  test.errors.length > 0 || test.retryReasons.length > 0;
 
 const releaseNestedFunctions = (describeBlock: Circus.DescribeBlock): void => {
   for (const child of describeBlock.children) {
