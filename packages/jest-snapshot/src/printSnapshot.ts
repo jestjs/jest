@@ -204,7 +204,7 @@ export const printPropertiesAndReceived = (
 
   if (isLineDiffable(properties) && isLineDiffable(received)) {
     const {replacedExpected, replacedReceived} =
-      replaceMatchedToAsymmetricMatcher(properties, received, [], []);
+      replaceMatchedToAsymmetricMatcher(properties, received);
     return diffLinesUnified(
       serialize(replacedExpected).split('\n'),
       serialize(getObjectSubset(replacedReceived, replacedExpected)).split(
@@ -231,6 +231,39 @@ export const printPropertiesAndReceived = (
 };
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
+
+type LinePair = {
+  a: Array<string>;
+  b: Array<string>;
+};
+
+// Wrapping a value moves all its indented lines by the same number of spaces,
+// so a common line that moves by another number has changed content.
+const createIsCommonLine = (display: LinePair, compare: LinePair) => {
+  const shifts = new Set<number>();
+  let aNext = 0;
+  let bNext = 0;
+
+  return (aIndex: number, bIndex: number): boolean => {
+    const isAfterChange = aIndex !== aNext || bIndex !== bNext;
+    if (isAfterChange) {
+      shifts.clear();
+    }
+    aNext = aIndex + 1;
+    bNext = bIndex + 1;
+
+    const aLine = display.a[aIndex];
+    const shift = display.b[bIndex].length - aLine.length;
+    if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
+      return false;
+    }
+    const isIndented = aLine !== compare.a[aIndex];
+    if (isIndented) {
+      shifts.add(shift);
+    }
+    return true;
+  };
+};
 
 export const printSnapshotAndReceived = (
   a: string, // snapshot without extra line breaks
@@ -309,12 +342,40 @@ export const printSnapshotAndReceived = (
     const b0 = serialize(received, 0, snapshotFormat);
     if (b0 !== b) {
       const aLines0 = dedentLines(aLines2);
+      const bLines0 = b0.split('\n');
 
-      if (aLines0 !== null) {
-        // Compare lines without indentation.
-        const bLines0 = b0.split('\n');
+      if (aLines0 !== null && bLines0.length === bLines2.length) {
+        // Compare lines without indentation. `dedentLines` also removes leading
+        // spaces that are content, so prefer the serialized line if there is one.
+        const unindented = new Map<string, string>();
+        for (const [i, line] of bLines0.entries()) {
+          if (line.startsWith('  ')) {
+            unindented.set(bLines2[i], line);
+          }
+        }
 
-        return diffLinesUnified2(aLines2, bLines2, aLines0, bLines0, options);
+        const getCompareLines = (
+          lines2: Array<string>,
+          lines0: Array<string>,
+        ) =>
+          unindented.size === 0
+            ? lines0
+            : lines2.map((line, i) => unindented.get(line) ?? lines0[i]);
+
+        const display = {a: aLines2, b: bLines2};
+        const compare = {
+          a: getCompareLines(aLines2, aLines0),
+          b: getCompareLines(bLines2, bLines0),
+        };
+        const hasChange =
+          compare.a.length !== compare.b.length ||
+          compare.a.some((line, i) => line !== compare.b[i]);
+        if (hasChange) {
+          return diffLinesUnified2(display.a, display.b, compare.a, compare.b, {
+            ...options,
+            isCommonLine: createIsCommonLine(display, compare),
+          });
+        }
       }
     }
 
@@ -322,6 +383,7 @@ export const printSnapshotAndReceived = (
     // * props include a multiline string
     // * text has more than one adjacent line
     // * markup does not close
+    // * only leading spaces changed
     return diffLinesUnified(aLines2, bLines2, options);
   }
 

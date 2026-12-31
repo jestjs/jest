@@ -7,7 +7,6 @@
 
 import * as path from 'node:path';
 import co from 'co';
-import dedent from 'dedent';
 import isGeneratorFn from 'is-generator-fn';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
@@ -25,6 +24,7 @@ import {
 import {format as prettyFormat} from 'pretty-format';
 import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 import {ROOT_DESCRIBE_BLOCK_NAME, getState} from './state';
+import {getTestExecutionContext} from './testExecutionContext';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
@@ -58,7 +58,6 @@ export const makeDescribe = (
     mode: _mode,
     name: convertDescriptorToString(name),
     parent,
-    tests: [],
   };
 };
 
@@ -192,7 +191,7 @@ function checkIsError(error: unknown): error is Error {
 export const callAsyncCircusFn = (
   testOrHook: Circus.TestEntry | Circus.Hook,
   testContext: Circus.TestContext,
-  {isHook, timeout}: {isHook: boolean; timeout: number},
+  {isHook}: {isHook: boolean},
 ): Promise<unknown> => {
   let timeoutID: NodeJS.Timeout;
   let completed = false;
@@ -201,12 +200,26 @@ export const callAsyncCircusFn = (
 
   const {fn, asyncError} = testOrHook;
   const doneCallback = takesDoneCallback(fn);
+  const context = getTestExecutionContext();
+  const getTimeout = () =>
+    testOrHook.timeout || context?.testTimeout || getState().testTimeout;
 
   return new Promise<void>((resolve, reject) => {
-    timeoutID = setTimeout(
-      () => reject(_makeTimeoutMessage(timeout, isHook, doneCallback)),
-      timeout,
-    );
+    const startedAt = Date.now();
+    const startTimer = () => {
+      const timeout = getTimeout();
+      timeoutID = setTimeout(
+        () => reject(_makeTimeoutMessage(timeout, isHook, doneCallback)),
+        Math.max(timeout - (Date.now() - startedAt), 0),
+      );
+    };
+    if (context) {
+      context.onTimeoutChange = () => {
+        clearTimeout(timeoutID);
+        startTimer();
+      };
+    }
+    startTimer();
 
     // If this fn accepts `done` callback we return a promise that fulfills as
     // soon as `done` called.
@@ -236,10 +249,9 @@ export const callAsyncCircusFn = (
         // Use `Promise.resolve` to allow the event loop to go a single tick in case `done` is called synchronously
         Promise.resolve().then(() => {
           if (returnedValue !== undefined) {
-            asyncError.message = dedent`
-              Test functions cannot both take a 'done' callback and return something. Either use a 'done' callback, or return a promise.
-              Returned value: ${prettyFormat(returnedValue, {maxDepth: 3})}
-            `;
+            asyncError.message =
+              "Test functions cannot both take a 'done' callback and return something. Either use a 'done' callback, or return a promise.\n" +
+              `Returned value: ${prettyFormat(returnedValue, {maxDepth: 3})}`;
             return reject(asyncError);
           }
 
@@ -289,10 +301,8 @@ export const callAsyncCircusFn = (
     if (!isHook && returnedValue !== undefined) {
       reject(
         new Error(
-          dedent`
-            test functions can only return Promise or undefined.
-            Returned value: ${prettyFormat(returnedValue, {maxDepth: 3})}
-          `,
+          'test functions can only return Promise or undefined.\n' +
+            `Returned value: ${prettyFormat(returnedValue, {maxDepth: 3})}`,
         ),
       );
       return;
@@ -303,6 +313,9 @@ export const callAsyncCircusFn = (
     resolve();
   }).finally(() => {
     completed = true;
+    if (context) {
+      context.onTimeoutChange = undefined;
+    }
     // If timeout is not cleared/unrefed the node process won't exit until
     // it's resolved.
     timeoutID.unref?.();

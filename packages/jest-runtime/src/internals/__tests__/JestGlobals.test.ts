@@ -22,6 +22,8 @@ import type {EnvironmentGlobals} from '../types';
 
 const retryTimesSetterSymbol = Symbol.for('RETRY_TIMES_SETTER');
 const retryTimesSymbol = Symbol.for('RETRY_TIMES');
+const testTimeoutSetterSymbol = Symbol.for('TEST_TIMEOUT_SETTER');
+const testTimeoutSymbol = Symbol.for('TEST_TIMEOUT_SYMBOL');
 
 type Stubs = {
   mockState: jest.Mocked<MockState>;
@@ -175,12 +177,41 @@ describe('JestGlobals.retryTimes', () => {
   });
 });
 
+describe('JestGlobals.setTimeout', () => {
+  test('passes the timeout to the test framework', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+    const testTimeoutSetter = jest.fn();
+    stubs.environment.global[testTimeoutSetterSymbol] = testTimeoutSetter;
+
+    jestGlobals.jestObjectFor('/file.js').setTimeout(100);
+
+    expect(testTimeoutSetter).toHaveBeenCalledWith(100);
+    expect(stubs.environment.global[testTimeoutSymbol]).toBe(100);
+  });
+
+  test('works when the test framework has no setter', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+
+    jestGlobals.jestObjectFor('/file.js').setTimeout(100);
+
+    expect(stubs.environment.global[testTimeoutSymbol]).toBe(100);
+  });
+});
+
 describe('JestGlobals.envGlobals', () => {
   test('returns env-globals from the environment when no override is set', () => {
     const {jestGlobals} = makeJestGlobals();
     const ns = jestGlobals.envGlobals();
     expect(ns.describe).toBe('describe-marker');
     expect(ns.test).toBe('test-marker');
+  });
+
+  test('returns globals installed in the environment after an earlier read', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+    expect(jestGlobals.envGlobals().beforeEach).toBeUndefined();
+    const beforeEachHook = jest.fn();
+    stubs.environment.global.beforeEach = beforeEachHook;
+    expect(jestGlobals.envGlobals().beforeEach).toBe(beforeEachHook);
   });
 
   test('returns the override (defensively copied) when set', () => {

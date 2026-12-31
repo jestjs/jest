@@ -213,7 +213,7 @@ describe('Runtime sync ESM graph', () => {
       './import-meta.mjs',
     )) as any;
     expect(m.namespace.url).toBe(
-      `file://${path.join(ROOT_DIR, 'import-meta.mjs')}`,
+      pathToFileURL(path.join(ROOT_DIR, 'import-meta.mjs')).href,
     );
   });
 
@@ -1949,6 +1949,83 @@ describe('Runtime sync ESM graph - require.cache proxy in isolation', () => {
       expect(result.selfEntry).toBeDefined();
       expect(result.selfHasEntry).toBe(true);
       expect(result.selfListed).toBe(true);
+    },
+  );
+});
+
+describe('Runtime sync ESM graph - node module manual mocks in isolation', () => {
+  beforeEach(() => {
+    createRuntime = require('createRuntime');
+  });
+
+  const config = {
+    moduleFileExtensions: ['js', 'mjs', 'cjs', 'json'],
+    rootDir: ROOT_DIR,
+  };
+
+  testWithSyncEsm(
+    'isolateModules reuses an ESM manual mock required outside the block',
+    async () => {
+      const runtime = await createRuntime(__filename, config);
+      const outer = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      expect(outer.marker).toEqual({kind: 'rooted-mock'});
+
+      let inner: any;
+      runtime.isolateModules(() => {
+        inner = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      });
+      expect(inner).toBe(outer);
+    },
+  );
+
+  testWithSyncEsm(
+    'isolateModulesAsync reuses an ESM manual mock required outside the block',
+    async () => {
+      const runtime = await createRuntime(__filename, config);
+      const outer = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      expect(outer.marker).toEqual({kind: 'rooted-mock'});
+
+      let inner: any;
+      await runtime.isolateModulesAsync(async () => {
+        inner = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      });
+      expect(inner).toBe(outer);
+    },
+  );
+
+  testWithSyncEsm(
+    'an ESM manual mock first required inside the block does not leak out',
+    async () => {
+      const runtime = await createRuntime(__filename, config);
+      let inner: any;
+      runtime.isolateModules(() => {
+        inner = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      });
+      expect(inner.marker).toEqual({kind: 'rooted-mock'});
+
+      const outer = runtime.requireModuleOrMock(FROM, 'rooted-mock-pkg');
+      expect(outer.marker).toEqual({kind: 'rooted-mock'});
+      expect(outer).not.toBe(inner);
+    },
+  );
+
+  testWithSyncEsm(
+    'isolateModules reuses an unmarked .js manual mock with ESM syntax',
+    async () => {
+      // With no transform the mock fails to compile as CJS and loads
+      // through the ESM fallback, so it lives in the ESM registry only.
+      const runtime = await createRuntime(__filename, {
+        ...config,
+        transform: {},
+      });
+      const outer = runtime.requireModuleOrMock(FROM, 'unmarked-esm-mock-pkg');
+      expect(outer.marker).toEqual({kind: 'unmarked-esm-mock'});
+
+      let inner: any;
+      runtime.isolateModules(() => {
+        inner = runtime.requireModuleOrMock(FROM, 'unmarked-esm-mock-pkg');
+      });
+      expect(inner).toBe(outer);
     },
   );
 });

@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {createHash} from 'node:crypto';
 import nativeModule from 'node:module';
 import * as path from 'node:path';
 import slash from 'slash';
@@ -35,7 +36,12 @@ import {EsmLoader} from './internals/EsmLoader';
 import {FileCache} from './internals/FileCache';
 import {JestGlobals} from './internals/JestGlobals';
 import {MockState, generateMock} from './internals/MockState';
-import {ModuleExecutor} from './internals/ModuleExecutor';
+import {
+  CjsParseError,
+  ModuleExecutor,
+  callFromUserCode,
+  createRequireEsmError,
+} from './internals/ModuleExecutor';
 import {ModuleRegistries} from './internals/ModuleRegistries';
 import {Resolution} from './internals/Resolution';
 import {TestMainModule} from './internals/TestMainModule';
@@ -46,6 +52,7 @@ import {
 } from './internals/TransformCache';
 import {V8CoverageCollector} from './internals/V8CoverageCollector';
 import {CoreModuleProvider, RequireBuilder} from './internals/cjsRequire';
+import {copyCoverage} from './internals/copyCoverage';
 import {
   type ModuleRegistry,
   createInitialModule,
@@ -75,6 +82,42 @@ type HasteMapOptions = {
   watchman: boolean;
   workerThreads?: boolean;
 };
+
+// Everything in the config that decides what a haste map contains.
+function getSharedHasteMapOptions(
+  config: Config.ProjectConfig,
+  watch?: boolean,
+) {
+  const ignorePatternParts = [
+    ...config.modulePathIgnorePatterns,
+    ...(watch ? config.watchPathIgnorePatterns : []),
+    // Only this directory, not another path that contains it.
+    config.cacheDirectory.startsWith(config.rootDir + path.sep) &&
+      `^${escapePathForRegex(config.cacheDirectory + path.sep)}`,
+  ].filter(Boolean);
+  const ignorePattern =
+    ignorePatternParts.length > 0
+      ? new RegExp(ignorePatternParts.join('|'))
+      : undefined;
+
+  return {
+    cacheDirectory: config.cacheDirectory,
+    computeSha1: config.haste.computeSha1,
+    dependencyExtractor: config.dependencyExtractor,
+    enableSymlinks: config.haste.enableSymlinks,
+    extensions: [SnapshotExtension, ...config.moduleFileExtensions],
+    forceNodeFilesystemAPI: config.haste.forceNodeFilesystemAPI,
+    hasteImplModulePath: config.haste.hasteImplModulePath,
+    hasteMapModulePath: config.haste.hasteMapModulePath,
+    ignorePattern,
+    mocksPattern: escapePathForRegex(`${path.sep}__mocks__${path.sep}`),
+    platforms: config.haste.platforms || ['ios', 'android'],
+    retainAllFiles: config.haste.retainAllFiles || false,
+    rootDir: config.rootDir,
+    roots: config.roots,
+    throwOnModuleCollision: config.haste.throwOnModuleCollision,
+  };
+}
 
 const defaultTransformOptions: TransformOptions = {
   isInternalModule: false,
@@ -160,7 +203,7 @@ export default class Runtime {
     );
     this._resolution = new Resolution(
       resolver,
-      this._environment.exportConditions?.() ?? [],
+      this._environment.exportConditions?.(),
       config.extensionsToTreatAsEsm,
     );
     // Bound before user code can spy on or replace `console.warn`.
@@ -189,7 +232,7 @@ export default class Runtime {
     this.requireBuilder = new RequireBuilder({
       registries: this.registries,
       requireDispatch: (from, moduleName) =>
-        this.requireModuleOrMock(from, moduleName),
+        callFromUserCode(() => this.requireModuleOrMock(from, moduleName)),
       requireInternal: (from, moduleName) =>
         this.requireInternalModule(from, moduleName),
       resolution: this._resolution,
@@ -204,15 +247,18 @@ export default class Runtime {
       clearAllMocks: () => this.clearAllMocks(),
       config,
       environment: this._environment,
-      generateMock: (from, moduleName) => this._generateMock(from, moduleName),
+      generateMock: (from, moduleName) =>
+        callFromUserCode(() => this._generateMock(from, moduleName)),
       globalConfig,
       isolateModules: fn => this.isolateModules(fn),
       isolateModulesAsync: fn => this.isolateModulesAsync(fn),
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       moduleMocker: this._moduleMocker,
-      requireActual: (from, moduleName) => this.requireActual(from, moduleName),
-      requireMock: (from, moduleName) => this.requireMock(from, moduleName),
+      requireActual: (from, moduleName) =>
+        callFromUserCode(() => this.requireActual(from, moduleName)),
+      requireMock: (from, moduleName) =>
+        callFromUserCode(() => this.requireMock(from, moduleName)),
       resetAllMocks: () => this.resetAllMocks(),
       resetModules: () => this.resetModules(),
       restoreAllMocks: () => this.restoreAllMocks(),
@@ -278,12 +324,14 @@ export default class Runtime {
         requiredFrom: string,
         isRequireActual: boolean,
         moduleName: string | undefined,
+        isManualMock: boolean,
       ) =>
         this.esmLoader.requireEsmModule<T>(
           modulePath,
           requiredFrom,
           isRequireActual,
           moduleName,
+          isManualMock,
         ),
       resolution: this._resolution,
       testState: this.testState,
@@ -342,41 +390,29 @@ export default class Runtime {
     config: Config.ProjectConfig,
     options?: HasteMapOptions,
   ): Promise<IHasteMap> {
-    const ignorePatternParts = [
-      ...config.modulePathIgnorePatterns,
-      ...(options && options.watch ? config.watchPathIgnorePatterns : []),
-      config.cacheDirectory.startsWith(config.rootDir + path.sep) &&
-        config.cacheDirectory,
-    ].filter(Boolean);
-    const ignorePattern =
-      ignorePatternParts.length > 0
-        ? new RegExp(ignorePatternParts.join('|'))
-        : undefined;
-
     return HasteMap.create({
-      cacheDirectory: config.cacheDirectory,
-      computeSha1: config.haste.computeSha1,
+      ...getSharedHasteMapOptions(config, options?.watch),
       console: options?.console,
-      dependencyExtractor: config.dependencyExtractor,
-      enableSymlinks: config.haste.enableSymlinks,
-      extensions: [SnapshotExtension, ...config.moduleFileExtensions],
-      forceNodeFilesystemAPI: config.haste.forceNodeFilesystemAPI,
-      hasteImplModulePath: config.haste.hasteImplModulePath,
-      hasteMapModulePath: config.haste.hasteMapModulePath,
-      id: config.id,
-      ignorePattern,
+      id: Runtime.getHasteMapId(config, options?.watch),
       maxWorkers: options?.maxWorkers || 1,
-      mocksPattern: escapePathForRegex(`${path.sep}__mocks__${path.sep}`),
-      platforms: config.haste.platforms || ['ios', 'android'],
       resetCache: options?.resetCache,
-      retainAllFiles: config.haste.retainAllFiles || false,
-      rootDir: config.rootDir,
-      roots: config.roots,
-      throwOnModuleCollision: config.haste.throwOnModuleCollision,
       useWatchman: options?.watchman,
       watch: options?.watch,
       workerThreads: options?.workerThreads,
     });
+  }
+
+  // Projects with the same id can use the same haste map.
+  static getHasteMapId(config: Config.ProjectConfig, watch?: boolean): string {
+    // A custom haste map can depend on the project.
+    if (config.haste.hasteMapModulePath) {
+      return config.id;
+    }
+    const {ignorePattern, ...options} = getSharedHasteMapOptions(config, watch);
+    return createHash('sha1')
+      .update(JSON.stringify([options, ignorePattern?.source]))
+      .digest('hex')
+      .slice(0, 32);
   }
 
   static createResolver(
@@ -505,14 +541,23 @@ export default class Runtime {
     if (manualMockPath) {
       const localModule = createInitialModule(manualMockPath);
 
-      this.cjsLoader.loadModule(
-        localModule,
-        from,
-        moduleName,
-        manualMockPath,
-        undefined,
-        mockRegistry as ModuleRegistry,
-      );
+      try {
+        this.cjsLoader.loadModule(
+          localModule,
+          from,
+          moduleName,
+          manualMockPath,
+          undefined,
+          mockRegistry as ModuleRegistry,
+        );
+      } catch (error) {
+        if (!(error instanceof CjsParseError)) throw error;
+        // The loader that asked for the mocked module would take the error for
+        // its own file, and retry that one as ESM.
+        throw this._resolution.isExplicitlyCommonjs(manualMockPath)
+          ? error.cause
+          : createRequireEsmError(manualMockPath);
+      }
 
       mockRegistry.set(moduleID, localModule.exports);
     } else {
@@ -701,9 +746,7 @@ export default class Runtime {
   }
 
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
-    // `structuredClone` throws on functions and proxies, but Istanbul coverage is
-    // plain data.
-    return structuredClone(this._environment.global.__coverage__);
+    return copyCoverage(this._environment.global.__coverage__);
   }
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {

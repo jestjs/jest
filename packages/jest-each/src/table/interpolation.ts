@@ -26,21 +26,30 @@ export const interpolateVariables = (
     .sort((a, b) => b.length - a.length);
 
   if (keys.length === 0) {
-    return title.replace('$#', `${index}`);
+    return title.replaceAll('$#', `${index}`);
   }
 
+  // Replace the columns and `$#` in one pass, so text that came from a value
+  // is never read as a placeholder. A column named `#` keeps its value.
   const alternation = keys.map(escapeStrForRegex).join('|');
+  // A column must not match inside a longer path segment.
+  const placeholder = new RegExp(
+    `\\$(?:(${alternation})(?!\\w)(?:\\.\\w+)*|#)`,
+    'g',
+  );
 
-  return title
-    .replaceAll(new RegExp(`\\$(${alternation})(?:\\.?\\w)*`, 'g'), match => {
-      const keyPath = match.slice(1).split('.');
-      const value = getPath(template, keyPath);
+  return title.replaceAll(placeholder, (match, key: string | undefined) => {
+    if (key === undefined) return `${index}`;
 
-      return isPrimitive(value)
-        ? String(value)
-        : pretty(value, {maxDepth: 1, min: true});
-    })
-    .replace('$#', `${index}`);
+    // The suffix is empty or starts with a dot, so its first part is empty.
+    const keyPath = match.slice(key.length + 1).split('.');
+    keyPath[0] = key;
+    const value = getPath(template, keyPath);
+
+    return isPrimitive(value)
+      ? String(value)
+      : pretty(value, {maxDepth: 1, min: true});
+  });
 };
 
 /* eslint import-x/export: 0*/

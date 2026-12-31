@@ -65,8 +65,8 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-// Read once per `format` call: reading a global is slow in a test file, and a
-// test can define `window` after this module loads.
+// Read once per `format` call: a test can define `window` after this module
+// loads, and globals are slow to read if the global object is contextified.
 let globalWindow: unknown;
 
 const readGlobalWindow = () =>
@@ -87,12 +87,16 @@ class PrettyFormatPluginError extends Error {
 const ARRAY_TYPES = new Set([
   '[object Array]',
   '[object ArrayBuffer]',
+  '[object BigInt64Array]',
+  '[object BigUint64Array]',
   '[object DataView]',
+  '[object Float16Array]',
   '[object Float32Array]',
   '[object Float64Array]',
   '[object Int8Array]',
   '[object Int16Array]',
   '[object Int32Array]',
+  '[object SharedArrayBuffer]',
   '[object Uint8Array]',
   '[object Uint8ClampedArray]',
   '[object Uint16Array]',
@@ -105,7 +109,10 @@ function isToStringedArrayType(toStringed: string): boolean {
 
 function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
   try {
-    if (toStringed === '[object ArrayBuffer]') {
+    if (
+      toStringed === '[object ArrayBuffer]' ||
+      toStringed === '[object SharedArrayBuffer]'
+    ) {
       return new Int8Array(val);
     }
     if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
@@ -420,8 +427,70 @@ function printPlugin(
   return printed;
 }
 
+const BUILT_IN_PLUGINS: ReadonlySet<Plugin> = new Set<Plugin>([
+  AsymmetricMatcher,
+  BlobAndFile,
+  DOMCollection,
+  DOMElement,
+  Immutable,
+  ReactElement,
+  ReactTestComponent,
+]);
+
+// Cleared once per `format` call: a caller can change its array between calls.
+let cachedPlugins: Plugins | undefined;
+let cachedCustomPlugins: Plugins = [];
+
+function getCustomPlugins(plugins: Plugins): Plugins {
+  if (plugins !== cachedPlugins) {
+    cachedPlugins = plugins;
+    cachedCustomPlugins = plugins.filter(
+      plugin => !BUILT_IN_PLUGINS.has(plugin),
+    );
+  }
+  return cachedCustomPlugins;
+}
+
+const isPrimitive = (val: unknown) =>
+  val === null || (typeof val !== 'object' && typeof val !== 'function');
+
+// Whether an array or object lacks every property that the built-in plugins
+// look for. Their `test` functions and this one must agree.
+function isPlain(val: any): boolean {
+  try {
+    const {constructor} = val;
+    // `DOMElement` also reads these if a value has no constructor name.
+    const isPlainType =
+      constructor === undefined
+        ? val.tagName === undefined && val.hasAttribute === undefined
+        : constructor.name === 'Object' || constructor.name === 'Array';
+    return (
+      isPlainType &&
+      val.$$typeof === undefined &&
+      val.nodeType === undefined &&
+      val['@@__IMMUTABLE_ITERABLE__@@'] === undefined &&
+      val['@@__IMMUTABLE_RECORD__@@'] === undefined &&
+      val[Symbol.toStringTag] === undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
 function findPlugin(plugins: Plugins, val: unknown) {
-  for (const plugin of plugins) {
+  if (plugins.length === 0) {
+    return null;
+  }
+
+  const customPlugins = getCustomPlugins(plugins);
+  const hasBuiltInPlugins = customPlugins.length !== plugins.length;
+  // Most values, and all property names, cannot match a built-in plugin.
+  const candidates =
+    hasBuiltInPlugins && !isPrimitive(val) && !isPlain(val)
+      ? plugins
+      : customPlugins;
+
+  for (const plugin of candidates) {
     try {
       if (plugin.test(val)) {
         return plugin;
@@ -594,6 +663,7 @@ function createIndent(indent: number): string {
  * @param options Custom settings
  */
 export function format(val: unknown, options?: OptionsReceived): string {
+  cachedPlugins = undefined;
   if (options) {
     validateOptions(options);
     if (options.plugins) {

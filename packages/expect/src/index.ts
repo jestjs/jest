@@ -29,10 +29,12 @@ import {
 import extractExpectedAssertionsErrors from './extractExpectedAssertionsErrors';
 import {
   INTERNAL_MATCHER_FLAG,
+  TORN_DOWN_MESSAGE,
   addCustomEqualityTesters,
   getCustomEqualityTesters,
   getMatchers,
   getState,
+  isTornDown,
   setMatchers,
   setState,
 } from './jestMatchersObject';
@@ -115,7 +117,13 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
     resolves: {not: {}},
   };
 
-  const err = new JestAssertionError();
+  // `.resolves` and `.rejects` report a promise that settles the wrong way from
+  // here. Primitives are never promises, so skip capturing a stack for them.
+  const err =
+    typeof actual === 'function' ||
+    (actual !== null && typeof actual === 'object')
+      ? new JestAssertionError()
+      : undefined;
 
   // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
   // eslint-disable-next-line unicorn/prefer-object-iterable-methods
@@ -174,7 +182,7 @@ const makeResolveMatcher =
     matcher: RawMatcherFn,
     isNot: boolean,
     actual: Promise<any> | (() => Promise<any>),
-    outerErr: JestAssertionError,
+    outerErr: JestAssertionError | undefined,
   ): PromiseMatcherFn =>
   (...args) => {
     const options = {
@@ -185,7 +193,7 @@ const makeResolveMatcher =
     const actualWrapper: Promise<any> =
       typeof actual === 'function' ? actual() : actual;
 
-    if (!isPromise(actualWrapper)) {
+    if (!outerErr || !isPromise(actualWrapper)) {
       throw new JestAssertionError(
         matcherUtils.matcherErrorMessage(
           matcherUtils.matcherHint(matcherName, undefined, '', options),
@@ -233,7 +241,7 @@ const makeRejectMatcher =
     matcher: RawMatcherFn,
     isNot: boolean,
     actual: Promise<any> | (() => Promise<any>),
-    outerErr: JestAssertionError,
+    outerErr: JestAssertionError | undefined,
   ): PromiseMatcherFn =>
   (...args) => {
     const options = {
@@ -244,7 +252,7 @@ const makeRejectMatcher =
     const actualWrapper: Promise<any> =
       typeof actual === 'function' ? actual() : actual;
 
-    if (!isPromise(actualWrapper)) {
+    if (!outerErr || !isPromise(actualWrapper)) {
       throw new JestAssertionError(
         matcherUtils.matcherErrorMessage(
           matcherUtils.matcherHint(matcherName, undefined, '', options),
@@ -286,6 +294,16 @@ const makeRejectMatcher =
     );
   };
 
+// Once a promise settles, the stack has none of the user's code. The error that
+// was created earlier does.
+const throwIfTornDown = (earlierError: JestAssertionError | undefined) => {
+  if (!earlierError || !isTornDown()) {
+    return;
+  }
+  earlierError.message = TORN_DOWN_MESSAGE;
+  throw earlierError;
+};
+
 const makeThrowingMatcher = (
   matcher: RawMatcherFn,
   isNot: boolean,
@@ -294,6 +312,8 @@ const makeThrowingMatcher = (
   err?: JestAssertionError,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
+    throwIfTornDown(err);
+
     let throws = true;
 
     const matcherUtilsThing: MatcherUtils = {
@@ -390,7 +410,11 @@ const makeThrowingMatcher = (
         }
 
         return potentialResult
-          .then(aResult => processResult(aResult, asyncError))
+          .then(aResult => {
+            // After `.resolves` or `.rejects`, only `err` has the user's code.
+            throwIfTornDown(err ?? asyncError);
+            return processResult(aResult, asyncError);
+          })
           .catch(handleError);
       }
       return processResult(potentialResult);
@@ -444,6 +468,23 @@ const _validateResult = (result: any) => {
 
 function assertions(expected: number): void {
   const error = new ErrorWithStack(undefined, assertions);
+
+  if (!Number.isSafeInteger(expected) || expected < 0) {
+    error.message = matcherUtils.matcherErrorMessage(
+      matcherUtils.matcherHint('.assertions', 'expect', 'expected', {
+        isDirectExpectCall: true,
+      }),
+      `${matcherUtils.EXPECTED_COLOR(
+        'expected',
+      )} value must be a non-negative integer`,
+      matcherUtils.printWithType(
+        'Expected',
+        expected,
+        matcherUtils.printExpected,
+      ),
+    );
+    throw error;
+  }
 
   setState({
     expectedAssertionsNumber: expected,

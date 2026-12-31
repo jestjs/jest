@@ -75,6 +75,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     mockState: {
       getEsmFactory: jest.fn(() => undefined),
       getEsmModuleId: jest.fn((from, name) => `${from}\0${name}`),
+      hasRequestedPathEsmMock: jest.fn(() => false),
       shouldMockEsmSync: jest.fn((_from, name) => ({
         moduleID: name,
         shouldMock: false,
@@ -92,6 +93,7 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
       canResolveSync: jest.fn(() => true),
       isCoreModule: jest.fn(() => false),
       isExplicitlyCommonjs: jest.fn(() => false),
+      markResolvedForCjs: jest.fn(),
       resolveEsm: jest.fn((_from, name) => name),
     } as unknown as jest.Mocked<Resolution>,
     shouldLoadAsEsm: jest.fn(() => true),
@@ -258,7 +260,10 @@ describe('EsmLoader.tryLoadGraphSync', () => {
         shouldLoadAsEsm: jest.fn(p => !p.endsWith('.cjs')),
       });
       stubs.requireModuleOrMock.mockImplementation(() => {
-        throw new CjsParseError(new SyntaxError('export is not defined'));
+        throw new CjsParseError(
+          new SyntaxError('export is not defined'),
+          '/dep.cjs',
+        );
       });
       // TLA in the dep triggers hasAsyncGraph → LOAD_ASYNC, proving the dep
       // was enqueued as native ESM rather than crashing on CjsParseError.
@@ -713,6 +718,64 @@ describe('EsmLoader.requireEsmModule', () => {
       expect(result).toBe(unwrapped);
     },
   );
+
+  testWithVmEsm(
+    'reuses the outer instance of a manual mock during isolation',
+    async () => {
+      const {context, esmRegistry, loader, stubs} = makeLoader();
+      const outer = new SyntheticModule(
+        ['marker'],
+        function () {
+          this.setExport('marker', 'outer');
+        },
+        {context, identifier: '/__mocks__/pkg.mjs'},
+      );
+      await outer.link(() => {
+        throw new Error('no deps');
+      });
+      await outer.evaluate();
+      stubs.registries.getOuterEsmModule = jest.fn(() => outer);
+
+      const result = loader.requireEsmModule<any>(
+        '/__mocks__/pkg.mjs',
+        '/from.js',
+        false,
+        'pkg',
+        true,
+      );
+      expect(result).toBe(outer.namespace);
+      expect(stubs.registries.getOuterEsmModule).toHaveBeenCalledWith(
+        '/__mocks__/pkg.mjs',
+      );
+      expect(esmRegistry.size).toBe(0);
+    },
+  );
+
+  test('throws ERR_REQUIRE_ASYNC_MODULE for an outer manual mock with top-level await', () => {
+    const {loader, stubs} = makeLoader();
+    stubs.registries.getOuterEsmModule = jest.fn(
+      () =>
+        ({
+          hasAsyncGraph: () => true,
+          identifier: '/__mocks__/pkg.mjs',
+          status: 'evaluated',
+        }) as unknown as SyntheticModule,
+    );
+    expect(() =>
+      loader.requireEsmModule(
+        '/__mocks__/pkg.mjs',
+        '/from.js',
+        false,
+        'pkg',
+        true,
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'ERR_REQUIRE_ASYNC_MODULE',
+        message: expect.stringContaining('top-level await'),
+      }),
+    );
+  });
 });
 
 describe('EsmLoader.loadAndEvaluate while another import of the module is pending', () => {
