@@ -307,6 +307,119 @@ it('keeps text coverage reporter when argv.json and outputFile are set', async (
   expect(options.coverageReporters).toEqual(['json', 'text', 'lcov', 'clover']);
 });
 
+describe('maxWorkers', () => {
+  let availableParallelism: jest.Spied<
+    typeof import('os').availableParallelism
+  >;
+
+  beforeEach(() => {
+    availableParallelism = jest
+      .spyOn(require('os') as typeof import('os'), 'availableParallelism')
+      .mockReturnValue(8);
+  });
+
+  afterEach(() => {
+    availableParallelism.mockRestore();
+  });
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores when the config sets `%s`',
+    async option => {
+      const {options} = await normalize(
+        {[option]: true, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      );
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores with the `--%s` flag',
+    async option => {
+      const {options} = await normalize({rootDir: '/root/path/foo'}, {
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+});
+
+describe('watch mode', () => {
+  const rootDir = '/root/path/foo';
+
+  describe.each(['listTests', 'collectTests'])('with `--%s`', command => {
+    it.each(['watch', 'watchAll'])(
+      'is off when the config sets `%s`',
+      async option => {
+        const {options} = await normalize({[option]: true, rootDir}, {
+          [command]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+
+    it.each(['watch', 'watchAll'])(
+      'is off with the `--%s` flag',
+      async option => {
+        const {options} = await normalize({rootDir}, {
+          [command]: true,
+          [option]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+  });
+
+  it.each([
+    ['onlyChanged', true],
+    ['lastCommit', true],
+    ['changedFilesWithAncestor', true],
+    ['changedSince', 'main'],
+    ['onlyFailures', true],
+  ])(
+    'rejects `--%s` when the config sets `watchAll`',
+    async (option, value) => {
+      await expect(
+        normalize({rootDir, watchAll: true}, {
+          [option]: value,
+        } as Config.Argv),
+      ).rejects.toThrow(
+        new RegExp(
+          `Both --${option} and --watchAll were specified.*is set in the Jest config`,
+          's',
+        ),
+      );
+    },
+  );
+
+  it('accepts `--onlyChanged` when `--watch` overrides `watchAll` from the config', async () => {
+    const {options} = await normalize({rootDir, watchAll: true}, {
+      onlyChanged: true,
+      watch: true,
+    } as Config.Argv);
+
+    expect(options.watch).toBe(true);
+  });
+
+  it('accepts `--onlyChanged` when only a project config sets `watchAll`', async () => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+
+    const {options} = await normalize(
+      {rootDir, watchAll: true},
+      {onlyChanged: true} as Config.Argv,
+      rootDir,
+      1,
+      true, // isProjectOptions
+    );
+
+    expect(options.onlyChanged).toBe(true);
+  });
+});
+
 describe('rootDir', () => {
   it('throws if the options is missing a rootDir property', async () => {
     expect.assertions(1);
@@ -2270,13 +2383,22 @@ describe('extensionsToTreatAsEsm', () => {
     );
   });
 
-  it.each(['.js', '.mjs', '.cjs'])('throws on %s', async ext => {
+  it.each(['.js', '.mjs', '.cjs', '.cts'])('throws on %s', async ext => {
     await matchErrorSnapshot(async () =>
       normalize(
         {extensionsToTreatAsEsm: [ext], rootDir: '/root/'},
         {} as Config.Argv,
       ),
     );
+  });
+
+  it('accepts .mts, which is an ECMAScript Module either way', async () => {
+    const {options} = await normalize(
+      {extensionsToTreatAsEsm: ['.mts'], rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.extensionsToTreatAsEsm).toEqual(['.mts']);
   });
 });
 
@@ -2420,6 +2542,19 @@ describe('logs a deprecation warning', () => {
         // @ts-expect-error: Testing deprecated option
         extraGlobals: ['Math'],
         rootDir: '/root/',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(console.warn).toMatchSnapshot();
+  });
+
+  test("when 'sandboxInjectedGlobals' option is passed", async () => {
+    await normalize(
+      {
+        rootDir: '/root/',
+        // @ts-expect-error: Testing deprecated option
+        sandboxInjectedGlobals: ['Math'],
       },
       {} as Config.Argv,
     );

@@ -6,22 +6,33 @@
  */
 
 /**
- * Measures what the snapshots of one large test file cost. In these cases, every
- * test in the generated file has one snapshot:
+ * Measures what snapshots cost. In these cases one large test file has one
+ * snapshot per test:
  *
  *   match  every test runs, and its snapshot passes
  *   skip   only the first test runs, as with `-t`. Jest marks the snapshots of
  *          all other tests as checked, so that they are not obsolete.
  *   write  every test runs, and there is no snapshot file yet
  *
- * `match` and `skip` include loading the snapshot file, and `write` includes
- * sorting and saving it.
+ * In these cases one test makes many snapshots that pass, so that the cost of
+ * running a test does not hide the cost of a snapshot:
  *
- * In these cases, the file has one test with one snapshot that does not match,
- * so they measure printing the diff:
+ *   calls     a small object
+ *   calls-ci  the same with `CI=true`, where Jest writes no new snapshots
+ *   large     an array of objects that prints as about 100 lines
+ *
+ * In this case many test files have five tests with one passing snapshot each:
+ *
+ *   files  what loading and checking a small snapshot file costs
+ *
+ * In these cases one test has one snapshot that does not match, so they measure
+ * printing the diff:
  *
  *   changed  most lines with an `id` differ
  *   wrapped  the same, and the received value is nested one level deeper
+ *
+ * Every case except `write` includes loading the snapshot file, and `write`
+ * includes sorting and saving it.
  *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-snapshot` runs
  * inside the test file's vm context, and the test environment decides what a read
@@ -32,12 +43,16 @@
  *   node packages/jest-snapshot/__benchmarks__/test.mts
  *   node packages/jest-snapshot/__benchmarks__/test.mts skip
  *
- * `baseline` is the same test file with the same tests skipped, but without
- * snapshots. `snapshots` is `total` minus `baseline`. If `per snapshot` is
- * clearly higher at the larger size, a cost grows faster than the number of
- * snapshots. `per object` is always higher at the larger size, because the line
- * diff grows faster than its input. To compare two revisions, read `snapshots`,
- * and alternate between the two builds.
+ * `baseline` is the same test files with the same tests skipped, but without
+ * snapshots and snapshot files. `snapshots` is `total` minus `baseline`. If
+ * `per snapshot` or `per file` is clearly higher at the larger size, a cost
+ * grows faster than the size. `per object` is always higher at the larger size,
+ * because the line diff grows faster than its input. To compare two revisions,
+ * use `yarn compare-benchmark`.
+ *
+ * Jest loads `jest-snapshot` and creates the state of a test file whether or
+ * not the file has snapshots, so `baseline` includes that. To compare it
+ * between two revisions, read `baseline` of `files`.
  */
 
 import * as assert from 'node:assert';
@@ -45,38 +60,113 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
-const CASES = ['match', 'skip', 'write', 'changed', 'wrapped'] as const;
-type Case = (typeof CASES)[number];
+type Shape = {
+  /** Snapshots per test. */
+  readonly calls: number;
+  readonly files: number;
+  /** Objects in the value of a case that prints a diff. */
+  readonly objects?: number;
+  /** Tests per file. */
+  readonly tests: number;
+};
 
-const SNAPSHOT_COUNTS = [2000, 10_000];
-const DIFF_OBJECT_COUNTS = [1000, 4000];
+type BenchmarkCase = {
+  readonly ci?: boolean;
+  /** The one snapshot does not match, and Jest prints the diff. */
+  readonly diff?: 'changed' | 'wrapped';
+  readonly largeValue?: boolean;
+  readonly onlyFirstTest?: boolean;
+  readonly shapes: ReadonlyArray<Shape>;
+  readonly unit: 'file' | 'object' | 'snapshot';
+  readonly write?: boolean;
+};
 
-const isDiffCase = (name: Case) => name === 'changed' || name === 'wrapped';
+const manyTests: ReadonlyArray<Shape> = [2000, 10_000].map(tests => ({
+  calls: 1,
+  files: 1,
+  tests,
+}));
+const manyCalls: ReadonlyArray<Shape> = [20_000, 100_000].map(calls => ({
+  calls,
+  files: 1,
+  tests: 1,
+}));
+const largeDiffs: ReadonlyArray<Shape> = [1000, 4000].map(objects => ({
+  calls: 1,
+  files: 1,
+  objects,
+  tests: 1,
+}));
+
+const CASES: Record<string, BenchmarkCase> = {
+  calls: {shapes: manyCalls, unit: 'snapshot'},
+  'calls-ci': {ci: true, shapes: manyCalls, unit: 'snapshot'},
+  changed: {diff: 'changed', shapes: largeDiffs, unit: 'object'},
+  files: {
+    shapes: [100, 500].map(files => ({calls: 1, files, tests: 5})),
+    unit: 'file',
+  },
+  large: {
+    largeValue: true,
+    shapes: [500, 2000].map(calls => ({calls, files: 1, tests: 1})),
+    unit: 'snapshot',
+  },
+  match: {shapes: manyTests, unit: 'snapshot'},
+  skip: {onlyFirstTest: true, shapes: manyTests, unit: 'snapshot'},
+  wrapped: {diff: 'wrapped', shapes: largeDiffs, unit: 'object'},
+  write: {shapes: manyTests, unit: 'snapshot', write: true},
+};
 
 // Sorting is cheapest when the names are already in order. This prime does not
-// divide any of the counts, so its multiples give every test its own number.
+// divide any of the test counts, so its multiples give every test its own
+// number.
 const NAME_STEP = 7919;
+
+// Snapshot keys start with the names of the `describe` blocks, so the keys of a
+// file share a long prefix.
+const BLOCK_NAMES = ['UserList', 'with a user that is active'];
+const LARGE_VALUE_LENGTH = 12;
 
 const TEST_SOURCE = `
 const testCount = Number(process.env.BENCHMARK_TESTS);
-const onlyFirst = process.env.BENCHMARK_CASE === 'skip';
+const callCount = Number(process.env.BENCHMARK_CALLS);
+const onlyFirst = process.env.BENCHMARK_ONLY_FIRST === 'true';
+const useLargeValue = process.env.BENCHMARK_LARGE_VALUE === 'true';
 const useSnapshots = process.env.BENCHMARK_SNAPSHOTS === 'true';
 
-for (let index = 0; index < testCount; index++) {
-  const testFn = onlyFirst && index > 0 ? test.skip : test;
-  const id = (index * ${NAME_STEP}) % testCount;
-  testFn('test ' + id, () => {
-    const user = {active: true, id, name: 'user ' + id, tags: ['a', 'b']};
-    if (useSnapshots) {
-      expect(user).toMatchSnapshot();
-    } else {
-      expect(user).toBeDefined();
+const createUser = id => ({
+  active: true,
+  id,
+  name: 'user ' + id,
+  tags: ['a', 'b'],
+});
+const createUsers = id =>
+  Array.from({length: ${LARGE_VALUE_LENGTH}}, (_, offset) =>
+    createUser(id + offset),
+  );
+
+describe(${JSON.stringify(BLOCK_NAMES[0])}, () => {
+  describe(${JSON.stringify(BLOCK_NAMES[1])}, () => {
+    for (let index = 0; index < testCount; index++) {
+      const testFn = onlyFirst && index > 0 ? test.skip : test;
+      const id = (index * ${NAME_STEP}) % testCount;
+      testFn('renders user ' + id, () => {
+        const value = useLargeValue ? createUsers(id) : createUser(id);
+        for (let call = 0; call < callCount; call++) {
+          if (useSnapshots) {
+            expect(value).toMatchSnapshot();
+          } else {
+            expect(value).toBeDefined();
+          }
+        }
+      });
     }
   });
-}
+});
 `;
 
 const DIFF_TEST_SOURCE = `
@@ -91,7 +181,7 @@ test('diff', () => {
     })),
   };
   const received =
-    process.env.BENCHMARK_CASE === 'wrapped' ? {payload: value} : value;
+    process.env.BENCHMARK_DIFF === 'wrapped' ? {payload: value} : value;
   if (useSnapshots) {
     expect(received).toMatchSnapshot();
     // Jest fails the test with these errors when it ends.
@@ -105,17 +195,44 @@ test('diff', () => {
 });
 `;
 
-const getSnapshot = (id: number) => `
-{
-  "active": true,
-  "id": ${id},
-  "name": "user ${id}",
-  "tags": [
-    "a",
-    "b",
-  ],
+const printUser = (id: number, indentation: string) =>
+  [
+    '{',
+    '  "active": true,',
+    `  "id": ${id},`,
+    `  "name": "user ${id}",`,
+    '  "tags": [',
+    '    "a",',
+    '    "b",',
+    '  ],',
+    '}',
+  ]
+    .map(line => indentation + line)
+    .join('\n');
+
+function printValue(id: number, largeValue: boolean) {
+  if (!largeValue) {
+    return printUser(id, '');
+  }
+
+  const users = Array.from(
+    {length: LARGE_VALUE_LENGTH},
+    (_, offset) => `${printUser(id + offset, '  ')},`,
+  );
+  return ['[', ...users, ']'].join('\n');
 }
-`;
+
+function getSnapshotData({calls, tests}: Shape, largeValue: boolean) {
+  const snapshotData: Record<string, string> = {};
+  for (let id = 0; id < tests; id++) {
+    const snapshot = `\n${printValue(id, largeValue)}\n`;
+    for (let count = 1; count <= calls; count++) {
+      const key = `${BLOCK_NAMES.join(' ')} renders user ${id} ${count}`;
+      snapshotData[key] = snapshot;
+    }
+  }
+  return snapshotData;
+}
 
 const getUsersSnapshot = (objectCount: number) => {
   const users = Array.from(
@@ -142,16 +259,10 @@ const fs = require('node:fs');
 module.exports = class ResultReporter {
   onRunComplete(_testContexts, results) {
     const {
-      BENCHMARK_CASE: name,
+      BENCHMARK_EXPECTED: expected,
       BENCHMARK_SNAPSHOT_PATH: snapshotPath,
-      BENCHMARK_SNAPSHOTS: useSnapshots,
-      BENCHMARK_TESTS: tests,
       BENCHMARK_WRITTEN_PATH: writtenPath,
     } = process.env;
-    const testCount = Number(tests);
-    const passed = name === 'skip' ? 1 : testCount;
-    const snapshots = useSnapshots === 'true' ? passed : 0;
-    const isDiffCase = name === 'changed' || name === 'wrapped';
     const {added, matched, unchecked, unmatched} = results.snapshot;
     try {
       assert.deepStrictEqual(
@@ -163,21 +274,14 @@ module.exports = class ResultReporter {
           unchecked,
           unmatched,
         },
-        {
-          added: name === 'write' ? snapshots : 0,
-          matched: name === 'write' || isDiffCase ? 0 : snapshots,
-          passed,
-          skipped: testCount - passed,
-          unchecked: 0,
-          unmatched: isDiffCase ? snapshots : 0,
-        },
+        JSON.parse(expected),
       );
-      if (isDiffCase) {
+      if (unmatched > 0) {
         // This failure is expected, and \`sampleJestWallTimes\` needs a zero
         // exit code.
         results.snapshot.failure = false;
       }
-      if (name === 'write' && snapshots > 0) {
+      if (added > 0) {
         // The next run has to write the file again.
         fs.renameSync(snapshotPath, writtenPath);
       }
@@ -193,7 +297,11 @@ module.exports = class ResultReporter {
 };
 `;
 
-function writeFixture(cwd: string) {
+const SNAPSHOT_DIRECTORY = path.join('__tests__', '__snapshots__');
+const getTestFileName = (file: number) => `benchmark-${file}.test.js`;
+
+function writeFixture(cwd: string, fileCount: number, testSource: string) {
+  fs.rmSync(cwd, {force: true, recursive: true});
   fs.mkdirSync(path.join(cwd, '__tests__'), {recursive: true});
 
   const manifest = {
@@ -211,99 +319,140 @@ function writeFixture(cwd: string) {
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
   fs.writeFileSync(path.join(cwd, 'resultReporter.js'), RESULT_REPORTER);
+  for (let file = 0; file < fileCount; file++) {
+    fs.writeFileSync(
+      path.join(cwd, '__tests__', getTestFileName(file)),
+      testSource,
+    );
+  }
 }
 
-function timeCase(cwd: string, name: Case, count: number) {
-  fs.writeFileSync(
-    path.join(cwd, '__tests__', 'benchmark.test.js'),
-    isDiffCase(name) ? DIFF_TEST_SOURCE : TEST_SOURCE,
-  );
-  const snapshotPath = path.join(
-    cwd,
-    '__tests__',
-    '__snapshots__',
-    'benchmark.test.js.snap',
+function timeCase(cwd: string, benchmarkCase: BenchmarkCase, shape: Shape) {
+  const {
+    ci = false,
+    diff,
+    largeValue = false,
+    onlyFirstTest = false,
+    write = false,
+  } = benchmarkCase;
+  const {calls, files, objects = 0, tests} = shape;
+  const isDiff = diff !== undefined;
+
+  writeFixture(cwd, files, isDiff ? DIFF_TEST_SOURCE : TEST_SOURCE);
+
+  const snapshotPaths = Array.from({length: files}, (_, file) =>
+    path.join(cwd, SNAPSHOT_DIRECTORY, `${getTestFileName(file)}.snap`),
   );
   const writtenPath = path.join(cwd, 'written.txt');
-  const env = {
-    BENCHMARK_CASE: name,
-    BENCHMARK_OBJECTS: String(count),
-    BENCHMARK_SNAPSHOT_PATH: snapshotPath,
-    BENCHMARK_TESTS: String(isDiffCase(name) ? 1 : count),
+  const passed = files * (onlyFirstTest ? 1 : tests);
+  const snapshots = passed * calls;
+  const getEnv = (useSnapshots: boolean) => ({
+    BENCHMARK_CALLS: String(calls),
+    BENCHMARK_DIFF: diff ?? '',
+    BENCHMARK_EXPECTED: JSON.stringify({
+      added: useSnapshots && write ? snapshots : 0,
+      matched: useSnapshots && !write && !isDiff ? snapshots : 0,
+      passed,
+      skipped: files * tests - passed,
+      unchecked: 0,
+      unmatched: useSnapshots && isDiff ? snapshots : 0,
+    }),
+    BENCHMARK_LARGE_VALUE: String(largeValue),
+    BENCHMARK_OBJECTS: String(objects),
+    BENCHMARK_ONLY_FIRST: String(onlyFirstTest),
+    BENCHMARK_SNAPSHOTS: String(useSnapshots),
+    // Only `write` adds snapshots, and it has one test file.
+    BENCHMARK_SNAPSHOT_PATH: snapshotPaths[0],
+    BENCHMARK_TESTS: String(tests),
     BENCHMARK_WRITTEN_PATH: writtenPath,
     // On CI, Jest does not write new snapshots.
-    CI: 'false',
+    CI: String(ci),
     // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
     JEST_JASMINE: '',
-  };
-
-  fs.rmSync(snapshotPath, {force: true});
-  const baselineSamples = sampleJestWallTimes(cwd, {
-    ...env,
-    BENCHMARK_SNAPSHOTS: 'false',
   });
 
-  const snapshotData = isDiffCase(name)
-    ? {'diff 1': getUsersSnapshot(count)}
-    : Object.fromEntries(
-        Array.from({length: count}, (_, id) => [
-          `test ${id} 1`,
-          getSnapshot(id),
-        ]),
-      );
-  saveSnapshotFile(snapshotData, snapshotPath);
-  const expectedFile = fs.readFileSync(snapshotPath, 'utf8');
-  if (name === 'write') {
-    fs.rmSync(snapshotPath);
+  const baselineSamples = sampleJestWallTimes(cwd, getEnv(false));
+
+  const snapshotData = isDiff
+    ? {'diff 1': getUsersSnapshot(objects)}
+    : getSnapshotData(shape, largeValue);
+  for (const snapshotPath of snapshotPaths) {
+    saveSnapshotFile(snapshotData, snapshotPath);
+  }
+  const expectedFile = fs.readFileSync(snapshotPaths[0], 'utf8');
+  if (write) {
+    fs.rmSync(snapshotPaths[0]);
   }
 
-  const totalSamples = sampleJestWallTimes(cwd, {
-    ...env,
-    BENCHMARK_SNAPSHOTS: 'true',
-  });
+  const totalSamples = sampleJestWallTimes(cwd, getEnv(true));
 
-  const actualFile = fs.readFileSync(
-    name === 'write' ? writtenPath : snapshotPath,
-    'utf8',
-  );
-  assert.ok(actualFile === expectedFile, `"${name}" changed the snapshot file`);
+  const resultPaths = write ? [writtenPath] : snapshotPaths;
+  for (const snapshotPath of resultPaths) {
+    assert.ok(
+      fs.readFileSync(snapshotPath, 'utf8') === expectedFile,
+      `the run changed ${snapshotPath}`,
+    );
+  }
 
   return {baselineSamples, totalSamples};
 }
 
-const onlyCase = process.argv[2] as Case | undefined;
+const onlyCase = process.argv[2];
 assert.ok(
-  onlyCase === undefined || CASES.includes(onlyCase),
-  `Unknown case "${onlyCase}", pass one of: ${CASES.join(', ')}`,
+  onlyCase === undefined || Object.hasOwn(CASES, onlyCase),
+  `Unknown case "${onlyCase}", pass one of: ${Object.keys(CASES).join(', ')}`,
 );
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jest-snapshot-benchmark-'));
 
 try {
-  writeFixture(root);
-
-  for (const name of CASES) {
+  for (const [name, benchmarkCase] of Object.entries(CASES)) {
     if (onlyCase !== undefined && name !== onlyCase) continue;
 
-    const unit = isDiffCase(name) ? 'object' : 'snapshot';
-    const counts = isDiffCase(name) ? DIFF_OBJECT_COUNTS : SNAPSHOT_COUNTS;
-
-    for (const count of counts) {
-      const {baselineSamples, totalSamples} = timeCase(root, name, count);
+    for (const shape of benchmarkCase.shapes) {
+      const {baselineSamples, totalSamples} = timeCase(
+        path.join(root, 'fixture'),
+        benchmarkCase,
+        shape,
+      );
       const baseline = median(baselineSamples);
       const total = median(totalSamples);
       const snapshots = total - baseline;
+      const {calls, files, objects = 0, tests} = shape;
+      const unitCounts = {
+        file: files,
+        object: objects,
+        snapshot: files * tests * calls,
+      };
+      const {unit} = benchmarkCase;
+      const microsecondsPerUnit = (snapshots * 1000) / unitCounts[unit];
+      const size =
+        objects > 0
+          ? `1 snapshot of ${objects} objects`
+          : `${files} files x ${tests} tests x ${calls} snapshots`;
 
       console.log(
         [
-          `${name.padEnd(7)} ${String(count).padStart(6)} ${unit}s`,
+          `${name.padEnd(8)} ${size}`,
           `total ${total.toFixed(0)} ms`,
           `baseline ${baseline.toFixed(0)} ms`,
           `snapshots ${snapshots.toFixed(0)} ms`,
-          `per ${unit} ${((snapshots * 1000) / count).toFixed(1)} µs`,
+          `per ${unit} ${microsecondsPerUnit.toFixed(1)} µs`,
           `(total samples ${formatSamples(totalSamples)}, baseline samples ${formatSamples(baselineSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${size}: per ${unit}`,
+        unit: 'µs',
+        value: microsecondsPerUnit,
+      });
+      if (unit === 'file') {
+        reportResult({
+          name: `${name}, ${size}: baseline`,
+          unit: 'ms',
+          value: baseline,
+        });
+      }
     }
   }
 } finally {

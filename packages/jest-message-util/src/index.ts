@@ -5,11 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'path';
+import {basename, isAbsolute, relative, resolve, sep} from 'path';
 import {fileURLToPath} from 'url';
 import {codeFrameColumns} from '@babel/code-frame';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
+import {readFileSync} from 'graceful-fs';
 import picomatch from 'picomatch';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
@@ -52,16 +52,14 @@ export type StackTraceOptions = {
   noCodeFrame?: boolean;
 };
 
-const PATH_NODE_MODULES = `${path.sep}node_modules${path.sep}`;
+const PATH_NODE_MODULES = `${sep}node_modules${sep}`;
 // In a checkout of this repo the packages sit next to each other, and frames
 // from any of them — not just the `jest-` prefixed ones — are internal. Derive
 // that directory rather than matching its name, so it holds whatever the
 // checkout is called. An install resolves to `node_modules`, covered above.
-const maybePackagesDir = path.resolve(__dirname, '..', '..');
+const maybePackagesDir = resolve(__dirname, '..', '..');
 const PATH_JEST_PACKAGES =
-  path.basename(maybePackagesDir) === 'packages'
-    ? maybePackagesDir + path.sep
-    : null;
+  basename(maybePackagesDir) === 'packages' ? maybePackagesDir + sep : null;
 
 // filter for noisy stack trace lines
 const JASMINE_IGNORE = /^\s+at(?:.jasmine-|\s+jasmine\.buildExpectationResult)/;
@@ -385,7 +383,7 @@ export const formatPath = (
     return line;
   }
 
-  let filePath = slash(path.relative(config.rootDir, match[2]));
+  let filePath = slash(relative(config.rootDir, match[2]));
   // highlight paths from the current test file
   if (
     filePath === relativeTestPath ||
@@ -441,7 +439,7 @@ export function formatStackTrace(
   const lines = getStackTraceLines(stack, options);
   let renderedCallsite = '';
   const relativeTestPath = testPath
-    ? slash(path.relative(config.rootDir, testPath))
+    ? slash(relative(config.rootDir, testPath))
     : null;
 
   if (!options.noStackTrace && !options.noCodeFrame) {
@@ -449,11 +447,11 @@ export function formatStackTrace(
     if (topFrame) {
       const {column, file: filename, line} = topFrame;
 
-      if (line && filename && path.isAbsolute(filename)) {
+      if (line && filename && isAbsolute(filename)) {
         try {
           // TODO: check & read HasteFS instead of reading the filesystem:
           // see: https://github.com/jestjs/jest/pull/5405#discussion_r164281696
-          const fileContent = fs.readFileSync(filename, 'utf8');
+          const fileContent = readFileSync(filename, 'utf8');
           renderedCallsite = getRenderedCallsite(fileContent, line, column);
         } catch {
           // the file does not exist or is inaccessible, we ignore

@@ -57,6 +57,7 @@ export interface IHasteFS {
 export interface IHasteMap {
   on(eventType: 'change', handler: (event: ChangeEvent) => void): void;
   build(): Promise<{hasteFS: IHasteFS; moduleMap: IModuleMap}>;
+  end(): Promise<void>;
 }
 
 export type HasteMapStatic<S = SerializableModuleMap> = {
