@@ -70,7 +70,7 @@ node packages/jest-snapshot/__benchmarks__/test.mts # every case
 node packages/jest-snapshot/__benchmarks__/test.mts skip # or match, write, changed, wrapped
 ```
 
-`changed` and `wrapped` print the diff of one large snapshot that does not match. If `per snapshot` or `per object` is clearly higher at the larger size, a cost grows faster than the input. Compare the `snapshots` column at the larger size, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
+`changed` and `wrapped` print the diff of one large snapshot that does not match. If `per snapshot` is clearly higher at the larger size, a cost grows faster than the number of snapshots. `per object` is always higher at the larger size, because the line diff grows faster than its input. Compare the `snapshots` column at the larger size, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
 
 ## Tests
 

@@ -32,10 +32,11 @@
  *   node packages/jest-snapshot/__benchmarks__/test.mts skip
  *
  * `baseline` is the same test file with the same tests skipped, but without
- * snapshots. `snapshots` is `total` minus `baseline`. If `per snapshot` or
- * `per object` is clearly higher at the larger size, a cost grows faster than
- * the input. To compare two revisions, read `snapshots`, and alternate between
- * the two builds.
+ * snapshots. `snapshots` is `total` minus `baseline`. If `per snapshot` is
+ * clearly higher at the larger size, a cost grows faster than the number of
+ * snapshots. `per object` is always higher at the larger size, because the line
+ * diff grows faster than its input. To compare two revisions, read `snapshots`,
+ * and alternate between the two builds.
  */
 
 import * as assert from 'node:assert';
@@ -98,7 +99,8 @@ test('diff', () => {
     // Jest fails the test with these errors when it ends.
     const [error] = expect.getState().suppressedErrors;
     expect.setState({suppressedErrors: []});
-    expect(error.message).toContain('"id": ' + value.users.at(-1).id);
+    const lastId = value.users.at(-1).id;
+    expect(error.message).toMatch(new RegExp('[+] +"id": ' + lastId + ','));
   } else {
     expect(received).toBeDefined();
   }
