@@ -1452,6 +1452,9 @@ describe('Runtime sync ESM graph - require(esm)', () => {
         runtime.unstable_importModule(FROM, './throwing-sibling-root.mjs'),
       ).rejects.toThrow('throwing-sibling boom');
       expect(
+        (runtime._environment.global as any).__throwingSiblingCjsError,
+      ).toBe('throwing-sibling boom');
+      expect(
         (runtime._environment.global as any).__throwingSiblingEsmEvals,
       ).toBe(1);
     },

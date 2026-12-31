@@ -6,6 +6,4 @@
  */
 
 import './throwing-sibling-esm.mjs';
-import {observed} from './requires-throwing-sibling.cjs';
-
-export {observed};
+import './requires-throwing-sibling.cjs';

@@ -83,6 +83,15 @@ type WorklistEntry = {
   modulePath: string;
 };
 
+type ActiveSyncWalk = {
+  registry: Map<string, JestModule>;
+  keys: Set<string>;
+  rootKey: string;
+  scratch: Map<string, ScratchEntry>;
+  activeCjsKey: string | null;
+  cjsAncestors: Set<string> | null;
+};
+
 // Work discovered during resolution whose build executes user code, deferred
 // until the whole graph has resolved - Node reports resolution and
 // import-attribute errors before executing anything. A CJS dep executes its
@@ -357,14 +366,7 @@ export class EsmLoader {
   // require()d and adopted. Each walk records the registry it ran against: an
   // isolation overlay or an automock scratch registry is a separate instance
   // space, so a key match across registries is a fresh build, not a cycle.
-  private readonly activeSyncWalks: Array<{
-    registry: Map<string, JestModule>;
-    keys: Set<string>;
-    rootKey: string;
-    scratch: Map<string, ScratchEntry>;
-    activeCjsKey: string | null;
-    cjsAncestors: Set<string> | null;
-  }> = [];
+  private readonly activeSyncWalks: Array<ActiveSyncWalk> = [];
   // Used only by the legacy async path; deletable when min-Node ≥ v24.9
   // (delete the block at the bottom of this file too - eslint/tsc will
   // surface anything else that becomes unused).
@@ -748,9 +750,7 @@ export class EsmLoader {
     );
   }
 
-  private getCjsAncestors(
-    walk: (typeof this.activeSyncWalks)[number],
-  ): Set<string> {
+  private getCjsAncestors(walk: ActiveSyncWalk): Set<string> {
     walk.cjsAncestors ??= this.collectAncestors(
       walk.activeCjsKey!,
       walk.scratch,

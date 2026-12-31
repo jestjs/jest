@@ -5,11 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-let observed;
 try {
   require('./throwing-sibling-esm.mjs');
 } catch (error) {
-  observed = error.message;
+  globalThis.__throwingSiblingCjsError = error.message;
 }
-
-exports.observed = observed;
