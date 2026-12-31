@@ -122,6 +122,30 @@ function isInAnotherSwitchCase(declarator: NodePath, user: NodePath): boolean {
   );
 }
 
+// A constant outside of a `switch` moves above it, where a variable of one
+// of its cases has no value yet.
+function assertIsNotVariableOfSwitch(
+  binding: Binding | undefined,
+  user: NodePath<Identifier>,
+): void {
+  const switchCase = binding?.path.parentPath?.parentPath;
+  if (
+    !switchCase?.isSwitchCase() ||
+    user.findParent(path => path.node === switchCase.parent)
+  ) {
+    return;
+  }
+  throw user.buildCodeFrameError(
+    'A constant that the module factory of `jest.mock()` uses reads ' +
+      `\`${user.node.name}\`, which is declared in a \`switch\` case.\n` +
+      'The constant is hoisted above the `switch`, where ' +
+      `\`${user.node.name}\` has no value yet.\n` +
+      `Declare \`${user.node.name}\` outside of the \`switch\`, or use ` +
+      '`jest.doMock`, which is not hoisted.\n',
+    ReferenceError,
+  );
+}
+
 const ReferenceOutsideFunctionsVisitor = {
   ...IDVisitor,
   Function(path: NodePath) {
@@ -196,6 +220,7 @@ function collectDependencies(
   const init = declarator.get('init') as NodePath<Expression>;
   return getReferencesOutsideFunctions(init).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
+    assertIsNotVariableOfSwitch(dependency, id);
     return !dependency || collectDependencies(dependency, collected);
   });
 }
@@ -218,6 +243,7 @@ function hoistVariable(binding: Binding): boolean {
   const init = declarator.get('init') as NodePath<Expression>;
   for (const id of getReferencesOutsideFunctions(init)) {
     const dependency = binding.scope.bindings[id.node.name];
+    assertIsNotVariableOfSwitch(dependency, id);
     const collected = new Set<VariableDeclarator>();
     if (dependency && collectDependencies(dependency, collected)) {
       for (const node of collected) {
@@ -419,7 +445,7 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
   return null;
 };
 
-// A function runs later, so what it reads does not count.
+// A mock factory runs later, so what it reads does not count.
 function readsValueOutsideOfFunctions(
   statement: NodePath,
   getterIdentifier: Identifier | undefined,
@@ -431,7 +457,14 @@ function readsValueOutsideOfFunctions(
   }
   statement.traverse({
     Function(path) {
-      path.skip();
+      const isFactory =
+        path.listKey === 'arguments' &&
+        path.key === 1 &&
+        path.parentPath.isCallExpression() &&
+        path.parentPath.get('callee').isMemberExpression();
+      if (isFactory) {
+        path.skip();
+      }
     },
     Identifier(path) {
       if (path.isReferencedIdentifier() && path.node !== getterIdentifier) {

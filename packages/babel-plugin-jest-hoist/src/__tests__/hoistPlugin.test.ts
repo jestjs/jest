@@ -182,6 +182,33 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable of a switch case read by a constant below the switch': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              var base = 1;
+          }
+
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        error:
+          /reads `base`, which is declared in a `switch` case.\nThe constant is hoisted above the `switch`/,
+      },
+      'variable of a switch case read by a constant of the next case': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const base = 1;
+            case 'b':
+              require('x');
+              const value = base + 1;
+              jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'variable of another switch case used by a mock factory': {
         code: formatResult(`
           switch (process.env.MOCK) {
@@ -195,6 +222,20 @@ function defineTests({
         `),
         error: /Invalid variable access: value/,
       },
+      'call that reads a value in a function that it calls in a class static block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                require('c');
+                this.file = 'c';
+                jest.mock((() => this.file)(), () => 1);
+              }
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'statement without a block in a class static block': {
         code: formatResult(`
           class Setup {
