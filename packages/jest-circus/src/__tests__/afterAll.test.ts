@@ -93,3 +93,20 @@ test('child tests marked with only should not run if describe block is skipped',
   `);
   expect(result.stdout).toMatchSnapshot();
 });
+
+test('describe.skip takes precedence over a nested describe.only', () => {
+  const {stdout} = runTest(`
+    describe.skip('outer', () => {
+      describe.only('inner', () => {
+        beforeAll(() => {});
+        afterAll(() => {});
+        test('nested', () => {});
+      });
+    });
+    test('sibling', () => {});
+  `);
+
+  expect(stdout).not.toContain('hook_start');
+  expect(stdout).not.toContain('test_fn_start: nested');
+  expect(stdout).toContain('test_fn_success: sibling');
+});

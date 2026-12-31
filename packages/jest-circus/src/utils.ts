@@ -45,17 +45,11 @@ export const makeDescribe = (
   parent?: Circus.DescribeBlock,
   mode?: Circus.BlockMode,
 ): Circus.DescribeBlock => {
-  let _mode = mode;
-  if (parent && !mode) {
-    // If not set explicitly, inherit from the parent describe.
-    _mode = parent.mode;
-  }
-
   return {
     type: 'describeBlock', // eslint-disable-next-line sort-keys
     children: [],
     hooks: [],
-    mode: _mode,
+    mode: parent?.mode === 'skip' ? 'skip' : (mode ?? parent?.mode),
     name: convertDescriptorToString(name),
     parent,
   };
