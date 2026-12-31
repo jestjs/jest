@@ -36,11 +36,11 @@
  */
 
 import * as assert from 'node:assert';
-import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {measureJest} from '../../../benchmarks/measureJest.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -74,13 +74,11 @@ assert.ok(
 
 const require = createRequire(import.meta.url);
 const packages = path.resolve(import.meta.dirname, '../..');
-const jestBin = path.join(packages, 'jest-cli/bin/jest.js');
 
 const root = fs.mkdtempSync(
   path.join(os.tmpdir(), 'jest-transform-benchmark-'),
 );
 const cacheDirectory = path.join(root, 'cache');
-const cpuFile = path.join(root, 'cpu.txt');
 
 function barrelScenario(): Scenario {
   const names = Array.from({length: moduleCount}, (_, index) => `Icon${index}`);
@@ -178,17 +176,6 @@ function writeProject(project: string, {files, transformer}: Scenario) {
       jest: config,
       name: 'jest-transform-benchmark',
     }),
-    'reportCpu.js': `
-const {appendFileSync} = require('fs');
-appendFileSync(process.env.BENCHMARK_CPU_FILE, 'started\\n');
-process.on('exit', () => {
-  const {system, user} = process.cpuUsage();
-  appendFileSync(
-    process.env.BENCHMARK_CPU_FILE,
-    (system + user) / 1000 + '\\n',
-  );
-});
-`,
     // Jest leaves out the workers when it knows from an earlier run that the
     // tests are fast. This sequencer stores no durations.
     'sequencer.js': `
@@ -224,48 +211,22 @@ function runJest(
   workers: number,
   {load, warm}: {load: boolean; warm: boolean},
 ): Sample {
-  fs.rmSync(cpuFile, {force: true});
-
-  const start = performance.now();
-  const result = spawnSync(
-    process.execPath,
-    [jestBin, `--maxWorkers=${workers}`],
+  const {cpu, processes, wall} = measureJest(
+    project,
+    [`--maxWorkers=${workers}`],
     {
-      cwd: project,
-      env: {
-        ...process.env,
-        BENCHMARK_CPU_FILE: cpuFile,
-        BENCHMARK_LOAD: load ? 'true' : '',
-        BENCHMARK_WARM: warm ? 'true' : '',
-        NODE_OPTIONS: '--require ./reportCpu.js',
-      },
+      BENCHMARK_LOAD: load ? 'true' : '',
+      BENCHMARK_WARM: warm ? 'true' : '',
     },
-  );
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(`the fixture failed to run\n${result.stderr}`);
-  }
-  const wall = performance.now() - start;
-
-  const lines = fs.readFileSync(cpuFile, 'utf8').trim().split('\n');
-  const cpuPerProcess = lines.filter(line => line !== 'started').map(Number);
-  // A process that Jest kills does not report its CPU time.
-  const startedCount = lines.length - cpuPerProcess.length;
-  assert.strictEqual(
-    cpuPerProcess.length,
-    startedCount,
-    `${cpuPerProcess.length} of ${startedCount} processes reported CPU time`,
   );
   // With one worker, Jest runs the tests in its own process.
   const minimumCount = workers === 1 ? 1 : workers + 1;
   assert.ok(
-    startedCount >= minimumCount,
-    `Jest started ${startedCount} processes, expected at least ${minimumCount}`,
+    processes >= minimumCount,
+    `Jest started ${processes} processes, expected at least ${minimumCount}`,
   );
 
-  return {cpu: cpuPerProcess.reduce((sum, cpu) => sum + cpu, 0), wall};
+  return {cpu, wall};
 }
 
 function median(values: Array<number>) {
