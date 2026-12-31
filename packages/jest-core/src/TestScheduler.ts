@@ -34,12 +34,7 @@ import {
 } from '@jest/test-result';
 import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
-import {
-  flattenErrorStack,
-  formatExecError,
-  hasNestedErrors,
-  separateMessageFromStack,
-} from 'jest-message-util';
+import {formatExecError, separateMessageFromStack} from 'jest-message-util';
 import type {JestTestRunner, TestRunnerContext} from 'jest-runner';
 import {
   buildSnapshotResolver,
@@ -48,8 +43,6 @@ import {
 import {ErrorWithStack, invariant, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
-import exitAndWait from './lib/exitAndWait';
-import runGlobalHook from './runGlobalHook';
 import {shouldRunInBand} from './testSchedulerHelper';
 
 // Env vars that indicate the process is running inside an AI coding agent.
@@ -86,6 +79,15 @@ type TestRunnerConstructor = new (
   options?: Record<string, unknown>,
 ) => JestTestRunner;
 
+const bailedSchedulers = new WeakSet<TestScheduler>();
+
+/**
+ * Whether `bail` stopped the run outside watch mode. `wasInterrupted` can't
+ * tell, because a custom runner can also interrupt a run.
+ */
+export const hasBailed = (scheduler: TestScheduler): boolean =>
+  bailedSchedulers.has(scheduler);
+
 export type TestSchedulerContext = ReporterContext & TestRunnerContext;
 
 export async function createTestScheduler(
@@ -121,6 +123,7 @@ class TestScheduler {
     tests: Array<Test>,
     watcher: TestWatcher,
   ): Promise<AggregatedResult> {
+    bailedSchedulers.delete(this);
     await this._setupReporters(tests);
 
     const timings: Array<number> = [];
@@ -141,6 +144,8 @@ class TestScheduler {
 
     const {bail} = this._globalConfig;
     let bailRun: Promise<void> | undefined;
+    let isBailReported = false;
+    const bailed = Promise.withResolvers<void>();
     const pendingReports = new Set<Promise<void>>();
     const trackReport = async (report: Promise<void>) => {
       if (!bail) {
@@ -162,31 +167,56 @@ class TestScheduler {
     };
 
     // Custom runners can ignore the watcher and await only the file callbacks.
-    // Start the exit here so they can't move on to the next file.
+    // Bail here so they can't move on to the next file.
     const stopAfterFailure = async () => {
-      await watcher.setState({interrupted: true});
-      await Promise.allSettled(pendingReports);
-      if (!watcher.isWatchMode()) {
-        try {
+      try {
+        await watcher.setState({interrupted: true});
+        await Promise.allSettled(pendingReports);
+        if (!watcher.isWatchMode()) {
+          isBailReported = true;
+          bailedSchedulers.add(this);
           await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-        } catch (error) {
-          console.error(error);
-        } finally {
-          await this._bail(tests);
+        }
+      } finally {
+        // In watch mode, the runner finishes first.
+        if (!watcher.isWatchMode()) {
+          bailed.resolve();
         }
       }
     };
+
+    const isBailing = () => Boolean(bailRun) && !watcher.isWatchMode();
+
+    // The runner might not await the callback, and an unhandled rejection would
+    // end the process during the global teardown.
+    const rejectAfterBail = (callback: Promise<void>): Promise<void> => {
+      const result = callback.catch(error => {
+        if (isBailing()) {
+          void Promise.allSettled([result]);
+        }
+        throw error;
+      });
+      return result;
+    };
+
+    // The emitter wraps the promise of a listener, so a rejection could still
+    // be unhandled.
+    const holdAfterBail = (callback: Promise<void>): Promise<void> =>
+      callback.catch(error => {
+        if (isBailing()) {
+          return Promise.withResolvers<void>().promise;
+        }
+        throw error;
+      });
 
     const onTestFileStart = async (test: Test) => {
       if (!bailRun) {
         await trackReport(this._dispatcher.onTestFileStart(test));
       }
       // A runner can be waiting on a start reporter when another file fails.
-      // In watch mode we can't exit, so reject the start to skip that file.
-      if (bailRun && watcher.isWatchMode()) {
+      if (bailRun) {
         throw new Error('Test run interrupted by --bail.');
       }
-      return bailRun;
     };
 
     const reportResult = (test: Test, testResult: TestResult) => {
@@ -232,11 +262,19 @@ class TestScheduler {
       if (bail && aggregatedResults.numFailedTests >= bail) {
         bailRun ??= stopAfterFailure();
         await bailRun;
+        // The runner might not wait for the start of the next file.
+        if (!watcher.isWatchMode()) {
+          throw new Error('Test run interrupted by --bail.');
+        }
       }
       return report;
     };
 
     const onFailure = async (test: Test, error: SerializableError) => {
+      // The runner can report the rejection of another callback as a failure.
+      if (isBailReported) {
+        throw new Error('Test run interrupted by --bail.');
+      }
       if (watcher.isInterrupted()) {
         return;
       }
@@ -350,17 +388,20 @@ class TestScheduler {
             if (testRunner.supportsEventEmitters) {
               const unsubscribes = [
                 testRunner.on('test-file-start', ([test]) =>
-                  onTestFileStart(test),
+                  holdAfterBail(onTestFileStart(test)),
                 ),
                 testRunner.on('test-file-success', ([test, testResult]) =>
-                  onResult(test, testResult),
+                  holdAfterBail(onResult(test, testResult)),
                 ),
                 testRunner.on('test-file-failure', ([test, error]) =>
-                  onFailure(test, error),
+                  holdAfterBail(onFailure(test, error)),
                 ),
                 testRunner.on(
                   'test-case-start',
                   ([testPath, testCaseStartInfo]) => {
+                    if (isBailReported) {
+                      return;
+                    }
                     const test: Test = {context, path: testPath};
                     this._dispatcher.onTestCaseStart(test, testCaseStartInfo);
                   },
@@ -368,24 +409,37 @@ class TestScheduler {
                 testRunner.on(
                   'test-case-result',
                   ([testPath, testCaseResult]) => {
+                    if (isBailReported) {
+                      return;
+                    }
                     const test: Test = {context, path: testPath};
                     this._dispatcher.onTestCaseResult(test, testCaseResult);
                   },
                 ),
               ];
 
-              await testRunner.runTests(tests, watcher, testRunnerOptions);
+              await Promise.race([
+                testRunner.runTests(tests, watcher, testRunnerOptions),
+                bailed.promise,
+              ]);
 
-              for (const sub of unsubscribes) sub();
+              // After a bail, a custom runner can still ask to start a file.
+              if (!isBailing()) {
+                for (const sub of unsubscribes) sub();
+              }
             } else {
-              await testRunner.runTests(
-                tests,
-                watcher,
-                onTestFileStart,
-                onResult,
-                onFailure,
-                testRunnerOptions,
-              );
+              await Promise.race([
+                testRunner.runTests(
+                  tests,
+                  watcher,
+                  test => rejectAfterBail(onTestFileStart(test)),
+                  (test, testResult) =>
+                    rejectAfterBail(onResult(test, testResult)),
+                  (test, error) => rejectAfterBail(onFailure(test, error)),
+                  testRunnerOptions,
+                ),
+                bailed.promise,
+              ]);
             }
             if (bailRun) {
               break;
@@ -406,6 +460,12 @@ class TestScheduler {
     if (bailRun) {
       // The runner can finish shutting down before the file reporters finish.
       await bailRun;
+      if (!watcher.isWatchMode()) {
+        // Set after `onRunComplete`, because the summary of a bailed run
+        // doesn't say that the run was interrupted.
+        aggregatedResults.wasInterrupted = true;
+        return aggregatedResults;
+      }
     }
 
     await updateSnapshotState();
@@ -521,32 +581,6 @@ class TestScheduler {
       )}".\n${error instanceof Error ? error.message : ''}`;
       throw error;
     }
-  }
-
-  private async _bail(allTests: Array<Test>): Promise<never> {
-    let exitCode = this._globalConfig.testFailureExitCode;
-    if (allTests.length > 0) {
-      performance.mark('jest/globalTeardown:start');
-      try {
-        await runGlobalHook({
-          allTests,
-          globalConfig: this._globalConfig,
-          moduleName: 'globalTeardown',
-        });
-      } catch (error: any) {
-        // Throwing it would make `runJest` run the teardown again.
-        console.error(
-          chalk.red(
-            hasNestedErrors(error)
-              ? flattenErrorStack(error)
-              : error?.stack || error,
-          ),
-        );
-        exitCode = 1;
-      }
-      performance.mark('jest/globalTeardown:end');
-    }
-    return exitAndWait(exitCode);
   }
 }
 

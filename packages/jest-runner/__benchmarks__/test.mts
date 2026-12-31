@@ -42,6 +42,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {runJestWithHeapUsage} from '../../../benchmarks/runJestWithHeapUsage.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
@@ -148,6 +149,16 @@ function measure(name: Case, fileCount: number, startupSamples: Array<number>) {
       `(total samples ${formatSamples(totalSamples)}, startup samples ${formatSamples(startupSamples)})`,
     ].join(' | '),
   );
+  reportResult({
+    name: `${name}, ${fileCount} files: per file`,
+    unit: 'ms',
+    value: perFile,
+  });
+  reportResult({
+    name: `${name}, ${fileCount} files: heap growth per file`,
+    unit: 'B',
+    value: heapGrowthPerFile,
+  });
   return perFile;
 }
 
@@ -181,6 +192,11 @@ try {
     console.log(
       `per await with ${fileCount} files: ${microsecondsPerAwait.toFixed(2)} µs`,
     );
+    reportResult({
+      name: `${fileCount} files: per await`,
+      unit: 'µs',
+      value: microsecondsPerAwait,
+    });
   }
 
   if (Number(process.versions.node.split('.', 1)[0]) >= 24) {

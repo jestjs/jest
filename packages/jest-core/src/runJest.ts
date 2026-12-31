@@ -31,11 +31,16 @@ import {requireOrImportModule, tryRealpath} from 'jest-util';
 import {JestHook, type JestHookEmitter, type TestWatcher} from 'jest-watcher';
 import type FailedTestsCache from './FailedTestsCache';
 import SearchSource from './SearchSource';
-import {type TestSchedulerContext, createTestScheduler} from './TestScheduler';
+import {
+  type TestSchedulerContext,
+  createTestScheduler,
+  hasBailed,
+} from './TestScheduler';
 import collectNodeHandles, {
   type HandleCollectionResult,
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
+import exitAndWait from './lib/exitAndWait';
 import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
 import type {Filter, TestRunData} from './types';
@@ -414,6 +419,7 @@ export default async function runJest({
 
   const errors: Array<unknown> = [];
   let results: AggregatedResult;
+  let bailed = false;
   try {
     if (changedFilesPromise) {
       const changedFilesInfo = await changedFilesPromise;
@@ -446,9 +452,12 @@ export default async function runJest({
     results = await scheduler.scheduleTests(allTests, testWatcher);
     performance.mark('jest/scheduleAndRun:end');
 
-    performance.mark('jest/cacheResults:start');
-    sequencer.cacheResults(allTests, results);
-    performance.mark('jest/cacheResults:end');
+    bailed = hasBailed(scheduler);
+    if (!bailed) {
+      performance.mark('jest/cacheResults:start');
+      sequencer.cacheResults(allTests, results);
+      performance.mark('jest/cacheResults:end');
+    }
   } catch (error) {
     // For example, a reporter threw. What `globalSetup` started still has to be
     // stopped.
@@ -477,6 +486,10 @@ export default async function runJest({
   }
   if (errors.length === 1) {
     throw errors[0];
+  }
+
+  if (bailed) {
+    return exitAndWait(globalConfig.testFailureExitCode);
   }
 
   performance.mark('jest/processResults:start');
