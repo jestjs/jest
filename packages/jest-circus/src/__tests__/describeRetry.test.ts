@@ -169,7 +169,8 @@ test('does not retry a test failure after a process-level error', async () => {
         testEntry.errors.push(new Error('process failed'));
         throw new Error('test failed');
       });
-      testEntry = getState().currentDescribeBlock.tests[0];
+      testEntry = getState().currentDescribeBlock
+        .children[0] as Circus.TestEntry;
     });
 
     getState().describeRetryOptions.set(
