@@ -2369,6 +2369,7 @@ describe('shards', () => {
 
   it.each([
     [{saveShard: '', shard: '1/2'}, {saveShard: 'all'}],
+    [{saveShard: true, shard: '1/2'}, {saveShard: 'all'}],
     [{saveShard: 'coverage', shard: '1/2'}, {saveShard: 'coverage'}],
     [{mergeShards: true}, {mergeShards: true}],
   ])('normalizes %j', async (argv, expected) => {
@@ -2400,7 +2401,7 @@ describe('shards', () => {
   it.each([
     [
       {saveShard: 'src', shard: '1/2'},
-      'takes no value, "coverage" or "results", but received "src"',
+      'takes no value, "all", "coverage" or "results", but received "src"',
     ],
     [{saveShard: ''}, 'The --saveShard option requires --shard'],
     [

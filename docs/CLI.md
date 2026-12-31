@@ -494,7 +494,7 @@ jest --shard=1/3 --coverage --saveShard
 jest --mergeShards
 ```
 
-Use `--saveShard=coverage` or `--saveShard=results` to save only one of them. Every shard has to save the same.
+Use `--saveShard=coverage` or `--saveShard=results` to save only one of them. `--saveShard=all` is the same as no value. Every shard has to save the same.
 
 The file is compressed, and is written to `<rootDir>/jest-shards`, for example as `shard-1-3.jsonl.gz`, or to [`--shardDirectory`](#--sharddirectorypath). Add the directory to `.gitignore`. A shard that saves its coverage does not check [`coverageThreshold`](Configuration.md#coveragethreshold-object), because the merge checks it.
 

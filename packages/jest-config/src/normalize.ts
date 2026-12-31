@@ -1390,10 +1390,12 @@ export default async function normalize(
     newOptions.shard = parseShardPair(argv.shard);
   }
 
-  // `--no-saveShard` gives `false`.
-  if (typeof argv.saveShard === 'string') {
-    newOptions.saveShard = (argv.saveShard ||
-      'all') as Config.GlobalConfig['saveShard'];
+  // `--no-saveShard` gives `false`, and callers of `runCLI` can pass `true`.
+  const saveShard = argv.saveShard as string | boolean | undefined;
+  if (saveShard === '' || saveShard === true) {
+    newOptions.saveShard = 'all';
+  } else if (saveShard) {
+    newOptions.saveShard = saveShard as Config.GlobalConfig['saveShard'];
   }
 
   newOptions.mergeShards = argv.mergeShards;

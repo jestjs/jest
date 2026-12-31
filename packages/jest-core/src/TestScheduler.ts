@@ -596,8 +596,14 @@ class TestScheduler {
           moduleName: 'globalTeardown',
         });
         performance.mark('jest/globalTeardown:end');
-        await this._shardWriter?.commit();
-        exit(this._globalConfig.testFailureExitCode);
+        let exitCode = this._globalConfig.testFailureExitCode;
+        try {
+          await this._shardWriter?.commit();
+        } catch (error) {
+          console.error(error);
+          exitCode ||= 1;
+        }
+        exit(exitCode);
       }
     }
   }

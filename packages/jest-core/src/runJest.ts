@@ -476,10 +476,7 @@ export default async function runJest({
     }
   }
 
-  // Verbose output is printed and not saved, so the merge could not show it.
-  if (!shardWriter?.saves('results')) {
-    globalConfig = withVerboseForSingleTest(globalConfig, allTests);
-  }
+  globalConfig = withVerboseForSingleTest(globalConfig, allTests);
 
   let collectHandles: HandleCollectionResult | undefined;
 

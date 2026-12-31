@@ -6,7 +6,7 @@
  */
 
 import * as path from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {escapeStrForRegex} from 'jest-regex-util';
 
 export type PathRemapper = {
@@ -59,45 +59,56 @@ export function createPathRemapper(
     currentRoot,
     platformPath,
   );
-  // Through a file, because Node ends the URL of a drive with two slashes
-  const [fromUrl, toUrl] = [from, to].map(directory =>
-    pathToFileURL(platformPath.join(directory, 'file'), {windows}).href.slice(
-      0,
-      -'/file'.length,
-    ),
-  );
   const toDirectory = withoutTrailingSeparator(to);
   const separator = windows ? String.raw`[\\/]` : '/';
   const fromPattern = withoutTrailingSeparator(from)
     .split(windows ? /[/\\]/ : '/')
     .map(escapeStrForRegex)
     .join(separator);
-  const createPattern = (start: string, flags: string) =>
-    new RegExp(
-      `${start}${fromPattern}(${separator})`,
-      windows ? `${flags}i` : flags,
-    );
-  const pathPattern = createPattern('^', '');
-  const pathInStackPattern = createPattern(String.raw`(?<![\w./\\:-])`, 'g');
+  const flags = windows ? 'i' : '';
+  const pathPattern = new RegExp(`^${fromPattern}(${separator}|$)`, flags);
+  const pathInStackPattern = new RegExp(
+    String.raw`(?<=^|[\s(])${fromPattern}(${separator})`,
+    `gm${flags}`,
+  );
 
-  // Tools can write Windows paths with forward slashes
-  const replacePath = (_match: string, usedSeparator: string) =>
-    windows && usedSeparator === '/'
-      ? `${toDirectory.replaceAll('\\', '/')}/`
-      : toDirectory + usedSeparator;
+  const replacePath = (match: string, usedSeparator: string) => {
+    const replacement = usedSeparator ? toDirectory + usedSeparator : to;
+    // Tools can write Windows paths with forward slashes
+    return windows && (usedSeparator || match).includes('/')
+      ? replacement.replaceAll('\\', '/')
+      : replacement;
+  };
+
+  // Compared as paths, because one path can have several spellings as a URL
+  const remapUrl = (url: string) => {
+    let filePath: string;
+    try {
+      filePath = fileURLToPath(url, {windows});
+    } catch {
+      return url;
+    }
+
+    const remapped = filePath.replace(pathPattern, replacePath);
+    if (remapped === filePath) {
+      return url;
+    }
+    const {hash, search} = new URL(url);
+    return pathToFileURL(remapped, {windows}).href + search + hash;
+  };
 
   return {
     remapPath(filePath) {
       if (filePath === from) {
         return to;
       }
-      return filePath.startsWith(`${fromUrl}/`)
-        ? toUrl + filePath.slice(fromUrl.length)
+      return filePath.startsWith('file:')
+        ? remapUrl(filePath)
         : filePath.replace(pathPattern, replacePath);
     },
     remapStack: stack =>
       stack
-        .replaceAll(`${fromUrl}/`, () => `${toUrl}/`)
+        .replaceAll(/file:\/\/[^\s)]+/g, remapUrl)
         .replaceAll(pathInStackPattern, replacePath),
   };
 }

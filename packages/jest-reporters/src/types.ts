@@ -89,7 +89,9 @@ export type RawCoverage =
       source?: string;
       transform?: RawCoverageTransform;
       url: string;
-    };
+    }
+  /** A tested script whose source map is broken, so it has no coverage. */
+  | {kind: 'unreadable'; url: string};
 
 export type RawCoverageTransform = {
   code: string;

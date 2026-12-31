@@ -10,7 +10,11 @@ import * as path from 'node:path';
 import {stripVTControlCharacters} from 'node:util';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import * as fs from 'graceful-fs';
-import type {TestContext} from '@jest/test-result';
+import {
+  type TestContext,
+  type TestResult,
+  createEmptyTestResult,
+} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import ShardWriter from '../ShardWriter';
@@ -43,6 +47,15 @@ const saveShard = async (
   shardIndex: number,
   shardCount: number,
   options: Partial<Config.GlobalConfig> = {},
+  {
+    changedFiles,
+    openHandles,
+    testResult,
+  }: {
+    changedFiles?: Set<string>;
+    openHandles?: Array<Error>;
+    testResult?: TestResult;
+  } = {},
 ) => {
   const writer = new ShardWriter(
     getConfig({
@@ -52,9 +65,15 @@ const saveShard = async (
     }),
     contexts,
   );
-  writer.open([], {});
+  writer.open([], {changedFiles});
+  if (testResult) {
+    writer.onTestFileResult(
+      {context: contexts[0], path: testResult.testFilePath},
+      testResult,
+    );
+  }
   writer.end({bailed: false, duration: 1});
-  await writer.commit();
+  await writer.commit(openHandles);
   return shardFile(shardIndex, shardCount);
 };
 
@@ -163,4 +182,98 @@ test('fails if the coverage settings differ', async () => {
   await expectError(
     'Shards 1/2 and 2/2 ran with a different `coverageProvider`.',
   );
+});
+
+test('fails for a shard from another kind of system', async () => {
+  const rootDir = process.platform === 'win32' ? '/repo' : 'C:\\repo';
+  const file = await saveShard(1, 1, {rootDir});
+
+  await expectError(`${file} was saved in ${rootDir}, but this run is in`);
+});
+
+describe('changed files that differ', () => {
+  const getChangedFiles = (...names: Array<string>) =>
+    new Set(names.map(name => path.join(directory, name)));
+
+  test('are merged without coverage', async () => {
+    await saveShard(1, 2, {}, {changedFiles: getChangedFiles('a.js')});
+    await saveShard(2, 2, {}, {changedFiles: getChangedFiles('a.js', 'b.xml')});
+
+    const {changedFiles} = await readShards(getConfig(), contexts);
+
+    expect(changedFiles).toEqual(getChangedFiles('a.js', 'b.xml'));
+  });
+
+  test('fail with coverage, unless an earlier shard wrote them', async () => {
+    const options = {collectCoverage: true};
+    const output = ['shard-1-2.jsonl.gz', path.join('coverage', 'index.js')];
+    await saveShard(1, 2, options, {changedFiles: getChangedFiles('a.js')});
+    await saveShard(2, 2, options, {
+      changedFiles: getChangedFiles('a.js', ...output),
+    });
+    const config = getConfig({
+      coverageDirectory: path.join(directory, 'coverage'),
+    });
+    await expect(readShards(config, contexts)).resolves.toBeDefined();
+
+    await saveShard(2, 2, options, {changedFiles: getChangedFiles('b.js')});
+    await expectError('ran with a different `changedFiles`');
+  });
+});
+
+describe('from another checkout directory', () => {
+  const getStack = (rootDir: string) =>
+    `at log (${path.join(rootDir, 'a.js')}:1:2)`;
+  const useCheckout = (rootDir: string) => {
+    contexts = [{config: makeProjectConfig({rootDir})} as TestContext];
+  };
+  let currentRoot: string;
+
+  beforeEach(async () => {
+    const savedRoot = path.join(directory, 'saved');
+    currentRoot = path.join(directory, 'current');
+
+    useCheckout(savedRoot);
+    await saveShard(
+      1,
+      1,
+      {rootDir: savedRoot},
+      {
+        openHandles: [
+          Object.assign(new Error('Timeout'), {stack: getStack(savedRoot)}),
+        ],
+        testResult: {
+          ...createEmptyTestResult(),
+          console: [
+            {message: 'hello', origin: getStack(savedRoot), type: 'log'},
+          ],
+          testFilePath: path.join(savedRoot, 'a.test.js'),
+        },
+      },
+    );
+    useCheckout(currentRoot);
+  });
+
+  test('remaps the stacks of console output and open handles', async () => {
+    const {events, openHandles} = await readShards(
+      getConfig({rootDir: currentRoot}),
+      contexts,
+    );
+
+    expect(events).toMatchObject([
+      {result: {console: [{origin: getStack(currentRoot)}]}},
+    ]);
+    expect(openHandles.map(({stack}) => stack)).toEqual([
+      getStack(currentRoot),
+    ]);
+  });
+
+  test('leaves out console output with `silent`', async () => {
+    const {events} = await readShards(
+      getConfig({rootDir: currentRoot, silent: true}),
+      contexts,
+    );
+
+    expect(events).toMatchObject([{result: {console: undefined}}]);
+  });
 });

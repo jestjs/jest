@@ -303,10 +303,11 @@ export default class ShardWriter implements Reporter {
         type: 'end',
       });
     }
-    fs.closeSync(this._file);
+    const file = this._file;
     this._file = undefined;
 
     try {
+      fs.closeSync(file);
       if (this._writeError !== undefined) {
         throw this._writeError;
       }

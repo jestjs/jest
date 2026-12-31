@@ -497,7 +497,7 @@ describe('getRawCoverage', () => {
     const expected = await collect(results).getCoverageMap(new Set());
 
     const mergingReporter = createReporter();
-    for (const shard of [results.slice(0, 1), results.slice(1)]) {
+    for (const shard of [results.slice(0, 2), results.slice(2)]) {
       for (const coverage of collect(shard).getRawCoverage()) {
         mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(coverage)));
       }
@@ -539,7 +539,43 @@ describe('getRawCoverage', () => {
     expect(map.files()).toEqual([file]);
   });
 
-  test('leaves out a script with a broken source map', () => {
+  test('keeps the external source map of a script that Jest did not transform', async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'jest-raw-coverage-'),
+    );
+    const file = path.join(directory, 'dist', 'module.js');
+    const original = path.join(directory, 'src', 'module.ts');
+    for (const [name, content] of [
+      [file, `${code}//# sourceMappingURL=module.js.map`],
+      [original, code],
+      [
+        `${file}.map`,
+        JSON.stringify({
+          mappings: 'AAAA',
+          names: [],
+          sources: ['../src/module.ts'],
+          version: 3,
+        }),
+      ],
+    ]) {
+      fs.mkdirSync(path.dirname(name), {recursive: true});
+      fs.writeFileSync(name, content);
+    }
+    const {result} = getResult(1);
+    const reporter = collect([{result: {...result, url: file}}]);
+    const saved = [...reporter.getRawCoverage()];
+    const expected = await reporter.getCoverageMap(new Set());
+    fs.rmSync(directory, {recursive: true});
+
+    const mergingReporter = createReporter();
+    mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(saved[0])));
+    const merged = await mergingReporter.getCoverageMap(new Set());
+
+    expect(expected.files()).toEqual([original]);
+    expect(merged.toJSON()).toEqual(expected.toJSON());
+  });
+
+  test('gives only the path of a script with a broken source map', async () => {
     const {codeTransformResult, result} = getResult(1);
     const broken = {
       codeTransformResult: {...codeTransformResult, sourceMapPath: __filename},
@@ -548,7 +584,23 @@ describe('getRawCoverage', () => {
 
     const saved = [...collect([broken, getResult(1)]).getRawCoverage()];
 
-    expect(saved.map(({url: savedUrl}) => savedUrl)).toEqual([url]);
+    expect(saved).toEqual([
+      {kind: 'unreadable', url: broken.result.url},
+      expect.objectContaining({kind: 'v8', url}),
+    ]);
+
+    // It was tested, so it is not added as an untested file either
+    const reporter = createReporter();
+    reporter.addRawCoverage(saved[0]);
+    const map = await reporter.getCoverageMap(
+      new Set([
+        {
+          config: {collectCoverageFrom: ['broken.js']},
+          hasteFS: {matchFilesWithGlob: () => [broken.result.url]},
+        },
+      ]),
+    );
+    expect(map.files()).toEqual([]);
   });
 });
 

@@ -27,9 +27,9 @@ export default function validateShardOptions(
 
   if (saveShard && !['all', 'coverage', 'results'].includes(saveShard)) {
     throw createError(
-      `The --saveShard option takes no value, "coverage" or "results", but received "${saveShard}".`,
+      `The --saveShard option takes no value, "all", "coverage" or "results", but received "${saveShard}".`,
       'Example usage: jest --shard=1/3 --saveShard\n' +
-        '  Example usage: jest --shard=1/3 --saveShard=coverage',
+        'Example usage: jest --shard=1/3 --saveShard=coverage',
     );
   }
 

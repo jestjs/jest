@@ -306,7 +306,7 @@ test('merges only coverage', () => {
 
   expect(stdout).toContain('Merged coverage from 2 shards\n');
   expect(stdout).toContain('% Stmts');
-  expect(stderr).toBe('');
+  expect(stderr).not.toContain('Tests:');
   expect(exitCode).toBe(0);
   expect(readCoverage(project)).toEqual(expected);
   expect(fs.existsSync(path.join(project, 'recorded.json'))).toBe(false);
@@ -482,7 +482,9 @@ describe('in a small project', () => {
         ]),
       ),
     );
-    saveShard(project, '1/1');
+    const shard = saveShard(project, '1/1');
+    // Only a single test file lists its tests, with and without `--saveShard`
+    expect(shard.stderr.includes('✓ logs')).toBe(files.length === 1);
 
     const {exitCode, stderr} = merge(project, args);
 
@@ -520,6 +522,7 @@ describe('in a small project', () => {
       'filter.js':
         "module.exports = paths => ({filtered: paths.map(test => ({test}))}); module.exports.setup = () => console.log('filter setup');",
     });
+    runCommand('git init', project);
     saveShard(project, '1/1');
 
     const {exitCode, stdout} = merge(project, [
@@ -529,6 +532,32 @@ describe('in a small project', () => {
 
     expect(stdout).not.toContain('filter setup');
     expect(exitCode).toBe(0);
+  });
+
+  test('--bail fails once if the shard cannot be saved', () => {
+    const project = createSmallProject({
+      'a.test.js': `
+        test('fails', () => {
+          const file = 'jest-shards/shard-1-1.jsonl.gz/file';
+          require('fs').mkdirSync(require('path').join(__dirname, file), {recursive: true});
+          throw new Error('failed');
+        });
+      `,
+      'b.test.js': "test('b', () => {});",
+      'teardown.js': "module.exports = () => console.log('teardown');",
+    });
+
+    const {exitCode, stderr, stdout} = saveShard(project, '1/1', [
+      '--bail',
+      '--runInBand',
+      '--globalTeardown=<rootDir>/teardown.js',
+      '--testFailureExitCode=0',
+    ]);
+
+    expect(stderr).toContain('Could not save the shard to');
+    expect(stderr).not.toContain('b.test.js');
+    expect(stdout.match(/teardown/g)).toHaveLength(1);
+    expect(exitCode).toBe(1);
   });
 
   test('keeps the retries of a test', () => {

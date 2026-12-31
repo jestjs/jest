@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {mergeProcessCovs} from '@bcoe/v8-coverage';
 import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
 import chalk from 'chalk';
@@ -112,6 +113,49 @@ function readSourceMap(
     : undefined;
 }
 
+const SOURCE_MAP_COMMENT =
+  /\/[*/][#@][\t ]+sourceMappingURL=([^\s"'*`]+)[\t ]*(?:\*\/[\t ]*)?$/gm;
+
+// For code that Jest did not transform. The original code is added, because
+// `v8-to-istanbul` needs it, and another machine can lack the files.
+function readExternalSourceMap(
+  code: string,
+  url: string,
+): EncodedSourceMap | undefined {
+  const sourceMapUrl = code.matchAll(SOURCE_MAP_COMMENT).toArray().at(-1)?.[1];
+  if (!sourceMapUrl || sourceMapUrl.startsWith('data:')) {
+    return undefined;
+  }
+
+  const directory = path.dirname(url);
+  try {
+    const sourceMap: EncodedSourceMap = JSON.parse(
+      fs.readFileSync(path.resolve(directory, sourceMapUrl), 'utf8'),
+    );
+    const sourceRoot = sourceMap.sourceRoot?.replace('file://', '') ?? '';
+    // Has to find the same files as `_resolveSource` in `v8-to-istanbul`
+    const resolveSource = (source: string) =>
+      source.startsWith('file://')
+        ? fileURLToPath(source)
+        : path.resolve(
+            directory,
+            path.join(sourceRoot, source.replace(/^webpack:\/\//, '')),
+          );
+
+    return {
+      ...sourceMap,
+      sourcesContent: sourceMap.sources.map(
+        (source, index) =>
+          sourceMap.sourcesContent?.[index] ??
+          fs.readFileSync(resolveSource(source!), 'utf8'),
+      ),
+    };
+  } catch {
+    // The conversion cannot use such a map either, and reports the code itself.
+    return undefined;
+  }
+}
+
 const INLINE_SOURCE_MAP = /(?<=\/\/# sourceMappingURL=data:)\S+(?=\s*$)/;
 
 // The spaces keep the length, because a range of V8 can end after the map.
@@ -140,14 +184,20 @@ function getRawCode({
   transform,
   url,
 }: V8Script): Pick<Extract<RawCoverage, {kind: 'v8'}>, 'source' | 'transform'> {
-  if (transform) {
-    const {code, originalCode} = transform;
-    return {
-      transform: trimTransform(code, originalCode, readSourceMap(transform)),
-    };
+  if (!transform && !fs.existsSync(url)) {
+    return {};
   }
 
-  return fs.existsSync(url) ? {source: fs.readFileSync(url, 'utf8')} : {};
+  const code = transform?.code ?? fs.readFileSync(url, 'utf8');
+  const sourceMap =
+    readSourceMap(transform) ?? readExternalSourceMap(code, url);
+  if (!transform && !sourceMap) {
+    return {source: code};
+  }
+
+  const originalCode =
+    transform?.originalCode ?? sourceMap?.sourcesContent?.[0] ?? code;
+  return {transform: trimTransform(code, originalCode, sourceMap)};
 }
 
 async function loadV8Converter(
@@ -189,6 +239,7 @@ export default class CoverageReporter extends BaseReporter {
   private _preparedCoverage?: Promise<CoverageResult>;
   private readonly _resolvePnpVirtual: (filePath: string) => string;
   private readonly _sourceMapStore: libSourceMaps.MapStore;
+  private readonly _unreadableFiles: Set<string>;
   private readonly _v8ScriptsByUrl: Map<string, Array<V8Script>>;
 
   static readonly filename = __filename;
@@ -201,6 +252,7 @@ export default class CoverageReporter extends BaseReporter {
     this._globalConfig = globalConfig;
     this._resolvePnpVirtual = createPnpVirtualResolver(globalConfig.rootDir);
     this._sourceMapStore = libSourceMaps.createSourceMapStore();
+    this._unreadableFiles = new Set();
     this._v8ScriptsByUrl = new Map();
   }
 
@@ -281,6 +333,7 @@ export default class CoverageReporter extends BaseReporter {
         rawCode = getRawCode(script);
       } catch {
         // The error is logged when this run converts the script for its report.
+        yield {kind: 'unreadable', url: script.url};
         continue;
       }
 
@@ -299,6 +352,10 @@ export default class CoverageReporter extends BaseReporter {
   addRawCoverage(coverage: RawCoverage): void {
     if (coverage.kind === 'istanbul') {
       this._coverageMerger.merge({[coverage.data.path]: coverage.data});
+      return;
+    }
+    if (coverage.kind === 'unreadable') {
+      this._unreadableFiles.add(this._resolvePnpVirtual(coverage.url));
       return;
     }
 
@@ -411,6 +468,7 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     const testedFiles = new Set([
+      ...this._unreadableFiles,
       ...this._v8ScriptsByUrl.keys(),
       ...Object.keys(this._coverageMap.data ?? {}).map(this._resolvePnpVirtual),
     ]);

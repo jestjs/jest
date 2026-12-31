@@ -112,6 +112,10 @@ function remapCoverage(
     };
   }
 
+  if (coverage.kind === 'unreadable') {
+    return {...coverage, url: remapPath(coverage.url)};
+  }
+
   const {transform, url} = coverage;
 
   return {
@@ -128,6 +132,7 @@ function remapCoverage(
 function remapEvent(
   event: SavedEvent,
   {remapPath, remapStack}: PathRemapper,
+  silent?: boolean,
 ): SavedEvent {
   const test = {...event.test, path: remapPath(event.test.path)};
 
@@ -136,10 +141,12 @@ function remapEvent(
         ...event,
         result: {
           ...event.result,
-          console: event.result.console?.map(entry => ({
-            ...entry,
-            origin: remapStack(entry.origin),
-          })),
+          console: silent
+            ? undefined
+            : event.result.console?.map(entry => ({
+                ...entry,
+                origin: remapStack(entry.origin),
+              })),
           testFilePath: remapPath(event.result.testFilePath),
         },
         test,
@@ -221,7 +228,10 @@ async function* readLines(filePath: string): AsyncGenerator<string> {
   }
 }
 
-async function readShard(filePath: string, rootDir: string): Promise<Shard> {
+async function readShard(
+  filePath: string,
+  {rootDir, silent}: Config.GlobalConfig,
+): Promise<Shard> {
   let shard: Shard | undefined;
   let remapper: PathRemapper | undefined;
 
@@ -260,10 +270,16 @@ async function readShard(filePath: string, rootDir: string): Promise<Shard> {
         });
         break;
       case 'end':
-        shard.end = record;
+        shard.end = {
+          ...record,
+          openHandles: record.openHandles.map(({stack, ...error}) => ({
+            ...error,
+            stack: stack && remapper!.remapStack(stack),
+          })),
+        };
         break;
       default:
-        shard.events.push(remapEvent(record, remapper));
+        shard.events.push(remapEvent(record, remapper, silent));
     }
   }
 
@@ -341,8 +357,25 @@ function isPartSaved(shards: Array<Shard>, part: ShardPart): boolean {
   return without.length === 0;
 }
 
-function checkSettings(shards: Array<Shard>) {
+function mergeFileLists(
+  shards: Array<Shard>,
+  key: 'changedFiles' | 'sourcesRelatedToTestsInChangedFiles',
+): Set<string> | undefined {
+  const lists = shards.map(({header}) => header[key]).filter(Boolean);
+
+  return lists.length > 0 ? new Set(lists.flatMap(list => list!)) : undefined;
+}
+
+// Decides which files count for coverage. The output of a shard that ran in the
+// same checkout before is untracked, but not a change.
+function checkCoverageSettings(
+  shards: Array<Shard>,
+  coverageDirectory: string,
+) {
   const [first, ...others] = shards;
+  const isShardOutput = (filePath: string) =>
+    filePath.endsWith(SHARD_FILE_EXTENSION) ||
+    filePath.startsWith(coverageDirectory + path.sep);
 
   for (const setting of [
     'coverageProvider',
@@ -351,7 +384,15 @@ function checkSettings(shards: Array<Shard>) {
     'sourcesRelatedToTestsInChangedFiles',
   ] as const) {
     const getValue = ({header}: Shard) =>
-      stableStringify({...header, ...header.coverageSettings}[setting] ?? null);
+      stableStringify(
+        {
+          ...header,
+          ...header.coverageSettings,
+          changedFiles: header.changedFiles?.filter(
+            filePath => !isShardOutput(filePath),
+          ),
+        }[setting] ?? null,
+      );
     const mismatch = others.find(shard => getValue(shard) !== getValue(first));
 
     if (mismatch) {
@@ -395,7 +436,7 @@ export default async function readShards(
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
 ): Promise<MergedShards> {
-  const {rootDir, shardDirectory} = globalConfig;
+  const {coverageDirectory, shardDirectory} = globalConfig;
   invariant(shardDirectory);
 
   const fileNames = fs.existsSync(shardDirectory)
@@ -411,7 +452,9 @@ export default async function readShards(
   }
 
   const shards = await Promise.all(
-    fileNames.map(name => readShard(path.join(shardDirectory, name), rootDir)),
+    fileNames.map(name =>
+      readShard(path.join(shardDirectory, name), globalConfig),
+    ),
   );
   shards.sort((a, b) => a.header.shard.shardIndex - b.header.shard.shardIndex);
 
@@ -419,7 +462,9 @@ export default async function readShards(
   checkProjects(shards, globalConfig, contexts);
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
-  checkSettings(shards);
+  if (hasCoverage) {
+    checkCoverageSettings(shards, coverageDirectory);
+  }
 
   const bailed = shards.filter(({end}) => end!.bailed);
   if (!hasResults && bailed.length > 0) {
@@ -428,16 +473,10 @@ export default async function readShards(
     );
   }
 
-  const {
-    changedFiles,
-    coverageSettings,
-    seed,
-    sourcesRelatedToTestsInChangedFiles,
-    updateSnapshot,
-  } = shards[0].header;
+  const {coverageSettings, seed, updateSnapshot} = shards[0].header;
 
   return {
-    changedFiles: changedFiles && new Set(changedFiles),
+    changedFiles: mergeFileLists(shards, 'changedFiles'),
     contexts,
     coverage: shards.flatMap(({coverage}) => coverage),
     events: shards.flatMap(({events}) => events),
@@ -461,9 +500,10 @@ export default async function readShards(
     ),
     removedSnapshotFiles: mergeRemovedSnapshotFiles(shards, contexts),
     shardCount: shards.length,
-    sourcesRelatedToTestsInChangedFiles:
-      sourcesRelatedToTestsInChangedFiles &&
-      new Set(sourcesRelatedToTestsInChangedFiles),
+    sourcesRelatedToTestsInChangedFiles: mergeFileLists(
+      shards,
+      'sourcesRelatedToTestsInChangedFiles',
+    ),
     startTime: Math.min(...shards.map(({header}) => header.startTime)),
     summary: {
       runTime: Math.max(...shards.map(({end}) => end!.duration)) / 1000,

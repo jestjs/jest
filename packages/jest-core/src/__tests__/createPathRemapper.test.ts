@@ -65,6 +65,36 @@ test.each([
     saved: 'D:\\',
   },
   {
+    current: 'C:\\b\\repo',
+    expected: 'file:///C:/b/repo/src/a.js',
+    file: 'file:///c:/a/repo/src/a.js',
+    saved: 'C:\\a\\repo',
+  },
+  {
+    current: 'C:\\b',
+    expected: 'C:/b',
+    file: 'C:/a/repo',
+    saved: 'C:\\a\\repo',
+  },
+  {
+    current: '/repo',
+    expected: 'file:///repo/src/a.js?b#c',
+    file: 'file:///c%c3%a9/~1/src/a.js?b#c',
+    saved: '/c\u00E9/~1',
+  },
+  {
+    current: '/repo',
+    expected: 'file:///repo',
+    file: 'file:///ci/1',
+    saved: '/ci/1',
+  },
+  {
+    current: '/repo',
+    expected: 'file:///%2F',
+    file: 'file:///%2F',
+    saved: '/ci/1',
+  },
+  {
     current: 'D:\\',
     expected: 'D:\\src\\a.js',
     file: 'C:\\repo\\src\\a.js',
@@ -105,6 +135,12 @@ test.each([
     at log (/src/a.js:1:2)
     at file:///src/a.mjs:5:6
     at node:internal/process/task_queues:1:1`,
+  },
+  {
+    current: '/repo',
+    expected: 'at log (/repo/src/(group)/src/[id]/a.js:1:2)',
+    saved: '/',
+    stack: 'at log (/src/(group)/src/[id]/a.js:1:2)',
   },
   {
     current: 'D:\\b\\repo',
