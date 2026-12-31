@@ -36,7 +36,11 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {median, timeJest} from '../../../benchmarks/timeJest.mts';
+import {
+  formatSamples,
+  median,
+  timeJest,
+} from '../../../benchmarks/timeJest.mts';
 
 const STARTUP_TESTS = 1;
 const DEFAULT_TEST_COUNTS = [10_000, 50_000];
@@ -91,31 +95,17 @@ for (let start = 0; start < testCount; start += TESTS_PER_GROUP) {
 `,
 };
 
-// An error from `getLastError` makes Jest exit with a non-zero code.
-const TEST_COUNT_REPORTER = `
-module.exports = class TestCountReporter {
-  onRunComplete(_testContexts, results) {
-    const expected = Number(process.env.BENCHMARK_TESTS);
-    if (results.numPassedTests !== expected) {
-      this.error = new Error(
-        'expected ' + expected + ' tests, but ' + results.numPassedTests + ' passed',
-      );
-      console.error(this.error.message);
-    }
-  }
-
-  getLastError() {
-    return this.error;
-  }
-};
-`;
+const TEST_COUNT_REPORTER = path.resolve(
+  import.meta.dirname,
+  '../../../benchmarks/testCountReporter.mts',
+);
 
 function writeFixture(cwd: string, name: string, testSource: string) {
   fs.mkdirSync(path.join(cwd, '__tests__'), {recursive: true});
 
   const manifest = {
     jest: {
-      reporters: ['default', '<rootDir>/testCountReporter.js'],
+      reporters: ['default', TEST_COUNT_REPORTER],
       testEnvironment: 'node',
       transform: {},
     },
@@ -127,7 +117,6 @@ function writeFixture(cwd: string, name: string, testSource: string) {
     path.join(cwd, 'package.json'),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  fs.writeFileSync(path.join(cwd, 'testCountReporter.js'), TEST_COUNT_REPORTER);
   fs.writeFileSync(
     path.join(cwd, '__tests__', 'benchmark.test.js'),
     `const testCount = Number(process.env.BENCHMARK_TESTS);\n${testSource}`,
@@ -139,9 +128,6 @@ function timeTests(cwd: string, count: number) {
     BENCHMARK_TESTS: String(count),
   });
 }
-
-const formatSamples = (samples: Array<number>) =>
-  samples.map(sample => sample.toFixed(0)).join(' ');
 
 const args = process.argv.slice(2);
 const lastArg = args.at(-1);
