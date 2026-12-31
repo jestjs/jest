@@ -226,12 +226,18 @@ class TestScheduler {
       );
     };
 
+    const formatTestError = ({context, path}: Test, error: SerializableError) =>
+      formatExecError(error, context.config, this._globalConfig, path);
+
     const onResult = async (test: Test, testResult: TestResult) => {
       if (watcher.isInterrupted()) {
         return;
       }
 
-      if (testResult.testResults.length === 0) {
+      const {testExecError} = testResult;
+      if (testExecError) {
+        testResult.failureMessage ||= formatTestError(test, testExecError);
+      } else if (testResult.testResults.length === 0) {
         const message = 'Your test suite must contain at least one test.';
 
         return onFailure(test, {
@@ -279,12 +285,7 @@ class TestScheduler {
         return;
       }
       const testResult = buildFailureTestResult(test.path, error);
-      testResult.failureMessage = formatExecError(
-        testResult.testExecError,
-        test.context.config,
-        this._globalConfig,
-        test.path,
-      );
+      testResult.failureMessage = formatTestError(test, error);
       // In band the error comes from the test file's vm context, and keeping it
       // in the results would keep that context alive for the rest of the run.
       if (typeof error === 'object' && error !== null) {
