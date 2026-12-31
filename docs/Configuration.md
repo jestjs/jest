@@ -315,6 +315,12 @@ This option requires `collectCoverage` to be set to `true` or Jest to be invoked
 
 :::
 
+:::note
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path, such as `.yarn/__virtual__/foo-virtual-1234/1/packages/foo/src/index.js`, when another workspace imports it. The patterns have to match that path too, or the report misses the hits from those imports. For example, use `**/packages/*/src/**` instead of `packages/*/src/**`. If `rootDir` is the workspace itself, the virtual path starts with `../`, which `**/` does not match. Add a pattern such as `../../.yarn/__virtual__/*/*/packages/foo/src/**`.
+
+:::
+
 <details>
   <summary>Help:</summary>
 
@@ -1287,7 +1293,7 @@ When using multi-project runner, it's recommended to add a `displayName` for eac
 
 :::note
 
-With the `projects` option enabled, Jest will copy the root-level configuration options to each individual child configuration during the test run, resolving its values in the child's context. This means that string tokens like `<rootDir>` will point to the _child's root directory_ even if they are defined in the root-level configuration.
+Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options, set a [`preset`](#preset-string) in each project. Jest resolves a relative `preset` path from the project's `rootDir`, so use a package name or a path that is correct for that project. In a JavaScript or TypeScript config, you can also define the shared options as an object and spread it into each project's config (`{...sharedOptions, displayName: 'unit'}`). In both cases, `<rootDir>` in the shared options points to the project's `rootDir`. If a project is an object in the root config, its `rootDir` defaults to the directory of that config.
 
 :::
 
@@ -1575,6 +1581,12 @@ module.exports = (path, options) => {
   return options.defaultResolver(path, options);
 };
 ```
+
+:::note
+
+The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
+
+:::
 
 ### `restoreMocks` \[boolean]
 
@@ -2148,7 +2160,7 @@ When a test file finishes, Jest deletes the properties of the objects that the f
 The `globalsCleanup` option controls that deletion:
 
 - `'on'`: the properties are deleted. Code that reads such a property after its test file finished gets `undefined`.
-- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`.
+- `'soft'` (default): the properties are kept, but reading or writing one emits a `JEST-01` deprecation warning. Nothing breaks, so this is a migration path towards `'on'`. Arrays are left as they are, without a warning, although `'on'` empties them.
 - `'off'`: no cleanup and no warning.
 
 If you see a `JEST-01` warning, some code holds on to a global past the end of the test file that created it. Either release that reference, or turn the cleanup off:

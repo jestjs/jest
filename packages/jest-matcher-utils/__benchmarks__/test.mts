@@ -10,28 +10,14 @@
  *   node --allow-natives-syntax packages/jest-matcher-utils/__benchmarks__/test.mts
  */
 
-import {type BenchNode, Suite} from 'bench-node';
+import {Suite} from 'bench-node';
 import {
   printDiffOrStringify,
   replaceMatchedToAsymmetricMatcher,
 } from 'jest-matcher-utils';
+import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
 
-const formatMilliseconds = (nanoseconds: number) =>
-  (nanoseconds / 1e6).toFixed(3);
-
-const report = (results: Array<BenchNode.BenchmarkResult>) => {
-  console.log('| name | mean ms | min..max |');
-  console.log('| :--- | ---: | :--- |');
-
-  for (const {histogram, name, opsSec} of results) {
-    const mean = formatMilliseconds(1e9 / opsSec!);
-    const min = formatMilliseconds(histogram.min);
-    const max = formatMilliseconds(histogram.max);
-    console.log(`| ${name} | ${mean} | ${min}..${max} |`);
-  }
-};
-
-const suite = new Suite({reporter: report});
+const suite = new Suite({reporter: createTableReporter('ms')});
 
 class User {
   active: boolean;
