@@ -149,6 +149,20 @@ describe('CustomConsole', () => {
 `);
     });
 
+    test('indent every line of a message', () => {
+      _console.group();
+      _console.log('hey\n\nthere');
+      _console.group();
+      _console.error('first\nsecond');
+
+      expect(_stdout).toBe('  hey\n  \n  there\n');
+      expect(_stderr).toBe('    first\n    second\n');
+      expect(_console.getBuffer()!.map(({message}) => message)).toEqual([
+        '  hey\n  \n  there',
+        '    first\n    second',
+      ]);
+    });
+
     test('groupEnd remove the indentation of the current group', () => {
       _console.group();
       _console.log('hey');
@@ -233,6 +247,15 @@ describe('CustomConsole', () => {
       expect(_stdout).toMatch('custom: ');
       expect(_stdout).toMatch('ms foo 5');
       _console.timeEnd('custom');
+    });
+
+    test('does not read the label as a format string', () => {
+      _console.time('step %d');
+      _console.timeLog('step %d', 'foo', 5);
+
+      expect(_stdout).toMatch('step %d: ');
+      expect(_stdout).toMatch('ms foo 5');
+      _console.timeEnd('step %d');
     });
   });
 

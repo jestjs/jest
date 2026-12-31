@@ -72,10 +72,24 @@ function rememberMapPath(generatedPath: string, sourceMapPath: string): void {
   );
 }
 
-// Modification times of the files without a `sourceMappingURL` comment, so the
-// next test file's cache does not read them again. A URL that was found is not
-// kept: V8 can back it with the text of the whole file.
-const unmappedFiles = new Map<string, number>();
+interface MapFile {
+  // `null` for a missing file, a failed `stat`, or a URL that is not on disk.
+  modifiedTime: number | null;
+  url: string;
+}
+
+interface AdjacentMap {
+  // `null` for a file without a map.
+  map: TraceMap | null;
+  // `null` for an inline map, which changes only when the generated file does.
+  mapFile: MapFile | null;
+}
+
+// What the `sourceMappingURL` comment of a file led to, so the next test file's
+// cache does not read and parse it again. Unlike a registered map path, these
+// paths are not content-addressed, so an entry is valid only while the
+// modification times are the same.
+const adjacentMaps = new Map<string, AdjacentMap & {modifiedTime: number}>();
 
 const WINDOWS_DRIVE_PATH_REGEXP = /^[a-z]:[\\/]/i;
 
@@ -244,18 +258,44 @@ export class SourceMapCache {
     return map;
   }
 
-  private findAdjacentMapUrl(generatedPath: string): string | null {
+  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
+  // pre-compiled output shipping its own map.
+  private readAdjacent(generatedPath: string): TraceMap | null {
     // Taken before the read, so a write that lands in between leaves an entry
     // the next lookup sees as stale.
     const modifiedTime = this.reader.modifiedTime(generatedPath);
+    const known = adjacentMaps.get(generatedPath);
 
     if (
-      modifiedTime != null &&
-      unmappedFiles.get(generatedPath) === modifiedTime
+      known?.modifiedTime === modifiedTime &&
+      this.isUnchanged(known.mapFile)
     ) {
+      return known.map;
+    }
+
+    const adjacent = this.loadAdjacent(generatedPath);
+
+    if (adjacent == null) {
       return null;
     }
 
+    if (modifiedTime != null) {
+      adjacentMaps.set(generatedPath, {...adjacent, modifiedTime});
+    }
+
+    return adjacent.map;
+  }
+
+  private isUnchanged(mapFile: MapFile | null): boolean {
+    return (
+      mapFile == null ||
+      this.reader.modifiedTime(mapFile.url) === mapFile.modifiedTime
+    );
+  }
+
+  // Returns `null` for a result that must not be kept: a file that exists but
+  // cannot be read, or a broken map, which has to be reported again.
+  private loadAdjacent(generatedPath: string): AdjacentMap | null {
     const fileContent = this.reader.read(generatedPath);
 
     // A frame can name a `data:` URL — a dynamic `import()` of one — and what
@@ -265,31 +305,21 @@ export class SourceMapCache {
     }
 
     const sourceMapUrl = findSourceMapUrl(fileContent);
-
-    if (modifiedTime != null && sourceMapUrl == null) {
-      unmappedFiles.set(generatedPath, modifiedTime);
-    }
-
-    return sourceMapUrl;
-  }
-
-  // A `sourceMappingURL` comment on a file Jest did not transform, which covers
-  // pre-compiled output shipping its own map.
-  private readAdjacent(generatedPath: string): TraceMap | null {
-    const sourceMapUrl = this.findAdjacentMapUrl(generatedPath);
-
-    if (sourceMapUrl == null) {
-      return null;
-    }
-
     const generatedUrl = this.reader.toUrl(generatedPath);
-    const resolvedUrl = resolveUrl(sourceMapUrl, generatedUrl);
+    const resolvedUrl =
+      sourceMapUrl == null ? null : resolveUrl(sourceMapUrl, generatedUrl);
 
     if (resolvedUrl == null) {
-      return null;
+      return {map: null, mapFile: null};
     }
 
     const isInline = resolvedUrl.startsWith('data:');
+    const mapFile = isInline
+      ? null
+      : {
+          modifiedTime: this.reader.modifiedTime(resolvedUrl),
+          url: resolvedUrl,
+        };
     const content = this.reader.read(resolvedUrl);
 
     if (content == null) {
@@ -297,9 +327,12 @@ export class SourceMapCache {
       // `.map` file next to the code is not worth reporting.
       if (isInline) {
         this.reportUnparsable(generatedPath, generatedPath);
+
+        return null;
       }
 
-      return null;
+      // A file with a modification time exists, so reading it can work next time.
+      return mapFile?.modifiedTime == null ? {map: null, mapFile} : null;
     }
 
     // An inline map's sources are relative to the file carrying it. Every other
@@ -312,9 +345,11 @@ export class SourceMapCache {
         isInline ? generatedPath : this.reader.toPath(resolvedUrl),
         generatedPath,
       );
+
+      return null;
     }
 
-    return map;
+    return {map, mapFile};
   }
 }
 

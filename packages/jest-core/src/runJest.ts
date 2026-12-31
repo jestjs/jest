@@ -120,11 +120,17 @@ export const printCollectedResults = (
   printCollectedTestSummary(results, outputStream);
 };
 
+const NO_REPOSITORY_MESSAGE =
+  'Jest can only find uncommitted changed files in a git or hg ' +
+  'repository. If you make your project a git or hg ' +
+  'repository (`git init` or `hg init`), Jest will be able ' +
+  'to only run tests related to files changed since the last ' +
+  'commit.';
+
 const getTestPaths = async (
   globalConfig: Config.GlobalConfig,
   projectConfig: Config.ProjectConfig,
   source: SearchSource,
-  outputStream: WriteStream,
   changedFiles: ChangedFiles | undefined,
   jestHooks: JestHookEmitter,
   filter?: Filter,
@@ -137,13 +143,8 @@ const getTestPaths = async (
   );
 
   if (data.tests.length === 0 && globalConfig.onlyChanged && data.noSCM) {
-    new CustomConsole(outputStream, outputStream).log(
-      'Jest can only find uncommitted changed files in a git or hg ' +
-        'repository. If you make your project a git or hg ' +
-        'repository (`git init` or `hg init`), Jest will be able ' +
-        'to only run tests related to files changed since the last ' +
-        'commit.',
-    );
+    // Not to stdout, which can have the list of `--listTests`.
+    process.stderr.write(`${NO_REPOSITORY_MESSAGE}\n`);
   }
 
   const shouldTestArray = await Promise.all(
@@ -250,7 +251,10 @@ export default async function runJest({
   const sequencer = new Sequencer({contexts, globalConfig});
   let allTests: Array<Test> = [];
 
-  if (changedFilesPromise && globalConfig.watch) {
+  if (
+    changedFilesPromise &&
+    (globalConfig.watch || !globalConfig.passWithNoTests)
+  ) {
     const {repos} = await changedFilesPromise;
 
     const noSCM = (
@@ -258,9 +262,11 @@ export default async function runJest({
     ).every(scm => repos[scm].size === 0);
     if (noSCM) {
       process.stderr.write(
-        `\n${chalk.bold(
-          '--watch',
-        )} is not supported without git/hg, please use --watchAll\n`,
+        globalConfig.watch
+          ? `\n${chalk.bold(
+              '--watch',
+            )} is not supported without git/hg, please use --watchAll\n`
+          : `${NO_REPOSITORY_MESSAGE}\nRun with \`--passWithNoTests\` to exit with code 0\n`,
       );
       exit(1);
     }
@@ -276,7 +282,6 @@ export default async function runJest({
         globalConfig,
         context.config,
         searchSource,
-        outputStream,
         changedFilesPromise && (await changedFilesPromise),
         jestHooks,
         filter,
@@ -332,10 +337,23 @@ export default async function runJest({
   const hasTests = allTests.length > 0;
 
   if (globalConfig.collectTests) {
+    const resultOptions = {
+      json: globalConfig.json,
+      onComplete,
+      outputFile: globalConfig.outputFile,
+      outputStream,
+      testResultsProcessor: globalConfig.testResultsProcessor,
+    };
     if (!hasTests) {
-      // eslint-disable-next-line no-console
-      console.log('No tests found.');
-      onComplete?.(makeEmptyAggregatedTestResult());
+      const results = makeEmptyAggregatedTestResult();
+      results.startTime = Date.now();
+
+      if (!globalConfig.json) {
+        // eslint-disable-next-line no-console
+        console.log('No tests found.');
+      }
+
+      await processResults(results, resultOptions);
       return;
     }
 
@@ -356,13 +374,7 @@ export default async function runJest({
       printCollectedResults(results, outputStream);
     }
 
-    await processResults(results, {
-      json: globalConfig.json,
-      onComplete,
-      outputFile: globalConfig.outputFile,
-      outputStream,
-      testResultsProcessor: globalConfig.testResultsProcessor,
-    });
+    await processResults(results, resultOptions);
     return;
   }
 

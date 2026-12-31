@@ -150,6 +150,17 @@ describe('findClosestPackageJson', () => {
     expect(findClosestPackageJson(srcDir)).toBeUndefined();
   });
 
+  test('does not look above node_modules, like Node', () => {
+    const packageDir = path.join(root, 'node_modules', 'no-manifest', 'lib');
+    mockStatSync.mockImplementation(statedPath => {
+      if (statedPath === packageDir) return dirStats;
+      if (statedPath === rootPackageJson) return fileStats;
+      return undefined;
+    });
+
+    expect(findClosestPackageJson(packageDir)).toBeUndefined();
+  });
+
   test('starts from the parent directory for a file path', () => {
     const filePath = path.join(srcDir, 'index.js');
     mockStatSync.mockImplementation(statedPath => {

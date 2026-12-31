@@ -8,11 +8,12 @@
 import chalk from 'chalk';
 import Emittery from 'emittery';
 import pLimit from 'p-limit';
-import type {
-  Test,
-  TestEvents,
-  TestFileEvent,
-  TestResult,
+import {
+  type Test,
+  type TestEvents,
+  type TestFileEvent,
+  type TestResult,
+  copyAssertionResult,
 } from '@jest/test-result';
 import {deepCyclicCopy} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
@@ -28,6 +29,11 @@ import {
   type TestRunnerOptions,
   type UnsubscribeFn,
 } from './types';
+import {
+  unpackFailureDetails,
+  unpackNestedErrors,
+  unpackTestResult,
+} from './workerMessages';
 
 export type {Test, TestEvents} from '@jest/test-result';
 export type {Config} from '@jest/types';
@@ -47,6 +53,78 @@ export type {
 
 type TestWorker = typeof import('./testWorker');
 
+const isObjectOrArray = (value: unknown): value is object => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  // The config can come from another realm.
+  return (
+    Array.isArray(value) ||
+    prototype === null ||
+    Object.getPrototypeOf(prototype) === null
+  );
+};
+
+/** Returns the path of the first function in the options. */
+const findFunction = (
+  value: unknown,
+  path: string,
+  workerThreads: boolean | undefined,
+  seen = new Set<unknown>(),
+): string | undefined => {
+  if (typeof value === 'function') {
+    return path;
+  }
+  if (!isObjectOrArray(value) || seen.has(value)) {
+    return undefined;
+  }
+  seen.add(value);
+  // Doesn't run getters, which could return another value the next time.
+  const properties: Record<string, PropertyDescriptor> =
+    Object.getOwnPropertyDescriptors(value);
+  if (!workerThreads && typeof properties.toJSON?.value === 'function') {
+    // The object decides itself what a child process gets. Threads don't use
+    // JSON.
+    return undefined;
+  }
+  for (const [key, {enumerable, value: child}] of Object.entries(properties)) {
+    const found =
+      enumerable && findFunction(child, `${path}.${key}`, workerThreads, seen);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
+// Workers get the config as a message, which can't contain functions. The test
+// environment would get `undefined` instead, or `null` in an array.
+const ensureOptionsCanBeSent = (
+  {testEnvironmentOptions}: Test['context']['config'],
+  workerThreads: boolean | undefined,
+) => {
+  const path = findFunction(
+    testEnvironmentOptions,
+    'testEnvironmentOptions',
+    workerThreads,
+  );
+  if (path) {
+    throw new Error(
+      `The \`${path}\` option is a function, which can't be sent to a worker. ` +
+        'Move it to a module, for example a custom `testEnvironment`, or run Jest with `--runInBand`.',
+    );
+  }
+};
+
+// `process.exit()` in a test that runs in band ends the whole run, before the
+// remaining tests and the reporters, so it must not look like a passing run.
+const failOnExit = (code: number) => {
+  if (code === 0) {
+    process.exitCode = 1;
+  }
+};
+
 export default class TestRunner extends EmittingTestRunner {
   readonly #eventEmitter = new Emittery<TestEvents>();
 
@@ -62,6 +140,7 @@ export default class TestRunner extends EmittingTestRunner {
 
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
+
     const mutex = pLimit(1);
     return tests.reduce(
       (promise, test) =>
@@ -74,6 +153,13 @@ export default class TestRunner extends EmittingTestRunner {
 
               await this.#eventEmitter.emit('test-file-start', [test]);
 
+              // In watch mode, the user can quit while tests are running.
+              if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+                process.on('exit', failOnExit);
+              }
+
+              // Not longer than the test file, because `--bail` ends the
+              // process after it with the configured exit code.
               return runTest(
                 test.path,
                 this._globalConfig,
@@ -81,7 +167,7 @@ export default class TestRunner extends EmittingTestRunner {
                 test.context.resolver,
                 this._context,
                 this.#sendMessageToJest,
-              );
+              ).finally(() => process.off('exit', failOnExit));
             })
             .then(
               result =>
@@ -97,12 +183,18 @@ export default class TestRunner extends EmittingTestRunner {
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
     const resolvers = new Map<string, SerializableResolver>();
     for (const test of tests) {
-      if (!resolvers.has(test.context.config.id)) {
-        resolvers.set(test.context.config.id, {
-          config: test.context.config,
-          serializableModuleMap: test.context.moduleMap.toJSON(),
-        });
+      if (resolvers.has(test.context.config.id)) {
+        continue;
       }
+
+      ensureOptionsCanBeSent(
+        test.context.config,
+        this._globalConfig.workerThreads,
+      );
+      resolvers.set(test.context.config.id, {
+        config: test.context.config,
+        serializableModuleMap: test.context.moduleMap.toJSON(),
+      });
     }
 
     const worker = new Worker(require.resolve('./testWorker'), {
@@ -116,7 +208,7 @@ export default class TestRunner extends EmittingTestRunner {
           ? this._globalConfig.workerIdleMemoryLimit
           : undefined,
       maxRetries: 3,
-      numWorkers: this._globalConfig.maxWorkers,
+      numWorkers: Math.min(this._globalConfig.maxWorkers, tests.length),
       setupArgs: [{serializableResolvers: resolvers.values().toArray()}],
       workerGracefulExitTimeout: this._globalConfig.workerGracefulExitTimeout,
     }) as JestWorkerFarm<TestWorker>;
@@ -155,9 +247,16 @@ export default class TestRunner extends EmittingTestRunner {
 
         if (promise.UNSTABLE_onCustomMessage) {
           // TODO: Get appropriate type for `onCustomMessage`
-          promise.UNSTABLE_onCustomMessage(([event, payload]: any) =>
-            this.#eventEmitter.emit(event, payload),
-          );
+          promise.UNSTABLE_onCustomMessage(([event, payload]: any) => {
+            if (event === 'test-case-result') {
+              const [testPath, result] = payload;
+              return this.#eventEmitter.emit(event, [
+                testPath,
+                unpackFailureDetails(result),
+              ]);
+            }
+            return this.#eventEmitter.emit(event, payload);
+          });
         }
 
         return promise;
@@ -175,8 +274,15 @@ export default class TestRunner extends EmittingTestRunner {
       tests.map(test =>
         runTestInWorker(test).then(
           result =>
-            this.#eventEmitter.emit('test-file-success', [test, result]),
-          error => this.#eventEmitter.emit('test-file-failure', [test, error]),
+            this.#eventEmitter.emit('test-file-success', [
+              test,
+              unpackTestResult(result),
+            ]),
+          error =>
+            this.#eventEmitter.emit('test-file-failure', [
+              test,
+              unpackNestedErrors(error),
+            ]),
         ),
       ),
     );
@@ -206,10 +312,20 @@ export default class TestRunner extends EmittingTestRunner {
   }
 
   #sendMessageToJest: TestFileEvent = async (eventName, args) => {
+    if (eventName === 'test-case-result') {
+      const [testPath, result] = args as TestEvents['test-case-result'];
+      await this.#eventEmitter.emit('test-case-result', [
+        testPath,
+        copyAssertionResult(result),
+      ]);
+      return;
+    }
     await this.#eventEmitter.emit(
       eventName,
       // `deepCyclicCopy` used here to avoid mem-leak
-      deepCyclicCopy(args, {keepPrototype: false}),
+      deepCyclicCopy(args as TestEvents[typeof eventName], {
+        keepPrototype: false,
+      }),
     );
   };
 }

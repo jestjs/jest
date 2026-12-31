@@ -7,6 +7,8 @@
 
 import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
+import {describe as circusDescribe, test as circusTest} from '../index';
+import run from '../run';
 import {getState, resetState} from '../state';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
 import {makeTest} from '../utils';
@@ -38,7 +40,6 @@ test('adds owned unhandled rejections without vetoing describe retries', async (
     false,
   );
   describeBlock.children.push(circusTest);
-  describeBlock.tests.push(circusTest);
 
   const runtime = {
     enterTestCode: jest.fn(),
@@ -149,4 +150,39 @@ test('does not enter test code on test_fn_start when test already has hook error
   await handler({name: 'test_fn_start', test: circusTest}, state);
 
   expect(runtime.enterTestCode).not.toHaveBeenCalled();
+});
+
+test('keeps where a test is defined for a rejection after its describe', async () => {
+  resetState();
+  const state = getState();
+  let rejectingTest!: Circus.TestEntry;
+  circusDescribe('describe', () => {
+    circusTest('rejects late', () => {
+      rejectingTest = state.currentlyRunningTest!;
+    });
+  });
+  await run();
+
+  const runtime = {
+    enterTestCode: jest.fn(),
+    leaveTestCode: jest.fn(),
+  } as unknown as Runtime;
+  const handler = unhandledRejectionHandler(runtime, false);
+  rejectingTest.unhandledRejectionErrorByPromise.set(
+    Promise.resolve(),
+    'no stack',
+  );
+  await handler(
+    {describeBlock: state.rootDescribeBlock, name: 'run_describe_finish'},
+    state,
+  );
+
+  expect(rejectingTest.errors).toEqual([
+    [
+      expect.objectContaining({cause: 'no stack'}),
+      expect.objectContaining({
+        stack: expect.stringContaining('unhandledRejectionHandler.test.ts'),
+      }),
+    ],
+  ]);
 });
