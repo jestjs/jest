@@ -54,6 +54,16 @@ export default function installCommonGlobals(
       value: fs.existsSync.bind(fs),
       writable: false,
     },
+    [symbol.for('jest-native-make-directory')]: {
+      enumerable: false,
+      value: fs.mkdirSync.bind(fs),
+      writable: false,
+    },
+    [symbol.for('jest-native-unlink-file')]: {
+      enumerable: false,
+      value: fs.unlinkSync.bind(fs),
+      writable: false,
+    },
     // Getters, as the node environment protects any value defined here from
     // cleanup. Through `Object.prototype` that would protect every object.
     [symbol.for('jest-native-object')]: {

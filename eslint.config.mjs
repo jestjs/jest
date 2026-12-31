@@ -535,8 +535,7 @@ const config = defineConfig(
     },
   },
   // `graceful-fs` patches `fs` and `process`, which would affect projects that
-  // use `expect` without Jest. Import all of `fs`, because its functions are
-  // then copied and stay the same if a test mocks them.
+  // use `expect` without Jest.
   {
     files: [
       'packages/jest-message-util/**/*',
@@ -547,7 +546,7 @@ const config = defineConfig(
     rules: {
       'no-restricted-imports': [
         'error',
-        {message: 'Please use `import * as fs` instead.', name: 'graceful-fs'},
+        {message: 'Please use `node:fs` instead.', name: 'graceful-fs'},
       ],
     },
   },

@@ -48,9 +48,17 @@ module.exports = ({template, types}) => {
       localName: 'jestExistsFile',
       symbolName: 'jest-native-exists-file',
     },
+    mkdirSync: {
+      localName: 'jestMakeDirectory',
+      symbolName: 'jest-native-make-directory',
+    },
     readFileSync: {
       localName: 'jestReadFile',
       symbolName: 'jest-native-read-file',
+    },
+    unlinkSync: {
+      localName: 'jestUnlinkFile',
+      symbolName: 'jest-native-unlink-file',
     },
     writeFileSync: {
       localName: 'jestWriteFile',
