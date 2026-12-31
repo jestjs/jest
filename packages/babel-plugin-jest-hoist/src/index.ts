@@ -176,12 +176,12 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
       }
       if (isExportOfJestGlobals(importBinding)) {
         const reference = withoutWrappers(id);
-        const member = importBinding!.path.isImportNamespaceSpecifier()
-          ? getMemberOf(reference)
-          : null;
-        if (
-          member ? isDefaultProperty(member) : readsDefaultProperty(reference)
-        ) {
+        const isNamespace = importBinding!.path.isImportNamespaceSpecifier();
+        const member = isNamespace ? getMemberOf(reference) : null;
+        const usesDefault = member
+          ? isDefaultProperty(member)
+          : readsDefaultProperty(reference);
+        if (isNamespace && usesDefault) {
           throw reference.buildCodeFrameError(
             `The module factory of \`jest.mock()\` cannot use \`${name}.default\`: ` +
               `\`${JEST_GLOBALS_MODULE_NAME}\` has no default export.\n`,
@@ -309,9 +309,10 @@ function getMemberOf(object: NodePath): Member | null {
 }
 
 function isDefaultKey(key: Node, computed: boolean): boolean {
-  return computed
-    ? key.type === 'StringLiteral' && key.value === 'default'
-    : key.type === 'Identifier' && key.name === 'default';
+  if (key.type === 'StringLiteral') {
+    return key.value === 'default';
+  }
+  return !computed && key.type === 'Identifier' && key.name === 'default';
 }
 
 function isDefaultProperty(member: Member): boolean {
