@@ -25,3 +25,27 @@ export function buildIgnoreMatcher(
     );
   };
 }
+
+// A match of such a pattern on a path holds for every longer path. `$`, `\b`
+// and a lookahead can match a directory and not the files in it.
+const DEPENDS_ON_WHAT_FOLLOWS_RE = /\$|\\b|\(\?[=!]/i;
+
+export function matchesEveryPathBelow(pattern: RegExp): boolean {
+  // An escaped backslash before `b` is a Windows path separator.
+  const source = pattern.source.replaceAll('\\\\', '');
+  return !DEPENDS_ON_WHAT_FOLLOWS_RE.test(source);
+}
+
+// For directory paths that end in a separator. Without a pattern that can
+// answer for a whole directory, there is no matcher.
+export function buildDirectoryIgnoreMatcher(
+  ignorePattern: HasteRegExp | undefined,
+): ((directoryPath: string) => boolean) | undefined {
+  if (
+    !(ignorePattern instanceof RegExp) ||
+    !matchesEveryPathBelow(ignorePattern)
+  ) {
+    return undefined;
+  }
+  return directoryPath => ignorePattern.test(directoryPath);
+}

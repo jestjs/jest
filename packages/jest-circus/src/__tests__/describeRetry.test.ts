@@ -169,7 +169,8 @@ test('does not retry a test failure after a process-level error', async () => {
         testEntry.errors.push(new Error('process failed'));
         throw new Error('test failed');
       });
-      testEntry = getState().currentDescribeBlock.tests[0];
+      testEntry = getState().currentDescribeBlock
+        .children[0] as Circus.TestEntry;
     });
 
     getState().describeRetryOptions.set(
@@ -223,6 +224,70 @@ test('clears snapshot identities only for the retried subtree', async () => {
     result.testResults.every(testResult => testResult.errors.length === 0),
   ).toBe(true);
   expect(clear.mock.calls).toEqual([[targetTest], [nestedTest]]);
+});
+
+test('calls nested hooks and tests again on every attempt', async () => {
+  const calls: Array<string> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('retrying describe', () => {
+      circusDescribe('nested', () => {
+        circusBeforeAll(() => {
+          calls.push('nested beforeAll');
+        });
+        circusTest('nested test', () => {
+          calls.push('nested test');
+        });
+      });
+      circusTest('flaky', () => {
+        calls.push('flaky');
+        if (calls.length === 3) {
+          throw new Error('retry me');
+        }
+      });
+    });
+
+    getState().describeRetryOptions.set(getDescribeBlock('retrying describe'), {
+      numRetries: 1,
+    });
+  });
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(calls).toEqual([
+    'nested beforeAll',
+    'nested test',
+    'flaky',
+    'nested beforeAll',
+    'nested test',
+    'flaky',
+  ]);
+});
+
+test('releases nested functions when the retried describe finishes', async () => {
+  let nestedTest!: Circus.TestEntry;
+  let nestedHook!: Circus.Hook;
+  let functionsAfterRetries: Array<unknown> = [];
+
+  const result = await runIsolated(() => {
+    circusDescribe('retrying describe', () => {
+      circusDescribe('nested', () => {
+        circusBeforeAll(() => {});
+        circusTest('nested test', () => {});
+      });
+    });
+    circusTest('later test', () => {
+      functionsAfterRetries = [nestedTest.fn, nestedHook.fn];
+    });
+
+    const retriedBlock = getDescribeBlock('retrying describe');
+    const nestedBlock = retriedBlock.children[0] as Circus.DescribeBlock;
+    nestedTest = nestedBlock.children[0] as Circus.TestEntry;
+    nestedHook = nestedBlock.hooks[0];
+    getState().describeRetryOptions.set(retriedBlock, {numRetries: 1});
+  });
+
+  expect(result.testResults.flatMap(({errors}) => errors)).toEqual([]);
+  expect(functionsAfterRetries).toEqual([undefined, undefined]);
 });
 
 test('shuffles each describe once at its existing lifecycle point', async () => {

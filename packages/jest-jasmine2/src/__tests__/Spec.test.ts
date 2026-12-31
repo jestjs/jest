@@ -8,6 +8,7 @@
 import {setFlagsFromString} from 'node:v8';
 import {runInNewContext} from 'node:vm';
 import Spec, {type Attributes} from '../jasmine/Spec';
+import queueRunner, {type QueueableFn} from '../queueRunner';
 
 const createAttributes = () =>
   ({
@@ -49,4 +50,39 @@ it('does not retain the closures that created it', async () => {
 
   expect(captured.deref()).toBeUndefined();
   expect(spec.initError.stack).toContain('createSpec');
+});
+
+it.each([
+  ['skips the test', false, ['beforeEach', 'afterEach']],
+  // Its body has already started, so it still has to finish.
+  ['waits for a concurrent test', true, ['beforeEach', 'test', 'afterEach']],
+])('%s after a failing `beforeEach`', async (_, concurrent, expectedCalls) => {
+  const calls: Array<string> = [];
+  const logCall = (name: string, error?: Error): QueueableFn => ({
+    fn(done) {
+      calls.push(name);
+      if (error) {
+        throw error;
+      }
+      done();
+    },
+  });
+  const spec = new Spec({
+    ...createAttributes(),
+    beforeAndAfterFns: () => ({
+      afters: [logCall('afterEach')],
+      befores: [
+        logCall('beforeEach', new Error('fail')),
+        logCall('later beforeEach'),
+      ],
+    }),
+    queueRunnerFactory: queueRunner,
+    queueableFn: logCall('test'),
+  });
+  spec.concurrent = concurrent;
+
+  await new Promise<void>(resolve => spec.execute(resolve));
+
+  expect(calls).toEqual(expectedCalls);
+  expect(spec.result.failedExpectations).toHaveLength(1);
 });
