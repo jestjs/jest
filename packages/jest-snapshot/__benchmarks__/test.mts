@@ -36,8 +36,8 @@
  * snapshots. `snapshots` is `total` minus `baseline`. If `per snapshot` is
  * clearly higher at the larger size, a cost grows faster than the number of
  * snapshots. `per object` is always higher at the larger size, because the line
- * diff grows faster than its input. To compare two revisions, read `snapshots`,
- * and alternate between the two builds.
+ * diff grows faster than its input. To compare two revisions, use
+ * `yarn compare-benchmark`.
  */
 
 import * as assert from 'node:assert';
@@ -45,6 +45,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -293,6 +294,7 @@ try {
       const baseline = median(baselineSamples);
       const total = median(totalSamples);
       const snapshots = total - baseline;
+      const microsecondsPerUnit = (snapshots * 1000) / count;
 
       console.log(
         [
@@ -300,10 +302,15 @@ try {
           `total ${total.toFixed(0)} ms`,
           `baseline ${baseline.toFixed(0)} ms`,
           `snapshots ${snapshots.toFixed(0)} ms`,
-          `per ${unit} ${((snapshots * 1000) / count).toFixed(1)} µs`,
+          `per ${unit} ${microsecondsPerUnit.toFixed(1)} µs`,
           `(total samples ${formatSamples(totalSamples)}, baseline samples ${formatSamples(baselineSamples)})`,
         ].join(' | '),
       );
+      reportResult({
+        name: `${name}, ${count} ${unit}s: per ${unit}`,
+        unit: 'µs',
+        value: microsecondsPerUnit,
+      });
     }
   }
 } finally {
