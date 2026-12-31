@@ -40,7 +40,8 @@ import {createRequire} from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {measureJest} from '../../../benchmarks/measureJest.mts';
+import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 type Sample = {cpu: number; wall: number};
 type Scenario = {
@@ -206,12 +207,12 @@ module.exports = {
   }
 }
 
-function runJest(
+function takeSample(
   project: string,
   workers: number,
   {load, warm}: {load: boolean; warm: boolean},
 ): Sample {
-  const {cpu, processes, wall} = measureJest(
+  const {cpu, processes, wall} = runJestWithCpuTime(
     project,
     [`--maxWorkers=${workers}`],
     {
@@ -229,21 +230,16 @@ function runJest(
   return {cpu, wall};
 }
 
-function median(values: Array<number>) {
-  return values.toSorted((left, right) => left - right)[
-    Math.floor(values.length / 2)
-  ];
-}
+const getSorted = (samples: Array<Sample>, key: keyof Sample) =>
+  samples.map(sample => sample[key]).sort((left, right) => left - right);
 
-function format(samples: Array<number>) {
-  const list = samples.map(sample => sample.toFixed(0)).join(' ');
-  return `${median(samples).toFixed(0)} ms (${list})`;
-}
+const format = (sortedSamples: Array<number>) =>
+  `${median(sortedSamples).toFixed(0)} ms (${formatSamples(sortedSamples)})`;
 
 function report(name: string, startup: Array<Sample>, runs: Array<Sample>) {
   for (const key of ['wall', 'cpu'] as const) {
-    const total = runs.map(sample => sample[key]);
-    const startupOnly = startup.map(sample => sample[key]);
+    const total = getSorted(runs, key);
+    const startupOnly = getSorted(startup, key);
     const modules = median(total) - median(startupOnly);
     console.log(
       `${name} ${key.padEnd(4)}  modules ${modules.toFixed(0)} ms   total ${format(total)}   startup ${format(startupOnly)}`,
@@ -273,11 +269,14 @@ function measure(name: string, scenario: Scenario) {
 
   function runRound() {
     clearCache();
-    const coldStartup = runJest(project, workers, {load: false, warm: false});
-    const warmStartup = runJest(project, workers, {load: false, warm: true});
+    const coldStartup = takeSample(project, workers, {
+      load: false,
+      warm: false,
+    });
+    const warmStartup = takeSample(project, workers, {load: false, warm: true});
     clearCache();
-    const cold = runJest(project, workers, {load: true, warm: false});
-    const warm = runJest(project, workers, {load: true, warm: true});
+    const cold = takeSample(project, workers, {load: true, warm: false});
+    const warm = takeSample(project, workers, {load: true, warm: true});
     return {cold, coldStartup, warm, warmStartup};
   }
 

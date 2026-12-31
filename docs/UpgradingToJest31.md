@@ -115,6 +115,10 @@ Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, a
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.
 
+### Values of boolean options
+
+Boolean options such as `--ci` and `--coverage` now fail for a value other than `true` or `false`. Jest 30 read every other value as `false`, so `--ci=1` turned `ci` off. An empty value, such as `--ci=$CI` with a variable that isn't set, still means `false`. A property, such as `--coverage.enabled=false`, is an error too, and so is any value after `--no-`, such as `--no-ci=true`, which Jest 30 ignored.
+
 ### Command-line values that cannot be read
 
 `--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
@@ -158,7 +162,13 @@ Snapshots of affected tests are stored under the new title. Run Jest with `-u` t
 
 A `%` inside a printed value no longer counts as a placeholder. `test.each([[{format: '%d/%m'}, '25/12']])('%p as %s', …)` gives `{"format": "%d/%m"} as 25/12`, where Jest 30 gave `{"format": "NaN/%m"} as %s`.
 
-Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` no longer adds values to the end.
+Two other titles change. `%c` stays in the title and does not use up a value, and a second `%#` is replaced with the index instead of adding values to the end (see [Repeated index placeholders](#repeated-index-placeholders-in-each-titles)).
+
+Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
+
+### Repeated index placeholders in `.each` titles
+
+Every `%#`, `%$` and `$#` in a title is now replaced, not just the first. With the row `{a: 'x'}`, `'$# $a, again $#'` gives `0 x, again 0`, where Jest 30 gave `0 x, again $#`. A `$#` inside a value stays as it is: with the row `{a: 'issue $#1'}`, `'$a, row $#'` gives `issue $#1, row 0`, where Jest 30 gave `issue 01, row $#`.
 
 Snapshots of these tests are stored under the new title. Run Jest with `-u` to update them.
 
@@ -212,6 +222,10 @@ If tests now time out, raise the project's `testTimeout` or remove it.
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
 
 If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+
+### Test and hook functions in `handleTestEvent`
+
+`jest-circus` releases the functions of a `describe` block's tests and hooks when the block finishes, so most of the variables they use can be garbage collected before the test file ends. A custom environment that reads `test.fn` or `hook.fn` in a later event, such as `run_finish`, gets `undefined`. Read it in an earlier event, such as `test_start` or `hook_start`. The types include `undefined` in every event, so TypeScript code needs a check there too.
 
 ### Functions in `testEnvironmentOptions`
 
