@@ -19,6 +19,8 @@
  *    files in a new reporter.
  *  - convert: `CoverageReporter#getCoverageMap` merges what one reporter stored,
  *    and converts it to Istanbul's format through the source maps.
+ *  - save: `--saveShard` serializes what one reporter stored.
+ *  - load: `--mergeShards` parses that and adds it to a new reporter.
  *
  * The reporter stores equal V8 coverage of a module once, so the `v8` cases run
  * with coverage that is equal in all test files, and with coverage that differs in
@@ -234,6 +236,17 @@ function collectV8Coverage(testResults: Array<TestResult>) {
   return reporter;
 }
 
+const saveRawCoverage = (reporter: ReturnType<typeof collectV8Coverage>) =>
+  Array.from(reporter.getRawCoverage(), coverage => JSON.stringify(coverage));
+
+function loadRawCoverage(lines: Array<string>) {
+  const reporter = collectV8Coverage([]);
+  for (const line of lines) {
+    reporter.addRawCoverage(JSON.parse(line));
+  }
+  return reporter;
+}
+
 function countDistinctCoverage(testResults: Array<TestResult>) {
   const distinct = new Set(
     testResults.flatMap(({v8Coverage}) =>
@@ -329,6 +342,21 @@ try {
       ['equal', equalResults],
       ['different', differentResults],
     ] as const) {
+      const collected = collectV8Coverage(testResults);
+      const saved = saveRawCoverage(collected);
+      assert.strictEqual(saved.length, moduleCount);
+      const loaded = await loadRawCoverage(saved).getCoverageMap(new Set());
+      const expected = await collectV8Coverage(testResults).getCoverageMap(
+        new Set(),
+      );
+      assert.deepStrictEqual(loaded.toJSON(), expected.toJSON());
+
+      suite.add(`v8: save, ${coverage} coverage, ${size}`, () => {
+        saveRawCoverage(collected);
+      });
+      suite.add(`v8: load, ${coverage} coverage, ${size}`, () => {
+        loadRawCoverage(saved);
+      });
       suite.add(`v8: collect, ${coverage} coverage, ${size}`, () => {
         collectV8Coverage(testResults);
       });
