@@ -34,7 +34,7 @@ An option that is set to `undefined` now keeps the value of the preset, or the d
 
 ### Values of boolean options
 
-Boolean options such as `--ci` and `--coverage` now fail for a value other than `true` or `false`. Jest 30 read every other value as `false`, so `--ci=1` turned `ci` off. An empty value, such as `--ci=$CI` with a variable that isn't set, still means `false`. A property, such as `--coverage.enabled=false`, is an error too.
+Boolean options such as `--ci` and `--coverage` now fail for a value other than `true` or `false`. Jest 30 read every other value as `false`, so `--ci=1` turned `ci` off. An empty value, such as `--ci=$CI` with a variable that isn't set, still means `false`. A property, such as `--coverage.enabled=false`, is an error too, and so is any value after `--no-`, such as `--no-ci=true`, which Jest 30 ignored.
 
 ### Command-line values that cannot be read
 

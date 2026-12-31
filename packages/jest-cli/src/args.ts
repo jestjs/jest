@@ -107,11 +107,16 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
       return;
     }
 
-    const [, name, property, value] =
-      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
-    if (!name) {
+    const [, dashes, names, property, value] =
+      /^(--?)([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
+    if (!names) {
       continue;
     }
+
+    // `-bi=1` is short for `-b -i=1`.
+    const isShort = dashes === '-' && /^\w+$/.test(names);
+    const name = isShort ? names.slice(-1) : names;
+    const option = isShort ? `-${name}` : `--${name}`;
 
     if (!isBooleanOption(name)) {
       // `yargs` ignores `--no-ci=1`, and `--no-coverage.enabled` turns coverage on.
@@ -121,7 +126,7 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
         (property || value !== undefined)
       ) {
         throw new Error(
-          `The --${name} option does not take a value, but received ${JSON.stringify(arg)}.`,
+          `The ${option} option does not take a value, but received ${JSON.stringify(arg)}.`,
         );
       }
       continue;
@@ -130,14 +135,14 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
     // `yargs` reads `--coverage.enabled=false` as an object, which is truthy.
     if (property) {
       throw new Error(
-        `The --${name} option must be true or false, but received ${JSON.stringify(arg)}.`,
+        `The ${option} option must be true or false, but received ${JSON.stringify(arg)}.`,
       );
     }
 
     // `yargs` removes quotes around a value.
     if (value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
       throw new Error(
-        `The --${name} option must be true or false, but received ${JSON.stringify(value)}.`,
+        `The ${option} option must be true or false, but received ${JSON.stringify(value)}.`,
       );
     }
   }

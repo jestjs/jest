@@ -109,7 +109,10 @@ describe('checkBooleanValues', () => {
     ["--ci='true", '--ci'],
     ['--coverage=1', '--coverage'],
     ['--pass-with-no-tests=yes', '--pass-with-no-tests'],
-    ['-i=1', '-i'],
+    ['-i=1', 'The -i option must be true or false, but received "1".'],
+    ['-bi=1', 'The -i option must be true or false, but received "1".'],
+    // Short for `-c -i=1`, not `--ci=1`.
+    ['-ci=1', 'The -i option must be true or false, but received "1".'],
     // For example from a file with Windows line endings.
     [
       '--coverage=true\r',
@@ -129,7 +132,7 @@ describe('checkBooleanValues', () => {
     ['--no-ci=true', '--no-ci'],
     ['--no-ci=', '--no-ci'],
     ['--no-coverage.enabled', '--no-coverage'],
-  ])('rejects %s', (arg, message) => {
+  ])('rejects %j', (arg, message) => {
     expect(() => checkBooleanValues(['foo', arg])).toThrow(message);
   });
 
@@ -145,6 +148,8 @@ describe('checkBooleanValues', () => {
     ['--no-pass-with-no-tests'],
     ['--no-color=1'],
     ['-no-ci=1'],
+    ['-bi=true'],
+    ['-iw=2'],
     ['--bail=2'],
     ['--color=always'],
     ['--testTimeout=1'],
