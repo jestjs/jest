@@ -42,9 +42,9 @@ export const diffStringsUnified = (
     );
 
     if (hasCommonDiff(diffs, isMultiline)) {
-      const {changeColor} = normalizeDiffOptions(options);
-      const lines = getAlignedDiffs(diffs, changeColor);
-      return printDiffLines(lines, options);
+      const optionsNormalized = normalizeDiffOptions(options);
+      const lines = getAlignedDiffs(diffs, optionsNormalized.changeColor);
+      return printDiffLines(lines, optionsNormalized);
     }
   }
 

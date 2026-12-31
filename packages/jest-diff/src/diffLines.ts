@@ -85,19 +85,14 @@ const printAnnotation = (
   return `${aColor(a)}\n${bColor(b)}\n\n`;
 };
 
-// Format an array of line diffs as comparison lines.
 export const printDiffLines = (
   diffs: Array<Diff>,
-  options?: DiffOptions,
-): string => {
-  const optionsNormalized = normalizeDiffOptions(options);
-  return (
-    printAnnotation(optionsNormalized, countChanges(diffs)) +
-    (optionsNormalized.expand
-      ? joinAlignedDiffsExpand(diffs, optionsNormalized)
-      : joinAlignedDiffsNoExpand(diffs, optionsNormalized))
-  );
-};
+  options: DiffOptionsNormalized,
+): string =>
+  printAnnotation(options, countChanges(diffs)) +
+  (options.expand
+    ? joinAlignedDiffsExpand(diffs, options)
+    : joinAlignedDiffsNoExpand(diffs, options));
 
 // Compare two arrays of strings line-by-line. Format as comparison lines.
 export const diffLinesUnified = (
@@ -110,8 +105,50 @@ export const diffLinesUnified = (
       isEmptyString(aLines) ? [] : aLines.map(escapeControlCharacters),
       isEmptyString(bLines) ? [] : bLines.map(escapeControlCharacters),
     ),
-    options,
+    normalizeDiffOptions(options),
   );
+
+// Replace each common line that the caller rejects with a deleted and an
+// inserted line. Deleted lines come first between two common lines.
+const splitCommonLines = (
+  diffs: Array<Diff>,
+  isCommonLine: (aIndex: number, bIndex: number) => boolean,
+): Array<Diff> => {
+  const result: Array<Diff> = [];
+  let inserted: Array<Diff> = [];
+  let aIndex = 0;
+  let bIndex = 0;
+
+  for (const diff of diffs) {
+    switch (diff[0]) {
+      case DIFF_DELETE:
+        result.push(diff);
+        aIndex += 1;
+        break;
+
+      case DIFF_INSERT:
+        inserted.push(diff);
+        bIndex += 1;
+        break;
+
+      default:
+        if (isCommonLine(aIndex, bIndex)) {
+          for (const insertedDiff of inserted) {
+            result.push(insertedDiff);
+          }
+          inserted = [];
+          result.push(diff);
+        } else {
+          result.push(new Diff(DIFF_DELETE, diff[1]));
+          inserted.push(new Diff(DIFF_INSERT, diff[1]));
+        }
+        aIndex += 1;
+        bIndex += 1;
+    }
+  }
+
+  return [...result, ...inserted];
+};
 
 // Given two pairs of arrays of strings:
 // Compare the pair of comparison arrays line-by-line.
@@ -140,7 +177,10 @@ export const diffLinesUnified2 = (
     return diffLinesUnified(aLinesDisplay, bLinesDisplay, options);
   }
 
-  const diffs = diffLinesRaw(aLinesCompare, bLinesCompare);
+  let diffs = diffLinesRaw(aLinesCompare, bLinesCompare);
+  if (options?.isCommonLine) {
+    diffs = splitCommonLines(diffs, options.isCommonLine);
+  }
 
   // Replace comparison lines with displayable lines.
   let aIndex = 0;
@@ -164,7 +204,7 @@ export const diffLinesUnified2 = (
     }
   }
 
-  return printDiffLines(diffs, options);
+  return printDiffLines(diffs, normalizeDiffOptions(options));
 };
 
 // Equal lines have the same id.

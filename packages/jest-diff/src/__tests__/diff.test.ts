@@ -8,7 +8,7 @@
 import {stripVTControlCharacters as stripAnsi} from 'util';
 import chalk from 'chalk';
 import {alignedAnsiStyleSerializer} from '@jest/test-utils';
-import {DIFF_EQUAL, diff, diffLinesRaw, printDiffLines} from '../';
+import {diff} from '../';
 import {NO_DIFF_MESSAGE} from '../constants';
 import {diffLinesUnified, diffLinesUnified2} from '../diffLines';
 import {noColor} from '../normalizeDiffOptions';
@@ -920,6 +920,33 @@ describe('diffLinesUnified2 edge cases', () => {
     expect(received).toBe(expected);
   });
 
+  test('isCommonLine rejects lines that compare as equal', () => {
+    const aLines = ['# One', '# Two', 'text', 'deleted'];
+    const bLines = ['# ONE', '# TWO', 'Text'];
+
+    const received = diffLinesUnified2(
+      aLines,
+      bLines,
+      aLines.map(line => line.toLowerCase()),
+      bLines.map(line => line.toLowerCase()),
+      {
+        ...optionsBe,
+        isCommonLine: (aIndex, bIndex) =>
+          aLines[aIndex] === bLines[bIndex] || !aLines[aIndex].startsWith('#'),
+      },
+    );
+    const expected = [
+      '- # One',
+      '- # Two',
+      '+ # ONE',
+      '+ # TWO',
+      '  Text',
+      '- deleted',
+    ].join('\n');
+
+    expect(received).toBe(expected);
+  });
+
   describe('lengths not equal', () => {
     // Fall back to diff of display lines.
 
@@ -1234,32 +1261,5 @@ describe('options', () => {
       ].join('\n');
       expect(diff(a, b, {...optionsBe, compareKeys})).toBe(expected);
     });
-  });
-});
-
-describe('printDiffLines', () => {
-  const diffs = diffLinesRaw(
-    ['delete', 'common', 'changed from'],
-    ['common', 'changed to', 'insert'],
-  );
-
-  test('formats only the given lines', () => {
-    const changes = diffs.filter(diff => diff[0] !== DIFF_EQUAL);
-    const expected = [
-      '- delete',
-      '- changed from',
-      '+ changed to',
-      '+ insert',
-    ].join('\n');
-    expect(printDiffLines(changes, optionsBe)).toBe(expected);
-  });
-
-  test('has the same default options as diffLinesUnified', () => {
-    expect(printDiffLines(diffs)).toBe(
-      diffLinesUnified(
-        ['delete', 'common', 'changed from'],
-        ['common', 'changed to', 'insert'],
-      ),
-    );
   });
 });

@@ -24,6 +24,11 @@ export type DiffOptions = {
   emptyFirstOrLastLinePlaceholder?: string;
   expand?: boolean;
   includeChangeCounts?: boolean;
+  /**
+   * Only for `diffLinesUnified2`. Called in order for each pair of lines that
+   * compare as equal. Return `false` to print them as changed.
+   */
+  isCommonLine?: (aIndex: number, bIndex: number) => boolean;
   omitAnnotationLines?: boolean;
   patchColor?: DiffOptionsColor;
   compareKeys?: CompareKeys;

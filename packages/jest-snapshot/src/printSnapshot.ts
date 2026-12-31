@@ -12,13 +12,12 @@ import {
   DIFF_DELETE,
   DIFF_EQUAL,
   DIFF_INSERT,
-  Diff,
+  type Diff,
   type DiffOptionsColor,
-  diffLinesRaw,
   diffLinesUnified,
+  diffLinesUnified2,
   diffStringsRaw,
   diffStringsUnified,
-  printDiffLines,
 } from 'jest-diff';
 import {
   BOLD_WEIGHT,
@@ -240,60 +239,30 @@ type LinePair = {
 
 // Wrapping a value moves all its indented lines by the same number of spaces,
 // so a common line that moves by another number has changed content.
-const diffIndentedLines = (
-  display: LinePair,
-  compare: LinePair,
-): Array<Diff> => {
-  const diffs: Array<Diff> = [];
-  // Held back until the next common line, so that deleted lines come first.
-  let insertDiffs: Array<Diff> = [];
+const createIsCommonLine = (display: LinePair, compare: LinePair) => {
   const shifts = new Set<number>();
-  let aIndex = 0;
-  let bIndex = 0;
+  let aNext = 0;
+  let bNext = 0;
 
-  for (const diff of diffLinesRaw(compare.a, compare.b)) {
-    const aLine = display.a[aIndex];
-    const bLine = display.b[bIndex];
-
-    switch (diff[0]) {
-      case DIFF_DELETE:
-        shifts.clear();
-        diff[1] = aLine;
-        diffs.push(diff);
-        aIndex += 1;
-        break;
-
-      case DIFF_INSERT:
-        shifts.clear();
-        diff[1] = bLine;
-        insertDiffs.push(diff);
-        bIndex += 1;
-        break;
-
-      default: {
-        const shift = bLine.length - aLine.length;
-        if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
-          diffs.push(new Diff(DIFF_DELETE, aLine));
-          insertDiffs.push(new Diff(DIFF_INSERT, bLine));
-        } else {
-          const isIndented = aLine !== compare.a[aIndex];
-          if (isIndented) {
-            shifts.add(shift);
-          }
-          for (const insertDiff of insertDiffs) {
-            diffs.push(insertDiff);
-          }
-          insertDiffs = [];
-          diff[1] = bLine;
-          diffs.push(diff);
-        }
-        aIndex += 1;
-        bIndex += 1;
-      }
+  return (aIndex: number, bIndex: number): boolean => {
+    const isAfterChange = aIndex !== aNext || bIndex !== bNext;
+    if (isAfterChange) {
+      shifts.clear();
     }
-  }
+    aNext = aIndex + 1;
+    bNext = bIndex + 1;
 
-  return [...diffs, ...insertDiffs];
+    const aLine = display.a[aIndex];
+    const shift = display.b[bIndex].length - aLine.length;
+    if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
+      return false;
+    }
+    const isIndented = aLine !== compare.a[aIndex];
+    if (isIndented) {
+      shifts.add(shift);
+    }
+    return true;
+  };
 };
 
 export const printSnapshotAndReceived = (
@@ -365,7 +334,7 @@ export const printSnapshotAndReceived = (
   }
 
   if (isLineDiffable(received)) {
-    const aLines2 = a === '' ? [] : a.split('\n');
+    const aLines2 = a.split('\n');
     const bLines2 = b.split('\n');
 
     // Fall through to fix a regression for custom serializers
@@ -393,15 +362,19 @@ export const printSnapshotAndReceived = (
             ? lines0
             : lines2.map((line, i) => unindented.get(line) ?? lines0[i]);
 
-        const diffs = diffIndentedLines(
-          {a: aLines2, b: bLines2},
-          {
-            a: getCompareLines(aLines2, aLines0),
-            b: getCompareLines(bLines2, bLines0),
-          },
-        );
-        if (diffs.some(diff => diff[0] !== DIFF_EQUAL)) {
-          return printDiffLines(diffs, options);
+        const display = {a: aLines2, b: bLines2};
+        const compare = {
+          a: getCompareLines(aLines2, aLines0),
+          b: getCompareLines(bLines2, bLines0),
+        };
+        const hasChange =
+          compare.a.length !== compare.b.length ||
+          compare.a.some((line, i) => line !== compare.b[i]);
+        if (hasChange) {
+          return diffLinesUnified2(display.a, display.b, compare.a, compare.b, {
+            ...options,
+            isCommonLine: createIsCommonLine(display, compare),
+          });
         }
       }
     }

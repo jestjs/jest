@@ -14,8 +14,6 @@ Three named exports compare **arrays of strings** line-by-line:
 - `diffLinesUnified` and `diffLinesUnified2` return a string.
 - `diffLinesRaw` returns an array of `Diff` objects.
 
-The `printDiffLines` named export formats an **array of `Diff` objects** as a string.
-
 ## Installation
 
 To add this package as a dependency of a project, run either of the following commands:
@@ -370,40 +368,6 @@ Which you might format as follows:
 
 In contrast to the `diffLinesRaw` function, the `diffLinesUnified` and `diffLinesUnified2` functions **automatically** convert array arguments computed by string `split` method, so callers do **not** need a `splitLine0` function.
 
-## Usage of printDiffLines
-
-Given an **array of `Diff` objects**, one for each line, `printDiffLines(diffs, options?)` does the following:
-
-- **format** the changed or common lines using the `chalk` package
-
-You might call this function to change the result of `diffLinesRaw` before you format it.
-
-In contrast to the `diffLinesUnified` function, `diffLinesRaw` and `printDiffLines` do **not** escape control characters, so they are printed as they are.
-
-### Example of printDiffLines
-
-```js
-import {DIFF_EQUAL, diffLinesRaw, printDiffLines} from 'jest-diff';
-
-const aLines = ['delete', 'common', 'changed from'];
-const bLines = ['common', 'changed to', 'insert'];
-
-const diffs = diffLinesRaw(aLines, bLines);
-const changes = diffs.filter(diff => diff[0] !== DIFF_EQUAL);
-
-const difference = printDiffLines(changes);
-```
-
-```diff
-- Expected
-+ Received
-
-- delete
-- changed from
-+ changed to
-+ insert
-```
-
 ## Options
 
 The default options are for the report when an assertion fails from the `expect` package used by Jest.
@@ -414,7 +378,6 @@ For other applications, you can provide an options object as the last argument:
 - `diffStringsUnified(a, b, options)`
 - `diffLinesUnified(aLines, bLines, options)`
 - `diffLinesUnified2(aLinesDisplay, bLinesDisplay, aLinesCompare, bLinesCompare, options)`
-- `printDiffLines(diffs, options)`
 
 ### Properties of options object
 
@@ -436,6 +399,7 @@ For other applications, you can provide an options object as the last argument:
 | `emptyFirstOrLastLinePlaceholder` | `''`               |
 | `expand`                          | `true`             |
 | `includeChangeCounts`             | `false`            |
+| `isCommonLine`                    | `undefined`        |
 | `omitAnnotationLines`             | `false`            |
 | `patchColor`                      | `chalk.yellow`     |
 
@@ -705,4 +669,37 @@ const difference = diff(a, b, options);
 +   "b": "b2",
     "c": "c",
   }
+```
+
+### Example of option to reject common lines
+
+The `isCommonLine` option applies only to the `diffLinesUnified2` function. It is called in order with the indexes of each pair of lines that compare as equal. If it returns `false`, the lines are printed as changed.
+
+```js
+const aLines = ['# Usage', 'run the tests'];
+const bLines = ['# USAGE', 'Run the tests'];
+const toLowerCase = line => line.toLowerCase();
+
+const options = {
+  // Ignore case, except in headings
+  isCommonLine: (aIndex, bIndex) =>
+    aLines[aIndex] === bLines[bIndex] || !aLines[aIndex].startsWith('#'),
+};
+
+const difference = diffLinesUnified2(
+  aLines,
+  bLines,
+  aLines.map(toLowerCase),
+  bLines.map(toLowerCase),
+  options,
+);
+```
+
+```diff
+- Expected
++ Received
+
+- # Usage
++ # USAGE
+  Run the tests
 ```
