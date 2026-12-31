@@ -381,6 +381,69 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable used by a mock factory that reads another variable': {
+        code: formatResult(`
+          require('x');
+
+          const base = 1;
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'function used by a mock factory that reads a variable that is not constant':
+        {
+          code: formatResult(`
+            const base = require('x');
+            const getBase = () => base;
+            jest.mock('a', () => getBase);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'variable with a type assertion that is declared below the mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: formatResult(`
+            jest.mock('a', () => value);
+
+            const value = {a: 1} as const;
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'constant used by a mock factory that reads a variable that cannot move':
+        {
+          code: formatResult(`
+            const base = 1;
+            var mockNavigate = jest.fn();
+            var navigation = {base, navigate: mockNavigate};
+            var screen = {navigation};
+            jest.mock('./a', () => screen);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'constant used by a mock factory that reads a class and a namespace import':
+        {
+          code: formatResult(`
+            import * as icons from './icons';
+
+            class Screen {}
+            const withIcons = {icons};
+            const withClass = {Screen};
+            const value = {withClass, withIcons};
+            jest.mock('./a', () => value);
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'TS typeof usage in jest.mock': {
         babelOptions: {
           babelrc: false,
@@ -461,6 +524,31 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'constant used by a mock factory that reads a function, a parameter and the variable of a `catch`':
+        {
+          code: formatResult(`
+            function create() {
+              return 1;
+            }
+
+            function run(parameter) {
+              require('x');
+              const fromFunction = create;
+              const fromParameter = parameter;
+              jest.mock('a', () => [fromFunction, fromParameter]);
+
+              try {
+                require('y');
+              } catch (error) {
+                require('z');
+                const fromCatch = error;
+                jest.mock('b', () => fromCatch);
+              }
+            }
+          `),
+          formatResult,
+          snapshot: true,
+        },
       'conditional statement with and without a block': {
         code: formatResult(`
           require('x');
