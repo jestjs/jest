@@ -76,11 +76,14 @@ testWithLinks(
   async () => {
     const config = path.join(root, 'child/jest.config.js');
     fs.symlinkSync('../jest.config.js', config);
+    fs.chmodSync(path.join(root, 'jest.config.js'), 0o444);
     answer(false);
 
     await runCreate(path.join(root, 'child'));
 
     expect(fs.lstatSync(config).isSymbolicLink()).toBe(false);
+    expect(() => fs.accessSync(config, fs.constants.W_OK)).not.toThrow();
+    expect(() => fs.accessSync(config, fs.constants.X_OK)).toThrow('EACCES');
     expect(read('child/jest.config.js')).toContain('const config');
     expect(read('jest.config.js')).toBe('// parent');
   },
@@ -140,23 +143,99 @@ test.each([
 );
 
 test.each([
+  [false, ['jest.config.js', 'package.json']],
+  [true, ['jest.config.ts', 'package.json']],
+])(
+  'replaces a config file and removes the `jest` key with {useTypescript: %s}',
+  async (useTypescript, files) => {
+    fs.writeFileSync(
+      path.join(root, 'child/package.json'),
+      '{"jest": {"verbose": true}, "name": "child"}',
+    );
+    fs.writeFileSync(path.join(root, 'child/jest.config.js'), '// child');
+    answer(useTypescript);
+
+    await runCreate(path.join(root, 'child'));
+
+    expect(fs.readdirSync(path.join(root, 'child')).sort()).toEqual(files);
+    expect(read(`child/${files[0]}`)).toContain('const config');
+    expect(JSON.parse(read('child/package.json'))).toEqual({
+      name: 'child',
+      scripts: {test: 'jest'},
+    });
+  },
+);
+
+// Windows only has a read-only flag.
+const testWithModes = process.platform === 'win32' ? test.skip : test;
+
+testWithModes.each([
+  ['600', false, 'jest.config.js'],
+  ['600', true, 'jest.config.ts'],
+  ['666', false, 'jest.config.js'],
+])(
+  'keeps the permissions %s of the old config with {useTypescript: %s}',
+  async (mode, useTypescript, file) => {
+    const config = path.join(root, 'child/jest.config.js');
+    fs.writeFileSync(config, '// child');
+    fs.chmodSync(config, mode);
+    answer(useTypescript);
+
+    await runCreate(path.join(root, 'child'));
+
+    expect(read(`child/${file}`)).toContain('const config');
+    const {mode: newMode} = fs.statSync(path.join(root, 'child', file));
+    expect(newMode.toString(8).slice(-3)).toBe(mode);
+  },
+);
+
+// Root can write to read-only files.
+const testAsUser = process.getuid?.() === 0 ? test.skip : test;
+
+testAsUser.each([false, true])(
+  'does not replace a read-only config with {useTypescript: %s}',
+  async useTypescript => {
+    const config = path.join(root, 'child/jest.config.js');
+    fs.writeFileSync(config, '// child');
+    fs.chmodSync(config, 0o444);
+    answer(useTypescript);
+
+    await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
+      /^(EACCES|EPERM)/,
+    );
+
+    expect(fs.readdirSync(path.join(root, 'child')).sort()).toEqual([
+      'jest.config.js',
+      'package.json',
+    ]);
+    expect(read('child/jest.config.js')).toBe('// child');
+    expect(read('child/package.json')).toBe('{}');
+    fs.chmodSync(config, 0o644);
+  },
+);
+
+test.each([
   [
     'jest.config.js, jest.config.ts',
     {'jest.config.js': '// js', 'jest.config.ts': '// ts'},
   ],
   [
-    'the "jest" key of package.json, jest.config.js',
-    {'jest.config.js': '// js', 'package.json': '{"jest": {"verbose": true}}'},
+    'jest.config.ts, jest.config.json',
+    {
+      'jest.config.json': '{}',
+      'jest.config.ts': '// ts',
+      'package.json': '{"jest": {"verbose": true}}',
+    },
   ],
 ])(
-  'throws before it changes anything if there is more than one config: %s',
+  'throws before it changes anything if there is more than one config file: %s',
   async (configs, files) => {
     for (const [file, content] of Object.entries(files)) {
       fs.writeFileSync(path.join(root, 'child', file), content);
     }
 
     await expect(runCreate(path.join(root, 'child'))).rejects.toThrow(
-      `Found more than one Jest config in ${path.join(root, 'child')}: ${configs}.`,
+      `Found more than one Jest config file in ${path.join(root, 'child')}: ${configs}.`,
     );
     expect(prompts).not.toHaveBeenCalled();
     for (const [file, content] of Object.entries(files)) {

@@ -21,6 +21,7 @@ jest.mock('path', () => ({
 }));
 jest.mock('graceful-fs', () => ({
   ...jest.requireActual<typeof import('graceful-fs')>('graceful-fs'),
+  chmodSync: jest.fn(),
   renameSync: jest.fn(),
   unlinkSync: jest.fn(),
   writeFileSync: jest.fn(),

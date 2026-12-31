@@ -115,16 +115,15 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
   const existingJestConfigExts = JEST_CONFIG_EXT_ORDER.filter(ext =>
     lstat(path.join(rootDir, getConfigFilename(ext))),
   );
-  const existingJestConfigs = existingJestConfigExts.map(getConfigFilename);
-  if (hasJestProperty) {
-    existingJestConfigs.unshift(`the "jest" key of ${PACKAGE_JSON}`);
-  }
-  if (existingJestConfigs.length > 1) {
-    throw new MultipleConfigsError(rootDir, existingJestConfigs);
+  if (existingJestConfigExts.length > 1) {
+    throw new MultipleConfigsError(
+      rootDir,
+      existingJestConfigExts.map(getConfigFilename),
+    );
   }
   const existingJestConfigExt = existingJestConfigExts.at(0);
 
-  if (existingJestConfigs.length > 0) {
+  if (hasJestProperty || existingJestConfigExt != null) {
     const result: {continue: boolean} = await prompts({
       initial: true,
       message:
@@ -194,11 +193,21 @@ export async function runCreate(rootDir = process.cwd()): Promise<void> {
       ? undefined
       : path.join(rootDir, getConfigFilename(existingJestConfigExt));
 
+  // Renaming would also replace a read-only file, and drop the permissions
+  const oldStats = oldJestConfigPath == null ? null : lstat(oldJestConfigPath);
+  const mode = oldStats?.isFile() ? oldStats.mode : undefined;
+  if (oldJestConfigPath != null && mode != null) {
+    fs.accessSync(oldJestConfigPath, fs.constants.W_OK);
+  }
+
   // Renaming keeps the old config if the write fails, and replaces a symbolic
   // link instead of the file it points to, which other projects may use
   const temporaryPath = `${jestConfigPath}.${process.pid}.tmp`;
   try {
     fs.writeFileSync(temporaryPath, generatedConfig);
+    if (mode != null) {
+      fs.chmodSync(temporaryPath, mode);
+    }
     fs.renameSync(temporaryPath, jestConfigPath);
   } catch (error) {
     fs.rmSync(temporaryPath, {force: true});

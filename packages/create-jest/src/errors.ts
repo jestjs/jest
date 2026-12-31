@@ -17,7 +17,7 @@ export class NotFoundPackageJsonError extends Error {
 export class MultipleConfigsError extends Error {
   constructor(rootDir: string, configs: Array<string>) {
     super(
-      `Found more than one Jest config in ${rootDir}: ${configs.join(', ')}. Keep only the one to replace, then try again.`,
+      `Found more than one Jest config file in ${rootDir}: ${configs.join(', ')}. Keep only the one to replace, then try again.`,
     );
     this.name = '';
     // eslint-disable-next-line @typescript-eslint/no-empty-function
