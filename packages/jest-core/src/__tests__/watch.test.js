@@ -11,6 +11,7 @@ import chalk from 'chalk';
 import {TestPathPatterns} from '@jest/pattern';
 import {JestHook, KEYS, TestWatcher} from 'jest-watcher';
 
+const exitMock = jest.fn();
 const runJestMock = jest.fn();
 const watchPluginPath = `${__dirname}/__fixtures__/watchPlugin`;
 const watchPlugin2Path = `${__dirname}/__fixtures__/watchPlugin2`;
@@ -42,6 +43,7 @@ jest.mock(
 );
 
 jest.doMock('chalk', () => new chalk.Instance({level: 0}));
+jest.doMock('exit-x', () => exitMock);
 jest.doMock(
   '../runJest',
   () =>
@@ -52,8 +54,11 @@ jest.doMock(
 
       if (pendingRun instanceof Promise) {
         return pendingRun.then(outcome => {
+          if (outcome) {
+            return outcome;
+          }
           onComplete(results);
-          return outcome ?? {kind: 'completed', results};
+          return {kind: 'completed', results};
         });
       }
 
@@ -193,6 +198,27 @@ describe('Watch mode flows', () => {
         JSON.stringify(new TestWatcher({isWatchMode: true})),
       ),
     });
+  });
+
+  it('exits with 1 and suggests `--watchAll` without a repository', async () => {
+    exitMock.mockClear();
+    const stderrWrite = jest
+      .spyOn(process.stderr, 'write')
+      .mockReturnValue(true);
+    runJestMock.mockResolvedValue({kind: 'no-repository', message: ''});
+
+    try {
+      await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(stderrWrite).toHaveBeenCalledWith(
+        expect.stringContaining('please use --watchAll'),
+      );
+      expect(exitMock).toHaveBeenCalledTimes(1);
+      expect(exitMock).toHaveBeenCalledWith(1);
+    } finally {
+      stderrWrite.mockRestore();
+    }
   });
 
   it('Runs Jest once by default and shows usage', async () => {

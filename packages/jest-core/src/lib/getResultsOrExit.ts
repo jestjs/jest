@@ -5,7 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
+import {CustomConsole} from '@jest/console';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type {
@@ -36,6 +38,7 @@ export async function exitIfChangedFilesFailed(
 export default async function getResultsOrExit(
   outcome: RunOutcome,
   globalConfig: Config.GlobalConfig,
+  outputStream: WriteStream,
 ): Promise<AggregatedResult> {
   switch (outcome.kind) {
     case 'completed':
@@ -45,5 +48,17 @@ export default async function getResultsOrExit(
       return exitAndWait(globalConfig.testFailureExitCode);
     case 'changed-files-failed':
       return exitWithChangedFilesFailure(outcome);
+    case 'no-repository':
+      process.stderr.write(
+        globalConfig.watch
+          ? `\n${chalk.bold(
+              '--watch',
+            )} is not supported without git/hg, please use --watchAll\n`
+          : `${outcome.message}\nRun with \`--passWithNoTests\` to exit with code 0\n`,
+      );
+      return exitAndWait(1);
+    case 'no-tests':
+      new CustomConsole(outputStream, outputStream).error(outcome.message);
+      return exitAndWait(1);
   }
 }

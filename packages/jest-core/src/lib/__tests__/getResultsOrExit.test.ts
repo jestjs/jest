@@ -5,15 +5,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {Writable} from 'node:stream';
+import type {WriteStream} from 'node:tty';
 import {stripVTControlCharacters as stripAnsi} from 'node:util';
 import exit from 'exit-x';
 import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 import {makeGlobalConfig} from '@jest/test-utils';
+import type {RunOutcome} from '../../types';
 import getResultsOrExit, {exitIfChangedFilesFailed} from '../getResultsOrExit';
 
 jest.mock('exit-x', () => jest.fn());
 
 const globalConfig = makeGlobalConfig({testFailureExitCode: 7});
+
+let output: string;
+const outputStream = new Writable({
+  write(chunk, _encoding, callback) {
+    output += chunk;
+    callback();
+  },
+}) as WriteStream;
 
 const changedFilesFailure = {
   kind: 'changed-files-failed',
@@ -24,6 +35,8 @@ let consoleError: jest.Spied<typeof console.error>;
 let processExit: jest.Spied<typeof process.exit>;
 
 beforeEach(() => {
+  output = '';
+  jest.mocked(exit).mockClear();
   consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
   processExit = jest
     .spyOn(process, 'exit')
@@ -44,6 +57,20 @@ function expectChangedFilesExit() {
   );
 }
 
+async function expectExit(
+  outcome: RunOutcome,
+  code: number,
+  config = globalConfig,
+) {
+  const onReturn = jest.fn();
+  void getResultsOrExit(outcome, config, outputStream).then(onReturn);
+  await new Promise(resolve => setImmediate(resolve));
+
+  expect(exit).toHaveBeenCalledTimes(1);
+  expect(exit).toHaveBeenCalledWith(code);
+  expect(onReturn).not.toHaveBeenCalled();
+}
+
 describe('getResultsOrExit', () => {
   test.each(['completed', 'interrupted'] as const)(
     'returns the results of a run that is `%s`',
@@ -51,27 +78,60 @@ describe('getResultsOrExit', () => {
       const results = makeEmptyAggregatedTestResult();
 
       await expect(
-        getResultsOrExit({kind, results}, globalConfig),
+        getResultsOrExit({kind, results}, globalConfig, outputStream),
       ).resolves.toBe(results);
       expect(processExit).not.toHaveBeenCalled();
     },
   );
 
-  test('exits with `testFailureExitCode` after a bail and does not return', async () => {
-    const onReturn = jest.fn();
-    void getResultsOrExit(
+  test('exits with `testFailureExitCode` after a bail', async () => {
+    await expectExit(
       {kind: 'bailed', results: makeEmptyAggregatedTestResult()},
-      globalConfig,
-    ).then(onReturn);
-    await new Promise(resolve => setImmediate(resolve));
-
-    expect(exit).toHaveBeenCalledTimes(1);
-    expect(exit).toHaveBeenCalledWith(7);
-    expect(onReturn).not.toHaveBeenCalled();
+      7,
+    );
+    expect(output).toBe('');
   });
 
+  test('prints the message to the output stream and exits with 1 without tests', async () => {
+    await expectExit({kind: 'no-tests', message: 'No tests found'}, 1);
+    expect(output).toBe('No tests found\n');
+  });
+
+  test.each([
+    [
+      'suggests `--passWithNoTests`',
+      {watch: false},
+      'Not a repository.\nRun with `--passWithNoTests` to exit with code 0\n',
+    ],
+    [
+      'suggests `--watchAll` in watch mode',
+      {watch: true},
+      '\n--watch is not supported without git/hg, please use --watchAll\n',
+    ],
+  ])(
+    '%s and exits with 1 without a repository',
+    async (_, options, message) => {
+      const stderrWrite = jest
+        .spyOn(process.stderr, 'write')
+        .mockReturnValue(true);
+
+      try {
+        await expectExit(
+          {kind: 'no-repository', message: 'Not a repository.'},
+          1,
+          makeGlobalConfig(options),
+        );
+        expect(
+          stderrWrite.mock.calls.map(([text]) => stripAnsi(String(text))),
+        ).toEqual([message]);
+      } finally {
+        stderrWrite.mockRestore();
+      }
+    },
+  );
+
   test('prints why the changed files are not known and exits with 1', async () => {
-    await getResultsOrExit(changedFilesFailure, globalConfig);
+    await getResultsOrExit(changedFilesFailure, globalConfig, outputStream);
 
     expectChangedFilesExit();
   });

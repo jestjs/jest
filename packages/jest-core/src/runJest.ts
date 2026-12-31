@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import {performance} from 'node:perf_hooks';
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
-import exit from 'exit-x';
 import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import {VerboseReporter} from '@jest/reporters';
@@ -281,14 +280,7 @@ export default async function runJest({
       Object.keys(repos) as Array<keyof ChangedFiles['repos']>
     ).every(scm => repos[scm].size === 0);
     if (noSCM) {
-      process.stderr.write(
-        globalConfig.watch
-          ? `\n${chalk.bold(
-              '--watch',
-            )} is not supported without git/hg, please use --watchAll\n`
-          : `${NO_REPOSITORY_MESSAGE}\nRun with \`--passWithNoTests\` to exit with code 0\n`,
-      );
-      exit(1);
+      return {kind: 'no-repository', message: NO_REPOSITORY_MESSAGE};
     }
   }
 
@@ -409,13 +401,11 @@ export default async function runJest({
       globalConfig,
     );
 
-    if (exitWith0) {
-      new CustomConsole(outputStream, outputStream).log(noTestsFoundMessage);
-    } else {
-      new CustomConsole(outputStream, outputStream).error(noTestsFoundMessage);
-
-      exit(1);
+    if (!exitWith0) {
+      return {kind: 'no-tests', message: noTestsFoundMessage};
     }
+
+    new CustomConsole(outputStream, outputStream).log(noTestsFoundMessage);
   } else if (
     allTests.length === 1 &&
     globalConfig.silent !== true &&

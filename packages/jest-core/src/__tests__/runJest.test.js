@@ -7,14 +7,12 @@
 
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
-import exit from 'exit-x';
 import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import {hasBailed} from '../TestScheduler';
 import runJest from '../runJest';
 
 jest.mock('@jest/console');
-jest.mock('exit-x', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('../TestScheduler', () => ({
   ...jest.requireActual('../TestScheduler'),
   hasBailed: jest.fn(() => false),
@@ -37,45 +35,6 @@ jest.mock(
     },
   {virtual: true},
 );
-
-describe('runJest', () => {
-  let stderrSpy;
-  beforeEach(async () => {
-    exit.mockClear();
-    stderrSpy = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
-
-    await runJest({
-      changedFilesPromise: Promise.resolve({repos: {git: {size: 0}}}),
-      contexts: [],
-      globalConfig: {
-        passWithNoTests: true,
-        rootDir: '',
-        testPathPatterns: new TestPathPatterns([]),
-        testSequencer: require.resolve('@jest/test-sequencer'),
-        watch: true,
-      },
-      onComplete: () => null,
-      outputStream: {},
-      startRun: {},
-      testWatcher: {isInterrupted: () => true},
-    });
-  });
-
-  afterEach(() => {
-    stderrSpy.mockRestore();
-  });
-
-  test('requests exit code 1 without a repository in watch mode', () => {
-    expect(exit).toHaveBeenCalledTimes(1);
-    expect(exit).toHaveBeenCalledWith(1);
-  });
-
-  test('suggests --watchAll without a repository in watch mode', () => {
-    expect(stderrSpy).toHaveBeenCalledWith(
-      expect.stringContaining('--watchAll'),
-    );
-  });
-});
 
 describe('runJest with collectTests', () => {
   const collect = (onComplete, globalConfig) =>
@@ -171,10 +130,6 @@ describe('runJest with changed files', () => {
 });
 
 describe('runJest outcome', () => {
-  beforeEach(() => {
-    exit.mockClear();
-  });
-
   const run = ({
     changedFilesPromise,
     interrupted = false,
@@ -234,7 +189,35 @@ describe('runJest outcome', () => {
     });
     expect(outcome.results).not.toHaveProperty('processed');
     expect(onComplete).not.toHaveBeenCalled();
-    expect(exit).not.toHaveBeenCalled();
+  });
+
+  test('is `no-tests` without reporting the run', async () => {
+    const onComplete = jest.fn();
+
+    await expect(run({onComplete, passWithNoTests: false})).resolves.toEqual({
+      kind: 'no-tests',
+      message: expect.stringContaining('No tests found'),
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['without `passWithNoTests`', {passWithNoTests: false}],
+    ['in watch mode', {watch: true}],
+  ])('is `no-repository` %s', async (_, globalConfig) => {
+    const changedFilesPromise = Promise.resolve({
+      changedFiles: new Set(),
+      repos: {git: new Set(), hg: new Set(), sl: new Set()},
+    });
+    const onComplete = jest.fn();
+
+    await expect(
+      run({changedFilesPromise, onComplete, ...globalConfig}),
+    ).resolves.toEqual({
+      kind: 'no-repository',
+      message: expect.stringContaining('git or hg repository'),
+    });
+    expect(onComplete).not.toHaveBeenCalled();
   });
 
   test('is the failure to find the changed files, without a run', async () => {

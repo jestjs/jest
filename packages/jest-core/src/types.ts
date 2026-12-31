@@ -55,4 +55,6 @@ export type RunOutcome =
       results: AggregatedResult;
     }
   | {kind: 'completed'; results: AggregatedResult}
-  | {kind: 'interrupted'; results: AggregatedResult};
+  | {kind: 'interrupted'; results: AggregatedResult}
+  | {kind: 'no-repository'; message: string}
+  | {kind: 'no-tests'; message: string};
