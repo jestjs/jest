@@ -72,3 +72,22 @@ Public per-test state used by snapshot, assertion counting, and the runner. Nota
 ## Tests
 
 Property-based tests in `src/__tests__/matchers-*.property.test.ts` use `fast-check` arbitraries from `__arbitraries__/`. When changing the public matcher or `expect.extend` types, update the assertions under `__typetests__/`.
+
+## Benchmark
+
+Run it when you change `expect()` or a matcher's hot path. It loads `build/`, so run `yarn build:js` first:
+
+```bash
+node --allow-natives-syntax packages/expect/__benchmarks__/test.mts
+```
+
+It measures passing assertions and a failing `toBe`, which also creates an error with a stack and a message. Each case runs with only the built-in matchers and with many custom ones, because `expect()` creates functions for every registered matcher.
+
+`equals` has its own benchmark in `packages/expect-utils/__benchmarks__/test.mts`. If the testers that `toEqual`, `toStrictEqual` or `toMatchObject` pass change in `matchers.ts`, change them there too.
+
+Both run in plain Node, but in a test run `expect`, `@jest/expect-utils` and `pretty-format` run inside the test file's vm context, where the test environment decides what a read of a global such as `Error` costs. When you change which globals they read in a hot path, or how a test environment creates its global object, run this one, which calls them in a real test file:
+
+```bash
+node packages/expect/__benchmarks__/sandbox.mts # every case
+node packages/expect/__benchmarks__/sandbox.mts toBe # or format, toEqual-array, toEqual-object
+```

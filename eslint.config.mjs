@@ -195,6 +195,7 @@ const config = defineConfig(
             '**/__tests__/**',
             '**/__typetests__/**',
             '**/?(*.)(spec|test).js?(x)',
+            'benchmarks/**',
             'scripts/**',
             'babel.config.js',
             'testSetupFile.js',
