@@ -7,17 +7,25 @@
 
 jest.retryTimes(1, {retryImmediately: true});
 
-let assertion;
-let settle;
+expect.extend({
+  async toFailAfter(_, promise) {
+    await promise;
+    return {message: () => 'failed later', pass: false};
+  },
+});
 
-test('waits for the assertion of the first attempt', async () => {
-  if (assertion) {
-    settle('wrong');
-    await assertion;
+test.each([
+  ['matcher', promise => expect(promise).resolves.toBe('right')],
+  ['promise', promise => expect(promise).rejects.toBe('right')],
+  ['async matcher', promise => expect(1).toFailAfter(promise)],
+])('waits for the %s of the first attempt', async (name, check) => {
+  globalThis.attempts ??= {};
+  const first = globalThis.attempts[name];
+  if (first) {
+    first.settle('wrong');
+    await first.assertion;
   } else {
     const {promise, resolve} = Promise.withResolvers();
-    settle = resolve;
-    // eslint-disable-next-line jest/valid-expect
-    assertion = expect(promise).resolves.toBe('right');
+    globalThis.attempts[name] = {assertion: check(promise), settle: resolve};
   }
 });

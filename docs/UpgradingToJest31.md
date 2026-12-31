@@ -308,7 +308,7 @@ If a test now fails, check whether the promise should reject with that value.
 
 ### Unfinished async assertions fail the test
 
-A test or hook fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything.
+A test or hook fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything. If the promise settles right around the end of the test, the test can pass in one run and fail in the next.
 
 To fix it, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
 

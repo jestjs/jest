@@ -29,11 +29,7 @@ import {
   buildSnapshotResolver,
 } from 'jest-snapshot';
 import globals from '..';
-import {
-  hasPendingAssertions,
-  isolateAbandonedAssertions,
-  takePendingAssertionErrors,
-} from '../pendingAssertions';
+import {takeAssertionErrors} from '../pendingAssertions';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
@@ -383,11 +379,6 @@ const handleSnapshotStateAfterRetry =
 // Exported for direct access from unit tests.
 export const eventHandler = async (event: Circus.Event): Promise<void> => {
   switch (event.name) {
-    case 'run_start': {
-      // Not earlier, since assertions outside tests and hooks belong to no test.
-      jestExpect.setState({pendingAssertions: []});
-      break;
-    }
     case 'test_start': {
       jestExpect.setState({
         // Assertions made before the test, for example in `beforeAll`, don't
@@ -404,9 +395,11 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_started': {
       const context = event.test.concurrent && getTestExecutionContext();
       if (context) {
+        const state = jestExpect.getState();
         const matcherState = {
-          ...jestExpect.getState(),
+          ...state,
           currentTestName: getTestID(event.test),
+          suppressedErrors: [...state.suppressedErrors],
           testFailing: event.test.failing,
         };
         jestExpect.setState({
@@ -416,33 +409,20 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
           isExpectingAssertions: false,
           isExpectingAssertionsError: undefined,
           numPassingAsserts: 0,
-          pendingAssertions: [],
-          suppressedErrors: [],
         });
+        // Not a new list, since code that outlives its test keeps using this one.
+        state.suppressedErrors.length = 0;
         context.matcherState = matcherState;
       }
       break;
     }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
-      // The error of a `test.failing` test that failed isn't in the list.
-      const hasFailed = event.test.errors.length > 0 || event.test.failing;
-      const hadPending = hasPendingAssertions();
+      const hasFailed = event.test.errors.length > 0;
       _addSuppressedErrors(event.test);
-      event.test.errors.push(...takePendingAssertionErrors('test', hasFailed));
-      _addExpectedAssertionErrors(event.test);
-      isolateAbandonedAssertions(hadPending);
+      event.test.errors.push(...takeAssertionErrors('test', hasFailed));
       break;
     }
-  }
-};
-
-const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
-  const {isExpectingAssertions} = jestExpect.getState();
-  const failures = jestExpect.extractExpectedAssertionsErrors();
-  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-  if (!isExpectingAssertions || test.errors.length === 0) {
-    test.errors.push(...failures.map(failure => failure.error));
   }
 };
 

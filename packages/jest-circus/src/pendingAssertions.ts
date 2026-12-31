@@ -9,59 +9,72 @@ import {jestExpect} from '@jest/expect';
 import {getTestExecutionContext} from './testExecutionContext';
 
 /**
- * Returns an error for each assertion that still waits for a promise, now that
- * its test or hook ended. One that already failed, for example with a timeout,
- * may have been waiting for the assertion, so that gets no other error.
+ * Returns the errors of a test or hook that ended before its assertions
+ * finished, or that made fewer or more assertions than it expected. One that
+ * already failed, for example with a timeout, may have been waiting for an
+ * unfinished assertion, so that gets no other error.
  */
-export const takePendingAssertionErrors = (
+export const takeAssertionErrors = (
   endedBlock: 'hook' | 'test',
   hasFailed: boolean,
 ): Array<Error> => {
-  const {pendingAssertions = []} = jestExpect.getState();
-  jestExpect.setState({pendingAssertions: []});
+  const context = getTestExecutionContext();
+  const pendingAssertions = context?.pendingAssertions ?? [];
 
   const errors: Array<Error> = [];
-  for (const pending of pendingAssertions) {
+  let hadPending = false;
+  let firstNestedId = Infinity;
+  // Backwards, since a matcher makes its assertions before its own is added.
+  for (let index = pendingAssertions.length - 1; index >= 0; index--) {
+    const pending = pendingAssertions[index];
     if (!pending) {
       continue;
     }
-    const {error, promise} = pending;
-    pending.abandoned = true;
+    hadPending = true;
     // The test fails either way, so a later failure must not end the process.
-    Promise.resolve(promise).catch(() => undefined);
-    if (hasFailed) {
+    Promise.resolve(pending.promise).catch(() => undefined);
+    if (hasFailed || !pending.error || pending.id >= firstNestedId) {
       continue;
     }
-    error.message = `The ${endedBlock} ended before this assertion finished. Add \`await\` before \`expect\`, or return the promise.`;
-    errors.push(error);
+    firstNestedId = pending.firstNestedId;
+    // A new error, since `expect` changes its own if the assertion fails later.
+    const message = `The ${endedBlock} ended before this assertion finished. Make sure that the ${endedBlock} waits for it, usually with \`await\` before \`expect\`.`;
+    const error = new Error(message);
+    error.stack = pending.error.stack?.replace(
+      /^Error:?\s*\n/,
+      `Error: ${message}\n`,
+    );
+    pending.error = null;
+    errors.unshift(error);
+  }
+
+  const {isExpectingAssertions} = jestExpect.getState();
+  const failures = jestExpect.extractExpectedAssertionsErrors();
+  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
+  if (!isExpectingAssertions || (!hasFailed && errors.length === 0)) {
+    errors.push(...failures.map(({error}) => error));
+  }
+
+  if (context && hadPending) {
+    // The unfinished code can go on during the next test, for example in an
+    // async matcher, and `expect` calls there must not count for that test. The
+    // list of suppressed errors stays the same, so the test that runs then still
+    // reports a failure there that doesn't throw. Otherwise nothing would.
+    context.matcherState = {...jestExpect.getState()};
   }
   return errors;
 };
 
 /**
- * Gives a test or hook that ended before an assertion finished its own state.
- * Its code can go on during the next test, for example in an async matcher, and
- * `expect` calls there must not count for that test. It keeps the same list of
- * suppressed errors, so the test that runs then still reports a failure there
- * that doesn't throw. Otherwise nothing would.
+ * A `test.failing` test that failed may have been waiting for its unfinished
+ * assertions. Those of its hooks are from before `firstIndex`, or come later.
  */
-export const isolateAbandonedAssertions = (hadPending: boolean): void => {
-  const context = getTestExecutionContext();
-  if (hadPending && context) {
-    context.matcherState = {
-      ...jestExpect.getState(),
-      pendingAssertions: [],
-    };
-  }
-};
-
-export const hasPendingAssertions = (): boolean => {
-  const {pendingAssertions = []} = jestExpect.getState();
-  // Not `some`, since a test can mock the methods of built-ins.
-  for (const pending of pendingAssertions) {
+export const ignorePendingAssertions = (firstIndex: number): void => {
+  const pendingAssertions = getTestExecutionContext()?.pendingAssertions ?? [];
+  for (let index = firstIndex; index < pendingAssertions.length; index++) {
+    const pending = pendingAssertions[index];
     if (pending) {
-      return true;
+      pending.error = null;
     }
   }
-  return false;
 };

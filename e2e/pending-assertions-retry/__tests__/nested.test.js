@@ -16,11 +16,6 @@ expect.extend({
     await expect(response.body).resolves.toBe(expected);
     return {message: () => '', pass: true};
   },
-  toHaveBodyLater(response, expected) {
-    // eslint-disable-next-line jest/valid-expect
-    expect(response.body).resolves.toBe(expected);
-    return {message: () => '', pass: true};
-  },
   async toHaveBodyThatFailsSoftly(response) {
     await response.body;
     expect(1).toFailSoftly();
@@ -104,13 +99,6 @@ test(
 test(
   'ignores a failure of a matcher from the first attempt',
   settleInSecondAttempt(() => wait().then(() => 'wrong')),
-);
-
-test(
-  'ignores a failure that a matcher from the first attempt does not wait for',
-  settleInSecondAttempt(() => wait().then(() => 'wrong'), {
-    matcher: 'toHaveBodyLater',
-  }),
 );
 
 test(

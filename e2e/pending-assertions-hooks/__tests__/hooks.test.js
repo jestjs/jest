@@ -30,6 +30,30 @@ describe('beforeAll', () => {
   test('needs the hook', () => {});
 });
 
+describe('beforeAll that expects assertions', () => {
+  beforeAll(() => {
+    expect.hasAssertions();
+    expect(neverSettles).resolves.toBe(1);
+  });
+
+  test('is not told that there was no assertion', () => {});
+});
+
+describe('beforeAll with an assertion that fails later', () => {
+  const {promise, reject} = Promise.withResolvers();
+
+  beforeAll(() => {
+    expect(promise).resolves.toBe(1);
+  });
+
+  afterAll(async () => {
+    reject(new Error('failed later'));
+    await Promise.resolve();
+  });
+
+  test('gets no other message', () => {});
+});
+
 describe('beforeAll that throws', () => {
   beforeAll(() => {
     expect(neverSettles).resolves.toBe('before an error');

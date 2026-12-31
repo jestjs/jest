@@ -19,3 +19,27 @@ test.failing('does not await an assertion', () => {
   // eslint-disable-next-line jest/valid-expect
   expect(neverSettles).resolves.toBe(1);
 });
+
+describe('with a hook that does not await an assertion', () => {
+  const fail = () => {
+    throw new Error('expected');
+  };
+
+  describe('beforeEach', () => {
+    beforeEach(() => {
+      // eslint-disable-next-line jest/valid-expect
+      expect(neverSettles).resolves.toBe(1);
+    });
+
+    test.failing('after beforeEach', fail);
+  });
+
+  describe('afterEach', () => {
+    afterEach(() => {
+      // eslint-disable-next-line jest/valid-expect
+      expect(neverSettles).resolves.toBe(1);
+    });
+
+    test.failing('before afterEach', fail);
+  });
+});

@@ -9,11 +9,18 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import type {MatcherState} from '@jest/expect';
 import type {Circus} from '@jest/types';
 
+type PendingAssertions = ReturnType<
+  NonNullable<MatcherState['currentPendingAssertions']>
+>;
+
 type TestExecutionContext = {
   hook?: Circus.Hook;
   matcherState?: MatcherState;
   // Restarts the timer of the test or hook that is running.
   onTimeoutChange?: () => void;
+  // Assertions that wait for a promise. Each test and hook has its own list, so
+  // code that goes on after it adds none to the test that runs then.
+  pendingAssertions?: PendingAssertions;
   test?: Circus.TestEntry;
   // Set by `jest.setTimeout()`, for this test and its hooks only.
   testTimeout?: number;

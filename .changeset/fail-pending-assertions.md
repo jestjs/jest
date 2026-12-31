@@ -1,5 +1,5 @@
 ---
-expect: major
+expect: minor
 jest-circus: major
 ---
 

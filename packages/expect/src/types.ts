@@ -65,17 +65,28 @@ export interface MatcherUtils {
 }
 
 export type PendingAssertion = {
-  /** Has the stack of the `expect` call. */
-  error: Error;
+  /** Has the stack of the `expect` call. `null` if it was reported or ignored. */
+  error: Error | null;
+  /**
+   * Assertions from this ID up to `id` were made by this one's matcher, which
+   * usually waits for them.
+   */
+  firstNestedId: number;
+  id: number;
   promise?: Promise<any>;
-  /** The test ended before the assertion finished. */
-  abandoned?: boolean;
 };
 
 export interface MatcherState {
   assertionCalls: number;
   currentConcurrentTestName?: () => string | undefined;
   currentConcurrentTestState?: () => MatcherState | undefined;
+  /**
+   * Returns the list for assertions that wait for a promise, or `undefined` if
+   * the running code belongs to no test or hook. An assertion that finished
+   * leaves `undefined` in the list.
+   */
+  currentPendingAssertions?: () =>
+    Array<PendingAssertion | undefined> | undefined;
   /**
    * Stable identity of the currently running test: the same object across the
    * retries of one test, a different object for every other test, even when
@@ -91,12 +102,6 @@ export interface MatcherState {
   isExpectingAssertionsError?: Error;
   isNot?: boolean;
   numPassingAsserts: number;
-  /**
-   * Assertions that wait for a promise. Only set by a test runner that checks
-   * them, because an assertion that never finishes would stay here forever. One
-   * that finished leaves `undefined`.
-   */
-  pendingAssertions?: Array<PendingAssertion | undefined>;
   promise?: string;
   suppressedErrors: Array<Error>;
   testPath?: string;

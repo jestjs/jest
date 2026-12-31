@@ -44,6 +44,10 @@ expect.extend({
     await promise;
     throw new Error('thrown late');
   },
+  async toWaitFor(promise, value) {
+    await expect(promise).resolves.toBe(value);
+    return {message: () => '', pass: true};
+  },
 });
 
 test('starts an assertion that never settles', () => {
@@ -65,12 +69,20 @@ test('lets it fail', async () => {
   await later();
 });
 
-test('starts assertions that pass, and one that fails without throwing', () => {
+test('starts an assertion with the wrong result', () => {
+  expect(settledLater()).rejects.toBe(1);
+});
+
+test('settles it the wrong way', async () => {
+  settle(1);
+  await later();
+});
+
+test('starts assertions that pass', () => {
   const promise = settledLater();
   expect(promise).resolves.toBe(1);
   expect(promise).resolves.toPassLater();
   expect(promise).resolves.toPassWithCheck();
-  expect(promise).resolves.toFailSoftly();
 });
 
 test('does not count them', async () => {
@@ -78,6 +90,19 @@ test('does not count them', async () => {
   settle(1);
   await later();
   await later();
+});
+
+test('starts an assertion that fails without throwing', () => {
+  expect(settledLater()).resolves.toFailSoftly();
+});
+
+test('gets the failure, since nothing else would report it', async () => {
+  settle(1);
+  await later();
+});
+
+test('starts a matcher that makes an assertion', () => {
+  expect(settledLater()).toWaitFor(1);
 });
 
 test('starts an async matcher', () => {
@@ -133,5 +158,28 @@ test('failures that the test handles', async () => {
 test('async matcher after resolves, not awaited, but finished', async () => {
   expect(Promise.resolve(1)).resolves.toPassLater();
   await later();
+  await later();
+});
+
+test('times out before it makes an assertion', async () => {
+  await settledLater();
+  expect(new Promise(() => {})).resolves.toBe(1);
+}, 50);
+
+test('is not blamed for the assertion after the timeout', async () => {
+  settle();
+  await later();
+});
+
+test('does not await a helper', () => {
+  const helper = async () => {
+    await settledLater();
+    expect(new Promise(() => {})).resolves.toBe(1);
+  };
+  helper();
+});
+
+test('is not blamed for the assertion of the helper', async () => {
+  settle();
   await later();
 });

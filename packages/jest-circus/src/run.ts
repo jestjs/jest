@@ -10,9 +10,8 @@ import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
 import {
-  hasPendingAssertions,
-  isolateAbandonedAssertions,
-  takePendingAssertionErrors,
+  ignorePendingAssertions,
+  takeAssertionErrors,
 } from './pendingAssertions';
 import shuffleArray, {
   type RandomNumberGenerator,
@@ -64,6 +63,8 @@ const run = async (): Promise<Circus.RunResult> => {
       return test ? getTestID(test) : undefined;
     },
     currentConcurrentTestState: () => getTestExecutionContext()?.matcherState,
+    currentPendingAssertions: () =>
+      getTestExecutionContext()?.pendingAssertions,
     currentTestIdentity: () => {
       return getTestExecutionContext()?.test;
     },
@@ -389,7 +390,7 @@ const _runTest = async (
   test: Circus.TestEntry,
   parentSkipped: boolean,
 ): Promise<void> =>
-  runInTestExecutionContext({test}, () =>
+  runInTestExecutionContext({pendingAssertions: [], test}, () =>
     _runTestInContext(test, parentSkipped),
   );
 
@@ -469,13 +470,10 @@ const _callCircusHook = async ({
   if (!test) {
     // Assertions of a `beforeEach` or `afterEach` belong to the test.
     const hasThrown = errors.length > 0;
-    const failures = jestExpect.extractExpectedAssertionsErrors();
+    const assertionErrors = takeAssertionErrors('hook', hasThrown);
     if (!hasThrown) {
-      errors.push(...failures.map(({error}) => error));
+      errors.push(...assertionErrors);
     }
-    const hadPending = hasPendingAssertions();
-    errors.push(...takePendingAssertionErrors('hook', hasThrown));
-    isolateAbandonedAssertions(hadPending);
   }
 
   if (errors.length === 0) {
@@ -496,7 +494,7 @@ const _callCircusHookForDescribe = async (
   describeBlock: Circus.DescribeBlock,
   hook: Circus.Hook,
 ): Promise<void> =>
-  runInTestExecutionContext({hook}, () =>
+  runInTestExecutionContext({hook, pendingAssertions: []}, () =>
     _callCircusHook({describeBlock, hook}),
   );
 
@@ -511,6 +509,8 @@ const _callCircusTest = async (
     return; // We don't run the test if there's already an error in before hooks.
   }
 
+  const firstPendingIndex =
+    getTestExecutionContext()?.pendingAssertions?.length ?? 0;
   try {
     await callAsyncCircusFn(test, testContext, {isHook: false});
     if (test.failing) {
@@ -526,6 +526,7 @@ const _callCircusTest = async (
     }
   } catch (error) {
     if (test.failing) {
+      ignorePendingAssertions(firstPendingIndex);
       await dispatch({name: 'test_fn_success', test});
     } else {
       await dispatch({error, name: 'test_fn_failure', test});

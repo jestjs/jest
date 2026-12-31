@@ -177,102 +177,60 @@ const getMessage = (message?: () => string) =>
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
-// Runs a part of an assertion that waited for a promise. If its test ended, it
-// doesn't count for the test that runs now.
-const runForAssertion = <T>(
-  pending: PendingAssertion | undefined,
-  run: () => T,
-): T => {
-  if (!pending?.abandoned) {
-    return run();
-  }
-  const {
-    assertionCalls,
-    numPassingAsserts,
-    pendingAssertions,
-    suppressedErrors,
-  } = getState();
-  const errors: Array<Error> = [];
-  // A custom matcher can make assertions too. They aren't part of the test that
-  // runs now either.
-  const nestedAssertions: Array<PendingAssertion | undefined> = [];
-  setState({pendingAssertions: nestedAssertions, suppressedErrors: errors});
-  let result: T;
-  try {
-    result = run();
-  } finally {
-    setState({
-      assertionCalls,
-      numPassingAsserts,
-      pendingAssertions,
-      suppressedErrors,
-    });
-    for (const nested of nestedAssertions) {
-      if (!nested) {
-        continue;
-      }
-      nested.abandoned = true;
-      // The matcher may not wait for it, and no test reports it any more.
-      Promise.resolve(nested.promise).catch(() => undefined);
-    }
-  }
-  if (errors.length > 0) {
-    // No test reports this error any more, but a retry can await the assertion.
-    if (isPromise(result)) {
-      // An async matcher that is still running, and can fail with its own error.
-      return result.then(() => {
-        throw errors[0];
-      }) as T;
-    }
-    throw errors[0];
-  }
-  return result;
-};
+// How many assertions have waited for a promise so far.
+let numWaitingAssertions = 0;
 
-// Runs an assertion that waits for a promise. The test that made the assertion
-// fails if it ends before the assertion does.
+// Runs an assertion that waits for a promise. A test runner can report it if
+// its test ends first.
 const waitForPromise = (
   promise: Promise<any>,
   error: JestAssertionError,
-  onResolved: (value: any, pending?: PendingAssertion) => unknown,
-  onRejected: (error: any, pending?: PendingAssertion) => unknown,
+  onResolved: (value: any) => unknown,
+  onRejected: (error: any) => unknown,
+  firstNestedId = numWaitingAssertions,
 ) => {
-  const {pendingAssertions} = getState();
+  const pendingAssertions = getState().currentPendingAssertions?.();
   if (!pendingAssertions) {
-    return promise.then(
-      value => onResolved(value),
-      error_ => onRejected(error_),
-    );
+    return promise.then(onResolved, onRejected);
   }
 
-  const pending: PendingAssertion = {error};
+  const pending: PendingAssertion = {
+    error,
+    firstNestedId,
+    id: numWaitingAssertions++,
+  };
   const index = pendingAssertions.length;
   const finish = () => {
     pendingAssertions[index] = undefined;
   };
-  const finishAfter = (handler: typeof onResolved) => (value: any) => {
+  const fail = (thrown: unknown): never => {
+    finish();
+    if (!pending.error) {
+      // The stack was read for a report, before the error had this message.
+      const {message, stack} = error;
+      error.stack = stack?.replace(
+        /^Error:?\s*\n/,
+        () => `Error: ${message}\n`,
+      );
+    }
+    throw thrown;
+  };
+  const finishAfter = (handler: (value: any) => unknown) => (value: any) => {
     let result: unknown;
     try {
-      result = runForAssertion(pending, () => handler(value, pending));
+      result = handler(value);
     } catch (error_) {
-      finish();
-      throw error_;
+      return fail(error_);
     }
     if (!isPromise(result)) {
       finish();
       return result;
     }
     // An async matcher after `.resolves` or `.rejects` is still running.
-    return result.then(
-      value => {
-        finish();
-        return value;
-      },
-      error_ => {
-        finish();
-        throw error_;
-      },
-    );
+    return result.then(value => {
+      finish();
+      return value;
+    }, fail);
   };
 
   // Not `push`, since a test can mock the methods of built-ins.
@@ -328,15 +286,11 @@ const makeResolveMatcher =
     return waitForPromise(
       actualWrapper,
       outerErr,
-      (result, pending) =>
-        makeThrowingMatcher(
-          matcher,
-          isNot,
-          'resolves',
-          result,
-          innerErr,
-          pending,
-        ).apply(null, args),
+      result =>
+        makeThrowingMatcher(matcher, isNot, 'resolves', result, innerErr).apply(
+          null,
+          args,
+        ),
       error => {
         outerErr.message =
           `${matcherUtils.matcherHint(
@@ -408,15 +362,11 @@ const makeRejectMatcher =
         }
         throw outerErr;
       },
-      (error, pending) =>
-        makeThrowingMatcher(
-          matcher,
-          isNot,
-          'rejects',
-          error,
-          innerErr,
-          pending,
-        ).apply(null, args),
+      error =>
+        makeThrowingMatcher(matcher, isNot, 'rejects', error, innerErr).apply(
+          null,
+          args,
+        ),
     );
   };
 
@@ -436,7 +386,6 @@ const makeThrowingMatcher = (
   promise: string,
   actual: any,
   err?: JestAssertionError,
-  promiseAssertion?: PendingAssertion,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
     throwIfTornDown(err);
@@ -520,6 +469,7 @@ const makeThrowingMatcher = (
     };
 
     try {
+      const firstNestedId = numWaitingAssertions;
       const potentialResult: ExpectationResult =
         matcher[INTERNAL_MATCHER_FLAG] === true
           ? matcher.call(matcherContext, actual, ...args)
@@ -547,12 +497,14 @@ const makeThrowingMatcher = (
         };
         // With `err`, this is part of a `.resolves` or `.rejects` assertion.
         return err
-          ? potentialResult.then(
-              aResult =>
-                runForAssertion(promiseAssertion, () => onResult(aResult)),
+          ? potentialResult.then(onResult, handleError)
+          : waitForPromise(
+              potentialResult,
+              asyncError,
+              onResult,
               handleError,
-            )
-          : waitForPromise(potentialResult, asyncError, onResult, handleError);
+              firstNestedId,
+            );
       }
       return processResult(potentialResult);
     } catch (error: any) {
