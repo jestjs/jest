@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {replacePathSepForRegex} from 'jest-regex-util';
 import {createPathRemapper} from '../createPathRemapper';
 
 test.each([
@@ -157,7 +158,11 @@ test.each([
 
 test.each([
   {current: '/my.repo/src/', pattern: '/app/src/', same: true},
-  {current: '/my\\.repo/(a|b)/', pattern: '/app/(a|b)/', same: true},
+  {
+    current: replacePathSepForRegex(String.raw`/my\.repo/(a|b)/`),
+    pattern: replacePathSepForRegex('/app/(a|b)/'),
+    same: true,
+  },
   {current: '^/my.repo/a|^/my.repo/b', pattern: '^/app/a|^/app/b', same: true},
   {current: '/my.repo/src/app/', pattern: '/app/src/app/', same: true},
   {current: '**/app/*.js', pattern: '**/app/*.js', same: true},
