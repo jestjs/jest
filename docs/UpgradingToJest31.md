@@ -136,6 +136,10 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
 
+### `sandboxInjectedGlobals` was removed
+
+Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if it is still there.
+
 ## Test Runner Behavior Changes
 
 ### The global object in `jest-environment-node`

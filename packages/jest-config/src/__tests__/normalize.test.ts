@@ -2423,6 +2423,19 @@ describe('logs a deprecation warning', () => {
     expect(console.warn).toMatchSnapshot();
   });
 
+  test("when 'sandboxInjectedGlobals' option is passed", async () => {
+    await normalize(
+      {
+        rootDir: '/root/',
+        // @ts-expect-error: Testing deprecated option
+        sandboxInjectedGlobals: ['Math'],
+      },
+      {} as Config.Argv,
+    );
+
+    expect(console.warn).toMatchSnapshot();
+  });
+
   test("when 'moduleLoader' option is passed", async () => {
     await normalize(
       {
