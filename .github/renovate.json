@@ -28,8 +28,8 @@
       "enabled": false
     },
     {
-      "description": "Aliases that must stay on Prettier 2",
-      "matchDepNames": ["prettier-2", "prettier-v2", "@types/prettier-v2"],
+      "description": "The alias that must stay on Prettier 2",
+      "matchDepNames": ["prettier-2"],
       "enabled": false
     },
     {
