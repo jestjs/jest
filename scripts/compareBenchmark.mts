@@ -329,15 +329,16 @@ async function compare(
     rounds: [],
   };
 
+  // First, because this install fails if `yarn.lock` is not up to date.
+  console.error(`Installing and building ${checkout.label}`);
+  await runVisibly(['install', '--immutable'], checkout.directory);
+  await runVisibly(['build:js'], checkout.directory);
+
   console.error(`Installing and building ${base.label}`);
   await run('git', ['worktree', 'add', '--detach', base.directory, baseCommit]);
   await runVisibly(['install', '--immutable'], base.directory);
   await runVisibly(['build:js'], base.directory);
   copyBenchmark(benchmark.file, base.directory);
-
-  console.error(`Installing and building ${checkout.label}`);
-  await runVisibly(['install', '--immutable'], checkout.directory);
-  await runVisibly(['build:js'], checkout.directory);
 
   for (let round = 1; round <= rounds; round++) {
     // The second side of a round often runs on a warmer machine.
