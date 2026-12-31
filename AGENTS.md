@@ -69,7 +69,7 @@ Some packages have a benchmark in `packages/<name>/__benchmarks__/test.mts`. The
 
 - A performance change to code that no case covers needs a new case. Extend the package's `test.mts` before you add another file.
 - Benchmark work that repeats per test, assertion, module or file, or that grows with the size of the input. Use a small and a large input, so that a cost that grows faster than the input shows.
-- Code that runs once per process needs no benchmark. Time whole runs of a small project with `hyperfine` instead. `benchmarks/test-file-overhead` is for the cost per test file: it runs 500 of them, which hides a one-time cost.
+- Code that runs once per process needs no benchmark of its own. Run `packages/jest-cli/__benchmarks__/test.mts`, which times whole runs of small projects. `benchmarks/test-file-overhead` is for the cost per test file: it runs 500 of them, which hides a one-time cost.
 
 **Before you write or change one**, read `benchmarks/AGENTS.md`.
 
