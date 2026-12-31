@@ -233,40 +233,46 @@ export const printPropertiesAndReceived = (
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
+type LinePair = {
+  a: Array<string>;
+  b: Array<string>;
+};
+
+// Gives each pair of common lines its own marker, and every other line a unique
+// one. The line diff of such markers takes linear time.
+//
 // Wrapping a value moves all its indented lines by the same number of spaces,
 // so a common line that moves by another number has changed content.
-const restoreMovedContent = (
-  aDisplay: Array<string>,
-  bDisplay: Array<string>,
-  aCompare: Array<string>,
-  bCompare: Array<string>,
-): Array<string> => {
-  const restored = [...aCompare];
+const alignLines = (display: LinePair, compare: LinePair): LinePair => {
+  const aligned: LinePair = {a: [], b: []};
   const shifts = new Set<number>();
-  let aIndex = 0;
-  let bIndex = 0;
 
-  for (const diff of diffLinesRaw(aCompare, bCompare)) {
-    if (diff[0] === DIFF_EQUAL) {
-      const shift = bDisplay[bIndex].length - aDisplay[aIndex].length;
-      const isIndented = aDisplay[aIndex] !== aCompare[aIndex];
+  for (const diff of diffLinesRaw(compare.a, compare.b)) {
+    const aIndex = aligned.a.length;
+    const bIndex = aligned.b.length;
+    let isCommon = diff[0] === DIFF_EQUAL;
+
+    if (isCommon) {
+      const shift = display.b[bIndex].length - display.a[aIndex].length;
+      const isIndented = display.a[aIndex] !== compare.a[aIndex];
       if (shift !== 0 && shifts.size > 0 && !shifts.has(shift)) {
-        restored[aIndex] = aDisplay[aIndex];
+        isCommon = false;
       } else if (isIndented) {
         shifts.add(shift);
       }
     } else {
       shifts.clear();
     }
+
     if (diff[0] !== DIFF_INSERT) {
-      aIndex += 1;
+      aligned.a.push(isCommon ? `common ${aIndex}` : `a ${aIndex}`);
     }
     if (diff[0] !== DIFF_DELETE) {
-      bIndex += 1;
+      aligned.b.push(isCommon ? `common ${aIndex}` : `b ${bIndex}`);
     }
   }
 
-  return restored;
+  return aligned;
 };
 
 export const printSnapshotAndReceived = (
@@ -359,19 +365,21 @@ export const printSnapshotAndReceived = (
         const hasMovedLine = aLines2.some(
           (line, i) => !unindented.has(line) && bCompareSet.has(aLines0[i]),
         );
-        let aCompare = aLines2.map(
+        const aCompare = aLines2.map(
           (line, i) => unindented.get(line) ?? aLines0[i],
         );
+        const display = {a: aLines2, b: bLines2};
+        let compare = {a: aCompare, b: bCompare};
         if (hasMovedLine) {
-          aCompare = restoreMovedContent(aLines2, bLines2, aCompare, bCompare);
+          compare = alignLines(display, compare);
         }
 
-        if (aCompare.join('\n') !== bCompare.join('\n')) {
+        if (compare.a.join('\n') !== compare.b.join('\n')) {
           return diffLinesUnified2(
             aLines2,
             bLines2,
-            aCompare,
-            bCompare,
+            compare.a,
+            compare.b,
             options,
           );
         }
