@@ -25,6 +25,7 @@ import BaseReporter from './BaseReporter';
 import Status from './Status';
 import getResultHeader from './getResultHeader';
 import getSnapshotStatus from './getSnapshotStatus';
+import isConsolePrinted from './isConsolePrinted';
 import type {ReporterOnStartOptions} from './types';
 
 type write = WriteStream['write'];
@@ -238,7 +239,7 @@ export default class DefaultReporter extends BaseReporter {
     }
 
     this.log(getResultHeader(result, this._globalConfig, config));
-    if (result.console && !(config.verbose ?? this._globalConfig.verbose)) {
+    if (result.console && !isConsolePrinted(config, this._globalConfig)) {
       this.log(
         `  ${TITLE_BULLET}Console\n\n${getConsoleOutput(result.console, config, this._globalConfig)}`,
       );

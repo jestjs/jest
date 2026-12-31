@@ -13,7 +13,6 @@ import type {
   TestCaseResult,
   TestContext,
   TestResult,
-  V8CoverageResult,
 } from '@jest/test-result';
 import type {Circus, Config} from '@jest/types';
 
@@ -81,11 +80,13 @@ export type RawCoverage =
   | {kind: 'istanbul'; data: FileCoverageData}
   | {
       kind: 'v8';
-      /** How often tests collected exactly the same coverage of the script. */
-      results: Array<{
-        count: number;
-        functions: V8CoverageResult[number]['result']['functions'];
-      }>;
+      /**
+       * `count` is how often tests collected exactly the same coverage.
+       * `functions` stays serialized, because there can be many of them.
+       */
+      results: Array<{count: number; functions: string}>;
+      /** The code of a script that Jest did not transform. */
+      source?: string;
       transform?: RawCoverageTransform;
       url: string;
     };

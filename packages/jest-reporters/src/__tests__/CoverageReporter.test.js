@@ -488,11 +488,16 @@ describe('getRawCoverage', () => {
 
   test('gives the coverage of a full run when it is added to another reporter', async () => {
     // The first two add up to equal counts in neighbouring blocks
-    const results = [getResult(1, 0), getResult(0, 1), getResult(0, 1)];
+    const results = [
+      getResult(1, 0),
+      getResult(0, 1),
+      getResult(0, 1),
+      getResult(0, 1),
+    ];
     const expected = await collect(results).getCoverageMap(new Set());
 
     const mergingReporter = createReporter();
-    for (const shard of [results.slice(0, 2), results.slice(2)]) {
+    for (const shard of [results.slice(0, 1), results.slice(1)]) {
       for (const coverage of collect(shard).getRawCoverage()) {
         mergingReporter.addRawCoverage(JSON.parse(JSON.stringify(coverage)));
       }
@@ -511,6 +516,39 @@ describe('getRawCoverage', () => {
 
     expect(others).toEqual([]);
     expect(coverage.results.map(({count}) => count)).toEqual([2, 1]);
+  });
+
+  test('keeps the code of a script that Jest did not transform', async () => {
+    const file = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'jest-raw-coverage-')),
+      'generated.js',
+    );
+    fs.writeFileSync(file, code);
+    const {result} = getResult(1);
+    const saved = [
+      ...collect([{result: {...result, url: file}}]).getRawCoverage(),
+    ];
+    fs.rmSync(path.dirname(file), {recursive: true});
+
+    expect(saved).toEqual([expect.objectContaining({source: code})]);
+    expect(saved[0]).not.toHaveProperty('transform');
+
+    const reporter = createReporter();
+    reporter.addRawCoverage(saved[0]);
+    const map = await reporter.getCoverageMap(new Set());
+    expect(map.files()).toEqual([file]);
+  });
+
+  test('leaves out a script with a broken source map', () => {
+    const {codeTransformResult, result} = getResult(1);
+    const broken = {
+      codeTransformResult: {...codeTransformResult, sourceMapPath: __filename},
+      result: {...result, url: path.resolve('broken.js')},
+    };
+
+    const saved = [...collect([broken, getResult(1)]).getRawCoverage()];
+
+    expect(saved.map(({url: savedUrl}) => savedUrl)).toEqual([url]);
   });
 });
 

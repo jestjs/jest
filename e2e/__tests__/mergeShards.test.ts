@@ -7,10 +7,9 @@
 
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
-import {gunzipSync, gzipSync} from 'node:zlib';
 import * as fs from 'graceful-fs';
 import {tryRealpath} from 'jest-util';
-import {cleanup, copyDir} from '../Utils';
+import {cleanup, copyDir, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
 const FIXTURE = path.resolve(__dirname, '../merge-shards');
@@ -65,12 +64,6 @@ const merge = (project: string, args: Array<string> = []) =>
 
 const shardFile = (project: string, name: string) =>
   path.join(project, 'jest-shards', `shard-${name}.jsonl.gz`);
-
-const readShardFile = (file: string) =>
-  gunzipSync(fs.readFileSync(file)).toString();
-
-const writeShardFile = (file: string, content: string) =>
-  fs.writeFileSync(file, gzipSync(content));
 
 const readJson = (...filePath: Array<string>) =>
   JSON.parse(fs.readFileSync(path.join(...filePath), 'utf8'));
@@ -192,7 +185,7 @@ test.each(['babel', 'v8'])(
       output.testResults.map(({name}: {name: string}) => name);
     expect(getNames(merged)).toEqual(getNames(expected));
 
-    // Stack traces keep the directory of the machine that ran the test
+    // Stack traces of errors keep the directory of the machine that ran the test
     const withoutCheckout = (value: unknown) =>
       JSON.parse(
         JSON.stringify(value).replaceAll(
@@ -378,94 +371,17 @@ describe('shards that cannot be merged', () => {
     expect(exitCode).toBe(1);
   };
 
-  const saveBoth = (args: Array<string> = []) => {
+  const saveBoth = () => {
     const project = createProject();
-    saveShard(project, '1/2', [ONLY_PASSING, ...args]);
-    saveShard(project, '2/2', [ONLY_PASSING, ...args]);
+    saveShard(project, '1/2', [ONLY_PASSING]);
+    saveShard(project, '2/2', [ONLY_PASSING]);
     return project;
   };
 
-  const editHeader = (
-    project: string,
-    name: string,
-    edit: (header: Record<string, unknown>) => Record<string, unknown>,
-  ) => {
-    const file = shardFile(project, name);
-    const [header, ...records] = readShardFile(file).split('\n');
-    writeShardFile(
-      file,
-      [JSON.stringify(edit(JSON.parse(header))), ...records].join('\n'),
-    );
-  };
-
-  test('no, missing, duplicated and mixed shards', () => {
-    const project = createProject();
-    expectError(project, 'No shards found in');
-
-    saveShard(project, '2/3', [ONLY_PASSING]);
-    expectError(project, 'Missing shards 1/3, 3/3 in');
-
-    const copy = path.join(project, 'jest-shards/copy.jsonl.gz');
-    fs.copyFileSync(shardFile(project, '2-3'), copy);
-    expectError(project, 'The same shard was found more than once:\n  2/3: ');
-    fs.rmSync(copy);
-
-    saveShard(project, '1/2', [ONLY_PASSING]);
-    expectError(
-      project,
-      `with different shard counts:\n  1/2: ${shardFile(project, '1-2')}\n  2/3: ${shardFile(project, '2-3')}`,
-    );
-  });
-
-  test('another Jest version, other projects and a truncated file', () => {
+  test('shards of other projects', () => {
     const project = saveBoth();
-    const file = shardFile(project, '1-2');
-    const content = readShardFile(file);
-
-    editHeader(project, '1-2', header => ({...header, jestVersion: '1.2.3'}));
-    expectError(project, 'was saved by Jest 1.2.3');
-
-    writeShardFile(file, content.slice(0, content.lastIndexOf('{')));
-    expectError(project, `${file} is incomplete.`);
-
-    fs.writeFileSync(file, gzipSync(content).subarray(0, -20));
-    expectError(project, `${file} is damaged.`);
-
-    writeShardFile(file, content);
     const {stderr} = merge(project, ['--selectProjects=plain']);
     expect(stderr).toContain('The projects of shards 1/2, 2/2 differ');
-  });
-
-  test('parts that only some shards saved', () => {
-    const project = saveBoth(['--coverage']);
-
-    saveShard(project, '2/2', [ONLY_PASSING]);
-    expectError(project, 'Coverage is missing from shard 2/2');
-
-    saveShard(project, '2/2', [
-      ONLY_PASSING,
-      '--coverage',
-      '--saveShard=coverage',
-    ]);
-    expectError(project, 'Test results are missing from shard 2/2');
-  });
-
-  test('different coverage settings', () => {
-    const project = createProject();
-    for (const [shard, provider] of [
-      ['1/2', 'babel'],
-      ['2/2', 'v8'],
-    ]) {
-      saveShard(project, shard, [
-        ONLY_PASSING,
-        '--coverage',
-        `--coverageProvider=${provider}`,
-      ]);
-    }
-    expectError(
-      project,
-      'Shards 1/2 and 2/2 collected coverage with a different `coverageProvider`.',
-    );
   });
 
   test('a shard that crashed after an earlier run', () => {
@@ -500,6 +416,133 @@ test('--bail saves an incomplete shard', () => {
   expect(merge(project).stderr).toContain(
     'The coverage of shard 1/1 is incomplete, because `--bail` stopped the run.',
   );
+});
+
+describe('in a small project', () => {
+  const FAILING = `
+    test('fails', () => {
+      console.log('x'.repeat(200_000));
+      expect(1).toBe(2);
+    });
+  `;
+
+  const createSmallProject = (
+    files: Record<string, string>,
+    config: Record<string, unknown> = {},
+  ) => {
+    const project = path.join(DIR, 'small');
+    writeFiles(project, {
+      'package.json': JSON.stringify({
+        jest: {testEnvironment: 'node', ...config},
+      }),
+      ...files,
+    });
+    return project;
+  };
+
+  test('--bail saves the shard when several workers fail at once', () => {
+    const project = createSmallProject(
+      Object.fromEntries(
+        Array.from({length: 8}, (_, index) => [
+          `test${index}.test.js`,
+          FAILING,
+        ]),
+      ),
+    );
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      cleanup(path.join(project, 'jest-shards'));
+      saveShard(project, '1/1', ['--bail', '--maxWorkers=4', '--no-cache']);
+      expect(fs.existsSync(shardFile(project, '1-1'))).toBe(true);
+    }
+    expect(merge(project).stderr).toMatch(/Test Suites: .*failed.* of 8 total/);
+  });
+
+  test.each([
+    {args: ['--verbose'], files: ['a', 'b']},
+    {args: [], files: ['a']},
+  ])('prints console output with $args and files $files', ({args, files}) => {
+    const project = createSmallProject(
+      Object.fromEntries(
+        files.map(name => [
+          `${name}.test.js`,
+          `test('logs', () => console.log('from ${name}'));`,
+        ]),
+      ),
+    );
+    saveShard(project, '1/1');
+
+    const {exitCode, stderr} = merge(project, args);
+
+    for (const name of files) {
+      expect(stderr).toContain(`from ${name}`);
+    }
+    expect(stderr).toContain('✓ logs');
+    expect(exitCode).toBe(0);
+  });
+
+  test('--json and testResultsProcessor get the open handles of the shards', () => {
+    const project = createSmallProject(
+      {
+        'a.test.js':
+          "test('a', () => { require('http').createServer().listen(0); });",
+        'processor.js':
+          "module.exports = results => { console.log('handles: ' + results.openHandles.length); return results; };",
+      },
+      {testResultsProcessor: '<rootDir>/processor.js'},
+    );
+    saveShard(project, '1/1', ['--detectOpenHandles', '--forceExit']);
+
+    const {stderr, stdout} = merge(project, WRITE_OUTPUT);
+
+    expect(stdout).toContain('handles: 1');
+    expect(readJson(project, 'output.json').openHandles).toEqual([
+      expect.objectContaining({message: 'TCPSERVERWRAP'}),
+    ]);
+    expect(stderr).toContain('1 open handle');
+  });
+
+  test('a merge runs neither `git` nor the setup of a filter', () => {
+    const project = createSmallProject({
+      'a.test.js': "test('a', () => {});",
+      'filter.js':
+        "module.exports = paths => ({filtered: paths.map(test => ({test}))}); module.exports.setup = () => console.log('filter setup');",
+    });
+    saveShard(project, '1/1');
+
+    const {exitCode, stdout} = merge(project, [
+      '--changedSince=no-such-branch',
+      '--filter=<rootDir>/filter.js',
+    ]);
+
+    expect(stdout).not.toContain('filter setup');
+    expect(exitCode).toBe(0);
+  });
+
+  test('reads and writes --shardDirectory', () => {
+    const project = createSmallProject({
+      'a.test.js': "test('a', () => {});",
+    });
+    saveShard(project, '1/1', ['--shardDirectory=saved']);
+
+    expect(fs.existsSync(path.join(project, 'saved/shard-1-1.jsonl.gz'))).toBe(
+      true,
+    );
+    expect(merge(project, ['--shardDirectory=saved']).exitCode).toBe(0);
+  });
+
+  test('uses the exit code of the merge, and prints JSON to stdout', () => {
+    const project = createSmallProject({'a.test.js': FAILING});
+    saveShard(project, '1/1');
+
+    const {exitCode, stdout} = merge(project, [
+      '--json',
+      '--testFailureExitCode=7',
+    ]);
+
+    expect(exitCode).toBe(7);
+    expect(JSON.parse(stdout).numFailedTests).toBe(1);
+  });
 });
 
 test('a shard without tests is saved only with --passWithNoTests', () => {

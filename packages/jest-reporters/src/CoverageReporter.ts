@@ -44,6 +44,8 @@ type V8Transform = RuntimeTransformResult & {sourceMap?: EncodedSourceMap};
 type V8Script = {
   // Serialized function coverage and its occurrence count.
   coverages: Map<string, number>;
+  /** Only set for a script of a saved shard that Jest did not transform. */
+  source?: string;
   transform: V8Transform | undefined;
   url: string;
 };
@@ -134,25 +136,22 @@ function trimTransform(
     : {...transform, originalCode};
 }
 
-function getRawTransform({
+function getRawCode({
   transform,
   url,
-}: V8Script): RawCoverageTransform | undefined {
+}: V8Script): Pick<Extract<RawCoverage, {kind: 'v8'}>, 'source' | 'transform'> {
   if (transform) {
     const {code, originalCode} = transform;
-    return trimTransform(code, originalCode, readSourceMap(transform));
+    return {
+      transform: trimTransform(code, originalCode, readSourceMap(transform)),
+    };
   }
 
-  if (!fs.existsSync(url)) {
-    return undefined;
-  }
-
-  const code = fs.readFileSync(url, 'utf8');
-  return trimTransform(code, code);
+  return fs.existsSync(url) ? {source: fs.readFileSync(url, 'utf8')} : {};
 }
 
 async function loadV8Converter(
-  {transform, url}: V8Script,
+  {source: savedSource, transform, url}: V8Script,
   sourceMap: EncodedSourceMap | undefined,
 ) {
   if (transform && sourceMap) {
@@ -165,7 +164,7 @@ async function loadV8Converter(
     return converter;
   }
 
-  const source = transform?.code ?? fs.readFileSync(url, 'utf8');
+  const source = transform?.code ?? savedSource ?? fs.readFileSync(url, 'utf8');
 
   try {
     const converter = v8toIstanbul(url, 0, {source});
@@ -218,18 +217,29 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
-  // V8 offsets only line up when projects compile a file to the same code.
   private _addV8Coverage(
     codeTransformResult: V8Transform | undefined,
-    result: Pick<V8CoverageResult[number]['result'], 'functions' | 'url'>,
-    count = 1,
+    {functions, url}: V8CoverageResult[number]['result'],
   ): void {
-    const url = this._resolvePnpVirtual(result.url);
+    const {coverages} = this._findV8Script(url, codeTransformResult);
+    const key = JSON.stringify(functions);
+    coverages.set(key, (coverages.get(key) ?? 0) + 1);
+  }
+
+  // V8 offsets only line up when projects compile a file to the same code.
+  private _findV8Script(
+    scriptUrl: string,
+    codeTransformResult: V8Transform | undefined,
+    source?: string,
+  ): V8Script {
+    const url = this._resolvePnpVirtual(scriptUrl);
     const scripts = this._v8ScriptsByUrl.get(url) ?? [];
     this._v8ScriptsByUrl.set(url, scripts);
 
     let script = scripts.find(
-      ({transform}) => transform?.code === codeTransformResult?.code,
+      other =>
+        other.transform?.code === codeTransformResult?.code &&
+        other.source === source,
     );
 
     if (script) {
@@ -246,14 +256,14 @@ export default class CoverageReporter extends BaseReporter {
     } else {
       script = {
         coverages: new Map(),
+        source,
         transform: codeTransformResult,
         url,
       };
       scripts.push(script);
     }
 
-    const key = JSON.stringify(result.functions);
-    script.coverages.set(key, (script.coverages.get(key) ?? 0) + count);
+    return script;
   }
 
   /** Coverage of the files that tests loaded, before it is converted. */
@@ -266,13 +276,21 @@ export default class CoverageReporter extends BaseReporter {
     }
 
     for (const script of this._v8ScriptsByUrl.values().toArray().flat()) {
+      let rawCode: ReturnType<typeof getRawCode>;
+      try {
+        rawCode = getRawCode(script);
+      } catch {
+        // The error is logged when this run converts the script for its report.
+        continue;
+      }
+
       yield {
         kind: 'v8',
-        results: Array.from(script.coverages, ([key, count]) => ({
+        ...rawCode,
+        results: Array.from(script.coverages, ([functions, count]) => ({
           count,
-          functions: JSON.parse(key),
+          functions,
         })),
-        transform: getRawTransform(script),
         url: script.url,
       };
     }
@@ -284,14 +302,15 @@ export default class CoverageReporter extends BaseReporter {
       return;
     }
 
-    const {results, transform, url} = coverage;
+    const {results, source, transform, url} = coverage;
     const codeTransformResult: V8Transform | undefined = transform && {
       ...transform,
       originalCode: transform.originalCode ?? getSavedOriginalCode(transform),
       sourceMapPath: null,
     };
+    const {coverages} = this._findV8Script(url, codeTransformResult, source);
     for (const {count, functions} of results) {
-      this._addV8Coverage(codeTransformResult, {functions, url}, count);
+      coverages.set(functions, (coverages.get(functions) ?? 0) + count);
     }
   }
 
@@ -716,7 +735,7 @@ export default class CoverageReporter extends BaseReporter {
     if (shard && shard.shardCount > 1) {
       this.log(
         `Only the coverage of shard ${shard.shardIndex}/${shard.shardCount} was checked. ` +
-          'To check all shards together, add `--saveShard` to every shard, and run `jest --mergeShards` afterwards.',
+          `To check all shards together, ${saveShard === 'results' ? 'use `--saveShard` instead of `--saveShard=results` for' : 'add `--saveShard` to'} every shard, and run \`jest --mergeShards\` afterwards.`,
       );
     }
     this._setError(new Error(errors.join('\n')));
@@ -726,7 +745,7 @@ export default class CoverageReporter extends BaseReporter {
     script: V8Script,
     sourcesNotOnDisk: Map<string, string>,
   ): Promise<istanbulCoverage.CoverageMapData> {
-    const {coverages, transform, url} = script;
+    const {coverages, source: savedSource, transform, url} = script;
 
     try {
       const sourceMap = readSourceMap(transform);
@@ -772,7 +791,7 @@ export default class CoverageReporter extends BaseReporter {
         const source =
           sourceMap?.sourcesContent?.[index] ??
           (hasSingleSource || realPath === url
-            ? transform?.originalCode
+            ? (transform?.originalCode ?? savedSource)
             : undefined);
 
         if (source != null && !fs.existsSync(realPath)) {

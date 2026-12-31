@@ -27,7 +27,7 @@ import type TestSequencer from '@jest/test-sequencer';
 import type {Config} from '@jest/types';
 import type {ChangedFiles, ChangedFilesPromise} from 'jest-changed-files';
 import Resolver from 'jest-resolve';
-import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {preRunMessage, requireOrImportModule, tryRealpath} from 'jest-util';
 import {JestHook, type JestHookEmitter, type TestWatcher} from 'jest-watcher';
 import type FailedTestsCache from './FailedTestsCache';
 import SearchSource from './SearchSource';
@@ -168,8 +168,8 @@ type ProcessResultOptions = Pick<
   Config.GlobalConfig,
   'json' | 'outputFile' | 'testResultsProcessor'
 > & {
-  collectHandles?: HandleCollectionResult;
   onComplete?: (result: AggregatedResult) => void;
+  openHandles?: Array<Error>;
   outputStream: WriteStream;
 };
 
@@ -183,14 +183,10 @@ const processResults = async (
     onComplete,
     outputStream,
     testResultsProcessor,
-    collectHandles,
+    openHandles = [],
   } = options;
 
-  if (collectHandles) {
-    runResults.openHandles = await collectHandles();
-  } else {
-    runResults.openHandles = [];
-  }
+  runResults.openHandles = openHandles;
 
   if (testResultsProcessor) {
     const processor =
@@ -233,8 +229,6 @@ type RunJestOptions = {
   filter?: Filter;
 };
 
-const toSet = (values?: Array<string>) => values && new Set(values);
-
 // Like a run with a single test file, which prints every test.
 const withVerboseForSingleTest = (
   globalConfig: Config.GlobalConfig,
@@ -263,8 +257,15 @@ async function runMerge({
   | 'testWatcher'
 >): Promise<void> {
   const mergedShards = await readShards(globalConfig, contexts);
-  const {coverageSettings, hasResults, tests} = mergedShards;
+  const {
+    changedFiles,
+    hasResults,
+    openHandles,
+    sourcesRelatedToTestsInChangedFiles,
+    tests,
+  } = mergedShards;
 
+  preRunMessage.remove(outputStream);
   new CustomConsole(outputStream, outputStream).log(
     describeMergedShards(mergedShards),
   );
@@ -274,10 +275,8 @@ async function runMerge({
     {
       startRun,
       ...testSchedulerContext,
-      changedFiles: toSet(coverageSettings?.changedFiles),
-      sourcesRelatedToTestsInChangedFiles: toSet(
-        coverageSettings?.sourcesRelatedToTestsInChangedFiles,
-      ),
+      changedFiles,
+      sourcesRelatedToTestsInChangedFiles,
     },
     {mergedShards},
   );
@@ -286,6 +285,7 @@ async function runMerge({
   await processResults(results, {
     json: globalConfig.json,
     onComplete,
+    openHandles,
     outputFile: globalConfig.outputFile,
     outputStream,
     testResultsProcessor: hasResults
@@ -476,9 +476,12 @@ export default async function runJest({
     }
   }
 
-  globalConfig = withVerboseForSingleTest(globalConfig, allTests);
+  // Verbose output is printed and not saved, so the merge could not show it.
+  if (!shardWriter?.saves('results')) {
+    globalConfig = withVerboseForSingleTest(globalConfig, allTests);
+  }
 
-  let collectHandles;
+  let collectHandles: HandleCollectionResult | undefined;
 
   if (globalConfig.detectOpenHandles) {
     collectHandles = collectNodeHandles();
@@ -534,13 +537,14 @@ export default async function runJest({
     performance.mark('jest/globalTeardown:end');
   }
 
-  await shardWriter?.commit();
+  const openHandles = await collectHandles?.();
+  await shardWriter?.commit(openHandles);
 
   performance.mark('jest/processResults:start');
   await processResults(results, {
-    collectHandles,
     json: globalConfig.json,
     onComplete,
+    openHandles,
     outputFile: globalConfig.outputFile,
     outputStream,
     testResultsProcessor: globalConfig.testResultsProcessor,

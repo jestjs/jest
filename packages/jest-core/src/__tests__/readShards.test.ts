@@ -1,0 +1,142 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import {stripVTControlCharacters} from 'node:util';
+import {gunzipSync, gzipSync} from 'node:zlib';
+import * as fs from 'graceful-fs';
+import type {TestContext} from '@jest/test-result';
+import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
+import type {Config} from '@jest/types';
+import ShardWriter from '../ShardWriter';
+import readShards from '../readShards';
+
+let directory: string;
+let contexts: Array<TestContext>;
+
+beforeEach(() => {
+  directory = fs.mkdtempSync(path.join(tmpdir(), 'jest-read-shards-'));
+  contexts = [{config: makeProjectConfig({rootDir: directory})} as TestContext];
+});
+
+afterEach(() => {
+  fs.rmSync(directory, {force: true, recursive: true});
+});
+
+const getConfig = (
+  options: Partial<Config.GlobalConfig> = {},
+): Config.GlobalConfig => ({
+  ...makeGlobalConfig({rootDir: directory}),
+  shardDirectory: directory,
+  ...options,
+});
+
+const shardFile = (shardIndex: number, shardCount: number) =>
+  path.join(directory, `shard-${shardIndex}-${shardCount}.jsonl.gz`);
+
+const saveShard = async (
+  shardIndex: number,
+  shardCount: number,
+  options: Partial<Config.GlobalConfig> = {},
+) => {
+  const writer = new ShardWriter(
+    getConfig({
+      saveShard: 'all',
+      shard: {shardCount, shardIndex},
+      ...options,
+    }),
+    contexts,
+  );
+  writer.open([], {});
+  writer.end({bailed: false, duration: 1});
+  await writer.commit();
+  return shardFile(shardIndex, shardCount);
+};
+
+const expectError = async (message: string) => {
+  const error = await readShards(getConfig(), contexts).catch(
+    (error_: unknown) => error_,
+  );
+  expect(stripVTControlCharacters((error as Error).message)).toContain(message);
+};
+
+test('fails without shards, and names missing, duplicated and mixed ones', async () => {
+  await expectError(`No shards found in ${directory}`);
+
+  const file = await saveShard(2, 3);
+  await expectError(`Missing shards 1/3, 3/3 in ${directory}`);
+
+  const copy = path.join(directory, 'copy.jsonl.gz');
+  fs.copyFileSync(file, copy);
+  await expectError('The same shard was found more than once:\n  2/3: ');
+  fs.rmSync(copy);
+
+  const other = await saveShard(1, 2);
+  await expectError(
+    `with different shard counts:\n  1/2: ${other}\n  2/3: ${file}`,
+  );
+});
+
+test('fails for a shard from another Jest version', async () => {
+  const file = await saveShard(1, 1);
+  const [header, ...records] = gunzipSync(fs.readFileSync(file))
+    .toString()
+    .split('\n');
+  const otherHeader = {...JSON.parse(header), jestVersion: '1.2.3'};
+  fs.writeFileSync(
+    file,
+    gzipSync([JSON.stringify(otherHeader), ...records].join('\n')),
+  );
+
+  await expectError('was saved by Jest 1.2.3');
+});
+
+test('names files that are damaged, incomplete or not a shard', async () => {
+  const file = await saveShard(1, 1);
+  const content = gunzipSync(fs.readFileSync(file)).toString();
+
+  fs.writeFileSync(file, gzipSync(content.slice(0, content.lastIndexOf('{'))));
+  await expectError(`${file} is incomplete.`);
+
+  fs.writeFileSync(file, gzipSync(content).subarray(0, -20));
+  await expectError(`${file} is damaged.`);
+
+  for (const damaged of ['null\n', '{"type":\n']) {
+    fs.writeFileSync(file, gzipSync(damaged));
+    await expectError(`${file} is damaged.`);
+  }
+
+  fs.writeFileSync(file, gzipSync('{}\n'));
+  await expectError(`${file} is not a file saved by \`--saveShard\`.`);
+});
+
+test('gives the reason if a file cannot be read', async () => {
+  const file = shardFile(1, 1);
+  fs.mkdirSync(file);
+
+  await expectError(`${file} could not be read: EISDIR`);
+});
+
+test('fails if only some shards saved a part', async () => {
+  await saveShard(1, 2, {collectCoverage: true});
+
+  await saveShard(2, 2);
+  await expectError('Coverage is missing from shard 2/2');
+
+  await saveShard(2, 2, {collectCoverage: true, saveShard: 'coverage'});
+  await expectError('Test results are missing from shard 2/2');
+});
+
+test('fails if the coverage settings differ', async () => {
+  await saveShard(1, 2, {collectCoverage: true, coverageProvider: 'babel'});
+  await saveShard(2, 2, {collectCoverage: true, coverageProvider: 'v8'});
+
+  await expectError(
+    'Shards 1/2 and 2/2 ran with a different `coverageProvider`.',
+  );
+});

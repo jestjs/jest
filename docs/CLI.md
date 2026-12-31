@@ -318,7 +318,52 @@ Put the files of all shards into one directory first, by default `<rootDir>/jest
 
 What gets merged depends on what the shards saved, so `--coverage` is not needed. The command exits with an error if a shard is missing, or if the shards do not belong together.
 
-Run it in a checkout of the same commit, with the same config and the same version of Jest as the shards. The checkout can be in another directory. Flags that change the config of a project, such as `--selectProjects`, `--coveragePathIgnorePatterns` or `--testPathIgnorePatterns`, have to be repeated.
+Run it in a checkout of the same commit, with the same config and the same version of Jest as the shards. The checkout can be in another directory, but shards from Windows can only be merged on Windows, and shards from other systems only on those. Flags that change the config of a project, such as `--selectProjects`, `--coveragePathIgnorePatterns` or `--testPathIgnorePatterns`, have to be repeated.
+
+The merge has to run even if a shard failed. For example with GitHub Actions:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npx jest --coverage --shard=${{ matrix.shard }}/3 --saveShard
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: jest-shard-${{ matrix.shard }}
+          path: jest-shards
+
+  merge:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: jest-shards
+          pattern: jest-shard-*
+      - run: npx jest --mergeShards
+```
+
+If the shards saved only coverage, the merge calls no custom reporters and no [`testResultsProcessor`](Configuration.md#testresultsprocessor-string), and failed tests in the shards do not fail it.
+
+Files that no test loads are added to the coverage by the merge. A generated file that is not in the checkout of the merge is therefore missing from the report, unless a test loaded it.
+
+:::warning
+
+Do not merge shards from untrusted code, such as a pull request from a fork, in a job that has access to secrets. A manipulated shard can make the coverage report include any file that the job can read.
+
+:::
 
 ### `--noStackTrace`
 
@@ -464,7 +509,9 @@ Do not put a test path directly after `--saveShard`, because it would be read as
 
 :::note
 
-Reporters get the merged coverage as `coverageMap` in `onRunComplete`, but `coverage` and `v8Coverage` of a single test file are not saved. Open handles are only printed by the shard that found them.
+Reporters run in every shard and again in the merge, so an upload or an annotation happens twice unless you use other reporters for the shards.
+
+In the merge, they get the coverage as `coverageMap` in `onRunComplete`, but `coverage` and `v8Coverage` of a single test file are not saved. `startTime` is that of the earliest shard, and `seed` is that of the first one.
 
 :::
 
@@ -514,7 +561,7 @@ To get one report for all shards, and to check `coverageThreshold` for all of th
 
 ### `--shardDirectory=<path>`
 
-The directory where [`--saveShard`](#--saveshardcoverageresults) writes its file, and where [`--mergeShards`](#--mergeshards) reads the files of all shards. Defaults to `<rootDir>/jest-shards`.
+The directory where [`--saveShard`](#--saveshardcoverageresults) writes its file, and where [`--mergeShards`](#--mergeshards) reads the files of all shards. A relative path is resolved from `rootDir`. Defaults to `<rootDir>/jest-shards`.
 
 ### `--showConfig`
 

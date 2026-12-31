@@ -17,7 +17,7 @@ import type {Config} from '@jest/types';
 import {invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import {
-  type CoverageSettings,
+  type EndRecord,
   SHARD_FILE_EXTENSION,
   SHARD_FORMAT_VERSION,
   type SavedEvent,
@@ -26,11 +26,16 @@ import {
   type ShardRecord,
   getProjectList,
 } from './ShardWriter';
+import {
+  type PathRemapper,
+  createPathRemapper,
+  isWindowsPath,
+} from './createPathRemapper';
 import getVersion from './version';
 
 type Shard = {
   coverage: Array<RawCoverage>;
-  end?: {bailed: boolean; duration: number};
+  end?: EndRecord;
   events: Array<SavedEvent>;
   filePath: string;
   header: ShardHeader;
@@ -38,22 +43,22 @@ type Shard = {
 };
 
 export type MergedShards = {
+  changedFiles?: Set<string>;
   contexts: Array<TestContext>;
   coverage: Array<RawCoverage>;
-  coverageSettings?: CoverageSettings;
   events: Array<SavedEvent>;
   /** The current config, with the settings that the shards decide. */
   globalConfig: Config.GlobalConfig;
   hasResults: boolean;
+  openHandles: Array<Error>;
   removedSnapshotFiles: Map<TestContext, Array<string>>;
   shardCount: number;
+  sourcesRelatedToTestsInChangedFiles?: Set<string>;
   startTime: number;
   summary: MergedSummary;
   testContexts: Set<TestContext>;
   tests: Array<Test>;
 };
-
-type RemapPath = (filePath: string) => string;
 
 const createError = (message: string) =>
   new ValidationError('Cannot merge shards', message);
@@ -67,39 +72,13 @@ const listNames = (names: Array<string>) =>
 const listShards = (shards: Array<Shard>) =>
   shards.map(shard => `  ${getShardName(shard)}: ${shard.filePath}`).join('\n');
 
-const keepPath: RemapPath = filePath => filePath;
-
-// The directories that differ are above the part that both paths end with, so
-// files next to `rootDir` in the same checkout are remapped too.
-function createRemapPath(savedRoot: string, currentRoot: string): RemapPath {
-  if (savedRoot === currentRoot) {
-    return keepPath;
-  }
-
-  let from = savedRoot;
-  let to = currentRoot;
-  while (
-    path.basename(from) === path.basename(to) &&
-    path.dirname(from) !== path.parse(from).root &&
-    path.dirname(to) !== path.parse(to).root
-  ) {
-    from = path.dirname(from);
-    to = path.dirname(to);
-  }
-
-  return filePath =>
-    filePath === from || filePath.startsWith(from + path.sep)
-      ? to + filePath.slice(from.length)
-      : filePath;
-}
-
 function remapSourceMap<
   T extends {
     file?: string | null;
     sourceRoot?: string | null;
     sources: Array<string | null>;
   },
->(sourceMap: T, remapPath: RemapPath): T {
+>(sourceMap: T, {remapPath}: PathRemapper): T {
   const {file, sourceRoot, sources} = sourceMap;
 
   return {
@@ -112,8 +91,9 @@ function remapSourceMap<
 
 function remapCoverage(
   coverage: RawCoverage,
-  remapPath: RemapPath,
+  remapper: PathRemapper,
 ): RawCoverage {
+  const {remapPath} = remapper;
   if (coverage.kind === 'istanbul') {
     const {data} = coverage;
     const {inputSourceMap} = data as {
@@ -125,7 +105,7 @@ function remapCoverage(
         ...data,
         path: remapPath(data.path),
         ...(inputSourceMap && {
-          inputSourceMap: remapSourceMap(inputSourceMap, remapPath),
+          inputSourceMap: remapSourceMap(inputSourceMap, remapper),
         }),
       },
       kind: 'istanbul',
@@ -139,13 +119,16 @@ function remapCoverage(
     transform: transform && {
       ...transform,
       sourceMap:
-        transform.sourceMap && remapSourceMap(transform.sourceMap, remapPath),
+        transform.sourceMap && remapSourceMap(transform.sourceMap, remapper),
     },
     url: remapPath(url),
   };
 }
 
-function remapEvent(event: SavedEvent, remapPath: RemapPath): SavedEvent {
+function remapEvent(
+  event: SavedEvent,
+  {remapPath, remapStack}: PathRemapper,
+): SavedEvent {
   const test = {...event.test, path: remapPath(event.test.path)};
 
   return event.type === 'test-file-result'
@@ -153,6 +136,10 @@ function remapEvent(event: SavedEvent, remapPath: RemapPath): SavedEvent {
         ...event,
         result: {
           ...event.result,
+          console: event.result.console?.map(entry => ({
+            ...entry,
+            origin: remapStack(entry.origin),
+          })),
           testFilePath: remapPath(event.result.testFilePath),
         },
         test,
@@ -162,28 +149,32 @@ function remapEvent(event: SavedEvent, remapPath: RemapPath): SavedEvent {
 
 const remapHeader = (
   header: ShardHeader,
-  remapPath: RemapPath,
+  {remapPath}: PathRemapper,
 ): ShardHeader => ({
   ...header,
+  changedFiles: header.changedFiles?.map(remapPath),
   coverageSettings: header.coverageSettings && {
     ...header.coverageSettings,
-    changedFiles: header.coverageSettings.changedFiles?.map(remapPath),
     collectCoverageFrom:
       header.coverageSettings.collectCoverageFrom.map(remapPath),
-    sourcesRelatedToTestsInChangedFiles:
-      header.coverageSettings.sourcesRelatedToTestsInChangedFiles?.map(
-        remapPath,
-      ),
   },
+  sourcesRelatedToTestsInChangedFiles:
+    header.sourcesRelatedToTestsInChangedFiles?.map(remapPath),
   tests: header.tests.map(test => ({...test, path: remapPath(test.path)})),
 });
 
 function parseRecord(line: string, filePath: string): ShardRecord {
+  let record: ShardRecord | null = null;
   try {
-    return JSON.parse(line);
+    record = JSON.parse(line);
   } catch {
+    // The check below throws the error.
+  }
+
+  if (record === null) {
     throw createError(`${filePath} is damaged.`);
   }
+  return record;
 }
 
 function checkHeader(
@@ -216,8 +207,13 @@ async function* readLines(filePath: string): AsyncGenerator<string> {
       rest = lines.pop()!;
       yield* lines;
     }
-  } catch {
-    throw createError(`${filePath} is damaged.`);
+  } catch (error) {
+    const {code, message} = error as NodeJS.ErrnoException;
+    throw createError(
+      code?.startsWith('Z_')
+        ? `${filePath} is damaged.`
+        : `${filePath} could not be read: ${message}`,
+    );
   }
 
   if (rest) {
@@ -227,19 +223,25 @@ async function* readLines(filePath: string): AsyncGenerator<string> {
 
 async function readShard(filePath: string, rootDir: string): Promise<Shard> {
   let shard: Shard | undefined;
-  let remapPath = keepPath;
+  let remapper: PathRemapper | undefined;
 
   for await (const line of readLines(filePath)) {
     const record = parseRecord(line, filePath);
 
-    if (!shard) {
+    if (!shard || !remapper) {
       checkHeader(record, filePath);
-      remapPath = createRemapPath(record.rootDir, rootDir);
+      if (isWindowsPath(record.rootDir) !== isWindowsPath(rootDir)) {
+        throw createError(
+          `${filePath} was saved in ${record.rootDir}, but this run is in ${rootDir}. ` +
+            'Shards from Windows can only be merged on Windows, and shards from other systems only on those.',
+        );
+      }
+      remapper = createPathRemapper(record.rootDir, rootDir);
       shard = {
         coverage: [],
         events: [],
         filePath,
-        header: remapHeader(record, remapPath),
+        header: remapHeader(record, remapper),
         removedSnapshotFiles: [],
       };
       continue;
@@ -249,11 +251,11 @@ async function readShard(filePath: string, rootDir: string): Promise<Shard> {
       case 'header':
         throw createError(`${filePath} is damaged.`);
       case 'coverage':
-        shard.coverage.push(remapCoverage(record.coverage, remapPath));
+        shard.coverage.push(remapCoverage(record.coverage, remapper));
         break;
       case 'removed-snapshot-files':
         shard.removedSnapshotFiles.push({
-          files: record.files.map(remapPath),
+          files: record.files.map(remapper.remapPath),
           project: record.project,
         });
         break;
@@ -261,7 +263,7 @@ async function readShard(filePath: string, rootDir: string): Promise<Shard> {
         shard.end = record;
         break;
       default:
-        shard.events.push(remapEvent(record, remapPath));
+        shard.events.push(remapEvent(record, remapper));
     }
   }
 
@@ -339,7 +341,7 @@ function isPartSaved(shards: Array<Shard>, part: ShardPart): boolean {
   return without.length === 0;
 }
 
-function checkCoverageSettings(shards: Array<Shard>) {
+function checkSettings(shards: Array<Shard>) {
   const [first, ...others] = shards;
 
   for (const setting of [
@@ -349,12 +351,12 @@ function checkCoverageSettings(shards: Array<Shard>) {
     'sourcesRelatedToTestsInChangedFiles',
   ] as const) {
     const getValue = ({header}: Shard) =>
-      stableStringify(header.coverageSettings?.[setting] ?? null);
+      stableStringify({...header, ...header.coverageSettings}[setting] ?? null);
     const mismatch = others.find(shard => getValue(shard) !== getValue(first));
 
     if (mismatch) {
       throw createError(
-        `Shards ${getShardName(first)} and ${getShardName(mismatch)} collected coverage with a different \`${setting}\`.`,
+        `Shards ${getShardName(first)} and ${getShardName(mismatch)} ran with a different \`${setting}\`.`,
       );
     }
   }
@@ -416,9 +418,7 @@ export default async function readShards(
   checkProjects(shards, globalConfig, contexts);
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
-  if (hasCoverage) {
-    checkCoverageSettings(shards);
-  }
+  checkSettings(shards);
 
   const bailed = shards.filter(({end}) => end!.bailed);
   if (!hasResults && bailed.length > 0) {
@@ -427,19 +427,22 @@ export default async function readShards(
     );
   }
 
-  const {coverageSettings, seed, updateSnapshot} = shards[0].header;
+  const {
+    changedFiles,
+    coverageSettings,
+    seed,
+    sourcesRelatedToTestsInChangedFiles,
+    updateSnapshot,
+  } = shards[0].header;
 
   return {
+    changedFiles: changedFiles && new Set(changedFiles),
     contexts,
     coverage: shards.flatMap(({coverage}) => coverage),
-    coverageSettings,
     events: shards.flatMap(({events}) => events),
     globalConfig: Object.freeze({
       ...globalConfig,
-      ...(coverageSettings && {
-        collectCoverageFrom: coverageSettings.collectCoverageFrom,
-        coverageProvider: coverageSettings.coverageProvider,
-      }),
+      ...coverageSettings,
       collectCoverage: hasCoverage,
       seed,
       showSeed: shards.some(({header}) => header.showSeed),
@@ -450,8 +453,16 @@ export default async function readShards(
         : 'none',
     }),
     hasResults,
+    openHandles: shards.flatMap(({end}) =>
+      end!.openHandles.map(error =>
+        Object.assign(new Error(error.message), error),
+      ),
+    ),
     removedSnapshotFiles: mergeRemovedSnapshotFiles(shards, contexts),
     shardCount: shards.length,
+    sourcesRelatedToTestsInChangedFiles:
+      sourcesRelatedToTestsInChangedFiles &&
+      new Set(sourcesRelatedToTestsInChangedFiles),
     startTime: Math.min(...shards.map(({header}) => header.startTime)),
     summary: {
       runTime: Math.max(...shards.map(({end}) => end!.duration)) / 1000,

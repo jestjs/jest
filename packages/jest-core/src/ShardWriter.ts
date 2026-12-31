@@ -21,7 +21,7 @@ import {
   packValue,
 } from '@jest/test-result';
 import type {Circus, Config} from '@jest/types';
-import {invariant} from 'jest-util';
+import {invariant, isError} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import getVersion from './version';
 
@@ -46,14 +46,13 @@ export type SavedTestResult = Omit<
   testResults: Array<PackedAssertionResult<AssertionResult>>;
 };
 
-export type CoverageSettings = {
-  changedFiles?: Array<string>;
-  collectCoverageFrom: Array<string>;
-  coverageProvider: Config.GlobalConfig['coverageProvider'];
-  sourcesRelatedToTestsInChangedFiles?: Array<string>;
-};
+export type CoverageSettings = Pick<
+  Config.GlobalConfig,
+  'collectCoverageFrom' | 'coverageProvider'
+>;
 
 export type ShardHeader = {
+  changedFiles?: Array<string>;
   coverageSettings?: CoverageSettings;
   formatVersion: number;
   jestVersion: string;
@@ -64,6 +63,7 @@ export type ShardHeader = {
   seed: number;
   shard: NonNullable<Config.GlobalConfig['shard']>;
   showSeed: boolean;
+  sourcesRelatedToTestsInChangedFiles?: Array<string>;
   startTime: number;
   tests: Array<SavedTest>;
   type: 'header';
@@ -84,12 +84,19 @@ export type SavedEvent =
     }
   | {result: SavedTestResult; test: SavedTest; type: 'test-file-result'};
 
+type RunSummary = {bailed: boolean; duration: number};
+
+export type EndRecord = RunSummary & {
+  openHandles: Array<Pick<Error, 'message' | 'name' | 'stack'>>;
+  type: 'end';
+};
+
 export type ShardRecord =
   | ShardHeader
   | SavedEvent
+  | EndRecord
   | {files: Array<string>; project: number; type: 'removed-snapshot-files'}
-  | {coverage: RawCoverage; type: 'coverage'}
-  | {bailed: boolean; duration: number; type: 'end'};
+  | {coverage: RawCoverage; type: 'coverage'};
 
 export const getProjectList = (
   rootDir: string,
@@ -120,7 +127,9 @@ export default class ShardWriter implements Reporter {
   private readonly _temporaryPath: string;
   private _file?: number;
   private _hasSavedCoverage: boolean;
-  private _hasEnded: boolean;
+  private _savedFile?: Promise<void>;
+  private _summary?: RunSummary;
+  private _writeError?: unknown;
 
   constructor(globalConfig: Config.GlobalConfig, contexts: Array<TestContext>) {
     const {collectCoverage, saveShard, shard, shardDirectory} = globalConfig;
@@ -142,7 +151,6 @@ export default class ShardWriter implements Reporter {
     this._temporaryPath = `${this._filePath}.records.tmp`;
     this._compressedPath = `${this._filePath}.tmp`;
     this._parts = [];
-    this._hasEnded = false;
     this._hasSavedCoverage = false;
     if (saveShard !== 'results' && collectCoverage) {
       this._parts.push('coverage');
@@ -151,13 +159,8 @@ export default class ShardWriter implements Reporter {
       this._parts.push('results');
     }
 
-    for (const filePath of [
-      this._filePath,
-      this._temporaryPath,
-      this._compressedPath,
-    ]) {
-      fs.rmSync(filePath, {force: true});
-    }
+    fs.rmSync(this._filePath, {force: true});
+    this._removeTemporaryFiles();
   }
 
   /** Must be called before the tests run. */
@@ -184,15 +187,9 @@ export default class ShardWriter implements Reporter {
     fs.mkdirSync(path.dirname(this._filePath), {recursive: true});
     this._file = fs.openSync(this._temporaryPath, 'w');
     this._write({
+      changedFiles: changedFiles && [...changedFiles].sort(),
       coverageSettings: this.saves('coverage')
-        ? {
-            changedFiles: changedFiles && [...changedFiles].sort(),
-            collectCoverageFrom,
-            coverageProvider,
-            sourcesRelatedToTestsInChangedFiles:
-              sourcesRelatedToTestsInChangedFiles &&
-              [...sourcesRelatedToTestsInChangedFiles].sort(),
-          }
+        ? {collectCoverageFrom, coverageProvider}
         : undefined,
       formatVersion: SHARD_FORMAT_VERSION,
       jestVersion: getVersion(),
@@ -205,6 +202,9 @@ export default class ShardWriter implements Reporter {
       seed,
       shard: shard!,
       showSeed: Boolean(showSeed),
+      sourcesRelatedToTestsInChangedFiles:
+        sourcesRelatedToTestsInChangedFiles &&
+        [...sourcesRelatedToTestsInChangedFiles].sort(),
       startTime: Date.now(),
       tests: this.saves('results')
         ? tests.map(test => this._describeTest(test))
@@ -274,26 +274,61 @@ export default class ShardWriter implements Reporter {
     }
   }
 
-  end(summary: {bailed: boolean; duration: number}): void {
-    this._write({...summary, type: 'end'});
-    this._hasEnded = true;
+  end(summary: RunSummary): void {
+    this._summary ??= summary;
   }
 
   /** Until this is called, a merge reports the shard as missing. */
-  async commit(): Promise<void> {
+  commit(openHandles: Array<Error> = []): Promise<void> {
+    // With `--bail`, several workers can get here, and each exits afterwards.
+    this._savedFile ??= this._save(openHandles);
+    return this._savedFile;
+  }
+
+  private async _save(openHandles: Array<Error>): Promise<void> {
     if (this._file === undefined) {
       return;
     }
 
+    if (this._summary) {
+      this._append({
+        ...this._summary,
+        openHandles: this.saves('results')
+          ? openHandles.map(({message, name, stack}) => ({
+              message,
+              name,
+              stack,
+            }))
+          : [],
+        type: 'end',
+      });
+    }
     fs.closeSync(this._file);
     this._file = undefined;
-    await pipeline(
-      fs.createReadStream(this._temporaryPath),
-      createGzip(),
-      fs.createWriteStream(this._compressedPath),
-    );
-    fs.renameSync(this._compressedPath, this._filePath);
-    fs.rmSync(this._temporaryPath);
+
+    try {
+      if (this._writeError !== undefined) {
+        throw this._writeError;
+      }
+      await pipeline(
+        fs.createReadStream(this._temporaryPath),
+        createGzip(),
+        fs.createWriteStream(this._compressedPath),
+      );
+      fs.renameSync(this._compressedPath, this._filePath);
+    } catch (error) {
+      throw new Error(
+        `Could not save the shard to ${this._filePath}: ${isError(error) ? error.message : error}`,
+        {cause: error},
+      );
+    } finally {
+      this._removeTemporaryFiles();
+    }
+  }
+
+  private _removeTemporaryFiles(): void {
+    fs.rmSync(this._temporaryPath, {force: true});
+    fs.rmSync(this._compressedPath, {force: true});
   }
 
   private _describeTest({context, duration, path}: Test): SavedTest {
@@ -308,10 +343,21 @@ export default class ShardWriter implements Reporter {
 
   private _write(record: ShardRecord): void {
     // With `--bail`, workers can still report results after the run has ended.
-    if (this._file === undefined || this._hasEnded) {
+    if (!this._summary) {
+      this._append(record);
+    }
+  }
+
+  // An error thrown here would be lost, or blamed on the test that is running.
+  private _append(record: ShardRecord): void {
+    if (this._file === undefined || this._writeError !== undefined) {
       return;
     }
 
-    fs.writeFileSync(this._file, `${JSON.stringify(record)}\n`);
+    try {
+      fs.writeFileSync(this._file, `${JSON.stringify(record)}\n`);
+    } catch (error) {
+      this._writeError = error;
+    }
   }
 }
