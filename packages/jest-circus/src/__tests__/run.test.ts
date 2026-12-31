@@ -182,6 +182,37 @@ test('releases what tests and hooks in a nested describe use', async () => {
   expect(retainedFixture).toBeUndefined();
 });
 
+test('ignores a stack formatter from a test that throws', async () => {
+  const originalFormatter = Object.getOwnPropertyDescriptor(
+    Error,
+    'prepareStackTrace',
+  );
+  circusDescribe('describe', () => {
+    circusDescribe('nested', () => {
+      circusTest('test', () => {
+        Error.prepareStackTrace = () => {
+          throw new Error('formatter');
+        };
+      });
+    });
+  });
+
+  let result: Circus.RunResult;
+  try {
+    result = await run();
+  } finally {
+    if (originalFormatter) {
+      Object.defineProperty(Error, 'prepareStackTrace', originalFormatter);
+    } else {
+      Reflect.deleteProperty(Error, 'prepareStackTrace');
+    }
+  }
+
+  expect(result.testResults).toEqual([
+    expect.objectContaining({errors: [], status: 'done'}),
+  ]);
+});
+
 test('event handlers get test and hook functions until the describe block finishes', async () => {
   const testFn = () => {};
   const hookFn = () => {};

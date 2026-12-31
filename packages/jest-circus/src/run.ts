@@ -143,7 +143,11 @@ const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
 // Until V8 formats a stack, it keeps the function of every frame, such as the
 // callbacks of the enclosing describes, and the variables they close over.
 const releaseStackFrames = (error: Circus.Exception): void => {
-  void error?.stack;
+  try {
+    void error?.stack;
+  } catch {
+    // The formatter in `Error.prepareStackTrace` can come from a test.
+  }
 };
 
 const releaseNestedFunctions = (describeBlock: Circus.DescribeBlock): void => {

@@ -20,6 +20,9 @@
  *                   blocks
  *   nestedFixtures  as `fixtures`, with the tests in a nested `describe`
  *
+ * The two fixture cases are there for memory: a fixture that stays reachable
+ * until the file ends adds 8 KB per test to the heap.
+ *
  * This spawns the built CLI, so run `yarn build:js` first. `jest-circus` runs
  * inside the test file's vm context, where reads of globals are slow. A
  * benchmark that calls it from plain Node misses that cost.
