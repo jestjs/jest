@@ -17,6 +17,7 @@ import {
   getPath,
   isError,
   iterableEquality,
+  sparseArrayEquality,
   subsetEquality,
   typeEquality,
 } from '../utils';
@@ -1132,6 +1133,23 @@ describe('iterableEquality (cross-realm)', () => {
     const context = createContext({});
     const otherRealmSet = runInContext('new Set([1, 2])', context);
     expect(iterableEquality(otherRealmSet, new Set([1, 2, 3]))).toBe(false);
+  });
+});
+
+describe('sparseArrayEquality', () => {
+  test('compares only enumerable symbol keys in both directions', () => {
+    const visible = Symbol('visible');
+    const hidden = Symbol('hidden');
+    const array = Object.assign([1], {[visible]: 2});
+    Object.defineProperty(array, hidden, {value: 2});
+
+    const same = Object.assign([1], {[visible]: 2});
+    const different = Object.assign([1], {[hidden]: 2});
+
+    expect(sparseArrayEquality(array, same)).toBe(true);
+    expect(sparseArrayEquality(same, array)).toBe(true);
+    expect(sparseArrayEquality(array, different)).toBe(false);
+    expect(sparseArrayEquality(different, array)).toBe(false);
   });
 });
 
