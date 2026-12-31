@@ -87,6 +87,26 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Replaces a function with a copy that has the same body, after the hoist
+// plugin has seen the statements in it.
+function replaceFunctionWithCopy({types: t}: typeof babelCore): PluginObj {
+  const copies = new WeakSet<babelCore.types.Node>();
+  return {
+    visitor: {
+      FunctionDeclaration: {
+        exit(path) {
+          if (copies.has(path.node)) {
+            return;
+          }
+          const copy = t.cloneNode(path.node, false);
+          copies.add(copy);
+          path.replaceWith(copy);
+        },
+      },
+    },
+  };
+}
+
 // Declares the variable of a `for...of` loop in the loop body, as the
 // transform of `for...of` does for old targets.
 function declareLoopVariableInBody({types: t}: typeof babelCore): PluginObj {
@@ -2042,6 +2062,24 @@ function defineTests({
           }
         `),
         error: /it holds other code than hoisted calls/,
+      },
+      'call and constant in a function that another plugin replaces': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [replaceFunctionWithCopy],
+        },
+        code: formatResult(`
+          function setup() {
+            require('x');
+
+            const value = 1;
+
+            jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
       },
       'conditional statement with a variable that another plugin adds for its test':
         {

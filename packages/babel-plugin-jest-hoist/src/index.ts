@@ -30,8 +30,62 @@ const JEST_GLOBALS_MODULE_NAME = '@jest/globals';
 const JEST_GLOBALS_MODULE_JEST_EXPORT_NAME = 'jest';
 
 const hoistedVariables = new WeakSet<VariableDeclarator>();
-// The hubs of the files that have a variable in `hoistedVariables`.
-const filesWithHoistedVariables = new WeakSet<object>();
+
+type HoistedNodes = {
+  // The hoisted nodes and the nodes that they are in, up to the program.
+  ancestors: Set<Node>;
+  count: number;
+};
+// By the hub of a file: the calls and variables that `post` is to move.
+const hoistedNodesOfFiles = new WeakMap<object, HoistedNodes>();
+
+function recordHoistedNode(path: NodePath): void {
+  let hoistedNodes = hoistedNodesOfFiles.get(path.hub);
+  if (!hoistedNodes) {
+    hoistedNodes = {ancestors: new Set(), count: 0};
+    hoistedNodesOfFiles.set(path.hub, hoistedNodes);
+  }
+  hoistedNodes.count++;
+  const {ancestors} = hoistedNodes;
+  for (
+    let ancestor: NodePath | null = path;
+    ancestor && !ancestors.has(ancestor.node);
+    ancestor = ancestor.parentPath
+  ) {
+    ancestors.add(ancestor.node);
+  }
+}
+
+// Whether every hoisted node is still below the nodes that the visitor
+// recorded. Another plugin can have replaced one of them.
+function canReachAllHoistedNodes(
+  program: Program,
+  {ancestors, count}: HoistedNodes,
+  t: typeof babelCore.types,
+): boolean {
+  let remaining = count;
+
+  function visit(node: Node) {
+    if (
+      (node.type === 'CallExpression' && hoistedJestGetters.has(node)) ||
+      (node.type === 'VariableDeclarator' && hoistedVariables.has(node))
+    ) {
+      remaining--;
+    }
+    const keys = t.VISITOR_KEYS[node.type] ?? [];
+    for (const key of keys) {
+      const children = getChildren(node, key);
+      for (const child of children) {
+        if (ancestors.has(child)) {
+          visit(child);
+        }
+      }
+    }
+  }
+  visit(program);
+
+  return remaining === 0;
+}
 const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
 // The hubs of the files that have a call in `hoistedJestExpressions`.
@@ -240,7 +294,7 @@ const constantsAboveTheirDependencies = new WeakSet<VariableDeclarator>();
 // a class or an import, so that none of them moves.
 function collectDependencies(
   binding: Binding,
-  collected: Set<VariableDeclarator>,
+  collected: Map<VariableDeclarator, NodePath>,
 ): boolean {
   const declarator = binding.path;
   if (!declarator.isVariableDeclarator()) {
@@ -259,7 +313,7 @@ function collectDependencies(
   if (!isConstant(binding)) {
     return false;
   }
-  collected.add(declarator.node);
+  collected.set(declarator.node, declarator);
 
   return getReferencesOfDeclarator(declarator).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
@@ -282,15 +336,16 @@ function hoistVariable(binding: Binding): boolean {
     return false;
   }
   hoistedVariables.add(declarator.node);
-  filesWithHoistedVariables.add(declarator.hub);
+  recordHoistedNode(declarator);
 
   for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
     assertIsNotVariableOfSwitch(dependency, id);
-    const collected = new Set<VariableDeclarator>();
+    const collected = new Map<VariableDeclarator, NodePath>();
     if (dependency && collectDependencies(dependency, collected)) {
-      for (const node of collected) {
+      for (const [node, path] of collected) {
         hoistedVariables.add(node);
+        recordHoistedNode(path);
       }
     } else if (dependency) {
       constantsAboveTheirDependencies.add(declarator.node);
@@ -598,7 +653,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
       return;
     }
 
-    const collected = new Set<VariableDeclarator>();
+    const collected = new Map<VariableDeclarator, NodePath>();
     if (
       blockOfVar !== 'other block' &&
       binding.path.isVariableDeclarator() &&
@@ -622,8 +677,9 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         if (useAboveCall != null) {
           throw id.buildCodeFrameError(useAboveCall, ReferenceError);
         }
-        for (const node of collected) {
+        for (const [node, path] of collected) {
           hoistedVariables.add(node);
+          recordHoistedNode(path);
         }
         for (const dependency of collectedBindings) {
           const init = dependency.path.get('init');
@@ -2030,6 +2086,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
         hoistedJestGetters.add(jestCallExpr);
         hoistedStatements.add(exprStmt.node);
+        recordHoistedNode(jestObjInfo.path);
         // A statement that another plugin made has no location.
         if (findConditionalAncestor(exprStmt)?.loc != null) {
           conditionalJestGetters.add(jestCallExpr);
@@ -2059,15 +2116,30 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const getterName = this.jestObjGetterIdentifier?.name;
+      const hoistedNodes = hoistedNodesOfFiles.get(program.hub);
       // Without the getter, the visitor has replaced no `jest` object. A
       // factory of a call that stays in place can still use a constant.
-      if (getterName == null && !filesWithHoistedVariables.has(program.hub)) {
+      if (getterName == null && !hoistedNodes) {
         return;
       }
       const stack: Array<Item> = [{calls: [], vars: []}];
       const movingStatements = new Set<Node>();
       const siblingVariables: SiblingVariablesCache = new Map();
+      // The traversal creates a path for each node, so it visits only the
+      // nodes with a hoisted node in them when it can reach all from there.
+      const ancestors =
+        hoistedNodes && canReachAllHoistedNodes(program.node, hoistedNodes, t)
+          ? hoistedNodes.ancestors
+          : null;
+      function hasNoHoistedNode(path: NodePath): boolean {
+        return ancestors != null && !ancestors.has(path.node);
+      }
       program.traverse({
+        enter(path) {
+          if (hasNoHoistedNode(path)) {
+            path.skip();
+          }
+        },
         'DoWhileStatement|ForInStatement|ForOfStatement|ForStatement|IfStatement|LabeledStatement|SwitchStatement|WhileStatement|WithStatement':
           {
             enter(statement: NodePath) {
@@ -2132,7 +2204,12 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             },
           },
         BlockStatement: {
-          enter() {
+          // A skipped block gets no `exit`.
+          enter(path) {
+            if (hasNoHoistedNode(path)) {
+              path.skip();
+              return;
+            }
             stack.push({calls: [], vars: []});
           },
           exit(path) {

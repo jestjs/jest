@@ -106,6 +106,32 @@ function _getJestObj() {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist call and constant in a function that another plugin replaces: call and constant in a function that another plugin replaces 1`] = `
+
+function setup() {
+  require('x');
+
+  const value = 1;
+
+  jest.mock('a', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup() {
+  const value = 1;
+  _getJestObj().mock('a', () => value);
+  require('x');
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist call in a function within a conditional statement: call in a function within a conditional statement 1`] = `
 
 const useMock = true;
@@ -2703,6 +2729,32 @@ _getJestObj().mock(
 import {jsxDEV as _jsxDEV} from 'react/jsx-dev-runtime';
 function _getJestObj() {
   return _jest;
+}
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist call and constant in a function that another plugin replaces: call and constant in a function that another plugin replaces 1`] = `
+
+function setup() {
+  require('x');
+
+  const value = 1;
+
+  jest.mock('a', () => value);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+function setup() {
+  const value = 1;
+  _getJestObj().mock('a', () => value);
+  require('x');
 }
 
 `;
