@@ -196,7 +196,7 @@ class TestScheduler {
         return;
       }
 
-      if (testResult.testResults.length === 0) {
+      if (testResult.testResults.length === 0 && !testResult.testExecError) {
         const message = 'Your test suite must contain at least one test.';
 
         return onFailure(test, {
