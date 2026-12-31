@@ -396,8 +396,11 @@ const makeFakeTimersHandler = (environment: JestEnvironment) => {
         if (!wereActive) {
           for (const timers of getActiveTimers()) {
             timers.useRealTimers();
-            // The modern ones start with a new clock when they are turned on.
-            if (timers === environment.fakeTimers) timers.reset();
+          }
+          // The modern ones start with a new clock when they are turned on. The
+          // legacy ones keep theirs, also if the test turned them off itself.
+          if (environment.fakeTimers?.isFaking?.() === false) {
+            environment.fakeTimers.reset();
           }
         }
         break;

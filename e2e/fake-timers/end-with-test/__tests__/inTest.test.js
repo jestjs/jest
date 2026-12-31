@@ -65,8 +65,13 @@ describe.each([false, true])('legacyFakeTimers: %s', legacyFakeTimers => {
   });
 });
 
-describe('legacy fake timers of an earlier test', () => {
+describe.each([
+  ['on', () => {}],
+  ['off', () => jest.useRealTimers()],
+])('legacy fake timers that an earlier test left %s', (_, afterTest) => {
   const callback = jest.fn();
+
+  afterEach(afterTest);
 
   test('schedule a callback and advance the clock', () => {
     jest.useFakeTimers({legacyFakeTimers: true});
