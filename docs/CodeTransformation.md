@@ -153,6 +153,8 @@ There are a couple of ways you can import code into Jest - using Common JS (`req
 
 Asynchronous transpilation can fall back to the synchronous `process` call if `processAsync` is unimplemented, but synchronous transpilation cannot use the asynchronous `processAsync` call. If your codebase is ESM only, implementing the async variants are sufficient. Otherwise, if any code is loaded through `require` (including `createRequire` from within ESM), then you need to implement the synchronous `process` variant.
 
+While `process` runs, Jest limits `Error.stackTraceLimit` to 10, because long stack traces are slow to format. If `process` throws, Jest adds the frames of the importing code to the stack of the error.
+
 Be aware that `node_modules` is not transpiled with default config, the `transformIgnorePatterns` setting must be modified in order to do so.
 
 Semi-related to this are the supports flags we pass (see `CallerTransformOptions` above), but those should be used within the transform to figure out if it should return ESM or CJS, and has no direct bearing on sync vs async

@@ -21,6 +21,7 @@ const NUMBER_PLACEHOLDER = '%$';
 const PLACEHOLDER_PREFIX = '%';
 const ESCAPED_PLACEHOLDER_PREFIX = '%%';
 const JEST_EACH_PLACEHOLDER_ESCAPE = '@@__JEST_EACH_PLACEHOLDER_ESCAPE__@@';
+const CIRCULAR_REFERENCE = new TypeError('Circular reference');
 
 export default function array(
   title: string,
@@ -96,28 +97,32 @@ const interpolateEscapedPlaceholders = (title: string) =>
 
 const interpolateTitleIndexAndNumber = (title: string, index: number) =>
   title
-    .replace(INDEX_PLACEHOLDER, String(index))
-    .replace(NUMBER_PLACEHOLDER, String(index + 1));
+    .replaceAll(INDEX_PLACEHOLDER, String(index))
+    .replaceAll(NUMBER_PLACEHOLDER, String(index + 1));
 
 // `util.format('%j', …)` throws on a `bigint`, so serialize here instead and
 // render bigints the way a JavaScript literal reads. Cyclic values keep the
 // `[Circular]` output `util.format` gives them.
 function stringifyJson(value: unknown): string {
-  if (isCyclic(value)) {
-    return '[Circular]';
-  }
-  return `${JSON.stringify(value, (_, entry) =>
-    typeof entry === 'bigint' ? `${entry}n` : entry,
-  )}`;
-}
+  const ancestors: Array<object> = [];
+  try {
+    const json = JSON.stringify(value, function (_, entry) {
+      if (typeof entry === 'bigint') return `${entry}n`;
+      if (entry === null || typeof entry !== 'object') return entry;
 
-function isCyclic(value: unknown, ancestors: Array<unknown> = []): boolean {
-  if (value === null || typeof value !== 'object') {
-    return false;
+      // The replacer sees the value after toJSON, with its parent as `this`.
+      // Keep only the current path so siblings can share a value.
+      while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+        ancestors.pop();
+      }
+      // Stop before reading later getters. A user's toJSON can also throw a TypeError.
+      if (ancestors.includes(entry)) throw CIRCULAR_REFERENCE;
+      ancestors.push(entry);
+      return entry;
+    });
+    return String(json);
+  } catch (error) {
+    if (error === CIRCULAR_REFERENCE) return '[Circular]';
+    throw error;
   }
-  if (ancestors.includes(value)) {
-    return true;
-  }
-  const nested = [...ancestors, value];
-  return Object.values(value).some(entry => isCyclic(entry, nested));
 }

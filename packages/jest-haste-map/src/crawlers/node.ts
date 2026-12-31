@@ -9,6 +9,7 @@ import {spawn} from 'node:child_process';
 import * as fs from 'graceful-fs';
 import H from '../constants';
 import * as fastPath from '../lib/fast_path';
+import {VCS_DIRECTORIES} from '../lib/vcsDirectories';
 import {walk} from '../lib/walk';
 import type {
   CrawlerOptions,
@@ -28,8 +29,12 @@ function getMtime(stats: fs.Stats): number {
 }
 
 // `ignore` rejects every path inside these, and inside `node_modules` unless
-// all files are retained, so find(1) can skip them without changing the result.
-const VCS_DIRECTORIES = ['.git', '.hg', '.sl'];
+// all files are retained, so a crawl can skip them without changing the result.
+function directoriesToSkip(retainAllFiles: boolean): Array<string> {
+  return retainAllFiles
+    ? VCS_DIRECTORIES
+    : ['node_modules', ...VCS_DIRECTORIES];
+}
 
 function pruneDirectories(names: Array<string>): Array<string> {
   const predicates = names.flatMap((name, index) =>
@@ -86,6 +91,7 @@ function find(
   roots: Array<string>,
   extensions: Array<string>,
   ignore: IgnoreMatcher,
+  ignoreDirectory: IgnoreMatcher | undefined,
   enableSymlinks: boolean,
   retainAllFiles: boolean,
   callback: Callback,
@@ -93,6 +99,7 @@ function find(
   const extensionSet = new Set(extensions);
   const result: Result = [];
   const statCache = new Map<string, fs.Stats>();
+  const skipDirectories = new Set(directoriesToSkip(retainAllFiles));
   let remaining = roots.length;
 
   if (remaining === 0) {
@@ -105,6 +112,7 @@ function find(
       {
         enableSymlinks,
         exclude: ignore,
+        excludeDirectory: ignoreDirectory,
         extensions: extensionSet,
         onEntry: (kind, filePath, stats) => {
           if (kind === 'file') {
@@ -112,7 +120,7 @@ function find(
           }
         },
         root,
-        skipNodeModules: !retainAllFiles,
+        skipDirectories,
         statCache,
       },
       () => {
@@ -136,9 +144,7 @@ function findNative(
 ): void {
   const args = [
     ...roots,
-    ...pruneDirectories(
-      retainAllFiles ? VCS_DIRECTORIES : ['node_modules', ...VCS_DIRECTORIES],
-    ),
+    ...pruneDirectories(directoriesToSkip(retainAllFiles)),
   ];
   if (enableSymlinks) {
     args.push('(', '-type', 'f', '-o', '-type', 'l', ')');
@@ -207,6 +213,7 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
     extensions,
     forceNodeFilesystemAPI,
     ignore,
+    ignoreDirectory,
     retainAllFiles,
     rootDir,
     roots,
@@ -222,7 +229,11 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
         const [filePath, mtime, size] = fileData;
         const relativeFilePath = fastPath.relative(rootDir, filePath);
         const existingFile = data.files.get(relativeFilePath);
-        if (existingFile && existingFile[H.MTIME] === mtime) {
+        if (
+          existingFile &&
+          existingFile[H.MTIME] === mtime &&
+          existingFile[H.SIZE] === size
+        ) {
           files.set(relativeFilePath, existingFile);
         } else {
           // See ../constants.js; SHA-1 will always be null and fulfilled later.
@@ -249,7 +260,15 @@ export async function nodeCrawl(options: CrawlerOptions): Promise<{
         reject,
       );
     } else {
-      find(roots, extensions, ignore, enableSymlinks, retainAllFiles, callback);
+      find(
+        roots,
+        extensions,
+        ignore,
+        ignoreDirectory,
+        enableSymlinks,
+        retainAllFiles,
+        callback,
+      );
     }
   });
 }
