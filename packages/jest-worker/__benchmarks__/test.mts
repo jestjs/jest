@@ -28,6 +28,8 @@ import {Suite, chartReport} from 'bench-node';
 import workerFarm from 'worker-farm';
 import {Worker} from 'jest-worker';
 import {createTableReporter} from '../../../benchmarks/createTableReporter.mts';
+import {getMean} from '../../../benchmarks/getMean.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 
 const jestWorkerPath = fileURLToPath(
   import.meta.resolve('./workers/jest_worker.mts'),
@@ -85,7 +87,12 @@ async function benchmarkCalls(method: 'empty' | 'loadTest') {
   });
 
   try {
-    await suite.run();
+    const [jestWorkerResult] = await suite.run();
+    reportResult({
+      name: `${method}: per call`,
+      unit: 'µs',
+      value: getMean(jestWorkerResult) / 1e3,
+    });
   } finally {
     workerFarm.end(farm);
     await jestWorker.end();

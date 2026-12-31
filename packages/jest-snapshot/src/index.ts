@@ -196,8 +196,20 @@ export const toMatchSnapshot: MatcherFunctionWithContext<
       );
     }
 
-    // Future breaking change: Snapshot hint must be a string
-    // if (arguments.length === 3 && typeof hint !== 'string') {}
+    if (hint !== undefined && typeof hint !== 'string') {
+      throw new Error(
+        matcherErrorMessage(
+          matcherHint(matcherName, undefined, PROPERTIES_ARG, {
+            isNot: this.isNot,
+            promise: this.promise,
+            secondArgument: 'hint',
+            secondArgumentColor: BOLD_WEIGHT,
+          }),
+          `Expected ${EXPECTED_COLOR('hint')} must be a string`,
+          printWithType('Expected hint', hint, printExpected),
+        ),
+      );
+    }
 
     properties = propertiesOrHint;
   }
@@ -438,8 +450,18 @@ export const toThrowErrorMatchingSnapshot: MatcherFunctionWithContext<
 > = function (received, hint, fromPromise) {
   const matcherName = 'toThrowErrorMatchingSnapshot';
 
-  // Future breaking change: Snapshot hint must be a string
-  // if (hint !== undefined && typeof hint !== string) {}
+  if (hint !== undefined && typeof hint !== 'string') {
+    throw new Error(
+      matcherErrorMessage(
+        matcherHint(matcherName, undefined, 'hint', {
+          isNot: this.isNot,
+          promise: this.promise,
+        }),
+        `Expected ${EXPECTED_COLOR('hint')} must be a string`,
+        printWithType('Expected hint', hint, printExpected),
+      ),
+    );
+  }
 
   return _toThrowErrorMatchingSnapshot(
     {

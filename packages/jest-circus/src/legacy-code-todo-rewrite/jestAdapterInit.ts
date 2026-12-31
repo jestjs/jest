@@ -54,6 +54,9 @@ const makeRetryErrorFormatter =
   (error: Error): string =>
     formatErrorStack(error, config, globalConfig, testPath);
 
+export const isInConcurrentTest = (): boolean =>
+  getTestExecutionContext()?.test?.concurrent === true;
+
 let isSetUp = false;
 
 export const teardown = async (): Promise<void> => {

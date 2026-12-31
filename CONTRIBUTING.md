@@ -150,7 +150,13 @@ $ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
 
 The comment at the top of each file shows the exact command and any arguments.
 
-If your change is meant to improve performance, include numbers from before and after it in the pull request. Run `yarn build:js` each time you switch between the two versions, and alternate between them a few times, since the results vary from run to run. Do not run anything else at the same time.
+If your change is meant to improve performance, include numbers from before and after it in the pull request. This command compares your checkout with a base revision and prints a table for the description:
+
+```bash
+$ yarn compare-benchmark --base upstream/main jest-circus 10000 flat
+```
+
+See [`benchmarks/README.md`](benchmarks/README.md) for how to use it and how to read the table.
 
 Run `yarn typecheck:benchmarks` after you change a benchmark. It needs the type declarations from `yarn build`.
 
