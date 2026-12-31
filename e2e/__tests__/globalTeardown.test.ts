@@ -310,9 +310,9 @@ describe('after an error', () => {
     });
 
   describe.each([
-    ['', []],
-    [' after `--bail`', ['--bail']],
-  ])('if a reporter throws%s', (_, args) => {
+    ['', [], 1],
+    [' after `--bail`', ['--bail'], 3],
+  ])('if a reporter throws%s', (_, args, reporterExitCode) => {
     test('it runs', () => {
       writeReporterThatThrows("new Error('reporter failed')");
 
@@ -321,7 +321,7 @@ describe('after an error', () => {
       expect(stdout).toBe('teardown ran');
       expect(count(stderr, 'reporter failed')).toBe(1);
       expect(stderr).toContain('reporter.js:3:');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(reporterExitCode);
     });
 
     test('it runs, and both errors are reported', () => {
@@ -347,7 +347,7 @@ describe('after an error', () => {
 
       expect(stdout).toBe('teardown ran');
       expect(count(stderr, 'reporter failed')).toBe(1);
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(reporterExitCode);
     });
   });
 

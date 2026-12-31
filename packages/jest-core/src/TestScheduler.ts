@@ -7,7 +7,6 @@
 
 import chalk from 'chalk';
 import {GITHUB_ACTIONS} from 'ci-info';
-import exit from 'exit-x';
 import stableStringify from 'fast-json-stable-stringify';
 import {
   AgentReporter,
@@ -49,6 +48,7 @@ import {
 import {ErrorWithStack, invariant, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
+import exitAndWait from './lib/exitAndWait';
 import runGlobalHook from './runGlobalHook';
 import {shouldRunInBand} from './testSchedulerHelper';
 
@@ -96,8 +96,6 @@ export async function createTestScheduler(
 }
 
 class TestScheduler {
-  didRunGlobalTeardown = false;
-  private _bailing?: Promise<void>;
   private readonly _context: TestSchedulerContext;
   private readonly _dispatcher: ReporterDispatcher;
   private readonly _globalConfig: Config.GlobalConfig;
@@ -125,9 +123,6 @@ class TestScheduler {
   ): Promise<AggregatedResult> {
     await this._setupReporters(tests);
 
-    const onTestFileStart = this._dispatcher.onTestFileStart.bind(
-      this._dispatcher,
-    );
     const timings: Array<number> = [];
     const testContexts = new Set<TestContext>();
     for (const test of tests) {
@@ -143,6 +138,63 @@ class TestScheduler {
     );
 
     const runInBand = shouldRunInBand(tests, timings, this._globalConfig);
+
+    const {bail} = this._globalConfig;
+    let bailRun: Promise<void> | undefined;
+    const pendingReports = new Set<Promise<void>>();
+    const trackReport = async (report: Promise<void>) => {
+      if (!bail) {
+        return report;
+      }
+
+      pendingReports.add(report);
+      try {
+        await report;
+      } catch (error) {
+        if (!bailRun) {
+          throw error;
+        }
+        aggregatedResults.runExecError = buildExecError(error);
+        console.error(error);
+      } finally {
+        pendingReports.delete(report);
+      }
+    };
+
+    // Custom runners can ignore the watcher and await only the file callbacks.
+    // Start the exit here so they can't move on to the next file.
+    const stopAfterFailure = async () => {
+      await watcher.setState({interrupted: true});
+      await Promise.allSettled(pendingReports);
+      if (!watcher.isWatchMode()) {
+        try {
+          await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+        } catch (error) {
+          console.error(error);
+        } finally {
+          await this._bail(tests);
+        }
+      }
+    };
+
+    const onTestFileStart = async (test: Test) => {
+      if (!bailRun) {
+        await trackReport(this._dispatcher.onTestFileStart(test));
+      }
+      // A runner can be waiting on a start reporter when another file fails.
+      // In watch mode we can't exit, so reject the start to skip that file.
+      if (bailRun && watcher.isWatchMode()) {
+        throw new Error('Test run interrupted by --bail.');
+      }
+      return bailRun;
+    };
+
+    const reportResult = (test: Test, testResult: TestResult) => {
+      addResult(aggregatedResults, testResult);
+      return trackReport(
+        this._dispatcher.onTestFileResult(test, testResult, aggregatedResults),
+      );
+    };
 
     const onResult = async (test: Test, testResult: TestResult) => {
       if (watcher.isInterrupted()) {
@@ -176,18 +228,12 @@ class TestScheduler {
         });
       }
 
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
-      return this._bailIfNeeded(
-        testContexts,
-        aggregatedResults,
-        watcher,
-        tests,
-      );
+      const report = reportResult(test, testResult);
+      if (bail && aggregatedResults.numFailedTests >= bail) {
+        bailRun ??= stopAfterFailure();
+        await bailRun;
+      }
+      return report;
     };
 
     const onFailure = async (test: Test, error: SerializableError) => {
@@ -217,12 +263,7 @@ class TestScheduler {
           type: 'Error',
         };
       }
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
+      return reportResult(test, testResult);
     };
 
     const updateSnapshotState = async () => {
@@ -346,6 +387,9 @@ class TestScheduler {
                 testRunnerOptions,
               );
             }
+            if (bailRun) {
+              break;
+            }
           }
         } catch (error) {
           if (!watcher.isInterrupted()) {
@@ -357,6 +401,11 @@ class TestScheduler {
       aggregatedResults.runExecError = buildExecError(error);
       await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
       throw error;
+    }
+
+    if (bailRun) {
+      // The runner can finish shutting down before the file reporters finish.
+      await bailRun;
     }
 
     await updateSnapshotState();
@@ -474,66 +523,30 @@ class TestScheduler {
     }
   }
 
-  private async _bailIfNeeded(
-    testContexts: Set<TestContext>,
-    aggregatedResults: AggregatedResult,
-    watcher: TestWatcher,
-    allTests: Array<Test>,
-  ): Promise<void> {
-    if (
-      !this._globalConfig.bail ||
-      aggregatedResults.numFailedTests < this._globalConfig.bail
-    ) {
-      return;
+  private async _bail(allTests: Array<Test>): Promise<never> {
+    let exitCode = this._globalConfig.testFailureExitCode;
+    if (allTests.length > 0) {
+      performance.mark('jest/globalTeardown:start');
+      try {
+        await runGlobalHook({
+          allTests,
+          globalConfig: this._globalConfig,
+          moduleName: 'globalTeardown',
+        });
+      } catch (error: any) {
+        // Throwing it would report it as a failure of the next test file.
+        console.error(
+          chalk.red(
+            hasNestedErrors(error)
+              ? flattenErrorStack(error)
+              : error?.stack || error,
+          ),
+        );
+        exitCode = 1;
+      }
+      performance.mark('jest/globalTeardown:end');
     }
-
-    if (watcher.isWatchMode()) {
-      await watcher.setState({interrupted: true});
-      return;
-    }
-
-    // Other workers can still report a result while Jest bails.
-    this._bailing ??= this._bail(testContexts, aggregatedResults, allTests);
-    return this._bailing;
-  }
-
-  private async _bail(
-    testContexts: Set<TestContext>,
-    aggregatedResults: AggregatedResult,
-    allTests: Array<Test>,
-  ): Promise<void> {
-    const errors: Array<any> = [];
-    try {
-      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-    } catch (error) {
-      errors.push(error);
-    }
-
-    // Perform global teardown if client configures `bail`
-    this.didRunGlobalTeardown = true;
-    performance.mark('jest/globalTeardown:start');
-    try {
-      await runGlobalHook({
-        allTests,
-        globalConfig: this._globalConfig,
-        moduleName: 'globalTeardown',
-      });
-    } catch (error) {
-      errors.push(error);
-    }
-    performance.mark('jest/globalTeardown:end');
-
-    // Throwing them would report them as failures of the next test file.
-    for (const error of errors) {
-      console.error(
-        chalk.red(
-          hasNestedErrors(error)
-            ? flattenErrorStack(error)
-            : error?.stack || error,
-        ),
-      );
-    }
-    exit(errors.length > 0 ? 1 : this._globalConfig.testFailureExitCode);
+    return exitAndWait(exitCode);
   }
 }
 

@@ -412,7 +412,6 @@ export default async function runJest({
     performance.mark('jest/globalSetup:end');
   }
 
-  let scheduler: Awaited<ReturnType<typeof createTestScheduler>> | undefined;
   const errors: Array<unknown> = [];
   let results: AggregatedResult;
   try {
@@ -436,7 +435,7 @@ export default async function runJest({
       }
     }
 
-    scheduler = await createTestScheduler(globalConfig, {
+    const scheduler = await createTestScheduler(globalConfig, {
       startRun,
       ...testSchedulerContext,
     });
@@ -456,7 +455,7 @@ export default async function runJest({
     errors.push(error);
   }
 
-  if (hasTests && !scheduler?.didRunGlobalTeardown) {
+  if (hasTests) {
     performance.mark('jest/globalTeardown:start');
     try {
       await runGlobalHook({
