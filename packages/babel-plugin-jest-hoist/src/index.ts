@@ -1291,7 +1291,7 @@ function createNotHoistableMessage(
   const rules = {
     call: 'in a conditional statement that holds other code is hoisted to the top of its own block. This call',
     'call in a static block':
-      'in a class static block is hoisted to the top of that block. This call',
+      'in a class static block is hoisted to the top of its own block. This call',
     statement:
       'in a conditional statement is hoisted together with that statement. This statement',
   };

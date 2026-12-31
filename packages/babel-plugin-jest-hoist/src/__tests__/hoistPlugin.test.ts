@@ -220,7 +220,7 @@ function defineTests({
           }
         `),
         error:
-          /`jest.mock` in a class static block is hoisted to the top of that block. This call cannot be hoisted: it uses `this`/,
+          /`jest.mock` in a class static block is hoisted to the top of its own block. This call cannot be hoisted: it uses `this`/,
       },
       'call that reads `super` in a class static block': {
         code: formatResult(`
