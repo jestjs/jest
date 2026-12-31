@@ -370,6 +370,317 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'namespace import of `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+
+          JestGlobals.jest.mock('a', () => ({fn: JestGlobals.jest.fn()}));
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'imported `jest` within a mock factory inside a function': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          beforeEach(() => {
+            require('x');
+            jest.mock('a', () => ({fn: jest.fn()}));
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'nested mock factories that use an imported `jest`': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            jest.mock('b', () => jest.fn());
+            return jest.fn();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'imports of `jest` with a `mock` prefix within a mock factory': {
+        code: formatResult(`
+          import {jest as mockJest} from '@jest/globals';
+          import * as mockGlobals from '@jest/globals';
+
+          mockJest.mock('./a', () => [mockJest.fn(), mockGlobals.jest.fn()]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'other imports from `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+          import {expect, jest, test as renamedTest} from '@jest/globals';
+
+          jest.mock('a', () => [
+            expect.anything(),
+            expect(1),
+            renamedTest,
+            JestGlobals.expect.anything(),
+            JestGlobals?.jest.fn(),
+          ]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'nested mock factories that use `expect` from `@jest/globals`': {
+        code: formatResult(`
+          import {expect, jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            jest.mock('b', () => expect.anything());
+            return expect.anything();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'import from `@jest/globals` with a `mock` prefix within a mock factory':
+        {
+          code: formatResult(`
+          import {expect as mockExpect, jest} from '@jest/globals';
+
+          jest.mock('a', () => mockExpect.anything());
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'shadowed `expect` within a mock factory': {
+        code: formatResult(`
+          import {expect, jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            const expect = {anything: () => 'own'};
+            return expect.anything();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'default property of a `@jest/globals` namespace within a mock factory': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.default);
+        `),
+        error:
+          /cannot use `JestGlobals.default`: `@jest\/globals` has no default export/,
+      },
+      'update of a `@jest/globals` import within a mock factory': {
+        code: formatResult(`
+          import {expect} from '@jest/globals';
+
+          jest.mock('a', () => {
+            expect++;
+          });
+        `),
+        error:
+          /cannot write to `expect`, which is imported from `@jest\/globals`/,
+      },
+      'assignment to a property of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              JestGlobals.expect = () => {};
+            });
+          `),
+          error:
+            /cannot write to `JestGlobals.expect`, which is imported from `@jest\/globals`/,
+        },
+      'assignment to `jest` of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              [JestGlobals.jest] = [];
+            });
+          `),
+          error:
+            /cannot write to `JestGlobals.jest`, which is imported from `@jest\/globals`/,
+        },
+      'default property of a `@jest/globals` namespace by destructuring within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              const {default: globals} = JestGlobals;
+              return globals;
+            });
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property with a string key in a destructuring assignment of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              let globals;
+              ({'default': globals} = JestGlobals);
+              return globals;
+            });
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property with a template literal key of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => JestGlobals[\`default\`]);
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property in a parameter default of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              const read = ({default: globals} = JestGlobals) => globals;
+              return read();
+            });
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property through an optional chain of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => JestGlobals?.default);
+          `),
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'default property through a cast of a `@jest/globals` namespace within a mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: `
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => (JestGlobals as any).default);
+          `,
+          error: /cannot use `JestGlobals.default`/,
+        },
+      'read through a cast of a `@jest/globals` namespace within a mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: `
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => (JestGlobals as any).expect);
+          `,
+          formatResult,
+          snapshot: true,
+        },
+      'default property of a named `@jest/globals` import within a mock factory':
+        {
+          code: formatResult(`
+            import {expect} from '@jest/globals';
+
+            jest.mock('a', () => {
+              const {default: value} = expect;
+              return value;
+            });
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'assignment to a `@jest/globals` import within a mock factory': {
+        code: formatResult(`
+          import {expect} from '@jest/globals';
+
+          jest.mock('a', () => {
+            expect = () => {};
+          });
+        `),
+        error:
+          /cannot write to `expect`, which is imported from `@jest\/globals`/,
+      },
+      'assignment through a cast to a `@jest/globals` namespace within a mock factory':
+        {
+          babelOptions: {
+            babelrc: false,
+            configFile: false,
+            filename: path.resolve(__dirname, '../file.ts'),
+            presets: [presetTypescript],
+          },
+          code: `
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              (JestGlobals as any).expect = () => {};
+            });
+          `,
+          error: /cannot write to `\(JestGlobals as any\)\.expect`/,
+        },
+      '`delete` through an optional chain of a `@jest/globals` namespace within a mock factory':
+        {
+          code: formatResult(`
+            import * as JestGlobals from '@jest/globals';
+
+            jest.mock('a', () => {
+              delete JestGlobals?.it;
+            });
+          `),
+          error: /cannot write to `JestGlobals\?\.it`/,
+        },
+      'default import of `@jest/globals` within a mock factory': {
+        code: formatResult(`
+          import JestGlobals from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.expect.anything());
+        `),
+        error: /Invalid variable access: JestGlobals/,
+      },
+      'default import of `@jest/globals` by name within a mock factory': {
+        code: formatResult(`
+          import {default as JestGlobals} from '@jest/globals';
+
+          jest.mock('a', () => JestGlobals.expect.anything());
+        `),
+        error: /Invalid variable access: JestGlobals/,
+      },
+      'import from another module within a mock factory': {
+        code: formatResult(`
+          import {expect} from 'expect';
+
+          jest.mock('a', () => expect.anything());
+        `),
+        error: /Invalid variable access: expect/,
+      },
+      'shadowed `jest` within a mock factory': {
+        code: formatResult(`
+          import {jest} from '@jest/globals';
+
+          jest.mock('a', () => {
+            const jest = {fn: () => 'own'};
+            return jest.fn();
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'global jest.requireActual in jest.mock': {
         code: formatResult(`
           jest.mock('some-module', () => {
