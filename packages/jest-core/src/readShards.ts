@@ -29,6 +29,7 @@ import {
   type ShardRecord,
   getProjectCoverageSettings,
   getProjectList,
+  hashTestList,
 } from './ShardWriter';
 import {
   type PathRemapper,
@@ -38,6 +39,9 @@ import {
 import remapCompiledCode from './remapCompiledCode';
 import {type CoverageLayout, TestCoverageReader} from './testCoverage';
 import getVersion from './version';
+
+const SEQUENCER_HINT =
+  'The `shard` method of a custom `testSequencer` has to put every test in exactly one shard.';
 
 // They do not use the coverage of single test files.
 const BUILT_IN_REPORTERS = new Set([
@@ -178,6 +182,7 @@ const remapHeader = (
 ): ShardHeader => ({
   ...header,
   changedFiles: header.changedFiles?.map(remapPath),
+  coverageDirectory: remapPath(header.coverageDirectory),
   coverageSettings: header.coverageSettings && {
     ...header.coverageSettings,
     collectCoverageFrom:
@@ -462,6 +467,31 @@ function checkTestLists([first, ...others]: Array<Shard>) {
   }
 }
 
+// A custom sequencer can split the same list differently on every machine.
+function checkShardTests(shards: Array<Shard>) {
+  const shardsByTest = new Map<string, Shard>();
+
+  for (const shard of shards) {
+    for (const test of shard.header.shardTests) {
+      const key = JSON.stringify(test);
+      const other = shardsByTest.get(key);
+      if (other) {
+        throw createError(
+          `${test[1]} is in shards ${getShardName(other)} and ${getShardName(shard)}. ${SEQUENCER_HINT}`,
+        );
+      }
+      shardsByTest.set(key, shard);
+    }
+  }
+
+  const allTests = shards.flatMap(({header}) => header.shardTests);
+  if (hashTestList(allTests) !== shards[0].header.testListHash) {
+    throw createError(
+      `Some tests are in none of the shards. ${SEQUENCER_HINT}`,
+    );
+  }
+}
+
 function isPartSaved(shards: Array<Shard>, part: ShardPart): boolean {
   const without = shards.filter(({header}) => !header.parts.includes(part));
 
@@ -523,21 +553,23 @@ function selectsSameFiles(
   );
 }
 
-// The output of a shard that ran in the same checkout before is untracked, but
-// not a change.
 function checkCoverageSettings(
   shards: Array<Shard>,
-  {
-    collectCoverageFrom,
-    coverageDirectory,
-    coverageThreshold,
-    rootDir,
-  }: Config.GlobalConfig,
+  {collectCoverageFrom, coverageThreshold, rootDir}: Config.GlobalConfig,
+  contexts: Array<TestContext>,
 ) {
   const [first, ...others] = shards;
-  const isShardOutput = (filePath: string) =>
-    filePath.endsWith(SHARD_FILE_EXTENSION) ||
-    filePath.startsWith(coverageDirectory + path.sep);
+  const coverageDirectories = shards.map(
+    ({header}) => header.coverageDirectory + path.sep,
+  );
+  const extensions = contexts.flatMap(({config}) =>
+    config.moduleFileExtensions.map(extension => `.${extension}`),
+  );
+  // Shards in the same checkout see the output of earlier ones as changes, such
+  // as snapshots, reports and saved shards.
+  const canHaveCoverage = (filePath: string) =>
+    extensions.some(extension => filePath.endsWith(extension)) &&
+    coverageDirectories.every(directory => !filePath.startsWith(directory));
 
   for (const setting of [
     'coverageProvider',
@@ -551,9 +583,7 @@ function checkCoverageSettings(
         {
           ...header,
           ...header.coverageSettings,
-          changedFiles: header.changedFiles?.filter(
-            filePath => !isShardOutput(filePath),
-          ),
+          changedFiles: header.changedFiles?.filter(canHaveCoverage),
         }[setting] ?? null,
       );
     const mismatch = others.find(shard => getValue(shard) !== getValue(first));
@@ -643,11 +673,12 @@ export default async function readShards(
   checkShardNumbers(shards, shardDirectory);
   checkProjects(shards, globalConfig, contexts);
   checkTestLists(shards);
+  checkShardTests(shards);
   checkTestSelection(shards);
   const hasCoverage = isPartSaved(shards, 'coverage');
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {
-    checkCoverageSettings(shards, globalConfig);
+    checkCoverageSettings(shards, globalConfig, contexts);
     checkProjectCoverageSettings(shards, globalConfig, contexts);
   } else if (collectCoverage && coverageThreshold) {
     throw createError(

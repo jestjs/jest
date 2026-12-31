@@ -44,6 +44,9 @@ export type ShardPart = 'coverage' | 'results';
 /** `project` is an index into `projects` of the header. */
 export type SavedTest = {duration?: number; path: string; project: number};
 
+/** The path is relative to `rootDir`, so it is the same in every checkout. */
+export type ListedTest = [project: number, path: string];
+
 export type PackedAssertionResult<T extends AssertionResult> = Omit<
   T,
   'failureDetails'
@@ -91,6 +94,7 @@ export type ProjectCoverageSettings = Record<
 
 export type ShardHeader = {
   changedFiles?: Array<string>;
+  coverageDirectory: string;
   coverageSettings?: CoverageSettings;
   formatVersion: number;
   jestVersion: string;
@@ -104,8 +108,10 @@ export type ShardHeader = {
   showSeed: boolean;
   sourcesRelatedToTestsInChangedFiles?: Array<string>;
   startTime: number;
+  /** The tests of this shard, before `--onlyFailures` filters them. */
+  shardTests: Array<ListedTest>;
   /** Of all tests, before they were split into shards. */
-  testListHash?: string;
+  testListHash: string;
   testSelection: TestSelection;
   tests: Array<SavedTest>;
   type: 'header';
@@ -177,6 +183,16 @@ const getTestSelection = ({
   testPathPatterns: testPathPatterns.patterns,
 });
 
+export const hashTestList = (tests: Array<ListedTest>): string =>
+  createHash('sha256')
+    .update(
+      tests
+        .map(test => JSON.stringify(test))
+        .sort()
+        .join('\n'),
+    )
+    .digest('hex');
+
 export function getProjectCoverageSettings(
   rootDir: string,
   contexts: Array<TestContext>,
@@ -225,7 +241,8 @@ export default class ShardWriter implements Reporter {
   private _hasSavedCoverage: boolean;
   private _savedFile?: Promise<void>;
   private _summary?: RunSummary;
-  private _testListHash?: string;
+  private _shardTests: Array<ListedTest>;
+  private _testListHash: string;
   private _writeError?: unknown;
 
   constructor(globalConfig: Config.GlobalConfig, contexts: Array<TestContext>) {
@@ -248,6 +265,8 @@ export default class ShardWriter implements Reporter {
     this._temporaryPath = `${this._filePath}.records.tmp`;
     this._compressedPath = `${this._filePath}.tmp`;
     this._parts = [];
+    this._shardTests = [];
+    this._testListHash = hashTestList([]);
     this._istanbulCoverage = new IstanbulCoverageWriter(record =>
       this._write(record),
     );
@@ -268,20 +287,11 @@ export default class ShardWriter implements Reporter {
   }
 
   setTestList(allTests: Array<Test>): void {
-    const {rootDir} = this._globalConfig;
-    const testList = allTests.map(({context, path: testPath}) => [
-      this._contexts.indexOf(context),
-      path.relative(rootDir, testPath),
-    ]);
+    this._testListHash = hashTestList(this._listTests(allTests));
+  }
 
-    this._testListHash = createHash('sha256')
-      .update(
-        testList
-          .map(test => JSON.stringify(test))
-          .sort()
-          .join('\n'),
-      )
-      .digest('hex');
+  setShardTests(tests: Array<Test>): void {
+    this._shardTests = this._listTests(tests);
   }
 
   /** Must be called before the tests run. */
@@ -297,6 +307,7 @@ export default class ShardWriter implements Reporter {
   ): void {
     const {
       collectCoverageFrom,
+      coverageDirectory,
       coverageProvider,
       coverageThreshold,
       rootDir,
@@ -310,6 +321,7 @@ export default class ShardWriter implements Reporter {
     this._file = fs.openSync(this._temporaryPath, 'w');
     this._write({
       changedFiles: changedFiles && [...changedFiles].sort(),
+      coverageDirectory,
       coverageSettings: this.saves('coverage')
         ? {collectCoverageFrom, coverageProvider, coverageThreshold}
         : undefined,
@@ -326,6 +338,7 @@ export default class ShardWriter implements Reporter {
       rootDir,
       seed,
       shard: shard!,
+      shardTests: this._shardTests,
       showSeed: Boolean(showSeed),
       sourcesRelatedToTestsInChangedFiles:
         sourcesRelatedToTestsInChangedFiles &&
@@ -486,6 +499,13 @@ export default class ShardWriter implements Reporter {
       testResult.coverage &&
       this._istanbulCoverage.writeTestCoverage(testResult.coverage)
     );
+  }
+
+  private _listTests(tests: Array<Test>): Array<ListedTest> {
+    return tests.map(({context, path: testPath}) => [
+      this._contexts.indexOf(context),
+      path.relative(this._globalConfig.rootDir, testPath),
+    ]);
   }
 
   private _describeTest({context, duration, path}: Test): SavedTest {

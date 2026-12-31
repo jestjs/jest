@@ -382,6 +382,7 @@ export default async function runJest({
     }
     shardWriter?.setTestList(allTests);
     allTests = await sequencer.shard(allTests, globalConfig.shard);
+    shardWriter?.setShardTests(allTests);
   }
 
   allTests = await sequencer.sort(allTests);

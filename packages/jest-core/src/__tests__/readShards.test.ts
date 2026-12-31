@@ -54,6 +54,9 @@ const saveShard = async (
     changedFiles,
     openHandles,
     removedSnapshotFiles = [],
+    shardTests = [...allTests]
+      .sort()
+      .filter((_, index) => index % shardCount === shardIndex - 1),
     sourcesRelatedToTestsInChangedFiles,
     testResult,
   }: {
@@ -61,6 +64,7 @@ const saveShard = async (
     changedFiles?: Set<string>;
     openHandles?: Array<Error>;
     removedSnapshotFiles?: Array<string>;
+    shardTests?: Array<string>;
     sourcesRelatedToTestsInChangedFiles?: Set<string>;
     testResult?: TestResult;
   } = {},
@@ -73,9 +77,10 @@ const saveShard = async (
     }),
     contexts,
   );
-  writer.setTestList(
-    allTests.map(testPath => ({context: contexts[0], path: testPath})),
-  );
+  const getTests = (paths: Array<string>) =>
+    paths.map(testPath => ({context: contexts[0], path: testPath}));
+  writer.setTestList(getTests(allTests));
+  writer.setShardTests(getTests(shardTests));
   writer.open([], {changedFiles, sourcesRelatedToTestsInChangedFiles});
   writer.saveRemovedSnapshotFiles(contexts[0], removedSnapshotFiles);
   if (testResult) {
@@ -313,6 +318,23 @@ test('fails if the shards were split from different lists of tests', async () =>
   await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
 });
 
+test('fails if a test is in no shard or in several', async () => {
+  const [test1, test2, test3] = ['a.js', 'b.js', 'c.js'].map(name =>
+    path.join(directory, name),
+  );
+  const allTests = [test1, test2, test3];
+  await saveShard(1, 2, {}, {allTests, shardTests: [test1]});
+
+  await saveShard(2, 2, {}, {allTests, shardTests: [test2]});
+  await expectError('Some tests are in none of the shards');
+
+  await saveShard(2, 2, {}, {allTests, shardTests: [test1, test2, test3]});
+  await expectError('a.js is in shards 1/2 and 2/2');
+
+  await saveShard(2, 2, {}, {allTests, shardTests: [test3, test2]});
+  await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+});
+
 describe('test selection of the shards', () => {
   test.each([
     ['onlyFailures', {onlyFailures: true}],
@@ -485,17 +507,24 @@ describe('changed files that differ', () => {
     expect(changedFiles).toEqual(getChangedFiles('a.js', 'b.xml'));
   });
 
-  test('fail with coverage, unless an earlier shard wrote them', async () => {
+  test('fail with coverage, unless they cannot have coverage', async () => {
     const options = {collectCoverage: true};
-    const output = ['shard-1-2.jsonl.gz', path.join('coverage', 'index.js')];
-    await saveShard(1, 2, options, {changedFiles: getChangedFiles('a.js')});
+    const output = [
+      'a.test.js.snap',
+      'junit.xml',
+      'shard-1-2.jsonl.gz.records.tmp',
+      path.join('coverage-1', 'index.js'),
+    ];
+    await saveShard(
+      1,
+      2,
+      {...options, coverageDirectory: path.join(directory, 'coverage-1')},
+      {changedFiles: getChangedFiles('a.js')},
+    );
     await saveShard(2, 2, options, {
       changedFiles: getChangedFiles('a.js', ...output),
     });
-    const config = getConfig({
-      coverageDirectory: path.join(directory, 'coverage'),
-    });
-    await expect(readShards(config, contexts)).resolves.toBeDefined();
+    await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
 
     await saveShard(2, 2, options, {changedFiles: getChangedFiles('b.js')});
     await expectError('ran with a different `changedFiles`');

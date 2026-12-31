@@ -492,6 +492,34 @@ describe('in a small project', () => {
     expect(exitCode).toBe(1);
   });
 
+  test('fails if a custom sequencer leaves out a test', () => {
+    const project = createSmallProject(
+      {
+        'a.test.js': "test('a', () => {});",
+        'b.test.js': "test('b', () => {});",
+        'c.test.js': "test('c', () => {});",
+        'sequencer.js': `
+          const {default: Sequencer} = require(${JSON.stringify(
+            require.resolve('@jest/test-sequencer'),
+          )});
+          module.exports = class extends Sequencer {
+            shard(tests, {shardIndex}) {
+              return this.sort(tests).slice(shardIndex - 1, shardIndex);
+            }
+          };
+        `,
+      },
+      {testSequencer: './sequencer.js'},
+    );
+    saveShard(project, '1/2');
+    saveShard(project, '2/2');
+
+    const {exitCode, stderr} = merge(project);
+
+    expect(stderr).toContain('Some tests are in none of the shards');
+    expect(exitCode).toBe(1);
+  });
+
   test('shows the selection of tests in the summary', () => {
     const project = createSmallProject({
       'a.test.js': "test('fast', () => {}); test('slow', () => {});",
