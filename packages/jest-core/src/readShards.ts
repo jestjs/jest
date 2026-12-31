@@ -14,7 +14,8 @@ import {TestPathPatterns} from '@jest/pattern';
 import type {MergedSummary, RawCoverage} from '@jest/reporters';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
-import {globsToMatcher, invariant, pluralize} from 'jest-util';
+import {replaceRootDirInPath} from 'jest-config';
+import {invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import type {ReplayEvent} from './ReplayRunner';
 import {
@@ -37,6 +38,14 @@ import {
 import remapCompiledCode from './remapCompiledCode';
 import {type CoverageLayout, TestCoverageReader} from './testCoverage';
 import getVersion from './version';
+
+// They do not use the coverage of single test files.
+const BUILT_IN_REPORTERS = new Set([
+  'agent',
+  'default',
+  'github-actions',
+  'summary',
+]);
 
 type Shard = {
   coverage: Array<RawCoverage>;
@@ -141,7 +150,7 @@ function remapCoverage(
 function remapEvent(
   event: SavedEvent,
   {remapPath, remapStack}: PathRemapper,
-  silent?: boolean,
+  isSilent: boolean,
 ): SavedEvent {
   const test = {...event.test, path: remapPath(event.test.path)};
 
@@ -150,7 +159,7 @@ function remapEvent(
         ...event,
         result: {
           ...event.result,
-          console: silent
+          console: isSilent
             ? undefined
             : event.result.console?.map(entry => ({
                 ...entry,
@@ -251,11 +260,17 @@ async function* readLines(filePath: string): AsyncGenerator<string> {
 
 async function readShard(
   filePath: string,
-  {rootDir, silent}: Config.GlobalConfig,
+  {reporters, rootDir, silent}: Config.GlobalConfig,
+  contexts: Array<TestContext>,
 ): Promise<Shard> {
   let shard: Shard | undefined;
   let remapper: PathRemapper | undefined;
   const testCoverage = new TestCoverageReader();
+  const hasCustomReporter = reporters?.some(
+    ([reporter]) => !BUILT_IN_REPORTERS.has(reporter),
+  );
+  const isSilent = ({test}: SavedEvent) =>
+    contexts[test.project]?.config.silent ?? silent ?? false;
 
   for await (const line of readLines(filePath)) {
     const record = parseRecord(line, filePath);
@@ -294,7 +309,9 @@ async function readShard(
         testCoverage.addLayout(remapLayout(record.layout, remapper));
         break;
       case 'istanbul-hits':
-        testCoverage.addHits(record.hits);
+        if (hasCustomReporter) {
+          testCoverage.addHits(record.hits);
+        }
         break;
       case 'istanbul-coverage':
         shard.coverage.push(testCoverage.readTotal(record.layout, record.hits));
@@ -317,15 +334,17 @@ async function readShard(
       case 'test-file-result': {
         const {coverage, ...event} = record;
         shard.events.push({
-          ...remapEvent(event, remapper, silent),
+          ...remapEvent(event, remapper, isSilent(event)),
           // Rebuilt when it is needed, because it can be large
           readCoverage:
-            coverage && (() => testCoverage.readTestCoverage(coverage)),
+            hasCustomReporter && coverage
+              ? () => testCoverage.readTestCoverage(coverage)
+              : undefined,
         });
         break;
       }
       default:
-        shard.events.push(remapEvent(record, remapper, silent));
+        shard.events.push(remapEvent(record, remapper, isSilent(record)));
     }
   }
 
@@ -481,16 +500,26 @@ function checkTestSelection([first, ...others]: Array<Shard>) {
   }
 }
 
-// `--findRelatedTests` appends its files if the globs already match them, so
-// they select nothing else.
-function selectsSameFiles(saved: Array<string>, current: Array<string>) {
-  const matches = globsToMatcher(current);
+// `--findRelatedTests` appends those of its files that the globs already match,
+// so they select nothing else.
+function selectsSameFiles(
+  {coverageSettings, testSelection}: ShardHeader,
+  current: Array<string>,
+  rootDir: string,
+) {
+  const saved = coverageSettings!.collectCoverageFrom;
+  const relatedFiles = testSelection.findRelatedTests
+    ? testSelection.nonFlagArgs.map(argument => {
+        const filePath = replaceRootDirInPath(rootDir, argument);
+        return path.isAbsolute(filePath)
+          ? path.relative(rootDir, filePath)
+          : filePath;
+      })
+    : [];
 
   return (
     current.every((glob, index) => glob === saved[index]) &&
-    saved
-      .slice(current.length)
-      .every(added => !added.includes('*') && matches(added))
+    saved.slice(current.length).every(added => relatedFiles.includes(added))
   );
 }
 
@@ -502,6 +531,7 @@ function checkCoverageSettings(
     collectCoverageFrom,
     coverageDirectory,
     coverageThreshold,
+    rootDir,
   }: Config.GlobalConfig,
 ) {
   const [first, ...others] = shards;
@@ -537,10 +567,7 @@ function checkCoverageSettings(
 
   if (
     collectCoverageFrom.length > 0 &&
-    !selectsSameFiles(
-      first.header.coverageSettings!.collectCoverageFrom,
-      collectCoverageFrom,
-    )
+    !selectsSameFiles(first.header, collectCoverageFrom, rootDir)
   ) {
     throw createError(
       'The shards ran with a different `collectCoverageFrom` than this run. ' +
@@ -588,7 +615,16 @@ export default async function readShards(
   const fileNames = fs.existsSync(shardDirectory)
     ? fs
         .readdirSync(shardDirectory, {encoding: 'utf8', recursive: true})
-        .filter(name => name.endsWith(SHARD_FILE_EXTENSION))
+        .filter(
+          name =>
+            name.endsWith(SHARD_FILE_EXTENSION) &&
+            // A downloaded artifact can be a directory with the name of its file
+            !fs
+              .statSync(path.join(shardDirectory, name), {
+                throwIfNoEntry: false,
+              })
+              ?.isDirectory(),
+        )
         .sort()
     : [];
   if (fileNames.length === 0) {
@@ -599,7 +635,7 @@ export default async function readShards(
 
   const shards = await Promise.all(
     fileNames.map(name =>
-      readShard(path.join(shardDirectory, name), globalConfig),
+      readShard(path.join(shardDirectory, name), globalConfig, contexts),
     ),
   );
   shards.sort((a, b) => a.header.shard.shardIndex - b.header.shard.shardIndex);
@@ -639,11 +675,14 @@ export default async function readShards(
       ...globalConfig,
       ...coverageSettings,
       ...testSelection,
+      // JSON drops `undefined`, but a filter of only the merge has no effect
+      changedSince: testSelection.changedSince,
       collectCoverage: hasCoverage,
       coverageThreshold:
         coverageThreshold ?? coverageSettings?.coverageThreshold,
       seed,
       showSeed: shards.some(({header}) => header.showSeed),
+      testNamePattern: testSelection.testNamePattern,
       testPathPatterns: new TestPathPatterns(testSelection.testPathPatterns),
       updateSnapshot: shards.every(
         ({header}) => header.updateSnapshot === updateSnapshot,

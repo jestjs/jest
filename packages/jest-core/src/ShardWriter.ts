@@ -366,6 +366,12 @@ export default class ShardWriter implements Reporter {
   }
 
   onTestFileResult(test: Test, testResult: TestResult): void {
+    // With `--bail`, a worker can finish a file while the run ends. The saved
+    // coverage lacks that file, so its result is left out too.
+    if (this._hasSavedCoverage) {
+      return;
+    }
+
     this._writeEvent({
       coverage: this._saveTestCoverage(testResult),
       result: {

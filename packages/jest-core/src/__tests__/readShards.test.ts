@@ -53,11 +53,15 @@ const saveShard = async (
     allTests = [],
     changedFiles,
     openHandles,
+    removedSnapshotFiles = [],
+    sourcesRelatedToTestsInChangedFiles,
     testResult,
   }: {
     allTests?: Array<string>;
     changedFiles?: Set<string>;
     openHandles?: Array<Error>;
+    removedSnapshotFiles?: Array<string>;
+    sourcesRelatedToTestsInChangedFiles?: Set<string>;
     testResult?: TestResult;
   } = {},
 ) => {
@@ -72,7 +76,8 @@ const saveShard = async (
   writer.setTestList(
     allTests.map(testPath => ({context: contexts[0], path: testPath})),
   );
-  writer.open([], {changedFiles});
+  writer.open([], {changedFiles, sourcesRelatedToTestsInChangedFiles});
+  writer.saveRemovedSnapshotFiles(contexts[0], removedSnapshotFiles);
   if (testResult) {
     writer.onTestFileResult(
       {context: contexts[0], path: testResult.testFilePath},
@@ -135,6 +140,18 @@ test('finds shards in subdirectories', async () => {
   );
 });
 
+test('finds a shard in a directory with the same name', async () => {
+  const file = await saveShard(1, 1);
+  const content = fs.readFileSync(file);
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  fs.writeFileSync(path.join(file, path.basename(file)), content);
+
+  await expect(readShards(getConfig(), contexts)).resolves.toMatchObject({
+    shardCount: 1,
+  });
+});
+
 test('fails for a shard from another Jest version', async () => {
   const file = await saveShard(1, 1);
   const [header, ...records] = gunzipSync(fs.readFileSync(file))
@@ -170,9 +187,9 @@ test('names files that are damaged, incomplete or not a shard', async () => {
 
 test('gives the reason if a file cannot be read', async () => {
   const file = shardFile(1, 1);
-  fs.mkdirSync(file);
+  fs.symlinkSync(path.join(directory, 'missing'), file, 'junction');
 
-  await expectError(`${file} could not be read: EISDIR`);
+  await expectError(`${file} could not be read: ENOENT`);
 });
 
 test('fails if only some shards saved a part', async () => {
@@ -307,6 +324,21 @@ describe('test selection of the shards', () => {
     await expectError(`Shards 1/2 and 2/2 ran with a different \`${setting}\``);
   });
 
+  test('replaces filters that only the merge has', async () => {
+    await saveShard(1, 1, {
+      changedSince: undefined,
+      testNamePattern: undefined,
+    });
+
+    const {globalConfig} = await readShards(
+      getConfig({changedSince: 'main', testNamePattern: 'fast'}),
+      contexts,
+    );
+
+    expect(globalConfig.changedSince).toBeUndefined();
+    expect(globalConfig.testNamePattern).toBeUndefined();
+  });
+
   test('is used for the merge, with paths of its checkout', async () => {
     const savedRoot = path.join(directory, 'saved');
     const currentRoot = path.join(directory, 'current');
@@ -348,17 +380,30 @@ describe('`collectCoverageFrom` of the merge', () => {
   });
 
   test('can lack the files that `--findRelatedTests` added', async () => {
-    await saveShard(1, 1, {
+    const collectCoverageFrom = ['src/*.js', './src/a.js', 'src/b.js'];
+    const options = {
       collectCoverage: true,
-      collectCoverageFrom: ['src/*.js', 'src/a.js'],
-    });
+      collectCoverageFrom,
+      nonFlagArgs: ['./src/a.js', path.join(directory, 'src', 'b.js')],
+    };
+    const config = {collectCoverageFrom: ['src/*.js']};
+    if (path.sep === '\\') {
+      collectCoverageFrom[2] = String.raw`src\b.js`;
+    }
 
+    await saveShard(1, 1, {...options, findRelatedTests: true});
     await expect(
-      readShards(getConfig({collectCoverageFrom: ['src/*.js']}), contexts),
+      readShards(getConfig(config), contexts),
     ).resolves.toBeDefined();
     await expectError('ran with a different `collectCoverageFrom` than this', {
       collectCoverageFrom: ['src/b*.js'],
     });
+
+    await saveShard(1, 1, options);
+    await expectError(
+      'ran with a different `collectCoverageFrom` than this',
+      config,
+    );
   });
 
   test('is taken from the shards if it has none', async () => {
@@ -475,9 +520,14 @@ describe('from another checkout directory', () => {
       1,
       {rootDir: savedRoot},
       {
+        changedFiles: new Set([path.join(savedRoot, 'a.js')]),
         openHandles: [
           Object.assign(new Error('Timeout'), {stack: getStack(savedRoot)}),
         ],
+        removedSnapshotFiles: [path.join(savedRoot, 'a.test.js.snap')],
+        sourcesRelatedToTestsInChangedFiles: new Set([
+          path.join(savedRoot, 'b.js'),
+        ]),
         testResult: {
           ...createEmptyTestResult(),
           console: [
@@ -512,4 +562,65 @@ describe('from another checkout directory', () => {
 
     expect(events).toMatchObject([{result: {console: undefined}}]);
   });
+
+  test('keeps console output of a project that is not silent', async () => {
+    contexts = [
+      {
+        config: {...makeProjectConfig({rootDir: currentRoot}), silent: false},
+      } as TestContext,
+    ];
+
+    const {events} = await readShards(
+      getConfig({rootDir: currentRoot, silent: true}),
+      contexts,
+    );
+
+    expect(events).toMatchObject([{result: {console: [{message: 'hello'}]}}]);
+  });
+
+  test('remaps changed files and removed snapshot files', async () => {
+    const merged = await readShards(
+      getConfig({rootDir: currentRoot}),
+      contexts,
+    );
+
+    expect(merged.changedFiles).toEqual(
+      new Set([path.join(currentRoot, 'a.js')]),
+    );
+    expect(merged.sourcesRelatedToTestsInChangedFiles).toEqual(
+      new Set([path.join(currentRoot, 'b.js')]),
+    );
+    expect(merged.removedSnapshotFiles.values().toArray()).toEqual([
+      [path.join(currentRoot, 'a.test.js.snap')],
+    ]);
+  });
+});
+
+test('restores the coverage of a test file only for custom reporters', async () => {
+  const filePath = path.join(directory, 'a.js');
+  const coverage = {
+    [filePath]: {
+      b: {},
+      branchMap: {},
+      f: {},
+      fnMap: {},
+      path: filePath,
+      s: {},
+      statementMap: {},
+    },
+  };
+  await saveShard(
+    1,
+    1,
+    {collectCoverage: true},
+    {testResult: {...createEmptyTestResult(), coverage}},
+  );
+  const readCoverage = async (reporters?: Config.GlobalConfig['reporters']) => {
+    const {events} = await readShards(getConfig({reporters}), contexts);
+    return events[0].readCoverage?.();
+  };
+
+  expect(await readCoverage([['/reporter.js', {}]])).toEqual({coverage});
+  expect(await readCoverage([['default', {}]])).toBeUndefined();
+  expect(await readCoverage()).toBeUndefined();
 });

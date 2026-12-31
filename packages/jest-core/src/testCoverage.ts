@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {hash} from 'node:crypto';
 import type {RawCoverage} from '@jest/reporters';
 import type {TestResult} from '@jest/test-result';
 
@@ -34,18 +35,21 @@ function splitCoverage(data: FileCoverageData) {
 const joinCoverage = (layout: CoverageLayout, hits: string): FileCoverageData =>
   ({...layout, ...JSON.parse(hits)}) as FileCoverageData;
 
+// Large projects have many of these strings, so only their digests are kept.
+const getDigest = (serialized: string) => hash('sha256', serialized, 'base64');
+
 // The hash of `istanbul-lib-instrument` covers all locations.
 function getLayoutKey(layout: CoverageLayout): string {
-  const {hash} = layout as {hash?: string};
-  return hash === undefined
-    ? JSON.stringify(layout)
-    : `${layout.path}\0${hash}`;
+  const {hash: layoutHash} = layout as {hash?: string};
+  return layoutHash === undefined
+    ? getDigest(JSON.stringify(layout))
+    : `${layout.path}\0${layoutHash}`;
 }
 
 /** Writes equal locations and equal hits of a source file only once. */
 export class IstanbulCoverageWriter {
   private readonly _hits: Map<string, number>;
-  private readonly _layouts: Map<string, {index: number; serialized: string}>;
+  private readonly _layouts: Map<string, {digest: string; index: number}>;
   private readonly _write: (record: IstanbulRecord) => void;
 
   constructor(write: (record: IstanbulRecord) => void) {
@@ -72,7 +76,7 @@ export class IstanbulCoverageWriter {
     const {hits, layout} = splitCoverage(data);
     const known = this._layouts.get(getLayoutKey(layout));
     // Istanbul can number the locations again when it merges coverage
-    if (!known || known.serialized !== JSON.stringify(layout)) {
+    if (!known || known.digest !== getDigest(JSON.stringify(layout))) {
       return false;
     }
 
@@ -84,7 +88,10 @@ export class IstanbulCoverageWriter {
     const key = getLayoutKey(layout);
     let known = this._layouts.get(key);
     if (!known) {
-      known = {index: this._layouts.size, serialized: JSON.stringify(layout)};
+      known = {
+        digest: getDigest(JSON.stringify(layout)),
+        index: this._layouts.size,
+      };
       this._layouts.set(key, known);
       this._write({layout, type: 'istanbul-layout'});
     }
@@ -92,10 +99,11 @@ export class IstanbulCoverageWriter {
   }
 
   private _writeHits(hits: string): number {
-    let index = this._hits.get(hits);
+    const digest = getDigest(hits);
+    let index = this._hits.get(digest);
     if (index === undefined) {
       index = this._hits.size;
-      this._hits.set(hits, index);
+      this._hits.set(digest, index);
       this._write({hits, type: 'istanbul-hits'});
     }
     return index;

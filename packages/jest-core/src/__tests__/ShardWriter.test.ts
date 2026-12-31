@@ -76,6 +76,26 @@ test('a failed write fails `commit`, and leaves no file', async () => {
   expect(fs.readdirSync(directory)).toEqual([]);
 });
 
+test('leaves out a test file that finishes after the coverage is saved', async () => {
+  const config: Config.GlobalConfig = {
+    ...getConfig(),
+    collectCoverage: true,
+    saveShard: 'all',
+  };
+  const writer = new ShardWriter(config, [context]);
+  const test2 = {context, path: path.join(directory, 'b.test.js')};
+  writer.open([test1, test2], {});
+  writer.onTestFileResult(test1, createEmptyTestResult());
+  writer.saveCoverage([]);
+  writer.onTestFileResult(test2, createEmptyTestResult());
+  writer.end({bailed: true, duration: 1});
+  await writer.commit();
+
+  const {events} = await readShards(config, [context]);
+
+  expect(events.map(({test}) => test.path)).toEqual([test1.path]);
+});
+
 test('saves open handles as errors', async () => {
   const writer = createWriter();
   writer.end(SUMMARY);
