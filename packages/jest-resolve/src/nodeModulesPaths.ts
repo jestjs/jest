@@ -9,6 +9,7 @@
 
 import * as path from 'node:path';
 import {tryRealpath} from 'jest-util';
+import {shouldPreserveSymlinksCached} from './fileWalkers';
 
 type NodeModulesPathsOptions = {
   moduleDirectory?: Array<string>;
@@ -36,10 +37,13 @@ export default function nodeModulesPaths(
   }
 
   // The node resolution algorithm (as implemented by NodeJS and TypeScript)
-  // traverses parents of the physical path, not the symlinked path
+  // traverses parents of the physical path, not the symlinked path, unless Node
+  // was started with `--preserve-symlinks`
   let physicalBasedir;
   try {
-    physicalBasedir = tryRealpath(basedirAbs);
+    physicalBasedir = shouldPreserveSymlinksCached()
+      ? basedirAbs
+      : tryRealpath(basedirAbs);
   } catch {
     // realpath can throw, e.g. on mapped drives
     physicalBasedir = basedirAbs;

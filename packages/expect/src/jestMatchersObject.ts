@@ -41,10 +41,22 @@ if (!Object.prototype.hasOwnProperty.call(globalThis, JEST_MATCHERS_OBJECT)) {
   });
 }
 
+export const TORN_DOWN_MESSAGE =
+  'You are trying to use `expect` after the Jest environment has been torn down. Make sure that the test awaits everything it starts, including assertions with `.resolves` or `.rejects`.';
+
+// Jest deletes the contents of the matchers object when the test file ends.
+export const isTornDown = (): boolean =>
+  (globalThis as any)[JEST_MATCHERS_OBJECT].state === undefined;
+
 export const getState = <
   State extends MatcherState = MatcherState,
 >(): State => {
-  const state: MatcherState = (globalThis as any)[JEST_MATCHERS_OBJECT].state;
+  const state: MatcherState | undefined = (globalThis as any)[
+    JEST_MATCHERS_OBJECT
+  ].state;
+  if (state === undefined) {
+    throw new ReferenceError(TORN_DOWN_MESSAGE);
+  }
   return (state.currentConcurrentTestState?.() ?? state) as State;
 };
 
@@ -54,14 +66,23 @@ export const setState = <State extends MatcherState = MatcherState>(
   Object.assign(getState<State>(), state);
 };
 
-export const getMatchers = (): MatchersObject =>
-  (globalThis as any)[JEST_MATCHERS_OBJECT].matchers;
+export const getMatchers = (): MatchersObject => {
+  const matchers: MatchersObject | undefined = (globalThis as any)[
+    JEST_MATCHERS_OBJECT
+  ].matchers;
+  if (matchers === undefined) {
+    throw new ReferenceError(TORN_DOWN_MESSAGE);
+  }
+  return matchers;
+};
 
 export const setMatchers = (
   matchers: MatchersObject,
   isInternal: boolean,
   expect: Expect,
 ): void => {
+  const registeredMatchers = getMatchers();
+
   for (const [key, matcher] of Object.entries(matchers)) {
     if (typeof matcher !== 'function') {
       throw new TypeError(
@@ -127,11 +148,18 @@ export const setMatchers = (
     });
   }
 
-  Object.assign((globalThis as any)[JEST_MATCHERS_OBJECT].matchers, matchers);
+  Object.assign(registeredMatchers, matchers);
 };
 
-export const getCustomEqualityTesters = (): Array<Tester> =>
-  (globalThis as any)[JEST_MATCHERS_OBJECT].customEqualityTesters;
+export const getCustomEqualityTesters = (): Array<Tester> => {
+  const testers: Array<Tester> | undefined = (globalThis as any)[
+    JEST_MATCHERS_OBJECT
+  ].customEqualityTesters;
+  if (testers === undefined) {
+    throw new ReferenceError(TORN_DOWN_MESSAGE);
+  }
+  return testers;
+};
 
 export const addCustomEqualityTesters = (newTesters: Array<Tester>): void => {
   if (!Array.isArray(newTesters)) {
@@ -142,7 +170,5 @@ export const addCustomEqualityTesters = (newTesters: Array<Tester>): void => {
     );
   }
 
-  (globalThis as any)[JEST_MATCHERS_OBJECT].customEqualityTesters.push(
-    ...newTesters,
-  );
+  getCustomEqualityTesters().push(...newTesters);
 };

@@ -315,6 +315,12 @@ This option requires `collectCoverage` to be set to `true` or Jest to be invoked
 
 :::
 
+:::note
+
+With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path, such as `.yarn/__virtual__/foo-virtual-1234/1/packages/foo/src/index.js`, when another workspace imports it. The patterns have to match that path too, or the report misses the hits from those imports. For example, use `**/packages/*/src/**` instead of `packages/*/src/**`. If `rootDir` is the workspace itself, the virtual path starts with `../`, which `**/` does not match. Add a pattern such as `../../.yarn/__virtual__/*/*/packages/foo/src/**`.
+
+:::
+
 <details>
   <summary>Help:</summary>
 
@@ -1287,7 +1293,7 @@ When using multi-project runner, it's recommended to add a `displayName` for eac
 
 :::note
 
-With the `projects` option enabled, Jest will copy the root-level configuration options to each individual child configuration during the test run, resolving its values in the child's context. This means that string tokens like `<rootDir>` will point to the _child's root directory_ even if they are defined in the root-level configuration.
+Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `clearMocks` from the root config. To share options, set a [`preset`](#preset-string) in each project. Jest resolves a relative `preset` path from the project's `rootDir`, so use a package name or a path that is correct for that project. In a JavaScript or TypeScript config, you can also define the shared options as an object and spread it into each project's config (`{...sharedOptions, displayName: 'unit'}`). In both cases, `<rootDir>` in the shared options points to the project's `rootDir`. If a project is an object in the root config, its `rootDir` defaults to the directory of that config.
 
 :::
 
@@ -1575,6 +1581,12 @@ module.exports = (path, options) => {
   return options.defaultResolver(path, options);
 };
 ```
+
+:::note
+
+The default resolver returns the real path of a symlinked module, like Node does. If you start Node with [`--preserve-symlinks`](https://nodejs.org/api/cli.html#--preserve-symlinks) or `NODE_PRESERVE_SYMLINKS=1`, it returns the path of the link, and the patterns in [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) match against that path.
+
+:::
 
 ### `restoreMocks` \[boolean]
 
@@ -2274,7 +2286,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[array&lt;string&gt;] {#testmatch-arraystring}
+### `testMatch` \[string | array&lt;string&gt;] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2302,7 +2314,7 @@ These pattern strings match against the full path. Use the `<rootDir>` string to
 
 Default: `(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$`
 
-The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
+The pattern or patterns Jest uses to detect test files. By default it looks for `.js`, `.jsx`, `.ts` and `.tsx` files inside of `__tests__` folders, as well as any files with a suffix of `.test` or `.spec` (e.g. `Component.test.js` or `Component.spec.js`). It will also find files called `test.js` or `spec.js`. See also [`testMatch` [string | array&lt;string&gt;]](#testmatch-arraystring), but note that you cannot specify both options.
 
 The following is a visualization of the default regex:
 
@@ -2727,7 +2739,7 @@ Specifies the memory limit for workers before they are recycled and is primarily
 After the worker has executed a test the memory usage of it is checked. If it exceeds the value specified the worker is killed and restarted. The limit can be specified in a number of different ways:
 
 - `<= 1` - The value is assumed to be a percentage of system memory. So 0.5 sets the memory limit of the worker to half of the total system memory
-- `\> 1` - Assumed to be a fixed byte value, so it must be a whole number. To restart the worker after every test file, use a small value such as `2`, because `1` means all of the system memory
+- `\> 1` - Assumed to be a fixed byte value. To restart the worker after every test file, use a small value such as `2`, because `1` means all of the system memory
 - With units
   - `50%` - As above, a percentage of total system memory
   - `100KB`, `65MB`, etc - With units to denote a fixed memory limit.
@@ -2737,6 +2749,8 @@ After the worker has executed a test the memory usage of it is checked. If it ex
     - `MiB` - Mebibytes
     - `G` / `GB` - Gigabytes
     - `GiB` - Gibibytes
+
+The limit is rounded down to whole bytes. Except for `0`, it must be at least 2 bytes.
 
 :::caution
 

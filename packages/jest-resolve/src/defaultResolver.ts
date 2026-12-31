@@ -15,7 +15,7 @@ import {
   getAnyResolver,
   getResolver,
   setResolver,
-  shouldPreserveSymlinks,
+  shouldPreserveSymlinksCached,
 } from './fileWalkers';
 
 export interface ResolverOptions extends Omit<
@@ -190,7 +190,7 @@ export function baseResolver(
       roots: roots || (rootDir ? [rootDir] : undefined),
       // Honor Node's `--preserve-symlinks`; `unrs-resolver` realpaths by
       // default. An explicit `symlinks` option still wins via `...rest`.
-      ...(shouldPreserveSymlinks() && {symlinks: false}),
+      ...(shouldPreserveSymlinksCached() && {symlinks: false}),
       ...rest,
     };
     return resolveOptions;

@@ -1,0 +1,8 @@
+{
+  "jest": {
+    "testEnvironment": "node",
+    "testEnvironmentOptions": {
+      "globalsCleanup": "on"
+    }
+  }
+}
