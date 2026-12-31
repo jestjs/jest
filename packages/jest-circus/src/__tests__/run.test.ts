@@ -215,18 +215,25 @@ test('ignores a stack formatter from a test that throws', async () => {
 });
 
 test('shortens the stacks of nested tests and hooks that no failure uses', async () => {
-  const defineNested = (name: string, testFn: () => void) => {
+  const pass = () => {};
+  const fail = () => {
+    throw new Error('failure');
+  };
+  const defineNested = (
+    name: string,
+    testFn: () => void,
+    hookFn: () => void,
+  ) => {
     circusDescribe(name, () => {
       circusDescribe('nested', () => {
-        circusBeforeAll(() => {});
+        circusAfterAll(hookFn);
         circusTest('test', testFn);
       });
     });
   };
-  defineNested('passes', () => {});
-  defineNested('fails', () => {
-    throw new Error('failure');
-  });
+  defineNested('passes', pass, pass);
+  defineNested('test fails', fail, pass);
+  defineNested('hook fails', pass, fail);
 
   setStackFormatter((error, frames) =>
     [error.name, ...frames.map(frame => frame.getFileName())].join('\n'),
@@ -238,14 +245,20 @@ test('shortens the stacks of nested tests and hooks that no failure uses', async
   }
 
   const countFrames = (error: Error) => error.stack!.split('\n').length - 1;
-  const [passed, failed] = getState().rootDescribeBlock.children.map(child => {
-    const nested = (child as Circus.DescribeBlock)
-      .children[0] as Circus.DescribeBlock;
-    const nestedTest = nested.children[0] as Circus.TestEntry;
-    return [nested.hooks[0].asyncError, nestedTest.asyncError].map(countFrames);
-  });
-  expect(passed).toEqual([10, 10]);
-  expect(Math.min(...failed)).toBeGreaterThan(10);
+  const [passed, failedTest, failedHook] =
+    getState().rootDescribeBlock.children.map(child => {
+      const nested = (child as Circus.DescribeBlock)
+        .children[0] as Circus.DescribeBlock;
+      const nestedTest = nested.children[0] as Circus.TestEntry;
+      return {
+        hook: countFrames(nested.hooks[0].asyncError),
+        test: countFrames(nestedTest.asyncError),
+      };
+    });
+  expect(passed).toEqual({hook: 10, test: 10});
+  expect(failedTest.test).toBeGreaterThan(10);
+  expect(failedTest.hook).toBeGreaterThan(10);
+  expect(failedHook.hook).toBeGreaterThan(10);
 });
 
 test('event handlers get test and hook functions until the describe block finishes', async () => {
