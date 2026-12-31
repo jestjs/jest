@@ -1219,11 +1219,13 @@ If you also have specified [`rootDir`](#rootdir-string), the resolution of this 
 
 :::
 
-### `prettierPath` \[string]
+### `prettierPath` \[string | null]
 
 Default: `'prettier'`
 
-Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots.
+Sets the path to the [`prettier`](https://prettier.io/) node module used to update inline snapshots. It must be version 3 or later.
+
+Set it to `null` to update inline snapshots without Prettier. Snapshots with several lines are then not indented.
 
 ### `projects` \[array&lt;string | ProjectConfig&gt;] {#projects-arraystring--projectconfig}
 
