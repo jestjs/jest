@@ -245,6 +245,117 @@ describe('ParcelWatcher', () => {
     expect(onError).toHaveBeenCalledWith(resubscribeError);
   });
 
+  describe('while it re-subscribes', () => {
+    async function isSettled(promise: Promise<void>): Promise<boolean> {
+      let settled = false;
+      void promise.then(() => {
+        settled = true;
+      });
+      await flush();
+      return settled;
+    }
+
+    function mockSubscriptions(
+      ...results: Array<
+        | parcelWatcherType.AsyncSubscription
+        | Promise<parcelWatcherType.AsyncSubscription>
+      >
+    ) {
+      const subscribe = jest.mocked(parcelWatcher.subscribe);
+      for (const result of results) {
+        subscribe.mockImplementationOnce(async (_dir, fn) => {
+          subscribeCallback = fn;
+          return result;
+        });
+      }
+    }
+
+    it('subscribes only after the old subscription is closed', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(1);
+
+      unsubscribed.resolve();
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the other subscriptions until the new one is ready', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const other = makeSubscription();
+      mockSubscriptions(makeSubscription());
+      await waitReady(makeWatcher());
+      const reportError = subscribeCallback;
+      mockSubscriptions(other);
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+      mockSubscriptions(subscribed.promise);
+
+      reportError(new Error('events were dropped'), []);
+      reportOtherError(new Error('events were dropped'), []);
+      await flush();
+      expect(other.unsubscribe).not.toHaveBeenCalled();
+
+      subscribed.resolve(makeSubscription());
+      await flush();
+      expect(other.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not subscribe again when it is closed first', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      const closed = watcher.close();
+      expect(await isSettled(closed)).toBe(false);
+
+      unsubscribed.resolve();
+      await closed;
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('close() waits until the new subscription is closed', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions(makeSubscription(), subscribed.promise);
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+      const closed = watcher.close();
+      subscribed.resolve({unsubscribe: () => unsubscribed.promise});
+      expect(await isSettled(closed)).toBe(false);
+
+      unsubscribed.resolve();
+      await closed;
+    });
+
+    it('close() does not wait for the next attempt', async () => {
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+      jest
+        .mocked(parcelWatcher.subscribe)
+        .mockRejectedValue(new Error('backend gone'));
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+
+      expect(await isSettled(watcher.close())).toBe(true);
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('close() calls unsubscribe', async () => {
     const subscription = makeSubscription();
     (

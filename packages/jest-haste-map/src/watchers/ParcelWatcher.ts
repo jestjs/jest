@@ -70,6 +70,10 @@ const MAX_RESUBSCRIBE_ATTEMPTS = 3;
 // clear instead of burning every attempt within milliseconds.
 const RESUBSCRIBE_RETRY_DELAY = 1000;
 
+// All watchers share one native backend, which parcel drops with its last
+// subscription. A subscribe that overlaps that unsubscribe can get no events.
+let lastResubscribe: Promise<void> = Promise.resolve();
+
 export class ParcelWatcher extends EventEmitter implements IWatcher {
   readonly root: string;
   private readonly _console: Console;
@@ -82,6 +86,8 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   private _parcelIgnore: NonNullable<ParcelOptions['ignore']>;
   private _subscription: AsyncSubscription | null = null;
   private _closed = false;
+  private _resubscribed: Promise<void> = Promise.resolve();
+  private _skipRetryDelay: (() => void) | undefined;
 
   constructor(root: string, opts: WatcherOptions) {
     super();
@@ -157,19 +163,32 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     }
   }
 
+  private _queueResubscribe(cause: Error): void {
+    lastResubscribe = lastResubscribe.then(() => this._resubscribe(cause));
+    this._resubscribed = lastResubscribe;
+  }
+
   private async _resubscribe(cause: Error): Promise<void> {
+    if (this._closed) {
+      return;
+    }
     // Events occurring while the watcher is down are lost — they surface on
     // the next restart, when the startup crawl picks up the mtime changes.
     this._console.warn(
       `jest-haste-map: watch error (${cause}); re-subscribing. Changes made in the meantime are not detected until the next restart`,
     );
-    this._subscription?.unsubscribe().catch(() => undefined);
+    const oldSubscription = this._subscription;
     this._subscription = null;
+    await oldSubscription?.unsubscribe().catch(() => undefined);
+    if (this._closed) {
+      return;
+    }
 
     let lastError: unknown = cause;
     for (let attempt = 0; attempt < MAX_RESUBSCRIBE_ATTEMPTS; attempt++) {
       if (attempt > 0) {
-        await new Promise(resolve => {
+        await new Promise<void>(resolve => {
+          this._skipRetryDelay = resolve;
           setTimeout(resolve, RESUBSCRIBE_RETRY_DELAY).unref();
         });
         if (this._closed) {
@@ -185,6 +204,9 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
         this._subscription = subscription;
         return;
       } catch (error) {
+        if (this._closed) {
+          return;
+        }
         lastError = error;
       }
     }
@@ -217,12 +239,9 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       return;
     }
     if (err) {
-      // Parcel tears the subscription down before reporting a watcher error
-      // (Backend::handleWatcherError unwatches it and Watcher::notifyError
-      // clears its callbacks), so no further events can arrive on it —
-      // recover by subscribing anew, like WatchmanWatcher re-inits on a
-      // lost connection.
-      void this._resubscribe(err);
+      // Parcel tears the subscription down before it reports some errors, and
+      // keeps it when FSEvents drops events. A new subscription covers both.
+      this._queueResubscribe(err);
       return;
     }
 
@@ -332,6 +351,8 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
 
   async close(): Promise<void> {
     this._closed = true;
+    this._skipRetryDelay?.();
+    await this._resubscribed;
     await this._subscription?.unsubscribe();
     this._subscription = null;
     this.removeAllListeners();
