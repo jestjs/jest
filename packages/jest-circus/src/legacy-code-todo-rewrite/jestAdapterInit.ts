@@ -199,19 +199,19 @@ export const collectTestsWithoutRunning = async ({
   // Mirror the status resolution performed by an actual run (see `_runTest` in
   // `run.ts` and `parseSingleTestResult` in `utils.ts`) so collected counts
   // match what executing the suite would report — without running test bodies.
-  const walk = (block: Circus.DescribeBlock, parent: WalkContext): void => {
+  const walk = (
+    block: Circus.DescribeBlock,
+    ancestors: Array<string>,
+  ): void => {
     for (const child of block.children) {
       if (child.type === 'describeBlock') {
-        walk(child, {
-          ancestors: [...parent.ancestors, child.name],
-          skipped: parent.skipped || child.mode === 'skip',
-        });
+        walk(child, [...ancestors, child.name]);
         continue;
       }
 
       let status: Status;
       let wouldRun: true | undefined;
-      if (isTestSkipped(child, state, parent.skipped)) {
+      if (isTestSkipped(child, state)) {
         status = 'pending';
       } else if (child.mode === 'todo') {
         status = 'todo';
@@ -224,12 +224,12 @@ export const collectTestsWithoutRunning = async ({
 
       const title = child.name;
       assertionResults.push({
-        ancestorTitles: [...parent.ancestors],
+        ancestorTitles: [...ancestors],
         duration: null,
         failing: child.failing,
         failureDetails: [],
         failureMessages: [],
-        fullName: [...parent.ancestors, title].join(' '),
+        fullName: [...ancestors, title].join(' '),
         invocations: 0,
         location: null,
         numPassingAsserts: 0,
@@ -241,10 +241,7 @@ export const collectTestsWithoutRunning = async ({
       });
     }
   };
-  walk(rootDescribeBlock, {
-    ancestors: [],
-    skipped: rootDescribeBlock.mode === 'skip',
-  });
+  walk(rootDescribeBlock, []);
 
   await teardown();
 
@@ -253,8 +250,6 @@ export const collectTestsWithoutRunning = async ({
     testFilePath: testPath,
   });
 };
-
-type WalkContext = {ancestors: Array<string>; skipped: boolean};
 
 export const runAndTransformResultsToJestFormat = async ({
   config,
