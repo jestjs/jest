@@ -5,13 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import {specialChars} from 'jest-util';
 import type Prompt from './lib/Prompt';
 import type {ScrollOptions} from './types';
 
-const {CLEAR} = specialChars;
+const {CLEAR, CURSOR_HIDE, CURSOR_SHOW} = specialChars;
+const ERASE_LINE = '\u001B[2K';
+const CURSOR_TO_LINE_START = '\u001B[G';
 
 const usage = (entity: string) =>
   `\n${chalk.bold('Pattern Mode Usage')}\n` +
@@ -38,7 +39,7 @@ export default abstract class PatternPrompt {
     onCancel: () => void,
     options?: {header: string},
   ): void {
-    this._pipe.write(ansiEscapes.cursorHide);
+    this._pipe.write(CURSOR_HIDE);
     this._pipe.write(CLEAR);
 
     if (typeof options?.header === 'string' && options.header) {
@@ -49,13 +50,13 @@ export default abstract class PatternPrompt {
     }
 
     this._pipe.write(usage(this._entityName));
-    this._pipe.write(ansiEscapes.cursorShow);
+    this._pipe.write(CURSOR_SHOW);
 
     this._prompt.enter(this._onChange.bind(this), onSuccess, onCancel);
   }
 
   protected _onChange(_pattern: string, _options: ScrollOptions): void {
-    this._pipe.write(ansiEscapes.eraseLine);
-    this._pipe.write(ansiEscapes.cursorLeft);
+    this._pipe.write(ERASE_LINE);
+    this._pipe.write(CURSOR_TO_LINE_START);
   }
 }

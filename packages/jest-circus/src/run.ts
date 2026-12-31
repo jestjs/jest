@@ -9,6 +9,7 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus} from '@jest/types';
 import {invariant} from 'jest-util';
+import {formatShortStacks, formatStacks} from './definitionStacks';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -27,6 +28,7 @@ import {
   getAllHooksForDescribe,
   getEachHooksForTest,
   getTestID,
+  isNestedDescribe,
   makeRunResult,
 } from './utils';
 
@@ -105,6 +107,79 @@ const _runTestsForDescribeBlock = async (
   describeBlock: Circus.DescribeBlock,
   runContext: RunContext,
 ): Promise<void> => {
+  await _runDescribeBlockWithRetries(describeBlock, runContext);
+
+  // A retry of an enclosing describe calls these functions again.
+  if (runContext.insideDescribeRetry) {
+    return;
+  }
+  releaseFunctions(describeBlock);
+  if (getState().describeRetryOptions.has(describeBlock)) {
+    releaseNestedFunctions(describeBlock);
+  }
+};
+
+// The state outlives the describe, so it would keep everything these functions
+// close over in memory until the test file ends.
+const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const hook of describeBlock.hooks) {
+    hook.fn = undefined;
+  }
+  for (const child of describeBlock.children) {
+    if (child.type === 'test') {
+      child.fn = undefined;
+    }
+  }
+  if (isNestedDescribe(describeBlock)) {
+    releaseStackFrames(describeBlock);
+  }
+};
+
+const releaseStackFrames = (describeBlock: Circus.DescribeBlock): void => {
+  const {children, hooks} = describeBlock;
+  const failed: Array<Circus.Exception> = [];
+  const passed: Array<Circus.Exception> = [];
+
+  if (hooks.length > 0) {
+    const mayHaveFailedHook =
+      getState().unhandledErrors.length > 0 ||
+      getTestsForDescribeBlock(describeBlock).some(hasFailedAttempt);
+    const hookErrors = mayHaveFailedHook ? failed : passed;
+    hookErrors.push(...hooks.map(hook => hook.asyncError));
+  }
+  for (const child of children) {
+    if (child.type !== 'test') {
+      continue;
+    }
+
+    const testErrors = hasFailedAttempt(child) ? failed : passed;
+    testErrors.push(child.asyncError);
+  }
+
+  // The rows of a `test.failing.each` share one error, so a failed row must
+  // format it first.
+  formatStacks(failed);
+  formatShortStacks(passed);
+};
+
+const hasFailedAttempt = (test: Circus.TestEntry): boolean =>
+  test.errors.length > 0 || test.retryReasons.length > 0;
+
+const releaseNestedFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const child of describeBlock.children) {
+    if (child.type !== 'describeBlock') {
+      continue;
+    }
+
+    releaseFunctions(child);
+    releaseNestedFunctions(child);
+  }
+};
+
+const _runDescribeBlockWithRetries = async (
+  describeBlock: Circus.DescribeBlock,
+  runContext: RunContext,
+): Promise<void> => {
   const state = getState();
   const retryOptions = state.describeRetryOptions.get(describeBlock);
   if (!retryOptions) {
@@ -117,22 +192,14 @@ const _runTestsForDescribeBlock = async (
     Number.parseInt(String(retryOptions.numRetries), 10) || 0;
   const tests = getTestsForDescribeBlock(describeBlock);
   while (true) {
-    const {
-      currentTestName,
-      expectedAssertionsNumber,
-      isExpectingAssertions,
-      suppressedErrors,
-      testFailing,
-    } = jestExpect.getState();
+    const {currentTestName, suppressedErrors, testFailing} =
+      jestExpect.getState();
     const retryAttempt: DescribeRetryAttempt = {
       errorsBeforeAttempt: new Map(
         tests.map(test => [test, test.errors.length] as const),
       ),
       expectStateBeforeAttempt: {currentTestName, testFailing},
-      hasExternalExpectState:
-        expectedAssertionsNumber !== null ||
-        isExpectingAssertions ||
-        suppressedErrors.length > 0,
+      hasExternalExpectState: suppressedErrors.length > 0,
       processErrorGenerationBeforeAttempt: state.processErrorGeneration,
       unhandledErrorsBeforeAttempt: state.unhandledErrors.length,
     };
@@ -450,18 +517,25 @@ const _callCircusHook = async ({
   testContext?: Circus.TestContext;
 }): Promise<void> => {
   await dispatch({hook, name: 'hook_start'});
+  const dispatchFailure = (error: Circus.Exception) =>
+    dispatch({describeBlock, error, hook, name: 'hook_failure', test});
+
+  if (!test) {
+    // Assertions made before the hook don't count for it.
+    jestExpect.extractExpectedAssertionsErrors();
+  }
 
   try {
     await callAsyncCircusFn(hook, testContext, {isHook: true});
-    await dispatch({describeBlock, hook, name: 'hook_success', test});
+    const failures = test ? [] : jestExpect.extractExpectedAssertionsErrors();
+    for (const {error} of failures) {
+      await dispatchFailure(error);
+    }
+    if (failures.length === 0) {
+      await dispatch({describeBlock, hook, name: 'hook_success', test});
+    }
   } catch (error) {
-    await dispatch({
-      describeBlock,
-      error,
-      hook,
-      name: 'hook_failure',
-      test,
-    });
+    await dispatchFailure(error);
   }
 };
 

@@ -32,10 +32,6 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       state.includeTestLocationInResult = true;
       break;
     }
-    case 'hook_start': {
-      event.hook.seenDone = false;
-      break;
-    }
     case 'start_describe_definition': {
       const {blockName, mode} = event;
       const {currentDescribeBlock, currentlyRunningTest} = state;
@@ -121,7 +117,6 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         asyncError,
         fn,
         parent,
-        seenDone: false,
         timeout,
         type,
       });
@@ -170,7 +165,6 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         state.hasFocusedTests = true;
       }
       currentDescribeBlock.children.push(test);
-      currentDescribeBlock.tests.push(test);
       break;
     }
     case 'hook_failure': {
@@ -210,10 +204,6 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       state.currentlyRunningTest = event.test;
       event.test.startedAt = Date.now();
       event.test.invocations += 1;
-      break;
-    }
-    case 'test_fn_start': {
-      event.test.seenDone = false;
       break;
     }
     case 'test_fn_failure': {

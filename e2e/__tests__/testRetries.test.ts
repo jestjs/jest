@@ -178,7 +178,7 @@ describe('Test Retries', () => {
     expect(result.stderr).toContain('Snapshot: "expected"');
     expect(result.stderr).toContain('Received: "actual"');
     expect(result.stderr).toContain(
-      'Expected two assertions to be called but received one assertion call.',
+      'Expected two assertions to be called but received zero assertion calls.',
     );
     const jsonResult = JSON.parse(fs.readFileSync(outputFilePath, 'utf8'));
     expect(

@@ -25,6 +25,7 @@ import getConfigsOfProjectsToRun from '../getConfigsOfProjectsToRun';
 import getProjectNamesMissingWarning from '../getProjectNamesMissingWarning';
 import getSelectProjectsMessage from '../getSelectProjectsMessage';
 import createContext from '../lib/createContext';
+import exitAndWait from '../lib/exitAndWait';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
 import runJest from '../runJest';
@@ -32,14 +33,6 @@ import type {Filter} from '../types';
 import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
-
-// With stdout or stderr redirected to a file, `exit` returns before it ends the
-// process, so the caller must not run on.
-const exitAndWait = (code: number): Promise<never> => {
-  exit(code);
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  return new Promise(() => {});
-};
 
 type OnCompleteCallback = (results: AggregatedResult) => void | undefined;
 
@@ -153,26 +146,41 @@ const buildContextsAndHasteMaps = async (
   globalConfig: Config.GlobalConfig,
   outputStream: WriteStream,
 ) => {
-  const hasteMapInstances = Array.from<IHasteMap>({
-    length: configs.length,
-  });
-  const contexts = await Promise.all(
-    configs.map(async (config, index) => {
-      createDirectory(config.cacheDirectory);
-      const hasteMapInstance = await Runtime.createHasteMap(config, {
-        console: new CustomConsole(outputStream, outputStream),
-        maxWorkers: Math.max(
-          1,
-          Math.floor(globalConfig.maxWorkers / configs.length),
-        ),
-        resetCache: !config.cache,
-        watch: globalConfig.watch || globalConfig.watchAll,
-        watchman: globalConfig.watchman,
-        workerThreads: globalConfig.workerThreads,
-      });
-      hasteMapInstances[index] = hasteMapInstance;
-      return createContext(config, await hasteMapInstance.build());
+  const watch = globalConfig.watch || globalConfig.watchAll;
+  // Projects that need the same haste map share one.
+  const hasteMapKeys = configs.map((config, index) =>
+    config.haste.hasteMapModulePath
+      ? String(index)
+      : `${Runtime.getHasteMapId(config, watch)}-${config.cache}`,
+  );
+  const maxWorkers = Math.max(
+    1,
+    Math.floor(globalConfig.maxWorkers / new Set(hasteMapKeys).size),
+  );
+  const hasteMaps = new Map<string, Promise<IHasteMap>>();
+  const hasteMapInstances = await Promise.all(
+    configs.map((config, index) => {
+      const key = hasteMapKeys[index];
+      let hasteMap = hasteMaps.get(key);
+      if (!hasteMap) {
+        createDirectory(config.cacheDirectory);
+        hasteMap = Runtime.createHasteMap(config, {
+          console: new CustomConsole(outputStream, outputStream),
+          maxWorkers,
+          resetCache: !config.cache,
+          watch,
+          watchman: globalConfig.watchman,
+          workerThreads: globalConfig.workerThreads,
+        });
+        hasteMaps.set(key, hasteMap);
+      }
+      return hasteMap;
     }),
+  );
+  const contexts = await Promise.all(
+    configs.map(async (config, index) =>
+      createContext(config, await hasteMapInstances[index].build()),
+    ),
   );
 
   return {contexts, hasteMapInstances};

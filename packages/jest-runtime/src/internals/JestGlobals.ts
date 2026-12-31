@@ -92,7 +92,6 @@ export class JestGlobals {
   private readonly cache = new Map<string, Jest>();
   private fakeTimersImpl: LegacyFakeTimers<unknown> | ModernFakeTimers | null;
   private envGlobalsOverride?: EnvironmentGlobals;
-  private cachedEnvGlobals?: EnvironmentGlobals;
   private cachedModuleIndependentMembers?: ModuleIndependentMembers;
 
   constructor(options: JestGlobalsOptions) {
@@ -131,26 +130,21 @@ export class JestGlobals {
     if (this.envGlobalsOverride) {
       return {...this.envGlobalsOverride};
     }
-    let cached = this.cachedEnvGlobals;
-    if (cached === undefined) {
-      cached = {
-        afterAll: this.environment.global.afterAll,
-        afterEach: this.environment.global.afterEach,
-        beforeAll: this.environment.global.beforeAll,
-        beforeEach: this.environment.global.beforeEach,
-        describe: this.environment.global.describe,
-        expect: this.environment.global.expect as typeof expect,
-        fdescribe: this.environment.global.fdescribe,
-        fit: this.environment.global.fit,
-        it: this.environment.global.it,
-        test: this.environment.global.test,
-        xdescribe: this.environment.global.xdescribe,
-        xit: this.environment.global.xit,
-        xtest: this.environment.global.xtest,
-      };
-      this.cachedEnvGlobals = cached;
-    }
-    return {...cached};
+    return {
+      afterAll: this.environment.global.afterAll,
+      afterEach: this.environment.global.afterEach,
+      beforeAll: this.environment.global.beforeAll,
+      beforeEach: this.environment.global.beforeEach,
+      describe: this.environment.global.describe,
+      expect: this.environment.global.expect as typeof expect,
+      fdescribe: this.environment.global.fdescribe,
+      fit: this.environment.global.fit,
+      it: this.environment.global.it,
+      test: this.environment.global.test,
+      xdescribe: this.environment.global.xdescribe,
+      xit: this.environment.global.xit,
+      xtest: this.environment.global.xtest,
+    };
   }
 
   cjsGlobals(from: string): JestGlobalsWithJest {
