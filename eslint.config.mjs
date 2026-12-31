@@ -195,6 +195,7 @@ const config = defineConfig(
             '**/__tests__/**',
             '**/__typetests__/**',
             '**/?(*.)(spec|test).js?(x)',
+            'benchmarks/**',
             'scripts/**',
             'babel.config.js',
             'testSetupFile.js',
@@ -916,6 +917,7 @@ const config = defineConfig(
   },
   {
     files: [
+      'benchmarks/*',
       'scripts/*',
       'packages/*/__benchmarks__/test.mts',
       'packages/create-jest/src/runCreate.ts',
@@ -951,7 +953,11 @@ const config = defineConfig(
   },
   {
     // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
-    files: ['scripts/*.mts', 'packages/*/__benchmarks__/**/*.mts'],
+    files: [
+      'benchmarks/*.mts',
+      'scripts/*.mts',
+      'packages/*/__benchmarks__/**/*.mts',
+    ],
     rules: {
       'import-x/default': 'off',
     },

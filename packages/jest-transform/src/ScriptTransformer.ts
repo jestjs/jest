@@ -47,6 +47,7 @@ import type {
   Transformer,
   TransformerFactory,
 } from './types';
+import withShortStackTraces from './withShortStackTraces';
 import writeFileAtomic from './writeFileAtomic';
 // Use `require` to avoid TS rootDir
 const {version: VERSION} = require('../package.json') as {version: string};
@@ -616,13 +617,15 @@ class ScriptTransformer {
 
       assertSyncTransformer(transformer, this._getTransformPath(filename));
 
-      processed = transformer.process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      processed = withShortStackTraces(() =>
+        transformer.process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        }),
+      );
     }
 
     createDirectory(path.dirname(cacheFilePath));
@@ -681,13 +684,20 @@ class ScriptTransformer {
         'A transformer must always export either a `process` or `processAsync`',
       );
 
-      processed = await process(content, filename, {
-        ...options,
-        cacheFS: this._cacheFS,
-        config: this._config,
-        configString: this._cache.configString,
-        transformerConfig,
-      });
+      const transform = () =>
+        process(content, filename, {
+          ...options,
+          cacheFS: this._cacheFS,
+          config: this._config,
+          configString: this._cache.configString,
+          transformerConfig,
+        });
+
+      // The stack trace limit is global, and other code runs while the promise
+      // from `processAsync` is pending.
+      processed = await (transformer.processAsync
+        ? transform()
+        : withShortStackTraces(transform));
     }
 
     createDirectory(path.dirname(cacheFilePath));

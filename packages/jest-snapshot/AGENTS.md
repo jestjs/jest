@@ -61,6 +61,17 @@ In CI mode, a snapshot that's **missing from the file** is a **failure** rather 
 
 `getSerializers()` returns the chain; the first plugin whose `test(val)` returns `true` wins. `addSerializer(plugin)` **prepends** so the most recently added plugin has highest priority. This is the public contract `jest-runtime` exposes via `expect.addSnapshotSerializer` and the `snapshotSerializers` config option. When adding a built-in plugin, position it consistently — DOM plugins above generic Immutable, `AsymmetricMatcher` always last.
 
+## Benchmark
+
+Run it when you change `SnapshotState`, or how `@jest/snapshot-utils` loads and saves snapshot files. It spawns the built CLI, so run `yarn build:js` first:
+
+```bash
+node packages/jest-snapshot/__benchmarks__/test.mts # every case
+node packages/jest-snapshot/__benchmarks__/test.mts skip # or match, write
+```
+
+If `per snapshot` is clearly higher at 10,000 snapshots than at 2,000, a cost grows faster than the number of snapshots. Compare the `snapshots` column at 10,000, not `total`, and alternate between the two revisions at least twice. It does not cover inline snapshots or `-u`.
+
 ## Tests
 
 Round-trip behaviour is exercised by `e2e/__tests__/inlineSnapshots*.test.ts` and `e2e/__tests__/snapshot*.test.ts` — they run Jest as a subprocess and inspect the resulting `*.snap` files. If you change the AST patcher or the snapshot file format, those are the tests that catch real regressions; unit tests in `src/__tests__/` won't.

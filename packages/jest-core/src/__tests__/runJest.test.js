@@ -5,12 +5,20 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
 import exit from 'exit-x';
+import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import runJest from '../runJest';
 
 jest.mock('@jest/console');
 jest.mock('exit-x', () => ({__esModule: true, default: jest.fn()}));
+jest.mock(
+  'test-results-processor',
+  () => async results => ({...results, processed: true}),
+  {virtual: true},
+);
 
 describe('runJest', () => {
   let stderrSpy;
@@ -52,17 +60,16 @@ describe('runJest', () => {
 });
 
 describe('runJest with collectTests', () => {
-  test('handles no tests found', async () => {
-    const onComplete = jest.fn();
-    const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
-
-    await runJest({
+  const collect = (onComplete, globalConfig) =>
+    runJest({
       contexts: [],
       globalConfig: {
         collectTests: true,
         rootDir: '',
         testPathPatterns: new TestPathPatterns([]),
+        testResultsProcessor: 'test-results-processor',
         testSequencer: require.resolve('@jest/test-sequencer'),
+        ...globalConfig,
       },
       onComplete,
       outputStream: {write: jest.fn()},
@@ -70,10 +77,39 @@ describe('runJest with collectTests', () => {
       testWatcher: {isInterrupted: () => false},
     });
 
-    expect(consoleSpy).toHaveBeenCalledWith('No tests found.');
-    expect(onComplete).toHaveBeenCalledWith(
-      expect.objectContaining({numTotalTests: 0}),
-    );
-    consoleSpy.mockRestore();
+  test('processes empty results without JSON', async () => {
+    const onComplete = jest.fn();
+    const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+
+    try {
+      await collect(onComplete);
+
+      expect(consoleSpy).toHaveBeenCalledWith('No tests found.');
+      expect(onComplete).toHaveBeenCalledTimes(1);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({numTotalTests: 0, processed: true}),
+      );
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
+  test('writes the processed JSON before calling onComplete when no tests match', async () => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
+    const outputFile = path.join(dir, 'results.json');
+    const onComplete = jest.fn(results => {
+      expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toEqual(results);
+    });
+
+    try {
+      await collect(onComplete, {json: true, outputFile});
+
+      expect(onComplete).toHaveBeenCalledTimes(1);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({numTotalTests: 0, processed: true}),
+      );
+    } finally {
+      fs.rmSync(dir, {force: true, recursive: true});
+    }
   });
 });
