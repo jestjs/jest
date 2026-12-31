@@ -33,6 +33,8 @@ const originalNodeRequire = createOriginalNodeRequire(
 describe('babel 7', () => {
   defineTests({
     babel: require('@babel/core'),
+    pluginTransformCommonjs: require('@babel/plugin-transform-modules-commonjs')
+      .default,
     presetReact: require('@babel/preset-react').default,
     presetTypescript: require('@babel/preset-typescript').default,
   });
@@ -41,6 +43,9 @@ describe('babel 7', () => {
 describe('babel 8', () => {
   defineTests({
     babel: originalNodeRequire('@babel-8/core'),
+    pluginTransformCommonjs: originalNodeRequire(
+      '@babel-8/plugin-transform-modules-commonjs',
+    ),
     presetReact: originalNodeRequire('@babel-8/preset-react'),
     presetTypescript: originalNodeRequire('@babel-8/preset-typescript'),
   });
@@ -48,13 +53,21 @@ describe('babel 8', () => {
 
 function defineTests({
   babel,
+  pluginTransformCommonjs,
   presetReact,
   presetTypescript,
 }: {
   babel: typeof import('@babel/core');
+  pluginTransformCommonjs: any;
   presetReact: any;
   presetTypescript: any;
 }) {
+  const commonjsOptions = {
+    babelrc: false,
+    configFile: false,
+    plugins: [pluginTransformCommonjs],
+  };
+
   pluginTester({
     babel,
     plugin: babelPluginJestHoist,
@@ -123,6 +136,123 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'variable declared together with others': {
+        code: formatResult(`
+          require('x');
+
+          const value = 1, other = require('y');
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          export const value = 1;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comment on a variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          // explains the value
+          const value = 1;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory within another mock factory': {
+        code: formatResult(`
+          jest.mock('a', () => {
+            const actual = require('b');
+            const value = 1;
+            jest.mock('b', () => value);
+            return actual;
+          });
+
+          require('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'hoisted call within a mock factory': {
+        code: formatResult(`
+          require('a');
+
+          jest.mock('a', () => {
+            const x = require('x');
+            jest.mock('x', () => 'mocked');
+            return x;
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variable used by a mock factory below a `require` call': {
+        code: formatResult(`
+          require('a');
+
+          export const value = 1, other = 2;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comment below a variable used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          const value = 1;
+          /* istanbul ignore next */
+          if (process.env.DEBUG) console.log(value);
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comments on variables used by a mock factory': {
+        code: formatResult(`
+          require('x');
+
+          // above both
+          const first = 1,
+            second = 2;
+          jest.mock('a', () => [first, second]);
+
+          const last = 3; // on its line
+          jest.mock('b', () => last);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'comments that follow a variable used by a mock factory': {
+        // Not formatted: the first comment has to stay on the line of `first`.
+        code: [
+          "jest.mock('a', () => [first, last]);",
+          "require('x');",
+          "const first = 1; /* istanbul ignore next */ if (first) require('y');",
+          'const last = 2;',
+          '/* c8 ignore stop */',
+        ].join('\n'),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variables that are all used by a mock factory': {
+        code: formatResult(`
+          require('a');
+
+          export const first = 1, second = 2;
+          jest.mock('a', () => [first, second]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'imported jest.mock within jest.mock': {
         code: formatResult(`
           import {jest} from '@jest/globals';
@@ -184,6 +314,43 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'exported variables used by a mock factory with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          export const value = 1;
+          export const other = 2;
+          const renamed = 3;
+
+          jest.mock('a', () => [value, renamed]);
+
+          export {renamed as first, renamed as second};
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'exported variables declared together with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          export const value = 1,
+            other = 2;
+          /* istanbul ignore next */
+          if (globalThis.log) log();
+          export const first = 3,
+            second = load();
+
+          jest.mock('a', () => [value, other, first]);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a `for` statement used by a mock factory': {
+        code: formatResult(`
+          for (var value = 1; ; ) break;
+          jest.mock('a', () => value);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'jest.spyOn call on the imported module': {
         code: formatResult(`
           jest.mock('some-module', () => {
@@ -206,6 +373,14 @@ function defineTests({
               }
             };
           });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'statement without a block that reads a constant of its block': {
+        code: formatResult(`
+          const useMock = true;
+          if (useMock) jest.mock('./dep');
         `),
         formatResult,
         snapshot: true,

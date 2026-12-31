@@ -218,4 +218,106 @@ describe('deleteProperties in soft mode', () => {
     expect(obj.stored).toBe(2);
     expect(obj.value).toBe(2);
   });
+
+  it('leaves arrays as they are', () => {
+    const array = Object.setPrototypeOf(['foo'], null) as Array<string>;
+
+    deleteProperties(array);
+
+    expect(array[0]).toBe('foo');
+    expect(emitWarning).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteProperties in on mode', () => {
+  const deletionModeSymbol = Symbol.for('$$jest-deletion-mode');
+  let previousMode: unknown;
+
+  beforeEach(() => {
+    previousMode = Reflect.get(globalThis, deletionModeSymbol);
+    Reflect.set(globalThis, deletionModeSymbol, 'on');
+  });
+
+  afterEach(() => {
+    Reflect.set(globalThis, deletionModeSymbol, previousMode);
+  });
+
+  // Arrays inherit the protection of `Object.prototype`, like plain objects.
+  const makeUnprotectedArray = (elements: Array<unknown>) =>
+    Object.setPrototypeOf(elements, null) as Array<unknown>;
+
+  it('deletes the elements and other properties of an array', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    Object.assign(array, {extra: 'baz'});
+
+    deleteProperties(array);
+
+    expect(Reflect.ownKeys(array)).toEqual(['length']);
+  });
+
+  it('does not delete the elements of an array one by one', () => {
+    let deletions = 0;
+    const array = new Proxy(makeUnprotectedArray(['foo', 'bar']), {
+      deleteProperty(target, key) {
+        deletions++;
+        return Reflect.deleteProperty(target, key);
+      },
+    });
+
+    deleteProperties(array);
+
+    expect(array[0]).toBeUndefined();
+    expect(deletions).toBe(0);
+  });
+
+  it('deletes the elements of a proxied array that rejects writes', () => {
+    const array = new Proxy(makeUnprotectedArray(['foo', 'bar']), {
+      set() {
+        throw new Error('cannot write');
+      },
+    });
+
+    deleteProperties(array);
+
+    expect(Reflect.ownKeys(array)).toEqual(['length']);
+  });
+
+  it('deletes the elements of an array with a read-only length', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    Object.defineProperty(array, 'length', {writable: false});
+
+    deleteProperties(array);
+
+    expect(Reflect.ownKeys(array)).toEqual(['length']);
+  });
+
+  it('keeps only the protected elements of an array', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    protectProperties(array, ['0' as unknown as number]);
+
+    deleteProperties(array);
+
+    expect(array[0]).toBe('foo');
+    expect(array[1]).toBeUndefined();
+  });
+
+  it('leaves arrays as they are if the given mode is soft', () => {
+    const array = makeUnprotectedArray(['foo']);
+
+    deleteProperties(array, 'soft');
+
+    expect(array).toHaveLength(1);
+    expect(array[0]).toBe('foo');
+  });
+
+  it('keeps all elements of a fully protected array', () => {
+    const array = makeUnprotectedArray(['foo', 'bar']);
+    protectProperties(array);
+
+    deleteProperties(array);
+
+    expect(array).toHaveLength(2);
+    expect(array[0]).toBe('foo');
+    expect(array[1]).toBe('bar');
+  });
 });

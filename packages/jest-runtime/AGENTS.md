@@ -73,7 +73,18 @@ Sync code paths must validate `vm.Module#status` before reuse:
 Run it when you change module loading. It spawns the built CLI, so run `yarn build:js` first:
 
 ```bash
-node packages/jest-runtime/__benchmarks__/test.mts 30 cjs # or esm; both if omitted
+node packages/jest-runtime/__benchmarks__/test.mts 30 cjs # or esm
+node packages/jest-runtime/__benchmarks__/test.mts 40 files # or mapped, rejected, vm-files
+node packages/jest-runtime/__benchmarks__/test.mts 30 mixed
 ```
 
-Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It has its own timer because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.
+`cjs` and `esm` load a module tree that many times from one test file. `files` loads the CJS tree once from each of that many test files in one worker, so run it when you change what test files share, such as module lookups and transformed code.
+
+- `mapped`: `moduleNameMapper` and the caches behind mock and module lookups. Some of them are in `jest-resolve`, so swap that package too.
+- `mixed`: a CommonJS file that many ES modules import. Node 24.9 or newer.
+- `rejected`: a `require()` of an ES module that fails in every test file.
+- `vm-files`: what Jest loads for itself in each test file with `--experimental-vm-modules`.
+
+Without a mode, all of them run with the same number.
+
+Compare the `modules` column, not `total`, and alternate between the two revisions at least twice. It uses `timeJest` from `benchmarks/timeJest.mts` because `bench-node` runs each function at least 13 extra times, and every run here starts a Jest process.
