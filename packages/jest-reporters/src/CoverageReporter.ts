@@ -469,6 +469,10 @@ export default class CoverageReporter extends BaseReporter {
   private async _addUntestedFiles(
     testContexts: Set<TestContext>,
   ): Promise<void> {
+    if (this._isCoverageSaved()) {
+      return;
+    }
+
     const candidateConfigsByPath = new Map<
       string,
       Array<Config.ProjectConfig>
@@ -600,11 +604,16 @@ export default class CoverageReporter extends BaseReporter {
     }
   }
 
+  // The merge adds the untested files and checks the thresholds.
+  private _isCoverageSaved(): boolean {
+    const {saveShard} = this._globalConfig;
+    return saveShard === 'all' || saveShard === 'coverage';
+  }
+
   private _checkThreshold(map: istanbulCoverage.CoverageMap) {
     const {coverageThreshold, saveShard, shard} = this._globalConfig;
-    const isCoverageSaved = saveShard === 'all' || saveShard === 'coverage';
 
-    if (!coverageThreshold || isCoverageSaved) {
+    if (!coverageThreshold || this._isCoverageSaved()) {
       return;
     }
 

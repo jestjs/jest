@@ -1158,11 +1158,11 @@ describe('onRunComplete', () => {
   describe('workers for untested files', () => {
     const files = ['a.js', 'b.js', 'c.js'].map(name => path.resolve('/', name));
 
-    async function run({candidates = files, maxWorkers, setUp}) {
+    async function run({candidates = files, maxWorkers, saveShard, setUp}) {
       const {Worker} = require('jest-worker');
       Worker.mockClear();
       const testReporter = new CoverageReporter(
-        {collectCoverage: true, coverageReporters: [], maxWorkers},
+        {collectCoverage: true, coverageReporters: [], maxWorkers, saveShard},
         {},
       );
       testReporter.log = jest.fn();
@@ -1184,6 +1184,19 @@ describe('onRunComplete', () => {
         covered.map(file => [file, {}]),
       );
     };
+
+    test.each([
+      ['all', 0],
+      ['coverage', 0],
+      ['results', 1],
+    ])(
+      'leaves the files to the merge if a shard saves its coverage: %s',
+      async (saveShard, expected) => {
+        const Worker = await run({maxWorkers: 8, saveShard});
+
+        expect(Worker).toHaveBeenCalledTimes(expected);
+      },
+    );
 
     test('starts none when every file has Babel coverage', async () => {
       const Worker = await run({

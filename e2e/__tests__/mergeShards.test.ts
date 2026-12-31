@@ -134,6 +134,9 @@ describe('three merged shards report the same as a full run', () => {
 
     for (const shard of ['1/3', '2/3', '3/3']) {
       saveShard(project, shard, [...coverageArgs, ...shardArgs]);
+      expect(Object.keys(readCoverage(project)).join('\n')).not.toContain(
+        'untested',
+      );
     }
     cleanup(path.join(project, 'coverage'));
     cleanup(path.join(project, 'recorded.json'));
