@@ -446,7 +446,7 @@ const extractJestObjExprIfHoistable = (expr: NodePath): JestObjInfo | null => {
 };
 
 // A mock factory runs later, so what it reads does not count.
-function readsValueOutsideOfFunctions(
+function readsValueOutsideOfFactory(
   statement: NodePath,
   getterIdentifier: Identifier | undefined,
 ): boolean {
@@ -622,7 +622,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           // above it sets.
           if (
             !parent.isBlock() &&
-            readsValueOutsideOfFunctions(mockStmt, getterIdentifier)
+            readsValueOutsideOfFactory(mockStmt, getterIdentifier)
           ) {
             return;
           }
