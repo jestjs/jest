@@ -21,12 +21,10 @@
   "dependencies": {
     "@jest/types": "workspace:*",
     "chalk": "^4.1.2",
-    "graceful-fs": "^4.2.11",
-    "natural-compare": "^1.4.0"
+    "graceful-fs": "^4.2.11"
   },
   "devDependencies": {
-    "@types/graceful-fs": "^4.1.9",
-    "@types/natural-compare": "^1.4.3"
+    "@types/graceful-fs": "^4.1.9"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

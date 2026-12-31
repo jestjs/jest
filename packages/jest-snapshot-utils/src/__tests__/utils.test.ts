@@ -96,6 +96,55 @@ test('saveSnapshotFile() works with \r', () => {
   );
 });
 
+test('saveSnapshotFile() sorts numbers in keys by their value', () => {
+  const filename = path.join(__dirname, 'sorted.snap');
+  const writeFileSync = jest.mocked(fs.writeFileSync);
+  const keys = [
+    'handles 10 items 1',
+    'renders 10',
+    'renders 2',
+    'handles 2 items 1',
+    'renders 1',
+  ];
+
+  writeFileSync.mockReset();
+  saveSnapshotFile(
+    Object.fromEntries(keys.map(key => [key, 'value'])),
+    filename,
+  );
+
+  const written = String(writeFileSync.mock.calls[0][1]);
+  const writtenKeys = written
+    .matchAll(/exports\[`(.+)`\]/g)
+    .map(match => match[1])
+    .toArray();
+  expect(writtenKeys).toEqual([
+    'handles 2 items 1',
+    'handles 10 items 1',
+    'renders 1',
+    'renders 2',
+    'renders 10',
+  ]);
+});
+
+test('saveSnapshotFile() writes keys that collate as equal in the same order', () => {
+  const filename = path.join(__dirname, 'sorted.snap');
+  const writeFileSync = jest.mocked(fs.writeFileSync);
+
+  writeFileSync.mockReset();
+  for (const keys of [
+    ['a 02 1', 'a 2 1'],
+    ['a 2 1', 'a 02 1'],
+  ]) {
+    saveSnapshotFile(
+      Object.fromEntries(keys.map(key => [key, 'value'])),
+      filename,
+    );
+  }
+
+  expect(writeFileSync.mock.calls[0][1]).toBe(writeFileSync.mock.calls[1][1]);
+});
+
 test('getSnapshotData() throws when no snapshot version', () => {
   const filename = path.join(__dirname, 'old-snapshot.snap');
   jest

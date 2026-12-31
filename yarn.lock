@@ -4785,10 +4785,8 @@ __metadata:
   dependencies:
     "@jest/types": "workspace:*"
     "@types/graceful-fs": "npm:^4.1.9"
-    "@types/natural-compare": "npm:^1.4.3"
     chalk: "npm:^4.1.2"
     graceful-fs: "npm:^4.2.11"
-    natural-compare: "npm:^1.4.0"
   languageName: unknown
   linkType: soft
 
@@ -7541,13 +7539,6 @@ __metadata:
   version: 2.1.0
   resolution: "@types/ms@npm:2.1.0"
   checksum: 10/532d2ebb91937ccc4a89389715e5b47d4c66e708d15942fe6cc25add6dc37b2be058230a327dd50f43f89b8b6d5d52b74685a9e8f70516edfc9bdd6be910eff4
-  languageName: node
-  linkType: hard
-
-"@types/natural-compare@npm:^1.4.3":
-  version: 1.4.3
-  resolution: "@types/natural-compare@npm:1.4.3"
-  checksum: 10/885a382af08a50b320f06a5be6d9be93e9728f704a8c73523c6d9337cf33dc9cf0ff662b894b1bbf8ba3568f9e246668c1968d171d24dfcce608de752c4c87f7
   languageName: node
   linkType: hard
 
