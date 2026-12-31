@@ -1440,6 +1440,43 @@ export class EsmLoader {
     };
   }
 
+  private cacheAsyncMock(
+    moduleName: string,
+    moduleID: string,
+    context: VMContext,
+    exports: Promise<unknown>,
+    retainRejection = false,
+  ): Promise<VMModule> {
+    const registry = this.registries.getActiveModuleMockRegistry();
+    const pending = exports
+      .then(exports =>
+        evaluateSyntheticModule(
+          syntheticFromExports(
+            moduleName,
+            context,
+            exports as Record<string, unknown>,
+          ),
+        ),
+      )
+      .then(
+        module => {
+          // A reset or isolation exit can clear this entry while the factory waits.
+          if (registry.get(moduleID) === pending)
+            registry.set(moduleID, module);
+          return module;
+        },
+        error => {
+          // The sync-preferred caller has not adopted this promise yet.
+          if (!retainRejection && registry.get(moduleID) === pending)
+            registry.delete(moduleID);
+          throw error;
+        },
+      );
+    registry.set(moduleID, pending);
+    pending.catch(noop);
+    return pending;
+  }
+
   private importMockSync(
     from: string,
     moduleName: string,
@@ -1492,17 +1529,13 @@ export class EsmLoader {
       // a second time on the legacy retry and turn a rejection into an
       // unhandled rejection that kills the worker. Register the in-flight
       // module instead so the retry (or a later import) adopts it.
-      const pending = Promise.resolve(result).then(exports =>
-        evaluateSyntheticModule(
-          syntheticFromExports(
-            moduleName,
-            context,
-            exports as Record<string, unknown>,
-          ),
-        ),
+      this.cacheAsyncMock(
+        moduleName,
+        moduleID,
+        context,
+        Promise.resolve(result),
+        mode === 'sync-preferred',
       );
-      pending.catch(noop);
-      this.registries.setModuleMock(moduleID, pending);
       if (mode === 'sync-required') {
         throw makeRequireAsyncError(moduleName, 'mock factory is async');
       }
@@ -2428,7 +2461,8 @@ export class EsmLoader {
     moduleID: string,
     context: VMContext,
   ): Promise<T> {
-    if (this.registries.hasModuleMock(moduleID)) {
+    const cached = this.registries.getModuleMock(moduleID);
+    if (cached) {
       // A generated instance was built with the sync resolver hook - under a
       // distinct-hook resolver the import path excludes those, so fall
       // through to the factory error instead of reusing it. Factory
@@ -2437,16 +2471,23 @@ export class EsmLoader {
         this.mockState.getEsmFactory(moduleID) === undefined &&
         this.resolution.hasDistinctAsyncResolver();
       if (!generatedUnderSyncHook) {
-        return this.registries.getModuleMock(moduleID) as T;
+        try {
+          return (await cached) as T;
+        } catch (error) {
+          this.registries.deleteModuleMock(moduleID, cached);
+          throw error;
+        }
       }
     }
 
     const factory = this.mockState.getEsmFactory(moduleID);
     if (factory) {
-      const invokedFactory = (await factory()) as Record<string, unknown>;
-      const module = syntheticFromExports(moduleName, context, invokedFactory);
-      this.registries.setModuleMock(moduleID, module);
-      return evaluateSyntheticModule(module) as T;
+      return this.cacheAsyncMock(
+        moduleName,
+        moduleID,
+        context,
+        Promise.resolve().then(factory),
+      ) as T;
     }
 
     // Factory-less decision (automock or manual mock). The generated-mock
