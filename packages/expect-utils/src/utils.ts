@@ -262,8 +262,6 @@ export const iterableEquality = (
   const iterableEqualityWithStack = (a: any, b: any) =>
     iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
-  // Replace any instance of iterableEquality with the new
-  // iterableEqualityWithStack so we can do circular detection
   const filteredCustomTesters: Array<Tester> = [
     ...customTesters.filter(t => t !== iterableEquality),
     iterableEqualityWithStack,

@@ -796,8 +796,16 @@ describe('iterableEquality', () => {
       return new Set([map]);
     };
 
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+
     expect(iterableEquality(createSet(1), createSet(1))).toBe(true);
-    expect(iterableEquality(createSet(1), createSet(2))).toBe(false);
+    expect(iterableEquality(createSet(1), createSet(-1))).toBe(false);
+    expect(
+      iterableEquality(createSet(1), createSet(-1), [equalByMagnitude]),
+    ).toBe(true);
   });
 
   test('returns true when given nested Sets', () => {
