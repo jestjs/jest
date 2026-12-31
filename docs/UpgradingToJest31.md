@@ -569,3 +569,4 @@ module.exports = {
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
 - `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
 - `GlobalConfig.workerThreads` is required.
+- `IHasteMap` from `jest-haste-map` requires `end()`. This affects custom haste maps passed through `haste.hasteMapModulePath`. Add a method that stops the watchers and returns a promise, or `async end() {}` if there are none. A class that extends the one from `jest-haste-map` inherits it.
