@@ -403,7 +403,9 @@ class TestScheduler {
       await bailRun;
     }
 
-    await updateSnapshotState();
+    if (!this._globalConfig.collectTests) {
+      await updateSnapshotState();
+    }
     aggregatedResults.wasInterrupted = watcher.isInterrupted();
     await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
 
