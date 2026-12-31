@@ -1896,6 +1896,33 @@ import {name} from './names';
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist module name from an object above an \`if\` that holds other code: module name from an object above an \`if\` that holds other code 1`] = `
+
+const paths = {};
+paths.a = './a';
+
+if (condition) {
+  log(paths.a);
+  jest.mock(paths.a, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const paths = {};
+paths.a = './a';
+if (condition) {
+  _getJestObj().mock(paths.a, () => 1);
+  log(paths.a);
+}
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist module name from an object that only hoisted calls use above the call: module name from an object that only hoisted calls use above the call 1`] = `
 
 const paths = {a: './a', b: './b'};
@@ -4452,6 +4479,33 @@ function _getJestObj() {
   return _jest;
 }
 import {name} from './names';
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist module name from an object above an \`if\` that holds other code: module name from an object above an \`if\` that holds other code 1`] = `
+
+const paths = {};
+paths.a = './a';
+
+if (condition) {
+  log(paths.a);
+  jest.mock(paths.a, () => 1);
+}
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+const paths = {};
+paths.a = './a';
+if (condition) {
+  _getJestObj().mock(paths.a, () => 1);
+  log(paths.a);
+}
 
 `;
 

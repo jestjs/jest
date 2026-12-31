@@ -1348,6 +1348,19 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'module name from an object above an `if` that holds other code': {
+        code: formatResult(`
+          const paths = {};
+          paths.a = './a';
+
+          if (condition) {
+            log(paths.a);
+            jest.mock(paths.a, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'module name from an object that the code above fills, in a conditional statement without other code':
         {
           code: formatResult(`
