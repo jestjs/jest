@@ -237,7 +237,6 @@ const groupOptions = (
     runner: options.runner,
     runnerOptions: options.runnerOptions,
     runtime: options.runtime,
-    sandboxInjectedGlobals: options.sandboxInjectedGlobals,
     setupFiles: options.setupFiles,
     setupFilesAfterEnv: options.setupFilesAfterEnv,
     silent: options.silent,

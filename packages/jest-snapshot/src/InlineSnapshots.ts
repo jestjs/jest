@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import {writeFileSync} from 'graceful-fs';
 import {isError} from 'jest-util';
 import type {InlineSnapshot} from './types';
 import {groupSnapshotsByFile, processInlineSnapshotsWithBabel} from './utils';
@@ -92,7 +92,7 @@ export function saveInlineSnapshots(
     }
 
     if (newSourceFile !== sourceFile) {
-      fs.writeFileSync(sourceFilePath, newSourceFile);
+      writeFileSync(sourceFilePath, newSourceFile);
     }
   }
 }

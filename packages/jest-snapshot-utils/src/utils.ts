@@ -5,10 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
+import {dirname} from 'node:path';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
-import naturalCompare from 'natural-compare';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'graceful-fs';
+import naturalCompare from 'natural-compare-lite';
 import type {Config} from '@jest/types';
 import type {SnapshotData} from './types';
 
@@ -146,9 +146,9 @@ export const getSnapshotData = (
   let snapshotContents = '';
   let failure: {error: any} | undefined;
 
-  if (fs.existsSync(snapshotPath)) {
+  if (existsSync(snapshotPath)) {
     // Not in the `try` block: a file that can't be read must not be replaced.
-    snapshotContents = fs.readFileSync(snapshotPath, 'utf8');
+    snapshotContents = readFileSync(snapshotPath, 'utf8');
     try {
       // eslint-disable-next-line no-new-func
       const populate = new Function('exports', snapshotContents);
@@ -191,7 +191,7 @@ const printBacktickString = (str: string): string =>
 
 export const ensureDirectoryExists = (filePath: string): void => {
   try {
-    fs.mkdirSync(path.dirname(filePath), {recursive: true});
+    mkdirSync(dirname(filePath), {recursive: true});
   } catch {}
 };
 
@@ -212,7 +212,7 @@ export const saveSnapshotFile = (
     );
 
   ensureDirectoryExists(snapshotPath);
-  fs.writeFileSync(
+  writeFileSync(
     snapshotPath,
     `${writeSnapshotVersion()}\n\n${snapshots.join('\n\n')}\n`,
   );

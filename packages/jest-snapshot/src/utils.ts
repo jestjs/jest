@@ -13,7 +13,7 @@ import type {
   TemplateLiteral,
   TraversalAncestors,
 } from '@babel/types';
-import * as fs from 'graceful-fs';
+import {readFileSync} from 'graceful-fs';
 import {escapeBacktickString, normalizeNewlines} from '@jest/snapshot-utils';
 import {
   type OptionsReceived as PrettyFormatOptions,
@@ -228,7 +228,7 @@ export const processInlineSnapshotsWithBabel = (
   sourceFileWithSnapshots: string;
 } => {
   const {generate, parseSync} = getBabel();
-  const sourceFile = fs.readFileSync(sourceFilePath, 'utf8');
+  const sourceFile = readFileSync(sourceFilePath, 'utf8');
 
   // TypeScript projects may not have a babel config; make sure they can be parsed anyway.
   const presets = [require.resolve('babel-preset-current-node-syntax')];
