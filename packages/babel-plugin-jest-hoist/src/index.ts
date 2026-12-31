@@ -12,6 +12,7 @@ import type {Binding, NodePath, Scope} from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
+  ExpressionStatement,
   Identifier,
   MemberExpression,
   Node,
@@ -29,8 +30,12 @@ const JEST_GLOBALS_MODULE_NAME = '@jest/globals';
 const JEST_GLOBALS_MODULE_JEST_EXPORT_NAME = 'jest';
 
 const hoistedVariables = new WeakSet<VariableDeclarator>();
+// The hubs of the files that have a variable in `hoistedVariables`.
+const filesWithHoistedVariables = new WeakSet<object>();
 const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
+// The hubs of the files that have a call in `hoistedJestExpressions`.
+const filesWithHoistedJestExpressions = new WeakSet<object>();
 const hoistedStatements = new WeakSet<Node>();
 const COVERAGE_VARIABLE = /^(?:__)?cov/;
 // The function that the coverage plugin adds: `cov_1a2b3c`.
@@ -277,6 +282,7 @@ function hoistVariable(binding: Binding): boolean {
     return false;
   }
   hoistedVariables.add(declarator.node);
+  filesWithHoistedVariables.add(declarator.hub);
 
   for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
@@ -884,18 +890,7 @@ function readsDefaultProperty(namespace: NodePath): boolean {
 // `expect = value` is not a reference, so the check of the identifiers that
 // the factory reads does not see it.
 function assertDoesNotAssignToJestGlobals(moduleFactory: NodePath): void {
-  const bindings = Object.values(
-    moduleFactory.scope.getProgramParent().bindings,
-  );
-  for (const binding of bindings) {
-    const declaration = binding.path.parentPath;
-    if (
-      binding.kind !== 'module' ||
-      !declaration?.isImportDeclaration() ||
-      declaration.node.source.value !== JEST_GLOBALS_MODULE_NAME
-    ) {
-      continue;
-    }
+  for (const binding of getWrittenJestGlobals(moduleFactory.scope)) {
     const write = binding.constantViolations.find(violation =>
       violation.isDescendant(moduleFactory),
     );
@@ -907,6 +902,28 @@ function assertDoesNotAssignToJestGlobals(moduleFactory: NodePath): void {
       );
     }
   }
+}
+
+const writtenJestGlobals = new WeakMap<Scope, Array<Binding>>();
+
+// The imports from `@jest/globals` that the file assigns to. A file has many
+// bindings and many factories, so they are collected once per file.
+function getWrittenJestGlobals(scope: Scope): Array<Binding> {
+  const programScope = scope.getProgramParent();
+  let bindings = writtenJestGlobals.get(programScope);
+  if (!bindings) {
+    bindings = Object.values(programScope.bindings).filter(binding => {
+      const declaration = binding.path.parentPath;
+      return (
+        binding.kind === 'module' &&
+        binding.constantViolations.length > 0 &&
+        declaration?.isImportDeclaration() === true &&
+        declaration.node.source.value === JEST_GLOBALS_MODULE_NAME
+      );
+    });
+    writtenJestGlobals.set(programScope, bindings);
+  }
+  return bindings;
 }
 
 function isWrittenTo(path: NodePath): boolean {
@@ -992,6 +1009,47 @@ function isObjectOfCallStatement(jestObject: NodePath): boolean {
   );
 }
 
+// A check on the nodes, so that most statements get no paths. The root of
+// the call chain is `jest` or, in a file that imports `@jest/globals`, an import.
+function canBeCallOnJestObject(
+  statement: NodePath<ExpressionStatement>,
+  importsJestGlobals: boolean,
+): boolean {
+  const {expression} = statement.node;
+  let root: Node = expression;
+  let hasHoistableFunction = false;
+  while (
+    root.type === 'CallExpression' &&
+    root.callee.type === 'MemberExpression' &&
+    !root.callee.computed
+  ) {
+    const {property} = root.callee;
+    hasHoistableFunction ||=
+      property.type === 'Identifier' && property.name in FUNCTIONS;
+    root = root.callee.object;
+  }
+  if (root === expression) {
+    return false;
+  }
+  if (root.type === 'MemberExpression') {
+    root = root.object;
+  }
+  if (
+    root.type !== 'Identifier' ||
+    (root.name !== JEST_GLOBAL_NAME &&
+      !(
+        importsJestGlobals &&
+        statement.scope.getBinding(root.name)?.kind === 'module'
+      ))
+  ) {
+    return false;
+  }
+  // Inside a hoisted call, every use of `jest` goes through the getter.
+  return (
+    hasHoistableFunction || filesWithHoistedJestExpressions.has(statement.hub)
+  );
+}
+
 type JestObjInfo = {
   hoist: boolean;
   path: NodePath<Expression>;
@@ -1044,6 +1102,7 @@ const extractJestObjExprIfHoistable = (
 
   if (functionHasHoistableScope) {
     hoistedJestExpressions.add(expr.node);
+    filesWithHoistedJestExpressions.add(expr.hub);
     return {
       hoist: functionIsHoistable,
       path: jestObjExpr,
@@ -1492,39 +1551,46 @@ function getPathsOfTarget(assigned: Node): Array<Array<string>> {
 
 // At the top of its block a statement runs above every statement next to it:
 // above their declarations, and above what the ones before it set.
-function getSiblingVariables(
-  statement: NodePath,
-  getterName: string,
+type VariablesOfStatement = {
+  declared: Array<SiblingVariable>;
+  set: Array<SiblingVariable>;
+};
+// What each statement declares and sets. A block with many conditional
+// statements asks for the same statements again for each of them.
+type SiblingVariablesCache = Map<Node, VariablesOfStatement>;
+
+function getVariablesOfStatement(
+  statement: Node,
+  cache: SiblingVariablesCache,
   t: typeof babelCore.types,
-  withMethodCalls = false,
-): Array<SiblingVariable> {
-  const siblings = statement.container as Array<Node>;
-  const variables = siblings
-    .filter(sibling => sibling !== statement.node)
-    .flatMap(sibling => getDeclaredVariables(sibling, t));
+): VariablesOfStatement {
+  const cached = cache.get(statement);
+  if (cached) {
+    return cached;
+  }
+  const set: Array<SiblingVariable> = [];
 
   function collectVariables(node: Node, shadowed: ReadonlySet<string>) {
     if (t.isFunction(node)) {
       return;
     }
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
-      variables.push(...getDeclaredVariables(node, t));
+      set.push(...getDeclaredVariables(node, t));
     }
     for (const path of getPathsThatNodeSets(node)) {
       if (!shadowed.has(path[0])) {
-        variables.push({kind: 'set', path});
+        set.push({kind: 'set', path});
       }
     }
     // A method can change its object, as `list.push('./a')` does.
     if (
-      withMethodCalls &&
       (node.type === 'CallExpression' ||
         node.type === 'OptionalCallExpression') &&
       isCallOfChangingMethod(node.callee)
     ) {
       const path = getStaticPath((node.callee as MemberExpression).object);
       if (path && !shadowed.has(path[0])) {
-        variables.push({kind: 'called', path});
+        set.push({kind: 'called', path});
       }
     }
     const keys = t.VISITOR_KEYS[node.type] ?? [];
@@ -1536,14 +1602,39 @@ function getSiblingVariables(
       }
     }
   }
-  const before = siblings.slice(0, siblings.indexOf(statement.node));
-  for (const sibling of before) {
-    collectVariables(sibling, new Set());
+  collectVariables(statement, new Set());
+
+  const variables = {declared: getDeclaredVariables(statement, t), set};
+  cache.set(statement, variables);
+  return variables;
+}
+
+function getSiblingVariables(
+  statement: NodePath,
+  getterName: string,
+  cache: SiblingVariablesCache,
+  t: typeof babelCore.types,
+  withMethodCalls = false,
+): Array<SiblingVariable> {
+  const siblings = statement.container as Array<Node>;
+  const index = siblings.indexOf(statement.node);
+  const variables: Array<SiblingVariable> = [];
+  for (const sibling of siblings) {
+    if (sibling !== statement.node) {
+      variables.push(...getVariablesOfStatement(sibling, cache, t).declared);
+    }
+  }
+  for (const sibling of siblings.slice(0, index)) {
+    variables.push(...getVariablesOfStatement(sibling, cache, t).set);
   }
 
   return variables.filter(variable => {
     const name = variable.path[0];
-    return name !== getterName && !name.startsWith(COVERAGE_FUNCTION_PREFIX);
+    return (
+      (withMethodCalls || variable.kind !== 'called') &&
+      name !== getterName &&
+      !name.startsWith(COVERAGE_FUNCTION_PREFIX)
+    );
   });
 }
 
@@ -1793,6 +1884,7 @@ function takeAssignments(
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestGlobalsGetterIdentifier: () => Identifier;
   declareJestObjGetterIdentifier: () => Identifier;
+  importsJestGlobals: boolean;
   jestGlobalsGetterIdentifier?: Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {
@@ -1854,6 +1946,11 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
   return {
     pre({path: program}) {
+      this.importsJestGlobals = program.node.body.some(
+        statement =>
+          statement.type === 'ImportDeclaration' &&
+          statement.source.value === JEST_GLOBALS_MODULE_NAME,
+      );
       this.declareJestGlobalsGetterIdentifier = () => {
         if (this.jestGlobalsGetterIdentifier) {
           return this.jestGlobalsGetterIdentifier;
@@ -1894,6 +1991,9 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     visitor: {
       ExpressionStatement(exprStmt) {
+        if (!canBeCallOnJestObject(exprStmt, this.importsJestGlobals)) {
+          return;
+        }
         const jestGlobalsReferences: JestGlobalsReferences = {
           jestObjects: [],
           others: [],
@@ -1958,9 +2058,15 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
-      const stack: Array<Item> = [{calls: [], vars: []}];
       const getterName = this.jestObjGetterIdentifier?.name;
+      // Without the getter, the visitor has replaced no `jest` object. A
+      // factory of a call that stays in place can still use a constant.
+      if (getterName == null && !filesWithHoistedVariables.has(program.hub)) {
+        return;
+      }
+      const stack: Array<Item> = [{calls: [], vars: []}];
       const movingStatements = new Set<Node>();
+      const siblingVariables: SiblingVariablesCache = new Map();
       program.traverse({
         'DoWhileStatement|ForInStatement|ForOfStatement|ForStatement|IfStatement|LabeledStatement|SwitchStatement|WhileStatement|WithStatement':
           {
@@ -1999,7 +2105,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
               const use = findUseOfSiblingVariable(
                 node,
-                getSiblingVariables(statement, getterName, t),
+                getSiblingVariables(statement, getterName, siblingVariables, t),
                 t,
               );
               if (use) {
@@ -2095,7 +2201,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           if (getterName != null && conditionalJestGetters.has(callExpr.node)) {
             const use = findUseOfSiblingVariable(
               statement.node,
-              getSiblingVariables(statement, getterName, t),
+              getSiblingVariables(statement, getterName, siblingVariables, t),
               t,
             );
             if (use) {
@@ -2121,9 +2227,13 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           ) {
             const use = findUseOfSiblingVariable(
               statement.node,
-              getSiblingVariables(statement, getterName, t, true).filter(
-                variable => variable.kind !== 'declared',
-              ),
+              getSiblingVariables(
+                statement,
+                getterName,
+                siblingVariables,
+                t,
+                true,
+              ).filter(variable => variable.kind !== 'declared'),
               t,
             );
             if (use) {
@@ -2152,6 +2262,8 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
           // should be assert function, but it's not. So let's cast below
           varDecl.parentPath.assertVariableDeclaration();
+          // The move changes what the statements around the variable declare.
+          siblingVariables.clear();
 
           const declaration = varDecl.parent as VariableDeclaration;
           const exportPath = varDecl.parentPath.parentPath;

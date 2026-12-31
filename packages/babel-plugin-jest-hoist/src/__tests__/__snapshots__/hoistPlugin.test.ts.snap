@@ -799,6 +799,23 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist constant of a factory when no call in the file is hoisted: constant of a factory when no call in the file is hoisted 1`] = `
+
+jest.mock('a', () => value).useFakeTimers();
+
+const a = require('a');
+
+const value = 1;
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+jest.mock('a', () => value).useFakeTimers();
+const a = require('a');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist constant used by a mock factory that reads a class and a namespace import: constant used by a mock factory that reads a class and a namespace import 1`] = `
 
 import * as icons from './icons';
@@ -3382,6 +3399,23 @@ function _getJestObj() {
   return jest;
 }
 require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist constant of a factory when no call in the file is hoisted: constant of a factory when no call in the file is hoisted 1`] = `
+
+jest.mock('a', () => value).useFakeTimers();
+
+const a = require('a');
+
+const value = 1;
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+const value = 1;
+jest.mock('a', () => value).useFakeTimers();
+const a = require('a');
 
 `;
 

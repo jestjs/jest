@@ -438,6 +438,17 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'constant of a factory when no call in the file is hoisted': {
+        code: formatResult(`
+          jest.mock('a', () => value).useFakeTimers();
+
+          const a = require('a');
+
+          const value = 1;
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'variable declared together with others': {
         code: formatResult(`
           require('x');
