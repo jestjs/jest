@@ -7,7 +7,7 @@
 
 import {stripVTControlCharacters} from 'node:util';
 import {jestExpect} from '@jest/expect';
-import type {Circus} from '@jest/types';
+import type {Circus, Global} from '@jest/types';
 import {
   afterAll as circusAfterAll,
   afterEach as circusAfterEach,
@@ -203,4 +203,25 @@ test('each describe retry starts with a new setup', async () => {
     'test',
   ]);
   expect(getErrors(result)).toEqual({test: []});
+});
+
+test('skips the hooks of concurrent tests after a failed `beforeAll` hook', async () => {
+  const calls: Array<string> = [];
+  const {concurrent} = circusTest as Global.ItConcurrent;
+
+  const result = await runIsolated(() => {
+    defineHooks('root', calls, true);
+    concurrent('one', async () => {
+      calls.push('one');
+    });
+    concurrent('two', async () => {
+      calls.push('two');
+    });
+  });
+
+  expect(calls).toEqual(['root beforeAll 1', 'root afterAll']);
+  expect(result.testResults).toHaveLength(2);
+  for (const {errors} of result.testResults) {
+    expect(errors).toEqual([expect.stringContaining('root failed')]);
+  }
 });
