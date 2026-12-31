@@ -13,7 +13,7 @@ import * as fs from 'graceful-fs';
 import type {MergedSummary, RawCoverage} from '@jest/reporters';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
-import {invariant, pluralize} from 'jest-util';
+import {globsToMatcher, invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import {
   type EndRecord,
@@ -428,11 +428,28 @@ function mergeFileLists(
   return lists.length > 0 ? new Set(lists.flatMap(list => list!)) : undefined;
 }
 
+// `--findRelatedTests` appends its files if the globs already match them, so
+// they select nothing else.
+function selectsSameFiles(saved: Array<string>, current: Array<string>) {
+  const matches = globsToMatcher(current);
+
+  return (
+    current.every((glob, index) => glob === saved[index]) &&
+    saved
+      .slice(current.length)
+      .every(added => !added.includes('*') && matches(added))
+  );
+}
+
 // The output of a shard that ran in the same checkout before is untracked, but
 // not a change.
 function checkCoverageSettings(
   shards: Array<Shard>,
-  {coverageDirectory, coverageThreshold}: Config.GlobalConfig,
+  {
+    collectCoverageFrom,
+    coverageDirectory,
+    coverageThreshold,
+  }: Config.GlobalConfig,
 ) {
   const [first, ...others] = shards;
   const isShardOutput = (filePath: string) =>
@@ -463,6 +480,19 @@ function checkCoverageSettings(
         `Shards ${getShardName(first)} and ${getShardName(mismatch)} ran with a different \`${setting}\`.`,
       );
     }
+  }
+
+  if (
+    collectCoverageFrom.length > 0 &&
+    !selectsSameFiles(
+      first.header.coverageSettings!.collectCoverageFrom,
+      collectCoverageFrom,
+    )
+  ) {
+    throw createError(
+      'The shards ran with a different `collectCoverageFrom` than this run. ' +
+        'Use the same config and flags as the shards.',
+    );
   }
 }
 

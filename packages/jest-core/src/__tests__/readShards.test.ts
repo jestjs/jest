@@ -83,8 +83,11 @@ const saveShard = async (
   return shardFile(shardIndex, shardCount);
 };
 
-const expectError = async (message: string) => {
-  const error = await readShards(getConfig(), contexts).catch(
+const expectError = async (
+  message: string,
+  options?: Partial<Config.GlobalConfig>,
+) => {
+  const error = await readShards(getConfig(options), contexts).catch(
     (error_: unknown) => error_,
   );
   expect(stripVTControlCharacters((error as Error).message)).toContain(message);
@@ -290,6 +293,43 @@ test('fails if the shards were split from different lists of tests', async () =>
   );
   contexts = [{config: makeProjectConfig({rootDir: directory})} as TestContext];
   await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+});
+
+describe('`collectCoverageFrom` of the merge', () => {
+  const saveWithCoverage = () =>
+    saveShard(1, 1, {collectCoverage: true, collectCoverageFrom: ['src/*.js']});
+
+  test('has to be the same as for the shards', async () => {
+    await saveWithCoverage();
+
+    await expectError('ran with a different `collectCoverageFrom` than this', {
+      collectCoverageFrom: ['lib/*.js'],
+    });
+  });
+
+  test('can lack the files that `--findRelatedTests` added', async () => {
+    await saveShard(1, 1, {
+      collectCoverage: true,
+      collectCoverageFrom: ['src/*.js', 'src/a.js'],
+    });
+
+    await expect(
+      readShards(getConfig({collectCoverageFrom: ['src/*.js']}), contexts),
+    ).resolves.toBeDefined();
+    await expectError('ran with a different `collectCoverageFrom` than this', {
+      collectCoverageFrom: ['src/b*.js'],
+    });
+  });
+
+  test('is taken from the shards if it has none', async () => {
+    await saveWithCoverage();
+
+    const {globalConfig} = await readShards(
+      getConfig({collectCoverageFrom: []}),
+      contexts,
+    );
+    expect(globalConfig.collectCoverageFrom).toEqual(['src/*.js']);
+  });
 });
 
 describe('project settings that decide which files count for coverage', () => {
