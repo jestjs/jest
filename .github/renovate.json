@@ -36,7 +36,6 @@
       "description": "Loaded inside the test sandbox, and newer majors are ESM only",
       "matchDepNames": [
         "@babel/**",
-        "ansi-escapes",
         "ansi-regex",
         "ansi-styles",
         "camelcase",

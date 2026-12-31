@@ -26,14 +26,15 @@
  *
  * `wall` is the time until the process exits, `cpu` is the CPU time of the
  * process and its workers. Workers that have nothing to do show most clearly in
- * `cpu` and in the number of processes. To compare two revisions, alternate
- * between the two builds a few times: the differences can be as small as 5 ms.
+ * `cpu` and in the number of processes. To compare two revisions, use
+ * `yarn compare-benchmark`: the differences can be as small as 5 ms.
  */
 
 import * as assert from 'node:assert';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {runJestWithCpuTime} from '../../../benchmarks/runJestWithCpuTime.mts';
 import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
@@ -164,6 +165,7 @@ function report(name: string, samples: Array<Sample>) {
     console.log(
       `  ${key.padEnd(4)}  median ${median(sorted).toFixed(1)} ms (${formatSamples(sorted)})`,
     );
+    reportResult({name: `${name}: ${key}`, unit: 'ms', value: median(sorted)});
   }
 }
 

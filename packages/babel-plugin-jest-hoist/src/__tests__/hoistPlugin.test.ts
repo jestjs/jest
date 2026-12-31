@@ -209,6 +209,224 @@ function defineTests({
         snapshot: true,
       },
 
+      'call that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.file = 'c';
+              jest.mock(this.file, () => 1);
+            }
+          }
+        `),
+        error:
+          /`jest.mock` in a class static block is hoisted to the top of its own block. This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads `super` in a class static block': {
+        code: formatResult(`
+          class Setup extends Base {
+            static {
+              require('c');
+              jest.mock(super.file, () => 1);
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `super`/,
+      },
+      'conditional statement in a class static block that reads `this` in a function of another call':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                if (names.some(name => this.prefix === name)) jest.mock('c');
+              }
+            }
+          `),
+          error: /This statement cannot be hoisted: it uses `this`/,
+        },
+      'call that reads `this` in a block within a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              if (process.env.MOCK) {
+                this.file = 'c';
+                jest.mock(this.file, () => 1);
+              }
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads a global in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock(require.resolve('c'), () => 1);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a switch case': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MOCK) {
+            case 'a':
+              jest.mock('a');
+              break;
+            default:
+              jest.mock('b', () => value);
+              const value = 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('x');
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable in a switch case named as one outside of it': {
+        code: formatResult(`
+          const value = 1;
+          jest.mock('a', () => value);
+
+          switch (process.env.MOCK) {
+            default:
+              const value = 2;
+              jest.mock('b', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a switch case read by a constant below the switch': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              var base = 1;
+          }
+
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        error:
+          /reads `base`, which is declared in a `switch` case.\nThe constant is hoisted above the `switch`/,
+      },
+      'variable of a switch case read by a constant of the next case': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const base = 1;
+            case 'b':
+              jest.mock('a', () => value);
+              const value = base + 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of another switch case used by a mock factory': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const value = 1;
+              jest.mock('a', () => value);
+              break;
+            case 'b':
+              jest.mock('b', () => value);
+          }
+        `),
+        error: /Invalid variable access: value/,
+      },
+      'call that reads `this` in a function that it calls in a class static block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                require('c');
+                this.file = 'c';
+                jest.mock((() => this.file)(), () => 1);
+              }
+            }
+          `),
+          error: /This call cannot be hoisted: it uses `this`/,
+        },
+      'factory that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock('c', () => this.mockValue);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              if (process.env.MOCK) jest.mock('c');
+              jest.mock('d');
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block that reads `this`': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.useMock = true;
+              if (this.useMock) jest.mock('c');
+            }
+          }
+        `),
+        error: /This statement cannot be hoisted: it uses `this`/,
+      },
+      'conditional statement in a class static block that reads a variable of the block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                const useMock = load();
+                if (useMock) jest.mock('c');
+              }
+            }
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'switch statement with other code in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              switch (process.env.MOCK) {
+                case 'a':
+                  setup();
+                  jest.mock('a');
+              }
+            }
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
       'required `jest` within `jest`': {
         code: formatResult(`
           const {jest} = require('@jest/globals');

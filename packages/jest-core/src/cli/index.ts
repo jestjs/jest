@@ -25,6 +25,7 @@ import getConfigsOfProjectsToRun from '../getConfigsOfProjectsToRun';
 import getProjectNamesMissingWarning from '../getProjectNamesMissingWarning';
 import getSelectProjectsMessage from '../getSelectProjectsMessage';
 import createContext from '../lib/createContext';
+import exitAndWait from '../lib/exitAndWait';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
 import runJest from '../runJest';
@@ -32,14 +33,6 @@ import type {Filter} from '../types';
 import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
-
-// With stdout or stderr redirected to a file, `exit` returns before it ends the
-// process, so the caller must not run on.
-const exitAndWait = (code: number): Promise<never> => {
-  exit(code);
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  return new Promise(() => {});
-};
 
 type OnCompleteCallback = (results: AggregatedResult) => void | undefined;
 
@@ -115,7 +108,7 @@ export async function runCLI(
     },
   );
 
-  if (argv.watch || argv.watchAll) {
+  if (globalConfig.watch || globalConfig.watchAll) {
     // If in watch mode, return the promise that will never resolve.
     // If the watch mode is interrupted, watch should handle the process
     // shutdown.

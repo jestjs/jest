@@ -130,6 +130,40 @@ const IDVisitor = {
   ],
 };
 
+// A variable moves to the top of its `switch` case, where the code of another
+// case can't read it.
+function isInAnotherSwitchCase(declarator: NodePath, user: NodePath): boolean {
+  const switchCase = declarator.parentPath?.parentPath;
+  return (
+    switchCase?.isSwitchCase() === true &&
+    !user.findParent(path => path.node === switchCase.node)
+  );
+}
+
+// A constant outside of a `switch` moves above it, where a variable of one
+// of its cases has no value yet.
+function assertIsNotVariableOfSwitch(
+  binding: Binding | undefined,
+  user: NodePath<Identifier>,
+): void {
+  const switchCase = binding?.path.parentPath?.parentPath;
+  if (
+    !switchCase?.isSwitchCase() ||
+    user.findParent(path => path.node === switchCase.parent)
+  ) {
+    return;
+  }
+  throw user.buildCodeFrameError(
+    'A constant that the module factory of `jest.mock()` uses reads ' +
+      `\`${user.node.name}\`, which is declared in a \`switch\` case.\n` +
+      'The constant is hoisted above the `switch`, where ' +
+      `\`${user.node.name}\` has no value yet.\n` +
+      `Declare \`${user.node.name}\` outside of the \`switch\`, or use ` +
+      '`jest.doMock`, which is not hoisted.\n',
+    ReferenceError,
+  );
+}
+
 const ReferenceOutsideFunctionsVisitor = {
   ...IDVisitor,
   Function(path: NodePath) {
@@ -224,6 +258,7 @@ function collectDependencies(
 
   return getReferencesOfDeclarator(declarator).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
+    assertIsNotVariableOfSwitch(dependency, id);
     return !dependency || collectDependencies(dependency, collected);
   });
 }
@@ -245,6 +280,7 @@ function hoistVariable(binding: Binding): boolean {
 
   for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
+    assertIsNotVariableOfSwitch(dependency, id);
     const collected = new Set<VariableDeclarator>();
     if (dependency && collectDependencies(dependency, collected)) {
       for (const node of collected) {
@@ -479,7 +515,11 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
         COVERAGE_VARIABLE.test(name);
 
       if (!isAllowedIdentifier) {
-        const binding = scope.bindings[name];
+        const ownBinding = scope.bindings[name];
+        const binding =
+          ownBinding && isInAnotherSwitchCase(ownBinding.path, id)
+            ? undefined
+            : ownBinding;
 
         if (binding?.path.isVariableDeclarator()) {
           isAllowedIdentifier = hoistVariable(binding);
@@ -788,6 +828,43 @@ const extractJestObjExprIfHoistable = (
 
   return null;
 };
+
+// True for a statement of a static block, also in a block within it.
+function isInStaticBlock(statement: NodePath): boolean {
+  const owner = statement.findParent(
+    path => path.isStaticBlock() || path.isFunction() || path.isProgram(),
+  );
+  return owner?.isStaticBlock() === true;
+}
+
+// Returns a `this` or `super` of the class that a statement of a static block
+// reads when it runs. The code above the statement can set a property of it.
+function findThisOfStaticBlock(
+  statement: NodePath,
+  t: typeof babelCore.types,
+): NodePath | undefined {
+  let found: NodePath | undefined;
+  function stop(path: NodePath) {
+    found = path;
+    path.stop();
+  }
+  statement.traverse({
+    Class(path) {
+      path.skip();
+    },
+    Function(path) {
+      if (
+        !path.isArrowFunctionExpression() ||
+        isMockFactory(path.node, path.parent, t)
+      ) {
+        path.skip();
+      }
+    },
+    Super: stop,
+    ThisExpression: stop,
+  });
+  return found;
+}
 
 const CONDITIONAL_STATEMENTS = new Set<string>([
   'DoWhileStatement',
@@ -1367,7 +1444,7 @@ function createNotHoistableMessage(
   statement: Node,
   reason: string,
   t: typeof babelCore.types,
-  moves: 'statement' | 'call' = 'statement',
+  moves: 'statement' | 'call' | 'call in a static block' = 'statement',
 ): string {
   const call = findConditionalHoistedCall(statement, t);
   const property =
@@ -1377,14 +1454,21 @@ function createNotHoistableMessage(
       ? call.callee.property.name
       : 'mock';
   const notHoisted = NOT_HOISTED_FUNCTIONS[property];
-  const rule =
-    moves === 'statement'
-      ? 'is hoisted together with that statement. This statement'
-      : 'that holds other code is hoisted to the top of its own block. This call';
-  return `\`jest.${property}\` in a conditional statement ${rule} cannot be hoisted: ${reason}.\n${
+  const rules = {
+    call: 'in a conditional statement that holds other code is hoisted to the top of its own block. This call',
+    'call in a static block':
+      'in a class static block is hoisted to the top of its own block. This call',
+    statement:
+      'in a conditional statement is hoisted together with that statement. This statement',
+  };
+  const place =
+    moves === 'call in a static block'
+      ? 'static block'
+      : 'conditional statement';
+  return `\`jest.${property}\` ${rules[moves]} cannot be hoisted: ${reason}.\n${
     notHoisted
       ? `Use \`jest.${notHoisted}\`, which is not hoisted, to keep the call in place.\n`
-      : 'Move the call out of the conditional statement.\n'
+      : `Move the call out of the ${place}.\n`
   }`;
 }
 
@@ -1595,9 +1679,10 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           {
             enter(statement: NodePath) {
               const {node} = statement;
+              const parent = statement.parentPath;
               if (
                 getterName == null ||
-                !statement.parentPath?.isBlock() ||
+                !(parent?.isBlock() || parent?.isStaticBlock()) ||
                 !isConditional(node) ||
                 statement.findParent(path => movingStatements.has(path.node)) ||
                 !findConditionalHoistedCall(node, t)
@@ -1633,6 +1718,16 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
               if (use) {
                 throw buildError(use.node, describeUse(use.variable));
               }
+              const thisOfStaticBlock = isInStaticBlock(statement)
+                ? findThisOfStaticBlock(statement, t)
+                : undefined;
+              if (thisOfStaticBlock) {
+                const name = thisOfStaticBlock.isSuper() ? 'super' : 'this';
+                throw buildError(
+                  thisOfStaticBlock.node,
+                  `it uses \`${name}\`, which the code above it can change`,
+                );
+              }
               movingStatements.add(statement.node);
             },
             exit(statement: NodePath) {
@@ -1652,6 +1747,25 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             path.node.body.unshift(...item.vars, ...item.calls);
           },
         },
+        StaticBlock: {
+          enter() {
+            stack.push({calls: [], vars: []});
+          },
+          exit(path) {
+            const item = stack.pop()!;
+            path.node.body.unshift(...item.vars, ...item.calls);
+          },
+        },
+        // A `case` is not a block, but its variables stay at the top of it.
+        SwitchCase: {
+          enter() {
+            stack.push({calls: [], vars: []});
+          },
+          exit(path) {
+            const item = stack.pop()!;
+            path.node.consequent.unshift(...item.vars);
+          },
+        },
         CallExpression(callExpr: NodePath<CallExpression>) {
           if (!hoistedJestGetters.has(callExpr.node)) {
             return;
@@ -1668,8 +1782,25 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             statement = statement.parentPath;
           }
           // A call in a conditional statement moves with that statement.
-          if (!statement.parentPath?.isBlock()) {
+          const parent = statement.parentPath;
+          if (!parent || !(parent.isBlock() || parent.isStaticBlock())) {
             return;
+          }
+          const thisOfStaticBlock = isInStaticBlock(statement)
+            ? findThisOfStaticBlock(statement, t)
+            : undefined;
+          if (thisOfStaticBlock) {
+            const name = thisOfStaticBlock.isSuper() ? 'super' : 'this';
+            throw statement.hub.buildError(
+              thisOfStaticBlock.node,
+              createNotHoistableMessage(
+                statement.node,
+                `it uses \`${name}\`, which the code above it can change`,
+                t,
+                'call in a static block',
+              ),
+              ReferenceError,
+            );
           }
 
           // In a conditional statement that stays in place, the call moves
