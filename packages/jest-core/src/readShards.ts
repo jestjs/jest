@@ -17,12 +17,14 @@ import {invariant, pluralize} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import {
   type EndRecord,
+  type ProjectCoverageSettings,
   SHARD_FILE_EXTENSION,
   SHARD_FORMAT_VERSION,
   type SavedEvent,
   type ShardHeader,
   type ShardPart,
   type ShardRecord,
+  getProjectCoverageSettings,
   getProjectList,
 } from './ShardWriter';
 import {
@@ -351,6 +353,45 @@ function checkProjects(
   }
 }
 
+function checkProjectCoverageSettings(
+  shards: Array<Shard>,
+  {rootDir}: Config.GlobalConfig,
+  contexts: Array<TestContext>,
+) {
+  const currentSettings = getProjectCoverageSettings(rootDir, contexts);
+
+  for (const shard of shards) {
+    const {projectCoverageSettings, projects} = shard.header;
+    const {isSamePattern} = createPathRemapper(shard.header.rootDir, rootDir);
+
+    for (const [index, saved] of projectCoverageSettings!.entries()) {
+      const current = currentSettings[index];
+      const mismatch = (
+        Object.keys(current) as Array<keyof ProjectCoverageSettings>
+      ).find(
+        setting =>
+          saved[setting].length !== current[setting].length ||
+          saved[setting].some(
+            (pattern, patternIndex) =>
+              !isSamePattern(pattern, current[setting][patternIndex]),
+          ),
+      );
+
+      if (mismatch) {
+        const {displayName, rootDir: projectDirectory} = projects[index];
+        const project =
+          projects.length > 1
+            ? ` for project ${displayName ?? projectDirectory}`
+            : '';
+        throw createError(
+          `Shard ${getShardName(shard)} ran with a different \`${mismatch}\`${project} than this run, so other files would count for coverage. ` +
+            'Use the same config and flags as the shards.',
+        );
+      }
+    }
+  }
+}
+
 function checkTestLists([first, ...others]: Array<Shard>) {
   const mismatch = others.find(
     ({header}) => header.testListHash !== first.header.testListHash,
@@ -485,6 +526,7 @@ export default async function readShards(
   const hasResults = isPartSaved(shards, 'results');
   if (hasCoverage) {
     checkCoverageSettings(shards, globalConfig);
+    checkProjectCoverageSettings(shards, globalConfig, contexts);
   } else if (collectCoverage && coverageThreshold) {
     throw createError(
       '`coverageThreshold` cannot be checked, because the shards contain no coverage.\n' +

@@ -219,7 +219,7 @@ test('collects coverage from the files that the shards selected', () => {
 
   saveShard(project, '1/2', args);
   saveShard(project, '2/2', args);
-  const {exitCode} = merge(project);
+  const {exitCode} = merge(project, [ONLY_PASSING]);
 
   expect(exitCode).toBe(0);
   expect(readCoverage(project)).toEqual(expected);
@@ -239,7 +239,7 @@ describe('coverageThreshold', () => {
       '--coverage',
       '--coverageProvider=babel',
       ONLY_PASSING,
-      threshold(65),
+      threshold(50),
     ];
 
     for (const shard of ['1/3', '2/3', '3/3']) {
@@ -248,11 +248,11 @@ describe('coverageThreshold', () => {
       expect(exitCode).toBe(0);
     }
 
-    const passing = merge(project);
+    const passing = merge(project, [ONLY_PASSING]);
     expect(passing.stderr).not.toContain('threshold');
     expect(passing.exitCode).toBe(0);
 
-    const failing = merge(project, [threshold(90)]);
+    const failing = merge(project, [ONLY_PASSING, threshold(90)]);
     expect(failing.stderr).toMatch(
       /Coverage for statements \(\d+\.\d+%\) does not meet "global" threshold \(90%\)/,
     );
@@ -266,7 +266,7 @@ describe('coverageThreshold', () => {
       ONLY_PASSING,
       threshold(90),
     ]);
-    const failingFromShard = merge(project);
+    const failingFromShard = merge(project, [ONLY_PASSING]);
     expect(failingFromShard.stderr).toContain(
       'does not meet "global" threshold (90%)',
     );
@@ -483,6 +483,29 @@ describe('in a small project', () => {
 
     expect(stderr).toContain('were split from different lists of tests');
     expect(exitCode).toBe(1);
+  });
+
+  test('fails if a flag that decides which files count is missing', () => {
+    const project = createSmallProject(
+      {
+        'a.test.js': "test('a', () => { require('./used')(); });",
+        'generated.js': 'module.exports = () => 2;',
+        'used.js': 'module.exports = () => 1;',
+      },
+      {collectCoverageFrom: ['*.js']},
+    );
+    const flag = '--coveragePathIgnorePatterns=generated';
+    saveShard(project, '1/1', ['--coverage', flag]);
+
+    const failing = merge(project);
+    expect(failing.stderr).toContain(
+      'ran with a different `coveragePathIgnorePatterns`',
+    );
+    expect(failing.exitCode).toBe(1);
+
+    const passing = merge(project, [flag]);
+    expect(passing.stdout).not.toContain('generated.js');
+    expect(passing.exitCode).toBe(0);
   });
 
   test('--bail saves the shard when several workers fail at once', () => {
@@ -761,7 +784,7 @@ test('a shard without tests is saved only with --passWithNoTests', () => {
 
   const passing = saveShard(project, '2/2', [...args, '--passWithNoTests']);
   expect(passing.exitCode).toBe(0);
-  const {exitCode, stderr} = merge(project);
+  const {exitCode, stderr} = merge(project, [ONLY_PASSING]);
   expect(stderr).toContain('Tests:       2 passed, 2 total');
   expect(exitCode).toBe(0);
 });

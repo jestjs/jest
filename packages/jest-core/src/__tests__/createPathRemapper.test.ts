@@ -154,3 +154,32 @@ test.each([
     expect(createPathRemapper(saved, current).remapStack(stack)).toBe(expected);
   },
 );
+
+test.each([
+  {current: '/my.repo/src/', pattern: '/app/src/', same: true},
+  {current: '/my\\.repo/(a|b)/', pattern: '/app/(a|b)/', same: true},
+  {current: '^/my.repo/a|^/my.repo/b', pattern: '^/app/a|^/app/b', same: true},
+  {current: '/my.repo/src/app/', pattern: '/app/src/app/', same: true},
+  {current: '**/app/*.js', pattern: '**/app/*.js', same: true},
+  {current: '/app/', pattern: '/app/', same: true},
+  {current: '/my.repo/lib/', pattern: '/app/src/', same: false},
+  {current: '/my.repo2/', pattern: '/app2/', same: false},
+])(
+  'compares the pattern $pattern of /app with $current of /my.repo',
+  ({current, pattern, same}) => {
+    const {isSamePattern} = createPathRemapper('/app', '/my.repo');
+
+    expect(isSamePattern(pattern, current)).toBe(same);
+  },
+);
+
+test('compares globs in directories with special characters', () => {
+  const {isSamePattern} = createPathRemapper('/ci/(1)/repo', '/ci/[2]/repo');
+
+  expect(
+    isSamePattern(
+      String.raw`!/ci/\(1\)/repo/src/*.js`,
+      String.raw`!/ci/\[2\]/repo/src/*.js`,
+    ),
+  ).toBe(true);
+});

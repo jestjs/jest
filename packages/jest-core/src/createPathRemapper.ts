@@ -7,9 +7,11 @@
 
 import * as path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {escapeStrForRegex} from 'jest-regex-util';
+import {escapePathForRegex, escapeStrForRegex} from 'jest-regex-util';
 
 export type PathRemapper = {
+  /** Compares patterns of a config, which can contain the directory. */
+  isSamePattern: (saved: string, current: string) => boolean;
   /** Remaps a path or a `file:` URL. */
   remapPath: (filePath: string) => string;
   /** Remaps every path and `file:` URL in a stack trace. */
@@ -43,13 +45,27 @@ function findDifferingDirectories(
   return [from, to];
 }
 
+// The ways in which the config normalization writes a directory in a pattern
+const directorySpellings: Array<(directory: string) => string> = [
+  directory => directory,
+  escapePathForRegex,
+  directory =>
+    directory
+      .replaceAll(path.sep, '/')
+      .replaceAll(/[!()*?[\\\]{}]/g, String.raw`\$&`),
+];
+
 /** Both directories have to be from the same kind of system. */
 export function createPathRemapper(
   savedRoot: string,
   currentRoot: string,
 ): PathRemapper {
   if (savedRoot === currentRoot) {
-    return {remapPath: filePath => filePath, remapStack: stack => stack};
+    return {
+      isSamePattern: (saved, current) => saved === current,
+      remapPath: filePath => filePath,
+      remapStack: stack => stack,
+    };
   }
 
   const windows = isWindowsPath(savedRoot);
@@ -98,6 +114,16 @@ export function createPathRemapper(
   };
 
   return {
+    isSamePattern: (saved, current) =>
+      saved === current ||
+      directorySpellings.some(spell => {
+        // `/app` is not the directory in `src/app/`, `**/app/` or `/app2/`
+        const directoryPattern = new RegExp(
+          String.raw`(?<![\w\-.*\])}])${escapeStrForRegex(spell(from))}(?![\w\-])`,
+          `g${flags}`,
+        );
+        return saved.replaceAll(directoryPattern, () => spell(to)) === current;
+      }),
     remapPath(filePath) {
       if (filePath === from) {
         return to;

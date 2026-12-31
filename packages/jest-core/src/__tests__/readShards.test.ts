@@ -17,6 +17,7 @@ import {
 } from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
+import {escapePathForRegex} from 'jest-regex-util';
 import ShardWriter from '../ShardWriter';
 import readShards from '../readShards';
 
@@ -289,6 +290,61 @@ test('fails if the shards were split from different lists of tests', async () =>
   );
   contexts = [{config: makeProjectConfig({rootDir: directory})} as TestContext];
   await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+});
+
+describe('project settings that decide which files count for coverage', () => {
+  const useProject = (
+    rootDir: string,
+    options: Partial<Config.ProjectConfig> = {},
+  ) => {
+    contexts = [
+      {config: makeProjectConfig({rootDir, ...options})} as TestContext,
+    ];
+  };
+
+  test('have to be the same with coverage', async () => {
+    useProject(directory, {coveragePathIgnorePatterns: ['/generated/']});
+    await saveShard(1, 1, {collectCoverage: true});
+    useProject(directory);
+
+    await expectError(
+      'Shard 1/1 ran with a different `coveragePathIgnorePatterns` than this run',
+    );
+  });
+
+  test('can differ without coverage', async () => {
+    useProject(directory, {coveragePathIgnorePatterns: ['/generated/']});
+    await saveShard(1, 1);
+    useProject(directory);
+
+    await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+  });
+
+  test('can contain another checkout directory', async () => {
+    const getOptions = (rootDir: string) => ({
+      coveragePathIgnorePatterns: [
+        `${escapePathForRegex(rootDir + path.sep)}generated`,
+      ],
+      setupFiles: [path.join(rootDir, 'setup.js')],
+    });
+    const savedRoot = path.join(directory, 'saved.1');
+    const currentRoot = path.join(directory, 'current.2');
+    useProject(savedRoot, getOptions(savedRoot));
+    await saveShard(1, 1, {collectCoverage: true, rootDir: savedRoot});
+    useProject(currentRoot, getOptions(currentRoot));
+
+    await expect(
+      readShards(getConfig({rootDir: currentRoot}), contexts),
+    ).resolves.toBeDefined();
+  });
+
+  test('ignore setup files outside the checkout', async () => {
+    useProject(directory, {setupFiles: [path.resolve('/cache/1/setup.js')]});
+    await saveShard(1, 1, {collectCoverage: true});
+    useProject(directory, {setupFiles: [path.resolve('/cache/2/setup.js')]});
+
+    await expect(readShards(getConfig(), contexts)).resolves.toBeDefined();
+  });
 });
 
 describe('changed files that differ', () => {

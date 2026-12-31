@@ -52,12 +52,27 @@ export type CoverageSettings = Pick<
   'collectCoverageFrom' | 'coverageProvider' | 'coverageThreshold'
 >;
 
+/** The settings of a project that decide which files count for coverage. */
+export type ProjectCoverageSettings = Record<
+  | 'coveragePathIgnorePatterns'
+  | 'forceCoverageMatch'
+  | 'globalSetup'
+  | 'globalTeardown'
+  | 'setupFiles'
+  | 'setupFilesAfterEnv'
+  | 'testMatch'
+  | 'testPathIgnorePatterns'
+  | 'testRegex',
+  Array<string>
+>;
+
 export type ShardHeader = {
   changedFiles?: Array<string>;
   coverageSettings?: CoverageSettings;
   formatVersion: number;
   jestVersion: string;
   parts: Array<ShardPart>;
+  projectCoverageSettings?: Array<ProjectCoverageSettings>;
   projects: Array<{displayName?: string; rootDir: string}>;
   projectsWithTests: Array<number>;
   rootDir: string;
@@ -109,6 +124,30 @@ export const getProjectList = (
     displayName: config.displayName?.name,
     rootDir: path.relative(rootDir, config.rootDir),
   }));
+
+export function getProjectCoverageSettings(
+  rootDir: string,
+  contexts: Array<TestContext>,
+): Array<ProjectCoverageSettings> {
+  // Files outside `rootDir`, such as those in a global package cache, can be in
+  // another place on every machine.
+  const getProjectFiles = (files: Array<string | undefined>) =>
+    files
+      .filter(filePath => filePath?.startsWith(rootDir + path.sep))
+      .map(filePath => path.relative(rootDir, filePath!));
+
+  return contexts.map(({config}) => ({
+    coveragePathIgnorePatterns: config.coveragePathIgnorePatterns,
+    forceCoverageMatch: config.forceCoverageMatch,
+    globalSetup: getProjectFiles([config.globalSetup]),
+    globalTeardown: getProjectFiles([config.globalTeardown]),
+    setupFiles: getProjectFiles(config.setupFiles),
+    setupFilesAfterEnv: getProjectFiles(config.setupFilesAfterEnv),
+    testMatch: config.testMatch,
+    testPathIgnorePatterns: config.testPathIgnorePatterns,
+    testRegex: config.testRegex.map(String),
+  }));
+}
 
 // Custom runners can leave `failureDetails` out.
 const packAssertionResult = <T extends AssertionResult>(
@@ -216,6 +255,9 @@ export default class ShardWriter implements Reporter {
       formatVersion: SHARD_FORMAT_VERSION,
       jestVersion: getVersion(),
       parts: this._parts,
+      projectCoverageSettings: this.saves('coverage')
+        ? getProjectCoverageSettings(rootDir, this._contexts)
+        : undefined,
       projects: getProjectList(rootDir, this._contexts),
       projectsWithTests: [
         ...new Set(tests.map(({context}) => this._contexts.indexOf(context))),
