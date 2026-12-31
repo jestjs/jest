@@ -16,10 +16,13 @@ export default async function runGlobalHook({
   allTests,
   globalConfig,
   moduleName,
+  onError,
 }: {
   allTests: Array<Test>;
   globalConfig: Config.GlobalConfig;
   moduleName: 'globalSetup' | 'globalTeardown';
+  // The next modules run unless this throws.
+  onError: (error: Error) => void;
 }): Promise<void> {
   const globalModulePaths = new Set(
     allTests.map(test => test.context.config[moduleName]),
@@ -28,8 +31,6 @@ export default async function runGlobalHook({
   if (globalConfig[moduleName]) {
     globalModulePaths.add(globalConfig[moduleName]);
   }
-
-  const teardownErrors: Array<Error> = [];
 
   if (globalModulePaths.size > 0) {
     for (const modulePath of globalModulePaths) {
@@ -61,25 +62,9 @@ export default async function runGlobalHook({
           },
         );
       } catch (error) {
-        const hookError = describeError(error, moduleName, modulePath);
-
-        // A failed teardown must not keep the others from cleaning up.
-        if (moduleName === 'globalSetup') {
-          throw hookError;
-        }
-        teardownErrors.push(hookError);
+        onError(describeError(error, moduleName, modulePath));
       }
     }
-  }
-
-  if (teardownErrors.length > 1) {
-    throw new AggregateError(
-      teardownErrors,
-      `Jest: Got ${teardownErrors.length} errors running globalTeardown`,
-    );
-  }
-  if (teardownErrors.length === 1) {
-    throw teardownErrors[0];
   }
 }
 

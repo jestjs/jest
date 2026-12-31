@@ -36,6 +36,7 @@ import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
 import createContext from './lib/createContext';
 import isValidPath from './lib/isValidPath';
+import {isPrintedError} from './lib/runErrors';
 import updateGlobalConfig from './lib/updateGlobalConfig';
 import {
   filterInteractivePlugins,
@@ -393,11 +394,13 @@ export default async function watch(
       // continuous watch mode execution. We need to reprint them to the
       // terminal and give just a little bit of extra space so they fit below
       // `preRunMessagePrint` message nicely.
-      console.error(
-        `\n\n${formatExecError(error as any, contexts[0].config, {
-          noStackTrace: false,
-        })}`,
-      );
+      if (!isPrintedError(error)) {
+        console.error(
+          `\n\n${formatExecError(error as any, contexts[0].config, {
+            noStackTrace: false,
+          })}`,
+        );
+      }
     }
 
     startRunForChangesDuringRun();

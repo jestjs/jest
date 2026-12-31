@@ -41,6 +41,7 @@ import collectNodeHandles, {
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
 import exitAndWait from './lib/exitAndWait';
+import {printRunError, throwPrintedError} from './lib/runErrors';
 import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
 import type {Filter, TestRunData} from './types';
@@ -413,11 +414,23 @@ export default async function runJest({
 
   if (hasTests) {
     performance.mark('jest/globalSetup:start');
-    await runGlobalHook({allTests, globalConfig, moduleName: 'globalSetup'});
+    await runGlobalHook({
+      allTests,
+      globalConfig,
+      moduleName: 'globalSetup',
+      onError: error => {
+        throw error;
+      },
+    });
     performance.mark('jest/globalSetup:end');
   }
 
   const errors: Array<unknown> = [];
+  // Printed right away, because a teardown that runs later can hang or exit.
+  const onError = (error: unknown) => {
+    errors.push(error);
+    printRunError(error);
+  };
   let results: AggregatedResult;
   let bailed = false;
   try {
@@ -461,31 +474,30 @@ export default async function runJest({
   } catch (error) {
     // For example, a reporter threw. What `globalSetup` started still has to be
     // stopped.
-    errors.push(error);
+    onError(error);
   }
 
   if (hasTests) {
     performance.mark('jest/globalTeardown:start');
-    try {
-      await runGlobalHook({
-        allTests,
-        globalConfig,
-        moduleName: 'globalTeardown',
-      });
-    } catch (error) {
-      errors.push(error);
-    }
+    // A teardown that calls `process.exit(0)` must not hide an error.
+    const failOnExit = () => {
+      if (errors.length > 0) {
+        process.exitCode ||= 1;
+      }
+    };
+    process.on('exit', failOnExit);
+    await runGlobalHook({
+      allTests,
+      globalConfig,
+      moduleName: 'globalTeardown',
+      onError,
+    });
+    process.off('exit', failOnExit);
     performance.mark('jest/globalTeardown:end');
   }
 
-  if (errors.length > 1) {
-    throw new AggregateError(
-      errors,
-      'Jest: Got an error during the run, and another one running globalTeardown',
-    );
-  }
-  if (errors.length === 1) {
-    throw errors[0];
+  if (errors.length > 0) {
+    throwPrintedError(errors[0]);
   }
 
   if (bailed) {
