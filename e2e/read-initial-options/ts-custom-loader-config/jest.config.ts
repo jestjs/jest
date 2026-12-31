@@ -4,13 +4,15 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  *
- * @jest-config-loader ts-loader
+ * @jest-config-loader ./loader.js
+ * @jest-config-loader-options {"suffix": " with options"}
  */
 
-interface Config {
-  jestConfig: string;
+// Node cannot run an enum by removing the types.
+enum Name {
+  Config = 'jest.config.ts',
 }
 
 export default {
-  jestConfig: 'jest.config.ts',
-} as Config;
+  jestConfig: Name.Config,
+};
