@@ -110,6 +110,13 @@ describe('checkBooleanValues', () => {
     ['--coverage=1', '--coverage'],
     ['--pass-with-no-tests=yes', '--pass-with-no-tests'],
     ['-i=1', '-i'],
+    // For example from a file with Windows line endings.
+    [
+      '--coverage=true\r',
+      String.raw`The --coverage option must be true or false, but received "true\r".`,
+    ],
+    ['--coverage=true\n', '--coverage'],
+    ['--no-coverage=\r', '--no-coverage'],
     [
       '--coverage.enabled=false',
       'The --coverage option must be true or false, but received "--coverage.enabled=false".',

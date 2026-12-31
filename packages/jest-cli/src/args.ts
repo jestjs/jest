@@ -108,7 +108,7 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
     }
 
     const [, name, property, value] =
-      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/.exec(arg) ?? [];
+      /^--?([^=.]+)(\.[^=]*)?(?:=(.*))?$/s.exec(arg) ?? [];
     if (!name) {
       continue;
     }
@@ -121,7 +121,7 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
         (property || value !== undefined)
       ) {
         throw new Error(
-          `The --${name} option does not take a value, but received "${arg}".`,
+          `The --${name} option does not take a value, but received ${JSON.stringify(arg)}.`,
         );
       }
       continue;
@@ -130,14 +130,14 @@ export function checkBooleanValues(rawArgv: Array<string>): void {
     // `yargs` reads `--coverage.enabled=false` as an object, which is truthy.
     if (property) {
       throw new Error(
-        `The --${name} option must be true or false, but received "${arg}".`,
+        `The --${name} option must be true or false, but received ${JSON.stringify(arg)}.`,
       );
     }
 
     // `yargs` removes quotes around a value.
     if (value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
       throw new Error(
-        `The --${name} option must be true or false, but received "${value}".`,
+        `The --${name} option must be true or false, but received ${JSON.stringify(value)}.`,
       );
     }
   }
