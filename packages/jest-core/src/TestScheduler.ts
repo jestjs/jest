@@ -386,6 +386,13 @@ class TestScheduler {
             };
 
             if (testRunner.supportsEventEmitters) {
+              const contextsByPath = new Map(
+                tests.map(test => [test.path, test.context]),
+              );
+              const createTest = (path: string): Test => ({
+                context: contextsByPath.get(path) ?? context,
+                path,
+              });
               const unsubscribes = [
                 testRunner.on('test-file-start', ([test]) =>
                   holdAfterBail(onTestFileStart(test)),
@@ -402,8 +409,10 @@ class TestScheduler {
                     if (isBailReported) {
                       return;
                     }
-                    const test: Test = {context, path: testPath};
-                    this._dispatcher.onTestCaseStart(test, testCaseStartInfo);
+                    this._dispatcher.onTestCaseStart(
+                      createTest(testPath),
+                      testCaseStartInfo,
+                    );
                   },
                 ),
                 testRunner.on(
@@ -412,8 +421,10 @@ class TestScheduler {
                     if (isBailReported) {
                       return;
                     }
-                    const test: Test = {context, path: testPath};
-                    this._dispatcher.onTestCaseResult(test, testCaseResult);
+                    this._dispatcher.onTestCaseResult(
+                      createTest(testPath),
+                      testCaseResult,
+                    );
                   },
                 ),
               ];
