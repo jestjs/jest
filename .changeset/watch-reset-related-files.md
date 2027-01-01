@@ -3,4 +3,4 @@
 '@jest/reporters': patch
 ---
 
-Run all tests when pressing `a` in watch mode after a watch plugin set `findRelatedTests` or `nonFlagArgs`, or when Jest started with `--findRelatedTests` or `--runTestsByPath`. `a` and `c` now clear these file paths together with the test name and path patterns
+Run all tests when pressing `a` in watch mode, also if Jest started with `--findRelatedTests` or `--runTestsByPath`, or if a watch plugin set `findRelatedTests`. After `a` or `c`, a pattern entered with `p` is no longer ignored in favor of those file paths
