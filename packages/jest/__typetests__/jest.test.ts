@@ -45,22 +45,20 @@ describe('ConfigLoader', () => {
 });
 
 describe('loadConfig', () => {
-  test('takes a `config` path, a `rootDir` or nothing, and resolves with a config that has a `rootDir`', () => {
+  test('takes a `config` path, a `cwd`, both or nothing, and resolves with a config that has a `rootDir`', () => {
     type LoadedConfig = import('@jest/types').Config.InitialOptionsWithRootDir;
 
     expect(loadConfig()).type.toBe<Promise<LoadedConfig>>();
-    expect(loadConfig({rootDir: './project'})).type.toBe<
-      Promise<LoadedConfig>
-    >();
+    expect(loadConfig({cwd: './project'})).type.toBe<Promise<LoadedConfig>>();
     expect(loadConfig({config: './jest.config.js'})).type.toBe<
       Promise<LoadedConfig>
     >();
-    expect(loadConfig).type.not.toBeCallableWith({
-      config: './jest.config.js',
-      rootDir: './project',
-    });
+    expect(
+      loadConfig({config: './jest.config.js', cwd: './project'}),
+    ).type.toBe<Promise<LoadedConfig>>();
     expect(loadConfig).type.not.toBeCallableWith('./jest.config.js');
-    expect(loadConfig).type.not.toBeCallableWith({preset: 'some-preset'});
+    expect(loadConfig).type.not.toBeCallableWith({} as LoadedConfig);
+    expect(loadConfig).type.not.toBeCallableWith({rootDir: './project'});
     expect(loadConfig).type.not.toBeCallableWith({
       config: {preset: 'some-preset'},
     });

@@ -155,25 +155,25 @@ Tools that run Jest often have to read a project's config and change parts of it
 const {loadConfig} = require('jest');
 
 async function getTestEnvironment() {
-  const config = await loadConfig({rootDir: './path/to/project'});
+  const config = await loadConfig({cwd: './path/to/project'});
 
   return config.testEnvironment ?? 'node';
 }
 ```
 
-It takes an object with one of these options:
+It takes an object with these options:
 
-- `rootDir`: the directory where Jest starts to look for a config. It then looks in the parent directories, as it does on the command line. The default is the current working directory.
-- `config`: a path to a config file. Use it if a directory has more than one config.
+- `cwd`: the directory to load the config from, as if you started Jest there. The default is the current working directory. `process.cwd()` does not change, also not for a config file that reads it.
+- `config`: a path to a config file. A relative path is relative to `cwd`.
 
-You cannot use both. Relative paths are relative to the current working directory.
+Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`.
 
 If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
 
 In the returned config:
 
 - `preset` is removed, because its options are already part of the config.
-- `rootDir` is always set. It is an absolute path, with symbolic links resolved, and the directory has to exist.
+- `rootDir` is always set. It is the directory of the config file, unless the config sets another one. It is an absolute path, with symbolic links resolved, and the directory has to exist.
 - Other paths and `<rootDir>` tokens are as you wrote them.
 - Defaults are not filled in, and options are not validated.
 - [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets.

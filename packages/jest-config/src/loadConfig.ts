@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
@@ -13,43 +14,41 @@ import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
 
-export type LoadConfigOptions =
-  | {
-      /** The path of a config file. */
-      config?: string;
-      rootDir?: undefined;
-    }
-  | {
-      config?: undefined;
-      /**
-       * The directory where the search for a config file starts. The default is
-       * the current working directory.
-       */
-      rootDir?: string;
-    };
+export type LoadConfigOptions = {
+  /**
+   * The path of a config file, relative to `cwd`. Without it, Jest searches for
+   * a config file from `cwd`.
+   */
+  config?: string;
+  /**
+   * The directory to load the config from, as if Jest was started there. The
+   * default is the current working directory.
+   */
+  cwd?: string;
+};
 
-const findConfigFile = ({config, rootDir}: LoadConfigOptions): string => {
-  const cwd = process.cwd();
+const findConfigFile = ({
+  config,
+  cwd = process.cwd(),
+}: LoadConfigOptions): string => {
+  const directory = path.resolve(cwd);
 
   if (config === undefined) {
-    return resolveConfigPath(rootDir ?? cwd, cwd);
-  }
-  if (rootDir !== undefined) {
-    throw new TypeError(
-      'Jest: `config` and `rootDir` cannot be used together. `rootDir` is the directory where the search for a config file starts.',
-    );
+    return resolveConfigPath(directory, directory);
   }
   if (typeof config !== 'string') {
     throw new TypeError(
       `Jest: \`config\` must be the path of a config file, but received: ${prettyFormat(config)}`,
     );
   }
-  if (fs.statSync(config, {throwIfNoEntry: false})?.isDirectory()) {
+
+  const configPath = path.resolve(directory, config);
+  if (fs.statSync(configPath, {throwIfNoEntry: false})?.isDirectory()) {
     throw new TypeError(
-      `Jest: \`config\` must be the path of a config file, but ${config} is a directory. Use \`rootDir\` to search for a config file from a directory.`,
+      `Jest: \`config\` must be the path of a config file, but ${configPath} is a directory. Use \`cwd\` to search for a config file from a directory.`,
     );
   }
-  return resolveConfigPath(config, cwd);
+  return resolveConfigPath(config, directory);
 };
 
 /**

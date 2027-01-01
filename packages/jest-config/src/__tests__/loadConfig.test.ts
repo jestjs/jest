@@ -39,19 +39,21 @@ test('resolves a relative path from the current working directory', async () => 
   expect(config.rootDir).toBe(rootDir);
 });
 
-test('searches for a config from `rootDir` and its parent directories', async () => {
+test('searches for a config from `cwd` and its parent directories', async () => {
   const nested = path.relative(process.cwd(), path.join(rootDir, 'nested'));
 
-  await expect(loadConfig({rootDir: nested})).resolves.toEqual(
+  await expect(loadConfig({cwd: nested})).resolves.toEqual(
     await loadConfig({config: configPath}),
   );
 });
 
-test('rejects `config` together with `rootDir`', async () => {
-  await expect(
-    // @ts-expect-error: the options exclude each other
-    loadConfig({config: configPath, rootDir}),
-  ).rejects.toThrow('`config` and `rootDir` cannot be used together');
+test('resolves a relative `config` from `cwd`', async () => {
+  const {testMatch} = await loadConfig({
+    config: '../user.config.js',
+    cwd: path.join(rootDir, 'nested'),
+  });
+
+  expect(testMatch).toEqual(['**/*.user.js']);
 });
 
 test('rejects a directory as `config`', async () => {
@@ -80,10 +82,10 @@ test('rejects when the path does not exist', async () => {
   );
 });
 
-test('names the directory when `rootDir` does not exist', async () => {
+test('names the directory when `cwd` does not exist', async () => {
   const missing = path.join(rootDir, 'missing');
 
-  await expect(loadConfig({rootDir: missing})).rejects.toThrow(
+  await expect(loadConfig({cwd: missing})).rejects.toThrow(
     `Provided path to resolve: ${missing}`,
   );
 });

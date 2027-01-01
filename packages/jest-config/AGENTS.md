@@ -72,7 +72,7 @@ readConfig(argv, packageRoot)
 
 - `defineConfig(config)` — pure type-helper, returns `config` unchanged. Exists so users get autocompletion without an explicit `as Config.InitialOptions`. Supports object / promise / function / async-function forms via overloads.
 - `mergeConfig(defaults, overrides)` — `deepmerge.all([defaults, overrides])`. **Rejects function configs at runtime** (`TypeError: Cannot merge config in form of callback`). Don't try to make it accept functions — the merge has to inspect properties, and a function is opaque until called.
-- `loadConfig({config})` / `loadConfig({rootDir})` — loads the root config and applies its preset through `setupPreset`, without `normalize()`. The result must normalize to the same options as the config it loaded, except for the generated `id` (it depends on the path of the config file). So a change to how `normalize()` merges a preset belongs in `setupPreset`.
+- `loadConfig({config, cwd})` — loads the root config and applies its preset through `setupPreset`, without `normalize()`. The result must normalize to the same options as the config it loaded, except for the generated `id` (it depends on the path of the config file). So a change to how `normalize()` merges a preset belongs in `setupPreset`.
 
 ## Tests
 
