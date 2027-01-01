@@ -525,6 +525,15 @@ describe('writtenOptions', () => {
     });
   });
 
+  test('does not change when the same file is loaded again', async () => {
+    write('jest.config.js', {projects: [{displayName: 'a'}]});
+    await loadConfig({cwd: root});
+
+    const {writtenOptions} = await loadConfig({cwd: root});
+
+    expect(writtenOptions).toEqual({projects: [{displayName: 'a'}]});
+  });
+
   test('has the result of a config function', async () => {
     fs.writeFileSync(
       path.join(root, 'jest.config.js'),

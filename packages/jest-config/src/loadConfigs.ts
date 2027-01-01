@@ -92,12 +92,14 @@ async function readOptions(
 }> {
   if (typeof packageRootOrConfig !== 'string') {
     if (parentConfigDirname) {
-      const rawOptions = packageRootOrConfig;
-      const writtenOptions = {...rawOptions};
-      rawOptions.rootDir = rawOptions.rootDir
-        ? replaceRootDirInPath(parentConfigDirname, rawOptions.rootDir)
+      const rootDir = packageRootOrConfig.rootDir
+        ? replaceRootDirInPath(parentConfigDirname, packageRootOrConfig.rootDir)
         : parentConfigDirname;
-      return {config: rawOptions, configPath: null, writtenOptions};
+      return {
+        config: {...packageRootOrConfig, rootDir},
+        configPath: null,
+        writtenOptions: packageRootOrConfig,
+      };
     }
     throw new Error(
       'Jest: Cannot use configuration as an object without a file path.',
