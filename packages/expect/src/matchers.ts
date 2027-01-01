@@ -29,7 +29,7 @@ import {
   printReceivedStringContainExpectedResult,
   printReceivedStringContainExpectedSubstring,
 } from './print';
-import type {MatchersObject} from './types';
+import type {MatcherUtils, MatchersObject} from './types';
 
 // Omit colon and one or more spaces, so can call getLabelPrinter.
 const EXPECTED_LABEL = 'Expected';
@@ -53,6 +53,24 @@ type ContainIterable =
   | NodeListOf<Node>
   | DOMTokenList
   | HTMLCollectionOf<any>;
+
+const ensureIterable = (
+  utils: MatcherUtils['utils'],
+  received: Iterable<unknown>,
+  matcherName: string,
+  options: MatcherHintOptions,
+  expectedType: string,
+): void => {
+  if (typeof received[Symbol.iterator] !== 'function') {
+    throw new TypeError(
+      utils.matcherErrorMessage(
+        utils.matcherHint(matcherName, undefined, undefined, options),
+        `${utils.RECEIVED_COLOR('received')} value must be ${expectedType}`,
+        utils.printWithType('Received', received, utils.printReceived),
+      ),
+    );
+  }
+};
 
 const matchers: MatchersObject = {
   toBe(received: unknown, expected: unknown) {
@@ -597,6 +615,14 @@ const matchers: MatchersObject = {
       return {message, pass};
     }
 
+    ensureIterable(
+      this.utils,
+      received,
+      matcherName,
+      options,
+      'a string or an iterable',
+    );
+
     const indexable = [...received];
     const index = indexable.indexOf(expected);
     const pass = index !== -1;
@@ -657,6 +683,8 @@ const matchers: MatchersObject = {
         ),
       );
     }
+
+    ensureIterable(this.utils, received, matcherName, options, 'an iterable');
 
     const index = [...received].findIndex(item =>
       equals(item, expected, [...this.customTesters, iterableEquality]),

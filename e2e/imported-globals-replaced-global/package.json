@@ -1,0 +1,8 @@
+{
+  "jest": {
+    "setupFilesAfterEnv": [
+      "./replaceExpect.js"
+    ],
+    "testEnvironment": "node"
+  }
+}

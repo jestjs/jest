@@ -266,6 +266,34 @@ test('ObjectContaining throws for non-objects', () => {
   );
 });
 
+test('ObjectContaining throws for null', () => {
+  // Like any other non-object sample, null throws whatever is received; before,
+  // a received non-object such as 'x' returned false without an error.
+  for (const received of [{}, 'x', 1, null, undefined]) {
+    // @ts-expect-error: Testing runtime error
+    jestExpect(() => objectContaining(null).asymmetricMatch(received)).toThrow(
+      "You must provide an object to ObjectContaining, not 'null'.",
+    );
+    jestExpect(() =>
+      // @ts-expect-error: Testing runtime error
+      objectNotContaining(null).asymmetricMatch(received),
+    ).toThrow("You must provide an object to ObjectNotContaining, not 'null'.");
+  }
+});
+
+test('ObjectContaining and ObjectNotContaining compare the properties of functions', () => {
+  const fn = Object.assign(() => {}, {foo: 'foo'});
+  const Class = Object.assign(class {}, {foo: 'foo'});
+
+  for (const value of [fn, Class]) {
+    jestExpect(value).toEqual(objectContaining({foo: 'foo'}));
+    jestExpect(value).not.toEqual(objectContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectContaining({bar: 'foo'}));
+    jestExpect(value).toEqual(objectNotContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectNotContaining({foo: 'foo'}));
+  }
+});
+
 test('ObjectContaining does not match when non-objects are passed to the expect function as arguments', () => {
   for (const test of [
     objectContaining({}).asymmetricMatch('jest'),
@@ -358,6 +386,13 @@ test('ObjectNotContaining throws for non-objects', () => {
   }).toThrow(
     "You must provide an object to ObjectNotContaining, not 'number'.",
   );
+});
+
+test('ObjectNotContaining throws for null', () => {
+  jestExpect(() => {
+    // @ts-expect-error: Testing runtime error
+    objectNotContaining(null).asymmetricMatch({});
+  }).toThrow("You must provide an object to ObjectNotContaining, not 'null'.");
 });
 
 test('StringContaining matches string against string', () => {

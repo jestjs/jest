@@ -33,21 +33,22 @@ test('works with jest.config.ts', () => {
   expect(summary).toMatchSnapshot();
 });
 
-test('falls back to a loader if we encounter a ESM TS config file in a CommonJs project', () => {
+test('explains what to do if Node cannot run jest.config.ts', () => {
   writeFiles(DIR, {
     '__tests__/a-giraffe.js': "test('giraffe', () => expect(1).toBe(1));",
-    'jest.config.ts':
-      "export default {testEnvironment: 'jest-environment-node', testRegex: '.*-giraffe.js'};",
+    // Node treats a `.ts` file as CommonJS in a package with this type.
+    'jest.config.ts': "export default {testRegex: '.*-giraffe.js'};",
     'package.json': '{"type":"commonjs"}',
   });
 
-  const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false'], {
-    nodeOptions: '--no-warnings',
-  });
-  const {rest, summary} = extractSummary(stderr);
-  expect(exitCode).toBe(0);
-  expect(rest).toMatchSnapshot();
-  expect(summary).toMatchSnapshot();
+  const {stderr, exitCode} = runJest(DIR);
+  expect(stderr).toMatch(
+    /Failed to parse the TypeScript config file .*\n\s+SyntaxError/,
+  );
+  expect(stderr).toContain(
+    'If Node.js cannot run this file, see https://jestjs.io/docs/configuration#typescript-config-files',
+  );
+  expect(exitCode).toBe(1);
 });
 
 test('works with tsconfig.json', () => {
@@ -101,57 +102,6 @@ test('traverses directory tree up until it finds jest.config', () => {
   expect(summary).toMatchSnapshot();
 });
 
-onNodeVersions('<23.6', () => {
-  const jestPath = require.resolve('jest');
-  const jestTypesPath = jestPath.replace(/\.js$/, '.d.ts');
-  const jestTypesExists = fs.existsSync(jestTypesPath);
-
-  (jestTypesExists ? test : test.skip).each([true, false])(
-    'check the config disabled (skip type check: %p)',
-    skipTypeCheck => {
-      writeFiles(DIR, {
-        '__tests__/a-giraffe.js': "test('giraffe', () => expect(1).toBe(1));",
-        'jest.config.ts': `
-        /**@jest-config-loader-options {"transpileOnly":${skipTypeCheck}}*/
-        import {Config} from 'jest';
-        const config: Config = { testTimeout: "10000" };
-        export default config;
-      `,
-        'package.json': '{}',
-        'tsconfig.json': '{}',
-      });
-
-      const typeErrorString =
-        "TS2322: Type 'string' is not assignable to type 'number'.";
-      const runtimeErrorString = 'Option "testTimeout" must be of type:';
-
-      const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false']);
-
-      if (skipTypeCheck) {
-        expect(stderr).not.toMatch(typeErrorString);
-        expect(stderr).toMatch(runtimeErrorString);
-      } else {
-        expect(stderr).toMatch(typeErrorString);
-        expect(stderr).not.toMatch(runtimeErrorString);
-      }
-
-      expect(exitCode).toBe(1);
-    },
-  );
-
-  test('invalid JS in jest.config.ts', () => {
-    writeFiles(DIR, {
-      '__tests__/a-giraffe.js': "test('giraffe', () => expect(1).toBe(1));",
-      'jest.config.ts': "export default i'll break this file yo",
-      'package.json': '{}',
-    });
-
-    const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false']);
-    expect(stderr).toMatch('TSError: ⨯ Unable to compile TypeScript:');
-    expect(exitCode).toBe(1);
-  });
-});
-
 onNodeVersions('>=24', () => {
   test('invalid JS in jest.config.ts (node with native TS support)', () => {
     writeFiles(DIR, {
@@ -166,7 +116,7 @@ onNodeVersions('>=24', () => {
     expect(
       stderr
         // Remove the stack trace from the error message
-        .slice(0, Math.max(0, stderr.indexOf('at readConfigFileAndSetRootDir')))
+        .slice(0, stderr.search(/^ +at /m))
         .trim()
         // Replace the path to the config file with a placeholder
         .replace(

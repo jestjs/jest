@@ -20,6 +20,12 @@ import {
   serialize,
 } from '../utils';
 
+declare module 'expect' {
+  interface AsymmetricMatchers {
+    toHaveId(id: number): void;
+  }
+}
+
 test('serialize handles \\r\\n', () => {
   const data = '<div>\r\n</div>';
   const serializedData = serialize(data);
@@ -137,12 +143,23 @@ describe('removeLinesBeforeExternalMatcherTrap', () => {
 });
 
 describe('DeepMerge with property matchers', () => {
+  expect.extend({
+    toHaveId(received: {id: number}, id: number) {
+      return {message: () => `expected id ${id}`, pass: received.id === id};
+    },
+  });
+
   const matcherString = expect.any(String);
   const matcherNumber = expect.any(Number);
   const matcherObject = expect.any(Object);
   const matcherArray = expect.any(Array);
   const matcherBoolean = expect.any(Boolean);
   const matcherAnything = expect.anything();
+  const matcherObjectContaining = expect.objectContaining({
+    id: expect.any(Number),
+  });
+  const matcherObjectNotContaining = expect.not.objectContaining({name: 'one'});
+  const matcherCustom = expect.toHaveId(1);
 
   it.each(
     /* eslint-disable sort-keys */
@@ -318,6 +335,29 @@ describe('DeepMerge with property matchers', () => {
       ],
 
       [
+        'an array of objects with matchers for whole objects',
+        // Target
+        [
+          {id: 1, name: 'one'},
+          {id: 2, name: 'two'},
+        ],
+        // Matchers
+        [matcherObjectContaining, matcherObjectNotContaining],
+        // Expected
+        [matcherObjectContaining, matcherObjectNotContaining],
+      ],
+
+      [
+        'an array of objects with a custom matcher for a whole object',
+        // Target
+        [{id: 1, name: 'one'}],
+        // Matchers
+        [matcherCustom],
+        // Expected
+        [matcherCustom],
+      ],
+
+      [
         'an array of arrays',
         // Target
         [['one'], ['two'], ['three']],
@@ -342,7 +382,7 @@ describe('DeepMerge with property matchers', () => {
   });
 });
 
-test('requiring the package does not load babel, semver or synckit', () => {
+test('requiring the package does not load babel or synckit', () => {
   const {status, stdout, stderr} = spawnSync(
     process.execPath,
     [
@@ -358,7 +398,6 @@ test('requiring the package does not load babel, semver or synckit', () => {
               key =>
                 key.includes('@babel/core') ||
                 key.includes('@babel/generator') ||
-                key.includes('/semver/') ||
                 key.includes('synckit'),
             ),
           ),

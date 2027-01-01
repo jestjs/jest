@@ -17,21 +17,25 @@
       "enabled": false
     },
     {
-      "description": "The e2e fixture needs this exact version",
-      "matchPackageNames": ["discord.js"],
+      "description": "These e2e fixtures test a specific version of the dependency",
+      "matchFileNames": [
+        "e2e/custom-jsdom-version/**",
+        "e2e/native-esm/**",
+        "e2e/require-missing-ext/**",
+        "e2e/to-match-inline-snapshot-with-prettier-3/**"
+      ],
+      "matchDepNames": ["discord.js", "isolated-vm", "jsdom", "prettier"],
       "enabled": false
     },
     {
-      "description": "Aliases that must stay on Prettier 2",
-      "matchDepNames": ["prettier-2", "prettier-v2", "@types/prettier-v2"],
+      "description": "The alias that must stay on Prettier 2",
+      "matchDepNames": ["prettier-2"],
       "enabled": false
     },
     {
       "description": "Loaded inside the test sandbox, and newer majors are ESM only",
       "matchDepNames": [
         "@babel/**",
-        "@fast-check/jest",
-        "ansi-escapes",
         "ansi-regex",
         "ansi-styles",
         "camelcase",
@@ -40,6 +44,7 @@
         "detect-newline",
         "emittery",
         "execa",
+        "fast-check",
         "get-stream",
         "is-generator-fn",
         "leven",

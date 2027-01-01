@@ -95,6 +95,16 @@ exports[`extensionsToTreatAsEsm throws on .cjs 1`] = `
 <red></color>"
 `;
 
+exports[`extensionsToTreatAsEsm throws on .cts 1`] = `
+"<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>
+<red></color>
+<red>  Option: <bold>extensionsToTreatAsEsm: ['.cts']</intensity> includes <bold>'.cts'</intensity> which is always treated as CommonJS.</color>
+<red></color>
+<red>  <bold>Configuration Documentation:</intensity></color>
+<red>  https://jestjs.io/docs/configuration</color>
+<red></color>"
+`;
+
 exports[`extensionsToTreatAsEsm throws on .js 1`] = `
 "<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>
 <red></color>
@@ -167,8 +177,8 @@ exports[`logs a deprecation warning when 'extraGlobals' option is passed 1`] = `
     Array [
       "<yellow><bold><bold>●</intensity><bold> Deprecation Warning</intensity>:</color>
 <yellow></color>
-<yellow>  Option <bold>"extraGlobals"</intensity> was replaced by <bold>"sandboxInjectedGlobals"</intensity>.</color>
-<yellow></color>
+<yellow>  Option <bold>"extraGlobals"</intensity> was removed. In <bold>"jest-environment-node"</intensity> and <bold>"jest-environment-jsdom"</intensity>, reading a global is no longer slow.</color>
+<yellow>  </color>
 <yellow>  Please update your configuration.</color>
 <yellow></color>
 <yellow>  <bold>Configuration Documentation:</intensity></color>
@@ -217,6 +227,30 @@ exports[`logs a deprecation warning when 'preprocessorIgnorePatterns' option is 
 <yellow></color>
 <yellow>  Option <bold>"preprocessorIgnorePatterns"</intensity> was replaced by <bold>"transformIgnorePatterns"</intensity>, which support multiple preprocessors.</color>
 <yellow></color>
+<yellow>  Please update your configuration.</color>
+<yellow></color>
+<yellow>  <bold>Configuration Documentation:</intensity></color>
+<yellow>  https://jestjs.io/docs/configuration</color>
+<yellow></color>",
+    ],
+  ],
+  "results": Array [
+    Object {
+      "type": "return",
+      "value": undefined,
+    },
+  ],
+}
+`;
+
+exports[`logs a deprecation warning when 'sandboxInjectedGlobals' option is passed 1`] = `
+[MockFunction] {
+  "calls": Array [
+    Array [
+      "<yellow><bold><bold>●</intensity><bold> Deprecation Warning</intensity>:</color>
+<yellow></color>
+<yellow>  Option <bold>"sandboxInjectedGlobals"</intensity> was removed. In <bold>"jest-environment-node"</intensity> and <bold>"jest-environment-jsdom"</intensity>, reading a global is no longer slow.</color>
+<yellow>  </color>
 <yellow>  Please update your configuration.</color>
 <yellow></color>
 <yellow>  <bold>Configuration Documentation:</intensity></color>
@@ -481,10 +515,6 @@ exports[`testMatch throws if testRegex and testMatch are both specified 1`] = `
 <red>  https://jestjs.io/docs/configuration</color>
 <red></color>"
 `;
-
-exports[`testPathPatterns <regexForTestFiles> ignores invalid regular expressions and logs a warning 1`] = `"<red>  Invalid testPattern a( supplied. Running all tests instead.</color>"`;
-
-exports[`testPathPatterns --testPathPatterns ignores invalid regular expressions and logs a warning 1`] = `"<red>  Invalid testPattern a( supplied. Running all tests instead.</color>"`;
 
 exports[`testTimeout should throw an error if timeout is a negative number 1`] = `
 "<red><bold><bold>● </intensity><bold>Validation Error</intensity>:</color>

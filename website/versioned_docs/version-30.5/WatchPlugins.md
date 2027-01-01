@@ -167,6 +167,9 @@ For stability and safety reasons, only part of the global configuration keys can
 - [`collectCoverageFrom`](configuration#collectcoveragefrom-array)
 - [`coverageDirectory`](configuration#coveragedirectory-string)
 - [`coverageReporters`](configuration#coveragereporters-arraystring--string-options)
+- [`findRelatedTests`](cli#--findrelatedtests-spaceseparatedlistofsourcefiles): Takes effect with `mode: 'watchAll'`, or when a test name or path pattern is set
+- `mode`: [`'watch'`](cli#--watch) or [`'watchAll'`](cli#--watchall)
+- `nonFlagArgs`: An array of file paths, used with `findRelatedTests` and [`runTestsByPath`](cli#--runtestsbypath)
 - [`notify`](configuration#notify-boolean)
 - [`notifyMode`](configuration#notifymode-string)
 - [`onlyFailures`](cli#--onlyfailures)

@@ -6,6 +6,7 @@
  */
 
 import {plugins} from 'pretty-format';
+import getArrayPropertyKeys from './getArrayPropertyKeys';
 
 const builtInObject: Array<unknown> = [
   Array,
@@ -81,8 +82,10 @@ export const SERIALIZABLE_PROPERTIES = Symbol.for(
   '@jest/serializableProperties',
 );
 
+const builtInConstructors: ReadonlySet<unknown> = new Set(builtInObject);
+
 const isBuiltInObject = (object: any) =>
-  builtInObject.includes(object.constructor);
+  builtInConstructors.has(object.constructor);
 
 const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
@@ -131,7 +134,55 @@ export default function deepCyclicCopyReplaceable<T>(
   return deepCyclicCopyObject(value, cycles);
 }
 
+// Return the keys of an object literal, or undefined if a copy of the object
+// also needs property descriptors or properties from its prototypes.
+function getPlainObjectKeys(object: any): Array<string> | undefined {
+  if (
+    Object.getPrototypeOf(object) !== Object.prototype ||
+    object.constructor !== Object
+  ) {
+    return undefined;
+  }
+  const keys = Object.keys(object);
+  const hasOnlyEnumerableStringKeys =
+    keys.length === Reflect.ownKeys(object).length;
+  return hasOnlyEnumerableStringKeys ? keys : undefined;
+}
+
+function deepCyclicCopyPlainObject(
+  object: any,
+  keys: Array<string>,
+  cycles: WeakMap<any, unknown>,
+) {
+  const newObject: Record<string, unknown> = {};
+
+  cycles.set(object, newObject);
+
+  for (const key of keys) {
+    const value = deepCyclicCopyReplaceable(object[key], cycles);
+    if (key in newObject) {
+      // Assignment to an inherited property, such as `__proto__`, can call a
+      // setter or throw.
+      Object.defineProperty(newObject, key, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+      });
+    } else {
+      newObject[key] = value;
+    }
+  }
+
+  return newObject;
+}
+
 function deepCyclicCopyObject<T>(object: T, cycles: WeakMap<any, unknown>): T {
+  const plainObjectKeys = getPlainObjectKeys(object);
+  if (plainObjectKeys !== undefined) {
+    return deepCyclicCopyPlainObject(object, plainObjectKeys, cycles) as T;
+  }
+
   const newObject = Object.create(Object.getPrototypeOf(object));
   let descriptors: Record<string | symbol, PropertyDescriptor> = {};
   let obj = object;
@@ -215,6 +266,15 @@ function deepCyclicCopyArray<T>(
 
   for (let i = 0; i < length; i++) {
     newArray[i] = deepCyclicCopyReplaceable(array[i], cycles);
+  }
+
+  for (const key of getArrayPropertyKeys(array)) {
+    Object.defineProperty(newArray, key, {
+      configurable: true,
+      enumerable: true,
+      value: deepCyclicCopyReplaceable(Reflect.get(array, key), cycles),
+      writable: true,
+    });
   }
 
   return newArray;

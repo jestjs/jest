@@ -120,6 +120,8 @@ class HasteMap {
     };
   }
 
+  async end() {}
+
   static getCacheFilePath(tmpdir, id) {
     return path.join(tmpdir, id);
   }

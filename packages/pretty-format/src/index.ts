@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import style from 'ansi-styles';
 import {
   printIteratorEntries,
   printIteratorValues,
@@ -65,8 +64,8 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-// Read once per `format` call: reading a global is slow in a test file, and a
-// test can define `window` after this module loads.
+// Read once per `format` call: a test can define `window` after this module
+// loads, and globals are slow to read if the global object is contextified.
 let globalWindow: unknown;
 
 const readGlobalWindow = () =>
@@ -660,13 +659,17 @@ function validateOptions(options: OptionsReceived) {
   }
 }
 
+let ansiStyles: typeof import('ansi-styles') | undefined;
+
 const getColorsHighlight = (options: OptionsReceived): Colors =>
   DEFAULT_THEME_KEYS.reduce((colors, key) => {
     const value =
       options.theme && options.theme[key] !== undefined
         ? options.theme[key]
         : DEFAULT_THEME[key];
-    const color = value && (style as any)[value];
+    // `ansi-styles` builds its tables every time it is required.
+    ansiStyles ??= require('ansi-styles') as typeof import('ansi-styles');
+    const color = value && (ansiStyles as any)[value];
     if (
       color &&
       typeof color.close === 'string' &&

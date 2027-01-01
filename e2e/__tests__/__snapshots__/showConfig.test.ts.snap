@@ -61,7 +61,6 @@ exports[`--showConfig outputs config info and exits 1`] = `
       ],
       "runner": "<<REPLACED_JEST_PACKAGES_DIR>>/jest-runner/build/index.js",
       "runnerOptions": {},
-      "sandboxInjectedGlobals": [],
       "setupFiles": [],
       "setupFilesAfterEnv": [],
       "skipFilter": false,

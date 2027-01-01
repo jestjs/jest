@@ -29,6 +29,16 @@ describe('FailedTestsInteractiveMode', () => {
     });
   });
 
+  it('erases the test summary before it shows the progress', () => {
+    const write = jest.fn();
+    const plugin = new FailedTestsInteractiveMode({write});
+    plugin.run([{fullName: 'fails', path: 'test.js'}], jest.fn());
+
+    plugin.updateWithResults({numFailedTests: 1, snapshot: {}});
+
+    expect(write.mock.calls.slice(0, 2)).toEqual([['\u001B[6A'], ['\u001B[J']]);
+  });
+
   it('is inactive at construction', () => {
     expect(new FailedTestsInteractiveMode().isActive()).toBeFalsy();
   });

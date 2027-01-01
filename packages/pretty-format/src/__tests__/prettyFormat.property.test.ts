@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {fc, it} from '@fast-check/jest';
+import * as fc from 'fast-check';
 import prettyFormat, {type NewPlugin, plugins} from '../';
 
 const builtInPlugins = Object.values(plugins);
@@ -38,25 +38,32 @@ const primitive = () =>
     fc.constantFrom(null, undefined, Symbol('symbol')),
   );
 
-it.prop([anything()])(
-  'prints values the same with and without the built-in plugins',
-  val => {
-    expect(prettyFormat(val, {plugins: builtInPlugins})).toBe(
-      prettyFormat(val),
-    );
-  },
-);
+it('prints values the same with and without the built-in plugins', () => {
+  fc.assert(
+    fc.property(anything(), val => {
+      expect(prettyFormat(val, {plugins: builtInPlugins})).toBe(
+        prettyFormat(val),
+      );
+    }),
+  );
+});
 
-it.prop([fc.string(), primitive(), fc.nat({max: builtInPlugins.length})])(
-  'uses a custom plugin for keys and primitives at any position among the built-in plugins',
-  (key, val, index) => {
-    const options = {
-      min: true,
-      plugins: builtInPlugins.toSpliced(index, 0, primitivePlugin),
-    };
-    expect(prettyFormat(val, options)).toBe(printPrimitive(val));
-    expect(prettyFormat({[key]: val}, options)).toBe(
-      `{${printPrimitive(key)}: ${printPrimitive(val)}}`,
-    );
-  },
-);
+it('uses a custom plugin for keys and primitives at any position among the built-in plugins', () => {
+  fc.assert(
+    fc.property(
+      fc.string(),
+      primitive(),
+      fc.nat({max: builtInPlugins.length}),
+      (key, val, index) => {
+        const options = {
+          min: true,
+          plugins: builtInPlugins.toSpliced(index, 0, primitivePlugin),
+        };
+        expect(prettyFormat(val, options)).toBe(printPrimitive(val));
+        expect(prettyFormat({[key]: val}, options)).toBe(
+          `{${printPrimitive(key)}: ${printPrimitive(val)}}`,
+        );
+      },
+    ),
+  );
+});
