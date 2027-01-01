@@ -357,14 +357,47 @@ describe('prettyFormat()', () => {
     it('prints a FormData with a file the same every time', () => {
       const upload = (lastModified: number) => {
         const data = formData(['name', 'photo']);
-        data.append('upload', new File(['x'], 'file.txt', {lastModified}));
+        data.append(
+          'upload',
+          new File(['x'], 'file.txt', {
+            lastModified,
+            type: 'text/plain',
+          }),
+        );
         return data;
       };
 
       expect(prettyFormat(upload(1))).toBe(
-        'FormData {\n  "name" => "photo",\n  "upload" => [File],\n}',
+        [
+          'FormData {',
+          '  "name" => "photo",',
+          '  "upload" => File {',
+          '    "name": "file.txt",',
+          '    "size": 1,',
+          '    "type": "text/plain",',
+          '  },',
+          '}',
+        ].join('\n'),
       );
       expect(prettyFormat(upload(2))).toBe(prettyFormat(upload(1)));
+      expect(prettyFormat(upload(1), {maxDepth: 1})).toBe(
+        'FormData {\n  "name" => "photo",\n  "upload" => [File],\n}',
+      );
+    });
+
+    it('prints the properties of a class with a value that only inherits from File', () => {
+      const {pairs} = makePairs([['a', Object.create(File.prototype)]]);
+      Object.assign(pairs, {a: 1});
+      expect(prettyFormat(pairs)).toBe('Pairs {\n  "a": 1,\n}');
+    });
+
+    it('does not print the entries of a Map with its own Symbol.toStringTag', () => {
+      class Registry extends Map<string, string> {
+        override get [Symbol.toStringTag]() {
+          return 'Registry';
+        }
+      }
+      expect(prettyFormat(new Registry([['a', '1']]))).toBe('Registry {}');
     });
 
     it.each([
@@ -429,6 +462,7 @@ describe('prettyFormat()', () => {
     it('prints an anonymous subclass with the name of the class', () => {
       const val = new (class extends URLSearchParams {})('a=1');
       expect(prettyFormat(val)).toBe('URLSearchParams {\n  "a" => "1",\n}');
+      expect(prettyFormat(val, {maxDepth: 0})).toBe('[URLSearchParams]');
     });
 
     it('prints a subclass with its own Symbol.toStringTag', () => {

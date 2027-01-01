@@ -297,6 +297,7 @@ function printBasicValue(
 function getPairs(
   val: any,
   toStringed: string,
+  hitMaxDepth: boolean,
   maxWidth: number,
 ): Array<[string, unknown]> | undefined {
   if (toStringed === '[object Object]') {
@@ -311,14 +312,20 @@ function getPairs(
     while (!Object.prototype.hasOwnProperty.call(prototype, 'entries')) {
       prototype = Object.getPrototypeOf(prototype);
     }
+    const name = prototype[Symbol.toStringTag];
     const iterator = entries.call(val);
     if (
-      toString.call(iterator) !==
-      `[object ${prototype[Symbol.toStringTag]} Iterator]`
+      // Its iterator is named the same way, but it can hold any value.
+      name === 'Map' ||
+      toString.call(iterator) !== `[object ${name} Iterator]`
     ) {
       return undefined;
     }
     const pairs: Array<[string, unknown]> = [];
+    if (hitMaxDepth) {
+      // Only the name of the class is printed.
+      return pairs;
+    }
     for (const pair of iterator) {
       if (pairs.length >= maxWidth) {
         // Isn't printed, but shows that there are more.
@@ -328,7 +335,7 @@ function getPairs(
       const [key, value] = pair;
       if (
         typeof key !== 'string' ||
-        (typeof value !== 'string' && toString.call(value) !== '[object File]')
+        (typeof value !== 'string' && !BlobAndFile.test(value))
       ) {
         return undefined;
       }
@@ -342,10 +349,26 @@ function getPairs(
   }
 }
 
+/**
+ * Prints only what stays the same between runs. Node.js also keeps the time when
+ * a file was created in its properties.
+ */
+function printFile(
+  {name, size, type}: any,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  return ++depth > config.maxDepth
+    ? '[File]'
+    : `File {${printObjectProperties({name, size, type}, config, indentation, depth, refs, printer)}}`;
+}
+
 function printPairs(
   pairs: Array<[string, unknown]>,
   val: any,
-  toStringed: string,
+  name: string,
   config: Config,
   indentation: string,
   depth: number,
@@ -357,10 +380,14 @@ function printPairs(
     indentation,
     depth,
     refs,
-    // A file holds the time when it was created, so a snapshot with its
-    // properties would never pass again.
-    (value, ...rest) =>
-      typeof value === 'string' ? printer(value, ...rest) : '[File]',
+    (value, config, indentation, depth, refs) =>
+      (typeof value === 'string' ? printer : printFile)(
+        value,
+        config,
+        indentation,
+        depth,
+        refs,
+      ),
     ' => ',
   );
   // Without symbols, because Node.js 22 keeps the entries of `FormData` in one.
@@ -376,9 +403,7 @@ function printPairs(
   const contents =
     (properties ? entries.trimEnd() : entries) + separator + properties;
 
-  const name = getConstructorName(val);
-  // An anonymous subclass has no name.
-  return `${name === 'Object' ? toStringed.slice(8, -1) : name} {${contents}}`;
+  return `${name} {${contents}}`;
 }
 
 /**
@@ -461,11 +486,15 @@ function printComplexValue(
         )}}`;
   }
 
-  const pairs = hitMaxDepth
-    ? undefined
-    : getPairs(val, toStringed, config.maxWidth);
+  const pairs = getPairs(val, toStringed, hitMaxDepth, config.maxWidth);
   if (pairs) {
-    return printPairs(pairs, val, toStringed, config, indentation, depth, refs);
+    const constructorName = getConstructorName(val);
+    // An anonymous subclass has no name.
+    const name =
+      constructorName === 'Object' ? toStringed.slice(8, -1) : constructorName;
+    return hitMaxDepth
+      ? `[${name}]`
+      : printPairs(pairs, val, name, config, indentation, depth, refs);
   }
 
   // Avoid failure to serialize global window object in jsdom test environment.

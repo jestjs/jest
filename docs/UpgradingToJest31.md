@@ -391,7 +391,7 @@ Snapshots now show what these objects contain, and so do other web API classes t
 +}
 ```
 
-A file in a `FormData` prints as `[File]`, because the time in the file changes with every run.
+A file in a `FormData` prints with its `name`, `size` and `type`, but not its contents.
 
 Run `jest -u` to update your snapshots. `Headers` can contain secrets such as `Authorization`, so check the new snapshots before you commit them.
 
