@@ -102,7 +102,7 @@ When you run `jest` with an argument, that argument is treated as a regular expr
 
 ### `--bail[=<n>]`
 
-Alias: `-b`. Exit the test suite immediately upon `n` number of failing test suite. Defaults to `1`.
+Alias: `-b`. Stop the run once `n` tests have failed. Defaults to `1`. Jest checks this after each test file, so all tests of a file still run.
 
 ### `--cache`
 
@@ -128,6 +128,8 @@ Runs tests related to the changes since the provided branch or commit hash. If t
 
 When this option is provided, Jest will assume it is running in a CI environment. This changes the behavior when a new snapshot is encountered. Instead of the regular behavior of storing a new snapshot automatically, it will fail the test and require Jest to be run with `--updateSnapshot`.
 
+This option is on by default when Jest detects that it is running in a CI environment. Use `--ci=false` to turn it off.
+
 ### `--clearCache`
 
 Deletes the Jest cache directory and then exits without running tests. Will delete `cacheDirectory` if the option is passed, or Jest's default cache directory. The default cache directory can be found by calling `jest --showConfig`.
@@ -150,7 +152,7 @@ A glob pattern relative to `rootDir` matching the files that coverage info needs
 
 Discover and print all test suites and test names without executing them. Jest loads each test file, evaluates the top-level `describe` blocks to register tests, then exits before running any test code or lifecycle hooks.
 
-Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated, and any file that throws while loading is reported with its error (and the exit code is non-zero):
+Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated, and any file that throws while loading, or has an error outside of its tests, is reported with its error (and the exit code is non-zero):
 
 ```
 path/to/my.test.ts
@@ -565,7 +567,7 @@ Watch files for changes and rerun tests related to changed files. If you want to
 
 :::tip
 
-Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. In most CI environments, this is automatically handled for you.
+Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch` or `watch: true` in the config file. Jest does not turn off watch mode in CI environments.
 
 :::
 
@@ -575,7 +577,7 @@ Watch files for changes and rerun all tests when something changes. If you want 
 
 :::tip
 
-Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. In most CI environments, this is automatically handled for you.
+Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll` or `watchAll: true` in the config file. Jest does not turn off watch mode in CI environments.
 
 :::
 

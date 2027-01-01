@@ -128,6 +128,8 @@ Runs tests related to the changes since the provided branch or commit hash. If t
 
 When this option is provided, Jest will assume it is running in a CI environment. This changes the behavior when a new snapshot is encountered. Instead of the regular behavior of storing a new snapshot automatically, it will fail the test and require Jest to be run with `--updateSnapshot`.
 
+This option is on by default when Jest detects that it is running in a CI environment. Use `--ci=false` to turn it off.
+
 ### `--clearCache`
 
 Deletes the Jest cache directory and then exits without running tests. Will delete `cacheDirectory` if the option is passed, or Jest's default cache directory. The default cache directory can be found by calling `jest --showConfig`.
@@ -553,7 +555,7 @@ Watch files for changes and rerun tests related to changed files. If you want to
 
 :::tip
 
-Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. In most CI environments, this is automatically handled for you.
+Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. Jest does not turn off watch mode in CI environments.
 
 :::
 
@@ -563,7 +565,7 @@ Watch files for changes and rerun all tests when something changes. If you want 
 
 :::tip
 
-Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. In most CI environments, this is automatically handled for you.
+Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. Jest does not turn off watch mode in CI environments.
 
 :::
 

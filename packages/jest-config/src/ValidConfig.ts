@@ -145,7 +145,6 @@ export const initialOptions: Required<Config.InitialOptions> = {
     ['jest-runner', {option: true}],
   ]) as unknown as string,
   runtime: '<rootDir>',
-  sandboxInjectedGlobals: [],
   setupFiles: ['<rootDir>/setup.js'],
   setupFilesAfterEnv: ['<rootDir>/testSetupFile.js'],
   showSeed: false,
@@ -304,7 +303,6 @@ export const initialProjectOptions: Required<Config.InitialProjectOptions> = {
     ['jest-runner', {option: true}],
   ]) as unknown as string,
   runtime: '<rootDir>',
-  sandboxInjectedGlobals: [],
   setupFiles: ['<rootDir>/setup.js'],
   setupFilesAfterEnv: ['<rootDir>/testSetupFile.js'],
   silent: false,
@@ -320,10 +318,7 @@ export const initialProjectOptions: Required<Config.InitialProjectOptions> = {
     userAgent: 'Agent/007',
   },
   testLocationInResults: false,
-  testMatch: [
-    '**/__tests__/**/*.?([mc])[jt]s?(x)',
-    '**/?(*.)+(spec|test).?([mc])[jt]s?(x)',
-  ],
+  testMatch: initialOptions.testMatch,
   testPathIgnorePatterns: [NODE_MODULES_REGEXP],
   testRegex: multipleValidOptions(
     '(/__tests__/.*|(\\.|/)(test|spec))\\.[mc]?[jt]sx?$',

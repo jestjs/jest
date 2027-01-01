@@ -272,18 +272,23 @@ class ObjectContaining extends AsymmetricMatcher<
 
   asymmetricMatch(other: any) {
     // Ensures that the argument passed to the objectContaining method is an object
-    if (typeof this.sample !== 'object') {
+    if (typeof this.sample !== 'object' || this.sample === null) {
       throw new TypeError(
-        `You must provide an object to ${this.toString()}, not '${typeof this
-          .sample}'.`,
+        `You must provide an object to ${this.toString()}, not '${
+          this.sample === null ? 'null' : typeof this.sample
+        }'.`,
       );
     }
 
     // Ensures that the argument passed to the expect function is an object
     // This is necessary to avoid matching of non-object values
+    // Functions and classes can have properties too
     // Arrays are a special type of object, but having a valid match with a standard object
     // does not make sense, hence we do a simple array check
-    if (typeof other !== 'object' || Array.isArray(other)) {
+    if (
+      (typeof other !== 'object' && typeof other !== 'function') ||
+      Array.isArray(other)
+    ) {
       return false;
     }
 

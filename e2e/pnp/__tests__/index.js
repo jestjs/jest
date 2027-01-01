@@ -12,3 +12,8 @@ it('should work', () => {
   expect(process.versions.pnp).toBeTruthy();
   expect(lib()).toBe(42);
 });
+
+it('loads the peer-dependent workspace through another workspace', () => {
+  const consumer = require('consumer');
+  expect(consumer()).not.toBe(require.resolve('../packages/peer-dependent'));
+});

@@ -16,6 +16,7 @@ import {
 } from 'node:util';
 import chalk from 'chalk';
 import {ErrorWithStack, clearLine, formatTime, invariant} from 'jest-util';
+import indentMessage from './indentMessage';
 import type {
   ConsoleBuffer,
   LogCounters,
@@ -51,7 +52,7 @@ export default class CustomConsole extends Console {
   private _log(type: LogType, message: string) {
     clearLine(this._stdout);
     super.log(
-      this._formatBuffer(type, '  '.repeat(this._groupDepth) + message),
+      this._formatBuffer(type, indentMessage(message, this._groupDepth)),
     );
     this._addToBuffer(type, message);
   }
@@ -59,7 +60,7 @@ export default class CustomConsole extends Console {
   private _logError(type: LogType, message: string) {
     clearLine(this._stderr);
     super.error(
-      this._formatBuffer(type, '  '.repeat(this._groupDepth) + message),
+      this._formatBuffer(type, indentMessage(message, this._groupDepth)),
     );
     this._addToBuffer(type, message);
   }
@@ -72,7 +73,7 @@ export default class CustomConsole extends Console {
     const origin = rawStack.split('\n').slice(3).filter(Boolean).join('\n');
 
     this._buffer.push({
-      message: '  '.repeat(this._groupDepth) + message,
+      message: indentMessage(message, this._groupDepth),
       origin,
       type,
     });

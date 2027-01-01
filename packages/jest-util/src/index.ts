@@ -25,6 +25,7 @@ export {default as globsToMatcher} from './globsToMatcher';
 export {preRunMessage};
 export {default as pluralize} from './pluralize';
 export {default as formatTime} from './formatTime';
+export {default as shouldPreserveSymlinks} from './shouldPreserveSymlinks';
 export {default as tryRealpath} from './tryRealpath';
 export {default as requireOrImportModule} from './requireOrImportModule';
 export {default as invariant} from './invariant';

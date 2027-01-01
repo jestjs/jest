@@ -112,6 +112,62 @@ export function check(argv: Config.Argv): true {
   return true;
 }
 
+// `yargs` reads every value of a boolean option except `true` as `false`, so
+// `--ci=1` would turn `ci` off.
+export function checkBooleanValues(rawArgv: Array<string>): void {
+  for (const arg of rawArgv) {
+    if (arg === '--') {
+      return;
+    }
+
+    // `yargs` reads `-i1` and `-i-a` like `-i=1` and `-i=-a`.
+    const argWithEquals = arg.replace(
+      /^(?<names>-\w*?[a-z])(?<value>\d+(?:\.\d*)?(?:e-?\d+)?$|-$|[^\w.=].)/is,
+      '$<names>=$<value>',
+    );
+    const {names, property, value} =
+      /^--?(?<names>[^=.]+)(?<property>\.[^=]*)?(?:=(?<value>.*))?$/s.exec(
+        argWithEquals,
+      )?.groups ?? {};
+    if (!names) {
+      continue;
+    }
+
+    // `-bi=1` is short for `-b -i=1`.
+    const isShort = !arg.startsWith('--') && /^\w+$/.test(names);
+    const name = isShort ? names.slice(-1) : names;
+    const option = isShort ? `-${name}` : `--${name}`;
+
+    if (!isBooleanOption(name)) {
+      // `yargs` ignores `--no-ci=1`, and `--no-coverage.enabled` turns coverage on.
+      if (
+        arg.startsWith('--no-') &&
+        isBooleanOption(name.slice('no-'.length)) &&
+        (property || value !== undefined)
+      ) {
+        throw new Error(
+          `The ${option} option does not take a value, but received ${JSON.stringify(arg)}.`,
+        );
+      }
+      continue;
+    }
+
+    // `yargs` reads `--coverage.enabled=false` as an object, which is truthy.
+    if (property) {
+      throw new Error(
+        `The ${option} option must be true or false, but received ${JSON.stringify(arg)}.`,
+      );
+    }
+
+    // `yargs` removes quotes around a value.
+    if (value && !/^(['"]?)(?:true|false)\1$/.test(value)) {
+      throw new Error(
+        `The ${option} option must be true or false, but received ${JSON.stringify(value)}.`,
+      );
+    }
+  }
+}
+
 export const usage =
   'Usage: $0 [--config=<pathToConfigFile>] [TestPathPatterns]';
 export const docs = 'Documentation: https://jestjs.io/docs/cli';
@@ -132,7 +188,8 @@ export const options: {[key: string]: Options} = {
   bail: {
     alias: 'b',
     description:
-      'Exit the test suite immediately after `n` number of failing tests.',
+      'Stop the run once `n` tests have failed. Jest checks this after ' +
+      'each test file, so all tests of a file still run.',
     type: 'boolean',
   },
   cache: {
@@ -815,3 +872,16 @@ export const options: {[key: string]: Options} = {
     type: 'boolean',
   },
 };
+
+const booleanOptions = new Set(
+  Object.entries(options)
+    // `--bail` also takes a number. `--color=always` is for `chalk`.
+    .filter(
+      ([name, {type}]) =>
+        type === 'boolean' && !['bail', 'color', 'colors'].includes(name),
+    )
+    .flatMap(([name, {alias}]) => (alias ? [name, alias as string] : [name])),
+);
+
+const isBooleanOption = (name: string) =>
+  booleanOptions.has(name.replaceAll(/-(.)/g, (_, c) => c.toUpperCase()));

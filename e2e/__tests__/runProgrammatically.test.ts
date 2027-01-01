@@ -39,6 +39,16 @@ describe('buildArgv', () => {
     expect(argv.maxWorkers).toBe('7');
   });
 
+  test.each([
+    ['--bail', true],
+    ['--bail=2', 2],
+    ['-b 2', 2],
+    ['-b0', 0],
+    ['--bail=2 --no-bail', false],
+  ])('returns the same value for bail and its alias with %s', (args, bail) => {
+    expect(buildArgv(args)).toMatchObject({b: bail, bail});
+  });
+
   test('returns only camelcased args', () => {
     const argv = buildArgv('--clear-mocks');
     expect(argv).not.toHaveProperty('clear-mocks');

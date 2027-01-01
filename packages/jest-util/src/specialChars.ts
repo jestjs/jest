@@ -18,3 +18,10 @@ export const ICONS = {
 export const CLEAR = isWindows
   ? '\u001B[2J\u001B[0f'
   : '\u001B[2J\u001B[3J\u001B[H';
+
+export const CURSOR_HIDE = '\u001B[?25l';
+export const CURSOR_SHOW = '\u001B[?25h';
+export const ERASE_DOWN = '\u001B[J';
+
+export const cursorUp = (rows: number): string => `\u001B[${rows}A`;
+export const cursorDown = (rows: number): string => `\u001B[${rows}B`;

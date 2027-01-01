@@ -20,12 +20,16 @@ import {crawl as crawlFiles} from './crawlers';
 import {CacheManager} from './lib/CacheManager';
 import {DuplicateError, FileProcessor} from './lib/FileProcessor';
 import {WorkerPool} from './lib/WorkerPool';
-import {buildIgnoreMatcher} from './lib/buildIgnoreMatcher';
+import {
+  buildDirectoryIgnoreMatcher,
+  buildIgnoreMatcher,
+} from './lib/buildIgnoreMatcher';
 import * as fastPath from './lib/fast_path';
 import getPlatformExtension from './lib/getPlatformExtension';
 import {isIgnorableFileError} from './lib/isIgnorableFileError';
 import normalizePathSep from './lib/normalizePathSep';
 import {copyMap, createEmptyMap} from './lib/util';
+import {VCS_DIRECTORIES} from './lib/vcsDirectories';
 import {getWatchmanAvailability} from './lib/watchmanSockname';
 import type {
   DependencyExtractor,
@@ -107,9 +111,9 @@ export type {
   SerializableModuleMap,
 } from './types';
 
-const VCS_DIRECTORIES = ['.git', '.hg', '.sl']
-  .map(vcs => escapePathForRegex(path.sep + vcs + path.sep))
-  .join('|');
+const VCS_DIRECTORIES_SOURCE = VCS_DIRECTORIES.map(vcs =>
+  escapePathForRegex(path.sep + vcs + path.sep),
+).join('|');
 
 type WatchedPath = {filePath: string; root: string};
 
@@ -273,7 +277,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     if (options.ignorePattern) {
       if (options.ignorePattern instanceof RegExp) {
         this._options.ignorePattern = new RegExp(
-          `${options.ignorePattern.source}|${VCS_DIRECTORIES}`,
+          `${options.ignorePattern.source}|${VCS_DIRECTORIES_SOURCE}`,
           options.ignorePattern.flags,
         );
       } else {
@@ -282,7 +286,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         );
       }
     } else {
-      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES);
+      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES_SOURCE);
     }
 
     if (this._options.enableSymlinks && this._options.useWatchman) {
@@ -513,12 +517,14 @@ class HasteMap extends EventEmitter implements IHasteMap {
         extensions: options.extensions,
         forceNodeFilesystemAPI: options.forceNodeFilesystemAPI,
         ignore: this._ignore.bind(this),
+        ignoreDirectory: buildDirectoryIgnoreMatcher(options.ignorePattern),
         retainAllFiles: options.retainAllFiles,
         rootDir: options.rootDir,
         roots: options.roots,
         watchmanSockname: watchmanAvailability?.sockname,
       },
       watchmanAvailability?.installed ?? false,
+      () => this._watchWithoutWatchman(),
     );
   }
 
@@ -534,6 +540,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     // all files, even changes to node_modules.
     this._options.throwOnModuleCollision = false;
     this._options.retainAllFiles = true;
+    const ignoreInCrawl = this._ignoreFn;
     this._ignoreFn = buildIgnoreMatcher(this._options.ignorePattern, true);
     this._fileProcessor = new FileProcessor(
       {
@@ -557,6 +564,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       emit: event => this.emit('change', event),
       hasListeners: () => this.listenerCount('change') > 0,
       ignore: filePath => this._ignore(filePath),
+      ignoreInCrawl,
       mocksPattern: this._options.mocksPattern,
       onError: error =>
         this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
@@ -592,6 +600,14 @@ class HasteMap extends EventEmitter implements IHasteMap {
     }
   }
 
+  // The watchman watcher fails where the watchman crawl does. The other
+  // watchers have to start before the crawl that replaces it.
+  private async _watchWithoutWatchman(): Promise<void> {
+    if (this._options.watch) {
+      await this._startWatchers(false, () => undefined);
+    }
+  }
+
   private async _startWatchers(
     useWatchman: boolean,
     getWatchmanClock: (watchRoot: string) => string | undefined,
@@ -606,16 +622,24 @@ class HasteMap extends EventEmitter implements IHasteMap {
       useWatchman,
     });
 
-    await this._watcherDriver.start((type, filePath, root, stat) => {
-      if (this._changeQueue) {
-        this._changeQueue.onChange(type, filePath, root, stat);
-      } else {
-        this._pathsChangedDuringBuild.set(path.join(root, filePath), {
-          filePath,
-          root,
-        });
-      }
-    });
+    await this._watcherDriver.start(
+      (type, filePath, root, stat, isFreshInstance) => {
+        if (this._changeQueue) {
+          this._changeQueue.onChange(
+            type,
+            filePath,
+            root,
+            stat,
+            isFreshInstance,
+          );
+        } else {
+          this._pathsChangedDuringBuild.set(path.join(root, filePath), {
+            filePath,
+            root,
+          });
+        }
+      },
+    );
   }
 
   // The crawl saw some of these changes and missed others, so each path is

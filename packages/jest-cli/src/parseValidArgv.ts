@@ -7,7 +7,7 @@
 
 import parser from 'yargs-parser';
 import type {Config} from '@jest/types';
-import {check, options} from './args';
+import {check, checkBooleanValues, options} from './args';
 
 const optionsOfType = (type: string) =>
   Object.keys(options).filter(name => options[name].type === type);
@@ -76,6 +76,7 @@ export default function parseValidArgv(
   };
 
   try {
+    checkBooleanValues(rawArgv);
     check(validArgv);
   } catch {
     return null;

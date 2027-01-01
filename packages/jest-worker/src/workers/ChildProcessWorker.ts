@@ -127,7 +127,10 @@ export default class ChildProcessWorker
 
     this.state = WorkerStates.STARTING;
 
-    const forceColor = stdoutSupportsColor ? {FORCE_COLOR: '1'} : {};
+    // A child whose output is a pipe can't detect color support itself.
+    const forceColor = stdoutSupportsColor
+      ? {FORCE_COLOR: process.env.FORCE_COLOR || '1'}
+      : {};
     const silent = this._options.silent ?? true;
 
     if (!silent) {
@@ -528,8 +531,15 @@ export default class ChildProcessWorker
     }
 
     this._isRequestSent = true;
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    this._child.send(this._request, () => {});
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-empty-function
+      this._child.send(this._request, () => {});
+    } catch (error: any) {
+      // Cleared first, as `_onProcessEnd` checks the memory use of a child that
+      // had a request, and this one never reached the child.
+      this._request = null;
+      this._onProcessEnd(error, null);
+    }
   }
 
   waitForExit(): Promise<void> {
