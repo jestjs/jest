@@ -19,6 +19,7 @@ import {
 import {
   blobKeys,
   equals,
+  equalsInside,
   isA,
   keys,
   readProperty,
@@ -210,6 +211,8 @@ const IteratorSymbol = Symbol.iterator;
 const hasIterator = (object: any) =>
   !!(object != null && object[IteratorSymbol]);
 
+const isObject = (a: any) => a !== null && typeof a === 'object';
+
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
 export const iterableEquality = (
   a: any,
@@ -376,15 +379,24 @@ export const iterableEquality = (
     !isImmutableOrderedSet(a) &&
     !isImmutableRecord(a)
   ) {
+    // `equalsInside` adds to these, so they always have all the parents.
+    const aParents = [...aStack];
+    const bParents = [...bStack];
     // `iterableEquality` only looks for circular references in `a`.
     const propertyTester = (aValue: any, bValue: any) => {
-      let index = bStack.length;
+      let index = aParents.length;
       while (index--) {
-        if (bStack[index] === bValue && aStack[index] !== aValue) {
-          return false;
+        if (aParents[index] === aValue || bParents[index] === bValue) {
+          return aParents[index] === aValue && bParents[index] === bValue;
         }
       }
-      return iterableEqualityWithStack(aValue, bValue);
+      return iterableEquality(
+        aValue,
+        bValue,
+        customTesters,
+        [...aParents],
+        [...bParents],
+      );
     };
     // `toMatchObject` has a tester after `iterableEquality`, so the order matters.
     const propertyTesters: Array<Tester> = [];
@@ -415,7 +427,7 @@ export const iterableEquality = (
       }
       if (
         !Object.prototype.propertyIsEnumerable.call(b, key) ||
-        !equals(a[key], b[key], propertyTesters)
+        !equalsInside(a[key], b[key], aParents, bParents, propertyTesters)
       ) {
         return false;
       }
@@ -431,8 +443,6 @@ export const iterableEquality = (
   bStack.pop();
   return true;
 };
-
-const isObject = (a: any) => a !== null && typeof a === 'object';
 
 const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&

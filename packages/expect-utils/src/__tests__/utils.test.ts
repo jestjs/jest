@@ -1203,6 +1203,43 @@ describe('iterableEquality of own properties', () => {
     }
   });
 
+  test('tells circular references through other objects apart', () => {
+    const create = () => new Iterable({}) as any;
+
+    const a = create();
+    a.child = a;
+    const throughObject = create();
+    throughObject.child = {child: throughObject};
+    const throughArray = create();
+    throughArray.child = [throughArray];
+
+    // The same objects, but one repeats after two steps and one after one.
+    const c = create();
+    c.child = {child: create()};
+    c.child.child.child = c.child;
+    const d = create();
+    d.child = {child: create()};
+    d.child.child.child = {child: d.child.child};
+
+    for (const testers of [[], [iterableEquality, subsetEquality]]) {
+      for (const [x, y] of [
+        [a, throughObject],
+        [throughObject, throughArray],
+      ]) {
+        expect(iterableEquality(x, x, testers)).toBe(true);
+        expect(iterableEquality(x, y, testers)).toBe(false);
+        expect(iterableEquality(y, x, testers)).toBe(false);
+      }
+    }
+
+    expect(iterableEquality(c, d)).toBe(false);
+    expect(iterableEquality(d, c)).toBe(false);
+    // `toMatchObject` also accepts these when they aren't iterable.
+    const testers = [iterableEquality, subsetEquality];
+    expect(iterableEquality(c, d, testers)).toBe(true);
+    expect(iterableEquality(d, c, testers)).toBe(true);
+  });
+
   test.each(['some', 'filter', 'every'] as const)(
     'works while a test mocks `Array.prototype.%s`',
     method => {

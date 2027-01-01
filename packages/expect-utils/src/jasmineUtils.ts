@@ -38,6 +38,17 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
   return eq(a, b, [], [], customTesters, strictCheck);
 };
 
+// For values inside of objects that are already being compared. Both lists must
+// have the same length. They get the objects in `a` and `b`, and are needed to
+// detect circular references.
+export const equalsInside = (
+  a: unknown,
+  b: unknown,
+  aParents: Array<unknown>,
+  bParents: Array<unknown>,
+  customTesters: Array<Tester>,
+): boolean => eq(a, b, aParents, bParents, customTesters, false);
+
 function isAsymmetric(obj: any) {
   if (!obj) {
     return false;
