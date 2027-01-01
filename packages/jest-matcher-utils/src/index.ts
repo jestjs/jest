@@ -479,16 +479,23 @@ export function replaceMatchedToAsymmetricMatcher(
   );
 }
 
+function getOriginalMatcher(
+  matcher: AsymmetricMatcher,
+  originals: Map<unknown, unknown>,
+): AsymmetricMatcher {
+  const original = originals.get(matcher);
+  return isAsymmetricMatcher(original) ? original : matcher;
+}
+
 // Copies have no private fields, so a matcher that reads one would throw.
 function matchOriginals(
   matcher: AsymmetricMatcher,
   value: unknown,
   originals: Map<unknown, unknown>,
 ): boolean {
-  const originalMatcher = (originals.get(matcher) ??
-    matcher) as AsymmetricMatcher;
-
-  return originalMatcher.asymmetricMatch(originals.get(value) ?? value);
+  return getOriginalMatcher(matcher, originals).asymmetricMatch(
+    originals.get(value) ?? value,
+  );
 }
 
 function _replaceMatchedToAsymmetricMatcher(
@@ -596,9 +603,7 @@ function withMismatchMessage(
 
   let message: unknown;
   try {
-    const originalMatcher = (originals.get(matcher) ??
-      matcher) as AsymmetricMatcher;
-    message = originalMatcher.getMismatchMessage?.(
+    message = getOriginalMatcher(matcher, originals).getMismatchMessage?.(
       originals.get(other) ?? other,
     );
   } catch {

@@ -8,6 +8,7 @@
 
 import type {Tester} from '@jest/expect-utils';
 import {getType} from '@jest/get-type';
+import {isPromise} from 'jest-util';
 import {AsymmetricMatcher} from './asymmetricMatchers';
 import type {
   Expect,
@@ -60,7 +61,7 @@ export const getMatchers = (): MatchersObject =>
 // Not a field: copies of a matcher must work too, and a field would be printed or compared
 const lastFailures = new WeakMap<
   object,
-  {other: unknown; result: SyncExpectationResult}
+  {message?: SyncExpectationResult['message']; other: unknown}
 >();
 
 export const setMatchers = (
@@ -99,13 +100,17 @@ export const setMatchers = (
           this.getMatcherContext(),
           other,
           ...this.sample,
-        ) as SyncExpectationResult;
-        const matches = this.inverse ? !result.pass : result.pass;
+        );
+        // The comparison does not wait for an async matcher, so it has no result to use
+        const {message, pass} = isPromise(result)
+          ? {message: undefined, pass: false}
+          : result;
+        const matches = this.inverse ? !pass : pass;
 
         if (matches) {
           lastFailures.delete(this);
         } else {
-          lastFailures.set(this, {other, result});
+          lastFailures.set(this, {message, other});
         }
 
         return matches;
@@ -122,8 +127,7 @@ export const setMatchers = (
         }
         lastFailures.delete(this);
 
-        // An async matcher returns a promise, which has no message
-        const message = failure?.result.message;
+        const message = failure?.message;
         return typeof message === 'function' ? message() : undefined;
       }
 
