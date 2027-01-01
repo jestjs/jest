@@ -6,7 +6,6 @@
  */
 
 import * as path from 'node:path';
-import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
@@ -44,6 +43,8 @@ export type NormalizedConfig = {
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 };
 
+type RawOptions = Omit<Config.InitialOptions, 'projects'>;
+
 type RawConfigOrigin = {
   configPath: string;
   cwd: string;
@@ -51,11 +52,12 @@ type RawConfigOrigin = {
   entry?: string;
 };
 
+const isObject = (value: unknown) =>
+  typeof value === 'object' && value !== null;
+
 // The options can also be a class instance, which `copyPlainValues` keeps.
 const copyOptions = (config: Config.InitialOptions): Config.InitialOptions =>
-  copyPlainValues(
-    typeof config === 'object' && config !== null ? {...config} : config,
-  );
+  copyPlainValues(isObject(config) ? {...config} : config);
 
 /**
  * The options of a config file or of an inline project, as they are written.
@@ -65,13 +67,12 @@ const copyOptions = (config: Config.InitialOptions): Config.InitialOptions =>
 export class RawConfig {
   /**
    * The options as they are written, without defaults or the options of a
-   * preset. They can be changed, except for `projects`: change the list in
-   * `RawConfig.projects` instead.
+   * preset. They can be changed. They do not have `projects`, which are in
+   * `RawConfig.projects`.
    */
-  options: Config.InitialOptions;
+  options: RawOptions;
   /**
-   * The projects that `options.projects` lists. They can be changed, removed and
-   * added. It is empty if the config lists no projects, or only itself. In the
+   * The projects that the config lists. They can be changed, removed and added. It is empty if the config lists no projects, or only itself. In the
    * second case, the config stays a project when others are added.
    */
   projects: Array<RawConfig>;
@@ -81,18 +82,20 @@ export class RawConfig {
 
   /** @internal */
   constructor(
-    options: Config.InitialOptions,
+    config: Config.InitialOptions,
     origin: RawConfigOrigin,
     listedProjects: ReadonlyArray<string | RawConfig> | 'itself' = [],
   ) {
-    this.options = options;
+    // `normalize` rejects a config that is not an object.
+    const {projects, ...options} = isObject(config) ? config : {};
+    this.options = isObject(config) ? options : config;
     this._listedProjects =
       listedProjects === 'itself' ? [this] : listedProjects;
     this.projects = this._listedProjects.filter(
       project => typeof project !== 'string' && project !== this,
     ) as Array<RawConfig>;
     this._origin = origin;
-    this._writtenProjects = copyPlainValues(options.projects);
+    this._writtenProjects = projects;
   }
 
   /**
@@ -137,13 +140,20 @@ export class RawConfig {
       listed.length === projects.length &&
       listed.every((project, index) => project === projects[index]);
     const listsProjects =
-      this.options.projects !== undefined || projects.length > 0;
+      this._writtenProjects !== undefined || projects.length > 0;
 
     const loadedConfigs = new Map(
       await Promise.all(
         [...new Set([this, ...projects])].map(
           async rawConfig =>
-            [rawConfig, await rawConfig._getOptions()] as const,
+            [
+              rawConfig,
+              await rawConfig._getOptions(
+                !isSameList && rawConfig === this
+                  ? []
+                  : rawConfig._writtenProjects,
+              ),
+            ] as const,
         ),
       ),
     );
@@ -164,9 +174,14 @@ export class RawConfig {
     };
   }
 
-  private async _getOptions(): Promise<LoadedProject> {
+  private async _getOptions(
+    projects: Config.InitialOptions['projects'],
+  ): Promise<LoadedProject> {
     const {configPath, entry} = this._origin;
-    const config = copyOptions(this.options);
+    // `projects` of the config file are still validated.
+    const config = copyOptions(
+      projects === undefined ? this.options : {...this.options, projects},
+    );
 
     if (entry !== undefined) {
       return {config: setRootDir(config, configPath), configPath, entry};
@@ -190,19 +205,14 @@ export class RawConfig {
           `Jest: \`projects\` of a \`RawConfig\` can only have other \`RawConfig\` objects, but has: ${prettyFormat(rawConfig)}`,
         );
       }
-      if (typeof rawConfig.options !== 'object' || rawConfig.options === null) {
+      if (!isObject(rawConfig.options)) {
         throw new TypeError(
           `Jest: \`options\` of a \`RawConfig\` must be an object, but is: ${prettyFormat(rawConfig.options)}`,
         );
       }
-      if (
-        !isDeepStrictEqual(
-          rawConfig.options.projects,
-          rawConfig._writtenProjects,
-        )
-      ) {
+      if ((rawConfig.options as Config.InitialOptions).projects !== undefined) {
         throw new TypeError(
-          'Jest: `options.projects` of a `RawConfig` was changed, which has no effect. Change the list in `projects` of the `RawConfig` instead.',
+          'Jest: `options` of a `RawConfig` cannot have `projects`. Change the list in `projects` of the `RawConfig` instead.',
         );
       }
       if (rawConfig !== this && rawConfig.projects.length > 0) {

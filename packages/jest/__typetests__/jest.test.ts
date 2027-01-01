@@ -65,7 +65,8 @@ describe('loadConfig', () => {
   });
 
   test('has options that can be changed', () => {
-    expect<RawConfig['options']>().type.toBe<Config>();
+    expect<RawConfig['options']>().type.toBe<Omit<Config, 'projects'>>();
+    expect<RawConfig['options']>().type.not.toHaveProperty('projects');
     expect<RawConfig['projects']>().type.toBe<Array<RawConfig>>();
   });
 

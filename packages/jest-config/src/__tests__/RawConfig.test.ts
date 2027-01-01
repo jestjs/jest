@@ -316,13 +316,33 @@ test.each(['options', 'projects'] as const)(
   },
 );
 
-test('rejects a change of `options.projects`', async () => {
+test('has no `projects` in the options, and rejects them there', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
-  rawConfig.options.projects!.pop();
+  expect(rawConfig.options).toEqual({maxConcurrency: 3});
+
+  Object.assign(rawConfig.options, {projects: ['packages/path']});
 
   await expect(rawConfig.normalize()).rejects.toThrow(
-    'Change the list in `projects` of the `RawConfig` instead.',
+    '`options` of a `RawConfig` cannot have `projects`. Change the list in `projects` of the `RawConfig` instead.',
   );
+});
+
+test.each([5, null])('does not load `%s` as a project', async project => {
+  write('jest.config.js', {projects: [project]} as never);
+
+  await expect(
+    loadConfig({cwd: root}).then(rawConfig => rawConfig.normalize()),
+  ).rejects.toThrow('must be an object');
+});
+
+test('uses a changed list in place of an invalid one in the config file', async () => {
+  write('jest.config.js', {projects: 'a'} as never);
+  const rawConfig = await loadConfig({cwd: root});
+
+  rawConfig.projects.push(await loadConfig({cwd: fixtures}));
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(projectConfigs.map(({rootDir}) => rootDir)).toEqual([fixtures]);
 });
 
 test('rejects a project that is not a `RawConfig`', async () => {

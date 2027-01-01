@@ -173,7 +173,7 @@ Without `config`, Jest looks for a config in `cwd` and then in its parent direct
 
 `loadConfig` resolves with a `RawConfig`, which has:
 
-- `options`: the options as they are written in the config file. It does not have the defaults or the options of a [preset](#preset-string).
+- `options`: the options as they are written in the config file, without `projects`. It does not have the defaults or the options of a [preset](#preset-string).
 - `projects`: an array with a `RawConfig` for every project in `projects` of the config file. Jest expands the globs and loads the config files of the projects. It is empty if the config has no projects, or if it lists only itself. In the second case, the config stays a project when you add others.
 - `configPath`: the absolute path of the config file, which you cannot change. For a project that is an object in `projects`, it is the file that lists the project. If Jest finds a `package.json` and no config, it is the path of the `package.json`.
 - `normalize()`: resolves with the config that Jest would run with.
@@ -199,7 +199,7 @@ async function getConfigWithoutE2E() {
 ```
 
 - Projects do not inherit options from the root config, as in a config file. Change an option in every project that needs it.
-- To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options.projects` has changed. To add a project, add the result of another `loadConfig` call. Its config cannot have `projects` of its own, and `projects` from its preset are ignored.
+- To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options` has `projects`. To add a project, add the result of another `loadConfig` call. Its config cannot have `projects` of its own, and `projects` from its preset are ignored.
 - Paths follow the rules of the config file. A relative `rootDir` is relative to the directory of the file. In a project that is an object in `projects`, it is relative to `cwd`.
 - The projects that a preset adds are not in `rawConfig.projects`. `normalize` loads them, unless you add projects, which replace them.
 - `normalize` of a project in `rawConfig.projects` gives the config of that project alone, without `projects` in its config file.
