@@ -7,7 +7,7 @@
 
 import {EventEmitter} from 'events';
 import type {Worker as ThreadWorker} from 'worker_threads';
-import type {JestWorkerFarm, Worker} from '../';
+import type {JestWorkerFarm, Worker, WorkerFarmOptions} from '../';
 import {CHILD_MESSAGE_CALL, PARENT_MESSAGE_OK} from '../types';
 
 let WorkerFarm: typeof Worker;
@@ -208,5 +208,67 @@ describe('Jest Worker Process Integration', () => {
     expect(await promise0).toBe('worker-0');
     expect(await promise1).toBe('worker-1');
     expect(await promise2).toBe('worker-2');
+  });
+
+  describe('when a call cannot be sent', () => {
+    const sendError = new Error('could not be cloned');
+
+    function createFarm(options: WorkerFarmOptions = {}) {
+      const farm = new WorkerFarm('/tmp/baz.js', {
+        enableWorkerThreads: true,
+        exposedMethods: ['foo', 'bar'],
+        numWorkers: 1,
+        ...options,
+      }) as JestWorkerFarm<{foo(a: unknown): void}>;
+
+      jest
+        .mocked(mockForkedProcesses[0].postMessage)
+        .mockImplementation((message: any) => {
+          if (message[3]?.[0] === 'unsendable') {
+            throw sendError;
+          }
+        });
+
+      return farm;
+    }
+
+    it('rejects the call and sends the next one', async () => {
+      const farm = createFarm();
+
+      await expect(farm.foo('unsendable')).rejects.toBe(sendError);
+
+      const promise = farm.foo('param-1');
+      assertCallsToChild(0, ['foo', 'unsendable'], ['foo', 'param-1']);
+      replySuccess(0, 'worker-0');
+      expect(await promise).toBe('worker-0');
+    });
+
+    it('rejects a call that waited for the worker and sends the next one', async () => {
+      const farm = createFarm();
+      const promise0 = farm.foo('param-0');
+      const promise1 = farm.foo('unsendable');
+      const promise2 = farm.foo('param-2');
+
+      replySuccess(0, 'worker-0');
+      expect(await promise0).toBe('worker-0');
+      await expect(promise1).rejects.toBe(sendError);
+
+      assertCallsToChild(
+        0,
+        ['foo', 'param-0'],
+        ['foo', 'unsendable'],
+        ['foo', 'param-2'],
+      );
+      replySuccess(0, 'worker-2');
+      expect(await promise2).toBe('worker-2');
+    });
+
+    it('does not check the memory use of the worker', async () => {
+      const farm = createFarm({idleMemoryLimit: 0.4});
+
+      await expect(farm.foo('unsendable')).rejects.toBe(sendError);
+
+      assertCallsToChild(0, ['foo', 'unsendable']);
+    });
   });
 });
