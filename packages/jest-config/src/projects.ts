@@ -21,7 +21,8 @@ export const expandProjects = (
 ): Array<ProjectEntry> =>
   projects.flatMap<ProjectEntry>(project => {
     if (typeof project !== 'string') {
-      return [project];
+      // Not wrapped, so that a nested list is flattened.
+      return project;
     }
     const projectPath = _replaceRootDirTags(rootDir, project);
     // Project can be specified as globs. If a glob matches any files,

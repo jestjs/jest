@@ -270,3 +270,18 @@ test('resolves several project paths and `--config` from `cwd`', async () => {
     path.join(cwd, 'b'),
   ]);
 });
+
+test('reads the projects of a nested list', async () => {
+  for (const name of ['a', 'b', 'c']) {
+    writeConfig(path.join(root, name, 'jest.config.js'));
+  }
+  writeConfig(configPath, {projects: [['a', 'b'], 'c']} as never);
+
+  const {configs} = await read({}, [root]);
+
+  expect(configs.map(config => path.basename(config.rootDir))).toEqual([
+    'a',
+    'b',
+    'c',
+  ]);
+});
