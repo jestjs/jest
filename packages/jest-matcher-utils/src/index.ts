@@ -28,6 +28,7 @@ import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
   isKeptByReference,
+  sharedCopies,
 } from './deepCyclicCopyReplaceable';
 
 export {SERIALIZABLE_PROPERTIES};
@@ -449,23 +450,12 @@ const shouldPrintDiff = (actual: unknown, expected: unknown) => {
   return true;
 };
 
-// `deepCyclicCopyReplaceable` reads a copy only when it finds the same object again
-class CopiesByOriginal extends Map<unknown, unknown> {
-  readonly shared = new Set<unknown>();
-
-  override get(original: unknown): unknown {
-    const copy = super.get(original);
-    this.shared.add(copy);
-    return copy;
-  }
-}
-
 export function replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
-  const expectedCopies = new CopiesByOriginal();
-  const receivedCopies = new CopiesByOriginal();
+  const expectedCopies = new Map<unknown, unknown>();
+  const receivedCopies = new Map<unknown, unknown>();
   const expectedCopy = deepCyclicCopyReplaceable(
     replacedExpected,
     expectedCopies,
@@ -487,7 +477,6 @@ export function replaceMatchedToAsymmetricMatcher(
     [],
     [],
     originals,
-    new Set([...expectedCopies.shared, ...receivedCopies.shared]),
   );
 }
 
@@ -516,7 +505,6 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
   originals: Map<unknown, unknown>,
-  shared: Set<unknown>,
   isInShared = false,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
@@ -544,8 +532,8 @@ function _replaceMatchedToAsymmetricMatcher(
   // A shared object is printed in more than one place, but it can hold only one message
   const canShowMessage =
     !isInShared &&
-    !shared.has(replacedExpected) &&
-    !shared.has(replacedReceived);
+    !sharedCopies.has(replacedExpected) &&
+    !sharedCopies.has(replacedReceived);
 
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
@@ -577,7 +565,6 @@ function _replaceMatchedToAsymmetricMatcher(
         expectedCycles,
         receivedCycles,
         originals,
-        shared,
         !canShowMessage,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
