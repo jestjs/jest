@@ -212,6 +212,11 @@ The changes do not reach the config file or the result of another `loadConfig` c
 - `globalConfig`: the options for the whole run, such as `maxWorkers` and `reporters`.
 - `projectConfigs`: an array with the options of every project, such as `testEnvironment` and `transform`. Without projects, it has one entry.
 
+`projectConfigs` has the same order as `rawConfig.projects`, so the project at an index of one list is the project at the same index of the other. There are two exceptions:
+
+- If `rawConfig.projects` is empty, `projectConfigs` has the root config, or the projects of its preset.
+- If the config file lists only itself and you add projects, the root config comes first, and the projects that you added follow.
+
 Reporters and test environments get objects of the same shape. The values are the ones of a run without command line options. The `seed` is an exception: it is a new random number for every call.
 
 The result is for reading. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config. It does not change if you change the `RawConfig` later. You can call `normalize` again to get a new result.

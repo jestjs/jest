@@ -36,7 +36,11 @@ export type LoadedConfigs = {
 
 export type NormalizedConfig = {
   readonly globalConfig: Config.GlobalConfig;
-  /** One config for every project, or a single one without projects. */
+  /**
+   * One config for every project, in the order of `RawConfig.projects`, or a
+   * single one without projects. A config that lists only itself comes before
+   * the projects that are added to it.
+   */
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 };
 

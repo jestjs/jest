@@ -213,6 +213,21 @@ test('removes and adds projects', async () => {
   ]);
 });
 
+test('normalizes the projects in the order of the list', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  const normalizedNames = async () => {
+    const {projectConfigs} = await rawConfig.normalize();
+    return projectConfigs.map(({displayName}) => displayName?.name);
+  };
+  const rawNames = () =>
+    rawConfig.projects.map(({options}) => options.displayName);
+
+  expect(await normalizedNames()).toEqual(rawNames());
+
+  rawConfig.projects.reverse();
+  expect(await normalizedNames()).toEqual(rawNames());
+});
+
 test('uses the root config if every project is removed', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
 
@@ -234,7 +249,7 @@ test('has no projects if the config lists only itself', async () => {
   expect(names(projectConfigs)).toEqual(['changed']);
 });
 
-test('keeps a config that lists itself when a project is added', async () => {
+test('keeps a config that lists itself as the first project when others are added', async () => {
   write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
   write('a/jest.config.js', {displayName: 'a'});
   const rawConfig = await loadConfig({cwd: root});
@@ -244,7 +259,10 @@ test('keeps a config that lists itself when a project is added', async () => {
   );
   const {projectConfigs} = await rawConfig.normalize();
 
-  expect(names(projectConfigs)).toEqual(['a', 'root']);
+  expect(projectConfigs.map(({displayName}) => displayName?.name)).toEqual([
+    'root',
+    'a',
+  ]);
 });
 
 test('rejects if `projects` of the config file only matches other files', async () => {
