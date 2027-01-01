@@ -51,7 +51,7 @@ export default function getNoTestFoundVerbose(
   });
   let dataMessage;
 
-  if (globalConfig.runTestsByPath) {
+  if (globalConfig.runTestsByPath && globalConfig.nonFlagArgs.length > 0) {
     dataMessage = `Files: ${globalConfig.nonFlagArgs
       .map(p => `"${p}"`)
       .join(', ')}`;
