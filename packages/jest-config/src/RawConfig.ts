@@ -47,6 +47,16 @@ export class NormalizedConfig {
   }
 }
 
+const frozenCopy = <T extends object>(value: T): T => {
+  const copies = new Map<unknown, unknown>();
+  // The options can also be a class instance, which `copyPlainValues` keeps.
+  const copy = copyPlainValues({...value}, copies);
+  for (const nestedCopy of copies.values()) {
+    Object.freeze(nestedCopy);
+  }
+  return copy;
+};
+
 type RawOptions = Omit<Config.InitialOptions, 'preset' | 'projects'>;
 
 /**
@@ -74,6 +84,7 @@ export class RawConfig {
   private _loadedProjects: ReadonlyArray<RawConfig> = [];
   private _projectEntries?: Array<ProjectEntry>;
   private _validatedOptions: RawOptions;
+  private readonly _writtenOptions: Readonly<Config.InitialOptions>;
 
   /** @internal */
   constructor(loadedConfig: LoadedConfig, configPath: string) {
@@ -86,6 +97,7 @@ export class RawConfig {
     this._loadedConfig = loadedConfig;
     this._isValidatedAsProject = loadedConfig.isProjectOptions;
     this._validatedOptions = copyPlainValues(options);
+    this._writtenOptions = frozenCopy(loadedConfig.writtenOptions);
   }
 
   /** @internal */
@@ -118,6 +130,15 @@ export class RawConfig {
    */
   get configPath(): string {
     return this._configPath;
+  }
+
+  /**
+   * The options as they are written in the config file, also `preset` and
+   * `projects`, without `overrides`. They are for reading only: `normalize` uses
+   * `options`.
+   */
+  get writtenOptions(): Readonly<Config.InitialOptions> {
+    return this._writtenOptions;
   }
 
   /**

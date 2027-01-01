@@ -81,6 +81,12 @@ describe('loadConfig', () => {
     }>();
   });
 
+  test('has readonly `writtenOptions`', () => {
+    expect<Pick<RawConfig, 'writtenOptions'>>().type.toBe<{
+      readonly writtenOptions: Readonly<Config>;
+    }>();
+  });
+
   test('normalizes to the configs of a run, which are not a config for Jest', () => {
     expect<ReturnType<RawConfig['normalize']>>().type.toBe<
       Promise<NormalizedConfig>

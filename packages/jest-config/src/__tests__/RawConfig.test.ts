@@ -508,3 +508,66 @@ test('freezes the normalized configs and their list', async () => {
   expect(Object.isFrozen(projectConfigs)).toBe(true);
   expect(Object.isFrozen(projectConfigs[0])).toBe(true);
 });
+
+describe('writtenOptions', () => {
+  test('has the options as they are written, without `overrides`', async () => {
+    const {projects, writtenOptions} = await loadConfig({
+      cwd: workspace,
+      overrides: {maxConcurrency: 9, preset: path.join(fixtures, 'preset.js')},
+    });
+
+    expect(writtenOptions).toEqual(
+      jest.requireActual('./__fixtures__/load-config/projects/jest.config.js'),
+    );
+    expect(projects.map(project => project.writtenOptions)).toContainEqual({
+      displayName: 'inline',
+      rootDir: 'packages/inline',
+    });
+  });
+
+  test('has the result of a config function', async () => {
+    fs.writeFileSync(
+      path.join(root, 'jest.config.js'),
+      'module.exports = async () => ({verbose: true});',
+    );
+
+    const {writtenOptions} = await loadConfig({cwd: root});
+
+    expect(writtenOptions).toEqual({verbose: true});
+  });
+
+  test('is frozen at every level, and does not change with `options`', async () => {
+    write('jest.config.js', {
+      globals: {nested: {value: 1}},
+      reporters: [['default', {}]],
+    });
+    const {options, writtenOptions} = await loadConfig({cwd: root});
+
+    options.globals!.nested = 2;
+
+    expect(writtenOptions.globals).toEqual({nested: {value: 1}});
+    for (const value of [
+      writtenOptions,
+      writtenOptions.globals,
+      writtenOptions.globals!.nested,
+      writtenOptions.reporters,
+      writtenOptions.reporters![0],
+    ]) {
+      expect(Object.isFrozen(value)).toBe(true);
+    }
+  });
+
+  test('does not freeze the objects of the config file', async () => {
+    fs.writeFileSync(
+      path.join(root, 'jest.config.js'),
+      'class Plugin {} module.exports = {globals: {plugin: new Plugin()}};',
+    );
+    const config = require(path.join(root, 'jest.config.js'));
+
+    const {writtenOptions} = await loadConfig({cwd: root});
+
+    expect(writtenOptions.globals!.plugin).toBe(config.globals.plugin);
+    expect(Object.isFrozen(config.globals)).toBe(false);
+    expect(Object.isFrozen(config.globals.plugin)).toBe(false);
+  });
+});
