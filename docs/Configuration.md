@@ -246,7 +246,7 @@ Reporters and test environments get objects of the same shape. The values are th
 
 The result is for reading. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config. It does not change if you change the `RawConfig` later. You can call `normalize` again to get a new result.
 
-`loadConfig` validates the options of the config files and `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed.
+`loadConfig` validates the options of the config files and `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed. It does not validate changed options of a project in `rawConfig.projects` that another copy of Jest loaded.
 
 Neither function changes `process.cwd()` or `process.env.NODE_ENV`. The `jest` command sets `NODE_ENV` to `test` if it has no value, so set it before you call `loadConfig` if your config depends on it.
 
