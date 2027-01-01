@@ -1356,6 +1356,8 @@ export default defineConfig({
 });
 ```
 
+The [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) rules and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) of your config also apply to custom reporters and the files they load with `require`. An `.mjs` file, or a reporter that is an `.mts` file, is not transformed. With several [`projects`](#projects-arraystring--projectconfig), Jest uses the config of the selected project whose `rootDir` is the root one, or else of the first selected project.
+
 #### Default Reporter
 
 If custom reporters are specified, the default Jest reporter will be overridden. If you wish to keep it, `'default'` must be passed as a reporters name:

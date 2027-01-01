@@ -454,12 +454,16 @@ export default async function runJest({
       }
     }
 
-    const scheduler = await createTestScheduler(globalConfig, {
-      startRun,
-      ...testSchedulerContext,
-      changedFiles,
-      sourcesRelatedToTestsInChangedFiles,
-    });
+    const scheduler = await createTestScheduler(
+      globalConfig,
+      {
+        startRun,
+        ...testSchedulerContext,
+        changedFiles,
+        sourcesRelatedToTestsInChangedFiles,
+      },
+      contexts.map(({config}) => config),
+    );
 
     performance.mark('jest/scheduleAndRun:start', {
       detail: {numTests: allTests.length},

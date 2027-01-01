@@ -88,6 +88,7 @@ const AGENT_ENV_VARS = [
 describe('reporters', () => {
   const CustomReporter = require('/custom-reporter.js');
   const savedAgentEnv = {};
+  let spyCreateScriptTransformer;
   const mockWatcher = {
     isInterrupted: jest.fn(() => false),
     isWatchMode: jest.fn(() => false),
@@ -102,6 +103,10 @@ describe('reporters', () => {
   };
 
   beforeEach(() => {
+    spyCreateScriptTransformer = jest.spyOn(
+      transform,
+      'createScriptTransformer',
+    );
     for (const key of AGENT_ENV_VARS) {
       savedAgentEnv[key] = process.env[key];
       delete process.env[key];
@@ -109,6 +114,7 @@ describe('reporters', () => {
   });
 
   afterEach(() => {
+    spyCreateScriptTransformer.mockRestore();
     jest.clearAllMocks();
     for (const key of AGENT_ENV_VARS) {
       if (savedAgentEnv[key] === undefined) {
@@ -279,6 +285,72 @@ describe('reporters', () => {
     expect(CoverageReporter).toHaveBeenCalledTimes(0);
     expect(SummaryReporter).toHaveBeenCalledTimes(1);
     expect(CustomReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['matching the global rootDir', '/second', 1],
+    ['of the first project when no rootDir matches', '/other', 0],
+  ])(
+    'uses the project config %s for all reporters',
+    async (_name, rootDir, index) => {
+      const transform = [['\\.js$', '/transformer.js', {}]];
+      const configs = ['/first', '/second'].map(rootDir =>
+        makeProjectConfig({rootDir, transform}),
+      );
+      const requireAndTranspileModule = jest
+        .fn()
+        .mockResolvedValue(CustomReporter);
+      spyCreateScriptTransformer.mockResolvedValue({requireAndTranspileModule});
+      const scheduler = await createTestScheduler(
+        makeGlobalConfig({
+          reporters: [
+            ['/custom-reporter.js', {}],
+            ['/another-reporter.js', {}],
+          ],
+          rootDir,
+        }),
+        {},
+        configs,
+      );
+
+      await scheduler._setupReporters([]);
+
+      expect(spyCreateScriptTransformer).toHaveBeenCalledTimes(1);
+      expect(spyCreateScriptTransformer).toHaveBeenCalledWith(configs[index]);
+      expect(requireAndTranspileModule.mock.calls).toEqual([
+        ['/custom-reporter.js'],
+        ['/another-reporter.js'],
+      ]);
+    },
+  );
+
+  test('does not create a transformer when the project has no transforms', async () => {
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({reporters: [['/custom-reporter.js', {}]]}),
+      {},
+      [makeProjectConfig({transform: []})],
+    );
+
+    await scheduler._setupReporters([]);
+
+    expect(CustomReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
+
+  test('includes the reporter path when creating the transformer fails', async () => {
+    spyCreateScriptTransformer.mockRejectedValue(
+      new Error('Broken transformer'),
+    );
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({reporters: [['/custom-reporter.js', {}]]}),
+      {},
+      [makeProjectConfig({transform: [['\\.js$', '/transformer.js', {}]]})],
+    );
+
+    await expect(scheduler._setupReporters([])).rejects.toThrow(
+      /adding the reporter at path "[^"]*\/custom-reporter\.js[^"]*"\.\nBroken transformer/,
+    );
   });
 });
 
