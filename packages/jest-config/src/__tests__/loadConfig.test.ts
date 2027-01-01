@@ -39,13 +39,7 @@ test('resolves a relative path from the current working directory', async () => 
   expect(config.rootDir).toBe(rootDir);
 });
 
-test('finds the config of a parent directory', async () => {
-  await expect(
-    loadConfig({config: path.join(rootDir, 'nested')}),
-  ).resolves.toEqual(await loadConfig({config: configPath}));
-});
-
-test('searches for a config from `rootDir` without `config`', async () => {
+test('searches for a config from `rootDir` and its parent directories', async () => {
   const nested = path.relative(process.cwd(), path.join(rootDir, 'nested'));
 
   await expect(loadConfig({rootDir: nested})).resolves.toEqual(
@@ -54,21 +48,13 @@ test('searches for a config from `rootDir` without `config`', async () => {
 });
 
 test.each([
-  ['the path of a config file', 'jest.config.js'],
-  ['a directory', 'nested'],
-  ['a config object', {preset: './preset.js', rootDir: '../load-config'}],
-])('resolves %s from `rootDir`', async (_, config) => {
-  const loaded = await loadConfig({config, rootDir});
-
-  expect(loaded.rootDir).toBe(rootDir);
-  expect(loaded.testEnvironment).toBe('jsdom');
-});
-
-test('uses `rootDir` for a config object without its own', async () => {
-  const loaded = await loadConfig({config: {preset: './preset.js'}, rootDir});
-
-  expect(loaded.rootDir).toBe(rootDir);
-  expect(loaded.testEnvironment).toBe('jsdom');
+  ['a path', configPath],
+  ['a config object', {preset: './preset.js'}],
+])('rejects %s together with `rootDir`', async (_, config) => {
+  await expect(
+    // @ts-expect-error: the options exclude each other
+    loadConfig({config, rootDir}),
+  ).rejects.toThrow('`config` and `rootDir` cannot be used together');
 });
 
 test('rejects when the path does not exist', async () => {

@@ -161,15 +161,14 @@ async function getTestEnvironment() {
 }
 ```
 
-It takes an object with two options, and both are optional. `config` is one of these:
+It takes an object with one of these options:
 
-- a path to a config file
-- a path to a directory. Jest looks for a config there and then in its parent directories, as it does on the command line. If a directory has more than one config, pass the path of the file.
-- a config object. Jest only applies its preset, which it looks for from the `rootDir` of the object.
+- `rootDir`: the directory where Jest starts to look for a config. It then looks in the parent directories, as it does on the command line. The default is the current working directory.
+- `config`: a path to a config file, or a config object. If a directory has more than one config, pass the path of the file. For an object, Jest only applies the preset, which it looks for from the `rootDir` of the object. An object without a `rootDir` gets the current working directory.
+
+You cannot use both. Relative paths, also the `rootDir` of a config object, are relative to the current working directory.
 
 If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
-
-`rootDir` is the directory that a relative `config` path and the `rootDir` in a config object are relative to. The default is the current working directory. If you leave out `config`, Jest looks for a config from `rootDir`. The option does not replace a `rootDir` in the config.
 
 In the returned config:
 

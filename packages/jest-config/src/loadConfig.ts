@@ -13,32 +13,38 @@ import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
 
-export type LoadConfigOptions = {
-  /**
-   * The path of a config file, a directory to search for a config from, or a
-   * config object. Jest searches from `rootDir` if this is left out.
-   */
-  config?: string | Config.InitialOptions;
-  /**
-   * The directory that `config` is relative to, also the `rootDir` of a config
-   * object. The default is the current working directory.
-   */
-  rootDir?: string;
-};
+export type LoadConfigOptions =
+  | {
+      /**
+       * The path of a config file, or a config object. The `rootDir` of a config
+       * object defaults to the current working directory.
+       */
+      config?: string | Config.InitialOptions;
+      rootDir?: undefined;
+    }
+  | {
+      config?: undefined;
+      /**
+       * The directory where the search for a config file starts. The default is
+       * the current working directory.
+       */
+      rootDir?: string;
+    };
 
 const readOptions = async (
   config: string | Config.InitialOptions,
-  rootDir: string,
 ): Promise<Config.InitialOptions> => {
   if (typeof config === 'string') {
-    return readConfigFileAndSetRootDir(resolveConfigPath(config, rootDir));
+    return readConfigFileAndSetRootDir(
+      resolveConfigPath(config, process.cwd()),
+    );
   }
   if (!isPlainObject(config)) {
     throw new TypeError(
       `Jest: \`config\` must be a path or a config object, but received: ${prettyFormat(config)}`,
     );
   }
-  return {...config, rootDir: path.resolve(rootDir, config.rootDir ?? '')};
+  return {...config, rootDir: path.resolve(config.rootDir ?? '')};
 };
 
 /**
@@ -52,11 +58,21 @@ const readOptions = async (
  * @experimental
  */
 export default async function loadConfig({
-  rootDir = process.cwd(),
-  config = path.resolve(rootDir),
+  config,
+  rootDir,
 }: LoadConfigOptions = {}): Promise<Config.InitialOptionsWithRootDir> {
+  if (config !== undefined && rootDir !== undefined) {
+    throw new TypeError(
+      'Jest: `config` and `rootDir` cannot be used together. `rootDir` is the directory where the search for a config file starts.',
+    );
+  }
+
   const options = normalizeRootDir(
-    omitUndefinedValues(await readOptions(config, path.resolve(rootDir))),
+    omitUndefinedValues(
+      await readOptions(
+        config === undefined ? (rootDir ?? process.cwd()) : config,
+      ),
+    ),
   );
 
   if (!options.preset) {
