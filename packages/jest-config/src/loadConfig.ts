@@ -13,20 +13,32 @@ import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
 
+export type LoadConfigOptions = {
+  /**
+   * The path of a config file, a directory to search for a config from, or a
+   * config object. Jest searches from `rootDir` if this is left out.
+   */
+  config?: string | Config.InitialOptions;
+  /**
+   * The directory that `config` is relative to, also the `rootDir` of a config
+   * object. The default is the current working directory.
+   */
+  rootDir?: string;
+};
+
 const readOptions = async (
   config: string | Config.InitialOptions,
+  rootDir: string,
 ): Promise<Config.InitialOptions> => {
   if (typeof config === 'string') {
-    return readConfigFileAndSetRootDir(
-      resolveConfigPath(config, process.cwd()),
-    );
+    return readConfigFileAndSetRootDir(resolveConfigPath(config, rootDir));
   }
   if (!isPlainObject(config)) {
     throw new TypeError(
-      `Jest: \`loadConfig\` needs a path or a config object, but received: ${prettyFormat(config)}`,
+      `Jest: \`config\` must be a path or a config object, but received: ${prettyFormat(config)}`,
     );
   }
-  return {...config, rootDir: path.resolve(config.rootDir ?? '')};
+  return {...config, rootDir: path.resolve(rootDir, config.rootDir ?? '')};
 };
 
 /**
@@ -37,16 +49,14 @@ const readOptions = async (
  * `<rootDir>` tokens and `projects` stay as written. Options are not validated,
  * and defaults are not filled in.
  *
- * @param config The path of a config file, a directory to search for a config
- * from, or a config object. A relative path, also the `rootDir` of a config
- * object, is resolved from the current working directory, which is the default.
  * @experimental
  */
-export default async function loadConfig(
-  config: string | Config.InitialOptions = process.cwd(),
-): Promise<Config.InitialOptionsWithRootDir> {
+export default async function loadConfig({
+  rootDir = process.cwd(),
+  config = path.resolve(rootDir),
+}: LoadConfigOptions = {}): Promise<Config.InitialOptionsWithRootDir> {
   const options = normalizeRootDir(
-    omitUndefinedValues(await readOptions(config)),
+    omitUndefinedValues(await readOptions(config, path.resolve(rootDir))),
   );
 
   if (!options.preset) {

@@ -155,13 +155,13 @@ Tools that run Jest often have to read a project's config and change parts of it
 const {loadConfig} = require('jest');
 
 async function getTestEnvironment() {
-  const config = await loadConfig('./path/to/project');
+  const config = await loadConfig({rootDir: './path/to/project'});
 
   return config.testEnvironment ?? 'node';
 }
 ```
 
-The argument is one of these:
+It takes an object with two options, and both are optional. `config` is one of these:
 
 - a path to a config file
 - a path to a directory. Jest looks for a config there and then in its parent directories, as it does on the command line. If a directory has more than one config, pass the path of the file.
@@ -169,7 +169,7 @@ The argument is one of these:
 
 If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
 
-Without an argument, `loadConfig` starts from the current working directory. A relative path, also the `rootDir` of a config object, is relative to the current working directory.
+`rootDir` is the directory that a relative `config` path and the `rootDir` in a config object are relative to. The default is the current working directory. If you leave out `config`, Jest looks for a config from `rootDir`. The option does not replace a `rootDir` in the config.
 
 In the returned config:
 
