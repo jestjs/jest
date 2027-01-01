@@ -92,6 +92,80 @@ describe('jest --collect-tests', () => {
     expect(stdout).toContain('this one collects fine'); // healthy file still listed
   });
 
+  // `jest-jasmine2` accepts a hook in a describe block without tests.
+  testOnCircus('reports the same unhandled errors as a real run', () => {
+    const args = ['--json', '--testPathPatterns=hookWithoutTests'];
+    const real = runJest('collect-tests-unhandled-error', args);
+    const collected = runJest('collect-tests-unhandled-error', [
+      '--collect-tests',
+      ...args,
+    ]);
+    const realJson = JSON.parse(real.stdout);
+    const collectedJson = JSON.parse(collected.stdout);
+
+    expect(collected.exitCode).toBe(1);
+    expect(real.exitCode).toBe(1);
+    expect(collectedJson.testResults[0].message).toContain(
+      'Invalid: beforeEach() may not be used in a describe block containing no tests.',
+    );
+    expect(collectedJson.testResults[0].message).toBe(
+      realJson.testResults[0].message,
+    );
+    expect(counts(collectedJson)).toEqual(counts(realJson));
+  });
+
+  testOnCircus.each(['--runInBand', '--maxWorkers=2'])(
+    'collects a file with a rejected promise that a test handles with %s',
+    flag => {
+      const args = ['--json', '--testPathPatterns=handledRejection', flag];
+      const real = runJest('collect-tests-unhandled-error', args);
+      const collected = runJest('collect-tests-unhandled-error', [
+        '--collect-tests',
+        ...args,
+      ]);
+
+      expect(real.exitCode).toBe(0);
+      expect(collected.exitCode).toBe(0);
+      expect(counts(JSON.parse(collected.stdout))).toEqual(
+        counts(JSON.parse(real.stdout)),
+      );
+    },
+  );
+
+  const esmOptions = {nodeOptions: '--experimental-vm-modules --no-warnings'};
+
+  testOnCircus(
+    'collects an ES module with a rejected promise that a test handles',
+    () => {
+      const args = ['--testPathPatterns=lateRejection'];
+      const real = runJest(
+        'collect-tests-unhandled-error',
+        [...args, '--waitForUnhandledRejections'],
+        esmOptions,
+      );
+      const collected = runJest(
+        'collect-tests-unhandled-error',
+        ['--collect-tests', ...args],
+        esmOptions,
+      );
+
+      expect(real.exitCode).toBe(0);
+      expect(collected.exitCode).toBe(0);
+      expect(collected.stdout).toContain('handles the rejection');
+    },
+  );
+
+  testOnCircus('reports an uncaught error while an ES module loads', () => {
+    const {exitCode, stdout} = runJest(
+      'collect-tests-unhandled-error',
+      ['--collect-tests', '--testPathPatterns=uncaughtError'],
+      esmOptions,
+    );
+
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain('thrown while loading');
+  });
+
   test('does not execute test bodies (failing tests still exit 0)', () => {
     const {exitCode, stdout} = runJest('each', [
       '--collect-tests',

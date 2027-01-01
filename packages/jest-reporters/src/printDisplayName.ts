@@ -8,7 +8,9 @@
 import chalk from 'chalk';
 import type {Config} from '@jest/types';
 
-export default function printDisplayName(config: Config.ProjectConfig): string {
+export default function printDisplayName(
+  config: Pick<Config.ProjectConfig, 'displayName'>,
+): string {
   const {displayName} = config;
   if (!displayName) {
     return '';

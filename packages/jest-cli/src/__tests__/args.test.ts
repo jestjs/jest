@@ -41,6 +41,38 @@ describe('check', () => {
     );
   });
 
+  test.each([
+    [
+      '--lastCommit and --changedFilesWithAncestor',
+      {changedFilesWithAncestor: true, lastCommit: true},
+    ],
+    [
+      '--lastCommit and --changedSince',
+      {changedSince: 'main', lastCommit: true},
+    ],
+    [
+      '--changedFilesWithAncestor and --changedSince',
+      {changedFilesWithAncestor: true, changedSince: 'main'},
+    ],
+    [
+      '--lastCommit, --changedFilesWithAncestor, and --changedSince',
+      {changedFilesWithAncestor: true, changedSince: 'main', lastCommit: true},
+    ],
+  ])('raises an exception if %s are specified', (names, options) => {
+    expect(() => check(argv(options))).toThrow(
+      `${names} were specified, only one is allowed.`,
+    );
+  });
+
+  test.each([
+    {changedSince: 'main', onlyChanged: true},
+    {changedSince: 'main', lastCommit: false},
+    {changedFilesWithAncestor: false, lastCommit: true},
+    {_: ['a.js'], changedSince: 'main', findRelatedTests: true},
+  ])('allows one way to choose the changed files: %j', options => {
+    expect(check(options as unknown as Config.Argv)).toBe(true);
+  });
+
   it('raises an exception if findRelatedTests is specified with no file paths', () => {
     expect(() =>
       check(

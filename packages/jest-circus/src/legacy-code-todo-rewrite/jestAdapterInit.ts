@@ -36,7 +36,12 @@ import testCaseReportHandler from '../testCaseReportHandler';
 import {getTestExecutionContext} from '../testExecutionContext';
 import {RETRY_TIMES_SETTER, TEST_TIMEOUT_SETTER} from '../types';
 import {unhandledRejectionHandler} from '../unhandledRejectionHandler';
-import {getTestID, parseSingleTestResult} from '../utils';
+import {
+  getTestID,
+  isTestSkipped,
+  makeUnhandledErrorsResult,
+  parseSingleTestResult,
+} from '../utils';
 
 interface RuntimeGlobals extends Global.TestFrameworkGlobals {
   expect: JestExpect;
@@ -204,44 +209,60 @@ export const initialize = async ({
   return {globals: globalsObject, snapshotState};
 };
 
+const addUnhandledErrors = (
+  failureMessage: string | null,
+  {
+    unhandledErrors,
+    unhandledErrorsDetailed,
+  }: ReturnType<typeof makeUnhandledErrorsResult>,
+  config: Config.ProjectConfig,
+  globalConfig: Config.GlobalConfig,
+): Pick<TestResult, 'failureMessage' | 'testExecError'> => {
+  if (unhandledErrors.length === 0) {
+    return {failureMessage};
+  }
+
+  return {
+    failureMessage: `${failureMessage || ''}\n\n${unhandledErrorsDetailed
+      .map(error => formatExecError(error, config, globalConfig))
+      .join('\n')}`,
+    testExecError: {
+      message: '',
+      stack: unhandledErrors.join('\n'),
+    },
+  };
+};
+
 export const collectTestsWithoutRunning = async ({
   config,
+  globalConfig,
   testPath,
 }: {
   config: Config.ProjectConfig;
+  globalConfig: Config.GlobalConfig;
   testPath: string;
 }): Promise<TestResult> => {
-  const {hasFocusedTests, rootDescribeBlock, testNamePattern} =
-    getRunnerState();
+  const state = getRunnerState();
+  const {rootDescribeBlock} = state;
 
   const assertionResults: Array<AssertionResult> = [];
 
   // Mirror the status resolution performed by an actual run (see `_runTest` in
   // `run.ts` and `parseSingleTestResult` in `utils.ts`) so collected counts
   // match what executing the suite would report — without running test bodies.
-  const walk = (block: Circus.DescribeBlock, parent: WalkContext): void => {
+  const walk = (
+    block: Circus.DescribeBlock,
+    ancestors: Array<string>,
+  ): void => {
     for (const child of block.children) {
       if (child.type === 'describeBlock') {
-        walk(child, {
-          ancestors: [...parent.ancestors, child.name],
-          skipped: parent.skipped || child.mode === 'skip',
-        });
+        walk(child, [...ancestors, child.name]);
         continue;
       }
 
-      // Same conditions `_runTest` uses to dispatch `test_skip`: an actual run
-      // still reports these as pending, so collection counts them too.
-      const deselected =
-        testNamePattern != null && !testNamePattern.test(getTestID(child));
-      const skipped =
-        parent.skipped ||
-        child.mode === 'skip' ||
-        (hasFocusedTests && child.mode === undefined) ||
-        deselected;
-
       let status: Status;
       let wouldRun: true | undefined;
-      if (skipped) {
+      if (isTestSkipped(child, state)) {
         status = 'pending';
       } else if (child.mode === 'todo') {
         status = 'todo';
@@ -254,12 +275,12 @@ export const collectTestsWithoutRunning = async ({
 
       const title = child.name;
       assertionResults.push({
-        ancestorTitles: [...parent.ancestors],
+        ancestorTitles: [...ancestors],
         duration: null,
         failing: child.failing,
         failureDetails: [],
         failureMessages: [],
-        fullName: [...parent.ancestors, title].join(' '),
+        fullName: [...ancestors, title].join(' '),
         invocations: 0,
         location: null,
         numPassingAsserts: 0,
@@ -271,20 +292,34 @@ export const collectTestsWithoutRunning = async ({
       });
     }
   };
-  walk(rootDescribeBlock, {
-    ancestors: [],
-    skipped: rootDescribeBlock.mode === 'skip',
-  });
+  walk(rootDescribeBlock, []);
 
+  // `teardown` adds the rejections from loading the file to
+  // `state.unhandledErrors`, but a test that is not run could handle them.
+  const unhandledErrorsResult = makeUnhandledErrorsResult(
+    state.unhandledErrors,
+  );
   await teardown();
 
-  return makeCollectedTestResult(assertionResults, {
-    displayName: config.displayName,
-    testFilePath: testPath,
-  });
-};
+  const {failureMessage, testExecError} = addUnhandledErrors(
+    null,
+    unhandledErrorsResult,
+    config,
+    globalConfig,
+  );
 
-type WalkContext = {ancestors: Array<string>; skipped: boolean};
+  return {
+    ...makeCollectedTestResult(assertionResults, {
+      displayName: config.displayName,
+      testFilePath: testPath,
+    }),
+    failureMessage,
+    testExecError: testExecError && {
+      ...testExecError,
+      message: unhandledErrorsResult.unhandledErrorsDetailed[0].message,
+    },
+  };
+};
 
 export const runAndTransformResultsToJestFormat = async ({
   config,
@@ -332,23 +367,12 @@ export const runAndTransformResultsToJestFormat = async ({
     },
   );
 
-  let failureMessage = formatResultsErrors(
-    assertionResults,
+  const {failureMessage, testExecError} = addUnhandledErrors(
+    formatResultsErrors(assertionResults, config, globalConfig, testPath),
+    runResult,
     config,
     globalConfig,
-    testPath,
   );
-  let testExecError;
-
-  if (runResult.unhandledErrors.length > 0) {
-    testExecError = {
-      message: '',
-      stack: runResult.unhandledErrors.join('\n'),
-    };
-    failureMessage = `${failureMessage || ''}\n\n${runResult.unhandledErrorsDetailed
-      .map(error => formatExecError(error, config, globalConfig))
-      .join('\n')}`;
-  }
 
   await teardown();
 
@@ -367,6 +391,7 @@ export const runAndTransformResultsToJestFormat = async ({
       ...emptyTestResult.perfStats,
       ...setupAfterEnvPerfStats,
     },
+    retriedSetups: runResult.retriedSetups,
     testExecError,
     testFilePath: testPath,
     testResults: assertionResults,
