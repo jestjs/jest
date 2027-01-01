@@ -163,7 +163,7 @@ async function getTestEnvironments() {
 
 It takes an object with these options:
 
-- `cwd`: the directory to load the config from, as if you started Jest there. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
+- `cwd`: the directory to load the config from, as if you started Jest there. A config file that calls `process.cwd()` still gets the directory of the current process. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
 
 Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`:
@@ -186,9 +186,11 @@ The result has two properties:
 
 Reporters and test environments get objects of the same shape. The values are the ones of a run without command line options. The `seed` is an exception: it is a new random number for every call.
 
-The result is for reading. Do not change it, because nested values can belong to the loaded config file, and later runs in the same process then get the change. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config.
+The result is for reading. Do not change it: nested values can belong to the loaded config file or to the defaults of Jest, so a change can reach other projects and later runs in the same process. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config.
 
 `loadConfig` prints warnings about the config to the console, as a run does, and rejects if the config is not valid. It does not change `process.cwd()` or `process.env.NODE_ENV`. The `jest` command sets `NODE_ENV` to `test` if it has no value, so set it before you call `loadConfig` if your config depends on it.
+
+Node.js caches the JavaScript and TypeScript config files that it loads. If one changes on disk, `loadConfig` returns the old config until you start a new process.
 
 ## TypeScript config files
 
