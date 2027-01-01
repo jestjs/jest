@@ -93,9 +93,8 @@ export const makeTest = (
 export const isTestSkipped = (
   test: Circus.TestEntry,
   {hasFocusedTests, testNamePattern}: Circus.State,
-  parentSkipped = test.parent.mode === 'skip',
 ): boolean =>
-  parentSkipped ||
+  (test.parent.mode === 'skip' && test.mode !== 'only') ||
   test.mode === 'skip' ||
   (hasFocusedTests && test.mode === undefined) ||
   (testNamePattern != null && !testNamePattern.test(getTestID(test)));

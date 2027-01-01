@@ -60,8 +60,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         }
       }
 
-      // pass mode of currentDescribeBlock to tests
-      // but do not when there is already a single test with "only" mode
+      // An explicit test.only takes precedence over an inherited describe.only.
       const shouldPassMode = !(
         currentDescribeBlock.mode === 'only' &&
         currentDescribeBlock.children.some(
@@ -70,19 +69,14 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       );
       if (shouldPassMode) {
         for (const child of currentDescribeBlock.children) {
-          if (child.type === 'test' && !child.mode) {
-            child.mode = currentDescribeBlock.mode;
+          if (child.type !== 'test' || child.mode) {
+            continue;
+          }
+          child.mode = currentDescribeBlock.mode;
+          if (child.mode === 'only') {
+            state.hasFocusedTests = true;
           }
         }
-      }
-      if (
-        !state.hasFocusedTests &&
-        currentDescribeBlock.mode !== 'skip' &&
-        currentDescribeBlock.children.some(
-          child => child.type === 'test' && child.mode === 'only',
-        )
-      ) {
-        state.hasFocusedTests = true;
       }
 
       if (currentDescribeBlock.parent) {
@@ -160,7 +154,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         asyncError,
         failing,
       );
-      if (currentDescribeBlock.mode !== 'skip' && test.mode === 'only') {
+      if (test.mode === 'only') {
         state.hasFocusedTests = true;
       }
       currentDescribeBlock.children.push(test);

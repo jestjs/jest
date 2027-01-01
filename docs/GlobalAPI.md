@@ -423,7 +423,7 @@ describe.skip('my other beverage', () => {
 
 Using `describe.skip` is often a cleaner alternative to temporarily commenting out a chunk of tests. Beware that the `describe` block will still run. If you have some setup that also should be skipped, do it in a `beforeAll` or `beforeEach` block.
 
-With the default `jest-circus` runner, the innermost `describe` modifier takes precedence. For example, a `describe.only` nested inside `describe.skip` runs its tests. A `test.only` directly inside `describe.skip` stays skipped.
+With the default `jest-circus` runner, the innermost `.only` or `.skip` takes precedence. For example, `test.only` and `describe.only` both override `describe.skip`. If Jest selects a test in the skipped block, it also runs that block's `beforeAll` and `afterAll` hooks.
 
 ### `describe.skip.each(table)(name, fn)`
 

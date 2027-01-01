@@ -316,21 +316,15 @@ const _runTestsForDescribeBlockOnce = async (
   await dispatch({describeBlock, name: 'run_describe_start'});
   const {beforeAll, afterAll} = getAllHooksForDescribe(describeBlock);
 
-  const isSkipped = describeBlock.mode === 'skip';
-
-  if (!isSkipped) {
-    for (const hook of beforeAll) {
-      const trackSuppressedErrors = runContext.insideDescribeRetry;
-      const suppressedErrorsBeforeHook = trackSuppressedErrors
-        ? jestExpect.getState().suppressedErrors.length
-        : undefined;
-      await _callCircusHookForDescribe(describeBlock, hook);
-      if (suppressedErrorsBeforeHook !== undefined) {
-        for (const error of takeNewSuppressedErrors(
-          suppressedErrorsBeforeHook,
-        )) {
-          addErrorToEachTestUnderDescribe(describeBlock, error);
-        }
+  for (const hook of beforeAll) {
+    const trackSuppressedErrors = runContext.insideDescribeRetry;
+    const suppressedErrorsBeforeHook = trackSuppressedErrors
+      ? jestExpect.getState().suppressedErrors.length
+      : undefined;
+    await _callCircusHookForDescribe(describeBlock, hook);
+    if (suppressedErrorsBeforeHook !== undefined) {
+      for (const error of takeNewSuppressedErrors(suppressedErrorsBeforeHook)) {
+        addErrorToEachTestUnderDescribe(describeBlock, error);
       }
     }
   }
@@ -374,7 +368,7 @@ const _runTestsForDescribeBlockOnce = async (
         await new Promise(resolve => setTimeout(resolve, waitBeforeRetry));
       }
 
-      await _runTest(test, isSkipped);
+      await _runTest(test);
       numRetriesAvailable--;
     }
   };
@@ -399,7 +393,7 @@ const _runTestsForDescribeBlockOnce = async (
   };
   const runTestWithContext = async (child: Circus.TestEntry) => {
     const hasErrorsBeforeTestRun = child.errors.length > 0;
-    await _runTest(child, isSkipped);
+    await _runTest(child);
     await handleRetry(child, hasErrorsBeforeTestRun, hasRetryTimes);
   };
 
@@ -439,19 +433,15 @@ const _runTestsForDescribeBlockOnce = async (
     await rerunTest(test);
   }
 
-  if (!isSkipped) {
-    for (const hook of afterAll) {
-      const trackSuppressedErrors = runContext.insideDescribeRetry;
-      const suppressedErrorsBeforeHook = trackSuppressedErrors
-        ? jestExpect.getState().suppressedErrors.length
-        : undefined;
-      await _callCircusHookForDescribe(describeBlock, hook);
-      if (suppressedErrorsBeforeHook !== undefined) {
-        for (const error of takeNewSuppressedErrors(
-          suppressedErrorsBeforeHook,
-        )) {
-          getState().unhandledErrors.push(error);
-        }
+  for (const hook of afterAll) {
+    const trackSuppressedErrors = runContext.insideDescribeRetry;
+    const suppressedErrorsBeforeHook = trackSuppressedErrors
+      ? jestExpect.getState().suppressedErrors.length
+      : undefined;
+    await _callCircusHookForDescribe(describeBlock, hook);
+    if (suppressedErrorsBeforeHook !== undefined) {
+      for (const error of takeNewSuppressedErrors(suppressedErrorsBeforeHook)) {
+        getState().unhandledErrors.push(error);
       }
     }
   }
@@ -459,21 +449,13 @@ const _runTestsForDescribeBlockOnce = async (
   await dispatch({describeBlock, name: 'run_describe_finish'});
 };
 
-const _runTest = async (
-  test: Circus.TestEntry,
-  parentSkipped: boolean,
-): Promise<void> =>
-  runInTestExecutionContext({test}, () =>
-    _runTestInContext(test, parentSkipped),
-  );
+const _runTest = async (test: Circus.TestEntry): Promise<void> =>
+  runInTestExecutionContext({test}, () => _runTestInContext(test));
 
-const _runTestInContext = async (
-  test: Circus.TestEntry,
-  parentSkipped: boolean,
-): Promise<void> => {
+const _runTestInContext = async (test: Circus.TestEntry): Promise<void> => {
   await dispatch({name: 'test_start', test});
 
-  if (isTestSkipped(test, getState(), parentSkipped)) {
+  if (isTestSkipped(test, getState())) {
     await dispatch({name: 'test_skip', test});
     return;
   }

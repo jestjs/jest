@@ -79,6 +79,7 @@ test('respects focus, skipped blocks and name filters when reporting beforeAll e
   circusTest.todo('filtered todo');
   circusDescribe.skip('skipped block', () => {
     circusTest.only('selected', () => {});
+    circusTest('selected but skipped', () => {});
   });
 
   const {testResults} = await run();
@@ -89,8 +90,46 @@ test('respects focus, skipped blocks and name filters when reporting beforeAll e
     {errorsDetailed: [], status: 'skip'},
     {errorsDetailed: [], status: 'todo'},
     {errorsDetailed: [], status: 'skip'},
+    {errorsDetailed: [error], status: 'done'},
     {errorsDetailed: [], status: 'skip'},
   ]);
+});
+
+test('runs the hooks of a skipped block around a nested focused suite', async () => {
+  const calls: Array<string> = [];
+  circusDescribe.skip('outer', () => {
+    circusBeforeAll(() => {
+      calls.push('beforeAll');
+    });
+    circusAfterAll(() => {
+      calls.push('afterAll');
+    });
+    circusDescribe.only('inner', () => {
+      circusTest('focused', () => {
+        calls.push('test');
+      });
+    });
+  });
+
+  await run();
+
+  expect(calls).toEqual(['beforeAll', 'test', 'afterAll']);
+});
+
+test('skips suite hooks when a name filter excludes the focused test', async () => {
+  getState().testNamePattern = /other/;
+  const hook = jest.fn<() => void>();
+  circusDescribe.skip('skipped', () => {
+    circusBeforeAll(hook);
+    circusAfterAll(hook);
+    circusTest.only('filtered', () => {});
+  });
+  circusTest('other', () => {});
+
+  const {testResults} = await run();
+
+  expect(hook).not.toHaveBeenCalled();
+  expect(testResults).toMatchObject([{status: 'skip'}, {status: 'skip'}]);
 });
 
 test('keeps suppressed beforeAll errors off skipped tests during describe retries', async () => {
