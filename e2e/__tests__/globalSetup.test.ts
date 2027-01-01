@@ -104,6 +104,32 @@ test('should call globalSetup function of multiple projects', () => {
   expect(fs.existsSync(project2DIR)).toBe(true);
 });
 
+test('stops at the first globalSetup that throws', () => {
+  const project = (name: string) => ({
+    [`${name}/a.test.js`]: "test('passes', () => {});",
+    [`${name}/package.json`]: JSON.stringify({
+      jest: {globalSetup: '<rootDir>/setup.js'},
+    }),
+    [`${name}/setup.js`]: `module.exports = () => {
+      console.log('setup');
+      throw new Error('setup failed');
+    };`,
+  });
+  writeFiles(DIR, {
+    ...project('one'),
+    ...project('two'),
+    'package.json': JSON.stringify({
+      jest: {projects: ['<rootDir>/one', '<rootDir>/two']},
+    }),
+  });
+
+  const {exitCode, stderr, stdout} = runJest(DIR);
+
+  expect(stdout).toBe('setup');
+  expect(stderr).toMatch(/globalSetup - .*reason: setup failed/);
+  expect(exitCode).toBe(1);
+});
+
 test('should not call a globalSetup of a project if there are no tests to run from this project', () => {
   const configPath = path.resolve(e2eDir, 'projects.jest.config.js');
 

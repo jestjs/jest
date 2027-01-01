@@ -21,20 +21,23 @@ export async function run(
   maybeArgv?: Array<string>,
   project?: string,
 ): Promise<void> {
+  let core: typeof import('@jest/core') | undefined;
   try {
     const argv = await buildArgv(maybeArgv);
     const projects = getProjectListFromCLIArgs(argv, project);
 
-    const {runCLI} = require('@jest/core') as typeof import('@jest/core');
-    const {results, globalConfig} = await runCLI(argv, projects);
+    core = require('@jest/core') as typeof import('@jest/core');
+    const {results, globalConfig} = await core.runCLI(argv, projects);
     readResultsAndExit(results, globalConfig);
   } catch (error: any) {
-    clearLine(process.stderr);
-    clearLine(process.stdout);
-    if (error?.stack) {
-      console.error(chalk.red(error.stack));
-    } else {
-      console.error(chalk.red(error));
+    if (!core?.isPrintedError(error)) {
+      clearLine(process.stderr);
+      clearLine(process.stdout);
+      if (error?.stack) {
+        console.error(chalk.red(error.stack));
+      } else {
+        console.error(chalk.red(error));
+      }
     }
 
     exit(1);

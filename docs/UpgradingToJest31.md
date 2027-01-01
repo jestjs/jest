@@ -131,6 +131,14 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid options in a preset
+
+Jest stops with an error if an option from a [`preset`](/docs/configuration#preset-string) has the wrong type, as it does for your own config. Jest 30 used the value anyway, so `clearMocks: 'false'` in a preset turned `clearMocks` on.
+
+The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces. It still checks options that your config adds to: `globals`, `moduleNameMapper`, `modulePathIgnorePatterns`, `setupFiles`, `setupFilesAfterEnv` and `transform`.
+
+A preset that exports a function or an array is now an error too. Jest 30 ignored what it exported. Export an object with the options instead.
+
 ### Invalid `coverageProvider`, `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
 
 These values now stop the run with an error:
@@ -282,6 +290,10 @@ Files that were missing can now add uncovered lines to the report, so a [`covera
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
+
+### Errors in custom reporters
+
+If a custom reporter throws in `onTestResult` while tests run in workers, Jest now prints the error and exits with code 1. Jest 30 dropped the error and did not run the remaining test files, and could still exit with code 0. Fix the error in the reporter.
 
 ### Coverage for Yarn Plug'n'Play virtual paths
 
@@ -456,6 +468,8 @@ if (isCI) {
 }
 ```
 
+A constant in the module name of the call is the exception. When its value has no side effects, as in `const name = './banana'`, it is hoisted with the statement.
+
 Put the condition in the statement itself. For a value from another module, call `require` there:
 
 ```js
@@ -470,7 +484,7 @@ if (require('./config').mockBanana) {
 
 Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
-A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error, unless its module name uses the loop variable.
 
 A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
 
@@ -482,7 +496,7 @@ if (process.env.CI) {
 }
 ```
 
-Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A constant with a value that has no side effects moves with the call. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
 
 ```js
 // Error: it holds other code than hoisted calls.
@@ -558,6 +572,32 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
+
+### `mockReset` returns to the initial implementation
+
+[`mockFn.mockReset()`](/docs/mock-function-api#mockfnmockreset), [`jest.resetAllMocks()`](/docs/jest-object#jestresetallmocks) and [`resetMocks`](/docs/configuration#resetmocks-boolean) now return a mock to the function passed to `jest.fn()`, or to the original method of a spy. In Jest 30 the mock returned `undefined` after a reset, including spies that were never changed.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+mockFn.mockReturnValue('changed');
+
+mockFn.mockReset();
+mockFn(); // 'initial', and undefined in Jest 30
+```
+
+You can remove code that passes the same implementation to a `jest.fn(implementation)` mock again after a reset. Keep it for mocks that get their implementation later, as in `jest.fn().mockReturnValue('value')` or `jest.fn().mockImplementation(implementation)`, because those still return `undefined` after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
+
+With `resetMocks`, check spies that a file changes only once, at the top level or in `beforeAll`. The reset before each test removes that change, so from now on **the original method runs**, for example one that sends a request. Change the spy in `beforeEach`, which runs after the reset:
+
+```js
+const send = jest.spyOn(client, 'send');
+
+beforeEach(() => {
+  send.mockReturnValue(undefined);
+});
+```
+
+[`mockFn.mockRestore()`](/docs/mock-function-api#mockfnmockrestore) resets the mock in the same way. After it, a `jest.fn(implementation)` mock calls `implementation`, and a variable that still holds the spy calls the original method. Both returned `undefined` in Jest 30.
 
 ### Mocks of paths that `moduleNameMapper` sends to one file
 

@@ -6,10 +6,11 @@
  */
 
 import {EventEmitter} from 'events';
-import type {JestWorkerFarm, Worker} from '../';
+import type {JestWorkerFarm, Worker, WorkerFarmOptions} from '../';
 import {
   CHILD_MESSAGE_CALL,
   CHILD_MESSAGE_MEM_USAGE,
+  PARENT_MESSAGE_MEM_USAGE,
   PARENT_MESSAGE_OK,
 } from '../types';
 
@@ -208,5 +209,89 @@ describe('Jest Worker Integration', () => {
     expect(jest.mocked(mockForkedProcesses[0].send).mock.calls[2][0]).toEqual([
       CHILD_MESSAGE_MEM_USAGE,
     ]);
+  });
+
+  describe('when a call cannot be sent', () => {
+    const sendError = new Error('could not be cloned');
+
+    function createFarm(options: WorkerFarmOptions = {}) {
+      const farm = new WorkerFarm('/tmp/baz.js', {
+        exposedMethods: ['foo', 'bar'],
+        numWorkers: 1,
+        ...options,
+      }) as JestWorkerFarm<{foo(a: unknown): void}>;
+
+      jest
+        .mocked(mockForkedProcesses[0].send)
+        .mockImplementation((message: any) => {
+          if (message[3]?.[0] === 'unsendable') {
+            throw sendError;
+          }
+          return true;
+        });
+
+      return farm;
+    }
+
+    it('rejects the call and sends the next one', async () => {
+      const farm = createFarm();
+
+      await expect(farm.foo('unsendable')).rejects.toBe(sendError);
+
+      const promise = farm.foo('param-1');
+      assertCallsToChild(0, ['foo', 'unsendable'], ['foo', 'param-1']);
+      replySuccess(0, 'worker-0');
+      expect(await promise).toBe('worker-0');
+    });
+
+    it('rejects a call that waited for the worker and sends the next one', async () => {
+      const farm = createFarm();
+      const promise0 = farm.foo('param-0');
+      const promise1 = farm.foo('unsendable');
+      const promise2 = farm.foo('param-2');
+
+      replySuccess(0, 'worker-0');
+      expect(await promise0).toBe('worker-0');
+      await expect(promise1).rejects.toBe(sendError);
+
+      assertCallsToChild(
+        0,
+        ['foo', 'param-0'],
+        ['foo', 'unsendable'],
+        ['foo', 'param-2'],
+      );
+      replySuccess(0, 'worker-2');
+      expect(await promise2).toBe('worker-2');
+    });
+
+    it('does not check the memory use of the worker', async () => {
+      const farm = createFarm({idleMemoryLimit: 0.4});
+
+      await expect(farm.foo('unsendable')).rejects.toBe(sendError);
+
+      assertCallsToChild(0, ['foo', 'unsendable']);
+    });
+
+    it('rejects a call that waited for a memory check and sends the next one', async () => {
+      const farm = createFarm({idleMemoryLimit: 0.4});
+      const promise0 = farm.foo('param-0');
+      const promise1 = farm.foo('unsendable');
+      const promise2 = farm.foo('param-2');
+
+      replySuccess(0, 'worker-0');
+      expect(await promise0).toBe('worker-0');
+      expect(
+        jest.mocked(mockForkedProcesses[0].send).mock.lastCall![0],
+      ).toEqual([CHILD_MESSAGE_MEM_USAGE]);
+
+      mockForkedProcesses[0].emit('message', [PARENT_MESSAGE_MEM_USAGE, 1]);
+      await expect(promise1).rejects.toBe(sendError);
+
+      expect(
+        jest.mocked(mockForkedProcesses[0].send).mock.lastCall![0],
+      ).toEqual([CHILD_MESSAGE_CALL, true, 'foo', ['param-2']]);
+      replySuccess(0, 'worker-2');
+      expect(await promise2).toBe('worker-2');
+    });
   });
 });

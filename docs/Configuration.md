@@ -58,7 +58,7 @@ export default defineConfig({
 
 ```js tab title="jest.config.js"
 const {defineConfig, mergeConfig} = require('jest');
-const jestConfig = require('./jest.config');
+const jestConfig = require('./jest.base.config');
 
 module.exports = mergeConfig(
   jestConfig,
@@ -84,7 +84,7 @@ export default mergeConfig(
 
 ```js tab title="jest.config.js"
 const {defineConfig, mergeConfig} = require('jest');
-const jestConfig = require('./jest.config');
+const jestConfig = require('./jest.base.config');
 
 module.exports = defineConfig(() =>
   mergeConfig(
@@ -176,7 +176,7 @@ In the returned config:
 - `preset` is removed, because its options are already part of the config.
 - `rootDir` is always set. It is an absolute path, with symbolic links resolved, and the directory has to exist.
 - Other paths and `<rootDir>` tokens are as you wrote them.
-- Defaults are not filled in, and options are not validated.
+- Defaults are not filled in, and only the options of the preset are validated.
 - [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets.
 
 The returned config is a copy, so you can change it.
@@ -1268,6 +1268,8 @@ export default defineConfig({
 });
 ```
 
+In a [project](#projects-arraystring--projectconfig), Jest ignores the options of the preset that only take effect in the root config.
+
 :::info
 
 If you also have specified [`rootDir`](#rootdir-string), the resolution of this file will be relative to that root directory.
@@ -1356,7 +1358,7 @@ Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `cl
 
 :::note
 
-Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. If you need to use any of these options, define them in the root config instead of a project config.
+Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. It also ignores the ones that come from the [`preset`](#preset-string) of a project, without a warning. If you need to use any of these options, define them in the root config instead of a project config.
 
 The `jest` package exports the `ProjectConfig` and `GlobalConfig` TypeScript types if you need to distinguish between the two:
 
@@ -1535,7 +1537,7 @@ For the full list of hooks and argument types see the `Reporter` interface in [p
 
 Default: `false`
 
-Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This will lead to any mocks having their fake implementations removed but does not restore their initial implementation.
+Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This returns every mock to its initial implementation, such as the function passed to `jest.fn()` or the original method of a spy. Spies stay in place.
 
 ### `resetModules` \[boolean]
 
@@ -1649,7 +1651,7 @@ The default resolver returns the real path of a symlinked module, like Node does
 
 Default: `false`
 
-Automatically restore mock state and implementation before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This will lead to any mocks having their fake implementations removed and restores their initial implementation.
+Automatically restore spies and replaced properties before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This removes spies created with `jest.spyOn()` and puts the original methods back, and does the same for properties replaced with `jest.replaceProperty()`. It doesn't change `jest.fn()` mocks.
 
 ### `rootDir` \[string]
 

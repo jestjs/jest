@@ -49,6 +49,7 @@ type DescribeRetryAttempt = {
 };
 
 type RunContext = {
+  blocksWithFailedSetup: Map<Circus.TestEntry, Circus.DescribeBlock>;
   insideDescribeRetry: boolean;
   rng: RandomNumberGenerator | undefined;
   shuffledDescribeBlocks: WeakSet<Circus.DescribeBlock>;
@@ -69,6 +70,7 @@ const run = async (): Promise<Circus.RunResult> => {
   const rng = randomize ? rngBuilder(seed) : undefined;
   await dispatch({name: 'run_start'});
   await _runTestsForDescribeBlock(rootDescribeBlock, {
+    blocksWithFailedSetup: new Map(),
     insideDescribeRetry: false,
     rng,
     shuffledDescribeBlocks: new WeakSet(),
@@ -225,7 +227,7 @@ const _runDescribeBlockWithRetries = async (
     }
 
     const logErrorsBeforeRetry = retryOptions.logErrorsBeforeRetry ?? false;
-    clearTestErrors(retryAttempt, logErrorsBeforeRetry);
+    clearTestErrors(retryAttempt, logErrorsBeforeRetry, runContext);
     const snapshotState = jestExpect.getState().snapshotState;
     if (snapshotState) {
       for (const test of tests) {
@@ -248,13 +250,28 @@ const _runDescribeBlockWithRetries = async (
 const clearTestErrors = (
   retryAttempt: DescribeRetryAttempt,
   logErrorsBeforeRetry: boolean,
+  {blocksWithFailedSetup}: RunContext,
 ): void => {
+  const retriedBlocks = new Set<Circus.DescribeBlock>();
   for (const [test, errorStart] of retryAttempt.errorsBeforeAttempt) {
     const errors = test.errors.slice(errorStart);
+    // With an earlier error, a block around this one failed, not this attempt.
+    if (errorStart === 0 && errors.length > 0) {
+      const describeBlock = blocksWithFailedSetup.get(test);
+      if (describeBlock) {
+        retriedBlocks.add(describeBlock);
+        blocksWithFailedSetup.delete(test);
+      } else {
+        test.failedAttempts += 1;
+      }
+    }
     if (logErrorsBeforeRetry) {
       test.retryReasons.push(...errors);
     }
     test.errors = test.errors.slice(0, errorStart);
+  }
+  for (const describeBlock of retriedBlocks) {
+    describeBlock.failedSetups += 1;
   }
 };
 
@@ -319,6 +336,10 @@ const _runTestsForDescribeBlockOnce = async (
   const isSkipped = describeBlock.mode === 'skip';
 
   if (!isSkipped) {
+    const tests = runContext.insideDescribeRetry
+      ? getTestsForDescribeBlock(describeBlock)
+      : [];
+    const hadErrors = tests.some(test => test.errors.length > 0);
     for (const hook of beforeAll) {
       const trackSuppressedErrors = runContext.insideDescribeRetry;
       const suppressedErrorsBeforeHook = trackSuppressedErrors
@@ -331,6 +352,13 @@ const _runTestsForDescribeBlockOnce = async (
         )) {
           addErrorToEachTestUnderDescribe(describeBlock, error);
         }
+      }
+    }
+    const hasErrors = tests.some(test => test.errors.length > 0);
+    describeBlock.setupPassed = !hasErrors;
+    if (!hadErrors && hasErrors) {
+      for (const test of tests) {
+        runContext.blocksWithFailedSetup.set(test, describeBlock);
       }
     }
   }

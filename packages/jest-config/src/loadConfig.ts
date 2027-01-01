@@ -34,8 +34,8 @@ const readOptions = async (
  * user writes, without `preset`. It is a copy, so it can be changed.
  *
  * `rootDir` is always set, to an absolute path without symlinks. Other paths,
- * `<rootDir>` tokens and `projects` stay as written. Options are not validated,
- * and defaults are not filled in.
+ * `<rootDir>` tokens and `projects` stay as written. Only the options of the
+ * preset are validated, and defaults are not filled in.
  *
  * @param config The path of a config file, a directory to search for a config
  * from, or a config object. A relative path, also the `rootDir` of a config
