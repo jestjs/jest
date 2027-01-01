@@ -181,6 +181,10 @@ export default class SearchSource {
     collectCoverage: boolean,
   ): Promise<SearchResult> {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
+    const {setupFiles, setupFilesAfterEnv} = this._context.config;
+    const inverseOptions = {
+      sharedDependencies: [...setupFiles, ...setupFilesAfterEnv],
+    };
 
     if (!collectCoverage) {
       return {
@@ -190,6 +194,7 @@ export default class SearchSource {
             allPaths,
             this.isTestFilePath.bind(this),
             {skipNodeResolution: this._context.config.skipNodeResolution},
+            inverseOptions,
           ),
         ),
       };
@@ -199,6 +204,7 @@ export default class SearchSource {
       allPaths,
       this.isTestFilePath.bind(this),
       {skipNodeResolution: this._context.config.skipNodeResolution},
+      inverseOptions,
     );
 
     const allPathsAbsolute = new Set([...allPaths].map(p => path.resolve(p)));

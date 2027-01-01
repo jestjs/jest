@@ -240,7 +240,7 @@ module.exports = testPaths => {
 
 ### `--findRelatedTests <spaceSeparatedListOfSourceFiles>`
 
-Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed.
+Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed. A setup file, or a file it imports, is related to every test of its project.
 
 ### `--forceExit`
 
@@ -317,6 +317,8 @@ Activates native OS notifications for test results. Good for when you don't want
 ### `--onlyChanged`
 
 Alias: `-o`. Attempts to identify which tests to run based on which files have changed in the current repository. Only works if you're running tests in a git/hg repository at the moment and requires a static dependency graph (ie. no dynamic requires).
+
+Every test of a project depends on its [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array). If one of these files, or a file they import, changed, Jest runs all tests of that project.
 
 ### `--onlyFailures`
 

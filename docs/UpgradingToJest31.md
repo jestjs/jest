@@ -313,6 +313,12 @@ These options each choose which changes to test, and passing more than one of th
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
+### Related tests include setup files
+
+`--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor`, `--findRelatedTests` and `--watch` now treat the files in `setupFiles` and `setupFilesAfterEnv` as dependencies of every test in the project. A change to one of them, or to a file they import, runs all tests of that project. In Jest 30 such a change ran no tests, unless a test imported the file itself.
+
+If a setup file imports a large part of your application, these options now run all tests more often. Import only what the setup needs, or move that code into the tests that use it.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions

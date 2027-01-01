@@ -489,6 +489,51 @@ describe('SearchSource', () => {
     });
   });
 
+  describe('findRelatedTests with setup files', () => {
+    const rootDir = path.resolve(
+      __dirname,
+      '../../../jest-resolve-dependencies/src/__tests__/__fixtures__/shared',
+    );
+    const find = async (
+      options: Config.InitialOptions,
+      changed: string,
+      collectCoverage = false,
+    ) => {
+      const {searchSource} = await initSearchSource({
+        id: 'SearchSource-setup-files',
+        rootDir,
+        testMatch: ['**/*.test.js'],
+        ...options,
+      });
+      const {tests} = await searchSource.findRelatedTests(
+        new Set([path.join(rootDir, changed)]),
+        collectCoverage,
+      );
+      return toPaths(tests)
+        .map(test => path.basename(test))
+        .sort();
+    };
+
+    it.each(['setupFiles', 'setupFilesAfterEnv'])(
+      'finds every test for a file in `%s`',
+      async option => {
+        expect(
+          await find({[option]: ['<rootDir>/setup.js']}, 'setup.js'),
+        ).toEqual(['a.test.js', 'b.test.js']);
+      },
+    );
+
+    it('finds every test for an import of a setup file with coverage', async () => {
+      expect(
+        await find({setupFiles: ['<rootDir>/setup.js']}, 'helper.js', true),
+      ).toEqual(['a.test.js', 'b.test.js']);
+    });
+
+    it('finds only dependents without setup files', async () => {
+      expect(await find({}, 'helper.js')).toEqual(['a.test.js']);
+    });
+  });
+
   describe('findRelatedTestsFromPattern', () => {
     beforeEach(async () => {
       ({searchSource} = await initSearchSource({

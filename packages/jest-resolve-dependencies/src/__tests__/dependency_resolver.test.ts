@@ -170,3 +170,44 @@ test('resolves dependencies correctly when mock dependency resolution fails', ()
     expect.stringContaining(path.join('__tests__', '__fixtures__', 'file.js')),
   ]);
 });
+
+describe('shared dependencies', () => {
+  const file = (name: string) =>
+    path.resolve(__dirname, '__fixtures__/shared', name);
+  const find = (changed: Array<string>, sharedDependencies: Array<string>) =>
+    dependencyResolver
+      .resolveInverse(new Set(changed.map(file)), filter, undefined, {
+        sharedDependencies: sharedDependencies.map(file),
+      })
+      .filter(test => test.startsWith(file('')))
+      .sort();
+
+  test('a changed shared dependency affects every module', () => {
+    expect(find(['setup.js'], ['setup.js'])).toEqual([
+      file('a.test.js'),
+      file('b.test.js'),
+    ]);
+  });
+
+  test('a changed import of a shared dependency affects every module', () => {
+    expect(find(['helper.js'], ['setup.js'])).toEqual([
+      file('a.test.js'),
+      file('b.test.js'),
+    ]);
+  });
+
+  test('lists a module that changed itself once', () => {
+    expect(find(['setup.js', 'b.test.js'], ['setup.js'])).toEqual([
+      file('a.test.js'),
+      file('b.test.js'),
+    ]);
+  });
+
+  test('other changes affect only their own dependents', () => {
+    expect(find(['unrelated.js'], ['setup.js'])).toEqual([file('b.test.js')]);
+  });
+
+  test('without shared dependencies only dependents are affected', () => {
+    expect(find(['helper.js'], [])).toEqual([file('a.test.js')]);
+  });
+});
