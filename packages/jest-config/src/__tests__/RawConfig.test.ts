@@ -459,6 +459,15 @@ test('rejects if `projects` of the config file only matches other files', async 
   );
 });
 
+test('rejects a project without a list of projects', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  rawConfig.projects[0].projects = undefined as never;
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    '`projects` of a `RawConfig` must be an array',
+  );
+});
+
 test.each(['options', 'projects'] as const)(
   'rejects `%s` without a value',
   async name => {

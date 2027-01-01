@@ -102,6 +102,14 @@ const frozenCopy = <T extends object>(value: T): T => {
   return copy;
 };
 
+function checkProjectList(projects: unknown): void {
+  if (!Array.isArray(projects)) {
+    throw new TypeError(
+      `Jest: \`projects\` of a \`RawConfig\` must be an array, but is: ${prettyFormat(projects)}`,
+    );
+  }
+}
+
 type RawOptions = Omit<Config.InitialOptions, 'preset' | 'projects'>;
 
 /**
@@ -365,11 +373,7 @@ export class RawConfig {
 
   /** @internal */
   private _checkValues(): void {
-    if (!Array.isArray(this.projects)) {
-      throw new TypeError(
-        `Jest: \`projects\` of a \`RawConfig\` must be an array, but is: ${prettyFormat(this.projects)}`,
-      );
-    }
+    checkProjectList(this.projects);
     for (const rawConfig of [this, ...this.projects]) {
       if (!RawConfig.isRawConfig(rawConfig)) {
         throw new TypeError(
@@ -392,6 +396,7 @@ export class RawConfig {
           'Jest: `options` of a `RawConfig` cannot have `preset`, because presets are already applied. Pass it in `overrides` of `loadConfig` instead.',
         );
       }
+      checkProjectList(rawConfig.projects);
       if (rawConfig !== this && rawConfig.projects.length > 0) {
         throw new TypeError(
           'Jest: A project in `projects` of a `RawConfig` has projects of its own, which Jest does not support.',
