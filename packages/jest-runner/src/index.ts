@@ -238,7 +238,6 @@ export default class TestRunner extends EmittingTestRunner {
         const promise = worker.worker({
           config: test.context.config,
           context: {
-            ...this._context,
             changedFiles: this._context.changedFiles && [
               ...this._context.changedFiles,
             ],

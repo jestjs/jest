@@ -188,7 +188,7 @@ export type SnapshotSummary = {
   updated: number;
 };
 
-/** Options for one file. The values have to be serializable. */
+/** Options for one file, for the runner. */
 export type TestFileOptions = {
   [option: string]: unknown;
   /**

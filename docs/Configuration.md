@@ -1778,11 +1778,13 @@ export default class MyRunner extends CallbackTestRunner {
 }
 ```
 
-A runner can also support these optional features. The values in `options` and `runInput` have to be serializable, because a runner can send them to a worker.
+A runner can also support these optional features:
 
 - `test.options` has the options for one file in `tests`. `jest-runner` supports `testNamePattern`, a string that replaces [`--testNamePattern`](CLI.md#--testnamepatternregex) for that file. An empty string selects every test in the file.
-- `context.runInput` has values for the runner that apply to one run. `context` is the second argument to the constructor.
-- `operations` is a property of the runner. It has the functions, by name, that do something with files other than running them. Each function gets `tests`, `watcher` and `options`, and returns a promise. To check if a runner supports an operation, check that `runner.operations?.[name]` is set.
+- `context.runInput` has values for the runner that apply to one run. `context` is the second argument to the constructor. `jest-runner` doesn't use `runInput`.
+- `operations` is a property of the runner. It has the functions, by name, that do something with files other than running them. Each function gets the same `tests`, `watcher` and `options` arguments as `runTests`, and returns a promise. Use arrow functions if they need the runner, because `this` can be the `operations` object. To check if a runner supports an operation, check that `runner.operations?.[name]` is set.
+
+If a runner sends the values in `test.options` or `context.runInput` to a worker, they have to be serializable.
 
 Jest itself doesn't set `test.options` or `context.runInput` yet, and doesn't call any `operations`. A runner that extends or wraps another runner can use them.
 

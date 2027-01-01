@@ -49,7 +49,7 @@ export type TestRunnerOptions = {
 
 export type TestRunnerContext = {
   changedFiles?: Set<string>;
-  /** Values for the runner that apply to one run. They have to be serializable. */
+  /** Values for the runner that apply to one run. */
   runInput?: Record<string, unknown>;
   sourcesRelatedToTestsInChangedFiles?: Set<string>;
 };
@@ -57,7 +57,9 @@ export type TestRunnerContext = {
 type SerializeSet<T> = T extends Set<infer U> ? Array<U> : T;
 
 export type TestRunnerSerializedContext = {
-  [K in keyof TestRunnerContext]: SerializeSet<TestRunnerContext[K]>;
+  [K in keyof TestRunnerContext as Exclude<K, 'runInput'>]: SerializeSet<
+    TestRunnerContext[K]
+  >;
 };
 
 export type UnsubscribeFn = () => void;

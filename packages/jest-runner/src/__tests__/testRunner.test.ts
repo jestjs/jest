@@ -288,21 +288,22 @@ describe('`testNamePattern` in the options of a test', () => {
   });
 });
 
-test('passes `runInput` to the workers', async () => {
+test('does not send `runInput` to the workers', async () => {
   const context = {
     config: makeProjectConfig({rootDir: '/path/'}),
     moduleMap: {toJSON: jest.fn()},
   } as unknown as TestContext;
-  const runInput = {fix: true};
 
-  await new TestRunner(makeGlobalConfig({maxWorkers: 2}), {runInput}).runTests(
+  await new TestRunner(makeGlobalConfig({maxWorkers: 2}), {
+    runInput: {callback() {}},
+  }).runTests(
     [{context, path: './file.test.js'}],
     new TestWatcher({isWatchMode: false}),
     {serial: false},
   );
 
-  expect(mockWorkerFarm.worker.mock.calls[0][0].context.runInput).toEqual(
-    runInput,
+  expect(mockWorkerFarm.worker.mock.calls[0][0].context).not.toHaveProperty(
+    'runInput',
   );
 });
 
