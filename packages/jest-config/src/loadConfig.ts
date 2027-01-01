@@ -7,10 +7,11 @@
 
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
-import {readConfigs} from './index';
+import {type RawConfig, loadRawConfig} from './RawConfig';
+import {isPlainObject} from './copyPlainValues';
+import resolveConfigPath from './resolveConfigPath';
 
 export type LoadConfigOptions = {
   /**
@@ -25,22 +26,7 @@ export type LoadConfigOptions = {
   cwd?: string;
 };
 
-export type LoadedConfig = {
-  readonly globalConfig: Config.GlobalConfig;
-  /** One config for every project, or a single one without `projects`. */
-  readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
-};
-
 const OPTION_NAMES = new Set(['config', 'cwd']);
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  // An object of another realm has a different `Object.prototype`.
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === null || Object.getPrototypeOf(prototype) === null;
-}
 
 function checkOptions(options: unknown): void {
   if (!isPlainObject(options)) {
@@ -92,29 +78,25 @@ function checkConfigFile(configPath: string): void {
 }
 
 /**
- * Loads the config that Jest would run with, with presets, defaults and
- * `projects` resolved. It is for reading: the result is not a config that Jest
- * takes as input.
- *
- * Problems in the config are printed or thrown, as in a run.
+ * Loads the options of a config file and of its `projects`, as they are
+ * written. `normalize` of the result resolves with the configs that Jest would
+ * run with.
  *
  * @experimental
  */
 export default async function loadConfig(
   options: LoadConfigOptions = {},
-): Promise<LoadedConfig> {
+): Promise<RawConfig> {
   checkOptions(options);
 
   // `process.cwd()` has no symlinks either.
   const cwd = tryRealpath(path.resolve(options.cwd ?? process.cwd()));
   checkDirectory(cwd);
 
-  const argv: Config.Argv = {$0: '', _: []};
-  if (options.config !== undefined) {
-    argv.config = path.resolve(cwd, options.config);
-    checkConfigFile(argv.config);
+  if (options.config === undefined) {
+    return loadRawConfig(resolveConfigPath(cwd, cwd), cwd);
   }
-
-  const {configs, globalConfig} = await readConfigs(argv, [cwd], {cwd});
-  return {globalConfig, projectConfigs: Object.freeze(configs)};
+  const configPath = path.resolve(cwd, options.config);
+  checkConfigFile(configPath);
+  return loadRawConfig(configPath, cwd);
 }

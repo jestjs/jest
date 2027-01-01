@@ -8,18 +8,20 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import deepMerge from 'deepmerge';
-import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
+import type {LoadedConfigs} from './RawConfig';
 import * as constants from './constants';
 import normalize from './normalize';
+import {type ProjectEntry, canBeProject} from './projects';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
 import {isJSONString, replaceRootDirInPath} from './utils';
 
 export {isJSONString} from './utils';
 export {default as loadConfig} from './loadConfig';
-export type {LoadConfigOptions, LoadedConfig} from './loadConfig';
+export type {LoadConfigOptions} from './loadConfig';
+export type {NormalizedConfig, RawConfig} from './RawConfig';
 export {default as normalize} from './normalize';
 export {default as deprecationEntries} from './Deprecated';
 export {replaceRootDirInPath} from './utils';
@@ -97,25 +99,45 @@ export async function readConfig(
   // Without it, `process.cwd()` is read each time, as a config can change it.
   cwd?: string,
 ): Promise<ReadConfig> {
-  const {config: initialOptions, configPath} = await readInitialOptions(
-    argv.config,
-    {
-      cwd,
-      packageRootOrConfig,
-      parentConfigDirname,
-      readFromCwd: skipArgvConfigOption,
-      skipMultipleConfigError,
-    },
-  );
+  const initialOptions = await readInitialOptions(argv.config, {
+    cwd,
+    packageRootOrConfig,
+    parentConfigDirname,
+    readFromCwd: skipArgvConfigOption,
+    skipMultipleConfigError,
+  });
 
-  const {options, hasDeprecationWarnings} = await normalize(
+  return normalizeInitialOptions(
     initialOptions,
+    argv,
+    projectIndex,
+    isProjectOptions,
+    cwd,
+  );
+}
+
+const normalizeInitialOptions = async (
+  {
+    config,
+    configPath,
+  }: {config: Config.InitialOptions; configPath: string | null},
+  argv: Config.Argv,
+  projectIndex: number,
+  isProjectOptions: boolean,
+  cwd?: string,
+  projects?: Array<ProjectEntry>,
+): Promise<ReadConfig> => {
+  const {options, hasDeprecationWarnings} = await normalize(
+    config,
     argv,
     configPath,
     projectIndex,
     isProjectOptions,
     cwd,
   );
+  if (projects) {
+    options.projects = projects as Array<string>;
+  }
 
   const {globalConfig, projectConfig} = groupOptions(options);
   return {
@@ -124,7 +146,7 @@ export async function readConfig(
     hasDeprecationWarnings,
     projectConfig,
   };
-}
+};
 
 const groupOptions = (
   options: Config.ProjectConfig & Config.GlobalConfig,
@@ -389,16 +411,6 @@ export async function readInitialOptions(
   return {config: await readConfigFileAndSetRootDir(configPath), configPath};
 }
 
-// A glob in `projects` can match files that are not configs. They are ignored.
-const canBeProject = (root: string, cwd = process.cwd()) => {
-  const absoluteRoot = path.resolve(cwd, root);
-  return (
-    !fs.existsSync(absoluteRoot) ||
-    fs.lstatSync(absoluteRoot).isDirectory() ||
-    constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext))
-  );
-};
-
 // Possible scenarios:
 //  1. jest --config config.json
 //  2. jest --projects p1 p2
@@ -410,10 +422,13 @@ const canBeProject = (root: string, cwd = process.cwd()) => {
 // (and only) project.
 //
 // Relative paths are resolved from `cwd`, as if Jest was started there.
+//
+// `loaded` has the options of config files that are already read. They are used
+// in place of the files of the only project path and of its `projects`.
 export async function readConfigs(
   argv: Config.Argv,
   projectPaths: Array<string>,
-  {cwd: givenCwd}: {cwd?: string} = {},
+  {cwd: givenCwd, loaded}: {cwd?: string; loaded?: LoadedConfigs} = {},
 ): Promise<{
   globalConfig: Config.GlobalConfig;
   configs: Array<Config.ProjectConfig>;
@@ -437,16 +452,25 @@ export async function readConfigs(
     // Becomes part of the project's `id`, so it has to be the index that the
     // project would get below.
     const projectIndex = 0;
-    const parsedConfig = await readConfig(
-      argv,
-      projectPath,
-      skipArgvConfigOption,
-      parentConfigDirname,
-      projectIndex,
-      undefined,
-      undefined,
-      givenCwd,
-    );
+    const parsedConfig = loaded
+      ? await normalizeInitialOptions(
+          loaded.root,
+          argv,
+          projectIndex,
+          false,
+          givenCwd,
+          loaded.projectEntries,
+        )
+      : await readConfig(
+          argv,
+          projectPath,
+          skipArgvConfigOption,
+          parentConfigDirname,
+          projectIndex,
+          undefined,
+          undefined,
+          givenCwd,
+        );
     configPath = parsedConfig.configPath;
 
     hasDeprecationWarnings = parsedConfig.hasDeprecationWarnings;
@@ -472,6 +496,11 @@ export async function readConfigs(
       (projects[0] === cwd ||
         configPath === null ||
         resolveConfigPath(projects[0], cwd) === configPath);
+
+    if (loaded?.projects) {
+      projects = loaded.projects.map(({entry}) => entry as string);
+      isAlreadyRead = projects.length === 0;
+    }
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
     // only place `--config` is read for the global scope.
@@ -496,9 +525,25 @@ export async function readConfigs(
     const parsedConfigs = await Promise.all(
       projects
         .filter(
-          root => typeof root !== 'string' || canBeProject(root, givenCwd),
+          root =>
+            loaded?.projects ||
+            typeof root !== 'string' ||
+            canBeProject(root, givenCwd),
         )
         .map((root, projectIndex) => {
+          const loadedProject = loaded?.projects?.[projectIndex];
+          if (loadedProject) {
+            const suppliesGlobalConfig =
+              configPath != null && loadedProject.configPath === configPath;
+            return normalizeInitialOptions(
+              loadedProject,
+              argv,
+              projectIndex,
+              !suppliesGlobalConfig,
+              givenCwd,
+            );
+          }
+
           const projectIsTheOnlyProject =
             projectIndex === 0 && projects.length === 1;
           const skipArgvConfigOption = !(

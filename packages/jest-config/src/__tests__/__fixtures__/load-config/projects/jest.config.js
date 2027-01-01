@@ -6,6 +6,7 @@
  */
 
 module.exports = {
+  maxConcurrency: 3,
   projects: [
     'packages/path',
     'packages/glob-*',

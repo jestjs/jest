@@ -3,4 +3,4 @@ jest: minor
 jest-config: minor
 ---
 
-Add an experimental `loadConfig` function, which resolves with the `globalConfig` and `projectConfigs` that Jest would run with. It takes the path of a config file (`config`), the directory to start from (`cwd`), or both. In `jest-config`, `readConfigs`, `readConfig`, `readInitialOptions` and `normalize` also take a `cwd`
+Add an experimental `loadConfig` function, which loads a config file and the config files of its `projects`. It resolves with a `RawConfig`, whose options can be changed. `normalize()` of the `RawConfig` resolves with the `globalConfig` and `projectConfigs` that Jest would run with. In `jest-config`, `readConfigs`, `readConfig`, `readInitialOptions` and `normalize` also take a `cwd`

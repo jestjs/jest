@@ -72,7 +72,7 @@ readConfig(argv, packageRoot)
 
 - `defineConfig(config)` — pure type-helper, returns `config` unchanged. Exists so users get autocompletion without an explicit `as Config.InitialOptions`. Supports object / promise / function / async-function forms via overloads.
 - `mergeConfig(defaults, overrides)` — `deepmerge.all([defaults, overrides])`. **Rejects function configs at runtime** (`TypeError: Cannot merge config in form of callback`). Don't try to make it accept functions — the merge has to inspect properties, and a function is opaque until called.
-- `loadConfig({config, cwd})` — the public way to read the configs of a run. It calls `readConfigs` with an empty `argv`. Code that `readConfigs` reaches must use the `cwd` that it gets, and not `process.cwd()`.
+- `loadConfig({config, cwd})` — resolves with a `RawConfig`: copies of the options as they are written, and one `RawConfig` per project. `RawConfig.normalize()` passes them to `readConfigs` as `loaded`, so there is one pipeline. Keep it that way: a step that changes what a run gets belongs in `readConfigs` or `normalize`, not in `RawConfig`. Code that `readConfigs` reaches must use the `cwd` that it gets, and not `process.cwd()`.
 
 ## Tests
 

@@ -8,86 +8,45 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import {loadConfig} from '../';
+import {type LoadConfigOptions, loadConfig} from '../';
 
 const rootDir = path.resolve(__dirname, '__fixtures__/load-config');
 const configPath = path.join(rootDir, 'jest.config.js');
 
-test('resolves with the normalized configs of a config file', async () => {
-  const {globalConfig, projectConfigs} = await loadConfig({config: configPath});
-
-  expect(globalConfig).toMatchObject({maxConcurrency: 5, rootDir});
-  expect(projectConfigs).toHaveLength(1);
-  expect(projectConfigs[0]).toMatchObject({
-    rootDir,
-    setupFiles: [
-      path.join(rootDir, 'preset-setup.js'),
-      path.join(rootDir, 'setup.js'),
-    ],
-    testMatch: ['**/*.preset.js'],
-  });
-  expect(projectConfigs[0].transform).toContainEqual([
-    '\\.preset$',
-    path.join(rootDir, 'preset-transform.js'),
-    {},
-  ]);
-});
+const normalizedRootDir = async (options: LoadConfigOptions) => {
+  const rawConfig = await loadConfig(options);
+  const {globalConfig} = await rawConfig.normalize();
+  return globalConfig.rootDir;
+};
 
 test('resolves a relative `config` from the current working directory', async () => {
-  const {globalConfig} = await loadConfig({
-    config: path.relative(process.cwd(), configPath),
-    cwd: undefined,
-  });
-
-  expect(globalConfig.rootDir).toBe(rootDir);
+  await expect(
+    normalizedRootDir({
+      config: path.relative(process.cwd(), configPath),
+      cwd: undefined,
+    }),
+  ).resolves.toBe(rootDir);
 });
 
 test('resolves a relative `config` from `cwd`', async () => {
-  const {globalConfig} = await loadConfig({
-    config: '../jest.config.js',
-    cwd: path.join(rootDir, 'nested'),
-  });
-
-  expect(globalConfig.rootDir).toBe(rootDir);
+  await expect(
+    normalizedRootDir({
+      config: '../jest.config.js',
+      cwd: path.join(rootDir, 'nested'),
+    }),
+  ).resolves.toBe(rootDir);
 });
 
 test('searches for a config from `cwd` and its parent directories', async () => {
   const nested = path.join(rootDir, 'nested');
 
-  const {globalConfig, projectConfigs} = await loadConfig({
+  const rawConfig = await loadConfig({
     cwd: path.relative(process.cwd(), nested),
   });
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
 
   expect(globalConfig.rootDir).toBe(rootDir);
   expect(projectConfigs[0].cwd).toBe(nested);
-});
-
-test('resolves the paths and globs of `projects` from `cwd`', async () => {
-  const cwd = path.join(rootDir, 'projects');
-
-  const {projectConfigs} = await loadConfig({cwd});
-
-  expect(
-    projectConfigs
-      .map(({displayName, rootDir}) => [displayName?.name, rootDir])
-      .sort(),
-  ).toEqual([
-    ['glob-a', path.join(cwd, 'packages/glob-a')],
-    ['glob-b', path.join(cwd, 'packages/glob-b')],
-    ['inline', path.join(cwd, 'packages/inline')],
-    ['path', path.join(cwd, 'packages/path')],
-  ]);
-  expect(new Set(projectConfigs.map(config => config.cwd))).toEqual(
-    new Set([cwd]),
-  );
-});
-
-test('freezes the configs and the list of projects', async () => {
-  const {globalConfig, projectConfigs} = await loadConfig({config: configPath});
-
-  expect(Object.isFrozen(globalConfig)).toBe(true);
-  expect(Object.isFrozen(projectConfigs)).toBe(true);
-  expect(Object.isFrozen(projectConfigs[0])).toBe(true);
 });
 
 test('loads the config of a directory behind a symlink', async () => {
@@ -96,9 +55,7 @@ test('loads the config of a directory behind a symlink', async () => {
   fs.symlinkSync(rootDir, link, 'junction');
 
   try {
-    const {globalConfig} = await loadConfig({cwd: link});
-
-    expect(globalConfig.rootDir).toBe(rootDir);
+    await expect(normalizedRootDir({cwd: link})).resolves.toBe(rootDir);
   } finally {
     fs.rmSync(directory, {force: true, recursive: true});
   }

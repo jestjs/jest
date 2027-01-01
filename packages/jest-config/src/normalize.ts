@@ -10,7 +10,6 @@ import {totalmem} from 'node:os';
 import * as path from 'node:path';
 import chalk from 'chalk';
 import merge from 'deepmerge';
-import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
@@ -48,6 +47,7 @@ import {getDisplayNameColor} from './color';
 import {DEFAULT_JS_PATTERN} from './constants';
 import getMaxWorkers from './getMaxWorkers';
 import {parseShardPair} from './parseShardPair';
+import {expandProjects} from './projects';
 import setFromArgv from './setFromArgv';
 import stringToBytes from './stringToBytes';
 import {
@@ -970,32 +970,7 @@ export default async function normalize(
         if (isProjectOptions) {
           break;
         }
-        value = (oldOptions[key] || [])
-          .map(project =>
-            typeof project === 'string'
-              ? _replaceRootDirTags(options.rootDir, project)
-              : project,
-          )
-          .reduce<Array<string | Config.InitialProjectOptions>>(
-            (projects, project) => {
-              // Project can be specified as globs. If a glob matches any files,
-              // We expand it to these paths. If not, we keep the original path
-              // for the future resolution.
-              const globMatches =
-                typeof project === 'string'
-                  ? glob.sync(project, {cwd, windowsPathsNoEscape: true})
-                  : [];
-              const projectEntry =
-                globMatches.length > 0 ? globMatches : project;
-              return [
-                ...projects,
-                ...(Array.isArray(projectEntry)
-                  ? projectEntry
-                  : [projectEntry]),
-              ];
-            },
-            [],
-          );
+        value = expandProjects(oldOptions[key] || [], options.rootDir, cwd);
         break;
       case 'moduleDirectories':
       case 'testMatch': {

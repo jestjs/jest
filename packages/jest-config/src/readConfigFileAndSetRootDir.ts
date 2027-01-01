@@ -66,6 +66,12 @@ function parseJsonConfig(fileContent: string, configPath: string) {
 export default async function readConfigFileAndSetRootDir(
   configPath: string,
 ): Promise<Config.InitialOptions> {
+  return setRootDir(await readConfigFile(configPath), configPath);
+}
+
+export async function readConfigFile(
+  configPath: string,
+): Promise<Config.InitialOptions> {
   const isTS =
     configPath.endsWith(JEST_CONFIG_EXT_TS) ||
     configPath.endsWith(JEST_CONFIG_EXT_MTS) ||
@@ -92,6 +98,13 @@ export default async function readConfigFileAndSetRootDir(
     configObject = await configObject();
   }
 
+  return configObject;
+}
+
+export function setRootDir(
+  configObject: Config.InitialOptions,
+  configPath: string,
+): Config.InitialOptions {
   if (configObject.rootDir) {
     // We don't touch it if it has an absolute path specified
     if (!path.isAbsolute(configObject.rootDir)) {

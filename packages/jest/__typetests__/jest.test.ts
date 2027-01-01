@@ -11,7 +11,8 @@ import {
   type ConfigLoader,
   type GlobalConfig as ExportedGlobalConfig,
   type ProjectConfig as ExportedProjectConfig,
-  type LoadedConfig,
+  type NormalizedConfig,
+  type RawConfig,
   loadConfig,
 } from 'jest';
 
@@ -47,14 +48,14 @@ describe('ConfigLoader', () => {
 
 describe('loadConfig', () => {
   test('takes a `config` path, a `cwd`, both or nothing', () => {
-    expect(loadConfig()).type.toBe<Promise<LoadedConfig>>();
-    expect(loadConfig({cwd: './project'})).type.toBe<Promise<LoadedConfig>>();
+    expect(loadConfig()).type.toBe<Promise<RawConfig>>();
+    expect(loadConfig({cwd: './project'})).type.toBe<Promise<RawConfig>>();
     expect(loadConfig({config: './jest.config.js'})).type.toBe<
-      Promise<LoadedConfig>
+      Promise<RawConfig>
     >();
     expect(
       loadConfig({config: './jest.config.js', cwd: './project'}),
-    ).type.toBe<Promise<LoadedConfig>>();
+    ).type.toBe<Promise<RawConfig>>();
     expect(loadConfig).type.not.toBeCallableWith('./jest.config.js');
     expect(loadConfig).type.not.toBeCallableWith({} as Config);
     expect(loadConfig).type.not.toBeCallableWith({rootDir: './project'});
@@ -63,12 +64,22 @@ describe('loadConfig', () => {
     });
   });
 
-  test('resolves with the configs of a run, which are not a config for Jest', () => {
-    expect<LoadedConfig['globalConfig']>().type.toBe<ExportedGlobalConfig>();
-    expect<LoadedConfig['projectConfigs']>().type.toBe<
+  test('has options that can be changed', () => {
+    expect<RawConfig['config']>().type.toBe<Config>();
+    expect<RawConfig['projects']>().type.toBe<Array<RawConfig>>();
+  });
+
+  test('normalizes to the configs of a run, which are not a config for Jest', () => {
+    expect<ReturnType<RawConfig['normalize']>>().type.toBe<
+      Promise<NormalizedConfig>
+    >();
+    expect<
+      NormalizedConfig['globalConfig']
+    >().type.toBe<ExportedGlobalConfig>();
+    expect<NormalizedConfig['projectConfigs']>().type.toBe<
       ReadonlyArray<ExportedProjectConfig>
     >();
-    expect<Config>().type.not.toBeAssignableFrom<LoadedConfig>();
+    expect<Config>().type.not.toBeAssignableFrom<NormalizedConfig>();
   });
 });
 

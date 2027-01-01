@@ -1,0 +1,303 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import * as fs from 'graceful-fs';
+import type {Config} from '@jest/types';
+import {loadConfig, readConfigs} from '../';
+
+const fixtures = path.resolve(__dirname, '__fixtures__/load-config');
+const workspace = path.join(fixtures, 'projects');
+
+let root: string;
+
+beforeEach(() => {
+  root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'raw-config-')),
+  );
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  fs.rmSync(root, {force: true, recursive: true});
+});
+
+const write = (file: string, options: Config.InitialOptions) => {
+  const filePath = path.join(root, file);
+  fs.mkdirSync(path.dirname(filePath), {recursive: true});
+  fs.writeFileSync(filePath, `module.exports = ${JSON.stringify(options)};`);
+};
+
+const names = (configs: ReadonlyArray<Config.ProjectConfig>) =>
+  configs.map(({displayName}) => displayName?.name).sort();
+
+test('has the options as they are written', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+
+  expect(rawConfig.config).toEqual(
+    jest.requireActual('./__fixtures__/load-config/jest.config.js'),
+  );
+  expect(rawConfig.projects).toEqual([]);
+});
+
+test('has the options of every project as they are written', async () => {
+  const {projects} = await loadConfig({cwd: workspace});
+
+  expect(projects.map(({config}) => config)).toEqual(
+    expect.arrayContaining([
+      {displayName: 'path'},
+      {displayName: 'glob-a'},
+      {displayName: 'glob-b'},
+      {displayName: 'inline', rootDir: 'packages/inline'},
+    ]),
+  );
+  expect(projects).toHaveLength(4);
+});
+
+test('normalizes a preset, and keeps the options as they are written', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+  const written = structuredClone(rawConfig.config);
+
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(projectConfigs[0]).toMatchObject({
+    setupFiles: [
+      path.join(fixtures, 'preset-setup.js'),
+      path.join(fixtures, 'setup.js'),
+    ],
+    testMatch: ['**/*.preset.js'],
+  });
+  expect(rawConfig.config).toEqual(written);
+});
+
+test('keeps nested options as they are written', async () => {
+  write('reporter.js', {});
+  write('jest.config.js', {reporters: [['<rootDir>/reporter.js', {}]]});
+  const rawConfig = await loadConfig({cwd: root});
+
+  const {globalConfig} = await rawConfig.normalize();
+
+  expect(globalConfig.reporters).toEqual([
+    [path.join(root, 'reporter.js'), {}],
+  ]);
+  expect(rawConfig.config.reporters).toEqual([['<rootDir>/reporter.js', {}]]);
+});
+
+test.each([
+  ['a single config', fixtures],
+  ['several projects', workspace],
+])('normalizes %s to the configs of a run', async (_, cwd) => {
+  const rawConfig = await loadConfig({cwd});
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+  const run = await readConfigs({$0: '', _: []}, [cwd], {cwd});
+
+  expect(projectConfigs).toEqual(run.configs);
+  expect({...globalConfig, seed: 0}).toEqual({...run.globalConfig, seed: 0});
+});
+
+test('normalizes the projects of a preset', async () => {
+  write('jest.config.js', {preset: './preset.js'});
+  write('preset.js', {projects: ['<rootDir>/a']});
+  write('a/jest.config.js', {displayName: 'a'});
+
+  const rawConfig = await loadConfig({cwd: root});
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(rawConfig.projects).toEqual([]);
+  expect(names(projectConfigs)).toEqual(['a']);
+});
+
+test('uses changed options of the root and of a project', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  const inline = rawConfig.projects.find(
+    ({config}) => config.displayName === 'inline',
+  )!;
+
+  rawConfig.config.maxConcurrency = 1;
+  inline.config.rootDir = '<rootDir>/packages/path';
+  inline.config.testMatch = ['**/*.changed.js'];
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+  expect(globalConfig.maxConcurrency).toBe(1);
+  expect(
+    projectConfigs.find(({displayName}) => displayName?.name === 'inline'),
+  ).toMatchObject({
+    rootDir: path.join(workspace, 'packages/path'),
+    testMatch: ['**/*.changed.js'],
+  });
+});
+
+test('does not change an earlier result, and can normalize again', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+  rawConfig.config.globals = {nested: {value: 1}};
+  const before = await rawConfig.normalize();
+
+  (rawConfig.config.globals.nested as {value: number}).value = 2;
+  rawConfig.config.maxConcurrency = 1;
+  const after = await rawConfig.normalize();
+
+  expect(before.globalConfig.maxConcurrency).toBe(5);
+  expect(before.projectConfigs[0].globals).toEqual({nested: {value: 1}});
+  expect(after.globalConfig.maxConcurrency).toBe(1);
+  expect(after.projectConfigs[0].globals).toEqual({nested: {value: 2}});
+});
+
+test('uses the options of the time of the call', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+
+  const result = rawConfig.normalize();
+  rawConfig.projects[0].config.displayName = 'late';
+  rawConfig.projects.pop();
+  const {projectConfigs} = await result;
+
+  expect(names(projectConfigs)).toEqual(['glob-a', 'glob-b', 'inline', 'path']);
+});
+
+test('does not share objects with another load or with the defaults', async () => {
+  const first = await loadConfig({cwd: fixtures});
+  first.config.setupFiles!.length = 0;
+  const {projectConfigs} = await first.normalize();
+  projectConfigs[0].moduleFileExtensions.length = 0;
+
+  const second = await loadConfig({cwd: fixtures});
+  const normalized = await second.normalize();
+
+  expect(second.config.setupFiles).toEqual(['<rootDir>/setup.js']);
+  expect(normalized.projectConfigs[0].moduleFileExtensions).toContain('js');
+});
+
+test('removes and adds projects', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  write('jest.config.js', {displayName: 'added'});
+
+  rawConfig.projects = rawConfig.projects.filter(
+    ({config}) => config.displayName === 'inline',
+  );
+  rawConfig.projects.push(await loadConfig({cwd: root}));
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+  expect(names(projectConfigs)).toEqual(['added', 'inline']);
+  expect(globalConfig.projects).toEqual([
+    expect.objectContaining({displayName: 'inline'}),
+    path.join(root, 'jest.config.js'),
+  ]);
+});
+
+test('uses the root config if every project is removed', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+
+  rawConfig.projects = [];
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+  expect(globalConfig.projects).toEqual([]);
+  expect(projectConfigs.map(config => config.rootDir)).toEqual([workspace]);
+});
+
+test('has no projects if the config lists only itself', async () => {
+  write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
+
+  const rawConfig = await loadConfig({cwd: root});
+  rawConfig.config.displayName = 'changed';
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(rawConfig.projects).toEqual([]);
+  expect(names(projectConfigs)).toEqual(['changed']);
+});
+
+test('rejects a change of `config.projects`', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  rawConfig.config.projects!.pop();
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    'Change the list in `projects` of the `RawConfig` instead.',
+  );
+});
+
+test('rejects a project that is not a `RawConfig`', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+  rawConfig.projects.push({displayName: 'plain'} as never);
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    '`projects` of a `RawConfig` can only have other `RawConfig` objects',
+  );
+});
+
+test('rejects a project with projects of its own', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+  rawConfig.projects.push(await loadConfig({cwd: workspace}));
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    'has projects of its own, which Jest does not support',
+  );
+});
+
+test('rejects the same config file twice when it is normalized', async () => {
+  write('jest.config.js', {projects: ['a', './a']});
+  write('a/jest.config.js', {displayName: 'a'});
+  const rawConfig = await loadConfig({cwd: root});
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    'Two projects resolved to the same config path',
+  );
+
+  rawConfig.projects.pop();
+  const {projectConfigs} = await rawConfig.normalize();
+  expect(names(projectConfigs)).toEqual(['a']);
+});
+
+test('reports invalid options when it is normalized', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  write('jest.config.js', {projects: 'a'} as never);
+  const rawConfig = await loadConfig({cwd: root});
+  await expect(rawConfig.normalize()).rejects.toThrow('"projects"');
+
+  const other = await loadConfig({cwd: fixtures});
+  Object.assign(other.config, {unknownOption: true});
+  expect(warn).not.toHaveBeenCalled();
+  await other.normalize();
+  expect(warn).toHaveBeenCalledTimes(1);
+
+  other.config.verbose = 'yes' as never;
+  await expect(other.normalize()).rejects.toThrow('"verbose"');
+});
+
+test('warns about a global option in a project', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const rawConfig = await loadConfig({cwd: workspace});
+
+  rawConfig.projects[0].config.maxWorkers = 2;
+  await rawConfig.normalize();
+
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('not supported in an individual project'),
+  );
+});
+
+test('reads the `jest` key of a `package.json`', async () => {
+  fs.writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({jest: {displayName: 'package'}, name: 'x'}),
+  );
+
+  const rawConfig = await loadConfig({cwd: root});
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(rawConfig.config).toEqual({displayName: 'package'});
+  expect(projectConfigs[0].rootDir).toBe(root);
+});
+
+test('freezes the normalized configs and their list', async () => {
+  const rawConfig = await loadConfig({cwd: fixtures});
+  const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+  expect(Object.isFrozen(globalConfig)).toBe(true);
+  expect(Object.isFrozen(projectConfigs)).toBe(true);
+  expect(Object.isFrozen(projectConfigs[0])).toBe(true);
+});
