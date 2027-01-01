@@ -7,6 +7,7 @@
 
 import {createHash} from 'node:crypto';
 import * as path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {transformSync as babelTransform} from '@babel/core';
 // @ts-expect-error: should just be `require.resolve`, but the tests mess that up
 import babelPluginIstanbul from 'babel-plugin-istanbul';
@@ -559,6 +560,7 @@ class ScriptTransformer {
       invariant(sourceMapPath, 'We should always have default sourceMapPath');
 
       writeCacheFile(sourceMapPath, sourceMapContent);
+      code = replaceInlineSourceMap(code, sourceMapPath);
     }
 
     // The code cache is only read back when `config.cache` is on, but an entry
@@ -1051,6 +1053,24 @@ function writeCodeCacheFile(
     ? SOURCE_MAP_MARKER
     : NO_SOURCE_MAP_MARKER;
   writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
+}
+
+const INLINE_SOURCE_MAP = '\n//# sourceMappingURL=data:';
+
+/**
+ * Debuggers look for the source map in the last comment of the code. An inline
+ * map is often larger than the code, and every worker that runs the file would
+ * read it and keep it in memory. The comment can name the saved map instead.
+ */
+function replaceInlineSourceMap(code: string, sourceMapPath: string): string {
+  const index = code.lastIndexOf(INLINE_SOURCE_MAP);
+  if (
+    index === -1 ||
+    /\s\S/.test(code.slice(index + INLINE_SOURCE_MAP.length))
+  ) {
+    return code;
+  }
+  return `${code.slice(0, index)}\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
 }
 
 /**

@@ -7,6 +7,7 @@
  */
 
 import {tmpdir} from 'os';
+import {pathToFileURL} from 'url';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -279,6 +280,13 @@ const getCachePath = (
   return null;
 };
 
+const getSourceMapComment = (sourceMapPath: string) =>
+  `\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
+
+// On Windows, the URL of a path such as `/cache` has the current drive.
+const withoutDrive = (code: string) =>
+  code.replace(pathToFileURL('/').href, 'file:///');
+
 let createScriptTransformer: typeof import('../ScriptTransformer').createScriptTransformer;
 let config: Config.ProjectConfig;
 let fs: typeof import('fs');
@@ -348,7 +356,7 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
 
-    expect(transformedBananaWithCoverage.code).toMatchSnapshot();
+    expect(withoutDrive(transformedBananaWithCoverage.code)).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -367,7 +375,7 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(transformedKiwiWithCoverage.code).toMatchSnapshot();
+    expect(withoutDrive(transformedKiwiWithCoverage.code)).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
@@ -393,7 +401,7 @@ describe('ScriptTransformer', () => {
         getCoverageOptions({collectCoverage: true}),
       );
 
-    expect(transformedBananaWithCoverage.code).toMatchSnapshot();
+    expect(withoutDrive(transformedBananaWithCoverage.code)).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -413,7 +421,7 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(transformedKiwiWithCoverage.code).toMatchSnapshot();
+    expect(withoutDrive(transformedKiwiWithCoverage.code)).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
@@ -1188,6 +1196,80 @@ describe('ScriptTransformer', () => {
     );
   });
 
+  describe('inline source maps', () => {
+    const inlineSourceMap = `//# sourceMappingURL=data:application/json;base64,${Buffer.from(
+      JSON.stringify({mappings: 'AAAA', version: 3}),
+    ).toString('base64')}`;
+
+    const transform = async (transformed: TransformedSource) => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+      };
+      const scriptTransformer = await createScriptTransformer(config);
+      jest
+        .mocked(
+          (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+        )
+        .mockReturnValue(transformed);
+
+      return scriptTransformer.transform(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+    };
+
+    it.each(['', '\n'])(
+      'refers to the saved map instead, with %j after it',
+      async end => {
+        const result = await transform({
+          code: `var x = 1;\n${inlineSourceMap}${end}`,
+        });
+
+        const code = `var x = 1;${getSourceMapComment(result.sourceMapPath!)}`;
+        expect(result.code).toBe(code);
+        const cachedCode = mockFs[result.sourceMapPath!.slice(0, -4)];
+        expect(cachedCode.slice(34)).toBe(code);
+      },
+    );
+
+    it('only replaces the last comment', async () => {
+      const code = `var x = \`\n${inlineSourceMap}\`;`;
+      const result = await transform({code: `${code}\n${inlineSourceMap}`});
+
+      expect(result.code).toBe(
+        `${code}${getSourceMapComment(result.sourceMapPath!)}`,
+      );
+    });
+
+    it('refers to the saved map if the transformer also returns the map', async () => {
+      const map = {mappings: ';AAAA', version: 3};
+      const result = await transform({
+        code: `var x = 1;\n${inlineSourceMap}`,
+        map: map as FixedRawSourceMap,
+      });
+
+      expect(mockFs[result.sourceMapPath!]).toBe(JSON.stringify(map));
+      expect(result.code).toBe(
+        `var x = 1;${getSourceMapComment(result.sourceMapPath!)}`,
+      );
+    });
+
+    it.each([
+      ['code follows it', `var x = 1;\n${inlineSourceMap}\nvar y = 2;`],
+      ['it is not on its own line', `var x = 1; ${inlineSourceMap}`],
+      ['it is not inline', 'var x = 1;\n//# sourceMappingURL=banana.js.map'],
+    ])('keeps the comment if %s', async (_, code) => {
+      const result = await transform({
+        code,
+        map: {mappings: 'AAAA', version: 3} as FixedRawSourceMap,
+      });
+
+      expect(result.sourceMapPath).toEqual(expect.any(String));
+      expect(result.code).toBe(code);
+    });
+  });
+
   it('warns of unparsable inlined source maps from the preprocessor', async () => {
     const warn = console.warn;
     console.warn = jest.fn();
@@ -1471,8 +1553,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('in async mode, should write a source map for the instrumented file when transformed', async () => {
@@ -1520,8 +1602,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when async transformed', async () => {
@@ -1570,8 +1652,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when not transformed', async () => {
@@ -1610,8 +1692,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('in async mode, should write a source map for the instrumented file when not transformed', async () => {
@@ -1650,8 +1732,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when not transformed by async preprocessor', async () => {
@@ -1691,8 +1773,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('passes expected transform options to getCacheKey', async () => {
