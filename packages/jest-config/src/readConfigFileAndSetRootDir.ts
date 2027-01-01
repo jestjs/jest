@@ -68,7 +68,7 @@ export default async function readConfigFileAndSetRootDir(
 ): Promise<{
   config: Config.InitialOptions;
   /** The options without the `rootDir` that `config` gets. */
-  writtenOptions: Config.InitialOptions;
+  source: Config.InitialOptions;
 }> {
   const isTS =
     configPath.endsWith(JEST_CONFIG_EXT_TS) ||
@@ -98,7 +98,7 @@ export default async function readConfigFileAndSetRootDir(
 
   return {
     config: setRootDir(configObject, configPath),
-    writtenOptions: configObject,
+    source: configObject,
   };
 }
 

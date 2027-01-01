@@ -81,9 +81,9 @@ describe('loadConfig', () => {
     }>();
   });
 
-  test('has readonly `writtenOptions`', () => {
-    expect<Pick<RawConfig, 'writtenOptions'>>().type.toBe<{
-      readonly writtenOptions: Readonly<Config>;
+  test('has readonly `source`', () => {
+    expect<Pick<RawConfig, 'source'>>().type.toBe<{
+      readonly source: Readonly<Config>;
     }>();
   });
 

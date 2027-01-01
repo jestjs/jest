@@ -19,7 +19,7 @@ export type LoadedConfig = LoadedOptions & {
   configPath: string | null;
   isProjectOptions: boolean;
   /** The options of the file, without flags, the preset and the `rootDir`. */
-  writtenOptions: Config.InitialOptions;
+  source: Config.InitialOptions;
 };
 
 export type LoadedConfigs = {
@@ -88,7 +88,7 @@ async function readOptions(
 ): Promise<{
   config: Config.InitialOptions;
   configPath: string | null;
-  writtenOptions: Config.InitialOptions;
+  source: Config.InitialOptions;
 }> {
   if (typeof packageRootOrConfig !== 'string') {
     if (parentConfigDirname) {
@@ -98,7 +98,7 @@ async function readOptions(
       return {
         config: {...packageRootOrConfig, rootDir},
         configPath: null,
-        writtenOptions: packageRootOrConfig,
+        source: packageRootOrConfig,
       };
     }
     throw new Error(
@@ -110,10 +110,10 @@ async function readOptions(
       // A JSON string was passed to `--config` argument and we can parse it
       // and use as is.
       const initialOptions = JSON.parse(config);
-      const writtenOptions = {...initialOptions};
+      const source = {...initialOptions};
       // NOTE: we might need to resolve this dir to an absolute path in the future
       initialOptions.rootDir ||= packageRootOrConfig;
-      return {config: initialOptions, configPath: null, writtenOptions};
+      return {config: initialOptions, configPath: null, source};
     } catch {
       throw new Error(
         'There was an error while parsing the `--config` argument as a JSON string.',
@@ -150,7 +150,7 @@ export async function loadSingleConfig(
     overrides?: Config.InitialOptions;
   },
 ): Promise<LoadedConfig> {
-  const {config, configPath, writtenOptions} = await readOptions(argv.config, {
+  const {config, configPath, source} = await readOptions(argv.config, {
     ...readOptionsOptions,
     packageRootOrConfig,
   });
@@ -162,7 +162,7 @@ export async function loadSingleConfig(
     overrides,
   );
 
-  return {...loadedOptions, configPath, isProjectOptions, writtenOptions};
+  return {...loadedOptions, configPath, isProjectOptions, source};
 }
 
 // Possible scenarios:

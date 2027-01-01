@@ -132,7 +132,7 @@ export class RawConfig {
   /** @internal */
   private _validatedOptions: RawOptions;
   /** @internal */
-  private readonly _writtenOptions: Readonly<Config.InitialOptions>;
+  private readonly _source: Readonly<Config.InitialOptions>;
 
   private constructor(
     loadedConfig: LoadedConfig,
@@ -147,7 +147,7 @@ export class RawConfig {
     this._loadedConfig = loadedConfig;
     this._isValidatedAsProject = loadedConfig.isProjectOptions;
     this._validatedOptions = copyPlainValues(options);
-    this._writtenOptions = frozenCopy(loadedConfig.writtenOptions);
+    this._source = frozenCopy(loadedConfig.source);
   }
 
   /**
@@ -210,8 +210,8 @@ export class RawConfig {
    * `projects`, without `overrides`. They are for reading only: `normalize` uses
    * `options`.
    */
-  get writtenOptions(): Readonly<Config.InitialOptions> {
-    return this._writtenOptions;
+  get source(): Readonly<Config.InitialOptions> {
+    return this._source;
   }
 
   /**
@@ -274,7 +274,7 @@ export class RawConfig {
     if (rawConfig instanceof RawConfig) {
       return rawConfig;
     }
-    const {configPath, options, writtenOptions} = rawConfig as RawConfig;
+    const {configPath, options, source} = rawConfig as RawConfig;
     return new RawConfig(
       {
         // It can also be the file that lists an inline project.
@@ -283,7 +283,7 @@ export class RawConfig {
         hasDeprecationWarnings: false,
         isProjectOptions: true,
         options: {...options} as Config.InitialOptionsWithRootDir,
-        writtenOptions,
+        source,
       },
       configPath,
     );
@@ -295,8 +295,8 @@ export class RawConfig {
    * @internal
    */
   private get _entry(): ProjectEntry {
-    const {configPath, writtenOptions} = this._loadedConfig;
-    return configPath ?? (writtenOptions as Config.InitialProjectOptions);
+    const {configPath, source} = this._loadedConfig;
+    return configPath ?? (source as Config.InitialProjectOptions);
   }
 
   /** @internal */
@@ -331,7 +331,7 @@ export class RawConfig {
     options: RawOptions,
     isProjectOptions: boolean,
   ): boolean {
-    const {hasDeprecationWarnings, writtenOptions} = this._loadedConfig;
+    const {hasDeprecationWarnings, source} = this._loadedConfig;
     const isNewProject = isProjectOptions && !this._isValidatedAsProject;
 
     const optionsToValidate = Object.fromEntries(
@@ -343,7 +343,7 @@ export class RawConfig {
           ) ||
           (isNewProject &&
             GLOBAL_ONLY_OPTIONS.has(name) &&
-            Object.hasOwn(writtenOptions, name)),
+            Object.hasOwn(source, name)),
       ),
     );
     const result = validateOptions(optionsToValidate, isProjectOptions);
