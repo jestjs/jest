@@ -84,6 +84,85 @@ describe('throw matcher from promise', () => {
   });
 });
 
+describe('throw matcher with a value that is not an error', () => {
+  const primitives: Array<[name: string, value: unknown, received: string]> = [
+    ['a string', 'boom', 'boom'],
+    ['an empty string', '', ''],
+    ['a number', 42, '42'],
+    ['null', null, 'null'],
+    ['undefined', undefined, 'undefined'],
+    ['a symbol', Symbol('boom'), 'Symbol(boom)'],
+  ];
+
+  it.each(primitives)(
+    'can take %s thrown by a function',
+    (_name, thrown, received) => {
+      toThrowErrorMatchingSnapshot.call(
+        mockedContext,
+        () => {
+          throw thrown;
+        },
+        undefined,
+        false,
+      );
+
+      expect(mockedMatch).toHaveBeenCalledTimes(1);
+      expect(mockedMatch).toHaveBeenCalledWith(
+        expect.objectContaining({received}),
+      );
+    },
+  );
+
+  it.each(primitives)(
+    'can take %s from a promise',
+    (_name, rejection, received) => {
+      toThrowErrorMatchingSnapshot.call(
+        mockedContext,
+        rejection,
+        undefined,
+        true,
+      );
+
+      expect(mockedMatch).toHaveBeenCalledTimes(1);
+      expect(mockedMatch).toHaveBeenCalledWith(
+        expect.objectContaining({received}),
+      );
+    },
+  );
+
+  it('keeps the snapshot of an object without a message', () => {
+    toThrowErrorMatchingSnapshot.call(
+      mockedContext,
+      () => {
+        // eslint-disable-next-line no-throw-literal
+        throw {code: 'coconut'};
+      },
+      undefined,
+      false,
+    );
+
+    expect(mockedMatch).toHaveBeenCalledTimes(1);
+    expect(mockedMatch).toHaveBeenCalledWith(
+      expect.objectContaining({received: undefined}),
+    );
+  });
+
+  it.each([
+    ['a string', 'boom'],
+    ['undefined', undefined],
+  ])('does not take %s that a promise resolved to', (_name, value) => {
+    expect(() =>
+      toThrowErrorMatchingSnapshot.call(
+        {...mockedContext, promise: 'resolves'},
+        value,
+        undefined,
+        true,
+      ),
+    ).toThrow(/did not throw/);
+    expect(mockedMatch).not.toHaveBeenCalled();
+  });
+});
+
 describe('cause chain', () => {
   const snapshotOf = (received: unknown) => {
     toThrowErrorMatchingSnapshot.call(mockedContext, received, undefined, true);
