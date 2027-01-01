@@ -163,7 +163,7 @@ async function getTestEnvironment() {
 
 It takes an object with these options:
 
-- `cwd`: the directory to load the config from, as if you started Jest there. The default is the current working directory. `process.cwd()` does not change, also not for a config file that reads it.
+- `cwd`: the directory to load the config from. The default is the current working directory. `process.cwd()` does not change, also not for a config file that reads it.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
 
 Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`:
@@ -187,7 +187,7 @@ In the returned config:
 - `rootDir` is always set. It is the directory of the config file, unless the config sets another one. It is an absolute path, with symbolic links resolved, and the directory has to exist.
 - Other paths and `<rootDir>` tokens are as you wrote them.
 - Defaults are not filled in, and options are not validated.
-- [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets.
+- [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets. A relative path such as `packages/a`, also as the `rootDir` of an inline project, is relative to the working directory of the process that runs Jest, and not to `cwd`. To run the returned config from another directory, start these paths with `<rootDir>` in the config file.
 
 The returned config is a copy, so you can change it.
 

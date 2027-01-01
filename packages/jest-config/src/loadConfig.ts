@@ -21,8 +21,8 @@ export type LoadConfigOptions = {
    */
   config?: string;
   /**
-   * The directory to load the config from, as if Jest was started there. The
-   * default is the current working directory.
+   * The directory to load the config from. The default is the current working
+   * directory.
    */
   cwd?: string;
 };
