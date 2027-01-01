@@ -7,6 +7,7 @@
 
 import nativeModule from 'node:module';
 import * as path from 'node:path';
+import timersPromises from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import type {JestEnvironment, Module} from '@jest/environment';
 import Resolver from 'jest-resolve';
@@ -340,6 +341,13 @@ describe('CoreModuleProvider', () => {
     ) as typeof nativeModule.Module;
     expect(typeof ModuleClass.createRequire).toBe('function');
     expect(provider.require('module')).toBe(ModuleClass);
+  });
+
+  test('returns the built-in `timers/promises` when the environment cannot fake it', () => {
+    const {provider} = makeProvider({
+      normalizeCoreModuleSpecifier: () => 'timers/promises',
+    });
+    expect(provider.require('timers/promises')).toBe(timersPromises);
   });
 
   test('mocked Module rejects register and registerHooks', () => {

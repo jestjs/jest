@@ -209,3 +209,41 @@ test('allows mocking `performance.mark()`', () => {
   expect(window.performance.mark).toBe(mockPerformanceMark);
 });
 ```
+
+## `node:timers/promises`
+
+The timers of [`node:timers/promises`](https://nodejs.org/api/timers.html#timerspromisessettimeoutdelay-value-options) are built on Node's internal timers, so they never go through the timer globals that fake timers replace. Jest therefore replaces the module itself, so its timers run on the fake clock while fake timers are on:
+
+```js
+const timersPromises = require('node:timers/promises');
+
+jest.useFakeTimers();
+
+test('resolves once the fake clock has advanced', async () => {
+  const promise = timersPromises.setTimeout(1000, 'value');
+
+  await jest.advanceTimersByTimeAsync(1000);
+
+  await expect(promise).resolves.toBe('value');
+});
+```
+
+`setTimeout`, `setImmediate`, `setInterval` and `scheduler.wait` are driven by the fake clock, including their `signal` and `ref` options, and `jest.getTimerCount()` counts the timers they create. `scheduler.yield()` is not faked. `require('timers').promises` and legacy fake timers keep the real timers, and so does `setImmediate` in jsdom, which has no global `setImmediate`.
+
+`require('timers/promises')` returns a Jest object that uses the real timers when fake timers are off. `jest.requireActual('timers/promises')` returns the built-in module. To keep the real timers in a test file, mock the module with the built-in one:
+
+```js
+jest.mock('timers/promises', () => jest.requireActual('timers/promises'));
+```
+
+This covers dependencies and works with `fakeTimers.enableGlobally`. To keep the real timers in every test file, put the line in a [`setupFiles`](Configuration.md#setupfiles-array) module.
+
+With [native ESM](ECMAScriptModules.md), `jest.mock` only covers modules that call `require()`. For `import`, also add this in a `setupFiles` module:
+
+```js
+import {jest} from '@jest/globals';
+
+jest.unstable_mockModule('timers/promises', () =>
+  jest.requireActual('timers/promises'),
+);
+```
