@@ -59,6 +59,7 @@ export const makeDescribe = (
     mode: _mode,
     name: convertDescriptorToString(name),
     parent,
+    setupPassed: false,
   };
 };
 
@@ -345,13 +346,6 @@ export const makeRunResult = (
   };
 };
 
-const hasFailedTest = (describeBlock: Circus.DescribeBlock): boolean =>
-  describeBlock.children.some(child =>
-    child.type === 'describeBlock'
-      ? hasFailedTest(child)
-      : child.errors.length > 0,
-  );
-
 const makeRetriedSetups = (
   describeBlock: Circus.DescribeBlock,
 ): Circus.RunResult['retriedSetups'] => {
@@ -361,7 +355,7 @@ const makeRetriedSetups = (
   if (describeBlock.failedSetups > 0) {
     retriedSetups.unshift({
       failedAttempts: describeBlock.failedSetups,
-      status: hasFailedTest(describeBlock) ? 'failed' : 'passed',
+      status: describeBlock.setupPassed ? 'passed' : 'failed',
       titles: getTestNamesPath(describeBlock).filter(
         name => name !== ROOT_DESCRIBE_BLOCK_NAME,
       ),

@@ -206,7 +206,11 @@ export default class SummaryReporter extends BaseReporter {
           })),
       )
       // The results are in the order in which the test files finished.
-      .sort((a, b) => a.testFilePath.localeCompare(b.testFilePath));
+      .sort(
+        (a, b) =>
+          a.testFilePath.localeCompare(b.testFilePath) ||
+          (a.displayName?.name ?? '').localeCompare(b.displayName?.name ?? ''),
+      );
 
     if (flakyTests.length === 0) {
       return;

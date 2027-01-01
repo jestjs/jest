@@ -294,6 +294,7 @@ export type DescribeBlock = {
   mode: BlockMode;
   name: BlockName;
   parent?: DescribeBlock;
+  setupPassed: boolean; // whether the `beforeAll` hooks passed in the last attempt
 };
 
 export type TestError =

@@ -48,7 +48,7 @@ type DescribeRetryAttempt = {
 };
 
 type RunContext = {
-  failedSetups: Map<Circus.TestEntry, Circus.DescribeBlock>;
+  blocksWithFailedSetup: Map<Circus.TestEntry, Circus.DescribeBlock>;
   insideDescribeRetry: boolean;
   rng: RandomNumberGenerator | undefined;
   shuffledDescribeBlocks: WeakSet<Circus.DescribeBlock>;
@@ -69,7 +69,7 @@ const run = async (): Promise<Circus.RunResult> => {
   const rng = randomize ? rngBuilder(seed) : undefined;
   await dispatch({name: 'run_start'});
   await _runTestsForDescribeBlock(rootDescribeBlock, {
-    failedSetups: new Map(),
+    blocksWithFailedSetup: new Map(),
     insideDescribeRetry: false,
     rng,
     shuffledDescribeBlocks: new WeakSet(),
@@ -249,17 +249,17 @@ const _runDescribeBlockWithRetries = async (
 const clearTestErrors = (
   retryAttempt: DescribeRetryAttempt,
   logErrorsBeforeRetry: boolean,
-  {failedSetups}: RunContext,
+  {blocksWithFailedSetup}: RunContext,
 ): void => {
-  const blocksWithFailedSetup = new Set<Circus.DescribeBlock>();
+  const retriedBlocks = new Set<Circus.DescribeBlock>();
   for (const [test, errorStart] of retryAttempt.errorsBeforeAttempt) {
     const errors = test.errors.slice(errorStart);
     // With an earlier error, a block around this one failed, not this attempt.
     if (errorStart === 0 && errors.length > 0) {
-      const describeBlock = failedSetups.get(test);
+      const describeBlock = blocksWithFailedSetup.get(test);
       if (describeBlock) {
-        blocksWithFailedSetup.add(describeBlock);
-        failedSetups.delete(test);
+        retriedBlocks.add(describeBlock);
+        blocksWithFailedSetup.delete(test);
       } else {
         test.failedAttempts += 1;
       }
@@ -269,7 +269,7 @@ const clearTestErrors = (
     }
     test.errors = test.errors.slice(0, errorStart);
   }
-  for (const describeBlock of blocksWithFailedSetup) {
+  for (const describeBlock of retriedBlocks) {
     describeBlock.failedSetups += 1;
   }
 };
@@ -353,9 +353,11 @@ const _runTestsForDescribeBlockOnce = async (
         }
       }
     }
-    if (!hadErrors && tests.some(test => test.errors.length > 0)) {
+    const hasErrors = tests.some(test => test.errors.length > 0);
+    describeBlock.setupPassed = !hasErrors;
+    if (!hadErrors && hasErrors) {
       for (const test of tests) {
-        runContext.failedSetups.set(test, describeBlock);
+        runContext.blocksWithFailedSetup.set(test, describeBlock);
       }
     }
   }

@@ -418,6 +418,30 @@ describe('flaky tests', () => {
     );
   });
 
+  test('sorts the results of a file by project', () => {
+    requireReporter();
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numTotalTestSuites: 4,
+      startTime: 0,
+      testResults: ['node', undefined, 'browser', undefined].map(name => ({
+        displayName: name && {color: 'blue', name},
+        testFilePath: 'root/a.test.js',
+        testResults: [
+          {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'z'},
+        ],
+      })),
+    });
+
+    expect(
+      results
+        .join('')
+        .split('\n')
+        .filter(line => line.includes('a.test.js'))
+        .map(line => line.match(/node|browser/)?.[0]),
+    ).toEqual([undefined, undefined, 'browser', 'node']);
+  });
+
   test('shows the project of a test', () => {
     const output = run(
       [{ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'a'}],

@@ -63,9 +63,9 @@ export type AssertionResult = {
  * that attempt.
  */
 export type RetriedSetup = {
-  /** How many attempts failed because of a `beforeAll` hook. */
+  /** How many attempts failed in a `beforeAll` hook before the last attempt. */
   failedAttempts: number;
-  /** Whether every test of the block passed in the end. */
+  /** Whether the `beforeAll` hooks passed in the last attempt. */
   status: 'failed' | 'passed';
   /** The names of the block and the blocks around it. Empty at the top level. */
   titles: Array<string>;

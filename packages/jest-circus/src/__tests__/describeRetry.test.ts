@@ -223,27 +223,57 @@ describe('failed attempts', () => {
     });
   });
 
-  test('has the status of a block that never passed', async () => {
-    const result = await runWithRetries({nested: 1, setup: 1}, () => {
+  test('has the status of the last beforeAll, not of the tests', async () => {
+    const result = await runWithRetries({setup: 1, test: 1}, () => {
       circusDescribe('setup', () => {
         circusBeforeAll(failOn(1, 2));
         circusTest('a', () => {});
       });
-      circusDescribe('nested', () => {
+      circusDescribe('test', () => {
         circusBeforeAll(failOn(1));
-        circusTest('b', () => {});
-        circusDescribe('block', () => {
-          circusTest('c', failOn(1));
-        });
+        circusTest('b', failOn(1));
       });
     });
 
     expect(result).toEqual({
       retriedSetups: [
         {failedAttempts: 1, status: 'failed', titles: ['setup']},
-        {failedAttempts: 1, status: 'failed', titles: ['nested']},
+        {failedAttempts: 1, status: 'passed', titles: ['test']},
       ],
-      tests: {a: 0, b: 0, c: 0},
+      tests: {a: 0, b: 0},
+    });
+  });
+
+  test('has a failed status if a beforeAll passed only in an earlier attempt', async () => {
+    const result = await runWithRetries({block: 2}, () => {
+      circusDescribe('block', () => {
+        circusBeforeAll(failOn(1, 3));
+        circusTest('a', failOn(1));
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [{failedAttempts: 1, status: 'failed', titles: ['block']}],
+      tests: {a: 1},
+    });
+  });
+
+  test('has a failed status if an outer beforeAll failed in the last attempt', async () => {
+    const result = await runWithRetries({outer: 1}, () => {
+      circusDescribe('outer', () => {
+        circusBeforeAll(failOn(2));
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1));
+          circusTest('a', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 1, status: 'failed', titles: ['outer', 'inner']},
+      ],
+      tests: {a: 0},
     });
   });
 });
