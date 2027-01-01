@@ -6,7 +6,7 @@
  */
 
 import {deserialize, serialize} from 'node:v8';
-import {readFileSync, writeFileSync} from 'graceful-fs';
+import {lutimesSync, readFileSync, writeFileSync} from 'graceful-fs';
 import type {InternalHasteMap} from '../types';
 import {createEmptyMap} from './util';
 
@@ -36,6 +36,17 @@ export class CacheManager {
       return createEmptyMap();
     }
     return hasteMap;
+  }
+
+  // The modification time tells when the cache was last used, so that unused
+  // caches can be removed.
+  markUsed(): void {
+    const now = new Date();
+    try {
+      lutimesSync(this._cachePath, now, now);
+    } catch {
+      // A project without files has no cache file.
+    }
   }
 
   persist(hasteMap: InternalHasteMap): void {

@@ -14,6 +14,7 @@ import type {IHasteMap} from 'jest-haste-map';
 import Runtime from 'jest-runtime';
 import {createDirectory} from 'jest-util';
 import createContext from './lib/createContext';
+import pruneUnusedCaches from './lib/pruneUnusedCaches';
 
 type ContextsAndHasteMaps = {
   contexts: Array<TestContext>;
@@ -63,6 +64,8 @@ export default async function buildContextsAndHasteMaps(
       createContext(config, await hasteMapInstances[index].build()),
     ),
   );
+  // After the build, which records that the haste map caches are in use.
+  pruneUnusedCaches(configs);
   performance.mark('jest/buildContextsAndHasteMaps:end');
 
   return {contexts, hasteMapInstances};

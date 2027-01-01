@@ -8,6 +8,7 @@
 export {
   createScriptTransformer,
   createTranspilingRequire,
+  getTransformCacheDirectory,
 } from './ScriptTransformer';
 export type {TransformerType as ScriptTransformer} from './ScriptTransformer';
 export {default as shouldInstrument} from './shouldInstrument';

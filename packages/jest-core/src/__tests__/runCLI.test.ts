@@ -359,3 +359,50 @@ test('runCLI exits for a failed VCS command before the haste map is built', asyn
     createHasteMap.mockRestore();
   }
 });
+
+test('runCLI removes unused caches and keeps those of the run', async () => {
+  const directory = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'jest-run-cli-cache-')),
+  );
+  const rootDir = path.join(directory, 'root');
+  const cacheDirectory = path.join(directory, 'cache');
+  fs.mkdirSync(rootDir);
+  fs.writeFileSync(
+    path.join(rootDir, 'a.test.js'),
+    "test('passes', () => {});",
+  );
+  const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+  const listTests = () =>
+    runCLI(
+      {
+        $0: '',
+        _: [],
+        config: JSON.stringify({cacheDirectory, rootDir}),
+        listTests: true,
+        watchman: false,
+      },
+      [rootDir],
+    );
+
+  try {
+    await listTests();
+    const hash = 'a'.repeat(32);
+    const unused = `haste-map-${hash}-${hash}-${hash}`;
+    fs.writeFileSync(path.join(cacheDirectory, unused), '');
+    fs.rmSync(path.join(cacheDirectory, 'jest-cache-last-pruned'));
+    const used = fs.readdirSync(cacheDirectory).find(name => name !== unused);
+    const lastYear = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    for (const name of [used, unused]) {
+      fs.utimesSync(path.join(cacheDirectory, name), lastYear, lastYear);
+    }
+
+    await listTests();
+
+    expect(fs.readdirSync(cacheDirectory).sort()).toEqual(
+      [used, 'jest-cache-last-pruned'].sort(),
+    );
+  } finally {
+    log.mockRestore();
+    fs.rmSync(directory, {force: true, recursive: true});
+  }
+});

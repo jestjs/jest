@@ -410,6 +410,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
           this._persist(hasteMap);
         } else {
           hasteMap = data.hasteMap;
+          this._cacheManager.markUsed();
         }
 
         const rootDir = this._options.rootDir;

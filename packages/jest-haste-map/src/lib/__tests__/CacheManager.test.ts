@@ -6,7 +6,7 @@
  */
 
 import {deserialize, serialize} from 'node:v8';
-import {readFileSync, writeFileSync} from 'graceful-fs';
+import {lutimesSync, readFileSync, writeFileSync} from 'graceful-fs';
 import {CacheManager} from '../CacheManager';
 import {createEmptyMap} from '../util';
 
@@ -60,6 +60,27 @@ describe('CacheManager', () => {
 
       const result = new CacheManager('/cache').read();
       expect(result).toEqual(createEmptyMap());
+    });
+  });
+
+  describe('markUsed', () => {
+    it('sets the modification time of the cache file to now', () => {
+      const before = Date.now();
+
+      new CacheManager('/cache').markUsed();
+
+      const [calledPath, , modified] = jest.mocked(lutimesSync).mock.calls[0];
+      expect(calledPath).toBe('/cache');
+      expect(new Date(modified).getTime()).toBeGreaterThanOrEqual(before);
+      expect(new Date(modified).getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('ignores a missing cache file', () => {
+      jest.mocked(lutimesSync).mockImplementationOnce(() => {
+        throw Object.assign(new Error('ENOENT'), {code: 'ENOENT'});
+      });
+
+      expect(() => new CacheManager('/cache').markUsed()).not.toThrow();
     });
   });
 

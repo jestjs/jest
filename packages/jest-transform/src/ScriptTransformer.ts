@@ -294,12 +294,7 @@ class ScriptTransformer {
   }
 
   private _createCachedFilename(filename: string, cacheKey: string): string {
-    const HasteMapClass = HasteMap.getStatic(this._config);
-    const baseCacheDir = HasteMapClass.getCacheFilePath(
-      this._config.cacheDirectory,
-      `jest-transform-cache-${this._config.id}`,
-      VERSION,
-    );
+    const baseCacheDir = getTransformCacheDirectory(this._config);
     // Create sub folders based on the cacheKey to avoid creating one
     // directory with many files.
     const cacheDir = path.join(baseCacheDir, cacheKey[0] + cacheKey[1]);
@@ -1017,6 +1012,17 @@ export async function createTranspilingRequire(config: Config.ProjectConfig) {
   };
 }
 
+export function getTransformCacheDirectory(
+  config: Config.ProjectConfig,
+): string {
+  const HasteMapClass = HasteMap.getStatic(config);
+  return HasteMapClass.getCacheFilePath(
+    config.cacheDirectory,
+    `jest-transform-cache-${config.id}`,
+    VERSION,
+  );
+}
+
 const removeFile = (path: string) => {
   try {
     fs.unlinkSync(path);
@@ -1078,7 +1084,11 @@ function readCodeCacheFile(cachePath: string): CachedCode | null {
  * two processes to write to the same file at the same time. It also reduces
  * the risk of reading a file that's being overwritten at the same time.
  */
-const writeCacheFile = (cachePath: string, fileData: string) => {
+const writeCacheFile = (
+  cachePath: string,
+  fileData: string,
+  isRetry = false,
+) => {
   try {
     writeFileAtomic(cachePath, fileData);
   } catch (error) {
@@ -1086,6 +1096,13 @@ const writeCacheFile = (cachePath: string, fileData: string) => {
       throw error;
     }
     if (cacheWriteErrorSafeToIgnore(error)) {
+      return;
+    }
+    // Another Jest process can remove the cache directory of this project
+    // between its creation and the write.
+    if (!isRetry && isMissingFileError(error)) {
+      createDirectory(path.dirname(cachePath));
+      writeCacheFile(cachePath, fileData, true);
       return;
     }
 
@@ -1106,8 +1123,10 @@ const writeCacheFile = (cachePath: string, fileData: string) => {
 const cacheWriteErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
   process.platform === 'win32' && e.code === 'EPERM';
 
+const isMissingFileError = (e: NodeJS.ErrnoException) => e.code === 'ENOENT';
+
 const cacheReadErrorSafeToIgnore = (e: NodeJS.ErrnoException) =>
-  process.platform === 'win32' && (e.code === 'ENOENT' || e.code === 'EPERM');
+  isMissingFileError(e) || cacheWriteErrorSafeToIgnore(e);
 
 const readCacheFile = (cachePath: string): string | null => {
   if (!fs.existsSync(cachePath)) {
@@ -1121,8 +1140,9 @@ const readCacheFile = (cachePath: string): string | null => {
     if (!(error instanceof Error)) {
       throw error;
     }
-    // on windows the rename in `writeFileAtomic` is not atomic which can
-    // result in ENOENT or EPERM when reading during another worker's rename
+    // Another process can remove the file after `existsSync`. On Windows the
+    // rename in `writeFileAtomic` is not atomic, which can also result in
+    // EPERM when reading during another worker's rename.
     if (cacheReadErrorSafeToIgnore(error)) {
       return null;
     }

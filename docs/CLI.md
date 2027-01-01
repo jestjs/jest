@@ -114,7 +114,7 @@ The cache should only be disabled if you are experiencing caching related proble
 
 :::
 
-If you want to inspect the cache, use `--showConfig` and look at the `cacheDirectory` value. If you need to clear the cache, use `--clearCache`.
+If you want to inspect the cache, use `--showConfig` and look at the `cacheDirectory` value. If you need to clear the cache, use `--clearCache`. Jest removes caches that haven't been used for 30 days on its own, see [`cacheDirectory`](Configuration.md#cachedirectory-string).
 
 ### `--changedFilesWithAncestor`
 

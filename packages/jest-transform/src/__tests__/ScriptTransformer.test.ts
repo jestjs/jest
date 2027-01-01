@@ -1843,9 +1843,120 @@ describe('ScriptTransformer', () => {
     expect(writeFileAtomic.default).toHaveBeenCalled();
   });
 
-  it.each(['ENOENT', 'EPERM'])(
-    'treats %s during cache read as a cache miss on Windows',
-    async code => {
+  it('keeps cache files in the transform cache directory of the project', async () => {
+    const {getTransformCacheDirectory} =
+      require('../ScriptTransformer') as typeof import('../ScriptTransformer');
+    const scriptTransformer = await createScriptTransformer({
+      ...config,
+      transform: [['\\.js$', 'test_preprocessor', {}]],
+    });
+    scriptTransformer.transform('/fruits/banana.js', getCoverageOptions());
+
+    const directory = getTransformCacheDirectory(config);
+    expect(directory).toBe('/cache/jest-transform-cache-test');
+    expect(getCachePath(mockFs, config)).toContain(`${directory}/`);
+  });
+
+  describe('when the cache directory is removed before a write', () => {
+    const failWrites = (code: string, times: number) => {
+      for (let i = 0; i < times; i++) {
+        jest.mocked(writeFileAtomic.default).mockImplementationOnce(() => {
+          throw Object.assign(new Error(code), {code});
+        });
+      }
+    };
+    const transform = async () => {
+      const scriptTransformer = await createScriptTransformer({
+        ...config,
+        transform: [['\\.js$', 'test_preprocessor', {}]],
+      });
+      const {createDirectory} =
+        require('jest-util') as typeof import('jest-util');
+      jest.mocked(createDirectory).mockClear();
+      return {
+        createDirectory,
+        run: () =>
+          scriptTransformer.transform(
+            '/fruits/banana.js',
+            getCoverageOptions(),
+          ),
+      };
+    };
+
+    it('creates the directory again and retries', async () => {
+      const {createDirectory, run} = await transform();
+      failWrites('ENOENT', 1);
+
+      run();
+
+      const cachePath = getCachePath(mockFs, config);
+      expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+      expect(jest.mocked(createDirectory).mock.calls).toEqual([
+        [cachePath.slice(0, cachePath.lastIndexOf('/'))],
+        [cachePath.slice(0, cachePath.lastIndexOf('/'))],
+      ]);
+    });
+
+    it('retries only once', async () => {
+      const {run} = await transform();
+      failWrites('ENOENT', 3);
+
+      expect(run).toThrow('jest: failed to cache transform results');
+      expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not retry other errors', async () => {
+      const {run} = await transform();
+      failWrites('ENOSPC', 1);
+
+      expect(run).toThrow('jest: failed to cache transform results');
+      expect(writeFileAtomic.default).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it.each([
+    ['EPERM', 'linux'],
+    ['EACCES', 'win32'],
+  ])('fails on %s during cache read on %s', async (code, platform) => {
+    const transformConfig: Config.ProjectConfig = {
+      ...config,
+      transform: [['\\.js$', 'test_preprocessor', {}]],
+    };
+    (await createScriptTransformer(transformConfig)).transform(
+      '/fruits/banana.js',
+      getCoverageOptions(),
+    );
+    const cachePath = getCachePath(mockFs, config);
+    const mockFsCopy = mockFs;
+    reset();
+    mockFs = mockFsCopy;
+    const readMockFile = jest.mocked(fs.readFileSync).getMockImplementation()!;
+    jest.mocked(fs.readFileSync).mockImplementation((path, options) => {
+      if (path === cachePath) {
+        throw Object.assign(new Error(code), {code});
+      }
+      return readMockFile(path, options);
+    });
+    const scriptTransformer = await createScriptTransformer(transformConfig);
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', {value: platform});
+
+    try {
+      expect(() =>
+        scriptTransformer.transform('/fruits/banana.js', getCoverageOptions()),
+      ).toThrow('jest: failed to read cache file');
+    } finally {
+      Object.defineProperty(process, 'platform', {value: originalPlatform});
+    }
+  });
+
+  it.each([
+    ['ENOENT', 'win32'],
+    ['EPERM', 'win32'],
+    ['ENOENT', 'linux'],
+  ])(
+    'treats %s during cache read as a cache miss on %s',
+    async (code, platform) => {
       const transformConfig: Config.ProjectConfig = {
         ...config,
         transform: [['\\.js$', 'test_preprocessor', {}]],
@@ -1870,7 +1981,7 @@ describe('ScriptTransformer', () => {
         return readMockFile(path, options);
       });
       const originalPlatform = process.platform;
-      Object.defineProperty(process, 'platform', {value: 'win32'});
+      Object.defineProperty(process, 'platform', {value: platform});
 
       try {
         const scriptTransformer =

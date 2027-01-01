@@ -110,6 +110,7 @@ jest.mock('graceful-fs', () => ({
       ? {isDirectory: () => false, mtime: {getTime: () => 45}, size: 55}
       : undefined,
   ),
+  lutimesSync: jest.fn(),
   readFileSync: jest.fn((path, options) => {
     // A file change can be triggered by writing into the
     // mockChangedFiles object.
@@ -1128,6 +1129,26 @@ describe('HasteMap', () => {
     expect(useBuitinsInContext(data.clocks)).toEqual(mockClocks);
     expect(useBuitinsInContext(data.files)).toEqual(initialData.files);
     expect(useBuitinsInContext(data.map)).toEqual(initialData.map);
+  });
+
+  it('records that the cache was used when no files change', async () => {
+    await (await HasteMap.create(defaultConfig)).build();
+    expect(fs.lutimesSync).not.toHaveBeenCalled();
+
+    require('../crawlers/watchman').watchmanCrawl.mockImplementationOnce(
+      async ({data}) => ({
+        changedFiles: new Map(),
+        hasteMap: data,
+        removedFiles: new Map(),
+      }),
+    );
+    await (await HasteMap.create(defaultConfig)).build();
+
+    expect(fs.lutimesSync).toHaveBeenCalledWith(
+      cacheFilePath,
+      expect.any(Date),
+      expect.any(Date),
+    );
   });
 
   it('only does minimal file system access when files change', async () => {
