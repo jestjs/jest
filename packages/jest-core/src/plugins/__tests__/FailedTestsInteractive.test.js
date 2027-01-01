@@ -50,26 +50,42 @@ describe('FailedTestsInteractive', () => {
     });
   });
 
-  it('selects a file with special characters in its path', () => {
-    const testFilePath = path.resolve('/project/[id].test.js');
-    const updateConfigAndRun = jest.fn();
-    const plugin = new FailedTestsInteractivePlugin({});
-    const hooks = new JestHook();
-    plugin.apply(hooks.getSubscriber());
-    hooks.getEmitter().onTestRunComplete({
-      snapshot: {},
-      testResults: [
-        {testFilePath, testResults: [{fullName: 'fails', status: 'failed'}]},
-      ],
+  describe('special characters', () => {
+    const getConfigForFailure = (testFilePath, fullName) => {
+      const updateConfigAndRun = jest.fn();
+      const plugin = new FailedTestsInteractivePlugin({});
+      const hooks = new JestHook();
+      plugin.apply(hooks.getSubscriber());
+      hooks.getEmitter().onTestRunComplete({
+        snapshot: {},
+        testResults: [
+          {testFilePath, testResults: [{fullName, status: 'failed'}]},
+        ],
+      });
+      plugin.run(null, updateConfigAndRun);
+
+      return updateConfigAndRun.mock.lastCall[0];
+    };
+
+    it('selects a file with special characters in its path', () => {
+      const testFilePath = path.resolve('/project/[id].test.js');
+
+      const {testPathPatterns} = getConfigForFailure(testFilePath, 'fails');
+
+      expect(
+        new TestPathPatterns(testPathPatterns)
+          .toExecutor({rootDir: path.resolve('/project')})
+          .isMatch(testFilePath),
+      ).toBe(true);
     });
 
-    plugin.run(null, updateConfigAndRun);
+    it('selects a test with special characters in its name', () => {
+      const {testNamePattern} = getConfigForFailure(
+        path.resolve('/project/a.test.js'),
+        'adds (1)',
+      );
 
-    const [{testPathPatterns}] = updateConfigAndRun.mock.lastCall;
-    expect(
-      new TestPathPatterns(testPathPatterns)
-        .toExecutor({rootDir: path.resolve('/project')})
-        .isMatch(testFilePath),
-    ).toBe(true);
+      expect('adds (1)').toMatch(new RegExp(testNamePattern, 'i'));
+    });
   });
 });

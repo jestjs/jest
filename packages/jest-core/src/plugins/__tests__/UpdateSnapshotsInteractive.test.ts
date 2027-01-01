@@ -19,8 +19,7 @@ import {makeGlobalConfig} from '@jest/test-utils';
 import {type AllowedConfigOptions, JestHook} from 'jest-watcher';
 import UpdateSnapshotsInteractivePlugin from '../UpdateSnapshotsInteractive';
 
-test('selects a file with special characters in its path', async () => {
-  const testFilePath = path.resolve('/project/[id].test.js');
+const getConfigForFailure = (testFilePath: string, fullName: string) => {
   const testResult = createEmptyTestResult();
   const results: AggregatedResult = {
     ...makeEmptyAggregatedTestResult(),
@@ -30,9 +29,7 @@ test('selects a file with special characters in its path', async () => {
         ...testResult,
         snapshot: {...testResult.snapshot, unmatched: 1},
         testFilePath,
-        testResults: [
-          {fullName: 'matches', status: 'failed'} as AssertionResult,
-        ],
+        testResults: [{fullName, status: 'failed'} as AssertionResult],
       },
     ],
   };
@@ -44,15 +41,28 @@ test('selects a file with special characters in its path', async () => {
   plugin.apply(hooks.getSubscriber());
   hooks.getEmitter().onTestRunComplete(results);
 
-  const {testPathPatterns} = await new Promise<AllowedConfigOptions>(
-    resolve => {
-      plugin.run(makeGlobalConfig(), resolve);
-    },
-  );
+  return new Promise<AllowedConfigOptions>(resolve => {
+    plugin.run(makeGlobalConfig(), resolve);
+  });
+};
+
+test('selects a file with special characters in its path', async () => {
+  const testFilePath = path.resolve('/project/[id].test.js');
+
+  const {testPathPatterns} = await getConfigForFailure(testFilePath, 'matches');
 
   expect(
     new TestPathPatterns(testPathPatterns!)
       .toExecutor({rootDir: path.resolve('/project')})
       .isMatch(testFilePath),
   ).toBe(true);
+});
+
+test('selects a test with special characters in its name', async () => {
+  const {testNamePattern} = await getConfigForFailure(
+    path.resolve('/project/a.test.js'),
+    'adds (1)',
+  );
+
+  expect('adds (1)').toMatch(new RegExp(testNamePattern!, 'i'));
 });
