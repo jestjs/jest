@@ -185,6 +185,36 @@ describe('Custom Reporters Integration', () => {
     expect(exitCode).toBe(1);
   });
 
+  test.each([
+    ['exits with code 1', '', 1],
+    ['keeps an exit code that is already set', 'process.exitCode = 7;', 7],
+  ])(
+    '%s if the process ends while Jest waits for a reporter',
+    (_, setExitCode, expectedExitCode) => {
+      writeFiles(DIR, {
+        '__tests__/test.test.js': "test('test', () => {});",
+        'package.json': JSON.stringify({
+          jest: {reporters: ['<rootDir>/reporter.js']},
+        }),
+        'reporter.js': `
+          'use strict';
+          module.exports = class Reporter {
+            onTestResult() {
+              ${setExitCode}
+              return new Promise(() => {});
+            }
+          };
+        `,
+      });
+
+      const {stderr, exitCode} = runJest(DIR, ['--runInBand']);
+      expect(stderr).toContain(
+        'The process ended before the test run finished.',
+      );
+      expect(exitCode).toBe(expectedExitCode);
+    },
+  );
+
   test('supports reporter written in ESM', () => {
     writeFiles(DIR, {
       '__tests__/test.test.js': "test('test', () => {});",
