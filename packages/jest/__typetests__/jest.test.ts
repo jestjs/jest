@@ -11,6 +11,7 @@ import {
   type ConfigLoader,
   type GlobalConfig as ExportedGlobalConfig,
   type ProjectConfig as ExportedProjectConfig,
+  type LoadedConfig,
   loadConfig,
 } from 'jest';
 
@@ -45,9 +46,7 @@ describe('ConfigLoader', () => {
 });
 
 describe('loadConfig', () => {
-  test('takes a `config` path, a `cwd`, both or nothing, and resolves with a config that has a `rootDir`', () => {
-    type LoadedConfig = import('@jest/types').Config.InitialOptionsWithRootDir;
-
+  test('takes a `config` path, a `cwd`, both or nothing', () => {
     expect(loadConfig()).type.toBe<Promise<LoadedConfig>>();
     expect(loadConfig({cwd: './project'})).type.toBe<Promise<LoadedConfig>>();
     expect(loadConfig({config: './jest.config.js'})).type.toBe<
@@ -57,11 +56,19 @@ describe('loadConfig', () => {
       loadConfig({config: './jest.config.js', cwd: './project'}),
     ).type.toBe<Promise<LoadedConfig>>();
     expect(loadConfig).type.not.toBeCallableWith('./jest.config.js');
-    expect(loadConfig).type.not.toBeCallableWith({} as LoadedConfig);
+    expect(loadConfig).type.not.toBeCallableWith({} as Config);
     expect(loadConfig).type.not.toBeCallableWith({rootDir: './project'});
     expect(loadConfig).type.not.toBeCallableWith({
       config: {preset: 'some-preset'},
     });
+  });
+
+  test('resolves with the configs of a run, which are not a config for Jest', () => {
+    expect<LoadedConfig['globalConfig']>().type.toBe<ExportedGlobalConfig>();
+    expect<LoadedConfig['projectConfigs']>().type.toBe<
+      ReadonlyArray<ExportedProjectConfig>
+    >();
+    expect<Config>().type.not.toBeAssignableFrom<LoadedConfig>();
   });
 });
 

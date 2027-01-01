@@ -19,7 +19,7 @@ import {isJSONString, replaceRootDirInPath} from './utils';
 
 export {isJSONString} from './utils';
 export {default as loadConfig} from './loadConfig';
-export type {LoadConfigOptions} from './loadConfig';
+export type {LoadConfigOptions, LoadedConfig} from './loadConfig';
 export {default as normalize} from './normalize';
 export {default as deprecationEntries} from './Deprecated';
 export {replaceRootDirInPath} from './utils';
@@ -94,10 +94,12 @@ export async function readConfig(
   // Whether this config is read only as a project. `readConfigs` decides it,
   // as it is the only place that knows which config supplies the global config.
   isProjectOptions = false,
+  cwd = process.cwd(),
 ): Promise<ReadConfig> {
   const {config: initialOptions, configPath} = await readInitialOptions(
     argv.config,
     {
+      cwd,
       packageRootOrConfig,
       parentConfigDirname,
       readFromCwd: skipArgvConfigOption,
@@ -111,6 +113,7 @@ export async function readConfig(
     configPath,
     projectIndex,
     isProjectOptions,
+    cwd,
   );
 
   const {globalConfig, projectConfig} = groupOptions(options);
@@ -302,6 +305,11 @@ This usually means that your ${chalk.bold(
 
 export interface ReadJestConfigOptions {
   /**
+   * The directory that relative paths are relative to (default is
+   * `process.cwd()`)
+   */
+  cwd?: string;
+  /**
    * The package root or deserialized config (default is cwd)
    */
   packageRootOrConfig?: string | Config.InitialOptions;
@@ -332,7 +340,8 @@ export interface ReadJestConfigOptions {
 export async function readInitialOptions(
   config?: string,
   {
-    packageRootOrConfig = process.cwd(),
+    cwd = process.cwd(),
+    packageRootOrConfig = cwd,
     parentConfigDirname = null,
     readFromCwd = false,
     skipMultipleConfigError = false,
@@ -367,27 +376,27 @@ export async function readInitialOptions(
   if (!readFromCwd && typeof config == 'string') {
     // A string passed to `--config`, which is either a direct path to the config
     // or a path to directory containing `package.json`, `jest.config.js` or `jest.config.ts`
-    const configPath = resolveConfigPath(
-      config,
-      process.cwd(),
-      skipMultipleConfigError,
-    );
+    const configPath = resolveConfigPath(config, cwd, skipMultipleConfigError);
     return {config: await readConfigFileAndSetRootDir(configPath), configPath};
   }
   // Otherwise just try to find config in the current rootDir.
   const configPath = resolveConfigPath(
     packageRootOrConfig,
-    process.cwd(),
+    cwd,
     skipMultipleConfigError,
   );
   return {config: await readConfigFileAndSetRootDir(configPath), configPath};
 }
 
 // A glob in `projects` can match files that are not configs. They are ignored.
-const canBeProject = (root: string) =>
-  !fs.existsSync(root) ||
-  fs.lstatSync(root).isDirectory() ||
-  constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext));
+const canBeProject = (root: string, cwd: string) => {
+  const absoluteRoot = path.resolve(cwd, root);
+  return (
+    !fs.existsSync(absoluteRoot) ||
+    fs.lstatSync(absoluteRoot).isDirectory() ||
+    constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext))
+  );
+};
 
 // Possible scenarios:
 //  1. jest --config config.json
@@ -398,9 +407,12 @@ const canBeProject = (root: string) =>
 //
 // If no projects are specified, process.cwd() will be used as the default
 // (and only) project.
+//
+// Relative paths are resolved from `options.cwd`, as if Jest was started there.
 export async function readConfigs(
   argv: Config.Argv,
   projectPaths: Array<string>,
+  options: {cwd?: string} = {},
 ): Promise<{
   globalConfig: Config.GlobalConfig;
   configs: Array<Config.ProjectConfig>;
@@ -413,8 +425,9 @@ export async function readConfigs(
   let isAlreadyRead = false;
   let configPath: string | null | undefined;
 
+  const startDirectory = options.cwd ?? process.cwd();
   const cwd =
-    process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
+    process.platform === 'win32' ? tryRealpath(startDirectory) : startDirectory;
 
   if (projectPaths.length === 1) {
     const projectPath = projects[0];
@@ -429,6 +442,9 @@ export async function readConfigs(
       skipArgvConfigOption,
       parentConfigDirname,
       projectIndex,
+      undefined,
+      undefined,
+      cwd,
     );
     configPath = parsedConfig.configPath;
 
@@ -449,15 +465,24 @@ export async function readConfigs(
     isAlreadyRead =
       projects.length === 1 &&
       typeof projects[0] === 'string' &&
-      canBeProject(projects[0]) &&
-      path.resolve(projects[0]) === path.resolve(projectPath) &&
+      canBeProject(projects[0], cwd) &&
+      path.resolve(cwd, projects[0]) === path.resolve(cwd, projectPath) &&
       (projects[0] === cwd ||
         configPath === null ||
         resolveConfigPath(projects[0], cwd) === configPath);
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
     // only place `--config` is read for the global scope.
-    const parsedConfig = await readConfig(argv, process.cwd());
+    const parsedConfig = await readConfig(
+      argv,
+      cwd,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      cwd,
+    );
     configPath = parsedConfig.configPath;
     hasDeprecationWarnings = parsedConfig.hasDeprecationWarnings;
     globalConfig = parsedConfig.globalConfig;
@@ -468,7 +493,7 @@ export async function readConfigs(
 
     const parsedConfigs = await Promise.all(
       projects
-        .filter(root => typeof root !== 'string' || canBeProject(root))
+        .filter(root => typeof root !== 'string' || canBeProject(root, cwd))
         .map((root, projectIndex) => {
           const projectIsTheOnlyProject =
             projectIndex === 0 && projects.length === 1;
@@ -503,6 +528,7 @@ export async function readConfigs(
             // we wanna skip the warning if this is the "main" project
             projectIsCwd,
             skipArgvConfigOption && !suppliesGlobalConfig,
+            cwd,
           );
         }),
     );

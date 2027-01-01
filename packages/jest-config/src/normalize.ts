@@ -242,7 +242,7 @@ function validateCoverageThreshold(
   }
 }
 
-export function omitUndefinedValues<T extends object>(config: T): T {
+function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
   ) as T;
@@ -271,7 +271,7 @@ const mergeGlobalsWithPreset = (
   }
 };
 
-export const setupPreset = async (
+const setupPreset = async (
   options: Config.InitialOptionsWithRootDir,
   optionsPreset: string,
 ): Promise<Config.InitialOptionsWithRootDir> => {
@@ -497,8 +497,9 @@ const normalizeMissingOptions = (
   return options;
 };
 
-export const normalizeRootDir = (
+const normalizeRootDir = (
   options: Config.InitialOptions,
+  cwd: string,
 ): Config.InitialOptionsWithRootDir => {
   // Assert that there *is* a rootDir
   if (!options.rootDir) {
@@ -506,7 +507,9 @@ export const normalizeRootDir = (
       `  Configuration option ${chalk.bold('rootDir')} must be specified.`,
     );
   }
-  options.rootDir = path.normalize(options.rootDir);
+  options.rootDir = path.isAbsolute(options.rootDir)
+    ? path.normalize(options.rootDir)
+    : path.resolve(cwd, options.rootDir);
 
   try {
     // try to resolve windows short paths, ignoring errors (permission errors, mostly)
@@ -663,6 +666,7 @@ export default async function normalize(
   configPath?: string | null,
   projectIndex = Infinity,
   isProjectOptions?: boolean,
+  cwd = process.cwd(),
 ): Promise<{
   hasDeprecationWarnings: boolean;
   options: AllOptions;
@@ -689,7 +693,10 @@ export default async function normalize(
   });
 
   let options = normalizeMissingOptions(
-    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
+    normalizeRootDir(
+      omitUndefinedValues(setFromArgv(initialOptions, argv)),
+      cwd,
+    ),
     configPath,
     projectIndex,
   );
@@ -975,7 +982,7 @@ export default async function normalize(
               // for the future resolution.
               const globMatches =
                 typeof project === 'string'
-                  ? glob.sync(project, {windowsPathsNoEscape: true})
+                  ? glob.sync(project, {cwd, windowsPathsNoEscape: true})
                   : [];
               const projectEntry =
                 globMatches.length > 0 ? globMatches : project;
@@ -1229,7 +1236,7 @@ export default async function normalize(
 
   try {
     // try to resolve windows short paths, ignoring errors (permission errors, mostly)
-    newOptions.cwd = tryRealpath(process.cwd());
+    newOptions.cwd = tryRealpath(cwd);
   } catch {
     // ignored
   }

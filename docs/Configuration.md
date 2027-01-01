@@ -149,21 +149,21 @@ export default defineConfig(() =>
 
 :::
 
-Tools that run Jest often have to read a project's config and change parts of it. `loadConfig` from `jest` loads a config, applies its [`preset`](#preset-string) and returns a config object in the same shape as the one in a config file:
+Editors and other tools can use `loadConfig` from `jest` to read the config that Jest would run with. It loads the config file, applies [presets](#preset-string), fills in the defaults, resolves paths and loads the config of every project:
 
 ```js
 const {loadConfig} = require('jest');
 
-async function getTestEnvironment() {
-  const config = await loadConfig({cwd: './path/to/project'});
+async function getTestEnvironments() {
+  const {projectConfigs} = await loadConfig({cwd: './path/to/project'});
 
-  return config.testEnvironment ?? 'node';
+  return projectConfigs.map(config => config.testEnvironment);
 }
 ```
 
 It takes an object with these options:
 
-- `cwd`: the directory to load the config from. The default is the current working directory. `process.cwd()` does not change, also not for a config file that reads it.
+- `cwd`: the directory to load the config from, as if you started Jest there. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
 
 Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`:
@@ -179,21 +179,16 @@ async function getIntegrationConfig() {
 }
 ```
 
-If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
+The result has two properties:
 
-In the returned config:
+- `globalConfig`: the options for the whole run, such as `maxWorkers` and `reporters`.
+- `projectConfigs`: an array with the options of every project, such as `testEnvironment` and `transform`. Without `projects`, it has one entry.
 
-- `preset` is removed, because its options are already part of the config.
-- `rootDir` is always set. It is the directory of the config file, unless the config sets another one. It is an absolute path, with symbolic links resolved, and the directory has to exist.
-- Other paths and `<rootDir>` tokens are as you wrote them.
-- Defaults are not filled in, and options are not validated.
-- [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets. A relative path such as `packages/a`, also as the `rootDir` of an inline project, is relative to the working directory of the process that runs Jest, and not to `cwd`. To run the returned config from another directory, start these paths with `<rootDir>` in the config file.
+Reporters and test environments get objects of the same shape. The values are the ones of a run without command line options. The `seed` is an exception: it is a new random number for every call.
 
-The returned config is a copy, so you can change it.
+The result is for reading. Do not change it, because nested values can belong to the loaded config file, and later runs in the same process then get the change. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config.
 
-If the config has `projects`, do not pass the returned config to Jest as JSON in [`--config`](CLI.md#--configpath). Jest applies that JSON to every project, including its `rootDir`. An inline project without a `rootDir` uses the directory of the config file, which is not part of the returned config.
-
-If you load the config file of one project, the result does not have any options from the root config that lists the project.
+`loadConfig` prints warnings about the config to the console, as a run does, and rejects if the config is not valid. It does not change `process.cwd()` or `process.env.NODE_ENV`. The `jest` command sets `NODE_ENV` to `test` if it has no value, so set it before you call `loadConfig` if your config depends on it.
 
 ## TypeScript config files
 

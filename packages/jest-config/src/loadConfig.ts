@@ -8,11 +8,9 @@
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
+import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
-import copyPlainValues, {isPlainObject} from './copyPlainValues';
-import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
-import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
-import resolveConfigPath from './resolveConfigPath';
+import {readConfigs} from './index';
 
 export type LoadConfigOptions = {
   /**
@@ -21,13 +19,28 @@ export type LoadConfigOptions = {
    */
   config?: string;
   /**
-   * The directory to load the config from. The default is the current working
-   * directory.
+   * The directory to load the config from, as if Jest was started there. The
+   * default is the current working directory.
    */
   cwd?: string;
 };
 
+export type LoadedConfig = {
+  readonly globalConfig: Config.GlobalConfig;
+  /** One config for every project, or a single one without `projects`. */
+  readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
+};
+
 const OPTION_NAMES = new Set(['config', 'cwd']);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  // An object of another realm has a different `Object.prototype`.
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
+}
 
 function checkOptions(options: unknown): void {
   if (!isPlainObject(options)) {
@@ -52,67 +65,51 @@ function checkOptions(options: unknown): void {
 const getStats = (filePath: string) =>
   fs.statSync(filePath, {throwIfNoEntry: false});
 
-function findConfigFile({
-  config,
-  cwd = process.cwd(),
-}: LoadConfigOptions): string {
-  const directory = path.resolve(cwd);
-
+function checkDirectory(directory: string): void {
   if (getStats(directory)?.isFile()) {
     throw new TypeError(
       `Jest: \`cwd\` must be a directory, but ${directory} is a file. Use \`config\` for the path of a config file.`,
     );
   }
-  if (config === undefined) {
-    return resolveConfigPath(directory, directory);
-  }
+}
 
-  const configPath = path.resolve(directory, config);
-  const configStats = getStats(configPath);
+function checkConfigFile(configPath: string): void {
+  const stats = getStats(configPath);
 
-  if (!configStats) {
+  if (!stats) {
     throw new Error(`Jest: The config file ${configPath} does not exist.`);
   }
-  if (configStats.isDirectory()) {
+  if (stats.isDirectory()) {
     throw new TypeError(
       `Jest: \`config\` must be the path of a config file, but ${configPath} is a directory. Use \`cwd\` to search for a config file from a directory.`,
     );
   }
-  return configPath;
 }
 
 /**
- * Loads a Jest config and applies its preset. The result has the shape that a
- * user writes, without `preset`. It is a copy, so it can be changed.
+ * Loads the config that Jest would run with, with presets, defaults and
+ * `projects` resolved. It is for reading: the result is not a config that Jest
+ * takes as input.
  *
- * `rootDir` is always set, to an absolute path without symlinks. Other paths,
- * `<rootDir>` tokens and `projects` stay as written. Options are not validated,
- * and defaults are not filled in.
+ * Problems in the config are printed or thrown, as in a run.
  *
  * @experimental
  */
 export default async function loadConfig(
   options: LoadConfigOptions = {},
-): Promise<Config.InitialOptionsWithRootDir> {
+): Promise<LoadedConfig> {
   checkOptions(options);
 
-  const config = normalizeRootDir(
-    omitUndefinedValues(
-      await readConfigFileAndSetRootDir(findConfigFile(options)),
-    ),
-  );
+  // `process.cwd()` has no symlinks either.
+  const cwd = tryRealpath(path.resolve(options.cwd ?? process.cwd()));
+  checkDirectory(cwd);
 
-  if (!config.preset) {
-    return copyPlainValues(config);
+  const argv: Config.Argv = {$0: '', _: []};
+  if (options.config !== undefined) {
+    argv.config = path.resolve(cwd, options.config);
+    checkConfigFile(argv.config);
   }
 
-  const configWithPreset = await setupPreset(config, config.preset);
-  // Jest would apply it a second time.
-  delete configWithPreset.preset;
-  if (!config.id) {
-    // Jest ignores the `id` of a preset.
-    delete configWithPreset.id;
-  }
-
-  return copyPlainValues(configWithPreset);
+  const {configs, globalConfig} = await readConfigs(argv, [cwd], {cwd});
+  return {globalConfig, projectConfigs: Object.freeze(configs)};
 }

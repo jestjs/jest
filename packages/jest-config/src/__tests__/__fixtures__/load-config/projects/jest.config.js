@@ -6,5 +6,9 @@
  */
 
 module.exports = {
-  preset: './missing-preset.js',
+  projects: [
+    'packages/path',
+    'packages/glob-*',
+    {displayName: 'inline', rootDir: 'packages/inline'},
+  ],
 };

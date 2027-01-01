@@ -6,7 +6,5 @@
  */
 
 module.exports = {
-  globals: {nested: {value: 1}},
-  projects: ['<rootDir>/a', {preset: './missing-preset.js'}],
-  roots: ['<rootDir>/src', './lib'],
+  displayName: 'glob-b',
 };
