@@ -135,7 +135,9 @@ Jest now fails if `coverageThreshold` has something it cannot check: a metric th
 
 Jest stops with an error if an option from a [`preset`](/docs/configuration#preset-string) has the wrong type, as it does for your own config. Jest 30 used the value anyway, so `clearMocks: 'false'` in a preset turned `clearMocks` on.
 
-The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces.
+The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces. It still checks options that your config adds to: `globals`, `moduleNameMapper`, `modulePathIgnorePatterns`, `setupFiles`, `setupFilesAfterEnv` and `transform`.
+
+A preset that exports a function or an array is now an error too. Jest 30 ignored what it exported. Export an object with the options instead.
 
 ### Invalid `coverageProvider`, `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
 

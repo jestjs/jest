@@ -1478,6 +1478,7 @@ describe('preset', () => {
       name: string,
       preset: unknown,
       options: Config.InitialOptions = {},
+      isProjectOptions = false,
     ) => {
       jest.doMock(`/node_modules/${name}/jest-preset`, () => preset, {
         virtual: true,
@@ -1485,6 +1486,9 @@ describe('preset', () => {
       return normalize(
         {preset: name, rootDir: '/root/path/foo', ...options},
         {} as Config.Argv,
+        undefined,
+        undefined,
+        isProjectOptions,
       );
     };
 
@@ -1510,8 +1514,52 @@ describe('preset', () => {
       expect(options.clearMocks).toBe(true);
     });
 
+    test('names the preset for an invalid `maxWorkers`', async () => {
+      const error = await normalizeWithPreset('invalid-workers', {
+        maxWorkers: true,
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('maxWorkers has to be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-workers.',
+      );
+    });
+
+    test('checks options that a project ignores', async () => {
+      const error = await normalizeWithPreset(
+        'project-type',
+        {reporters: 'default'},
+        {},
+        true,
+      ).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "reporters" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset project-type.',
+      );
+    });
+
+    test('does not warn about valid options that a project ignores', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await normalizeWithPreset(
+        'project-ignored',
+        {reporters: ['default']},
+        {},
+        true,
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
     test.each([
+      ['globals', {a: 1}],
+      ['moduleNameMapper', {'^a$': '/a.js'}],
+      ['modulePathIgnorePatterns', ['/ignored/']],
       ['setupFiles', ['/setup.js']],
+      ['setupFilesAfterEnv', ['/setup.js']],
       ['transform', {'\\.js$': '/transform.js'}],
     ])('throws for `%s`, which the config adds to', async (key, value) => {
       const error = await normalizeWithPreset(

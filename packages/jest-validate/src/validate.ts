@@ -55,8 +55,8 @@ const _validate = (
           if (!isOfTypeStringOrNumber(config[key])) {
             throw new ValidationError(
               'Validation Error',
-              `${key} has to be of type string or number`,
-              'maxWorkers=50% or\nmaxWorkers=3',
+              `${key} has to be of type string or number\n\nmaxWorkers=50% or\nmaxWorkers=3`,
+              options.comment,
             );
           }
         } else if (!options.condition(config[key], exampleConfig[key])) {
