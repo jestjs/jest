@@ -45,8 +45,7 @@ export class NormalizedConfig {
   readonly globalConfig: Config.GlobalConfig;
   /**
    * One config for every project, in the order of `RawConfig.projects`, or a
-   * single one without projects. A config that lists only itself comes before
-   * the projects that are added to it.
+   * single one without projects.
    */
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 
@@ -119,8 +118,8 @@ export class RawConfig {
   options: RawOptions;
   /**
    * The projects that the config lists. They can be changed, removed and added.
-   * It is empty if the config lists no projects, or only itself. In the second
-   * case, the config stays a project when others are added.
+   * If it is empty, the config itself is the only project. A config that lists
+   * itself has its own `RawConfig` here, with options of its own.
    */
   projects: Array<RawConfig> = [];
   /** @internal */
@@ -129,8 +128,6 @@ export class RawConfig {
   private readonly _loadedConfig: LoadedConfig;
   /** @internal */
   private _isValidatedAsProject: boolean;
-  /** @internal */
-  private _listsItself = false;
   /** @internal */
   private _loadedProjects: ReadonlyArray<RawConfig> = [];
   /** @internal */
@@ -186,17 +183,12 @@ export class RawConfig {
   ): RawConfig {
     const rawConfig = new RawConfig(root, configPath);
     const projectEntries = root.options.projects;
-    const isOnlyProject = projects.includes(root);
 
-    if (!isOnlyProject) {
+    if (projectEntries && projectEntries.length > 0) {
       rawConfig.projects = projects.map(
         project => new RawConfig(project, project.configPath ?? configPath),
       );
     }
-    rawConfig._listsItself =
-      isOnlyProject &&
-      projectEntries !== undefined &&
-      projectEntries.length > 0;
     rawConfig._loadedProjects = [...rawConfig.projects];
     rawConfig._projectEntries = projectEntries;
 
@@ -246,12 +238,9 @@ export class RawConfig {
       this.projects.every(
         (project, index) => project === this._loadedProjects[index],
       );
-    const projectsOfThisCopy = this.projects.map(project =>
+    const listedProjects = this.projects.map(project =>
       this._toThisCopy(project),
     );
-    const listedProjects = this._listsItself
-      ? [this, ...projectsOfThisCopy]
-      : projectsOfThisCopy;
     const projectEntries =
       (isLoadedList
         ? this._projectEntries
@@ -268,9 +257,10 @@ export class RawConfig {
         return root;
       }
       const {configPath} = project._loadedConfig;
-      return project._getLoadedConfig(
-        configPath === null || configPath !== root.configPath,
-      );
+      const isRootConfig =
+        project._loadedConfig === this._loadedConfig ||
+        (configPath !== null && configPath === root.configPath);
+      return project._getLoadedConfig(!isRootConfig);
     });
     return {projectEntries, projects, root};
   }

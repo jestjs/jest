@@ -375,31 +375,78 @@ test('uses the root config if every project is removed', async () => {
   expect(projectConfigs.map(config => config.rootDir)).toEqual([workspace]);
 });
 
-test('has no projects if the config lists only itself', async () => {
-  write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
+describe('a config that lists only itself', () => {
+  const options = {
+    displayName: 'root',
+    maxWorkers: 2,
+    projects: ['<rootDir>'],
+    testTimeout: 1,
+  };
 
-  const rawConfig = await loadConfig({cwd: root});
-  rawConfig.options.displayName = 'changed';
-  const {projectConfigs} = await rawConfig.normalize();
+  const loadFromDirectory = () => loadConfig({cwd: root});
 
-  expect(rawConfig.projects).toEqual([]);
-  expect(names(projectConfigs)).toEqual(['changed']);
-});
+  beforeEach(() => {
+    write('jest.config.js', options);
+    write('sub/file.js', {});
+  });
 
-test('keeps a config that lists itself as the first project when others are added', async () => {
-  write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
-  write('a/jest.config.js', {displayName: 'a'});
-  const rawConfig = await loadConfig({cwd: root});
+  test.each([
+    ['its directory', loadFromDirectory],
+    ['a subdirectory', () => loadConfig({cwd: path.join(root, 'sub')})],
+    ['an object', () => RawConfig.from(options, {cwd: root})],
+  ])('is its own project, loaded from %s', async (_, load) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-  rawConfig.projects.push(
-    await loadConfig({config: 'a/jest.config.js', cwd: root}),
-  );
-  const {projectConfigs} = await rawConfig.normalize();
+    const rawConfig = await load();
+    const {globalConfig, projectConfigs} = await rawConfig.normalize();
 
-  expect(projectConfigs.map(({displayName}) => displayName?.name)).toEqual([
-    'root',
-    'a',
-  ]);
+    expect(rawConfig.projects).toHaveLength(1);
+    expect(rawConfig.projects[0]).not.toBe(rawConfig);
+    expect(rawConfig.projects[0].configUrl).toBe(rawConfig.configUrl);
+    expect(rawConfig.projects[0].options).toEqual(rawConfig.options);
+    expect(globalConfig).toMatchObject({maxWorkers: 2, projects: [root]});
+    expect(names(projectConfigs)).toEqual(['root']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('normalizes to the configs of a run', async () => {
+    const argv = {$0: '', _: []};
+    const run = await readConfigs(argv, [root], {cwd: root});
+
+    const rawConfig = await loadFromDirectory();
+    const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+    expect({...globalConfig, seed: 0}).toEqual({...run.globalConfig, seed: 0});
+    expect(projectConfigs).toEqual(run.configs);
+  });
+
+  test('has options of its own as a project', async () => {
+    const rawConfig = await loadFromDirectory();
+
+    rawConfig.options.testTimeout = 2;
+    rawConfig.projects[0].options.testTimeout = 3;
+    const {globalConfig, projectConfigs} = await rawConfig.normalize();
+
+    expect(globalConfig.testTimeout).toBe(2);
+    expect(projectConfigs[0].testTimeout).toBe(3);
+  });
+
+  test('can be removed, and can have others next to it', async () => {
+    write('a/jest.config.js', {displayName: 'a'});
+    const rawConfig = await loadFromDirectory();
+
+    rawConfig.projects.unshift(
+      await loadConfig({config: 'a/jest.config.js', cwd: root}),
+    );
+    const both = await rawConfig.normalize();
+    rawConfig.projects.pop();
+    const one = await rawConfig.normalize();
+
+    expect(
+      both.projectConfigs.map(({displayName}) => displayName?.name),
+    ).toEqual(['a', 'root']);
+    expect(names(one.projectConfigs)).toEqual(['a']);
+  });
 });
 
 test('rejects if `projects` of the config file only matches other files', async () => {

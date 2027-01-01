@@ -178,7 +178,7 @@ Without `config`, Jest looks for a config in `cwd` and then in its parent direct
 `loadConfig` resolves with a `RawConfig`, which has:
 
 - `options`: the options of the config file and of its [preset](#preset-string), with `overrides` and an absolute `rootDir`. It does not have the defaults, and it does not have `preset` and `projects`.
-- `projects`: an array with a `RawConfig` for every project in `projects` of the config file or of its preset. Jest expands the globs and loads the config files of the projects. It is empty if the config has no projects, or if it lists only itself. In the second case, the config stays a project when you add others.
+- `projects`: an array with a `RawConfig` for every project in `projects` of the config file or of its preset. Jest expands the globs and loads the config files of the projects. If it is empty, the config itself is the only project, and projects that you add replace it. A config that lists itself, for example with `<rootDir>`, also has a `RawConfig` in the list. It has options of its own, so a change of `rawConfig.options` does not reach it.
 - `configUrl`: the `file:` URL of the config file as a string, like `import.meta.url`, which you cannot change. To get the path, use [`fileURLToPath`](https://nodejs.org/api/url.html#urlfileurltopathurl-options) from `node:url`. For a project that is an object in `projects`, it is the file that lists the project. If Jest finds a `package.json` and no config, it is the URL of the `package.json`. It is `undefined` for a config that `RawConfig.from` made from an object.
 - `source`: the options exactly as the config file has them, also `preset` and `projects`, and without `overrides`. They are for reading only and frozen, so change `options` instead. If the file exports a function, they are what the function returned. Class instances and functions in them are the ones of the config file, and are not frozen.
 - `normalize()`: resolves with the config that Jest would run with.
@@ -240,10 +240,7 @@ A tool can have its own copy of Jest, whose classes are different ones. Use `Raw
 - `globalConfig`: the options for the whole run, such as `maxWorkers` and `reporters`.
 - `projectConfigs`: an array with the options of every project, such as `testEnvironment` and `transform`. Without projects, it has one entry.
 
-`projectConfigs` has the same order as `rawConfig.projects`, so the project at an index of one list is the project at the same index of the other. There are two exceptions:
-
-- If `rawConfig.projects` is empty, `projectConfigs` has the root config.
-- If the config file lists only itself and you add projects, the root config comes first, and the projects that you added follow.
+`projectConfigs` has the same order as `rawConfig.projects`, so the project at an index of one list is the project at the same index of the other. If `rawConfig.projects` is empty, `projectConfigs` has the root config.
 
 Reporters and test environments get objects of the same shape. The values are the ones of a run without command line options. The `seed` is an exception: it is a new random number for every call.
 
