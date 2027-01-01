@@ -16,7 +16,7 @@ import userResolver from '../__mocks__/userResolver';
 import userResolverAsync from '../__mocks__/userResolverAsync';
 import defaultResolver, {defaultAsyncResolver} from '../defaultResolver';
 import nodeModulesPaths from '../nodeModulesPaths';
-import Resolver, {preloadResolver} from '../resolver';
+import Resolver, {type ResolveModuleConfig, preloadResolver} from '../resolver';
 import type {ResolverConfig} from '../types';
 
 jest.mock('../__mocks__/userResolver').mock('../__mocks__/userResolverAsync');
@@ -727,6 +727,7 @@ describe('reason for a missing module', () => {
     resolver: Resolver,
     moduleName: string,
     conditions: Array<string>,
+    options: ResolveModuleConfig = {},
   ): Promise<Array<string>> {
     const getMessage = async (resolve: () => unknown) => {
       try {
@@ -738,10 +739,10 @@ describe('reason for a missing module', () => {
     };
     return [
       await getMessage(() =>
-        resolver.resolveModule(from, moduleName, {conditions}),
+        resolver.resolveModule(from, moduleName, {conditions, ...options}),
       ),
       await getMessage(() =>
-        resolver.resolveModuleAsync(from, moduleName, {conditions}),
+        resolver.resolveModuleAsync(from, moduleName, {conditions, ...options}),
       ),
     ];
   }
@@ -777,6 +778,16 @@ describe('reason for a missing module', () => {
 
     await expect(
       getMessages(createResolver(), 'missing', ['require']),
+    ).resolves.toEqual([message, message]);
+  });
+
+  it('is left out when packages are not looked up', async () => {
+    const message = "Cannot find module 'import-only' from 'index.js'";
+
+    await expect(
+      getMessages(createResolver(), 'import-only', ['require'], {
+        skipNodeResolution: true,
+      }),
     ).resolves.toEqual([message, message]);
   });
 

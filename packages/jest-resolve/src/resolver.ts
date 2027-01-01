@@ -588,11 +588,11 @@ export default class Resolver {
     }
 
     // Without `paths`, because a miss there would replace the reason.
-    const {extensions, moduleDirectory} = this._prepareForResolution(
-      dirname,
-      moduleName,
-      options,
-    );
+    const {extensions, moduleDirectory, skipResolution} =
+      this._prepareForResolution(dirname, moduleName, options);
+    if (skipResolution) {
+      return undefined;
+    }
     const {error} = baseResolver(moduleName, {
       basedir: dirname,
       conditions: options?.conditions,
