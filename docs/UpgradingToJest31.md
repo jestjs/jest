@@ -144,6 +144,15 @@ These values now stop the run with an error:
 
 A `"jest"` key in `package.json` that is a path has to point to a config file. Jest 30 already failed for a directory, but not for a symbolic link to one: it loaded the `main` file of the package there. Jest 31 fails with a validation error for both. This can break a shared config package that your package manager links into `node_modules`. Add the name of the file to the path, for example `"./node_modules/@org/jest-config/index.js"`. If that config has a relative `rootDir`, add one `../` to it, because it now resolves from the directory of the file.
 
+### Linked directories in `projects`
+
+[`projects`](/docs/configuration#projects-arraystring--projectconfig) now accepts a directory that is a symbolic link. Jest 30 left it out without a message, or failed if it was the only project. A glob such as `<rootDir>/packages/*` now matches these directories too, so more tests can run:
+
+- If the glob also matches the target of the link, the tests in that directory run twice.
+- If there is no config and no `package.json` in the linked directory, Jest looks in the parent directories of the link, as it does for any other directory. The root of your repository can then become a project, or Jest fails because two projects have the same config.
+
+To leave out a link, exclude it from the glob, for example with `<rootDir>/packages/!(docs)` for a link named `docs`, or list the projects one by one.
+
 ### `sandboxInjectedGlobals` was removed
 
 Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
