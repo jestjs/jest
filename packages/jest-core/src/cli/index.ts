@@ -29,6 +29,7 @@ import getResultsOrExit, {
 } from '../lib/getResultsOrExit';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
+import writeJSONResults from '../lib/writeJSONResults';
 import runJest from '../runJest';
 import type {ChangedFilesResult, Filter} from '../types';
 import watch from '../watch';
@@ -305,6 +306,11 @@ const runWithoutWatch = async (
       failedTestsCache: undefined,
       filter,
       globalConfig,
+      onComplete: results => {
+        if (globalConfig.json) {
+          writeJSONResults(results, globalConfig.outputFile, outputStream);
+        }
+      },
       outputStream,
       startRun: async () => {
         await run();

@@ -294,6 +294,41 @@ describe('runCLI in watch mode', () => {
   });
 });
 
+test('runCLI writes the JSON results to `outputFile`', async () => {
+  const directory = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'jest-run-cli-json-')),
+  );
+  const outputFile = path.join(directory, 'results.json');
+  const stderrWrite = jest.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+  try {
+    await runCLI(
+      {
+        $0: '',
+        _: [],
+        config: JSON.stringify({
+          cacheDirectory: path.join(directory, 'cache'),
+          rootDir: directory,
+        }),
+        json: true,
+        outputFile,
+        passWithNoTests: true,
+        reporters: [],
+        watchman: false,
+      },
+      [directory],
+    );
+
+    expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toMatchObject({
+      numTotalTests: 0,
+      success: true,
+    });
+  } finally {
+    stderrWrite.mockRestore();
+    fs.rmSync(directory, {force: true, recursive: true});
+  }
+});
+
 test('runCLI exits for a failed VCS command before the haste map is built', async () => {
   const exited = Promise.withResolvers<unknown>();
   const consoleError = jest
