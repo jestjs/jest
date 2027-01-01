@@ -5,21 +5,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
+import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
-import copyPlainValues, {isPlainObject} from './copyPlainValues';
+import copyPlainValues from './copyPlainValues';
 import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
 
 export type LoadConfigOptions =
   | {
-      /**
-       * The path of a config file, or a config object. The `rootDir` of a config
-       * object defaults to the current working directory.
-       */
-      config?: string | Config.InitialOptions;
+      /** The path of a config file. */
+      config?: string;
       rootDir?: undefined;
     }
   | {
@@ -31,20 +28,28 @@ export type LoadConfigOptions =
       rootDir?: string;
     };
 
-const readOptions = async (
-  config: string | Config.InitialOptions,
-): Promise<Config.InitialOptions> => {
-  if (typeof config === 'string') {
-    return readConfigFileAndSetRootDir(
-      resolveConfigPath(config, process.cwd()),
-    );
+const findConfigFile = ({config, rootDir}: LoadConfigOptions): string => {
+  const cwd = process.cwd();
+
+  if (config === undefined) {
+    return resolveConfigPath(rootDir ?? cwd, cwd);
   }
-  if (!isPlainObject(config)) {
+  if (rootDir !== undefined) {
     throw new TypeError(
-      `Jest: \`config\` must be a path or a config object, but received: ${prettyFormat(config)}`,
+      'Jest: `config` and `rootDir` cannot be used together. `rootDir` is the directory where the search for a config file starts.',
     );
   }
-  return {...config, rootDir: path.resolve(config.rootDir ?? '')};
+  if (typeof config !== 'string') {
+    throw new TypeError(
+      `Jest: \`config\` must be the path of a config file, but received: ${prettyFormat(config)}`,
+    );
+  }
+  if (fs.statSync(config, {throwIfNoEntry: false})?.isDirectory()) {
+    throw new TypeError(
+      `Jest: \`config\` must be the path of a config file, but ${config} is a directory. Use \`rootDir\` to search for a config file from a directory.`,
+    );
+  }
+  return resolveConfigPath(config, cwd);
 };
 
 /**
@@ -57,35 +62,26 @@ const readOptions = async (
  *
  * @experimental
  */
-export default async function loadConfig({
-  config,
-  rootDir,
-}: LoadConfigOptions = {}): Promise<Config.InitialOptionsWithRootDir> {
-  if (config !== undefined && rootDir !== undefined) {
-    throw new TypeError(
-      'Jest: `config` and `rootDir` cannot be used together. `rootDir` is the directory where the search for a config file starts.',
-    );
-  }
-
-  const options = normalizeRootDir(
+export default async function loadConfig(
+  options: LoadConfigOptions = {},
+): Promise<Config.InitialOptionsWithRootDir> {
+  const config = normalizeRootDir(
     omitUndefinedValues(
-      await readOptions(
-        config === undefined ? (rootDir ?? process.cwd()) : config,
-      ),
+      await readConfigFileAndSetRootDir(findConfigFile(options)),
     ),
   );
 
-  if (!options.preset) {
-    return copyPlainValues(options);
+  if (!config.preset) {
+    return copyPlainValues(config);
   }
 
-  const optionsWithPreset = await setupPreset(options, options.preset);
+  const configWithPreset = await setupPreset(config, config.preset);
   // Jest would apply it a second time.
-  delete optionsWithPreset.preset;
-  if (!options.id) {
+  delete configWithPreset.preset;
+  if (!config.id) {
     // Jest ignores the `id` of a preset.
-    delete optionsWithPreset.id;
+    delete configWithPreset.id;
   }
 
-  return copyPlainValues(optionsWithPreset);
+  return copyPlainValues(configWithPreset);
 }

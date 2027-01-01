@@ -7,7 +7,7 @@
 
 import * as path from 'node:path';
 import type {Config} from '@jest/types';
-import {loadConfig, normalize} from '../';
+import {loadConfig, normalize, readInitialOptions} from '../';
 
 const rootDir = path.resolve(__dirname, '__fixtures__/load-config');
 const configPath = path.join(rootDir, 'jest.config.js');
@@ -47,14 +47,29 @@ test('searches for a config from `rootDir` and its parent directories', async ()
   );
 });
 
-test.each([
-  ['a path', configPath],
-  ['a config object', {preset: './preset.js'}],
-])('rejects %s together with `rootDir`', async (_, config) => {
+test('rejects `config` together with `rootDir`', async () => {
   await expect(
     // @ts-expect-error: the options exclude each other
-    loadConfig({config, rootDir}),
+    loadConfig({config: configPath, rootDir}),
   ).rejects.toThrow('`config` and `rootDir` cannot be used together');
+});
+
+test('rejects a directory as `config`', async () => {
+  await expect(loadConfig({config: rootDir})).rejects.toThrow(
+    `\`config\` must be the path of a config file, but ${rootDir} is a directory`,
+  );
+});
+
+test.each([
+  ['a config object', {verbose: true}],
+  ['null', null],
+])('rejects %s as `config`', async (_, config) => {
+  await expect(
+    // @ts-expect-error: only a path is supported
+    loadConfig({config}),
+  ).rejects.toThrow(
+    '`config` must be the path of a config file, but received: ',
+  );
 });
 
 test('rejects when the path does not exist', async () => {
@@ -75,120 +90,43 @@ test('names the directory when `rootDir` does not exist', async () => {
 
 test('rejects when the preset does not exist', async () => {
   await expect(
-    loadConfig({config: {preset: './missing-preset.js', rootDir}}),
+    loadConfig({config: path.join(rootDir, 'missing-preset.config.js')}),
   ).rejects.toThrow('./missing-preset.js');
 });
 
-test('leaves a config object without a preset as written', async () => {
-  const config: Config.InitialOptions = {
-    projects: ['<rootDir>/a', {preset: './missing-preset.js'}],
-    roots: ['<rootDir>/src', './lib'],
-  };
-
-  await expect(loadConfig({config})).resolves.toEqual({
-    ...config,
-    rootDir: process.cwd(),
-  });
-});
-
-test('resolves a relative `rootDir` of a config object from the current working directory', async () => {
-  const config = await loadConfig({
-    config: {
-      preset: './preset.js',
-      rootDir: path.relative(process.cwd(), rootDir),
-    },
-  });
-
-  expect(config.rootDir).toBe(rootDir);
-  expect(config.testEnvironment).toBe('jsdom');
-});
-
-test('does not change the config object', async () => {
-  const config = {
-    preset: './preset.js',
-    rootDir: path.relative(process.cwd(), rootDir),
-    setupFiles: ['<rootDir>/setup.js'],
-    transform: {'\\.user$': '<rootDir>/user-transform.js'},
-  };
-  const copy = structuredClone(config);
-
-  await loadConfig({config});
-
-  expect(config).toEqual(copy);
-});
-
-test('returns a copy that can be changed', async () => {
-  const config = {
+test('leaves a config without a preset as written', async () => {
+  await expect(
+    loadConfig({config: path.join(rootDir, 'no-preset.config.js')}),
+  ).resolves.toEqual({
     globals: {nested: {value: 1}},
-    projects: ['<rootDir>/a'],
+    projects: ['<rootDir>/a', {preset: './missing-preset.js'}],
     rootDir,
-  };
-  const copy = structuredClone(config);
+    roots: ['<rootDir>/src', './lib'],
+  });
+});
+
+test('returns a copy of a config without a preset', async () => {
+  const config = path.join(rootDir, 'no-preset.config.js');
 
   const loaded = await loadConfig({config});
   loaded.projects!.push('<rootDir>/b');
   (loaded.globals!.nested as {value: number}).value = 2;
 
-  expect(config).toEqual(copy);
+  const {globals, projects} = await loadConfig({config});
+  expect(globals).toEqual({nested: {value: 1}});
+  expect(projects).toHaveLength(2);
 });
 
-test('copies an option that refers to itself', async () => {
-  const options: Record<string, unknown> = {name: 'reporter'};
-  options.self = options;
+test('returns a copy of a config with a preset', async () => {
+  const loaded = await loadConfig({config: configPath});
+  (loaded.testMatch as Array<string>).push('**/*.added.js');
 
-  const config = await loadConfig({
-    config: {reporters: [['<rootDir>/reporter.js', options]], rootDir},
-  });
-
-  const copy = config.reporters![0][1] as Record<string, unknown>;
-  expect(copy).not.toBe(options);
-  expect(copy.name).toBe('reporter');
-  expect(copy.self).toBe(copy);
-});
-
-test('keeps functions and class instances in the options of a reporter', async () => {
-  const onDone = () => {};
-  const startTime = new Date();
-
-  const config = await loadConfig({
-    config: {
-      reporters: [['<rootDir>/reporter.js', {onDone, startTime}]],
-      rootDir,
-    },
-  });
-
-  const options = config.reporters![0][1] as Record<string, unknown>;
-  expect(options.onDone).toBe(onDone);
-  expect(options.startTime).toBe(startTime);
-});
-
-test.each([
-  ['a function', () => ({verbose: true})],
-  ['a promise', Promise.resolve({verbose: true})],
-  ['a URL', new URL('file:///jest.config.js')],
-  ['null', null],
-])('rejects %s', async (_, config) => {
-  await expect(
-    loadConfig({config: config as Config.InitialOptions}),
-  ).rejects.toThrow('`config` must be a path or a config object');
+  const {testMatch} = await loadConfig({config: configPath});
+  expect(testMatch).toEqual(['**/*.preset.js']);
 });
 
 describe('merging the preset', () => {
-  const config: Config.InitialOptions = {
-    moduleNameMapper: {
-      '^only-user$': '<rootDir>/user-module.js',
-      '^shared$': '<rootDir>/user-module.js',
-    },
-    preset: './preset.js',
-    rootDir,
-    setupFiles: ['<rootDir>/setup.js'],
-    testEnvironment: undefined,
-    testMatch: ['**/*.user.js'],
-    transform: {
-      '\\.only-user$': '<rootDir>/user-transform.js',
-      '\\.shared$': '<rootDir>/user-transform.js',
-    },
-  };
+  const config = path.join(rootDir, 'user.config.js');
 
   test('joins `setupFiles`, and lets other arrays replace the ones of the preset', async () => {
     const {setupFiles, testMatch} = await loadConfig({config});
@@ -215,9 +153,10 @@ describe('merging the preset', () => {
     ]);
   });
 
-  test('normalizes to the same options as the config object it started from', async () => {
+  test('normalizes to the same options as the config file', async () => {
+    const userConfig = await readInitialOptions(config);
     const fromLoaded = await normalize(await loadConfig({config}), argv);
-    const fromUser = await normalize(config, argv);
+    const fromUser = await normalize(userConfig.config, argv);
 
     expect(fromLoaded.options).toEqual(fromUser.options);
   });
