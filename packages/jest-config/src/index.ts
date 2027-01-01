@@ -428,12 +428,17 @@ export async function readInitialOptions(
 export async function readConfigs(
   argv: Config.Argv,
   projectPaths: Array<string>,
-  {cwd: givenCwd, loaded}: {cwd?: string; loaded?: LoadedConfigs} = {},
+  options: {
+    cwd?: string;
+    /** @internal */
+    loaded?: LoadedConfigs;
+  } = {},
 ): Promise<{
   globalConfig: Config.GlobalConfig;
   configs: Array<Config.ProjectConfig>;
   hasDeprecationWarnings: boolean;
 }> {
+  const {cwd: givenCwd, loaded} = options;
   let globalConfig: Config.GlobalConfig | undefined;
   let hasDeprecationWarnings;
   let configs: Array<Config.ProjectConfig> = [];
@@ -499,7 +504,12 @@ export async function readConfigs(
 
     if (loaded?.projects) {
       projects = loaded.projects.map(({entry}) => entry as string);
-      isAlreadyRead = projects.length === 0;
+      isAlreadyRead =
+        loaded.projectEntries?.length === 0 ||
+        (projects.length === 1 && loaded.projects[0] === loaded.root);
+      if (!isAlreadyRead) {
+        configs = [];
+      }
     }
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the

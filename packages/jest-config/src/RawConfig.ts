@@ -44,6 +44,12 @@ type RawConfigOrigin = {cwd: string} & (
   {configPath: string; entry: string} | {parentDirectory: string}
 );
 
+// The options can also be a class instance, which `copyPlainValues` keeps.
+const copyOptions = (config: Config.InitialOptions): Config.InitialOptions =>
+  copyPlainValues(
+    typeof config === 'object' && config !== null ? {...config} : config,
+  );
+
 /**
  * The options of a config file or of an inline project, as they are written.
  *
@@ -58,7 +64,8 @@ export class RawConfig {
   config: Config.InitialOptions;
   /**
    * The projects that `config.projects` lists. They can be changed, removed and
-   * added. It is empty if `config` lists no projects, or only itself.
+   * added. It is empty if `config` lists no projects, or only itself. In the
+   * second case, `config` stays a project when others are added.
    */
   projects: Array<RawConfig>;
   private readonly _listedProjects: ReadonlyArray<string | RawConfig>;
@@ -69,13 +76,14 @@ export class RawConfig {
   constructor(
     config: Config.InitialOptions,
     origin: RawConfigOrigin,
-    listedProjects: ReadonlyArray<string | RawConfig> = [],
+    listedProjects: ReadonlyArray<string | RawConfig> | 'itself' = [],
   ) {
     this.config = config;
-    this.projects = listedProjects.filter(
-      project => typeof project !== 'string',
-    );
-    this._listedProjects = listedProjects;
+    this._listedProjects =
+      listedProjects === 'itself' ? [this] : listedProjects;
+    this.projects = this._listedProjects.filter(
+      project => typeof project !== 'string' && project !== this,
+    ) as Array<RawConfig>;
     this._origin = origin;
     this._writtenProjects = copyPlainValues(config.projects);
   }
@@ -103,40 +111,47 @@ export class RawConfig {
   }
 
   private async _getLoadedConfigs(): Promise<LoadedConfigs> {
-    this._checkProjects();
+    this._checkValues();
 
-    const [root, ...projects] = await Promise.all(
-      [this, ...this.projects].map(rawConfig => rawConfig._getOptions()),
+    const isListed = this._listedProjects.includes(this);
+    const listed = this._listedProjects.filter(
+      project => typeof project !== 'string',
     );
-    if (this.config.projects === undefined && projects.length === 0) {
+    const projects = isListed ? [this, ...this.projects] : [...this.projects];
+    const isSameList =
+      listed.length === projects.length &&
+      listed.every((project, index) => project === projects[index]);
+    const listsProjects =
+      this.config.projects !== undefined || projects.length > 0;
+
+    const loadedConfigs = new Map(
+      await Promise.all(
+        [...new Set([this, ...projects])].map(
+          async rawConfig =>
+            [rawConfig, await rawConfig._getOptions()] as const,
+        ),
+      ),
+    );
+    const root = loadedConfigs.get(this)!;
+    if (!listsProjects) {
       return {root};
     }
 
-    const loadedProjects = this._listedProjects.filter(
-      project => typeof project !== 'string',
-    );
-    const isSameList =
-      loadedProjects.length === this.projects.length &&
-      loadedProjects.every(
-        (project, index) => project === this.projects[index],
-      );
-
     return {
-      projectEntries: isSameList
-        ? this._listedProjects.map(project =>
-            typeof project === 'string'
-              ? project
-              : projects[this.projects.indexOf(project)].entry,
-          )
-        : projects.map(({entry}) => entry),
-      projects,
+      projectEntries: (isSameList ? this._listedProjects : projects).map(
+        project =>
+          typeof project === 'string'
+            ? project
+            : loadedConfigs.get(project)!.entry,
+      ),
+      projects: projects.map(project => loadedConfigs.get(project)!),
       root,
     };
   }
 
   private async _getOptions(): Promise<LoadedProject> {
     const origin = this._origin;
-    const config = copyPlainValues(this.config);
+    const config = copyOptions(this.config);
 
     if ('configPath' in origin) {
       const {configPath, entry} = origin;
@@ -149,11 +164,21 @@ export class RawConfig {
     return {...options, entry: config as Config.InitialProjectOptions};
   }
 
-  private _checkProjects(): void {
+  private _checkValues(): void {
+    if (!Array.isArray(this.projects)) {
+      throw new TypeError(
+        `Jest: \`projects\` of a \`RawConfig\` must be an array, but is: ${prettyFormat(this.projects)}`,
+      );
+    }
     for (const rawConfig of [this, ...this.projects]) {
       if (!(rawConfig instanceof RawConfig)) {
         throw new TypeError(
           `Jest: \`projects\` of a \`RawConfig\` can only have other \`RawConfig\` objects, but has: ${prettyFormat(rawConfig)}`,
+        );
+      }
+      if (typeof rawConfig.config !== 'object' || rawConfig.config === null) {
+        throw new TypeError(
+          `Jest: \`config\` of a \`RawConfig\` must be an object, but is: ${prettyFormat(rawConfig.config)}`,
         );
       }
       if (
@@ -180,7 +205,7 @@ const readRawConfig = async (
   entry: string,
   cwd: string,
 ): Promise<RawConfig> =>
-  new RawConfig(copyPlainValues(await readConfigFile(configPath)), {
+  new RawConfig(copyOptions(await readConfigFile(configPath)), {
     configPath,
     cwd,
     entry,
@@ -191,7 +216,7 @@ export async function loadRawConfig(
   cwd: string,
 ): Promise<RawConfig> {
   const origin = {configPath, cwd, entry: configPath};
-  const config = copyPlainValues(await readConfigFile(configPath));
+  const config = copyOptions(await readConfigFile(configPath));
   const {rootDir} = setRootDir(config, configPath);
 
   // The validation in `normalize` reports a wrong type.
@@ -215,13 +240,13 @@ export async function loadRawConfig(
     canBeProject(onlyEntry, cwd) &&
     (firstIsCwd || resolveProject(onlyEntry) === configPath);
   if (listsOnlyItself) {
-    return new RawConfig(config, origin, [onlyEntry]);
+    return new RawConfig(config, {...origin, entry: onlyEntry}, 'itself');
   }
 
   const listedProjects = await Promise.all(
     entries.map(entry => {
       if (typeof entry !== 'string') {
-        return new RawConfig(copyPlainValues(entry), {
+        return new RawConfig(copyOptions(entry), {
           cwd,
           parentDirectory: path.dirname(configPath),
         });

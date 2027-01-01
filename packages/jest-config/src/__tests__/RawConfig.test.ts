@@ -159,6 +159,30 @@ test('uses the options of the time of the call', async () => {
   expect(names(projectConfigs)).toEqual(['glob-a', 'glob-b', 'inline', 'path']);
 });
 
+test('uses the projects of the time of the call', async () => {
+  const rawConfig = await loadConfig({cwd: workspace});
+  const all = rawConfig.projects;
+  rawConfig.projects = all.slice(0, 1);
+
+  const result = rawConfig.normalize();
+  rawConfig.projects = all;
+
+  expect((await result).projectConfigs).toHaveLength(1);
+});
+
+test('copies a config that is a class instance', async () => {
+  fs.writeFileSync(
+    path.join(root, 'jest.config.js'),
+    'module.exports = new (class { verbose = true; })();',
+  );
+  const first = await loadConfig({cwd: root});
+  first.config.verbose = false;
+
+  const second = await loadConfig({cwd: root});
+
+  expect(second.config.verbose).toBe(true);
+});
+
 test('does not share objects with another load or with the defaults', async () => {
   const first = await loadConfig({cwd: fixtures});
   first.config.setupFiles!.length = 0;
@@ -209,6 +233,41 @@ test('has no projects if the config lists only itself', async () => {
   expect(rawConfig.projects).toEqual([]);
   expect(names(projectConfigs)).toEqual(['changed']);
 });
+
+test('keeps a config that lists itself when a project is added', async () => {
+  write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
+  write('a/jest.config.js', {displayName: 'a'});
+  const rawConfig = await loadConfig({cwd: root});
+
+  rawConfig.projects.push(
+    await loadConfig({config: 'a/jest.config.js', cwd: root}),
+  );
+  const {projectConfigs} = await rawConfig.normalize();
+
+  expect(names(projectConfigs)).toEqual(['a', 'root']);
+});
+
+test('rejects if `projects` of the config file only matches other files', async () => {
+  write('jest.config.js', {projects: ['docs/*']});
+  write('docs/README.md', {});
+  const rawConfig = await loadConfig({cwd: root});
+
+  await expect(rawConfig.normalize()).rejects.toThrow(
+    'No configuration found for any project',
+  );
+});
+
+test.each(['config', 'projects'] as const)(
+  'rejects `%s` without a value',
+  async name => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+    rawConfig[name] = undefined as never;
+
+    await expect(rawConfig.normalize()).rejects.toThrow(
+      `\`${name}\` of a \`RawConfig\` must be an`,
+    );
+  },
+);
 
 test('rejects a change of `config.projects`', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
