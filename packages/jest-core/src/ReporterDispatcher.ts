@@ -131,8 +131,12 @@ export default class ReporterDispatcher {
     // The first reporter that wrapped the streams has the original ones.
     for (const reporter of [...this._reporters].reverse()) {
       if (reporter instanceof DefaultReporter) {
-        // The `onRunComplete` of a subclass can be what threw the error.
-        DefaultReporter.prototype.onRunComplete.call(reporter);
+        try {
+          // The `onRunComplete` of a subclass can be what threw the error.
+          DefaultReporter.prototype.onRunComplete.call(reporter);
+        } catch {
+          // The caller rethrows the error that ended the run.
+        }
       }
     }
   }
