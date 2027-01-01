@@ -8,13 +8,17 @@
 import * as fs from 'graceful-fs';
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
+import exit from 'exit-x';
 import type {Config} from '@jest/types';
 import Runtime from 'jest-runtime';
 import {runCLI} from '../cli';
 import getChangedFilesPromise from '../getChangedFilesPromise';
+import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import watch from '../watch';
 
+jest.mock('exit-x');
 jest.mock('../getChangedFilesPromise');
+jest.mock('../lib/handleDeprecationWarnings');
 jest.mock('../watch');
 
 describe('runCLI with several projects', () => {
@@ -218,6 +222,75 @@ describe('runCLI in watch mode', () => {
     );
 
     expect(results.success).toBe(true);
+  });
+
+  describe('with deprecation warnings', () => {
+    let warn: jest.Spied<typeof console.warn>;
+
+    beforeEach(() => {
+      jest.mocked(exit).mockReset();
+      jest.mocked(watch).mockClear();
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+    });
+
+    const mockExit = () =>
+      new Promise<number>(resolve => {
+        jest.mocked(exit).mockImplementationOnce(resolve);
+      });
+
+    const runWithDeprecatedOption = () =>
+      runCLI(
+        {
+          $0: '',
+          _: [],
+          config: JSON.stringify({
+            browser: false,
+            cacheDirectory: path.join(directory, 'cache'),
+            rootDir: directory,
+          }),
+          watch: true,
+          watchman: false,
+        },
+        [directory],
+      );
+
+    it('rejects when watch mode fails to start after the prompt', async () => {
+      const error = new Error('watch plugin conflict');
+      const exited = mockExit();
+      jest.mocked(handleDeprecationWarnings).mockResolvedValueOnce(true);
+      jest.mocked(watch).mockRejectedValueOnce(error);
+
+      await expect(
+        Promise.race([runWithDeprecatedOption(), exited]),
+      ).rejects.toBe(error);
+    });
+
+    it('rejects when the prompt fails', async () => {
+      const error = new Error('setRawMode EIO');
+      const exited = mockExit();
+      jest.mocked(handleDeprecationWarnings).mockRejectedValueOnce(error);
+
+      await expect(
+        Promise.race([runWithDeprecatedOption(), exited]),
+      ).rejects.toBe(error);
+    });
+
+    it('exits without starting watch mode when the user declines', async () => {
+      jest.mocked(handleDeprecationWarnings).mockResolvedValueOnce(false);
+      const exited = mockExit();
+
+      void runWithDeprecatedOption();
+
+      await expect(exited).resolves.toBe(0);
+      await new Promise(resolve => {
+        setImmediate(resolve);
+      });
+      expect(watch).toHaveBeenCalledTimes(0);
+    });
   });
 });
 

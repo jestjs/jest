@@ -8,7 +8,6 @@
 import {performance} from 'node:perf_hooks';
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
-import exit from 'exit-x';
 import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import type {AggregatedResult, TestContext} from '@jest/test-result';
@@ -269,19 +268,12 @@ const runWatch = async (
   filter?: Filter,
 ) => {
   if (hasDeprecationWarnings) {
-    try {
-      await handleDeprecationWarnings(outputStream, process.stdin);
-      return await watch(
-        globalConfig,
-        contexts,
-        outputStream,
-        hasteMapInstances,
-        undefined,
-        undefined,
-        filter,
-      );
-    } catch {
-      exit(0);
+    const shouldContinue = await handleDeprecationWarnings(
+      outputStream,
+      process.stdin,
+    );
+    if (!shouldContinue) {
+      return exitAndWait(0);
     }
   }
 
