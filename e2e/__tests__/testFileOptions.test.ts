@@ -8,29 +8,37 @@
 import * as path from 'node:path';
 import {json as runWithJson} from '../runJest';
 
-const getStatuses = (args: Array<string>) => {
-  const {json} = runWithJson('test-file-options', args);
-  return Object.fromEntries(
+const run = (args: Array<string>) => {
+  const {json, stderr} = runWithJson('test-file-options', args);
+  const statuses = Object.fromEntries(
     json.testResults.map(({assertionResults, name}) => [
       path.basename(name),
       assertionResults.map(({status, title}) => `${title}: ${status}`),
     ]),
   );
+  return {statuses, stderr};
 };
 
 describe.each([
-  ['in band', '--runInBand'],
-  ['in workers', '--maxWorkers=2'],
-])('`testNamePattern` of one file, %s', (_, workerArg) => {
+  {args: ['--runInBand'], serial: true},
+  // Without the timings of an earlier run, Jest always uses workers.
+  {args: ['--maxWorkers=2', '--no-cache'], serial: false},
+])('`testNamePattern` of one file, serial=$serial', ({args, serial}) => {
   test('filters only that file', () => {
-    expect(getStatuses([workerArg])).toEqual({
+    const {statuses, stderr} = run(args);
+
+    expect(stderr).toContain(`serial: ${serial}`);
+    expect(statuses).toEqual({
       'filtered.test.js': ['first: passed', 'second: pending'],
       'unfiltered.test.js': ['first: passed', 'second: passed'],
     });
   });
 
   test('replaces `--testNamePattern` for that file', () => {
-    expect(getStatuses([workerArg, '--testNamePattern=second'])).toEqual({
+    const {statuses, stderr} = run([...args, '--testNamePattern=second']);
+
+    expect(stderr).toContain(`serial: ${serial}`);
+    expect(statuses).toEqual({
       'filtered.test.js': ['first: passed', 'second: pending'],
       'unfiltered.test.js': ['first: pending', 'second: passed'],
     });
@@ -38,7 +46,7 @@ describe.each([
 });
 
 test('`--collectTests` uses the `testNamePattern` of one file', () => {
-  expect(getStatuses(['--collectTests'])).toEqual({
+  expect(run(['--collectTests']).statuses).toEqual({
     'filtered.test.js': ['first: passed', 'second: pending'],
     'unfiltered.test.js': ['first: passed', 'second: passed'],
   });
