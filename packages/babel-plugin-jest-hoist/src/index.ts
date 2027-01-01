@@ -969,10 +969,14 @@ function getWrittenJestGlobals(scope: Scope): Array<Binding> {
   let bindings = writtenJestGlobals.get(programScope);
   if (!bindings) {
     bindings = Object.values(programScope.bindings).filter(binding => {
+      if (
+        binding.kind !== 'module' ||
+        binding.constantViolations.length === 0
+      ) {
+        return false;
+      }
       const declaration = binding.path.parentPath;
       return (
-        binding.kind === 'module' &&
-        binding.constantViolations.length > 0 &&
         declaration?.isImportDeclaration() === true &&
         declaration.node.source.value === JEST_GLOBALS_MODULE_NAME
       );
@@ -1607,23 +1611,44 @@ function getPathsOfTarget(assigned: Node): Array<Array<string>> {
 
 // At the top of its block a statement runs above every statement next to it:
 // above their declarations, and above what the ones before it set.
-type VariablesOfStatement = {
-  declared: Array<SiblingVariable>;
-  set: Array<SiblingVariable>;
+type VariableOfBlock = {
+  isAboveOnly: boolean;
+  position: number;
+  statement: Node;
+  variable: SiblingVariable;
 };
-// What each statement declares and sets. A block with many conditional
-// statements asks for the same statements again for each of them.
-type SiblingVariablesCache = Map<Node, VariablesOfStatement>;
+// What the statements of a block declare and set, by the first name of the
+// path, so that a statement looks up only the names that it uses.
+type VariablesOfBlock = {
+  byName: Map<string, Array<VariableOfBlock>>;
+  positions: Map<Node, number>;
+  // What the statements set is collected up to the statement that asks.
+  setUpTo: number;
+  statements: Array<Node>;
+};
+type SiblingVariablesCache = Map<Array<Node>, VariablesOfBlock>;
+type SiblingVariableKind = SiblingVariable['kind'];
+type SiblingVariables = {
+  kinds: ReadonlySet<SiblingVariableKind>;
+  ofBlock: VariablesOfBlock;
+  position: number;
+  siblings: Array<Node>;
+};
 
-function getVariablesOfStatement(
+const DECLARED_OR_SET: ReadonlySet<SiblingVariableKind> = new Set([
+  'declared',
+  'set',
+]);
+const SET_OR_CALLED: ReadonlySet<SiblingVariableKind> = new Set([
+  'called',
+  'set',
+]);
+
+// What a statement sets, also in the statements in it, but not in a function.
+function getVariablesThatStatementSets(
   statement: Node,
-  cache: SiblingVariablesCache,
   t: typeof babelCore.types,
-): VariablesOfStatement {
-  const cached = cache.get(statement);
-  if (cached) {
-    return cached;
-  }
+): Array<SiblingVariable> {
   const set: Array<SiblingVariable> = [];
 
   function collectVariables(node: Node, shadowed: ReadonlySet<string>) {
@@ -1660,9 +1685,54 @@ function getVariablesOfStatement(
   }
   collectVariables(statement, new Set());
 
-  const variables = {declared: getDeclaredVariables(statement, t), set};
-  cache.set(statement, variables);
-  return variables;
+  return set;
+}
+
+function addVariablesOfBlock(
+  {byName}: VariablesOfBlock,
+  variables: Array<SiblingVariable>,
+  getterName: string,
+  entry: Omit<VariableOfBlock, 'variable'>,
+): void {
+  for (const variable of variables) {
+    const name = variable.path[0];
+    if (name === getterName || name.startsWith(COVERAGE_FUNCTION_PREFIX)) {
+      continue;
+    }
+    const ofName = byName.get(name);
+    if (ofName) {
+      ofName.push({...entry, variable});
+    } else {
+      byName.set(name, [{...entry, variable}]);
+    }
+  }
+}
+
+function getVariablesOfBlock(
+  siblings: Array<Node>,
+  getterName: string,
+  t: typeof babelCore.types,
+): VariablesOfBlock {
+  const ofBlock: VariablesOfBlock = {
+    byName: new Map(),
+    positions: new Map(),
+    setUpTo: 0,
+    statements: [...siblings],
+  };
+  for (const [position, statement] of siblings.entries()) {
+    ofBlock.positions.set(statement, position);
+    addVariablesOfBlock(
+      ofBlock,
+      getDeclaredVariables(statement, t),
+      getterName,
+      {
+        isAboveOnly: false,
+        position,
+        statement,
+      },
+    );
+  }
+  return ofBlock;
 }
 
 function getSiblingVariables(
@@ -1670,28 +1740,45 @@ function getSiblingVariables(
   getterName: string,
   cache: SiblingVariablesCache,
   t: typeof babelCore.types,
-  withMethodCalls = false,
-): Array<SiblingVariable> {
+  kinds: ReadonlySet<SiblingVariableKind> = DECLARED_OR_SET,
+): SiblingVariables {
   const siblings = statement.container as Array<Node>;
-  const index = siblings.indexOf(statement.node);
-  const variables: Array<SiblingVariable> = [];
-  for (const sibling of siblings) {
-    if (sibling !== statement.node) {
-      variables.push(...getVariablesOfStatement(sibling, cache, t).declared);
-    }
+  let ofBlock = cache.get(siblings);
+  // A statement that was added to the block after the search is not in it.
+  if (!ofBlock?.positions.has(statement.node)) {
+    ofBlock = getVariablesOfBlock(siblings, getterName, t);
+    cache.set(siblings, ofBlock);
   }
-  for (const sibling of siblings.slice(0, index)) {
-    variables.push(...getVariablesOfStatement(sibling, cache, t).set);
-  }
-
-  return variables.filter(variable => {
-    const name = variable.path[0];
-    return (
-      (withMethodCalls || variable.kind !== 'called') &&
-      name !== getterName &&
-      !name.startsWith(COVERAGE_FUNCTION_PREFIX)
+  const position = ofBlock.positions.get(statement.node)!;
+  for (; ofBlock.setUpTo < position; ofBlock.setUpTo++) {
+    const sibling = ofBlock.statements[ofBlock.setUpTo];
+    addVariablesOfBlock(
+      ofBlock,
+      getVariablesThatStatementSets(sibling, t),
+      getterName,
+      {isAboveOnly: true, position: ofBlock.setUpTo, statement: sibling},
     );
-  });
+  }
+  return {kinds, ofBlock, position, siblings};
+}
+
+function findSiblingVariable(
+  {kinds, ofBlock, position, siblings}: SiblingVariables,
+  path: Array<string>,
+  node: Node,
+  parent: Node | null,
+): SiblingVariable | undefined {
+  return ofBlock.byName.get(path[0])?.find(
+    candidate =>
+      candidate.position !== position &&
+      (candidate.position < position || !candidate.isAboveOnly) &&
+      kinds.has(candidate.variable.kind) &&
+      (candidate.variable.kind === 'called'
+        ? readsObjectOfMethodCall(candidate.variable.path, path, node, parent)
+        : overlaps(candidate.variable.path, path)) &&
+      // A statement that the plugin has moved is no longer next to this one.
+      siblings.includes(candidate.statement),
+  )?.variable;
 }
 
 // The names that a node declares for the code under `key`: a block, a
@@ -1759,12 +1846,26 @@ function isNotVar(statement: Node): boolean {
   return statement.type !== 'VariableDeclaration' || statement.kind !== 'var';
 }
 
+const NODES_WITH_OWN_DECLARATIONS = new Set<string>([
+  'BlockStatement',
+  'CatchClause',
+  'ForInStatement',
+  'ForOfStatement',
+  'ForStatement',
+  'StaticBlock',
+  'SwitchStatement',
+]);
+
 function withOwnDeclarations(
   shadowed: ReadonlySet<string>,
   node: Node,
   key: string,
   t: typeof babelCore.types,
 ): ReadonlySet<string> {
+  // Most nodes are of another type, and this runs for each key of each node.
+  if (!NODES_WITH_OWN_DECLARATIONS.has(node.type) && !t.isFunction(node)) {
+    return shadowed;
+  }
   const declared = getOwnDeclarations(node, key, t);
   return declared.length > 0 ? new Set([...shadowed, ...declared]) : shadowed;
 }
@@ -1800,7 +1901,7 @@ type UseOfSiblingVariable = {node: Node; variable: SiblingVariable};
 
 function findUseOfSiblingVariable(
   statement: Node,
-  variables: Array<SiblingVariable>,
+  variables: SiblingVariables,
   t: typeof babelCore.types,
 ): UseOfSiblingVariable | undefined {
   let use: UseOfSiblingVariable | undefined;
@@ -1822,11 +1923,7 @@ function findUseOfSiblingVariable(
           (t.isReferenced(node, parent) || setsVariable(parent, node)));
       const variable =
         isUse && !shadowed.has(path[0])
-          ? variables.find(candidate =>
-              candidate.kind === 'called'
-                ? readsObjectOfMethodCall(candidate.path, path, node, parent)
-                : overlaps(candidate.path, path),
-            )
+          ? findSiblingVariable(variables, path, node, parent)
           : undefined;
       if (variable) {
         use = {node, variable};
@@ -2309,8 +2406,8 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                 getterName,
                 siblingVariables,
                 t,
-                true,
-              ).filter(variable => variable.kind !== 'declared'),
+                SET_OR_CALLED,
+              ),
               t,
             );
             if (use) {

@@ -396,6 +396,17 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'conditional mock after a conditional mock that sets the value it reads':
+        {
+          code: formatResult(`
+          require('./c');
+
+          if ((process.env.MOCK = load())) jest.mock('./a', () => 1);
+          if (process.env.MOCK) jest.mock('./b', () => 2);
+        `),
+          formatResult,
+          snapshot: true,
+        },
       'conditional statement in a class static block': {
         code: formatResult(`
           class Setup {

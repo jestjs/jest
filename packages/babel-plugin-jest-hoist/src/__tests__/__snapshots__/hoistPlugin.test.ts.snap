@@ -290,6 +290,27 @@ require('x');
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist conditional mock after a conditional mock that sets the value it reads: conditional mock after a conditional mock that sets the value it reads 1`] = `
+
+require('./c');
+
+if ((process.env.MOCK = load())) jest.mock('./a', () => 1);
+if (process.env.MOCK) jest.mock('./b', () => 2);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((process.env.MOCK = load())) _getJestObj().mock('./a', () => 1);
+if (process.env.MOCK) _getJestObj().mock('./b', () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./c');
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist conditional statement above an import with the CommonJS transform: conditional statement above an import with the CommonJS transform 1`] = `
 
 import a from './a';
@@ -2916,6 +2937,27 @@ require('x');
 /* istanbul ignore next */ if (first) require('y');
 
 /* c8 ignore stop */
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist conditional mock after a conditional mock that sets the value it reads: conditional mock after a conditional mock that sets the value it reads 1`] = `
+
+require('./c');
+
+if ((process.env.MOCK = load())) jest.mock('./a', () => 1);
+if (process.env.MOCK) jest.mock('./b', () => 2);
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+if ((process.env.MOCK = load())) _getJestObj().mock('./a', () => 1);
+if (process.env.MOCK) _getJestObj().mock('./b', () => 2);
+function _getJestObj() {
+  const {jest} = require('@jest/globals');
+  _getJestObj = () => jest;
+  return jest;
+}
+require('./c');
 
 `;
 
