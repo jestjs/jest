@@ -312,14 +312,14 @@ describe('`testNamePattern` in the options of a test', () => {
   );
 });
 
-test('does not send `runInput` to the workers', async () => {
+test('does not send `runOptions` to the workers', async () => {
   const context = {
     config: makeProjectConfig({rootDir: '/path/'}),
     moduleMap: {toJSON: jest.fn()},
   } as unknown as TestContext;
 
   await new TestRunner(makeGlobalConfig({maxWorkers: 2}), {
-    runInput: {callback() {}},
+    runOptions: {callback() {}},
   }).runTests(
     [{context, path: './file.test.js'}],
     new TestWatcher({isWatchMode: false}),
@@ -327,7 +327,7 @@ test('does not send `runInput` to the workers', async () => {
   );
 
   expect(mockWorkerFarm.worker.mock.calls[0][0].context).not.toHaveProperty(
-    'runInput',
+    'runOptions',
   );
 });
 

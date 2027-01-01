@@ -153,7 +153,7 @@ expect<TestFileOptions>().type.not.toBeAssignableFrom({testNamePattern: /a/});
 
 // TestRunnerContext
 
-expect<TestRunnerContext['runInput']>().type.toBe<
+expect<TestRunnerContext['runOptions']>().type.toBe<
   Record<string, unknown> | undefined
 >();
 
