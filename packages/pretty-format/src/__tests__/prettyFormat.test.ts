@@ -385,6 +385,25 @@ describe('prettyFormat()', () => {
       );
     });
 
+    it('prints a file in a FormData with a plugin', () => {
+      const data = formData(['name', 'photo']);
+      data.append('upload', new File(['x'], 'private.txt'));
+      const redact: NewPlugin = {
+        serialize: () => '<redacted>',
+        test: val => val instanceof File,
+      };
+      const {BlobAndFile} = builtInPlugins;
+
+      for (const plugins of [[redact], [redact, BlobAndFile]]) {
+        expect(prettyFormat(data, {plugins})).toBe(
+          'FormData {\n  "name" => "photo",\n  "upload" => <redacted>,\n}',
+        );
+      }
+      expect(prettyFormat(data, {plugins: [BlobAndFile]})).toBe(
+        prettyFormat(data),
+      );
+    });
+
     it('prints the properties of a class with a value that only inherits from File', () => {
       const {pairs} = makePairs([['a', Object.create(File.prototype)]]);
       Object.assign(pairs, {a: 1});

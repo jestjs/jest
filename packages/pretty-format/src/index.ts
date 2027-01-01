@@ -380,14 +380,19 @@ function printPairs(
     indentation,
     depth,
     refs,
-    (value, config, indentation, depth, refs) =>
-      (typeof value === 'string' ? printer : printFile)(
+    (value, config, indentation, depth, refs) => {
+      const plugin =
+        typeof value === 'string'
+          ? undefined
+          : findPlugin(config.plugins, value);
+      return (plugin === null || plugin === BlobAndFile ? printFile : printer)(
         value,
         config,
         indentation,
         depth,
         refs,
-      ),
+      );
+    },
     ' => ',
   );
   // Without symbols, because Node.js 22 keeps the entries of `FormData` in one.
