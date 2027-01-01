@@ -1207,7 +1207,7 @@ describe('iterableEquality of own properties', () => {
     'works while a test mocks `Array.prototype.%s`',
     method => {
       const spy = jest
-        .spyOn(Array.prototype, method)
+        .spyOn(Array.prototype, method as 'some')
         .mockReturnValue((method === 'filter' ? [] : false) as never);
       const results = [
         iterableEquality(new Iterable({a: 1}), new Iterable({a: 1})),
