@@ -1,4 +1,5 @@
 ---
+jest-runner: patch
 jest-runtime: major
 ---
 
