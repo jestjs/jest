@@ -971,6 +971,67 @@ describe('Watch mode flows', () => {
     expect(runJestMock).toHaveBeenCalledTimes(2);
   });
 
+  it('Pressing "q" stops a run that an `onTestRunComplete` hook started, then quits', async () => {
+    const pluginPath = `${__dirname}/__fixtures__/plugin_path_run_from_hook`;
+    let startRunFromHook;
+    jest.doMock(
+      pluginPath,
+      () =>
+        class WatchPlugin {
+          apply(hooks) {
+            hooks.onTestRunComplete(() => {
+              const startRun = startRunFromHook;
+              startRunFromHook = undefined;
+              startRun?.();
+            });
+          }
+
+          getUsageInfo() {
+            return {key: 's', prompt: 'run the tests again after a run'};
+          }
+
+          async run(_, updateConfigAndRun) {
+            startRunFromHook = updateConfigAndRun;
+          }
+        },
+      {virtual: true},
+    );
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+
+    try {
+      await watch(
+        {...globalConfig, watchPlugins: [{config: {}, path: pluginPath}]},
+        contexts,
+        pipe,
+        hasteMapInstances,
+        stdin,
+      );
+      stdin.emit('s');
+      await nextTick();
+
+      const runFromHook = Promise.withResolvers();
+      runJestMock
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(() => runFromHook.promise);
+      stdin.emit(KEYS.ENTER);
+      expect(runJestMock).toHaveBeenCalledTimes(3);
+
+      stdin.emit('q');
+      expect(runJestMock.mock.calls[2][0].testWatcher.isInterrupted()).toBe(
+        true,
+      );
+      expect(exit).not.toHaveBeenCalled();
+
+      runFromHook.resolve();
+      await nextTick();
+      await nextTick();
+      stdin.emit('q');
+      expect(exit).toHaveBeenCalledWith(0);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
   describe('a file change during a run', () => {
     let emitChange;
     let failRun;

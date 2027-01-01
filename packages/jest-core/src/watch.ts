@@ -364,11 +364,6 @@ export default async function watch(
           isRunning = false;
           hooks.getEmitter().onTestRunComplete(results);
 
-          // Create a new testWatcher instance so that re-runs won't be blocked.
-          // The old instance that was passed to Jest will still be interrupted
-          // and prevent test runs from the previous run.
-          testWatcher = new TestWatcher({isWatchMode: true});
-
           // Do not show any Watch Usage related stuff when running in a
           // non-interactive environment
           if (isInteractive) {
