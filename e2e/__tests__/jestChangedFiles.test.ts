@@ -300,7 +300,8 @@ test('gets changed files with non-ASCII names for git', async () => {
     options: Parameters<typeof getChangedFilesForRoots>[1],
   ) =>
     [...getChangedFilesForRoots([DIR], options).changedFiles]
-      .map(filePath => slash(path.relative(DIR, filePath)))
+      // `slash` leaves paths with non-ASCII characters as they are.
+      .map(filePath => path.relative(DIR, filePath).replaceAll(path.sep, '/'))
       .sort();
 
   writeFiles(DIR, {'año.txt': '1', 'dir 中/file.txt': '1'});
