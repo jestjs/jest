@@ -107,7 +107,7 @@ export const isKeptByReference = (value: unknown): boolean => {
   return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
 };
 
-/** Copies of objects that the copied value contains more than once. */
+// A copy used in several places can't hold a mismatch message: each place needs its own
 export const sharedCopies = new WeakSet<any>();
 
 export default function deepCyclicCopyReplaceable<T>(
