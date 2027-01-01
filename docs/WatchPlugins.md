@@ -179,6 +179,8 @@ For stability and safety reasons, only part of the global configuration keys can
 - [`updateSnapshot`](cli#--updatesnapshot)
 - [`verbose`](configuration#verbose-boolean)
 
+Jest ignores `testPathPatterns` when it has file paths to run. If you pass `testPathPatterns`, also an empty array, without `findRelatedTests` and `nonFlagArgs`, Jest therefore clears the file paths from the command line or from an earlier call. To keep file paths, pass them in the same call.
+
 ## Customization
 
 Plugins can be customized via your Jest configuration.

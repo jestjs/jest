@@ -491,9 +491,7 @@ export default async function watch(
         break;
       case 'a':
         globalConfig = updateGlobalConfig(globalConfig, {
-          findRelatedTests: false,
           mode: 'watchAll',
-          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
@@ -501,9 +499,7 @@ export default async function watch(
         break;
       case 'c':
         updateConfigAndRun({
-          findRelatedTests: false,
           mode: 'watch',
-          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
