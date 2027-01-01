@@ -141,6 +141,44 @@ export default defineConfig(() =>
 
 </details>
 
+## Loading a config from code
+
+:::caution
+
+`loadConfig` is experimental. It can change in any release.
+
+:::
+
+Tools that run Jest often have to read a project's config and change parts of it. `loadConfig` from `jest` loads a config, applies its [`preset`](#preset-string) and returns a config object in the same shape as the one in a config file:
+
+```js
+const {loadConfig} = require('jest');
+
+async function getTestEnvironment() {
+  const config = await loadConfig('./path/to/project');
+
+  return config.testEnvironment ?? 'node';
+}
+```
+
+The argument is one of these:
+
+- a path to a config file
+- a path to a directory. Jest looks for a config there and then in its parent directories, as it does on the command line.
+- a config object. Jest only applies its preset, which it looks for from the `rootDir` of the object.
+
+Without an argument, `loadConfig` starts from the current working directory. A relative path, also the `rootDir` of a config object, is relative to the current working directory.
+
+In the returned config:
+
+- `preset` is removed, because its options are already part of the config.
+- `rootDir` is always set, and is an absolute path.
+- Other paths and `<rootDir>` tokens are as you wrote them.
+- Defaults are not filled in, and options are not validated.
+- [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets.
+
+If you load the config file of one project, the result does not have any options from the root config that lists the project.
+
 ## TypeScript config files
 
 Node.js loads `jest.config.ts`, `.cts` and `.mts` itself, so they need no other package. It removes the types, but does not check them, read `tsconfig.json`, or run TypeScript features that generate code, such as enums.

@@ -6,11 +6,12 @@
  */
 
 import {describe, expect, test} from 'tstyche';
-import type {
-  Config,
-  ConfigLoader,
-  GlobalConfig as ExportedGlobalConfig,
-  ProjectConfig as ExportedProjectConfig,
+import {
+  type Config,
+  type ConfigLoader,
+  type GlobalConfig as ExportedGlobalConfig,
+  type ProjectConfig as ExportedProjectConfig,
+  loadConfig,
 } from 'jest';
 
 describe('Config', () => {
@@ -40,6 +41,15 @@ describe('ConfigLoader', () => {
       verbose: true,
     }));
     expect<ConfigLoader>().type.not.toBeAssignableFrom(() => 'config');
+  });
+});
+
+describe('loadConfig', () => {
+  test('takes a path, a config or nothing, and resolves with a config', () => {
+    expect(loadConfig()).type.toBe<Promise<Config>>();
+    expect(loadConfig('./jest.config.js')).type.toBe<Promise<Config>>();
+    expect(loadConfig({preset: 'some-preset'})).type.toBe<Promise<Config>>();
+    expect(loadConfig).type.not.toBeCallableWith(() => ({verbose: true}));
   });
 });
 

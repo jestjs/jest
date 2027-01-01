@@ -10,7 +10,7 @@ The three load-bearing files:
 - `readConfigFileAndSetRootDir.ts` — multi-format loader (`.js`/`.ts`/`.mts`/`.cts`/`.mjs`/`.cjs`/`.json`). See "Node or a config loader loads TypeScript configs" below.
 - `ValidConfig.ts` — example shape consumed by `jest-validate`. `initialOptions` (full) and `initialProjectOptions` (project subset). The diff between them is what determines which options are global-only.
 
-`index.ts` is the public API (`readConfig`, `readConfigs`, `defineConfig`, `mergeConfig`) plus the global/project split. `Defaults.ts`, `Deprecated.ts`, `Descriptions.ts` are option-keyed tables. `utils.ts` carries `replaceRootDirInPath` / `replaceRootDirTags`.
+`index.ts` is the public API (`readConfig`, `readConfigs`, `loadConfig`, `defineConfig`, `mergeConfig`) plus the global/project split. `Defaults.ts`, `Deprecated.ts`, `Descriptions.ts` are option-keyed tables. `utils.ts` carries `replaceRootDirInPath` / `replaceRootDirTags`.
 
 ## Adding or changing a config option
 
@@ -72,6 +72,7 @@ readConfig(argv, packageRoot)
 
 - `defineConfig(config)` — pure type-helper, returns `config` unchanged. Exists so users get autocompletion without an explicit `as Config.InitialOptions`. Supports object / promise / function / async-function forms via overloads.
 - `mergeConfig(defaults, overrides)` — `deepmerge.all([defaults, overrides])`. **Rejects function configs at runtime** (`TypeError: Cannot merge config in form of callback`). Don't try to make it accept functions — the merge has to inspect properties, and a function is opaque until called.
+- `loadConfig(pathOrConfig)` — loads the root config and applies its preset through `setupPreset`, without `normalize()`. The result must normalize to the same options as its input, so a change to how `normalize()` merges a preset belongs in `setupPreset`.
 
 ## Tests
 

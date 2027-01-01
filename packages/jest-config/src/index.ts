@@ -18,6 +18,7 @@ import resolveConfigPath from './resolveConfigPath';
 import {isJSONString, replaceRootDirInPath} from './utils';
 
 export {isJSONString} from './utils';
+export {default as loadConfig} from './loadConfig';
 export {default as normalize} from './normalize';
 export {default as deprecationEntries} from './Deprecated';
 export {replaceRootDirInPath} from './utils';
