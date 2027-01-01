@@ -671,6 +671,19 @@ describe('from', () => {
     expect(names(projectConfigs)).toEqual(['a', 'b']);
   });
 
+  test('validates an object once, when it is loaded', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const rawConfig = await RawConfig.from({unknownOption: 1} as never, {
+      cwd: root,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unknownOption'));
+
+    await rawConfig.normalize();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   test('uses the object as it is at the time of the call', async () => {
     const options = {globals: {value: 1}};
 
