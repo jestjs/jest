@@ -8,7 +8,7 @@
 
 import type * as babelCore from '@babel/core';
 import type {PluginObj} from '@babel/core';
-import type {Binding, NodePath} from '@babel/traverse';
+import type {Binding, NodePath, Scope} from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
@@ -46,6 +46,9 @@ type JestGlobalsReferences = {
   jestObjects: Array<JestObjectPath>;
   others: Array<NodePath<Identifier>>;
 };
+type ImportInModuleName = {id: Identifier; path: NodePath};
+const importsInModuleNames = new WeakMap<Program, Array<ImportInModuleName>>();
+const statementsWithComputedModuleName = new WeakSet<Node>();
 
 // We allow `jest`, `expect`, `require`, all default Node.js globals and all
 // ES2015 built-ins to be used inside of a `jest.mock` factory.
@@ -183,6 +186,21 @@ function getReferencesOutsideFunctions(
   return [...ids];
 }
 
+// What the value of a variable reads: its `init`, and the default values and
+// computed keys of a destructuring pattern.
+function getReferencesOfDeclarator(
+  declarator: NodePath<VariableDeclarator>,
+): Array<NodePath<Identifier>> {
+  const init = declarator.get('init') as NodePath<Expression>;
+  const ids = new Set(getReferencesOutsideFunctions(init));
+  const pattern = declarator.get('id');
+  if (!pattern.isIdentifier()) {
+    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+    pattern.traverse(ReferenceOutsideFunctionsVisitor, {ids});
+  }
+  return [...ids];
+}
+
 const TYPE_ONLY_WRAPPERS = new Set<string>([
   'TSAsExpression',
   'TSNonNullExpression',
@@ -209,6 +227,9 @@ function isConstant(binding: Binding): boolean {
   );
 }
 
+// Constants that a factory uses and that move above a value that they read.
+const constantsAboveTheirDependencies = new WeakSet<VariableDeclarator>();
+
 // Collects a variable that a constant reads, and all that it reads in turn.
 // Returns `false` if one of them has no value at the top of the block, such as
 // a class or an import, so that none of them moves.
@@ -224,6 +245,9 @@ function collectDependencies(
       declarator.isCatchClause()
     );
   }
+  if (constantsAboveTheirDependencies.has(declarator.node)) {
+    return false;
+  }
   if (hoistedVariables.has(declarator.node) || collected.has(declarator.node)) {
     return true;
   }
@@ -232,8 +256,7 @@ function collectDependencies(
   }
   collected.add(declarator.node);
 
-  const init = declarator.get('init') as NodePath<Expression>;
-  return getReferencesOutsideFunctions(init).every(id => {
+  return getReferencesOfDeclarator(declarator).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
     assertIsNotVariableOfSwitch(dependency, id);
     return !dependency || collectDependencies(dependency, collected);
@@ -255,8 +278,7 @@ function hoistVariable(binding: Binding): boolean {
   }
   hoistedVariables.add(declarator.node);
 
-  const init = declarator.get('init') as NodePath<Expression>;
-  for (const id of getReferencesOutsideFunctions(init)) {
+  for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
     assertIsNotVariableOfSwitch(dependency, id);
     const collected = new Set<VariableDeclarator>();
@@ -264,6 +286,8 @@ function hoistVariable(binding: Binding): boolean {
       for (const node of collected) {
         hoistedVariables.add(node);
       }
+    } else if (dependency) {
+      constantsAboveTheirDependencies.add(declarator.node);
     }
   }
   return true;
@@ -276,6 +300,363 @@ const FUNCTIONS = Object.create(null) as Record<
     jestGlobalsReferences: JestGlobalsReferences,
   ) => boolean
 >;
+
+// An import transform replaces a use of an import. `_a.default` reads a
+// variable that is set below the hoisted call, `_a().default` loads the module.
+function readsVariableOfImport(
+  id: Identifier,
+  replacement: Node,
+  keepsImports: boolean,
+): boolean {
+  const expression = withoutTypeOnlyWrappers(replacement as Expression);
+  if (expression === id) {
+    return !keepsImports;
+  }
+  // A called import becomes `(0, _a.name)`.
+  let root =
+    expression.type === 'SequenceExpression'
+      ? expression.expressions.at(-1)!
+      : expression;
+  while (root.type === 'MemberExpression') {
+    root = root.object;
+  }
+  return root.type === 'Identifier';
+}
+
+// The methods that change an array, a `Map` or a `Set`. What any other method
+// does to its object is not known, and most only read it.
+const CHANGING_METHODS = new Set<string>([
+  'add',
+  'clear',
+  'copyWithin',
+  'delete',
+  'fill',
+  'pop',
+  'push',
+  'reverse',
+  'set',
+  'shift',
+  'sort',
+  'splice',
+  'unshift',
+]);
+
+function isCallOfChangingMethod(callee: Node): boolean {
+  return (
+    (callee.type === 'MemberExpression' ||
+      callee.type === 'OptionalMemberExpression') &&
+    !callee.computed &&
+    callee.property.type === 'Identifier' &&
+    CHANGING_METHODS.has(callee.property.name)
+  );
+}
+
+// `p.a = 1`, `[p.a] = values`, `p.list.push(1)`, `delete p.a` and
+// `Object.assign(p, values)` for a reference `p`.
+function writesThroughReference(reference: NodePath): boolean {
+  let target = reference;
+  while (
+    (target.parentPath?.isMemberExpression() === true ||
+      target.parentPath?.isOptionalMemberExpression() === true) &&
+    target.key === 'object'
+  ) {
+    target = target.parentPath;
+  }
+  const {parentPath} = target;
+  if (
+    !parentPath?.isCallExpression() &&
+    !parentPath?.isOptionalCallExpression()
+  ) {
+    return target !== reference && isWrittenTo(target);
+  }
+  const isAssigned =
+    target.key === 0 &&
+    getStaticPath(parentPath.node.callee)?.join('.') === 'Object.assign';
+  return (
+    isAssigned ||
+    (target.key === 'callee' && isCallOfChangingMethod(target.node))
+  );
+}
+
+// Code between an object or an array and the call can fill it, as in
+// `const paths = {}; paths.a = './a';`, and that code stays below the call.
+function findUseAboveCall(
+  moduleName: NodePath,
+  collectedBindings: Array<Binding>,
+): string | undefined {
+  const callStart = moduleName.getStatementParent()?.node.start;
+  const collected = new Set(
+    collectedBindings.map(binding => binding.path.node),
+  );
+  for (const binding of collectedBindings) {
+    const declarator = binding.path.node;
+    if (
+      declarator.type !== 'VariableDeclarator' ||
+      (declarator.init?.type !== 'ObjectExpression' &&
+        declarator.init?.type !== 'ArrayExpression')
+    ) {
+      continue;
+    }
+    const isUsedAbove = binding.referencePaths.some(reference => {
+      const {start} = reference.node;
+      const user = reference.findParent(
+        path =>
+          hoistedStatements.has(path.node) ||
+          (path.isVariableDeclarator() && collected.has(path.node)),
+      );
+      return (
+        !user &&
+        start != null &&
+        callStart != null &&
+        declarator.end != null &&
+        start > declarator.end &&
+        start < callStart
+      );
+    });
+    const isChangedByFunction = binding.referencePaths
+      .filter(writesThroughReference)
+      .some(
+        reference =>
+          reference.findParent(path => path.isFunctionDeclaration()) != null,
+      );
+    if (isChangedByFunction) {
+      return (
+        `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
+        'a function of the file changes. The hoisted call can run before that function.\n' +
+        'Use a string, a constant that only the call uses, ' +
+        'or `jest.doMock`, which is not hoisted.\n'
+      );
+    }
+    if (isUsedAbove) {
+      return (
+        `The module name of \`jest.mock()\` uses \`${binding.identifier.name}\`, which ` +
+        'the code above the call also uses. The hoisted call runs before that code.\n' +
+        'Use a string, a constant that only the call uses, ' +
+        'or `jest.doMock`, which is not hoisted.\n'
+      );
+    }
+  }
+  return undefined;
+}
+
+type PlaceOfVar = 'block of the call' | 'other block';
+
+// A `var` is in the scope of its function, but gets its value in the block
+// that declares it. Another plugin makes one of a `const` for old targets.
+function getBlockOfVar(
+  binding: Binding,
+  moduleName: NodePath,
+): PlaceOfVar | undefined {
+  const declaration = binding.path.parentPath;
+  const functionScope =
+    moduleName.scope.getFunctionParent() ?? moduleName.scope.getProgramParent();
+  if (
+    binding.kind !== 'var' ||
+    binding.scope !== functionScope ||
+    !declaration?.isVariableDeclaration()
+  ) {
+    return undefined;
+  }
+  const container = declaration.parentPath.isExportNamedDeclaration()
+    ? declaration.parentPath.parentPath
+    : declaration.parentPath;
+  const functionPath = binding.scope.path;
+  const isBodyOfFunction =
+    functionPath.isFunction() && container.parentPath === functionPath;
+  if (container === functionPath || isBodyOfFunction) {
+    return undefined;
+  }
+  if (moduleName.findParent(path => path === container) == null) {
+    return 'other block';
+  }
+  // The head of a loop sets its variable before each run of the body.
+  if (container.isFor()) {
+    return undefined;
+  }
+  return container === moduleName.scope.path ? 'block of the call' : undefined;
+}
+
+// A `var` that moves to the top of its block must not read a `const` of a
+// block, which stays in place.
+function readsVariableOfBlock(binding: Binding): boolean {
+  const declarator = binding.path;
+  if (!declarator.isVariableDeclarator()) {
+    return false;
+  }
+  const functionPath = binding.scope.path;
+  return getReferencesOfDeclarator(declarator).some(id => {
+    const dependency = id.scope.getBinding(id.node.name);
+    return (
+      dependency != null &&
+      dependency.scope !== binding.scope &&
+      dependency.scope.path.findParent(path => path === functionPath) != null
+    );
+  });
+}
+
+// Whether the call is in a conditional statement that is directly in the
+// block of `scope`, with no function in between.
+function isInConditionalOfScope(moduleName: NodePath, scope: Scope): boolean {
+  for (let path = moduleName.parentPath; path; path = path.parentPath) {
+    if (path.isFunction() || path.isClass()) {
+      return false;
+    }
+    if (
+      path.parentPath?.isBlock() === true &&
+      path.parentPath.scope === scope
+    ) {
+      return isConditional(path.node);
+    }
+  }
+  return false;
+}
+
+function getReferencedIdentifiers(path: NodePath): Set<NodePath<Identifier>> {
+  const ids = new Set<NodePath<Identifier>>();
+  if (path.isReferencedIdentifier()) {
+    ids.add(path as NodePath<Identifier>);
+  } else {
+    // @ts-expect-error: ReferencedIdentifier and denylist are not known on visitors
+    path.traverse(IDVisitor, {ids});
+  }
+  return ids;
+}
+
+// The module name runs with the hoisted call, so a variable of the same scope
+// that it uses must move with the call.
+function hoistVariablesOfModuleName(moduleName: NodePath): void {
+  const checkedFunctions = new Set<Node>();
+
+  // A function of the same scope that the module name can call runs with the
+  // hoisted call, so what it reads needs a value there too.
+  function hoistVariablesOfFunction(fn: NodePath): void {
+    if (checkedFunctions.has(fn.node)) {
+      return;
+    }
+    checkedFunctions.add(fn.node);
+    for (const id of getReferencedIdentifiers(fn)) {
+      hoistVariableOfIdentifier(id);
+    }
+  }
+
+  function hoistVariableOfIdentifier(id: NodePath<Identifier>): void {
+    const {name} = id.node;
+    const binding = id.scope.getBinding(name);
+    if (!binding || COVERAGE_VARIABLE.test(name)) {
+      return;
+    }
+    if (
+      binding.scope === moduleName.scope &&
+      binding.path.isFunctionDeclaration()
+    ) {
+      hoistVariablesOfFunction(binding.path);
+      return;
+    }
+    const blockOfVar = getBlockOfVar(binding, moduleName);
+    const loop = binding.path.parentPath?.parentPath;
+    // A conditional statement that holds only hoisted calls moves as a whole,
+    // above the variables of the block that holds it.
+    const isAboveConditional =
+      binding.scope !== moduleName.scope &&
+      binding.path.isVariableDeclarator() &&
+      isInConditionalOfScope(moduleName, binding.scope);
+    if (
+      blockOfVar == null &&
+      ((!isAboveConditional && binding.scope !== moduleName.scope) ||
+        binding.kind === 'param' ||
+        // A function declaration has its value at the top of its scope.
+        binding.kind === 'hoisted' ||
+        // The call stays within the loop or the `catch` that declares these.
+        binding.path.isCatchClause() ||
+        (loop?.isFor() === true &&
+          moduleName.findParent(path => path === loop) != null))
+    ) {
+      return;
+    }
+
+    // An import has a value at the top when the output keeps ES modules,
+    // which is known in `post`.
+    if (binding.kind === 'module') {
+      const program = binding.scope.getProgramParent().path.node as Program;
+      const imports = importsInModuleNames.get(program) ?? [];
+      // TypeScript replaces a type assertion with the identifier in it, and
+      // the import transform then replaces what is in the place of both.
+      let path: NodePath = id;
+      while (
+        path.parentPath != null &&
+        TYPE_ONLY_WRAPPERS.has(path.parentPath.node.type)
+      ) {
+        path = path.parentPath;
+      }
+      importsInModuleNames.set(program, [...imports, {id: id.node, path}]);
+      return;
+    }
+
+    const collected = new Set<VariableDeclarator>();
+    if (
+      blockOfVar !== 'other block' &&
+      binding.path.isVariableDeclarator() &&
+      collectDependencies(binding, collected)
+    ) {
+      const collectedBindings = Object.values(binding.scope.bindings).filter(
+        dependency => collected.has(dependency.path.node as VariableDeclarator),
+      );
+      const canMove = collectedBindings.every(
+        dependency =>
+          getBlockOfVar(dependency, moduleName) !== 'other block' &&
+          !readsVariableOfBlock(dependency),
+      );
+      if (canMove) {
+        const useAboveCall = findUseAboveCall(moduleName, collectedBindings);
+        // A conditional statement with other code stays in place, below the
+        // code that fills the object. One that moves is checked in `post`.
+        if (useAboveCall != null && isAboveConditional) {
+          return;
+        }
+        if (useAboveCall != null) {
+          throw id.buildCodeFrameError(useAboveCall, ReferenceError);
+        }
+        for (const node of collected) {
+          hoistedVariables.add(node);
+        }
+        for (const dependency of collectedBindings) {
+          const init = dependency.path.get('init');
+          if (Array.isArray(init)) {
+            continue;
+          }
+          if (init.isFunction()) {
+            hoistVariablesOfFunction(init);
+            continue;
+          }
+          // `{name: () => base}`: the module name can call such a function.
+          init.traverse({
+            Function(fn) {
+              hoistVariablesOfFunction(fn);
+              fn.skip();
+            },
+          });
+        }
+        return;
+      }
+    }
+    // The check of the conditional statement in `post` reports this one.
+    if (isAboveConditional) {
+      return;
+    }
+
+    throw id.buildCodeFrameError(
+      `The module name of \`jest.mock()\` uses \`${name}\`, which has no ` +
+        'value yet where the hoisted call runs.\n' +
+        'Use a string, a constant with a literal value, ' +
+        'or `jest.doMock`, which is not hoisted.\n',
+      ReferenceError,
+    );
+  }
+
+  for (const id of getReferencedIdentifiers(moduleName)) {
+    hoistVariableOfIdentifier(id);
+  }
+}
 
 FUNCTIONS.mock = (args, jestGlobalsReferences) => {
   if (args.length === 1) {
@@ -292,6 +673,15 @@ FUNCTIONS.mock = (args, jestGlobalsReferences) => {
     }
 
     assertDoesNotAssignToJestGlobals(moduleFactory);
+    hoistVariablesOfModuleName(args[0]);
+    if (!args[0].isStringLiteral()) {
+      const statement = args[0].findParent(path =>
+        path.isExpressionStatement(),
+      );
+      if (statement) {
+        statementsWithComputedModuleName.add(statement.node);
+      }
+    }
 
     const ids = new Set<NodePath<Identifier>>();
     const parentScope = moduleFactory.parentPath.scope;
@@ -928,7 +1318,7 @@ function findOtherCode(node: Node): Node | undefined {
 // is `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`.
 type SiblingVariable = {
   path: Array<string>;
-  kind: 'declared' | 'set';
+  kind: 'called' | 'declared' | 'set';
   requiredModule?: string;
 };
 
@@ -1046,10 +1436,7 @@ function getPropertyNames(node: Node): Array<string> | null {
 
 // `['process', 'env', 'MOCK']` for `process.env.MOCK = '1'`, for
 // `delete process.env.MOCK` and for `Object.assign(process.env, {MOCK: '1'})`.
-function getPathsThatNodeSets(
-  node: Node,
-  t: typeof babelCore.types,
-): Array<Array<string>> {
+function getPathsThatNodeSets(node: Node): Array<Array<string>> {
   let target: Node | undefined;
   if (node.type === 'AssignmentExpression') {
     target = node.left;
@@ -1073,10 +1460,34 @@ function getPathsThatNodeSets(
   if (!target) {
     return [];
   }
+  return getPathsOfTarget(target);
+}
+
+// The paths that an assignment to `target` sets, also those in a
+// destructuring pattern: `({a: process.env.MOCK} = values)`.
+function getPathsOfTarget(assigned: Node): Array<Array<string>> {
+  let target = assigned;
+  while (target.type === 'AssignmentPattern' || target.type === 'RestElement') {
+    target =
+      target.type === 'AssignmentPattern' ? target.left : target.argument;
+  }
   const path = getStaticPath(target);
-  return path
-    ? [path]
-    : Object.keys(t.getBindingIdentifiers(target)).map(name => [name]);
+  if (path) {
+    return [path];
+  }
+  if (target.type === 'ObjectPattern') {
+    return target.properties.flatMap(property =>
+      getPathsOfTarget(
+        property.type === 'RestElement' ? property.argument : property.value,
+      ),
+    );
+  }
+  if (target.type === 'ArrayPattern') {
+    return target.elements.flatMap(element =>
+      element ? getPathsOfTarget(element) : [],
+    );
+  }
+  return [];
 }
 
 // At the top of its block a statement runs above every statement next to it:
@@ -1085,6 +1496,7 @@ function getSiblingVariables(
   statement: NodePath,
   getterName: string,
   t: typeof babelCore.types,
+  withMethodCalls = false,
 ): Array<SiblingVariable> {
   const siblings = statement.container as Array<Node>;
   const variables = siblings
@@ -1098,9 +1510,21 @@ function getSiblingVariables(
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
       variables.push(...getDeclaredVariables(node, t));
     }
-    for (const path of getPathsThatNodeSets(node, t)) {
+    for (const path of getPathsThatNodeSets(node)) {
       if (!shadowed.has(path[0])) {
         variables.push({kind: 'set', path});
+      }
+    }
+    // A method can change its object, as `list.push('./a')` does.
+    if (
+      withMethodCalls &&
+      (node.type === 'CallExpression' ||
+        node.type === 'OptionalCallExpression') &&
+      isCallOfChangingMethod(node.callee)
+    ) {
+      const path = getStaticPath((node.callee as MemberExpression).object);
+      if (path && !shadowed.has(path[0])) {
+        variables.push({kind: 'called', path});
       }
     }
     const keys = t.VISITOR_KEYS[node.type] ?? [];
@@ -1203,6 +1627,28 @@ function overlaps(path: Array<string>, other: Array<string>): boolean {
   return path.slice(0, length).every((name, index) => name === other[index]);
 }
 
+// `list[0]` and `config.dir` read what `list.push()` and `config.load()` can
+// change. A call such as `path.join()` after `path.resolve()` does not.
+function readsObjectOfMethodCall(
+  object: Array<string>,
+  path: Array<string>,
+  node: Node,
+  parent: Node | null,
+): boolean {
+  const isCallee =
+    (parent?.type === 'CallExpression' ||
+      parent?.type === 'OptionalCallExpression') &&
+    parent.callee === node;
+  // A method cannot change a string, so `name` alone is not such a read.
+  const isProperty = node.type !== 'Identifier';
+  return (
+    isProperty &&
+    !isCallee &&
+    path.length <= object.length + 1 &&
+    overlaps(object, path)
+  );
+}
+
 type UseOfSiblingVariable = {node: Node; variable: SiblingVariable};
 
 function findUseOfSiblingVariable(
@@ -1229,7 +1675,11 @@ function findUseOfSiblingVariable(
           (t.isReferenced(node, parent) || setsVariable(parent, node)));
       const variable =
         isUse && !shadowed.has(path[0])
-          ? variables.find(candidate => overlaps(candidate.path, path))
+          ? variables.find(candidate =>
+              candidate.kind === 'called'
+                ? readsObjectOfMethodCall(candidate.path, path, node, parent)
+                : overlaps(candidate.path, path),
+            )
           : undefined;
       if (variable) {
         use = {node, variable};
@@ -1269,6 +1719,9 @@ function describeUse({kind, path, requiredModule}: SiblingVariable): string {
     return `it uses a value from \`${requiredModule}\`, which is loaded in the same block`;
   }
   const name = path.join('.');
+  if (kind === 'called') {
+    return `it uses \`${name}\`, and the code above it calls a method of \`${name}\``;
+  }
   return kind === 'declared'
     ? `it uses \`${name}\`, which is declared in the same block`
     : `it uses \`${name}\`, which the code above it sets`;
@@ -1485,6 +1938,24 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     // in `post` to make sure we come after an import transform and can unshift above the `require`s
     post({path: program}) {
+      const keepsImports = program.node.body.some(
+        statement => statement.type === 'ImportDeclaration',
+      );
+      const importInModuleName = (
+        importsInModuleNames.get(program.node) ?? []
+      ).find(({id, path}) =>
+        readsVariableOfImport(id, path.node, keepsImports),
+      );
+      if (importInModuleName) {
+        throw program.hub.buildError(
+          importInModuleName.id,
+          `The module name of \`jest.mock()\` uses \`${importInModuleName.id.name}\`, ` +
+            'which is imported. The import is loaded below the hoisted call.\n' +
+            'Use a string, or `jest.doMock`, which is not hoisted.\n',
+          ReferenceError,
+        );
+      }
+
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
       const stack: Array<Item> = [{calls: [], vars: []}];
@@ -1636,6 +2107,30 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
                   t,
                   'call',
                 ),
+                ReferenceError,
+              );
+            }
+          }
+
+          // A module name can read a value that the code above the call sets,
+          // as in `process.env.FILE = 'a'; jest.mock(process.env.FILE, ...)`,
+          // or an object that it fills with a method call.
+          if (
+            getterName != null &&
+            statementsWithComputedModuleName.has(mockStmt.node)
+          ) {
+            const use = findUseOfSiblingVariable(
+              statement.node,
+              getSiblingVariables(statement, getterName, t, true).filter(
+                variable => variable.kind !== 'declared',
+              ),
+              t,
+            );
+            if (use) {
+              throw statement.hub.buildError(
+                use.node.loc ? use.node : statement.node,
+                `\`jest.mock\` is hoisted to the top of its block. This call cannot be hoisted: ${describeUse(use.variable)}.\n` +
+                  'Use a string, or `jest.doMock`, which is not hoisted.\n',
                 ReferenceError,
               );
             }
