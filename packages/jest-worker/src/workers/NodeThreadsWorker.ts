@@ -338,7 +338,14 @@ export default class ExperimentalWorker
     }
 
     this._isRequestSent = true;
-    this._worker.postMessage(this._request);
+    try {
+      this._worker.postMessage(this._request);
+    } catch (error: any) {
+      // Cleared first, as `_onProcessEnd` checks the memory use of a child that
+      // had a request, and this one never reached the child.
+      this._request = null;
+      this._onProcessEnd(error, null);
+    }
   }
 
   getWorkerId(): number {

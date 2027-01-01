@@ -531,8 +531,15 @@ export default class ChildProcessWorker
     }
 
     this._isRequestSent = true;
-    // eslint-disable-next-line @typescript-eslint/no-empty-function
-    this._child.send(this._request, () => {});
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-empty-function
+      this._child.send(this._request, () => {});
+    } catch (error: any) {
+      // Cleared first, as `_onProcessEnd` checks the memory use of a child that
+      // had a request, and this one never reached the child.
+      this._request = null;
+      this._onProcessEnd(error, null);
+    }
   }
 
   waitForExit(): Promise<void> {
