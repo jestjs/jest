@@ -91,6 +91,46 @@ test('does not change the config object', async () => {
   expect(config).toEqual(copy);
 });
 
+test('returns a copy that can be changed', async () => {
+  const config = {
+    globals: {nested: {value: 1}},
+    projects: ['<rootDir>/a'],
+    rootDir,
+  };
+  const copy = structuredClone(config);
+
+  const loaded = await loadConfig(config);
+  loaded.projects!.push('<rootDir>/b');
+  (loaded.globals!.nested as {value: number}).value = 2;
+
+  expect(config).toEqual(copy);
+});
+
+test('keeps functions and class instances in the options of a reporter', async () => {
+  const onDone = () => {};
+  const startTime = new Date();
+
+  const config = await loadConfig({
+    reporters: [['<rootDir>/reporter.js', {onDone, startTime}]],
+    rootDir,
+  });
+
+  const options = config.reporters![0][1] as Record<string, unknown>;
+  expect(options.onDone).toBe(onDone);
+  expect(options.startTime).toBe(startTime);
+});
+
+test.each([
+  ['a function', () => ({verbose: true})],
+  ['a promise', Promise.resolve({verbose: true})],
+  ['a URL', new URL('file:///jest.config.js')],
+  ['null', null],
+])('rejects %s', async (_, config) => {
+  await expect(loadConfig(config as Config.InitialOptions)).rejects.toThrow(
+    '`loadConfig` needs a path or a config object',
+  );
+});
+
 describe('merging the preset', () => {
   const config: Config.InitialOptions = {
     moduleNameMapper: {
@@ -133,7 +173,7 @@ describe('merging the preset', () => {
     ]);
   });
 
-  test('normalizes to the same options as the config it started from', async () => {
+  test('normalizes to the same options as the config object it started from', async () => {
     const fromLoaded = await normalize(await loadConfig(config), argv);
     const fromUser = await normalize(config, argv);
 

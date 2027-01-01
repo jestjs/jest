@@ -45,10 +45,14 @@ describe('ConfigLoader', () => {
 });
 
 describe('loadConfig', () => {
-  test('takes a path, a config or nothing, and resolves with a config', () => {
-    expect(loadConfig()).type.toBe<Promise<Config>>();
-    expect(loadConfig('./jest.config.js')).type.toBe<Promise<Config>>();
-    expect(loadConfig({preset: 'some-preset'})).type.toBe<Promise<Config>>();
+  test('takes a path, a config or nothing, and resolves with a config that has a `rootDir`', () => {
+    type LoadedConfig = import('@jest/types').Config.InitialOptionsWithRootDir;
+
+    expect(loadConfig()).type.toBe<Promise<LoadedConfig>>();
+    expect(loadConfig('./jest.config.js')).type.toBe<Promise<LoadedConfig>>();
+    expect(loadConfig({preset: 'some-preset'})).type.toBe<
+      Promise<LoadedConfig>
+    >();
     expect(loadConfig).type.not.toBeCallableWith(() => ({verbose: true}));
   });
 });
