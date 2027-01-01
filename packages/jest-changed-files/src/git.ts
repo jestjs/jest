@@ -16,8 +16,10 @@ const findChangedFilesUsingCommand = async (
 ): Promise<Array<string>> => {
   const stdout = await runCommand('git', args, {cwd});
 
+  // Without `-z`, Git quotes names with non-ASCII characters, such as
+  // "a\303\261o.js".
   return stdout
-    .split('\n')
+    .split('\0')
     .filter(s => s !== '')
     .map(changedPath => path.resolve(cwd, changedPath));
 };
@@ -35,6 +37,7 @@ const adapter: SCMAdapter = {
       return findChangedFilesUsingCommand(
         [
           'show',
+          '-z',
           '--name-only',
           '--pretty=format:',
           'HEAD',
@@ -49,6 +52,7 @@ const adapter: SCMAdapter = {
         findChangedFilesUsingCommand(
           [
             'diff',
+            '-z',
             '--name-only',
             `${changedSince}...HEAD`,
             '--',
@@ -57,12 +61,13 @@ const adapter: SCMAdapter = {
           cwd,
         ),
         findChangedFilesUsingCommand(
-          ['diff', '--cached', '--name-only', '--', ...includePaths],
+          ['diff', '-z', '--cached', '--name-only', '--', ...includePaths],
           cwd,
         ),
         findChangedFilesUsingCommand(
           [
             'ls-files',
+            '-z',
             '--other',
             '--modified',
             '--exclude-standard',
@@ -76,12 +81,13 @@ const adapter: SCMAdapter = {
     }
     const [staged, unstaged] = await Promise.all([
       findChangedFilesUsingCommand(
-        ['diff', '--cached', '--name-only', '--', ...includePaths],
+        ['diff', '-z', '--cached', '--name-only', '--', ...includePaths],
         cwd,
       ),
       findChangedFilesUsingCommand(
         [
           'ls-files',
+          '-z',
           '--other',
           '--modified',
           '--exclude-standard',
