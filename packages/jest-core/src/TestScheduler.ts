@@ -123,6 +123,18 @@ class TestScheduler {
     tests: Array<Test>,
     watcher: TestWatcher,
   ): Promise<AggregatedResult> {
+    try {
+      return await this._runTests(tests, watcher);
+    } catch (error) {
+      this._dispatcher.releaseOutput();
+      throw error;
+    }
+  }
+
+  private async _runTests(
+    tests: Array<Test>,
+    watcher: TestWatcher,
+  ): Promise<AggregatedResult> {
     bailedSchedulers.delete(this);
     await this._setupReporters(tests);
 
