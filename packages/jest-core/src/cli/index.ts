@@ -13,7 +13,6 @@ import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import type {AggregatedResult, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
-import type {ChangedFilesPromise} from 'jest-changed-files';
 import {readConfigs} from 'jest-config';
 import type {IHasteMap} from 'jest-haste-map';
 import Runtime from 'jest-runtime';
@@ -26,15 +25,16 @@ import getProjectNamesMissingWarning from '../getProjectNamesMissingWarning';
 import getSelectProjectsMessage from '../getSelectProjectsMessage';
 import createContext from '../lib/createContext';
 import exitAndWait from '../lib/exitAndWait';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from '../lib/getResultsOrExit';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
 import runJest from '../runJest';
-import type {Filter} from '../types';
+import type {ChangedFilesResult, Filter} from '../types';
 import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
-
-type OnCompleteCallback = (results: AggregatedResult) => void | undefined;
 
 export async function runCLI(
   argv: Config.Argv,
@@ -97,18 +97,14 @@ export async function runCLI(
     );
   }
 
-  let results: AggregatedResult | undefined;
-  await _run10000(
+  const results = await _run10000(
     globalConfig,
     configsOfProjectsToRun,
     hasDeprecationWarnings,
     outputStream,
-    r => {
-      results = r;
-    },
   );
 
-  if (argv.watch || argv.watchAll) {
+  if (globalConfig.watch || globalConfig.watchAll) {
     // If in watch mode, return the promise that will never resolve.
     // If the watch mode is interrupted, watch should handle the process
     // shutdown.
@@ -191,11 +187,11 @@ const _run10000 = async (
   configs: Array<Config.ProjectConfig>,
   hasDeprecationWarnings: boolean,
   outputStream: WriteStream,
-  onComplete: OnCompleteCallback,
-) => {
+): Promise<AggregatedResult | undefined> => {
   // Queries to hg/git can take a while, so we need to start the process
   // as soon as possible, so by the time we need the result it's already there.
   const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+  void exitIfChangedFilesFailed(changedFilesPromise);
   if (changedFilesPromise) {
     performance.mark('jest/getChangedFiles:start');
     changedFilesPromise.finally(() => {
@@ -251,16 +247,16 @@ const _run10000 = async (
       hasteMapInstances,
       filter,
     );
-  } else {
-    await runWithoutWatch(
-      globalConfig,
-      contexts,
-      outputStream,
-      onComplete,
-      changedFilesPromise,
-      filter,
-    );
+    return undefined;
   }
+
+  return runWithoutWatch(
+    globalConfig,
+    contexts,
+    outputStream,
+    changedFilesPromise,
+    filter,
+  );
 };
 
 const runWatch = async (
@@ -304,25 +300,26 @@ const runWithoutWatch = async (
   globalConfig: Config.GlobalConfig,
   contexts: Array<TestContext>,
   outputStream: WriteStream,
-  onComplete: OnCompleteCallback,
-  changedFilesPromise?: ChangedFilesPromise,
+  changedFilesPromise?: Promise<ChangedFilesResult>,
   filter?: Filter,
-) => {
-  const startRun = async (): Promise<void | null> => {
+): Promise<AggregatedResult> => {
+  const run = async (): Promise<AggregatedResult> => {
     if (!globalConfig.listTests) {
       preRunMessagePrint(outputStream);
     }
-    return runJest({
+    const outcome = await runJest({
       changedFilesPromise,
       contexts,
       failedTestsCache: undefined,
       filter,
       globalConfig,
-      onComplete,
       outputStream,
-      startRun,
+      startRun: async () => {
+        await run();
+      },
       testWatcher: new TestWatcher({isWatchMode: false}),
     });
+    return getResultsOrExit(outcome, globalConfig, outputStream);
   };
-  return startRun();
+  return run();
 };

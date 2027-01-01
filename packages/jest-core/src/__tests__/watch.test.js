@@ -11,6 +11,7 @@ import chalk from 'chalk';
 import {TestPathPatterns} from '@jest/pattern';
 import {JestHook, KEYS, TestWatcher} from 'jest-watcher';
 
+const exitMock = jest.fn();
 const runJestMock = jest.fn();
 const watchPluginPath = `${__dirname}/__fixtures__/watchPlugin`;
 const watchPlugin2Path = `${__dirname}/__fixtures__/watchPlugin2`;
@@ -42,6 +43,7 @@ jest.mock(
 );
 
 jest.doMock('chalk', () => new chalk.Instance({level: 0}));
+jest.doMock('exit-x', () => exitMock);
 jest.doMock(
   '../runJest',
   () =>
@@ -51,13 +53,19 @@ jest.doMock(
       const pendingRun = runJestMock.apply(null, args);
 
       if (pendingRun instanceof Promise) {
-        return pendingRun.then(() => onComplete(results));
+        return pendingRun.then(outcome => {
+          if (outcome) {
+            return outcome;
+          }
+          onComplete(results);
+          return {kind: 'completed', results};
+        });
       }
 
       // Call the callback
       onComplete(results);
 
-      return Promise.resolve();
+      return Promise.resolve({kind: 'completed', results});
     },
 );
 
@@ -190,6 +198,27 @@ describe('Watch mode flows', () => {
         JSON.stringify(new TestWatcher({isWatchMode: true})),
       ),
     });
+  });
+
+  it('exits with 1 and suggests `--watchAll` without a repository', async () => {
+    exitMock.mockClear();
+    const stderrWrite = jest
+      .spyOn(process.stderr, 'write')
+      .mockReturnValue(true);
+    runJestMock.mockResolvedValue({kind: 'no-repository', message: ''});
+
+    try {
+      await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect(stderrWrite).toHaveBeenCalledWith(
+        expect.stringContaining('please use --watchAll'),
+      );
+      expect(exitMock).toHaveBeenCalledTimes(1);
+      expect(exitMock).toHaveBeenCalledWith(1);
+    } finally {
+      stderrWrite.mockRestore();
+    }
   });
 
   it('Runs Jest once by default and shows usage', async () => {
@@ -885,6 +914,67 @@ describe('Watch mode flows', () => {
     expect(runJestMock).toHaveBeenCalledTimes(1);
     stdin.emit(KEYS.ENTER);
     expect(runJestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('Pressing "q" stops a run that an `onTestRunComplete` hook started, then quits', async () => {
+    const pluginPath = `${__dirname}/__fixtures__/plugin_path_run_from_hook`;
+    let startRunFromHook;
+    jest.doMock(
+      pluginPath,
+      () =>
+        class WatchPlugin {
+          apply(hooks) {
+            hooks.onTestRunComplete(() => {
+              const startRun = startRunFromHook;
+              startRunFromHook = undefined;
+              startRun?.();
+            });
+          }
+
+          getUsageInfo() {
+            return {key: 's', prompt: 'run the tests again after a run'};
+          }
+
+          async run(_, updateConfigAndRun) {
+            startRunFromHook = updateConfigAndRun;
+          }
+        },
+      {virtual: true},
+    );
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+
+    try {
+      await watch(
+        {...globalConfig, watchPlugins: [{config: {}, path: pluginPath}]},
+        contexts,
+        pipe,
+        hasteMapInstances,
+        stdin,
+      );
+      stdin.emit('s');
+      await nextTick();
+
+      const runFromHook = Promise.withResolvers();
+      runJestMock
+        .mockImplementationOnce(() => {})
+        .mockImplementationOnce(() => runFromHook.promise);
+      stdin.emit(KEYS.ENTER);
+      expect(runJestMock).toHaveBeenCalledTimes(3);
+
+      stdin.emit('q');
+      expect(runJestMock.mock.calls[2][0].testWatcher.isInterrupted()).toBe(
+        true,
+      );
+      expect(exit).not.toHaveBeenCalled();
+
+      runFromHook.resolve();
+      await nextTick();
+      await nextTick();
+      stdin.emit('q');
+      expect(exit).toHaveBeenCalledWith(0);
+    } finally {
+      exit.mockRestore();
+    }
   });
 
   describe('a file change during a run', () => {

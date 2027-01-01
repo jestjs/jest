@@ -136,7 +136,7 @@ it('does not report child_process using unref', () => {
 it('does not report worker using unref', () => {
   // The test here is basically that it exits cleanly without reporting anything (does not need `until`)
   const {stderr} = runJest('detect-open-handles', [
-    'worker',
+    '__tests__/worker',
     '--detectOpenHandles',
   ]);
   const textAfterTest = getTextAfterTest(stderr);

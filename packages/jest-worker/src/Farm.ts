@@ -110,44 +110,49 @@ export default class Farm {
   }
 
   private _process(workerId: number): Farm {
-    if (this._isLocked(workerId)) {
-      return this;
-    }
+    while (!this._isLocked(workerId)) {
+      const task = this._taskQueue.dequeue(workerId);
 
-    const task = this._taskQueue.dequeue(workerId);
-
-    if (!task) {
-      return this;
-    }
-
-    if (task.request[1]) {
-      throw new Error('Queue implementation returned processed task');
-    }
-
-    // Reference the task object outside so it won't be retained by onEnd,
-    // and other properties of the task object, such as task.request can be
-    // garbage collected.
-    let taskOnEnd: OnEnd | null = task.onEnd;
-    const onEnd: OnEnd = (error, result) => {
-      if (taskOnEnd) {
-        taskOnEnd(error, result);
+      if (!task) {
+        return this;
       }
-      taskOnEnd = null;
 
-      this._unlock(workerId);
-      this._process(workerId);
-    };
+      if (task.request[1]) {
+        throw new Error('Queue implementation returned processed task');
+      }
 
-    task.request[1] = true;
+      // A task that cannot be sent ends before `_callback` returns. The loop takes
+      // the next one then, as recursion overflows the stack on a long queue.
+      let isSending = true;
 
-    this._lock(workerId);
-    this._callback(
-      workerId,
-      task.request,
-      task.onStart,
-      onEnd,
-      task.onCustomMessage,
-    );
+      // Reference the task object outside so it won't be retained by onEnd,
+      // and other properties of the task object, such as task.request can be
+      // garbage collected.
+      let taskOnEnd: OnEnd | null = task.onEnd;
+      const onEnd: OnEnd = (error, result) => {
+        if (taskOnEnd) {
+          taskOnEnd(error, result);
+        }
+        taskOnEnd = null;
+
+        this._unlock(workerId);
+        if (!isSending) {
+          this._process(workerId);
+        }
+      };
+
+      task.request[1] = true;
+
+      this._lock(workerId);
+      this._callback(
+        workerId,
+        task.request,
+        task.onStart,
+        onEnd,
+        task.onCustomMessage,
+      );
+      isSending = false;
+    }
 
     return this;
   }

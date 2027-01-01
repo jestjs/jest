@@ -7,6 +7,7 @@
 
 import type * as ProcessModule from 'node:process';
 import type * as Global from './Global';
+import type {RetriedSetup} from './TestResult';
 
 type Process = typeof ProcessModule;
 
@@ -225,6 +226,7 @@ export type TestResult = {
   duration?: number | null;
   errors: Array<FormattedError>;
   errorsDetailed: Array<MatcherResults | unknown>;
+  failedAttempts: number;
   /**
    * Whether [`test.failing()`](https://jestjs.io/docs/api#testfailingname-fn-timeout)
    * was used.
@@ -241,6 +243,7 @@ export type TestResult = {
 };
 
 export type RunResult = {
+  retriedSetups: Array<RetriedSetup>;
   unhandledErrors: Array<FormattedError>;
   unhandledErrorsDetailed: Array<Error>;
   testResults: TestResults;
@@ -290,10 +293,12 @@ export type State = {
 export type DescribeBlock = {
   type: 'describeBlock';
   children: Array<DescribeBlock | TestEntry>;
+  failedSetups: number; // attempts that were retried after a failed `beforeAll`
   hooks: Array<Hook>;
   mode: BlockMode;
   name: BlockName;
   parent?: DescribeBlock;
+  setupPassed: boolean; // whether the `beforeAll` hooks passed in the last attempt
 };
 
 export type TestError =
@@ -303,6 +308,7 @@ export type TestEntry = {
   type: 'test';
   asyncError: Exception; // Used if the test failure contains no usable stack trace
   errors: Array<TestError>;
+  failedAttempts: number; // before the last one, with `jest.retryTimes()`
   retryReasons: Array<TestError>;
   /** `undefined` once the describe block has finished. */
   fn: TestFn | undefined;

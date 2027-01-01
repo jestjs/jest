@@ -113,7 +113,6 @@ const DEFAULT_PROJECT_CONFIG: Config.ProjectConfig = {
   runner: 'jest-runner',
   runnerOptions: {},
   runtime: '/test_module_loader_path',
-  sandboxInjectedGlobals: [],
   setupFiles: [],
   setupFilesAfterEnv: [],
   skipFilter: false,

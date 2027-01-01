@@ -92,8 +92,11 @@ expect(utils.getSummary).type.not.toBeCallableWith(aggregatedResults, true);
 // utils.printDisplayName()
 
 expect(utils.printDisplayName(projectConfig)).type.toBe<string>();
+expect(
+  utils.printDisplayName({displayName: {color: 'blue', name: 'a'}}),
+).type.toBe<string>();
 expect(utils.printDisplayName).type.not.toBeCallableWith();
-expect(utils.printDisplayName).type.not.toBeCallableWith({});
+expect(utils.printDisplayName).type.not.toBeCallableWith({displayName: 'a'});
 
 // utils.relativePath()
 

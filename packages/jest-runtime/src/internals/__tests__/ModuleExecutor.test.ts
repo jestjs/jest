@@ -42,7 +42,6 @@ describe('ModuleExecutor', () => {
     return new ModuleExecutor({
       config: makeProjectConfig({
         injectGlobals: true,
-        sandboxInjectedGlobals: [],
       }),
       dynamicImport: jest.fn<ModuleExecutorOptions['dynamicImport']>(),
       environment: {global: {}} as JestEnvironment,
@@ -75,29 +74,9 @@ describe('ModuleExecutor', () => {
       const executor = makeExecutor({
         config: makeProjectConfig({
           injectGlobals: false,
-          sandboxInjectedGlobals: [],
         }),
       });
       expect(executor.injectedModuleParameters).not.toContain('jest');
-    });
-
-    test('appends sandboxInjectedGlobals', () => {
-      const executor = makeExecutor({
-        config: makeProjectConfig({
-          injectGlobals: true,
-          sandboxInjectedGlobals: ['Math', 'Reflect'],
-        }),
-      });
-      expect(executor.injectedModuleParameters).toEqual([
-        'module',
-        'exports',
-        'require',
-        '__dirname',
-        '__filename',
-        'jest',
-        'Math',
-        'Reflect',
-      ]);
     });
   });
 

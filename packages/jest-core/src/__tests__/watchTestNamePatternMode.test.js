@@ -73,7 +73,7 @@ jest.doMock(
         ],
       });
 
-      return Promise.resolve();
+      return Promise.resolve({kind: 'completed', results: {}});
     },
 );
 

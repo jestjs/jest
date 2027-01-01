@@ -173,7 +173,12 @@ const eventHandler: Circus.EventHandler = (event, state) => {
 
       if (type === 'beforeAll') {
         invariant(describeBlock, 'always present for `*All` hooks');
-        addErrorToEachTestUnderDescribe(describeBlock, error, asyncError);
+        addErrorToEachTestUnderDescribe(
+          describeBlock,
+          error,
+          asyncError,
+          state,
+        );
       } else if (type === 'afterAll') {
         // Attaching `afterAll` errors to each test makes execution flow
         // too complicated, so we'll consider them to be global.
@@ -219,6 +224,7 @@ const eventHandler: Circus.EventHandler = (event, state) => {
         event.test.retryReasons.push(...event.test.errors);
       }
       event.test.errors = [];
+      event.test.failedAttempts += 1;
       break;
     }
     case 'run_start': {
