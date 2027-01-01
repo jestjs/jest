@@ -33,6 +33,26 @@ describe('toThrow', () => {
     jestExpect(() => {}).not.toThrow();
   });
 
+  test('matches thrown values that cannot be converted to a string', () => {
+    const reason = Object.assign(Object.create(null), {code: 'OFFLINE'});
+    const fail = () => {
+      throw reason;
+    };
+
+    jestExpect(fail).toThrow();
+    jestExpect(fail).toThrow(expect.objectContaining({code: 'OFFLINE'}));
+    jestExpect(fail).not.toThrow('');
+    jestExpect(fail).not.toThrow(/./);
+  });
+
+  test('matches a rejection without calling its toString method', async () => {
+    const reason = {code: 'OFFLINE', toString: jest.fn(() => 'unavailable')};
+    await jestExpect(Promise.reject(reason)).rejects.toThrow(
+      expect.objectContaining({code: 'OFFLINE'}),
+    );
+    expect(reason.toString).not.toHaveBeenCalled();
+  });
+
   describe('substring', () => {
     it('passes', () => {
       jestExpect(() => {

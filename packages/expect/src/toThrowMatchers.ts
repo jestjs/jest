@@ -41,7 +41,7 @@ type Thrown =
   | {
       hasMessage: boolean;
       isError: false;
-      message: string;
+      message: string | undefined;
       value: any;
     };
 
@@ -61,9 +61,22 @@ const getThrown = (e: any): Thrown => {
   return {
     hasMessage,
     isError: false,
-    message: hasMessage ? e.message : String(e),
+    message: hasMessage ? e.message : undefined,
     value: e,
   };
+};
+
+// Only string and RegExp matchers need a textual form of a non-error value.
+const getThrownMessage = (thrown: Thrown | null): string | undefined => {
+  if (thrown === null || thrown.hasMessage) {
+    return thrown?.message;
+  }
+  try {
+    return String(thrown.value);
+  } catch {
+    // A value such as Object.create(null) has no string representation.
+    return undefined;
+  }
 };
 
 export const createMatcher = (
@@ -180,7 +193,8 @@ const toThrowExpectedRegExp = (
   thrown: Thrown | null,
   expected: RegExp,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && expected.test(thrown.message);
+  const received = getThrownMessage(thrown);
+  const pass = received !== undefined && expected.test(received);
 
   const message = pass
     ? () =>
@@ -416,7 +430,8 @@ const toThrowExpectedString = (
   thrown: Thrown | null,
   expected: string,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && thrown.message.includes(expected);
+  const received = getThrownMessage(thrown);
+  const pass = received !== undefined && received.includes(expected);
 
   const message = pass
     ? () =>
@@ -492,7 +507,7 @@ const formatReceived = (
     return '';
   }
 
-  if (key === 'message') {
+  if (key === 'message' && thrown.message !== undefined) {
     const message = thrown.message;
 
     if (typeof expected === 'string') {
