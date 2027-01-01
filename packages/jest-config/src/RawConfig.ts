@@ -11,7 +11,10 @@ import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
 import copyPlainValues from './copyPlainValues';
-import loadConfig, {loadPlainConfig} from './loadConfig';
+import loadConfig, {
+  type LoadConfigOptions,
+  loadPlainConfig,
+} from './loadConfig';
 import type {LoadedConfig, LoadedConfigs} from './loadConfigs';
 import {
   GLOBAL_ONLY_OPTIONS,
@@ -30,6 +33,8 @@ const NORMALIZED_CONFIG = Symbol.for('jest.NormalizedConfig');
 
 const hasMark = (value: unknown, mark: symbol) =>
   typeof value === 'object' && value !== null && mark in value;
+
+type FromOptions = Pick<LoadConfigOptions, 'cwd' | 'setNodeEnv'>;
 
 /**
  * The configs that Jest runs with.
@@ -62,7 +67,7 @@ export class NormalizedConfig {
    */
   static async from(
     config: string | Config.InitialOptions | RawConfig | NormalizedConfig,
-    options?: {cwd?: string},
+    options?: FromOptions,
   ): Promise<NormalizedConfig> {
     if (NormalizedConfig.isNormalizedConfig(config)) {
       return config;
@@ -153,19 +158,20 @@ export class RawConfig {
 
   /**
    * Resolves with the `RawConfig` of a path to a config file, or of an object
-   * with the options of one. A `RawConfig` is returned as it is. `cwd` is the
-   * one of `loadConfig`, and the `rootDir` of an object without one.
+   * with the options of one. A `RawConfig` is returned as it is. `cwd` and
+   * `setNodeEnv` are the ones of `loadConfig`. An object without a `rootDir`
+   * gets `cwd`.
    */
   static async from(
     config: string | Config.InitialOptions | RawConfig,
-    {cwd}: {cwd?: string} = {},
+    {cwd, setNodeEnv}: FromOptions = {},
   ): Promise<RawConfig> {
     if (RawConfig.isRawConfig(config)) {
       return config;
     }
     return typeof config === 'string'
-      ? loadConfig({config, cwd})
-      : loadPlainConfig(config, cwd);
+      ? loadConfig({config, cwd, setNodeEnv})
+      : loadPlainConfig(config, {cwd, setNodeEnv});
   }
 
   /** Also recognises a `RawConfig` of another copy of `jest-config`. */

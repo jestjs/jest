@@ -167,6 +167,9 @@ async function getTestEnvironments() {
 - `cwd`: the directory to load the config from, as if you started Jest there. A config file that calls `process.cwd()` still gets the directory of the current process. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
 - `overrides`: an object with options that replace the same options in the config file and in every project, as command line options do. They are applied before [presets](#preset-string), so `setupFiles` of a preset, for example, is still added. Relative paths and `<rootDir>` resolve from the `rootDir` of each project. `id` is not allowed.
+- `setNodeEnv`: whether to set `process.env.NODE_ENV` to `'test'` if it is not set. The default is `true`.
+
+The `jest` command also sets a missing `NODE_ENV`, so a config file that reads it gives the same options as in a run. `loadConfig` sets it before it loads the first config file, and it stays set in your process. Any other value is kept, also an empty string. To leave `process.env` as it is, use `loadConfig({setNodeEnv: false})`.
 
 Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`.
 
@@ -210,7 +213,7 @@ The changes do not reach the config file or the result of another `loadConfig` c
 
 ### Other forms of a config
 
-`RawConfig.from(config, {cwd})` makes a `RawConfig` from a path to a config file or from an object with options. It returns a `RawConfig` as it is. An object is loaded as if it was the config file of `cwd`:
+`RawConfig.from(config, {cwd, setNodeEnv})` makes a `RawConfig` from a path to a config file or from an object with options. It returns a `RawConfig` as it is. The options work as in `loadConfig`. An object is loaded as if it was the config file of `cwd`:
 
 ```js
 const {RawConfig, loadConfig} = require('jest');
@@ -226,7 +229,7 @@ async function addLintProject() {
 }
 ```
 
-`NormalizedConfig.from(config, {cwd})` takes the same forms and a `NormalizedConfig`, and resolves with a `NormalizedConfig`.
+`NormalizedConfig.from(config, {cwd, setNodeEnv})` takes the same forms and a `NormalizedConfig`, and resolves with a `NormalizedConfig`.
 
 A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`.
 
@@ -248,7 +251,7 @@ The result is for reading. Its options have other names and shapes than the ones
 
 `loadConfig` validates the options of the config files and `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed. It does not validate changed options of a project in `rawConfig.projects` that another copy of Jest loaded.
 
-Neither function changes `process.cwd()` or `process.env.NODE_ENV`. The `jest` command sets `NODE_ENV` to `test` if it has no value, so set it before you call `loadConfig` if your config depends on it.
+Neither function changes `process.cwd()`.
 
 Node.js caches the JavaScript and TypeScript config files that it loads. If one changes on disk, `loadConfig` returns the old config until you start a new process.
 

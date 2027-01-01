@@ -32,9 +32,14 @@ export type LoadConfigOptions = {
    * before presets are applied, as command line options do.
    */
   overrides?: Omit<Config.InitialOptions, 'id'>;
+  /**
+   * Whether to set `process.env.NODE_ENV` to `test` if it is not set, before
+   * any config is loaded, as the `jest` command does. The default is `true`.
+   */
+  setNodeEnv?: boolean;
 };
 
-const OPTION_NAMES = new Set(['config', 'cwd', 'overrides']);
+const OPTION_NAMES = new Set(['config', 'cwd', 'overrides', 'setNodeEnv']);
 
 function checkOverrides(overrides: unknown): void {
   if (!isPlainObject(overrides)) {
@@ -54,13 +59,13 @@ function checkOverrides(overrides: unknown): void {
 function checkOptions(options: unknown): void {
   if (!isPlainObject(options)) {
     throw new TypeError(
-      `Jest: \`loadConfig\` takes an object with the options \`config\`, \`cwd\` and \`overrides\`, but received: ${prettyFormat(options)}`,
+      `Jest: \`loadConfig\` takes an object with the options \`config\`, \`cwd\`, \`overrides\` and \`setNodeEnv\`, but received: ${prettyFormat(options)}`,
     );
   }
   for (const [name, value] of Object.entries(options)) {
     if (!OPTION_NAMES.has(name)) {
       throw new TypeError(
-        `Jest: \`${name}\` is not an option of \`loadConfig\`. The options are \`config\`, \`cwd\` and \`overrides\`.`,
+        `Jest: \`${name}\` is not an option of \`loadConfig\`. The options are \`config\`, \`cwd\`, \`overrides\` and \`setNodeEnv\`.`,
       );
     }
     if (value === undefined) {
@@ -68,6 +73,12 @@ function checkOptions(options: unknown): void {
     }
     if (name === 'overrides') {
       checkOverrides(value);
+    } else if (name === 'setNodeEnv') {
+      if (typeof value !== 'boolean') {
+        throw new TypeError(
+          `Jest: \`setNodeEnv\` must be a boolean, but received: ${prettyFormat(value)}`,
+        );
+      }
     } else if (typeof value !== 'string' || value === '') {
       throw new TypeError(
         `Jest: \`${name}\` must be a path, but received: ${prettyFormat(value)}`,
@@ -112,6 +123,13 @@ function resolveDirectory(cwd = process.cwd()): string {
   return directory;
 }
 
+function setMissingNodeEnv(): void {
+  // The build replaces `process.env.NODE_ENV` with a string.
+  const {env} = process;
+  // An empty string counts as set, as in the `jest` command.
+  env.NODE_ENV ??= 'test';
+}
+
 /**
  * Loads the options of a config file and of its `projects`, and applies their
  * presets. `normalize` of the result resolves with the configs that Jest would
@@ -133,6 +151,9 @@ export default async function loadConfig(
     checkConfigFile(configPath);
   }
 
+  if (options.setNodeEnv !== false) {
+    setMissingNodeEnv();
+  }
   const {root, ...loadedConfigs} = await loadConfigs(
     {$0: '', _: [], config: configPath},
     [cwd],
@@ -150,7 +171,7 @@ export default async function loadConfig(
  */
 export async function loadPlainConfig(
   config: Config.InitialOptions,
-  givenCwd?: string,
+  options: Pick<LoadConfigOptions, 'cwd' | 'setNodeEnv'>,
 ): Promise<RawConfig> {
   if (
     typeof config !== 'object' ||
@@ -163,7 +184,12 @@ export async function loadPlainConfig(
     );
   }
 
-  const cwd = resolveDirectory(givenCwd);
+  checkOptions(options);
+  const cwd = resolveDirectory(options.cwd);
+
+  if (options.setNodeEnv !== false) {
+    setMissingNodeEnv();
+  }
   const {root, ...loadedConfigs} = await loadConfigs({$0: '', _: []}, [cwd], {
     cwd,
     rootOptions: copyPlainValues({...config}),

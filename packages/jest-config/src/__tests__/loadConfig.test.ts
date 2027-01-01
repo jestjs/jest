@@ -80,7 +80,7 @@ test.each([
   ['a function', () => ({config: configPath})],
 ])('rejects %s as the argument', async (_, options) => {
   await expect(loadConfig(options as never)).rejects.toThrow(
-    '`loadConfig` takes an object with the options `config`, `cwd` and `overrides`',
+    '`loadConfig` takes an object with the options `config`, `cwd`, `overrides` and `setNodeEnv`',
   );
 });
 

@@ -793,3 +793,89 @@ describe('with a second copy of `jest-config`', () => {
     ]);
   });
 });
+
+describe('`NODE_ENV`', () => {
+  const nodeEnv = process.env.NODE_ENV;
+  const readsNodeEnv =
+    'module.exports = {globals: {[__filename]: String(process.env.NODE_ENV)}};';
+  const options = {preset: './preset.js', projects: ['<rootDir>/a']};
+
+  const seenValues = ({options, projects}: RawConfig) =>
+    [options, ...projects.map(project => project.options)].map(({globals}) =>
+      Object.values(globals!),
+    );
+
+  beforeEach(() => {
+    delete process.env.NODE_ENV;
+    write('jest.config.js', options);
+    write('a/jest.config.js', {});
+    fs.writeFileSync(path.join(root, 'preset.js'), readsNodeEnv);
+    fs.writeFileSync(path.join(root, 'a/jest.config.js'), readsNodeEnv);
+  });
+
+  afterEach(() => {
+    if (nodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = nodeEnv;
+    }
+  });
+
+  describe.each<
+    [string, (loadOptions?: {setNodeEnv?: boolean}) => Promise<RawConfig>]
+  >([
+    ['loadConfig', loadOptions => loadConfig({cwd: root, ...loadOptions})],
+    [
+      '`RawConfig.from` with a path',
+      loadOptions =>
+        RawConfig.from('jest.config.js', {cwd: root, ...loadOptions}),
+    ],
+    [
+      '`RawConfig.from` with an object',
+      loadOptions => RawConfig.from(options, {cwd: root, ...loadOptions}),
+    ],
+  ])('%s', (_, load) => {
+    test('sets a missing value before it loads presets and projects', async () => {
+      expect(seenValues(await load())).toEqual([['test'], ['test']]);
+      expect(process.env.NODE_ENV).toBe('test');
+    });
+
+    test.each(['production', ''])('keeps `%s`', async value => {
+      process.env.NODE_ENV = value;
+
+      expect(seenValues(await load())).toEqual([[value], [value]]);
+      expect(process.env.NODE_ENV).toBe(value);
+    });
+
+    test('changes nothing in `process.env` with `setNodeEnv: false`', async () => {
+      const before = {...process.env};
+
+      const rawConfig = await load({setNodeEnv: false});
+      await rawConfig.normalize();
+
+      expect(seenValues(rawConfig)).toEqual([['undefined'], ['undefined']]);
+      expect({...process.env}).toEqual(before);
+    });
+
+    test('rejects another type, and then sets nothing', async () => {
+      await expect(load({setNodeEnv: 0 as never})).rejects.toThrow(
+        '`setNodeEnv` must be a boolean',
+      );
+      expect(process.env.NODE_ENV).toBeUndefined();
+    });
+  });
+
+  test('is set before the root config file is loaded', async () => {
+    fs.writeFileSync(path.join(root, 'jest.config.js'), readsNodeEnv);
+
+    expect(seenValues(await loadConfig({cwd: root}))).toEqual([['test']]);
+  });
+
+  test('is set by `NormalizedConfig.from`, unless that is turned off', async () => {
+    await NormalizedConfig.from({}, {cwd: root, setNodeEnv: false});
+    expect(process.env.NODE_ENV).toBeUndefined();
+
+    await NormalizedConfig.from({}, {cwd: root});
+    expect(process.env.NODE_ENV).toBe('test');
+  });
+});
