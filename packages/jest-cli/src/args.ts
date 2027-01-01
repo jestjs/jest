@@ -38,13 +38,12 @@ export function check(argv: Config.Argv): true {
     'lastCommit',
     'changedFilesWithAncestor',
     'changedSince',
-    'findRelatedTests',
   ].filter(key => argv[key]);
   if (changedFilesOptions.length > 1) {
     throw new Error(
-      `${changedFilesOptions
-        .map(key => `--${key}`)
-        .join(' and ')} were specified, only one is allowed.`,
+      `${new Intl.ListFormat('en').format(
+        changedFilesOptions.map(key => `--${key}`),
+      )} were specified, only one is allowed.`,
     );
   }
 
