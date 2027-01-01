@@ -27,14 +27,15 @@ const cache = new Map<string, SnapshotResolver>();
 export const buildSnapshotResolver = async (
   config: Config.ProjectConfig,
 ): Promise<SnapshotResolver> => {
-  const cached = cache.get(config.id);
+  const cacheKey = `${config.id}\0${config.snapshotResolver ?? ''}`;
+  const cached = cache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
   const resolver = await createSnapshotResolver(config);
 
-  cache.set(config.id, resolver);
+  cache.set(cacheKey, resolver);
   return resolver;
 };
 

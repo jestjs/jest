@@ -6,6 +6,7 @@
  */
 'use strict';
 
+import {stripVTControlCharacters} from 'node:util';
 import {TestPathPatterns} from '@jest/pattern';
 import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 
@@ -324,6 +325,31 @@ test('snapshots needs update from a script that npm runs on publish', () => {
   // `npm prepublish` is not a command.
   expect(results.join('')).toContain('run `npm run prepublish -- -u`');
 });
+
+test.each([
+  {nonFlagArgs: [], summary: 'Ran all test suites.'},
+  {
+    nonFlagArgs: ['a.test.js'],
+    summary: 'Ran all test suites within paths "a.test.js".',
+  },
+])(
+  'names the paths of `runTestsByPath` only when there are any: $nonFlagArgs',
+  ({nonFlagArgs, summary}) => {
+    requireReporter();
+    new SummaryReporter({
+      ...globalConfig,
+      nonFlagArgs,
+      runTestsByPath: true,
+    }).onRunComplete(new Set(), {
+      numTotalTestSuites: 1,
+      snapshot: {uncheckedKeysByFile: []},
+      startTime: 0,
+      testResults: [],
+    });
+
+    expect(stripVTControlCharacters(results.join(''))).toContain(summary);
+  },
+);
 
 describe('flaky tests', () => {
   const run = (testResults, displayName, retriedSetups) => {

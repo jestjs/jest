@@ -282,9 +282,13 @@ class ObjectContaining extends AsymmetricMatcher<
 
     // Ensures that the argument passed to the expect function is an object
     // This is necessary to avoid matching of non-object values
+    // Functions and classes can have properties too
     // Arrays are a special type of object, but having a valid match with a standard object
     // does not make sense, hence we do a simple array check
-    if (typeof other !== 'object' || Array.isArray(other)) {
+    if (
+      (typeof other !== 'object' && typeof other !== 'function') ||
+      Array.isArray(other)
+    ) {
       return false;
     }
 

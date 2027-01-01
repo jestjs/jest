@@ -12,6 +12,7 @@ import type {Binding, NodePath, Scope} from '@babel/traverse';
 import type {
   CallExpression,
   Expression,
+  ExpressionStatement,
   Identifier,
   MemberExpression,
   Node,
@@ -29,8 +30,66 @@ const JEST_GLOBALS_MODULE_NAME = '@jest/globals';
 const JEST_GLOBALS_MODULE_JEST_EXPORT_NAME = 'jest';
 
 const hoistedVariables = new WeakSet<VariableDeclarator>();
+
+type HoistedNodes = {
+  // The hoisted nodes and the nodes that they are in, up to the program.
+  ancestors: Set<Node>;
+  count: number;
+};
+// By the hub of a file: the calls and variables that `post` is to move.
+const hoistedNodesOfFiles = new WeakMap<object, HoistedNodes>();
+
+function recordHoistedNode(path: NodePath): void {
+  let hoistedNodes = hoistedNodesOfFiles.get(path.hub);
+  if (!hoistedNodes) {
+    hoistedNodes = {ancestors: new Set(), count: 0};
+    hoistedNodesOfFiles.set(path.hub, hoistedNodes);
+  }
+  hoistedNodes.count++;
+  const {ancestors} = hoistedNodes;
+  for (
+    let ancestor: NodePath | null = path;
+    ancestor && !ancestors.has(ancestor.node);
+    ancestor = ancestor.parentPath
+  ) {
+    ancestors.add(ancestor.node);
+  }
+}
+
+// Whether every hoisted node is still below the nodes that the visitor
+// recorded. Another plugin can have replaced one of them.
+function canReachAllHoistedNodes(
+  program: Program,
+  {ancestors, count}: HoistedNodes,
+  t: typeof babelCore.types,
+): boolean {
+  let remaining = count;
+
+  function visit(node: Node) {
+    if (
+      (node.type === 'CallExpression' && hoistedJestGetters.has(node)) ||
+      (node.type === 'VariableDeclarator' && hoistedVariables.has(node))
+    ) {
+      remaining--;
+    }
+    const keys = t.VISITOR_KEYS[node.type] ?? [];
+    for (const key of keys) {
+      const children = getChildren(node, key);
+      for (const child of children) {
+        if (ancestors.has(child)) {
+          visit(child);
+        }
+      }
+    }
+  }
+  visit(program);
+
+  return remaining === 0;
+}
 const hoistedJestGetters = new WeakSet<CallExpression>();
 const hoistedJestExpressions = new WeakSet<Expression>();
+// The hubs of the files that have a call in `hoistedJestExpressions`.
+const filesWithHoistedJestExpressions = new WeakSet<object>();
 const hoistedStatements = new WeakSet<Node>();
 const COVERAGE_VARIABLE = /^(?:__)?cov/;
 // The function that the coverage plugin adds: `cov_1a2b3c`.
@@ -235,7 +294,7 @@ const constantsAboveTheirDependencies = new WeakSet<VariableDeclarator>();
 // a class or an import, so that none of them moves.
 function collectDependencies(
   binding: Binding,
-  collected: Set<VariableDeclarator>,
+  collected: Map<VariableDeclarator, NodePath>,
 ): boolean {
   const declarator = binding.path;
   if (!declarator.isVariableDeclarator()) {
@@ -254,7 +313,7 @@ function collectDependencies(
   if (!isConstant(binding)) {
     return false;
   }
-  collected.add(declarator.node);
+  collected.set(declarator.node, declarator);
 
   return getReferencesOfDeclarator(declarator).every(id => {
     const dependency = binding.scope.bindings[id.node.name];
@@ -277,14 +336,16 @@ function hoistVariable(binding: Binding): boolean {
     return false;
   }
   hoistedVariables.add(declarator.node);
+  recordHoistedNode(declarator);
 
   for (const id of getReferencesOfDeclarator(declarator)) {
     const dependency = binding.scope.bindings[id.node.name];
     assertIsNotVariableOfSwitch(dependency, id);
-    const collected = new Set<VariableDeclarator>();
+    const collected = new Map<VariableDeclarator, NodePath>();
     if (dependency && collectDependencies(dependency, collected)) {
-      for (const node of collected) {
+      for (const [node, path] of collected) {
         hoistedVariables.add(node);
+        recordHoistedNode(path);
       }
     } else if (dependency) {
       constantsAboveTheirDependencies.add(declarator.node);
@@ -592,7 +653,7 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
       return;
     }
 
-    const collected = new Set<VariableDeclarator>();
+    const collected = new Map<VariableDeclarator, NodePath>();
     if (
       blockOfVar !== 'other block' &&
       binding.path.isVariableDeclarator() &&
@@ -616,8 +677,9 @@ function hoistVariablesOfModuleName(moduleName: NodePath): void {
         if (useAboveCall != null) {
           throw id.buildCodeFrameError(useAboveCall, ReferenceError);
         }
-        for (const node of collected) {
+        for (const [node, path] of collected) {
           hoistedVariables.add(node);
+          recordHoistedNode(path);
         }
         for (const dependency of collectedBindings) {
           const init = dependency.path.get('init');
@@ -884,18 +946,7 @@ function readsDefaultProperty(namespace: NodePath): boolean {
 // `expect = value` is not a reference, so the check of the identifiers that
 // the factory reads does not see it.
 function assertDoesNotAssignToJestGlobals(moduleFactory: NodePath): void {
-  const bindings = Object.values(
-    moduleFactory.scope.getProgramParent().bindings,
-  );
-  for (const binding of bindings) {
-    const declaration = binding.path.parentPath;
-    if (
-      binding.kind !== 'module' ||
-      !declaration?.isImportDeclaration() ||
-      declaration.node.source.value !== JEST_GLOBALS_MODULE_NAME
-    ) {
-      continue;
-    }
+  for (const binding of getWrittenJestGlobals(moduleFactory.scope)) {
     const write = binding.constantViolations.find(violation =>
       violation.isDescendant(moduleFactory),
     );
@@ -907,6 +958,32 @@ function assertDoesNotAssignToJestGlobals(moduleFactory: NodePath): void {
       );
     }
   }
+}
+
+const writtenJestGlobals = new WeakMap<Scope, Array<Binding>>();
+
+// The imports from `@jest/globals` that the file assigns to. A file has many
+// bindings and many factories, so they are collected once per file.
+function getWrittenJestGlobals(scope: Scope): Array<Binding> {
+  const programScope = scope.getProgramParent();
+  let bindings = writtenJestGlobals.get(programScope);
+  if (!bindings) {
+    bindings = Object.values(programScope.bindings).filter(binding => {
+      if (
+        binding.kind !== 'module' ||
+        binding.constantViolations.length === 0
+      ) {
+        return false;
+      }
+      const declaration = binding.path.parentPath;
+      return (
+        declaration?.isImportDeclaration() === true &&
+        declaration.node.source.value === JEST_GLOBALS_MODULE_NAME
+      );
+    });
+    writtenJestGlobals.set(programScope, bindings);
+  }
+  return bindings;
 }
 
 function isWrittenTo(path: NodePath): boolean {
@@ -992,6 +1069,46 @@ function isObjectOfCallStatement(jestObject: NodePath): boolean {
   );
 }
 
+// A check on the nodes, so that most statements get no paths. The root of
+// the call chain is `jest` or an import.
+function canBeCallOnJestObject(
+  statement: NodePath<ExpressionStatement>,
+): boolean {
+  const {expression} = statement.node;
+  let root: Node = expression;
+  let hasHoistableFunction = false;
+  while (
+    root.type === 'CallExpression' &&
+    root.callee.type === 'MemberExpression' &&
+    !root.callee.computed
+  ) {
+    const {property} = root.callee;
+    hasHoistableFunction ||=
+      property.type === 'Identifier' && property.name in FUNCTIONS;
+    root = root.callee.object;
+  }
+  // Inside a hoisted call, every use of `jest` goes through the getter.
+  if (
+    root === expression ||
+    !(
+      hasHoistableFunction || filesWithHoistedJestExpressions.has(statement.hub)
+    )
+  ) {
+    return false;
+  }
+  if (
+    root.type === 'MemberExpression' ||
+    root.type === 'OptionalMemberExpression'
+  ) {
+    root = root.object;
+  }
+  return (
+    root.type === 'Identifier' &&
+    (root.name === JEST_GLOBAL_NAME ||
+      statement.scope.getBinding(root.name)?.kind === 'module')
+  );
+}
+
 type JestObjInfo = {
   hoist: boolean;
   path: NodePath<Expression>;
@@ -1044,6 +1161,7 @@ const extractJestObjExprIfHoistable = (
 
   if (functionHasHoistableScope) {
     hoistedJestExpressions.add(expr.node);
+    filesWithHoistedJestExpressions.add(expr.hub);
     return {
       hoist: functionIsHoistable,
       path: jestObjExpr,
@@ -1490,41 +1608,67 @@ function getPathsOfTarget(assigned: Node): Array<Array<string>> {
   return [];
 }
 
-// At the top of its block a statement runs above every statement next to it:
-// above their declarations, and above what the ones before it set.
-function getSiblingVariables(
-  statement: NodePath,
-  getterName: string,
+type VariableOfBlock = {
+  isAboveOnly: boolean;
+  position: number;
+  statement: Node;
+  variable: SiblingVariable;
+};
+// What the statements of a block declare and set, by the first name of the
+// path, so that a statement looks up only the names that it uses.
+type VariablesOfBlock = {
+  byName: Map<string, Array<VariableOfBlock>>;
+  positions: Map<Node, number>;
+  // What the statements set is collected up to the statement that asks.
+  setUpTo: number;
+  statements: Array<Node>;
+};
+type SiblingVariablesCache = Map<Array<Node>, VariablesOfBlock>;
+type SiblingVariableKind = SiblingVariable['kind'];
+type SiblingVariables = {
+  kinds: ReadonlySet<SiblingVariableKind>;
+  ofBlock: VariablesOfBlock;
+  position: number;
+  siblings: Array<Node>;
+};
+
+const DECLARED_OR_SET: ReadonlySet<SiblingVariableKind> = new Set([
+  'declared',
+  'set',
+]);
+const SET_OR_CALLED: ReadonlySet<SiblingVariableKind> = new Set([
+  'called',
+  'set',
+]);
+
+// What a statement sets, also in the statements in it, but not in a function.
+function getVariablesThatStatementSets(
+  statement: Node,
   t: typeof babelCore.types,
-  withMethodCalls = false,
 ): Array<SiblingVariable> {
-  const siblings = statement.container as Array<Node>;
-  const variables = siblings
-    .filter(sibling => sibling !== statement.node)
-    .flatMap(sibling => getDeclaredVariables(sibling, t));
+  const set: Array<SiblingVariable> = [];
 
   function collectVariables(node: Node, shadowed: ReadonlySet<string>) {
     if (t.isFunction(node)) {
       return;
     }
     if (node.type === 'VariableDeclaration' && node.kind === 'var') {
-      variables.push(...getDeclaredVariables(node, t));
+      set.push(...getDeclaredVariables(node, t));
     }
     for (const path of getPathsThatNodeSets(node)) {
       if (!shadowed.has(path[0])) {
-        variables.push({kind: 'set', path});
+        set.push({kind: 'set', path});
       }
     }
     // A method can change its object, as `list.push('./a')` does.
     if (
-      withMethodCalls &&
       (node.type === 'CallExpression' ||
         node.type === 'OptionalCallExpression') &&
       isCallOfChangingMethod(node.callee)
     ) {
       const path = getStaticPath((node.callee as MemberExpression).object);
       if (path && !shadowed.has(path[0])) {
-        variables.push({kind: 'called', path});
+        set.push({kind: 'called', path});
       }
     }
     const keys = t.VISITOR_KEYS[node.type] ?? [];
@@ -1536,15 +1680,104 @@ function getSiblingVariables(
       }
     }
   }
-  const before = siblings.slice(0, siblings.indexOf(statement.node));
-  for (const sibling of before) {
-    collectVariables(sibling, new Set());
-  }
+  collectVariables(statement, new Set());
 
-  return variables.filter(variable => {
+  return set;
+}
+
+function addVariablesOfBlock(
+  {byName}: VariablesOfBlock,
+  variables: Array<SiblingVariable>,
+  getterName: string,
+  entry: Omit<VariableOfBlock, 'variable'>,
+): void {
+  for (const variable of variables) {
     const name = variable.path[0];
-    return name !== getterName && !name.startsWith(COVERAGE_FUNCTION_PREFIX);
-  });
+    if (name === getterName || name.startsWith(COVERAGE_FUNCTION_PREFIX)) {
+      continue;
+    }
+    const ofName = byName.get(name);
+    if (ofName) {
+      ofName.push({...entry, variable});
+    } else {
+      byName.set(name, [{...entry, variable}]);
+    }
+  }
+}
+
+function getVariablesOfBlock(
+  siblings: Array<Node>,
+  getterName: string,
+  t: typeof babelCore.types,
+): VariablesOfBlock {
+  const ofBlock: VariablesOfBlock = {
+    byName: new Map(),
+    positions: new Map(),
+    setUpTo: 0,
+    statements: [...siblings],
+  };
+  for (const [position, statement] of siblings.entries()) {
+    ofBlock.positions.set(statement, position);
+    addVariablesOfBlock(
+      ofBlock,
+      getDeclaredVariables(statement, t),
+      getterName,
+      {
+        isAboveOnly: false,
+        position,
+        statement,
+      },
+    );
+  }
+  return ofBlock;
+}
+
+// At the top of its block a statement runs above every statement next to it:
+// above their declarations, and above what the ones before it set.
+function getSiblingVariables(
+  statement: NodePath,
+  getterName: string,
+  cache: SiblingVariablesCache,
+  t: typeof babelCore.types,
+  kinds: ReadonlySet<SiblingVariableKind> = DECLARED_OR_SET,
+): SiblingVariables {
+  const siblings = statement.container as Array<Node>;
+  let ofBlock = cache.get(siblings);
+  // A statement that was added to the block after the search is not in it.
+  if (!ofBlock?.positions.has(statement.node)) {
+    ofBlock = getVariablesOfBlock(siblings, getterName, t);
+    cache.set(siblings, ofBlock);
+  }
+  const position = ofBlock.positions.get(statement.node)!;
+  for (; ofBlock.setUpTo < position; ofBlock.setUpTo++) {
+    const sibling = ofBlock.statements[ofBlock.setUpTo];
+    addVariablesOfBlock(
+      ofBlock,
+      getVariablesThatStatementSets(sibling, t),
+      getterName,
+      {isAboveOnly: true, position: ofBlock.setUpTo, statement: sibling},
+    );
+  }
+  return {kinds, ofBlock, position, siblings};
+}
+
+function findSiblingVariable(
+  {kinds, ofBlock, position, siblings}: SiblingVariables,
+  path: Array<string>,
+  node: Node,
+  parent: Node | null,
+): SiblingVariable | undefined {
+  return ofBlock.byName.get(path[0])?.find(
+    candidate =>
+      candidate.position !== position &&
+      (candidate.position < position || !candidate.isAboveOnly) &&
+      kinds.has(candidate.variable.kind) &&
+      (candidate.variable.kind === 'called'
+        ? readsObjectOfMethodCall(candidate.variable.path, path, node, parent)
+        : overlaps(candidate.variable.path, path)) &&
+      // A statement that the plugin has moved is no longer next to this one.
+      siblings.includes(candidate.statement),
+  )?.variable;
 }
 
 // The names that a node declares for the code under `key`: a block, a
@@ -1612,12 +1845,26 @@ function isNotVar(statement: Node): boolean {
   return statement.type !== 'VariableDeclaration' || statement.kind !== 'var';
 }
 
+const NODES_WITH_OWN_DECLARATIONS = new Set<string>([
+  'BlockStatement',
+  'CatchClause',
+  'ForInStatement',
+  'ForOfStatement',
+  'ForStatement',
+  'StaticBlock',
+  'SwitchStatement',
+]);
+
 function withOwnDeclarations(
   shadowed: ReadonlySet<string>,
   node: Node,
   key: string,
   t: typeof babelCore.types,
 ): ReadonlySet<string> {
+  // Most nodes are of another type, and this runs for each key of each node.
+  if (!NODES_WITH_OWN_DECLARATIONS.has(node.type) && !t.isFunction(node)) {
+    return shadowed;
+  }
   const declared = getOwnDeclarations(node, key, t);
   return declared.length > 0 ? new Set([...shadowed, ...declared]) : shadowed;
 }
@@ -1653,7 +1900,7 @@ type UseOfSiblingVariable = {node: Node; variable: SiblingVariable};
 
 function findUseOfSiblingVariable(
   statement: Node,
-  variables: Array<SiblingVariable>,
+  variables: SiblingVariables,
   t: typeof babelCore.types,
 ): UseOfSiblingVariable | undefined {
   let use: UseOfSiblingVariable | undefined;
@@ -1675,11 +1922,7 @@ function findUseOfSiblingVariable(
           (t.isReferenced(node, parent) || setsVariable(parent, node)));
       const variable =
         isUse && !shadowed.has(path[0])
-          ? variables.find(candidate =>
-              candidate.kind === 'called'
-                ? readsObjectOfMethodCall(candidate.path, path, node, parent)
-                : overlaps(candidate.path, path),
-            )
+          ? findSiblingVariable(variables, path, node, parent)
           : undefined;
       if (variable) {
         use = {node, variable};
@@ -1894,6 +2137,9 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     visitor: {
       ExpressionStatement(exprStmt) {
+        if (!canBeCallOnJestObject(exprStmt)) {
+          return;
+        }
         const jestGlobalsReferences: JestGlobalsReferences = {
           jestObjects: [],
           others: [],
@@ -1930,6 +2176,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
         hoistedJestGetters.add(jestCallExpr);
         hoistedStatements.add(exprStmt.node);
+        recordHoistedNode(jestObjInfo.path);
         // A statement that another plugin made has no location.
         if (findConditionalAncestor(exprStmt)?.loc != null) {
           conditionalJestGetters.add(jestCallExpr);
@@ -1958,10 +2205,31 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
       type Item = {calls: Array<Statement>; vars: Array<Statement>};
 
-      const stack: Array<Item> = [{calls: [], vars: []}];
       const getterName = this.jestObjGetterIdentifier?.name;
+      const hoistedNodes = hoistedNodesOfFiles.get(program.hub);
+      // Without the getter, the visitor has replaced no `jest` object. A
+      // factory of a call that stays in place can still use a constant.
+      if (getterName == null && !hoistedNodes) {
+        return;
+      }
+      const stack: Array<Item> = [{calls: [], vars: []}];
       const movingStatements = new Set<Node>();
+      const siblingVariables: SiblingVariablesCache = new Map();
+      // The traversal creates a path for each node, so it visits only the
+      // nodes with a hoisted node in them when it can reach all from there.
+      const ancestors =
+        hoistedNodes && canReachAllHoistedNodes(program.node, hoistedNodes, t)
+          ? hoistedNodes.ancestors
+          : null;
+      function hasNoHoistedNode(path: NodePath): boolean {
+        return ancestors != null && !ancestors.has(path.node);
+      }
       program.traverse({
+        enter(path) {
+          if (hasNoHoistedNode(path)) {
+            path.skip();
+          }
+        },
         'DoWhileStatement|ForInStatement|ForOfStatement|ForStatement|IfStatement|LabeledStatement|SwitchStatement|WhileStatement|WithStatement':
           {
             enter(statement: NodePath) {
@@ -1999,7 +2267,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
               const use = findUseOfSiblingVariable(
                 node,
-                getSiblingVariables(statement, getterName, t),
+                getSiblingVariables(statement, getterName, siblingVariables, t),
                 t,
               );
               if (use) {
@@ -2095,7 +2363,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           if (getterName != null && conditionalJestGetters.has(callExpr.node)) {
             const use = findUseOfSiblingVariable(
               statement.node,
-              getSiblingVariables(statement, getterName, t),
+              getSiblingVariables(statement, getterName, siblingVariables, t),
               t,
             );
             if (use) {
@@ -2121,8 +2389,12 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           ) {
             const use = findUseOfSiblingVariable(
               statement.node,
-              getSiblingVariables(statement, getterName, t, true).filter(
-                variable => variable.kind !== 'declared',
+              getSiblingVariables(
+                statement,
+                getterName,
+                siblingVariables,
+                t,
+                SET_OR_CALLED,
               ),
               t,
             );
@@ -2152,7 +2424,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
           // should be assert function, but it's not. So let's cast below
           varDecl.parentPath.assertVariableDeclaration();
-
           const declaration = varDecl.parent as VariableDeclaration;
           const exportPath = varDecl.parentPath.parentPath;
           const isExported = exportPath?.isExportNamedDeclaration() === true;
@@ -2181,6 +2452,8 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             );
             if (assignments.length > 0) {
               statement.insertBefore(assignments);
+              // The new statements set what the declaration did.
+              siblingVariables.clear();
             }
             statement.remove();
             node.trailingComments = ownComments;
@@ -2192,6 +2465,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           const assignments = takeAssignments(declarator, t);
           if (assignments.length > 0) {
             varDecl.parentPath.insertAfter(assignments);
+            siblingVariables.clear();
           }
           varDecl.remove();
           const moved = t.variableDeclaration(declaration.kind, [declarator]);

@@ -5,11 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
 import {performance} from 'node:perf_hooks';
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import {VerboseReporter} from '@jest/reporters';
 import {
@@ -19,14 +17,13 @@ import {
   type Test,
   type TestContext,
   type TestResultsProcessor,
-  formatTestResults,
   makeEmptyAggregatedTestResult,
 } from '@jest/test-result';
 import type TestSequencer from '@jest/test-sequencer';
 import type {Config} from '@jest/types';
 import type {ChangedFiles} from 'jest-changed-files';
 import Resolver from 'jest-resolve';
-import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {requireOrImportModule} from 'jest-util';
 import {JestHook, type JestHookEmitter, type TestWatcher} from 'jest-watcher';
 import type FailedTestsCache from './FailedTestsCache';
 import SearchSource from './SearchSource';
@@ -40,7 +37,6 @@ import collectNodeHandles, {
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
 import {RunErrors, printRunError} from './lib/runErrors';
-import serializeToJSON from './lib/serializeToJSON';
 import runGlobalHook from './runGlobalHook';
 import type {
   ChangedFilesResult,
@@ -173,25 +169,17 @@ const getTestPaths = async (
 
 type ProcessResultOptions = Pick<
   Config.GlobalConfig,
-  'json' | 'outputFile' | 'testResultsProcessor'
+  'testResultsProcessor'
 > & {
   collectHandles?: HandleCollectionResult;
   onComplete?: (result: AggregatedResult) => void;
-  outputStream: WriteStream;
 };
 
 const processResults = async (
   runResults: AggregatedResult,
   options: ProcessResultOptions,
 ): Promise<AggregatedResult> => {
-  const {
-    outputFile,
-    json: isJSON,
-    onComplete,
-    outputStream,
-    testResultsProcessor,
-    collectHandles,
-  } = options;
+  const {onComplete, testResultsProcessor, collectHandles} = options;
 
   if (collectHandles) {
     runResults.openHandles = await collectHandles();
@@ -203,20 +191,6 @@ const processResults = async (
     const processor =
       await requireOrImportModule<TestResultsProcessor>(testResultsProcessor);
     runResults = await processor(runResults);
-  }
-  if (isJSON) {
-    const jsonString = serializeToJSON(formatTestResults(runResults));
-    if (outputFile) {
-      const cwd = tryRealpath(process.cwd());
-      const filePath = path.resolve(cwd, outputFile);
-
-      fs.writeFileSync(filePath, `${jsonString}\n`);
-      outputStream.write(
-        `Test results written to: ${path.relative(cwd, filePath)}\n`,
-      );
-    } else {
-      process.stdout.write(`${jsonString}\n`);
-    }
   }
 
   onComplete?.(runResults);
@@ -325,36 +299,17 @@ export default async function runJest({
   }
 
   if (globalConfig.listTests) {
-    const testsPaths = [...new Set(allTests.map(test => test.path))];
-    let testsListOutput;
-
-    if (globalConfig.json) {
-      testsListOutput = JSON.stringify(testsPaths);
-    } else {
-      testsListOutput = testsPaths.join('\n');
-    }
-
-    if (globalConfig.outputFile) {
-      const outputFile = path.resolve(process.cwd(), globalConfig.outputFile);
-      fs.writeFileSync(outputFile, testsListOutput, 'utf8');
-    } else {
-      // eslint-disable-next-line no-console
-      console.log(testsListOutput);
-    }
-
-    const results = makeEmptyAggregatedTestResult();
-    onComplete?.(results);
-    return {kind: 'completed', results};
+    return {
+      kind: 'listed',
+      testPaths: [...new Set(allTests.map(test => test.path))],
+    };
   }
 
   const hasTests = allTests.length > 0;
 
   if (globalConfig.collectTests) {
     const resultOptions = {
-      json: globalConfig.json,
       onComplete,
-      outputFile: globalConfig.outputFile,
-      outputStream,
       testResultsProcessor: globalConfig.testResultsProcessor,
     };
     if (!hasTests) {
@@ -516,10 +471,7 @@ export default async function runJest({
   performance.mark('jest/processResults:start');
   const processedResults = await processResults(results, {
     collectHandles,
-    json: globalConfig.json,
     onComplete,
-    outputFile: globalConfig.outputFile,
-    outputStream,
     testResultsProcessor: globalConfig.testResultsProcessor,
   });
   performance.mark('jest/processResults:end');
