@@ -9,6 +9,7 @@ import {tmpdir} from 'os';
 import * as path from 'path';
 import {makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
+import type {IHasteFS} from 'jest-haste-map';
 import type Resolver from 'jest-resolve';
 import {buildSnapshotResolver} from 'jest-snapshot';
 import {DependencyResolver} from '../index';
@@ -16,6 +17,7 @@ import {DependencyResolver} from '../index';
 const maxWorkers = 1;
 let dependencyResolver: DependencyResolver;
 let runtimeContextResolver: Resolver;
+let hasteFS: IHasteFS;
 let config: Config.ProjectConfig;
 const cases: Record<string, (path: string) => boolean> = {
   fancyCondition: path => path.length > 10,
@@ -44,6 +46,7 @@ beforeEach(async () => {
   });
 
   runtimeContextResolver = runtimeContext.resolver;
+  hasteFS = runtimeContext.hasteFS;
   dependencyResolver = new DependencyResolver(
     runtimeContext.resolver,
     runtimeContext.hasteFS,
@@ -95,7 +98,7 @@ test('resolves no inverse dependencies for empty paths set', () => {
 
 test('resolves no inverse dependencies for set of non-existent paths', () => {
   const paths = new Set(['/non/existent/path', '/another/one']);
-  const resolve = jest.spyOn(dependencyResolver, 'resolve');
+  const resolve = jest.spyOn(hasteFS, 'getAbsoluteFileIterator');
   const resolved = dependencyResolver.resolveInverse(paths, filter);
   expect(resolved).toHaveLength(0);
   expect(resolve).not.toHaveBeenCalled();

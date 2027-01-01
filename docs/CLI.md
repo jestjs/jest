@@ -320,6 +320,8 @@ Alias: `-o`. Attempts to identify which tests to run based on which files have c
 
 Every test of a project depends on its [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array). If one of these files, or a file they import, changed, Jest runs all tests of that project.
 
+In a git repository, deleted files count as changed too. Jest runs the tests that import a deleted file, and the test whose snapshot file was deleted. For a renamed file, this includes the tests that still import its old path. Jest finds these imports by the path they point to, following Node's resolution rules and [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring). It can't find imports that only a custom [`resolver`](Configuration.md#resolver-string) or a haste module name would have resolved.
+
 ### `--onlyFailures`
 
 Alias: `-f`. Run tests that failed in the previous execution.

@@ -7,14 +7,18 @@
 
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as fs from 'graceful-fs';
 import type {TestPathPatternsExecutor} from '@jest/pattern';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type {ChangedFiles} from 'jest-changed-files';
 import {replaceRootDirInPath} from 'jest-config';
 import {escapePathForRegex} from 'jest-regex-util';
-import {DependencyResolver} from 'jest-resolve-dependencies';
-import {buildSnapshotResolver} from 'jest-snapshot';
+import {
+  DependencyResolver,
+  type InverseDependenciesOptions,
+} from 'jest-resolve-dependencies';
+import {buildSnapshotResolver, isSnapshotPath} from 'jest-snapshot';
 import {globsToMatcher} from 'jest-util';
 import type {Filter, Stats, TestPathCases} from './types';
 
@@ -180,9 +184,43 @@ export default class SearchSource {
     allPaths: Set<string>,
     collectCoverage: boolean,
   ): Promise<SearchResult> {
+    return this._findRelatedTests(allPaths, collectCoverage);
+  }
+
+  // Changed files that the haste map would have had before they were deleted.
+  private _findDeletedFiles(changedFiles: Set<string>): Set<string> {
+    const {config} = this._context;
+    const roots = config.roots.map(root => root + path.sep);
+    const extensions = new Set(config.moduleFileExtensions);
+    const ignorePatterns = config.modulePathIgnorePatterns.map(
+      pattern => new RegExp(pattern),
+    );
+
+    const deletedFiles = new Set<string>();
+    for (const file of changedFiles) {
+      if (
+        roots.some(root => file.startsWith(root)) &&
+        (isSnapshotPath(file) || extensions.has(path.extname(file).slice(1))) &&
+        ignorePatterns.every(pattern => !pattern.test(file)) &&
+        // The haste map leaves out some files that exist, such as those in
+        // `node_modules` or matched by `watchPathIgnorePatterns`.
+        !fs.existsSync(file)
+      ) {
+        deletedFiles.add(file);
+      }
+    }
+    return deletedFiles;
+  }
+
+  private async _findRelatedTests(
+    allPaths: Set<string>,
+    collectCoverage: boolean,
+    deletedFiles?: Set<string>,
+  ): Promise<SearchResult> {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
     const {setupFiles, setupFilesAfterEnv} = this._context.config;
-    const inverseOptions = {
+    const inverseOptions: InverseDependenciesOptions = {
+      deletedFiles,
       sharedDependencies: [...setupFiles, ...setupFilesAfterEnv],
     };
 
@@ -280,7 +318,11 @@ export default class SearchSource {
       return {noSCM: true, tests: []};
     }
     const {changedFiles} = changedFilesInfo;
-    return this.findRelatedTests(changedFiles, collectCoverage);
+    return this._findRelatedTests(
+      changedFiles,
+      collectCoverage,
+      this._findDeletedFiles(changedFiles),
+    );
   }
 
   private async _getTestPaths(
