@@ -243,6 +243,22 @@ describe.each([{bail: 0}, {bail: 1}])(
       expect(mockWorkerFarm.end).toHaveBeenCalledTimes(1);
     });
 
+    test('does not print the force-exit warning', async () => {
+      const {run, runner} = setupBailRun({bail});
+      mockWorkerFarm.end.mockResolvedValueOnce({forceExited: true});
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await expect(run('first')).rejects.toBe(listenerError);
+        expect(log).not.toHaveBeenCalled();
+      } finally {
+        log.mockRestore();
+      }
+    });
+
     test('does not report or start other files', async () => {
       const {run, runner} = setupBailRun({bail});
       const ended = Promise.withResolvers<void>();
