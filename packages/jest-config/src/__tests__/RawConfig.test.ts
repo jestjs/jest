@@ -39,7 +39,7 @@ const names = (configs: ReadonlyArray<Config.ProjectConfig>) =>
 test('has the options as they are written', async () => {
   const rawConfig = await loadConfig({cwd: fixtures});
 
-  expect(rawConfig.config).toEqual(
+  expect(rawConfig.options).toEqual(
     jest.requireActual('./__fixtures__/load-config/jest.config.js'),
   );
   expect(rawConfig.projects).toEqual([]);
@@ -48,7 +48,7 @@ test('has the options as they are written', async () => {
 test('has the options of every project as they are written', async () => {
   const {projects} = await loadConfig({cwd: workspace});
 
-  expect(projects.map(({config}) => config)).toEqual(
+  expect(projects.map(({options}) => options)).toEqual(
     expect.arrayContaining([
       {displayName: 'path'},
       {displayName: 'glob-a'},
@@ -61,7 +61,7 @@ test('has the options of every project as they are written', async () => {
 
 test('normalizes a preset, and keeps the options as they are written', async () => {
   const rawConfig = await loadConfig({cwd: fixtures});
-  const written = structuredClone(rawConfig.config);
+  const written = structuredClone(rawConfig.options);
 
   const {projectConfigs} = await rawConfig.normalize();
 
@@ -72,7 +72,7 @@ test('normalizes a preset, and keeps the options as they are written', async () 
     ],
     testMatch: ['**/*.preset.js'],
   });
-  expect(rawConfig.config).toEqual(written);
+  expect(rawConfig.options).toEqual(written);
 });
 
 test('keeps nested options as they are written', async () => {
@@ -85,7 +85,7 @@ test('keeps nested options as they are written', async () => {
   expect(globalConfig.reporters).toEqual([
     [path.join(root, 'reporter.js'), {}],
   ]);
-  expect(rawConfig.config.reporters).toEqual([['<rootDir>/reporter.js', {}]]);
+  expect(rawConfig.options.reporters).toEqual([['<rootDir>/reporter.js', {}]]);
 });
 
 test.each([
@@ -116,12 +116,12 @@ test('normalizes the projects of a preset', async () => {
 test('uses changed options of the root and of a project', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
   const inline = rawConfig.projects.find(
-    ({config}) => config.displayName === 'inline',
+    ({options}) => options.displayName === 'inline',
   )!;
 
-  rawConfig.config.maxConcurrency = 1;
-  inline.config.rootDir = '<rootDir>/packages/path';
-  inline.config.testMatch = ['**/*.changed.js'];
+  rawConfig.options.maxConcurrency = 1;
+  inline.options.rootDir = '<rootDir>/packages/path';
+  inline.options.testMatch = ['**/*.changed.js'];
   const {globalConfig, projectConfigs} = await rawConfig.normalize();
 
   expect(globalConfig.maxConcurrency).toBe(1);
@@ -135,11 +135,11 @@ test('uses changed options of the root and of a project', async () => {
 
 test('does not change an earlier result, and can normalize again', async () => {
   const rawConfig = await loadConfig({cwd: fixtures});
-  rawConfig.config.globals = {nested: {value: 1}};
+  rawConfig.options.globals = {nested: {value: 1}};
   const before = await rawConfig.normalize();
 
-  (rawConfig.config.globals.nested as {value: number}).value = 2;
-  rawConfig.config.maxConcurrency = 1;
+  (rawConfig.options.globals.nested as {value: number}).value = 2;
+  rawConfig.options.maxConcurrency = 1;
   const after = await rawConfig.normalize();
 
   expect(before.globalConfig.maxConcurrency).toBe(5);
@@ -152,7 +152,7 @@ test('uses the options of the time of the call', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
 
   const result = rawConfig.normalize();
-  rawConfig.projects[0].config.displayName = 'late';
+  rawConfig.projects[0].options.displayName = 'late';
   rawConfig.projects.pop();
   const {projectConfigs} = await result;
 
@@ -176,23 +176,23 @@ test('copies a config that is a class instance', async () => {
     'module.exports = new (class { verbose = true; })();',
   );
   const first = await loadConfig({cwd: root});
-  first.config.verbose = false;
+  first.options.verbose = false;
 
   const second = await loadConfig({cwd: root});
 
-  expect(second.config.verbose).toBe(true);
+  expect(second.options.verbose).toBe(true);
 });
 
 test('does not share objects with another load or with the defaults', async () => {
   const first = await loadConfig({cwd: fixtures});
-  first.config.setupFiles!.length = 0;
+  first.options.setupFiles!.length = 0;
   const {projectConfigs} = await first.normalize();
   projectConfigs[0].moduleFileExtensions.length = 0;
 
   const second = await loadConfig({cwd: fixtures});
   const normalized = await second.normalize();
 
-  expect(second.config.setupFiles).toEqual(['<rootDir>/setup.js']);
+  expect(second.options.setupFiles).toEqual(['<rootDir>/setup.js']);
   expect(normalized.projectConfigs[0].moduleFileExtensions).toContain('js');
 });
 
@@ -201,7 +201,7 @@ test('removes and adds projects', async () => {
   write('jest.config.js', {displayName: 'added'});
 
   rawConfig.projects = rawConfig.projects.filter(
-    ({config}) => config.displayName === 'inline',
+    ({options}) => options.displayName === 'inline',
   );
   rawConfig.projects.push(await loadConfig({cwd: root}));
   const {globalConfig, projectConfigs} = await rawConfig.normalize();
@@ -227,7 +227,7 @@ test('has no projects if the config lists only itself', async () => {
   write('jest.config.js', {displayName: 'root', projects: ['<rootDir>']});
 
   const rawConfig = await loadConfig({cwd: root});
-  rawConfig.config.displayName = 'changed';
+  rawConfig.options.displayName = 'changed';
   const {projectConfigs} = await rawConfig.normalize();
 
   expect(rawConfig.projects).toEqual([]);
@@ -257,7 +257,7 @@ test('rejects if `projects` of the config file only matches other files', async 
   );
 });
 
-test.each(['config', 'projects'] as const)(
+test.each(['options', 'projects'] as const)(
   'rejects `%s` without a value',
   async name => {
     const rawConfig = await loadConfig({cwd: fixtures});
@@ -269,9 +269,9 @@ test.each(['config', 'projects'] as const)(
   },
 );
 
-test('rejects a change of `config.projects`', async () => {
+test('rejects a change of `options.projects`', async () => {
   const rawConfig = await loadConfig({cwd: workspace});
-  rawConfig.config.projects!.pop();
+  rawConfig.options.projects!.pop();
 
   await expect(rawConfig.normalize()).rejects.toThrow(
     'Change the list in `projects` of the `RawConfig` instead.',
@@ -317,12 +317,12 @@ test('reports invalid options when it is normalized', async () => {
   await expect(rawConfig.normalize()).rejects.toThrow('"projects"');
 
   const other = await loadConfig({cwd: fixtures});
-  Object.assign(other.config, {unknownOption: true});
+  Object.assign(other.options, {unknownOption: true});
   expect(warn).not.toHaveBeenCalled();
   await other.normalize();
   expect(warn).toHaveBeenCalledTimes(1);
 
-  other.config.verbose = 'yes' as never;
+  other.options.verbose = 'yes' as never;
   await expect(other.normalize()).rejects.toThrow('"verbose"');
 });
 
@@ -330,7 +330,7 @@ test('warns about a global option in a project', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   const rawConfig = await loadConfig({cwd: workspace});
 
-  rawConfig.projects[0].config.maxWorkers = 2;
+  rawConfig.projects[0].options.maxWorkers = 2;
   await rawConfig.normalize();
 
   expect(warn).toHaveBeenCalledTimes(1);
@@ -348,7 +348,7 @@ test('reads the `jest` key of a `package.json`', async () => {
   const rawConfig = await loadConfig({cwd: root});
   const {projectConfigs} = await rawConfig.normalize();
 
-  expect(rawConfig.config).toEqual({displayName: 'package'});
+  expect(rawConfig.options).toEqual({displayName: 'package'});
   expect(projectConfigs[0].rootDir).toBe(root);
 });
 
