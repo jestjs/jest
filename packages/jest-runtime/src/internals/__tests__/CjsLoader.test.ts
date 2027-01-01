@@ -77,10 +77,12 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     } as unknown as jest.Mocked<TransformCache>,
     ...overrides,
   };
+  const captureModes: Array<boolean> = [];
   const loader = new CjsLoader({
     coreModule: stubs.coreModule,
     environment: stubs.environment,
     executor: stubs.executor,
+    isSelectedManualCjsMockPath: () => false,
     logFormattedReferenceError: stubs.logFormattedReferenceError,
     mockState: stubs.mockState,
     registries: stubs.registries,
@@ -88,8 +90,12 @@ function makeLoader(overrides: Partial<Stubs> = {}) {
     resolution: stubs.resolution,
     testState: stubs.testState,
     transformCache: stubs.transformCache,
+    withManualMockCreationScope: (capture, action) => {
+      captureModes.push(capture);
+      return action();
+    },
   });
-  return {loader, stubs};
+  return {captureModes, loader, stubs};
 }
 
 describe('CjsLoader.requireModule', () => {
@@ -126,7 +132,7 @@ describe('CjsLoader.requireModule', () => {
 
   test('uses manual mock path when not currently executing it', () => {
     const cjsRegistry = new Map<string, unknown>();
-    const {loader, stubs} = makeLoader({
+    const {captureModes, loader, stubs} = makeLoader({
       executor: {
         exec: jest.fn(() => 'loaded' as const),
         getCurrentlyExecutingManualMock: jest.fn(() => null),
@@ -148,6 +154,7 @@ describe('CjsLoader.requireModule', () => {
       } as unknown as jest.Mocked<Resolution>,
     });
     loader.requireModule('/from.js', 'mock-target');
+    expect(captureModes).toEqual([true]);
     expect(stubs.executor.exec).toHaveBeenCalledWith(
       expect.objectContaining({filename: '/manual-mock.js'}),
       undefined,
@@ -188,7 +195,7 @@ describe('CjsLoader.requireModule', () => {
   });
 
   test('skips manual mock when currently executing it (recursion guard)', () => {
-    const {loader, stubs} = makeLoader({
+    const {captureModes, loader, stubs} = makeLoader({
       executor: {
         exec: jest.fn(() => 'loaded' as const),
         getCurrentlyExecutingManualMock: jest.fn(() => '/manual-mock.js'),
@@ -206,6 +213,7 @@ describe('CjsLoader.requireModule', () => {
     });
     loader.requireModule('/from.js', 'mock-target');
     // Should resolve and exec the REAL module, not the manual mock.
+    expect(captureModes).toEqual([false]);
     expect(stubs.executor.exec).toHaveBeenCalledWith(
       expect.objectContaining({filename: '/real.js'}),
       undefined,

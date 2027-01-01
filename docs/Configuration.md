@@ -1491,7 +1491,7 @@ For the full list of hooks and argument types see the `Reporter` interface in [p
 
 Default: `false`
 
-Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This will lead to any mocks having their fake implementations removed but does not restore their initial implementation.
+Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test, including the restoration of manual mock implementations described there.
 
 ### `resetModules` \[boolean]
 

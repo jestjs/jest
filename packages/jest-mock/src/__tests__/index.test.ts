@@ -607,6 +607,152 @@ describe('moduleMocker', () => {
         expect(fn2()).not.toBe('abcd');
       });
 
+      it('restores mocks marked as manual mocks on resetAllMocks', () => {
+        const manual = moduleMocker.fn(() => 'original');
+        moduleMocker.markMockAsManualMock(manual);
+
+        const manualReturn = moduleMocker.fn().mockReturnValue('chained');
+        moduleMocker.markMockAsManualMock(manualReturn);
+
+        manual.mockImplementation(() => 'override');
+        manualReturn.mockReturnValue('changed');
+        manual.mockImplementationOnce(() => 'once');
+        expect(manual()).toBe('once');
+        expect(manualReturn()).toBe('changed');
+
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('original');
+        expect(manualReturn()).toBe('chained');
+
+        manual.mockReturnValue('second override');
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('original');
+      });
+
+      it.each(['mockReset', 'mockRestore'] as const)(
+        '%s clears a manual mock only until the next resetAllMocks',
+        reset => {
+          const manual = moduleMocker.fn(() => 'original');
+          moduleMocker.markMockAsManualMock(manual);
+          manual[reset]();
+          expect(manual()).toBeUndefined();
+          moduleMocker.resetAllMocks();
+          expect(manual.mock.calls).toEqual([]);
+          expect(manual()).toBe('original');
+        },
+      );
+
+      it('restores only module-defined persistent whenCalledWith branches', () => {
+        const manual = moduleMocker.fn((_key: string) => 'fallback');
+        const originalBranch = manual.whenCalledWith('key');
+        originalBranch.mockReturnValue('from module');
+        moduleMocker.markMockAsManualMock(manual);
+
+        originalBranch.mockReturnValue('overridden');
+        originalBranch.mockReturnValueOnce('once');
+        const laterBranch = manual.whenCalledWith('later');
+        laterBranch.mockReturnValue('from test');
+        manual.mockReturnValue('overridden fallback');
+        expect(manual('later')).toBe('from test');
+        moduleMocker.resetAllMocks();
+
+        expect(originalBranch.mock.calls).toEqual([]);
+        expect(laterBranch('later')).toBeUndefined();
+        expect(manual('key')).toBe('from module');
+        expect(manual('later')).toBe('fallback');
+        expect(originalBranch.mock.calls).toEqual([['key']]);
+        manual.whenCalledWith('key').mockReturnValue('second override');
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('from module');
+      });
+
+      it('resets retained branch handles before defaults have been read', () => {
+        const manual = moduleMocker.fn((_key: string) => 'fallback');
+        const branch = manual.whenCalledWith('key');
+        const nested = branch
+          .whenCalledWith('key')
+          .mockReturnValue('from module');
+        moduleMocker.markMockAsManualMock(manual);
+
+        moduleMocker.resetAllMocks();
+        manual.mockReset();
+        expect(nested('key')).toBeUndefined();
+        expect(branch('key')).toBeUndefined();
+        expect(manual('key')).toBeUndefined();
+
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('from module');
+      });
+
+      it('does not rearm module-level one-shot implementations on reset', () => {
+        const manual = moduleMocker.fn((_key: string) => 'default');
+        const branch = manual.whenCalledWith('key');
+        branch.mockReturnValueOnce('once on matching arguments');
+        manual.mockReturnValueOnce('once for any arguments');
+        moduleMocker.markMockAsManualMock(manual);
+        moduleMocker.resetAllMocks();
+
+        expect(manual('key')).toBe('default');
+        branch.mockReturnValue('from test');
+        expect(manual('key')).toBe('from test');
+        moduleMocker.resetAllMocks();
+        expect(manual('key')).toBe('default');
+      });
+
+      it('ignores non-mocks when marking manual mocks', () => {
+        expect(() =>
+          moduleMocker.markMockAsManualMock(() => 'not a mock'),
+        ).not.toThrow();
+        expect(() => moduleMocker.markMockAsManualMock(null)).not.toThrow();
+        expect(() =>
+          moduleMocker.markMockAsManualMock(undefined),
+        ).not.toThrow();
+      });
+
+      it('records mocks created in a manual mock creation scope', () => {
+        const manual = moduleMocker.withManualMockCreationScope(true, () =>
+          moduleMocker.fn(() => 'from scope'),
+        );
+
+        manual.mockReturnValue('override');
+        expect(manual()).toBe('override');
+
+        moduleMocker.resetAllMocks();
+        expect(manual()).toBe('from scope');
+      });
+
+      it('suspends recording in nested scopes and after a scoped throw', () => {
+        const created: Array<ReturnType<typeof moduleMocker.fn>> = [];
+        moduleMocker.withManualMockCreationScope(true, () => {
+          created.push(
+            moduleMocker.withManualMockCreationScope(false, () =>
+              moduleMocker.fn(() => 'suspended'),
+            ),
+            moduleMocker.withManualMockCreationScope(true, () =>
+              moduleMocker.fn(() => 'nested'),
+            ),
+          );
+          expect(() =>
+            moduleMocker.withManualMockCreationScope(true, () => {
+              created.push(moduleMocker.fn(() => 'threw'));
+              throw new Error('boom');
+            }),
+          ).toThrow('boom');
+          created.push(moduleMocker.fn(() => 'kept'));
+        });
+
+        const [suspended, nested, threw, kept] = created;
+        suspended!.mockReturnValue('suspended override');
+        nested!.mockReturnValue('nested override');
+        kept!.mockReturnValue('kept override');
+
+        moduleMocker.resetAllMocks();
+        expect(suspended!()).toBeUndefined();
+        expect(nested!()).toBe('nested');
+        expect(threw!()).toBeUndefined();
+        expect(kept!()).toBe('kept');
+      });
+
       it('is not affected by restoreAllMocks', () => {
         const fn1 = moduleMocker.fn();
         fn1.mockImplementation(() => 'abcd');
