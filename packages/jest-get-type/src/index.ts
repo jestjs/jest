@@ -49,16 +49,17 @@ export function getType(value: unknown): ValueType {
     return 'bigint';
   }
   if (typeof value === 'object') {
-    if (value.constructor === RegExp) {
+    const objectTag = Object.prototype.toString.call(value);
+    if (objectTag === '[object RegExp]') {
       return 'regexp';
     }
-    if (value.constructor === Map) {
+    if (objectTag === '[object Map]') {
       return 'map';
     }
-    if (value.constructor === Set) {
+    if (objectTag === '[object Set]') {
       return 'set';
     }
-    if (value.constructor === Date) {
+    if (objectTag === '[object Date]') {
       return 'date';
     }
     return 'object';
