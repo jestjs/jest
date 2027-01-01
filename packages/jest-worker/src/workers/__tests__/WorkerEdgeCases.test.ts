@@ -5,12 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {type ChildProcess, fork} from 'child_process';
+import {once} from 'events';
 import {access, mkdir, rm, writeFile} from 'fs/promises';
 import {dirname, join} from 'path';
 import {setFlagsFromString} from 'v8';
 import {transformFileAsync} from '@babel/core';
 import {
   CHILD_MESSAGE_CALL,
+  CHILD_MESSAGE_INITIALIZE,
   WorkerEvents,
   type WorkerOptions,
   WorkerStates,
@@ -466,5 +469,33 @@ describe.each([
       await expect(onEndPromise).rejects.toBeInstanceOf(Error);
       expect(onEnd).toHaveBeenCalled();
     });
+  });
+});
+
+describe('when the parent of a child process goes away', () => {
+  let child: ChildProcess;
+
+  beforeEach(() => {
+    child = fork(processChildWorkerPath, [], {silent: true});
+    child.send([
+      CHILD_MESSAGE_INITIALIZE,
+      false,
+      join(__dirname, '__fixtures__', 'OpenHandleWorker'),
+      [],
+    ]);
+  });
+
+  afterEach(() => {
+    child.kill('SIGKILL');
+  });
+
+  test('an idle worker with open handles exits', async () => {
+    child.send([CHILD_MESSAGE_CALL, true, 'keepAlive', []]);
+    await once(child, 'message');
+
+    const exited = once(child, 'exit');
+    child.disconnect();
+
+    expect(await exited).toEqual([1, null]);
   });
 });
