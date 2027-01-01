@@ -543,6 +543,45 @@ test('validates only changed options when it is normalized', async () => {
   await expect(rawConfig.normalize()).rejects.toThrow('"verbose"');
 });
 
+test.each(['added', 'loaded'])(
+  'warns about a changed global option of a project that is %s and was normalized alone',
+  async kind => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const rawConfig = await loadConfig({cwd: workspace});
+    if (kind === 'added') {
+      rawConfig.projects = [await loadConfig({cwd: fixtures})];
+    }
+    const [project] = rawConfig.projects;
+
+    project.options.maxWorkers = 2;
+    await project.normalize();
+    expect(warn).not.toHaveBeenCalled();
+
+    await rawConfig.normalize();
+    await rawConfig.normalize();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('maxWorkers'));
+  },
+);
+
+test.each(['in its file', 'after the load'])(
+  'rejects a wrong global option of a project, set %s, when it is normalized alone',
+  async when => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrongOptions = {maxConcurrency: 'a'} as never;
+    write('jest.config.js', {projects: ['a']});
+    write('a/jest.config.js', when === 'in its file' ? wrongOptions : {});
+    const rawConfig = await loadConfig({cwd: root});
+    const [project] = rawConfig.projects;
+    Object.assign(project.options, wrongOptions);
+
+    await rawConfig.normalize();
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    await expect(project.normalize()).rejects.toThrow('"maxConcurrency"');
+  },
+);
+
 test('warns about a global option of an added project', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   write('jest.config.js', {maxWorkers: 2});

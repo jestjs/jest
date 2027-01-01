@@ -127,13 +127,14 @@ export class RawConfig {
   /** @internal */
   private readonly _loadedConfig: LoadedConfig;
   /** @internal */
-  private _isValidatedAsProject: boolean;
-  /** @internal */
   private _loadedProjects: ReadonlyArray<RawConfig> = [];
   /** @internal */
   private _projectEntries?: Array<ProjectEntry>;
+  // Validation handles a global option differently in the root and in a project.
   /** @internal */
-  private _validatedOptions: RawOptions;
+  private _validatedRootOptions: RawOptions;
+  /** @internal */
+  private _validatedProjectOptions: RawOptions;
   /** @internal */
   private readonly _source: Readonly<Config.InitialOptions>;
 
@@ -148,8 +149,14 @@ export class RawConfig {
     this.options = options;
     this._configPath = configPath;
     this._loadedConfig = loadedConfig;
-    this._isValidatedAsProject = loadedConfig.isProjectOptions;
-    this._validatedOptions = copyPlainValues(options);
+    this._validatedRootOptions = copyPlainValues(options);
+    this._validatedProjectOptions = copyPlainValues(options);
+    const notValidatedOptions = loadedConfig.isProjectOptions
+      ? this._validatedRootOptions
+      : this._validatedProjectOptions;
+    for (const name of Object.keys(loadedConfig.source)) {
+      delete notValidatedOptions[name as keyof RawOptions];
+    }
     this._source = frozenCopy(loadedConfig.source);
   }
 
@@ -327,26 +334,33 @@ export class RawConfig {
     options: RawOptions,
     isProjectOptions: boolean,
   ): boolean {
-    const {hasDeprecationWarnings, source} = this._loadedConfig;
-    const isNewProject = isProjectOptions && !this._isValidatedAsProject;
+    const sameRole = isProjectOptions
+      ? this._validatedProjectOptions
+      : this._validatedRootOptions;
+    const otherRole = isProjectOptions
+      ? this._validatedRootOptions
+      : this._validatedProjectOptions;
 
     const optionsToValidate = Object.fromEntries(
-      Object.entries(options).filter(
-        ([name, value]) =>
-          !isDeepStrictEqual(
-            value,
-            this._validatedOptions[name as keyof RawOptions],
-          ) ||
-          (isNewProject &&
-            GLOBAL_ONLY_OPTIONS.has(name) &&
-            Object.hasOwn(source, name)),
-      ),
+      Object.entries(options).filter(([key, value]) => {
+        const name = key as keyof RawOptions;
+        const isValidated =
+          isDeepStrictEqual(value, sameRole[name]) ||
+          (!GLOBAL_ONLY_OPTIONS.has(name) &&
+            isDeepStrictEqual(value, otherRole[name]));
+        return !isValidated;
+      }),
     );
     const result = validateOptions(optionsToValidate, isProjectOptions);
 
-    this._validatedOptions = copyPlainValues(options);
-    this._isValidatedAsProject ||= isProjectOptions;
-    return hasDeprecationWarnings || result.hasDeprecationWarnings;
+    if (isProjectOptions) {
+      this._validatedProjectOptions = copyPlainValues(options);
+    } else {
+      this._validatedRootOptions = copyPlainValues(options);
+    }
+    return (
+      this._loadedConfig.hasDeprecationWarnings || result.hasDeprecationWarnings
+    );
   }
 
   /** @internal */
