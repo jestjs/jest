@@ -63,7 +63,7 @@ const ERROR = `${BULLET}Validation Error`;
 const PRESET_EXTENSIONS = ['.json', '.js', '.cjs', '.mjs'];
 const PRESET_NAME = 'jest-preset';
 
-const GLOBAL_ONLY_OPTIONS = new Set(
+export const GLOBAL_ONLY_OPTIONS = new Set(
   Object.keys(VALID_CONFIG).filter(
     key => !Object.hasOwn(VALID_PROJECT_CONFIG, key),
   ),
@@ -242,7 +242,7 @@ function validateCoverageThreshold(
   }
 }
 
-function omitUndefinedValues<T extends object>(config: T): T {
+export function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
   ) as T;
@@ -504,9 +504,9 @@ const normalizeMissingOptions = (
   return options;
 };
 
-const normalizeRootDir = (
+export const normalizeRootDir = (
   options: Config.InitialOptions,
-  cwd: string | undefined,
+  cwd?: string,
 ): Config.InitialOptionsWithRootDir => {
   // Assert that there *is* a rootDir
   if (!options.rootDir) {
@@ -668,7 +668,28 @@ function validateExtensionsToTreatAsEsm(
   }
 }
 
-type LoadedOptions = {
+export const validateOptions = (
+  options: Config.InitialOptions,
+  isProjectOptions?: boolean,
+): {hasDeprecationWarnings: boolean} =>
+  validate(options, {
+    comment: DOCUMENTATION_NOTE,
+    deprecatedConfig: DEPRECATED_CONFIG,
+    exampleConfig: isProjectOptions ? VALID_PROJECT_CONFIG : VALID_CONFIG,
+    recursiveDenylist: [
+      // 'coverageThreshold' allows to use 'global' and glob strings on the same
+      // level, there's currently no way we can deal with such config. Denying
+      // it in a project config would swallow the global-only warning instead.
+      ...(isProjectOptions ? [] : ['coverageThreshold']),
+      'globals',
+      'moduleNameMapper',
+      'testEnvironmentOptions',
+      'transform',
+    ],
+    ...(isProjectOptions && {unknown: unknownProjectOption}),
+  });
+
+export type LoadedOptions = {
   /** The current directory, which a config file can change. */
   cwd?: string;
   hasDeprecationWarnings: boolean;
@@ -687,9 +708,10 @@ const getCurrentDirectory = (cwd?: string) => {
 /**
  * Validates the options as written, and applies the flags in `argv` and the
  * preset. The result is still in the shape of a config file, except that
- * `rootDir` is an absolute path to a directory that exists.
+ * `rootDir` is an absolute path to a directory that exists, and that the globs
+ * in `projects` are expanded.
  */
-async function loadOptions(
+export async function loadOptions(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
   isProjectOptions?: boolean,
@@ -699,22 +721,10 @@ async function loadOptions(
   // never validated - a preset used from a project config can carry global-only
   // options without a warning. Validating after the merge needs a way to not
   // warn twice about the options the user spelled out here.
-  const {hasDeprecationWarnings} = validate(initialOptions, {
-    comment: DOCUMENTATION_NOTE,
-    deprecatedConfig: DEPRECATED_CONFIG,
-    exampleConfig: isProjectOptions ? VALID_PROJECT_CONFIG : VALID_CONFIG,
-    recursiveDenylist: [
-      // 'coverageThreshold' allows to use 'global' and glob strings on the same
-      // level, there's currently no way we can deal with such config. Denying
-      // it in a project config would swallow the global-only warning instead.
-      ...(isProjectOptions ? [] : ['coverageThreshold']),
-      'globals',
-      'moduleNameMapper',
-      'testEnvironmentOptions',
-      'transform',
-    ],
-    ...(isProjectOptions && {unknown: unknownProjectOption}),
-  });
+  const {hasDeprecationWarnings} = validateOptions(
+    initialOptions,
+    isProjectOptions,
+  );
 
   let options = normalizeRootDir(
     omitUndefinedValues(setFromArgv(initialOptions, argv)),
@@ -725,6 +735,16 @@ async function loadOptions(
     options = await setupPreset(options, options.preset);
   }
 
+  // Only the global config lists projects, and expanding their globs for every
+  // project would repeat that work.
+  if (!isProjectOptions && options.projects) {
+    options.projects = expandProjects(
+      options.projects,
+      options.rootDir,
+      cwd,
+    ) as Config.InitialOptions['projects'];
+  }
+
   return {cwd: getCurrentDirectory(cwd), hasDeprecationWarnings, options};
 }
 
@@ -732,13 +752,12 @@ async function loadOptions(
  * Brings loaded options into the shape that a run uses: defaults, absolute
  * paths and resolved modules.
  */
-async function normalizeOptions(
+export async function normalizeOptions(
   loaded: LoadedOptions,
   argv: Config.Argv,
   configPath: string | null | undefined,
   projectIndex: number,
   isProjectOptions?: boolean,
-  cwd?: string,
 ): Promise<AllOptions> {
   const options = normalizeMissingOptions(
     {...loaded.options},
@@ -1005,12 +1024,7 @@ async function normalizeOptions(
         }
         break;
       case 'projects':
-        // Only the global config lists projects, and expanding their globs here
-        // would repeat that work for every project.
-        if (isProjectOptions) {
-          break;
-        }
-        value = expandProjects(oldOptions[key] || [], options.rootDir, cwd);
+        value = isProjectOptions ? undefined : oldOptions[key] || [];
         break;
       case 'moduleDirectories':
       case 'testMatch': {
@@ -1465,12 +1479,7 @@ export default async function normalize(
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
-  const loaded = await loadOptions(
-    initialOptions,
-    argv,
-    isProjectOptions,
-    cwd,
-  );
+  const loaded = await loadOptions(initialOptions, argv, isProjectOptions, cwd);
 
   return {
     hasDeprecationWarnings: loaded.hasDeprecationWarnings,
@@ -1480,7 +1489,6 @@ export default async function normalize(
       configPath,
       projectIndex,
       isProjectOptions,
-      cwd,
     ),
   };
 }

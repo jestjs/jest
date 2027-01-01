@@ -56,26 +56,27 @@ For glob/regex patterns specifically there's a separate path: `replaceRootDirTag
 ## Flow
 
 ```
-readConfig(argv, packageRoot)
-  → resolveConfigPath(...)               find file
-  → readConfigFileAndSetRootDir(...)     load + parse (multi-format)
-  → normalize(options, argv, configPath)
+readConfigs(argv, projectPaths)
+  → loadConfigs(...)                     what is loaded, for the root and every project
+    → resolveConfigPath(...)             find file
+    → readConfigFileAndSetRootDir(...)   load + parse (multi-format)
     → loadOptions                        which options the config has, in the shape of a config file
-      → validate                         the options as written, without the preset
+      → validateOptions                  the options as written, without the preset
       → setFromArgv(options, argv)       CLI overrides
       → preset merging (if `preset` set)
+      → expandProjects                   globs in `projects`, only in the root
+  → normalizeConfigs(...)                for the root and every project, loads no config or preset
     → normalizeOptions                   the big switch: defaults, absolute paths, resolved modules
-  → recursion per `projects` entry
-  → split into {globalConfig, projectConfig}
+    → split into {globalConfig, projectConfig}
 ```
 
-`readConfigs(argv, projectPaths)` runs `readConfig` for each path and aggregates. The "single project vs multi-project" distinction is made at this level; `normalize` doesn't care.
+The "single project vs multi-project" distinction is made in `loadConfigs`. `readConfig` and `normalize` run both stages for one config.
 
 ## Public helpers
 
 - `defineConfig(config)` — pure type-helper, returns `config` unchanged. Exists so users get autocompletion without an explicit `as Config.InitialOptions`. Supports object / promise / function / async-function forms via overloads.
 - `mergeConfig(defaults, overrides)` — `deepmerge.all([defaults, overrides])`. **Rejects function configs at runtime** (`TypeError: Cannot merge config in form of callback`). Don't try to make it accept functions — the merge has to inspect properties, and a function is opaque until called.
-- `loadConfig({config, cwd})` — resolves with a `RawConfig`: copies of the options as they are written, and one `RawConfig` per project. `RawConfig.normalize()` passes them to `readConfigs` as `loaded`, so there is one pipeline. Keep it that way: a step that changes what a run gets belongs in `readConfigs` or `normalize`, not in `RawConfig`. Code that `readConfigs` reaches must use the `cwd` that it gets, and not `process.cwd()`.
+- `loadConfig({config, cwd})` — resolves with a `RawConfig`, which has a copy of what `loadConfigs` gave, and one `RawConfig` per project. `RawConfig.normalize()` passes the options to `normalizeConfigs`, so there is one pipeline. Keep it that way: a step that changes what a run gets belongs in one of the two stages, not in `RawConfig`. Code that they reach must use the `cwd` that it gets, and not `process.cwd()`.
 
 ## Tests
 

@@ -9,8 +9,9 @@ import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
-import {type RawConfig, loadRawConfig} from './RawConfig';
+import {RawConfig} from './RawConfig';
 import {isPlainObject} from './copyPlainValues';
+import {loadConfigs} from './loadConfigs';
 import resolveConfigPath from './resolveConfigPath';
 
 export type LoadConfigOptions = {
@@ -78,8 +79,8 @@ function checkConfigFile(configPath: string): void {
 }
 
 /**
- * Loads the options of a config file and of its `projects`, as they are
- * written. `normalize` of the result resolves with the configs that Jest would
+ * Loads the options of a config file and of its `projects`, and applies their
+ * presets. `normalize` of the result resolves with the configs that Jest would
  * run with.
  *
  * @experimental
@@ -93,10 +94,21 @@ export default async function loadConfig(
   const cwd = tryRealpath(path.resolve(options.cwd ?? process.cwd()));
   checkDirectory(cwd);
 
+  let configPath: string;
   if (options.config === undefined) {
-    return loadRawConfig(resolveConfigPath(cwd, cwd), cwd);
+    configPath = resolveConfigPath(cwd, cwd);
+  } else {
+    configPath = path.resolve(cwd, options.config);
+    checkConfigFile(configPath);
   }
-  const configPath = path.resolve(cwd, options.config);
-  checkConfigFile(configPath);
-  return loadRawConfig(configPath, cwd);
+
+  const {root, ...loadedConfigs} = await loadConfigs(
+    {$0: '', _: [], config: configPath},
+    [cwd],
+    {cwd},
+  );
+  return RawConfig.fromLoadedConfigs(
+    {...loadedConfigs, root: root!},
+    configPath,
+  );
 }

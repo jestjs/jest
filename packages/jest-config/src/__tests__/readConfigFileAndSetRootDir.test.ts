@@ -21,7 +21,7 @@ describe('readConfigFileAndSetRootDir', () => {
       jest.mocked(requireOrImportModule).mockResolvedValueOnce({notify: true});
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.js'),
       );
 
@@ -34,7 +34,7 @@ describe('readConfigFileAndSetRootDir', () => {
         .mockResolvedValueOnce(() => ({bail: 1}));
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.js'),
       );
 
@@ -47,7 +47,7 @@ describe('readConfigFileAndSetRootDir', () => {
         .mockResolvedValueOnce(async () => ({testTimeout: 10_000}));
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.js'),
       );
 
@@ -60,7 +60,7 @@ describe('readConfigFileAndSetRootDir', () => {
       jest.mocked(fs.readFileSync).mockReturnValueOnce('{ "verbose": true }');
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.json'),
       );
 
@@ -73,7 +73,7 @@ describe('readConfigFileAndSetRootDir', () => {
         .mockReturnValueOnce('{ // test comment\n "bail": true }');
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.json'),
       );
 
@@ -106,7 +106,7 @@ describe('readConfigFileAndSetRootDir', () => {
         .mockReturnValueOnce('{ "jest": { "coverage": true } }');
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'package.json'),
       );
 
@@ -117,7 +117,7 @@ describe('readConfigFileAndSetRootDir', () => {
       jest.mocked(fs.readFileSync).mockReturnValueOnce('{ "name": "test" }');
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'package.json'),
       );
 
@@ -132,7 +132,7 @@ describe('readConfigFileAndSetRootDir', () => {
         .mockResolvedValueOnce(Object.freeze({preset: 'some-preset'}));
 
       const rootDir = path.resolve('some', 'path', 'to');
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(rootDir, 'jest.config.js'),
       );
 
@@ -146,7 +146,7 @@ describe('readConfigFileAndSetRootDir', () => {
         testEnvironment: 'node',
       });
 
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(path.resolve('other', 'path', 'to'), 'jest.config.js'),
       );
 
@@ -159,7 +159,7 @@ describe('readConfigFileAndSetRootDir', () => {
         rootDir: path.join('path', 'to'),
       });
 
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(path.resolve('some'), 'jest.config.js'),
       );
 
@@ -177,7 +177,7 @@ describe('readConfigFileAndSetRootDir', () => {
         }),
       );
 
-      const config = await readConfigFileAndSetRootDir(
+      const {config} = await readConfigFileAndSetRootDir(
         path.join(path.resolve('some'), 'jest.config.js'),
       );
 
@@ -193,9 +193,13 @@ describe('TypeScript file', () => {
   const rootDir = path.resolve('some', 'path', 'to');
   // Any file that exists: `requireOrImportModule` is mocked.
   const loaderPath = __filename;
+  const readConfig = async (configPath: string) => {
+    const {config} = await readConfigFileAndSetRootDir(configPath);
+    return config;
+  };
   const readWithLoader = (pragmas: string) => {
     jest.mocked(fs.readFileSync).mockReturnValue(`/**\n${pragmas}\n */`);
-    return readConfigFileAndSetRootDir(path.join(rootDir, 'jest.config.ts'));
+    return readConfig(path.join(rootDir, 'jest.config.ts'));
   };
 
   beforeEach(() => {
@@ -209,7 +213,7 @@ describe('TypeScript file', () => {
       jest.mocked(fs.readFileSync).mockReturnValue('');
       jest.mocked(requireOrImportModule).mockResolvedValueOnce({notify: true});
 
-      await expect(readConfigFileAndSetRootDir(configPath)).resolves.toEqual({
+      await expect(readConfig(configPath)).resolves.toEqual({
         notify: true,
         rootDir,
       });

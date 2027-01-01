@@ -6,34 +6,27 @@
  */
 
 import * as path from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
-import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
 import copyPlainValues from './copyPlainValues';
-import {type ProjectEntry, canBeProject, expandProjects} from './projects';
-import {readConfigFile, setRootDir} from './readConfigFileAndSetRootDir';
-import resolveConfigPath from './resolveConfigPath';
-import {readConfigs, readInitialOptions} from './index';
+import type {LoadedConfig, LoadedConfigs} from './loadConfigs';
+import {
+  GLOBAL_ONLY_OPTIONS,
+  normalizeRootDir,
+  omitUndefinedValues,
+  validateOptions,
+} from './normalize';
+import {normalizeConfigs} from './normalizeConfigs';
+import type {ProjectEntry} from './projects';
+import {replaceRootDirInPath} from './utils';
 
-type LoadedOptions = {
-  config: Config.InitialOptions;
-  configPath: string | null;
-};
-
-type LoadedProject = LoadedOptions & {
-  /** The project as `globalConfig.projects` lists it. */
-  entry: ProjectEntry;
-};
-
-export type LoadedConfigs = {
-  root: LoadedOptions;
-  /** Without it, the projects of a preset are read from their files. */
-  projects?: Array<LoadedProject>;
-  /** Also has the files that a glob matches and that are not configs. */
-  projectEntries?: Array<ProjectEntry>;
-};
-
-export type NormalizedConfig = {
+/**
+ * The configs that Jest runs with.
+ *
+ * @experimental
+ */
+export class NormalizedConfig {
   readonly globalConfig: Config.GlobalConfig;
   /**
    * One config for every project, in the order of `RawConfig.projects`, or a
@@ -41,61 +34,82 @@ export type NormalizedConfig = {
    * the projects that are added to it.
    */
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
-};
 
-type RawOptions = Omit<Config.InitialOptions, 'projects'>;
+  /** @internal */
+  constructor(
+    globalConfig: Config.GlobalConfig,
+    projectConfigs: Array<Config.ProjectConfig>,
+  ) {
+    this.globalConfig = Object.freeze(copyPlainValues(globalConfig));
+    this.projectConfigs = Object.freeze(
+      projectConfigs.map(config => Object.freeze(copyPlainValues(config))),
+    );
+  }
+}
 
-type RawConfigOrigin = {
-  configPath: string;
-  cwd: string;
-  /** The project as `projects` lists it. An inline project has none. */
-  entry?: string;
-};
-
-const isObject = (value: unknown) =>
-  typeof value === 'object' && value !== null;
-
-// The options can also be a class instance, which `copyPlainValues` keeps.
-const copyOptions = (config: Config.InitialOptions): Config.InitialOptions =>
-  copyPlainValues(isObject(config) ? {...config} : config);
+type RawOptions = Omit<Config.InitialOptions, 'preset' | 'projects'>;
 
 /**
- * The options of a config file or of an inline project, as they are written.
+ * The options of a config file or of an inline project, with the ones of its
+ * preset. They have the shape of a config file, without defaults.
  *
  * @experimental
  */
 export class RawConfig {
   /**
-   * The options as they are written, without defaults or the options of a
-   * preset. They can be changed. They do not have `projects`, which are in
-   * `RawConfig.projects`.
+   * The options, which can be changed. `preset` is already applied, and the
+   * projects are in `RawConfig.projects`, so neither can be set here.
    */
   options: RawOptions;
   /**
-   * The projects that the config lists. They can be changed, removed and added. It is empty if the config lists no projects, or only itself. In the
-   * second case, the config stays a project when others are added.
+   * The projects that the config lists. They can be changed, removed and added.
+   * It is empty if the config lists no projects, or only itself. In the second
+   * case, the config stays a project when others are added.
    */
-  projects: Array<RawConfig>;
-  private readonly _listedProjects: ReadonlyArray<string | RawConfig>;
-  private readonly _origin: RawConfigOrigin;
-  private readonly _writtenProjects: Config.InitialOptions['projects'];
+  projects: Array<RawConfig> = [];
+  private readonly _configPath: string;
+  private readonly _loadedConfig: LoadedConfig;
+  private _isValidatedAsProject: boolean;
+  private _listsItself = false;
+  private _loadedProjects: ReadonlyArray<RawConfig> = [];
+  private _projectEntries?: Array<ProjectEntry>;
+  private _validatedOptions: RawOptions;
 
   /** @internal */
-  constructor(
-    config: Config.InitialOptions,
-    origin: RawConfigOrigin,
-    listedProjects: ReadonlyArray<string | RawConfig> | 'itself' = [],
-  ) {
-    // `normalize` rejects a config that is not an object.
-    const {projects, ...options} = isObject(config) ? config : {};
-    this.options = isObject(config) ? options : config;
-    this._listedProjects =
-      listedProjects === 'itself' ? [this] : listedProjects;
-    this.projects = this._listedProjects.filter(
-      project => typeof project !== 'string' && project !== this,
-    ) as Array<RawConfig>;
-    this._origin = origin;
-    this._writtenProjects = projects;
+  constructor(loadedConfig: LoadedConfig, configPath: string) {
+    const options = copyPlainValues(loadedConfig.options);
+    delete options.preset;
+    delete options.projects;
+
+    this.options = options;
+    this._configPath = configPath;
+    this._loadedConfig = loadedConfig;
+    this._isValidatedAsProject = loadedConfig.isProjectOptions;
+    this._validatedOptions = copyPlainValues(options);
+  }
+
+  /** @internal */
+  static fromLoadedConfigs(
+    {projects, root}: LoadedConfigs & {root: LoadedConfig},
+    configPath: string,
+  ): RawConfig {
+    const rawConfig = new RawConfig(root, configPath);
+    const projectEntries = root.options.projects;
+    const isOnlyProject = projects.includes(root);
+
+    if (!isOnlyProject) {
+      rawConfig.projects = projects.map(
+        project => new RawConfig(project, project.configPath ?? configPath),
+      );
+    }
+    rawConfig._listsItself =
+      isOnlyProject &&
+      projectEntries !== undefined &&
+      projectEntries.length > 0;
+    rawConfig._loadedProjects = [...rawConfig.projects];
+    rawConfig._projectEntries = projectEntries;
+
+    return rawConfig;
   }
 
   /**
@@ -103,94 +117,113 @@ export class RawConfig {
    * `projects`, it is the file that lists the project.
    */
   get configPath(): string {
-    return this._origin.configPath;
+    return this._configPath;
   }
 
   /**
-   * Resolves with the configs that Jest would run with. It validates the
-   * options, applies presets and fills in the defaults, as in a run.
+   * Resolves with the configs that Jest would run with. It fills in the
+   * defaults, makes paths absolute and resolves modules, as in a run. No config
+   * file or preset is loaded.
    *
    * The result does not change when the options change later, and this can be
    * called again after a change.
    */
   async normalize(): Promise<NormalizedConfig> {
-    const {cwd} = this._origin;
-    const {configs, globalConfig} = await readConfigs({$0: '', _: []}, [cwd], {
-      cwd,
-      loaded: await this._getLoadedConfigs(),
-    });
-
-    return {
-      globalConfig: Object.freeze(copyPlainValues(globalConfig)),
-      projectConfigs: Object.freeze(
-        configs.map(config => Object.freeze(copyPlainValues(config))),
-      ),
-    };
+    const {configs, globalConfig} = await normalizeConfigs(
+      this._getLoadedConfigs(),
+      {$0: '', _: []},
+    );
+    return new NormalizedConfig(globalConfig, configs);
   }
 
-  private async _getLoadedConfigs(): Promise<LoadedConfigs> {
+  private _getLoadedConfigs(): LoadedConfigs {
     this._checkValues();
 
-    const isListed = this._listedProjects.includes(this);
-    const listed = this._listedProjects.filter(
-      project => typeof project !== 'string',
-    );
-    const projects = isListed ? [this, ...this.projects] : [...this.projects];
-    const isSameList =
-      listed.length === projects.length &&
-      listed.every((project, index) => project === projects[index]);
-    const listsProjects =
-      this._writtenProjects !== undefined || projects.length > 0;
+    const isLoadedList =
+      this.projects.length === this._loadedProjects.length &&
+      this.projects.every(
+        (project, index) => project === this._loadedProjects[index],
+      );
+    const listedProjects = this._listsItself
+      ? [this, ...this.projects]
+      : this.projects;
+    const projectEntries =
+      (isLoadedList
+        ? this._projectEntries
+        : listedProjects.map(({_entry}) => _entry)) ?? [];
 
-    const loadedConfigs = new Map(
-      await Promise.all(
-        [...new Set([this, ...projects])].map(
-          async rawConfig =>
-            [
-              rawConfig,
-              await rawConfig._getOptions(
-                !isSameList && rawConfig === this
-                  ? []
-                  : rawConfig._writtenProjects,
-              ),
-            ] as const,
-        ),
-      ),
-    );
-    const root = loadedConfigs.get(this)!;
-    if (!listsProjects) {
-      return {root};
+    const root = this._getLoadedConfig(false);
+    root.options.projects = projectEntries as Config.InitialOptions['projects'];
+    if (projectEntries.length === 0) {
+      return {projectEntries, projects: [root], root};
     }
 
+    const projects = listedProjects.map(project => {
+      if (project === this) {
+        return root;
+      }
+      const {configPath} = project._loadedConfig;
+      return project._getLoadedConfig(
+        configPath === null || configPath !== root.configPath,
+      );
+    });
+    return {projectEntries, projects, root};
+  }
+
+  /** The config as `globalConfig.projects` lists it. */
+  private get _entry(): ProjectEntry {
+    const {configPath, writtenOptions} = this._loadedConfig;
+    return configPath ?? (writtenOptions as Config.InitialProjectOptions);
+  }
+
+  private _getLoadedConfig(isProjectOptions: boolean): LoadedConfig {
+    const options = omitUndefinedValues(copyPlainValues({...this.options}));
+    const hasDeprecationWarnings = this._validateChanges(
+      options,
+      isProjectOptions,
+    );
+
+    if (options.rootDir) {
+      const directory = path.dirname(this.configPath);
+      options.rootDir = path.resolve(
+        directory,
+        replaceRootDirInPath(directory, options.rootDir),
+      );
+    }
     return {
-      projectEntries: (isSameList ? this._listedProjects : projects).map(
-        project =>
-          typeof project === 'string'
-            ? project
-            : loadedConfigs.get(project)!.entry,
-      ),
-      projects: projects.map(project => loadedConfigs.get(project)!),
-      root,
+      ...this._loadedConfig,
+      hasDeprecationWarnings,
+      isProjectOptions,
+      options: normalizeRootDir(options),
     };
   }
 
-  private async _getOptions(
-    projects: Config.InitialOptions['projects'],
-  ): Promise<LoadedProject> {
-    const {configPath, entry} = this._origin;
-    // `projects` of the config file are still validated.
-    const config = copyOptions(
-      projects === undefined ? this.options : {...this.options, projects},
-    );
+  // Loading has validated the options of the file, and never validates the ones
+  // of a preset.
+  private _validateChanges(
+    options: RawOptions,
+    isProjectOptions: boolean,
+  ): boolean {
+    const {hasDeprecationWarnings, writtenOptions} = this._loadedConfig;
+    const isNewProject = isProjectOptions && !this._isValidatedAsProject;
 
-    if (entry !== undefined) {
-      return {config: setRootDir(config, configPath), configPath, entry};
-    }
-    const options = await readInitialOptions(undefined, {
-      packageRootOrConfig: config,
-      parentConfigDirname: path.dirname(configPath),
-    });
-    return {...options, entry: config as Config.InitialProjectOptions};
+    const optionsToValidate = Object.fromEntries(
+      Object.entries(options).filter(
+        ([name, value]) =>
+          !isDeepStrictEqual(
+            value,
+            this._validatedOptions[name as keyof RawOptions],
+          ) ||
+          (isNewProject &&
+            GLOBAL_ONLY_OPTIONS.has(name) &&
+            Object.hasOwn(writtenOptions, name)),
+      ),
+    );
+    const result = validateOptions(optionsToValidate, isProjectOptions);
+
+    this._validatedOptions = copyPlainValues(options);
+    this._isValidatedAsProject ||= isProjectOptions;
+    return hasDeprecationWarnings || result.hasDeprecationWarnings;
   }
 
   private _checkValues(): void {
@@ -205,14 +238,20 @@ export class RawConfig {
           `Jest: \`projects\` of a \`RawConfig\` can only have other \`RawConfig\` objects, but has: ${prettyFormat(rawConfig)}`,
         );
       }
-      if (!isObject(rawConfig.options)) {
+      const options: Config.InitialOptions = rawConfig.options;
+      if (typeof options !== 'object' || options === null) {
         throw new TypeError(
-          `Jest: \`options\` of a \`RawConfig\` must be an object, but is: ${prettyFormat(rawConfig.options)}`,
+          `Jest: \`options\` of a \`RawConfig\` must be an object, but is: ${prettyFormat(options)}`,
         );
       }
-      if ((rawConfig.options as Config.InitialOptions).projects !== undefined) {
+      if (options.projects !== undefined) {
         throw new TypeError(
           'Jest: `options` of a `RawConfig` cannot have `projects`. Change the list in `projects` of the `RawConfig` instead.',
+        );
+      }
+      if (options.preset !== undefined) {
+        throw new TypeError(
+          'Jest: `options` of a `RawConfig` cannot have `preset`, because presets are already applied. Set it in the config file instead.',
         );
       }
       if (rawConfig !== this && rawConfig.projects.length > 0) {
@@ -222,63 +261,4 @@ export class RawConfig {
       }
     }
   }
-}
-
-const readRawConfig = async (
-  configPath: string,
-  entry: string,
-  cwd: string,
-): Promise<RawConfig> =>
-  new RawConfig(copyOptions(await readConfigFile(configPath)), {
-    configPath,
-    cwd,
-    entry,
-  });
-
-export async function loadRawConfig(
-  configPath: string,
-  cwd: string,
-): Promise<RawConfig> {
-  const origin = {configPath, cwd, entry: configPath};
-  const config = copyOptions(await readConfigFile(configPath));
-  const {rootDir} = setRootDir(config, configPath);
-
-  // The validation in `normalize` reports a wrong type.
-  if (!Array.isArray(config.projects)) {
-    return new RawConfig(config, origin);
-  }
-
-  const entries = expandProjects(
-    config.projects,
-    tryRealpath(path.resolve(rootDir!)),
-    cwd,
-  );
-  const firstIsCwd = entries[0] === cwd;
-  const resolveProject = (entry: string) =>
-    resolveConfigPath(entry, cwd, firstIsCwd);
-
-  const [onlyEntry] = entries;
-  const listsOnlyItself =
-    entries.length === 1 &&
-    typeof onlyEntry === 'string' &&
-    canBeProject(onlyEntry, cwd) &&
-    (firstIsCwd || resolveProject(onlyEntry) === configPath);
-  if (listsOnlyItself) {
-    return new RawConfig(config, {...origin, entry: onlyEntry}, 'itself');
-  }
-
-  const listedProjects = await Promise.all(
-    entries.map(entry => {
-      if (typeof entry !== 'string') {
-        return new RawConfig(copyOptions(entry), {
-          configPath,
-          cwd,
-        });
-      }
-      return canBeProject(entry, cwd)
-        ? readRawConfig(resolveProject(entry), entry, cwd)
-        : entry;
-    }),
-  );
-  return new RawConfig(config, origin, listedProjects);
 }
