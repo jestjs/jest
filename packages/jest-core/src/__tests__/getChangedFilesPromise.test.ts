@@ -112,3 +112,24 @@ test('resolves the VCS roots again when the roots change', async () => {
   expect(findReposMock).toHaveBeenNthCalledWith(1, ['/c']);
   expect(findReposMock).toHaveBeenNthCalledWith(2, ['/d']);
 });
+
+test('resolves with the error message when the VCS command fails', async () => {
+  findReposMock.mockResolvedValue(createRepos());
+  getChangedFilesForReposMock.mockRejectedValue(
+    new Error("Command failed: git diff\nfatal: bad revision 'nope'"),
+  );
+
+  const result = await getChangedFilesPromise(createGlobalConfig(), [
+    createProjectConfig(['/project-e']),
+  ]);
+
+  expect(result).toEqual({
+    kind: 'changed-files-failed',
+    message: expect.stringContaining("fatal: bad revision 'nope'"),
+  });
+  expect(result).not.toEqual(
+    expect.objectContaining({
+      message: expect.stringContaining('Command failed:'),
+    }),
+  );
+});

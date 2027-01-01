@@ -11,7 +11,7 @@
  * in 26 projects, one test file in each.
  *
  * The projects differ only in `displayName` and `testMatch`, so
- * `buildContextsAndHasteMaps` in `src/cli/index.ts` builds one file index for
+ * `src/buildContextsAndHasteMaps.ts` builds one file index for
  * all of them. The rest of the cost per project is in reading its config,
  * searching the index for its tests, and what `jest-runtime` and
  * `@jest/transform` keep per project.

@@ -20,6 +20,7 @@ export const fn = JestMock.fn.bind(JestMock);
 - **`mocked(source, options?)`** is a pure type-cast (`return source as Mocked<T>`). It does no runtime work. `{shallow: true}` returns `MockedShallow<T>` so nested members keep their original types.
 - **`replaceProperty(obj, prop, value)`** returns a `Replaced<T>` with `.replaceValue(v)` and `.restore()`. Use for value/getter properties; use `spyOn` for function methods.
 - **`whenCalledWith(...args)`** (#16053) registers a per-argument-shape branch. Returns a sub-`Mock` configured independently; accepts asymmetric matchers. Sub-mocks are reset whenever the parent's `mockClear`/`mockReset` runs (`_resetWhenCalledWithSubMocks`).
+- **`mockReset()`** returns a mock to its initial implementation: `metadata.mockImpl` of `_makeComponent`, which `fn(impl)`, `spyOn` and automocks all use. It lives in `_initialImplementations`, because a reset deletes the mock's config. Don't set it with `mockImplementation`.
 - **`clearMocksOnScope(scope)`** (#16088) walks own properties of `scope` and `mockClear`s any mock it finds. **Older test environments don't implement it** — `jest-runtime` falls back gracefully (#16169), so don't assume it exists on `moduleMocker` from outside this package.
 
 ## Hard rules
