@@ -363,8 +363,8 @@ const setupPreset = async (
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
-  const transform = options.transform;
-  if (transform) {
+  if (options.transform) {
+    const transform = {...options.transform};
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
       return regex.test('a.js') || regex.test('a.jsx');
@@ -382,12 +382,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
       const customTransformer = transform[pattern];
       if (Array.isArray(customTransformer)) {
         if (customTransformer[0] === 'babel-jest') {
-          customTransformer[0] = require.resolve('babel-jest');
+          transform[pattern] = [
+            require.resolve('babel-jest'),
+            customTransformer[1],
+          ];
         }
       } else if (customTransformer === 'babel-jest') {
         transform[pattern] = require.resolve('babel-jest');
       }
     }
+
+    options.transform = transform;
   } else {
     options.transform = {
       [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
@@ -560,7 +565,7 @@ const normalizeReporters = ({
             `  Module name: ${reporterPath}`,
         );
       }
-      normalizedReporterConfig[0] = reporter;
+      return [reporter, normalizedReporterConfig[1]];
     }
     return normalizedReporterConfig;
   });
@@ -1055,7 +1060,7 @@ export default async function normalize(
           // If Jest is invoked as `jest --bail someTestPattern` then need to
           // move the pattern from the `bail` configuration and into `argv._`
           // to be processed as an extra parameter
-          argv._.push(bail);
+          argv = {...argv, _: [...argv._, bail]};
         } else {
           value = oldOptions[key];
         }
