@@ -1,0 +1,6 @@
+{
+  "jest": {
+    "runner": "<rootDir>/runner.js",
+    "testEnvironment": "node"
+  }
+}
