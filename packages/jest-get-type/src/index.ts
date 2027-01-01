@@ -49,19 +49,32 @@ export function getType(value: unknown): ValueType {
     return 'bigint';
   }
   if (typeof value === 'object') {
-    if (value.constructor === RegExp) {
+    if (value instanceof RegExp) {
       return 'regexp';
     }
-    if (value.constructor === Map) {
+    if (value instanceof Map) {
       return 'map';
     }
-    if (value.constructor === Set) {
+    if (value instanceof Set) {
       return 'set';
     }
-    if (value.constructor === Date) {
+    if (value instanceof Date) {
       return 'date';
     }
-    return 'object';
+    // Values from another realm fail the instanceof checks above, so fall
+    // back to the internal class tag, which is realm independent.
+    switch (Object.prototype.toString.call(value)) {
+      case '[object RegExp]':
+        return 'regexp';
+      case '[object Map]':
+        return 'map';
+      case '[object Set]':
+        return 'set';
+      case '[object Date]':
+        return 'date';
+      default:
+        return 'object';
+    }
   }
   if (typeof value === 'symbol') {
     return 'symbol';
