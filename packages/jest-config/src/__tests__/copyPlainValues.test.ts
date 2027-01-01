@@ -32,6 +32,17 @@ test('copies an object of another realm', () => {
   expect([...copy.roots]).toEqual(['a']);
 });
 
+test('copies an object without a prototype', () => {
+  const config: {roots: Array<string>} = Object.assign(Object.create(null), {
+    roots: ['a'],
+  });
+
+  const copy = copyPlainValues(config);
+
+  expect(copy.roots).not.toBe(config.roots);
+  expect(copy.roots).toEqual(['a']);
+});
+
 test.each([
   ['a class instance', new (class Logger {})()],
   ['a function', () => {}],
