@@ -895,9 +895,15 @@ describe('logs', () => {
       expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
     });
 
-    describe('with several failed files', () => {
-      const reportFailedFiles = (
-        files: Array<{logged: string; rootDir: string; testFilePath: string}>,
+    describe('with several files', () => {
+      const reportFiles = (
+        files: Array<{
+          logged: string;
+          passes?: boolean;
+          rootDir: string;
+          testFilePath: string;
+          verbose?: boolean;
+        }>,
       ) => {
         const gha = new GitHubActionsReporter(makeGlobalConfig(), {
           silent: false,
@@ -909,10 +915,16 @@ describe('logs', () => {
           testResults: [] as Array<TestResult>,
         } as AggregatedResult;
 
-        for (const {logged, rootDir, testFilePath} of files) {
+        for (const {
+          logged,
+          passes = false,
+          rootDir,
+          testFilePath,
+          verbose,
+        } of files) {
           const testResult = {
             console: [{message: logged, origin: '', type: 'log'}],
-            failureMessage: `Failure in ${testFilePath}`,
+            failureMessage: passes ? null : `Failure in ${testFilePath}`,
             perfStats: {runtime: 20, slow: false},
             testFilePath,
             testResults: [
@@ -920,16 +932,20 @@ describe('logs', () => {
                 ancestorTitles: [],
                 duration: 10,
                 failureMessages: [],
-                status: 'failed',
+                status: passes ? 'passed' : 'failed',
                 title: 'test',
               },
             ],
           } as unknown as TestResult;
-          results.numFailedTestSuites++;
+          if (passes) {
+            results.numPassedTestSuites++;
+          } else {
+            results.numFailedTestSuites++;
+          }
           results.testResults.push(testResult);
 
           gha.onTestResult(
-            {context: {config: {rootDir}}} as Test,
+            {context: {config: {rootDir, verbose}}} as Test,
             testResult,
             results,
           );
@@ -946,7 +962,7 @@ describe('logs', () => {
       };
 
       test('prints the console output of each file with its own errors', () => {
-        const [first, second] = reportFailedFiles([
+        const [first, second] = reportFiles([
           {
             logged: 'log of a',
             rootDir: '/project',
@@ -967,8 +983,47 @@ describe('logs', () => {
         expect(second).not.toContain('log of a');
       });
 
+      test('does not print the console output of a passed last file', () => {
+        const groups = reportFiles([
+          {
+            logged: 'log of a',
+            rootDir: '/project',
+            testFilePath: '/project/a.test.js',
+          },
+          {
+            logged: 'log of b',
+            passes: true,
+            rootDir: '/project',
+            testFilePath: '/project/b.test.js',
+          },
+        ]);
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0]).toContain('log of a');
+        expect(groups[0]).not.toContain('log of b');
+      });
+
+      test('uses the `verbose` option of the project of each file', () => {
+        const [first, second] = reportFiles([
+          {
+            logged: 'log of a',
+            rootDir: '/first-project',
+            testFilePath: '/first-project/a.test.js',
+          },
+          {
+            logged: 'log of b',
+            rootDir: '/second-project',
+            testFilePath: '/second-project/b.test.js',
+            verbose: true,
+          },
+        ]);
+
+        expect(first).toContain('log of a');
+        expect(second).not.toContain('log of b');
+      });
+
       test('prints the path of each file relative to the root of its project', () => {
-        const groups = reportFailedFiles([
+        const groups = reportFiles([
           {
             logged: 'log of a',
             rootDir: '/first-project',
