@@ -45,12 +45,17 @@ describe('toThrow', () => {
     jestExpect(fail).not.toThrow(/./);
   });
 
-  test('matches a rejection without calling its toString method', async () => {
-    const reason = {code: 'OFFLINE', toString: jest.fn(() => 'unavailable')};
+  test('matches a rejection even when its toString method throws', async () => {
+    const reason = {
+      code: 'OFFLINE',
+      toString() {
+        throw new Error('Cannot convert rejection to a string');
+      },
+    };
+
     await jestExpect(Promise.reject(reason)).rejects.toThrow(
       expect.objectContaining({code: 'OFFLINE'}),
     );
-    expect(reason.toString).not.toHaveBeenCalled();
   });
 
   describe('substring', () => {

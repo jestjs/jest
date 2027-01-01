@@ -39,29 +39,34 @@ type Thrown =
       value: Error;
     }
   | {
-      hasMessage: boolean;
+      hasMessage: true;
       isError: false;
-      message: string | undefined;
+      message: string;
+      value: any;
+    }
+  | {
+      hasMessage: false;
+      isError: false;
+      message: undefined;
       value: any;
     };
 
 const getThrown = (e: any): Thrown => {
-  const hasMessage =
-    e !== null && e !== undefined && typeof e.message === 'string';
+  const message = e?.message;
 
-  if (hasMessage && typeof e.name === 'string' && typeof e.stack === 'string') {
+  if (typeof message !== 'string') {
     return {
-      hasMessage,
-      isError: true,
-      message: e.message,
+      hasMessage: false,
+      isError: false,
+      message: undefined,
       value: e,
     };
   }
 
   return {
-    hasMessage,
-    isError: false,
-    message: hasMessage ? e.message : undefined,
+    hasMessage: true,
+    isError: typeof e.name === 'string' && typeof e.stack === 'string',
+    message,
     value: e,
   };
 };
@@ -507,7 +512,7 @@ const formatReceived = (
     return '';
   }
 
-  if (key === 'message' && thrown.message !== undefined) {
+  if (key === 'message' && thrown.hasMessage) {
     const message = thrown.message;
 
     if (typeof expected === 'string') {
