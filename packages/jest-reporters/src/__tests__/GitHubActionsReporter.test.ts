@@ -894,5 +894,98 @@ describe('logs', () => {
 
       expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
     });
+
+    describe('with several failed files', () => {
+      const reportFailedFiles = (
+        files: Array<{logged: string; rootDir: string; testFilePath: string}>,
+      ) => {
+        const gha = new GitHubActionsReporter(makeGlobalConfig(), {
+          silent: false,
+        });
+        const results = {
+          numFailedTestSuites: 0,
+          numPassedTestSuites: 0,
+          numTotalTestSuites: files.length,
+          testResults: [] as Array<TestResult>,
+        } as AggregatedResult;
+
+        for (const {logged, rootDir, testFilePath} of files) {
+          const testResult = {
+            console: [{message: logged, origin: '', type: 'log'}],
+            failureMessage: `Failure in ${testFilePath}`,
+            perfStats: {runtime: 20, slow: false},
+            testFilePath,
+            testResults: [
+              {
+                ancestorTitles: [],
+                duration: 10,
+                failureMessages: [],
+                status: 'failed',
+                title: 'test',
+              },
+            ],
+          } as unknown as TestResult;
+          results.numFailedTestSuites++;
+          results.testResults.push(testResult);
+
+          gha.onTestResult(
+            {context: {config: {rootDir}}} as Test,
+            testResult,
+            results,
+          );
+          // Jest releases the console output when the reporters have seen it.
+          testResult.console = undefined;
+        }
+
+        const output = mockedStderrWrite.mock.calls
+          .map(([chunk]) => String(chunk))
+          .join('');
+        return output
+          .split('::group::')
+          .filter(group => group.startsWith('Errors thrown in '));
+      };
+
+      test('prints the console output of each file with its own errors', () => {
+        const [first, second] = reportFailedFiles([
+          {
+            logged: 'log of a',
+            rootDir: '/project',
+            testFilePath: '/project/a.test.js',
+          },
+          {
+            logged: 'log of b',
+            rootDir: '/project',
+            testFilePath: '/project/b.test.js',
+          },
+        ]);
+
+        expect(first).toContain('Failure in /project/a.test.js');
+        expect(first).toContain('log of a');
+        expect(first).not.toContain('log of b');
+        expect(second).toContain('Failure in /project/b.test.js');
+        expect(second).toContain('log of b');
+        expect(second).not.toContain('log of a');
+      });
+
+      test('prints the path of each file relative to the root of its project', () => {
+        const groups = reportFailedFiles([
+          {
+            logged: 'log of a',
+            rootDir: '/first-project',
+            testFilePath: '/first-project/a.test.js',
+          },
+          {
+            logged: 'log of b',
+            rootDir: '/second-project',
+            testFilePath: '/second-project/b.test.js',
+          },
+        ]);
+
+        expect(groups.map(group => group.split('\n', 1)[0])).toEqual([
+          'Errors thrown in a.test.js',
+          'Errors thrown in b.test.js',
+        ]);
+      });
+    });
   });
 });
