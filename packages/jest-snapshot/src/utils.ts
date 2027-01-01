@@ -98,7 +98,8 @@ const deepMergeArray = (target: Array<any>, source: Array<any>) => {
     } else if (isObject(targetElement) && !isAsymmetricMatcher(sourceElement)) {
       mergedOutput[index] = deepMerge(target[index], sourceElement);
     } else {
-      // Source does not exist in target or target is primitive and cannot be deep merged
+      // Source does not exist in target, target is primitive and cannot be deep merged,
+      // or source is an asymmetric matcher, which replaces the target even if it is an object
       mergedOutput[index] = sourceElement;
     }
   }
