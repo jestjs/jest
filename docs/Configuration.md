@@ -164,18 +164,24 @@ async function getTestEnvironment() {
 The argument is one of these:
 
 - a path to a config file
-- a path to a directory. Jest looks for a config there and then in its parent directories, as it does on the command line.
+- a path to a directory. Jest looks for a config there and then in its parent directories, as it does on the command line. If a directory has more than one config, pass the path of the file.
 - a config object. Jest only applies its preset, which it looks for from the `rootDir` of the object.
+
+If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
 
 Without an argument, `loadConfig` starts from the current working directory. A relative path, also the `rootDir` of a config object, is relative to the current working directory.
 
 In the returned config:
 
 - `preset` is removed, because its options are already part of the config.
-- `rootDir` is always set, and is an absolute path.
+- `rootDir` is always set. It is an absolute path, with symbolic links resolved, and the directory has to exist.
 - Other paths and `<rootDir>` tokens are as you wrote them.
 - Defaults are not filled in, and options are not validated.
 - [`projects`](#projects-arraystring--projectconfig) is as you wrote it. Jest does not load the configs of the projects or apply their presets.
+
+The returned config is a copy, so you can change it.
+
+If the config has `projects`, do not pass the returned config to Jest as JSON in [`--config`](CLI.md#--configpath). Jest applies that JSON to every project, including its `rootDir`. An inline project without a `rootDir` uses the directory of the config file, which is not part of the returned config.
 
 If you load the config file of one project, the result does not have any options from the root config that lists the project.
 
