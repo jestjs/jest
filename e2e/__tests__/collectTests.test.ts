@@ -94,10 +94,11 @@ describe('jest --collect-tests', () => {
 
   // `jest-jasmine2` accepts a hook in a describe block without tests.
   testOnCircus('reports the same unhandled errors as a real run', () => {
-    const real = runJest('collect-tests-unhandled-error', ['--json']);
+    const args = ['--json', '--testPathPatterns=hookWithoutTests'];
+    const real = runJest('collect-tests-unhandled-error', args);
     const collected = runJest('collect-tests-unhandled-error', [
       '--collect-tests',
-      '--json',
+      ...args,
     ]);
     const realJson = JSON.parse(real.stdout);
     const collectedJson = JSON.parse(collected.stdout);
@@ -112,6 +113,26 @@ describe('jest --collect-tests', () => {
     );
     expect(counts(collectedJson)).toEqual(counts(realJson));
   });
+
+  testOnCircus.each(['--runInBand', '--maxWorkers=2'])(
+    'reports a rejected promise at the top level of a test file with %s',
+    flag => {
+      const {exitCode, stdout} = runJest('collect-tests-unhandled-error', [
+        '--collect-tests',
+        '--json',
+        flag,
+      ]);
+
+      expect(exitCode).toBe(1);
+      const json = JSON.parse(stdout);
+      expect(json.numTotalTests).toBe(2);
+      const testFile = json.testResults.find(({name}: {name: string}) =>
+        name.includes('floatingRejection'),
+      );
+      expect(testFile.message).toContain('rejected while loading');
+      expect(testFile.assertionResults).toHaveLength(1);
+    },
+  );
 
   test('does not execute test bodies (failing tests still exit 0)', () => {
     const {exitCode, stdout} = runJest('each', [
