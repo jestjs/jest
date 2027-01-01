@@ -114,10 +114,10 @@ describe('throw matcher with a value that is not an error', () => {
   );
 
   it.each(primitives)(
-    'can take %s from a promise',
+    'can take %s that a promise rejected with',
     (_name, rejection, received) => {
       toThrowErrorMatchingSnapshot.call(
-        mockedContext,
+        {...mockedContext, promise: 'rejects'},
         rejection,
         undefined,
         true,
@@ -158,6 +158,16 @@ describe('throw matcher with a value that is not an error', () => {
         undefined,
         true,
       ),
+    ).toThrow(/did not throw/);
+    expect(mockedMatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a string', 'boom'],
+    ['undefined', undefined],
+  ])('does not take %s from a custom matcher', (_name, value) => {
+    expect(() =>
+      toThrowErrorMatchingSnapshot.call(mockedContext, value, undefined, true),
     ).toThrow(/did not throw/);
     expect(mockedMatch).not.toHaveBeenCalled();
   });

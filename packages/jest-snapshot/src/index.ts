@@ -552,8 +552,8 @@ const _toThrowErrorMatchingSnapshot = (
 
   if (fromPromise) {
     error = received;
-    // An object from `.resolves` has always been accepted like a thrown one.
-    didThrow = promise !== 'resolves' || !isPrimitive(received);
+    // Without `.rejects`, any object counts as thrown, even if it isn't an error.
+    didThrow = promise === 'rejects' || !isPrimitive(received);
   } else {
     try {
       received();
