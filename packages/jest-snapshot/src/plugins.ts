@@ -13,6 +13,7 @@ import {
 import jestMockSerializer from './mockSerializer';
 
 const {
+  BlobAndFile,
   DOMCollection,
   DOMElement,
   Immutable,
@@ -22,6 +23,7 @@ const {
 } = prettyFormatPlugins;
 
 let PLUGINS: PrettyFormatPlugins = [
+  BlobAndFile,
   ReactTestComponent,
   ReactElement,
   DOMElement,

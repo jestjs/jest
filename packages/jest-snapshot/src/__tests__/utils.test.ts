@@ -33,6 +33,16 @@ test('serialize handles \\r\\n', () => {
   expect(serializedData).toBe('"<div>\n</div>"');
 });
 
+test('serialize prints files the same way, no matter when they were created', () => {
+  for (const lastModified of [1, 2]) {
+    const file = new File(['a'], 'a.txt', {lastModified});
+
+    expect(serialize(file)).toBe(
+      'File {\n  "name": "a.txt",\n  "size": 1,\n  "type": "",\n}',
+    );
+  }
+});
+
 describe('ExtraLineBreaks', () => {
   test('0 empty string', () => {
     const expected = '';

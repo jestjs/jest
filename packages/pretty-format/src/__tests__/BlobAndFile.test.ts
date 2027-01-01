@@ -45,6 +45,19 @@ describe('BlobAndFile plugin', () => {
     );
   });
 
+  it('does not print symbols', () => {
+    const file = Object.assign(new File(['a'], 'a.png'), {
+      [Symbol('state')]: {lastModified: 1},
+    });
+
+    expect(file).toPrettyPrintTo(
+      'File {"name": "a.png", "size": 1, "type": ""}',
+      {
+        min: true,
+      },
+    );
+  });
+
   it('prints the constructor name of a subclass', () => {
     class Upload extends File {}
 

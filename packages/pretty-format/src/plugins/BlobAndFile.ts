@@ -55,7 +55,9 @@ export const serialize: NewPlugin['serialize'] = (
     ...(isFile(val) && {name: val.name}),
     size: val.size,
     type: val.type,
-    ...val,
+    // Without symbols, since Node keeps its internal state there, such as the
+    // time when a file was created.
+    ...Object.fromEntries(Object.entries(val)),
   };
 
   return `${name} {${printObjectProperties(

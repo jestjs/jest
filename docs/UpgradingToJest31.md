@@ -356,6 +356,12 @@ Matchers such as `toEqual` and `toHaveBeenCalledWith` compare `Blob` objects by 
 
 If a test now fails, check that it expects the right file. The content is not compared.
 
+### `Blob` and `File` snapshots contain the metadata
+
+Snapshots print the `size` and `type` of a `Blob`, and also the `name` of a `File`. Jest 30 printed `File {}` in the jsdom environment. In the node environment it printed internal symbols of Node, which since Node 24 include the time when the file was created, so the snapshot failed on every run.
+
+Run `jest -u` to update these snapshots.
+
 ### `ArrayBuffer` and `DataView` snapshots contain the bytes
 
 `pretty-format` prints the bytes of every `ArrayBuffer` and `DataView`. Jest 30 printed some of them as `ArrayBuffer []` or `DataView []`, such as `Float32Array.of(1).buffer` in the node environment and the result of `crypto.subtle.digest()` from `node:crypto` in the jsdom environment.
