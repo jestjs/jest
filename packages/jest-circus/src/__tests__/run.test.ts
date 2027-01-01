@@ -208,7 +208,7 @@ async function collectGarbage(references: Array<WeakRef<object>>) {
     setFlagsFromString('--no-expose-gc');
   }
 
-  for (let attempt = 0; attempt < 30; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     // A `WeakRef` keeps its target alive until the current job ends.
     await new Promise(resolve => setTimeout(resolve, 10));
     runGarbageCollector();
