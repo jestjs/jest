@@ -286,19 +286,19 @@ function printBasicValue(
  * Gets the entries of objects such as `Headers` and `URLSearchParams`. They
  * keep them in private fields, so they would print as empty otherwise.
  *
- * Only if all of them are strings: a `File` in a `FormData` prints with the time
- * when it was created, so a snapshot of it would never pass again.
+ * Only if all of them are strings or files, as in these classes.
  *
  * Web IDL gives every class that holds key-value pairs a name, the same function
  * for `entries` and `Symbol.iterator`, and an iterator named after the class:
  * https://webidl.spec.whatwg.org/#js-iterator
- * Any other iterator isn't read, because that could change the object.
+ * Any other iterator isn't read, because that could change the object. The name
+ * comes from the prototype with `entries`, since a subclass can have its own.
  */
 function getPairs(
   val: any,
   toStringed: string,
   maxWidth: number,
-): Array<[string, string]> | undefined {
+): Array<[string, unknown]> | undefined {
   if (toStringed === '[object Object]') {
     return undefined;
   }
@@ -307,11 +307,18 @@ function getPairs(
     if (entries === undefined || entries !== val[Symbol.iterator]) {
       return undefined;
     }
+    let prototype = val;
+    while (!Object.prototype.hasOwnProperty.call(prototype, 'entries')) {
+      prototype = Object.getPrototypeOf(prototype);
+    }
     const iterator = entries.call(val);
-    if (toString.call(iterator) !== `${toStringed.slice(0, -1)} Iterator]`) {
+    if (
+      toString.call(iterator) !==
+      `[object ${prototype[Symbol.toStringTag]} Iterator]`
+    ) {
       return undefined;
     }
-    const pairs: Array<[string, string]> = [];
+    const pairs: Array<[string, unknown]> = [];
     for (const pair of iterator) {
       if (pairs.length >= maxWidth) {
         // Isn't printed, but shows that there are more.
@@ -319,7 +326,10 @@ function getPairs(
         break;
       }
       const [key, value] = pair;
-      if (typeof key !== 'string' || typeof value !== 'string') {
+      if (
+        typeof key !== 'string' ||
+        (typeof value !== 'string' && toString.call(value) !== '[object File]')
+      ) {
         return undefined;
       }
       pairs.push([key, value]);
@@ -330,6 +340,45 @@ function getPairs(
     // getters and iterators can throw.
     return undefined;
   }
+}
+
+function printPairs(
+  pairs: Array<[string, unknown]>,
+  val: any,
+  toStringed: string,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  const entries = printIteratorEntries(
+    pairs.values(),
+    config,
+    indentation,
+    depth,
+    refs,
+    // A file holds the time when it was created, so a snapshot with its
+    // properties would never pass again.
+    (value, ...rest) =>
+      typeof value === 'string' ? printer(value, ...rest) : '[File]',
+    ' => ',
+  );
+  // Without symbols, because Node.js 22 keeps the entries of `FormData` in one.
+  const properties = printObjectProperties(
+    Object.fromEntries(Object.entries(val)),
+    config,
+    indentation,
+    depth,
+    refs,
+    printer,
+  );
+  const separator = entries && properties && config.min ? ', ' : '';
+  const contents =
+    (properties ? entries.trimEnd() : entries) + separator + properties;
+
+  const name = getConstructorName(val);
+  // An anonymous subclass has no name.
+  return `${name === 'Object' ? toStringed.slice(8, -1) : name} {${contents}}`;
 }
 
 /**
@@ -416,15 +465,7 @@ function printComplexValue(
     ? undefined
     : getPairs(val, toStringed, config.maxWidth);
   if (pairs) {
-    return `${getConstructorName(val)} {${printIteratorEntries(
-      pairs.values(),
-      config,
-      indentation,
-      depth,
-      refs,
-      printer,
-      ' => ',
-    )}}`;
+    return printPairs(pairs, val, toStringed, config, indentation, depth, refs);
   }
 
   // Avoid failure to serialize global window object in jsdom test environment.

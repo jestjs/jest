@@ -278,7 +278,6 @@ describe('prettyFormat()', () => {
     const makePairs = (values: Array<unknown>) => {
       const read = jest.fn();
       class Pairs {
-        a = 1;
         entries() {
           const iterator = (function* () {
             for (const value of values) {
@@ -362,7 +361,10 @@ describe('prettyFormat()', () => {
         return data;
       };
 
-      expect(prettyFormat(upload(1))).toBe(prettyFormat(upload(2)));
+      expect(prettyFormat(upload(1))).toBe(
+        'FormData {\n  "name" => "photo",\n  "upload" => [File],\n}',
+      );
+      expect(prettyFormat(upload(2))).toBe(prettyFormat(upload(1)));
     });
 
     it.each([
@@ -371,6 +373,7 @@ describe('prettyFormat()', () => {
       ['an entry that is not a pair', [undefined]],
     ])('prints the properties of a class with %s', (_, values) => {
       const {pairs} = makePairs([['b', '2'], ...values]);
+      Object.assign(pairs, {a: 1});
       expect(prettyFormat(pairs)).toBe('Pairs {\n  "a": 1,\n}');
     });
 
@@ -421,6 +424,46 @@ describe('prettyFormat()', () => {
 
       expect(prettyFormat(val)).toBe('Query {\n  "a" => "1",\n}');
       expect(prettyFormat(val, {maxDepth: 0})).toBe('[Query]');
+    });
+
+    it('prints an anonymous subclass with the name of the class', () => {
+      const val = new (class extends URLSearchParams {})('a=1');
+      expect(prettyFormat(val)).toBe('URLSearchParams {\n  "a" => "1",\n}');
+    });
+
+    it('prints a subclass with its own Symbol.toStringTag', () => {
+      class Query extends URLSearchParams {
+        get [Symbol.toStringTag]() {
+          return 'Custom';
+        }
+      }
+      expect(prettyFormat(new Query('a=1'))).toBe('Query {\n  "a" => "1",\n}');
+    });
+
+    it('prints the own properties of a subclass after the entries', () => {
+      class Query extends URLSearchParams {
+        extra = {b: 1};
+      }
+      const val = new Query('a=1');
+
+      expect(prettyFormat({val})).toBe(
+        [
+          'Object {',
+          '  "val": Query {',
+          '    "a" => "1",',
+          '    "extra": Object {',
+          '      "b": 1,',
+          '    },',
+          '  },',
+          '}',
+        ].join('\n'),
+      );
+      expect(prettyFormat(val, {min: true})).toBe(
+        'Query {"a" => "1", "extra": {"b": 1}}',
+      );
+      expect(prettyFormat(new Query(), {min: true})).toBe(
+        'Query {"extra": {"b": 1}}',
+      );
     });
 
     // The iterator of some of these only throws when it is read.
