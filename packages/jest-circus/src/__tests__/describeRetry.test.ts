@@ -92,6 +92,192 @@ test('retries the complete describe lifecycle and keeps retry reasons', async ()
   ]);
 });
 
+describe('failed attempts', () => {
+  const failOn = (...attempts: Array<number>) => {
+    let attempt = 0;
+    return () => {
+      attempt++;
+      if (attempts.includes(attempt)) {
+        throw new Error(`failed attempt ${attempt}`);
+      }
+    };
+  };
+
+  const runWithRetries = async (
+    retries: Record<string, number>,
+    defineTests: () => void,
+  ) => {
+    const setRetries = (block: Circus.DescribeBlock) => {
+      if (block.name in retries) {
+        getState().describeRetryOptions.set(block, {
+          numRetries: retries[block.name],
+        });
+      }
+      for (const child of block.children) {
+        if (child.type === 'describeBlock') setRetries(child);
+      }
+    };
+    const {retriedSetups, testResults} = await runIsolated(() => {
+      defineTests();
+      setRetries(getState().rootDescribeBlock);
+    });
+    return {
+      retriedSetups,
+      tests: Object.fromEntries(
+        testResults.map(({failedAttempts, testPath}) => [
+          testPath.at(-1),
+          failedAttempts,
+        ]),
+      ),
+    };
+  };
+
+  test('counts a failed beforeAll once, for its own block', async () => {
+    const result = await runWithRetries({outer: 1}, () => {
+      circusDescribe('outer', () => {
+        circusTest('a', () => {});
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1));
+          circusTest('b', () => {});
+          circusTest('c', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 1, status: 'passed', titles: ['outer', 'inner']},
+      ],
+      tests: {a: 0, b: 0, c: 0},
+    });
+  });
+
+  test('counts a failed test for the test after a failed beforeAll', async () => {
+    const result = await runWithRetries({block: 2}, () => {
+      circusDescribe('block', () => {
+        circusBeforeAll(failOn(1));
+        circusTest('a', failOn(1));
+        circusTest('b', () => {});
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [{failedAttempts: 1, status: 'passed', titles: ['block']}],
+      tests: {a: 1, b: 0},
+    });
+  });
+
+  test('counts only the outer beforeAll if one inside it fails too', async () => {
+    const result = await runWithRetries({outer: 2}, () => {
+      circusDescribe('outer', () => {
+        circusBeforeAll(failOn(1));
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1, 2));
+          circusTest('a', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 1, status: 'passed', titles: ['outer']},
+        {failedAttempts: 1, status: 'passed', titles: ['outer', 'inner']},
+      ],
+      tests: {a: 0},
+    });
+  });
+
+  test('counts every attempt of nested retries once', async () => {
+    const result = await runWithRetries({inner: 1, outer: 1}, () => {
+      circusDescribe('outer', () => {
+        circusTest('a', () => {});
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1, 2, 3));
+          circusTest('b', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 3, status: 'passed', titles: ['outer', 'inner']},
+      ],
+      tests: {a: 0, b: 0},
+    });
+  });
+
+  test('counts a failed outer beforeAll once if a block inside it retries', async () => {
+    const result = await runWithRetries({inner: 2, outer: 1}, () => {
+      circusDescribe('outer', () => {
+        circusBeforeAll(failOn(1));
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1, 2, 3));
+          circusTest('a', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [{failedAttempts: 1, status: 'passed', titles: ['outer']}],
+      tests: {a: 0},
+    });
+  });
+
+  test('has the status of the last beforeAll, not of the tests', async () => {
+    const result = await runWithRetries({setup: 1, test: 1}, () => {
+      circusDescribe('setup', () => {
+        circusBeforeAll(failOn(1, 2));
+        circusTest('a', () => {});
+      });
+      circusDescribe('test', () => {
+        circusBeforeAll(failOn(1));
+        circusTest('b', failOn(1));
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 1, status: 'failed', titles: ['setup']},
+        {failedAttempts: 1, status: 'passed', titles: ['test']},
+      ],
+      tests: {a: 0, b: 0},
+    });
+  });
+
+  test('has a failed status if a beforeAll passed only in an earlier attempt', async () => {
+    const result = await runWithRetries({block: 2}, () => {
+      circusDescribe('block', () => {
+        circusBeforeAll(failOn(1, 3));
+        circusTest('a', failOn(1));
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [{failedAttempts: 1, status: 'failed', titles: ['block']}],
+      tests: {a: 1},
+    });
+  });
+
+  test('has a failed status if an outer beforeAll failed in the last attempt', async () => {
+    const result = await runWithRetries({outer: 1}, () => {
+      circusDescribe('outer', () => {
+        circusBeforeAll(failOn(2));
+        circusDescribe('inner', () => {
+          circusBeforeAll(failOn(1));
+          circusTest('a', () => {});
+        });
+      });
+    });
+
+    expect(result).toEqual({
+      retriedSetups: [
+        {failedAttempts: 1, status: 'failed', titles: ['outer', 'inner']},
+      ],
+      tests: {a: 0},
+    });
+  });
+});
+
 test('dispatches describe_retry before the next describe attempt', async () => {
   const events: Array<string> = [];
   const handler: Circus.EventHandler = event => {

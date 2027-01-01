@@ -376,7 +376,6 @@ export type ProjectConfig = {
   runner: string;
   runnerOptions: Record<string, unknown>;
   runtime?: string;
-  sandboxInjectedGlobals: Array<keyof typeof globalThis>;
   setupFiles: Array<string>;
   setupFilesAfterEnv: Array<string>;
   silent?: boolean;

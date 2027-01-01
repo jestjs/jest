@@ -378,6 +378,15 @@ describe('.toStrictEqual()', () => {
     expect([, , , 1, , ,]).not.toStrictEqual([, , , 1, undefined, ,]);
   });
 
+  it('ignores the insertion order of named array properties', () => {
+    const received = Object.assign([1], {a: 2, b: 3});
+    const expected = Object.assign([1], {b: 3}, {a: 2});
+
+    jestExpect(received).toStrictEqual(expected);
+    expected.b = 4;
+    jestExpect(received).not.toStrictEqual(expected);
+  });
+
   it('passes when comparing same type', () => {
     expect({
       test: new TestClassA(1, 2),

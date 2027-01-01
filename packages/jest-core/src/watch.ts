@@ -35,7 +35,11 @@ import SearchSource from './SearchSource';
 import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
 import createContext from './lib/createContext';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from './lib/getResultsOrExit';
 import isValidPath from './lib/isValidPath';
+import {isPrintedError} from './lib/runErrors';
 import updateGlobalConfig from './lib/updateGlobalConfig';
 import {
   filterInteractivePlugins,
@@ -346,9 +350,10 @@ export default async function watch(
     hasChangesDuringRun = false;
     const configs = contexts.map(context => context.config);
     const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+    void exitIfChangedFilesFailed(changedFilesPromise);
 
     try {
-      await runJest({
+      const outcome = await runJest({
         changedFilesPromise,
         contexts,
         failedTestsCache,
@@ -358,11 +363,6 @@ export default async function watch(
         onComplete: results => {
           isRunning = false;
           hooks.getEmitter().onTestRunComplete(results);
-
-          // Create a new testWatcher instance so that re-runs won't be blocked.
-          // The old instance that was passed to Jest will still be interrupted
-          // and prevent test runs from the previous run.
-          testWatcher = new TestWatcher({isWatchMode: true});
 
           // Do not show any Watch Usage related stuff when running in a
           // non-interactive environment
@@ -382,25 +382,33 @@ export default async function watch(
           failedTestsCache.setTestResults(results.testResults);
         },
         outputStream,
+        printError,
         startRun,
         testWatcher,
       });
+      await getResultsOrExit(outcome, globalConfig, outputStream);
     } catch (error) {
       // `onComplete` is not called when `runJest` throws before the end.
       isRunning = false;
 
       // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
-      // continuous watch mode execution. We need to reprint them to the
-      // terminal and give just a little bit of extra space so they fit below
-      // `preRunMessagePrint` message nicely.
-      console.error(
-        `\n\n${formatExecError(error as any, contexts[0].config, {
-          noStackTrace: false,
-        })}`,
-      );
+      // continuous watch mode execution.
+      if (!isPrintedError(error)) {
+        printError(error);
+      }
     }
 
     startRunForChangesDuringRun();
+  };
+
+  const printError = (error: unknown) => {
+    // We need to reprint errors to the terminal and give just a little bit of
+    // extra space so they fit below `preRunMessagePrint` message nicely.
+    console.error(
+      `\n\n${formatExecError(error as any, contexts[0].config, {
+        noStackTrace: false,
+      })}`,
+    );
   };
 
   const interruptRun = () => {
