@@ -234,7 +234,7 @@ If `rawConfig.projects` is empty, the `lint` project replaces the config, as des
 
 `NormalizedConfig.from(config, {cwd, setNodeEnv})` takes the same forms and a `NormalizedConfig`, and resolves with a `NormalizedConfig`.
 
-A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`. Do not list the same config file as a project from both copies: Jest then does not see that they are the same, and runs its tests twice.
+A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`.
 
 ### The normalized config
 

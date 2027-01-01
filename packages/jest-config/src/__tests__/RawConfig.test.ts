@@ -860,6 +860,46 @@ describe('with a second copy of `jest-config`', () => {
     });
   });
 
+  test('treats a project of the other copy like one of this copy', async () => {
+    write('jest.config.js', {
+      projects: ['a', {displayName: 'b'}, {displayName: 'c'}],
+    });
+    write('a/jest.config.js', {displayName: 'a'});
+    const normalizeWithProjectsOf = async (copy: {
+      loadConfig: typeof loadConfig;
+    }) => {
+      const rawConfig = await loadConfig({cwd: root});
+      rawConfig.projects = (await copy.loadConfig({cwd: root})).projects;
+      return rawConfig.normalize();
+    };
+
+    const {globalConfig, projectConfigs} = await normalizeWithProjectsOf(other);
+
+    expect(globalConfig.projects).toEqual([
+      path.join(root, 'a/jest.config.js'),
+      {displayName: 'b'},
+      {displayName: 'c'},
+    ]);
+    expect(projectConfigs).toEqual(
+      (await normalizeWithProjectsOf({loadConfig})).projectConfigs,
+    );
+    expect(projectConfigs).toEqual(
+      (await readConfigs({$0: '', _: []}, [root], {cwd: root})).configs,
+    );
+  });
+
+  test('rejects the same config file from both copies', async () => {
+    const rawConfig = await loadConfig({cwd: workspace});
+    rawConfig.projects = [
+      await loadConfig({cwd: fixtures}),
+      await other.loadConfig({cwd: fixtures}),
+    ];
+
+    await expect(rawConfig.normalize()).rejects.toThrow(
+      'Two projects resolved to the same config path',
+    );
+  });
+
   test('uses only the public members of a project of another version', async () => {
     write('a b/sub/file.js', {});
     const rawConfig = await loadConfig({cwd: fixtures});

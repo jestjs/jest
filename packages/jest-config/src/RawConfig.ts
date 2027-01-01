@@ -187,6 +187,17 @@ export class RawConfig {
       : loadPlainConfig(config, options);
   }
 
+  /**
+   * Marks a `RawConfig` for other copies of `jest-config`, and tells them the
+   * config file of a project. An inline project has none, and its `configUrl`
+   * is the file that lists it.
+   *
+   * @internal
+   */
+  get [RAW_CONFIG](): {configPath?: string | null} {
+    return {configPath: this._loadedConfig.configPath};
+  }
+
   /** Also recognises a `RawConfig` of another copy of `jest-config`. */
   static isRawConfig(value: unknown): value is RawConfig {
     return hasMark(value, RAW_CONFIG);
@@ -281,17 +292,19 @@ export class RawConfig {
     return {projectEntries, projects, root};
   }
 
-  // Only uses the public members, as the other copy can be another version.
+  // Only uses the public members and the mark, as the other copy can be another
+  // version.
   /** @internal */
   private _toThisCopy(rawConfig: RawConfig): RawConfig {
     if (rawConfig instanceof RawConfig) {
       return rawConfig;
     }
-    const {configUrl, options, source} = rawConfig as RawConfig;
+    const project = rawConfig as RawConfig;
+    const {configPath = null} = project[RAW_CONFIG];
+    const {configUrl, options, source} = project;
     return new RawConfig(
       {
-        // It can also be the file that lists an inline project.
-        configPath: null,
+        configPath,
         cwd: this._loadedConfig.cwd,
         hasDeprecationWarnings: false,
         isProjectOptions: true,
@@ -405,4 +418,3 @@ export class RawConfig {
     }
   }
 }
-Object.defineProperty(RawConfig.prototype, RAW_CONFIG, {value: true});
