@@ -787,7 +787,7 @@ export class EsmLoader {
         return this.getCjsAncestors(walk).has(cacheKey);
       }
       if (walk.rootKey === cacheKey) return true;
-      const cached = registry.get(cacheKey);
+      const cached = registry.get(cacheKey) as JestModule | undefined;
       return (
         cached !== undefined &&
         !(cached instanceof Promise) &&

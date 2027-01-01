@@ -54,10 +54,12 @@ export const makeDescribe = (
   return {
     type: 'describeBlock', // eslint-disable-next-line sort-keys
     children: [],
+    failedSetups: 0,
     hooks: [],
     mode: _mode,
     name: convertDescriptorToString(name),
     parent,
+    setupPassed: false,
   };
 };
 
@@ -76,6 +78,7 @@ export const makeTest = (
   concurrent,
   duration: null,
   errors: [],
+  failedAttempts: 0,
   failing,
   fn,
   invocations: 0,
@@ -349,11 +352,32 @@ export const makeRunResult = (
   describeBlock: Circus.DescribeBlock,
   unhandledErrors: Circus.State['unhandledErrors'],
 ): Circus.RunResult => ({
+  retriedSetups: makeRetriedSetups(describeBlock),
   testResults: makeTestResults(describeBlock),
   ...makeUnhandledErrorsResult(unhandledErrors),
 });
 
-const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
+const makeRetriedSetups = (
+  describeBlock: Circus.DescribeBlock,
+): Circus.RunResult['retriedSetups'] => {
+  const retriedSetups = describeBlock.children.flatMap(child =>
+    child.type === 'describeBlock' ? makeRetriedSetups(child) : [],
+  );
+  if (describeBlock.failedSetups > 0) {
+    retriedSetups.unshift({
+      failedAttempts: describeBlock.failedSetups,
+      status: describeBlock.setupPassed ? 'passed' : 'failed',
+      titles: getTestNamesPath(describeBlock).filter(
+        name => name !== ROOT_DESCRIBE_BLOCK_NAME,
+      ),
+    });
+  }
+  return retriedSetups;
+};
+
+const getTestNamesPath = (
+  test: Circus.TestEntry | Circus.DescribeBlock,
+): Circus.TestNamesPath => {
   const titles = [];
   let parent: Circus.TestEntry | Circus.DescribeBlock | undefined = test;
   do {
@@ -401,6 +425,7 @@ export const makeSingleTestResult = (
     duration: test.duration,
     errors: errorsDetailed.map(flattenErrorStack),
     errorsDetailed,
+    failedAttempts: test.failedAttempts,
     failing: test.failing,
     invocations: test.invocations,
     location,
@@ -561,6 +586,7 @@ export const parseSingleTestResult = (
   return {
     ancestorTitles,
     duration: testResult.duration,
+    failedAttempts: testResult.failedAttempts,
     failing: testResult.failing,
     failureDetails: testResult.errorsDetailed,
     failureMessages: [...testResult.errors],
