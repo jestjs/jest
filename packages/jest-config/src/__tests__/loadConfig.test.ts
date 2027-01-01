@@ -62,23 +62,52 @@ test('rejects a directory as `config`', async () => {
   );
 });
 
-test.each([
-  ['a config object', {verbose: true}],
-  ['null', null],
-])('rejects %s as `config`', async (_, config) => {
-  await expect(
-    // @ts-expect-error: only a path is supported
-    loadConfig({config}),
-  ).rejects.toThrow(
-    '`config` must be the path of a config file, but received: ',
+test('rejects a file as `cwd`', async () => {
+  await expect(loadConfig({cwd: configPath})).rejects.toThrow(
+    `\`cwd\` must be a directory, but ${configPath} is a file`,
   );
 });
 
-test('rejects when the path does not exist', async () => {
+test.each([
+  ['a path', configPath],
+  ['null', null],
+  ['an array', [configPath]],
+  ['a function', () => ({config: configPath})],
+])('rejects %s as the argument', async (_, options) => {
+  await expect(loadConfig(options as never)).rejects.toThrow(
+    '`loadConfig` takes an object with the options `config` and `cwd`',
+  );
+});
+
+test('rejects an unknown option', async () => {
+  await expect(loadConfig({rootDir} as never)).rejects.toThrow(
+    '`rootDir` is not an option of `loadConfig`',
+  );
+});
+
+test.each([
+  ['config', {verbose: true}],
+  ['config', null],
+  ['config', ''],
+  ['cwd', null],
+  ['cwd', ''],
+])('rejects `%s` with the value %j', async (name, value) => {
+  await expect(loadConfig({[name]: value} as never)).rejects.toThrow(
+    `\`${name}\` must be a path, but received: `,
+  );
+});
+
+test('leaves out options that are `undefined`', async () => {
+  const config = await loadConfig({config: configPath, cwd: undefined});
+
+  expect(config.rootDir).toBe(rootDir);
+});
+
+test('names the config file when it does not exist', async () => {
   await expect(
-    loadConfig({config: path.join(rootDir, 'missing')}),
+    loadConfig({config: 'missing.js', cwd: rootDir}),
   ).rejects.toThrow(
-    "Can't find a root directory while resolving a config file path.",
+    `The config file ${path.join(rootDir, 'missing.js')} does not exist.`,
   );
 });
 

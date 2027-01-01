@@ -166,7 +166,18 @@ It takes an object with these options:
 - `cwd`: the directory to load the config from, as if you started Jest there. The default is the current working directory. `process.cwd()` does not change, also not for a config file that reads it.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
 
-Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`.
+Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`:
+
+```js
+const {loadConfig} = require('jest');
+
+async function getIntegrationConfig() {
+  return loadConfig({
+    config: 'jest.integration.config.js',
+    cwd: './path/to/project',
+  });
+}
+```
 
 If Jest finds a `package.json` without a `jest` key and no config file next to it, the result only has a `rootDir`. If it finds neither a config file nor a `package.json`, `loadConfig` rejects.
 
