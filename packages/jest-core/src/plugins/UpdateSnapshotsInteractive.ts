@@ -7,6 +7,7 @@
 
 import type {AggregatedResult, AssertionLocation} from '@jest/test-result';
 import type {Config} from '@jest/types';
+import {escapePathForRegex} from 'jest-regex-util';
 import {
   BaseWatchPlugin,
   type JestHookSubscriber,
@@ -72,7 +73,9 @@ class UpdateSnapshotInteractivePlugin extends BaseWatchPlugin {
             updateConfigAndRun({
               mode: 'watch',
               testNamePattern: assertion ? `^${assertion.fullName}$` : '',
-              testPathPatterns: assertion ? [assertion.path] : [],
+              testPathPatterns: assertion
+                ? [escapePathForRegex(assertion.path)]
+                : [],
 
               updateSnapshot: shouldUpdateSnapshot ? 'all' : 'none',
             });
