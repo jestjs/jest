@@ -10,6 +10,19 @@
 // This plugin exists to make sure that we use a `Promise` that has not been messed with by user code.
 // Might consider extending this to other globals as well in the future
 
+const FS_MODULES = new Set(['fs', 'graceful-fs', 'node:fs']);
+
+// The declaration that this plugin adds reads the import as its fallback, and
+// that read must stay.
+function isFallbackOf(path, localName) {
+  const declarator = path.parentPath.parentPath;
+  return (
+    path.parentPath.isLogicalExpression() &&
+    declarator.isVariableDeclarator() &&
+    declarator.node.id.name === localName
+  );
+}
+
 module.exports = ({template, types}) => {
   const promiseDeclaration = template(`
     var Promise = globalThis[Symbol.for('jest-native-promise')] || globalThis.Promise;
@@ -29,6 +42,39 @@ module.exports = ({template, types}) => {
   const fsExistsFileDeclaration = template(`
     var jestExistsFile = globalThis[Symbol.for('jest-native-exists-file')] || fs.existsSync;
   `);
+
+  const namedFsFunctions = {
+    existsSync: {
+      localName: 'jestExistsFile',
+      symbolName: 'jest-native-exists-file',
+    },
+    readFileSync: {
+      localName: 'jestReadFile',
+      symbolName: 'jest-native-read-file',
+    },
+    writeFileSync: {
+      localName: 'jestWriteFile',
+      symbolName: 'jest-native-write-file',
+    },
+  };
+  const namedFsFunctionDeclaration = template(`
+    var LOCAL_NAME = globalThis[Symbol.for(SYMBOL_NAME)] || FALLBACK;
+  `);
+
+  function getNamedFsFunction(path) {
+    const binding = path.scope.getBinding(path.node.name);
+    if (
+      !binding?.path.isImportSpecifier() ||
+      !FS_MODULES.has(binding.path.parent.source.value)
+    ) {
+      return undefined;
+    }
+
+    const importedName = binding.path.node.imported.name;
+    return Object.hasOwn(namedFsFunctions, importedName)
+      ? namedFsFunctions[importedName]
+      : undefined;
+  }
 
   const renamedGlobals = {
     Array: {
@@ -82,6 +128,31 @@ module.exports = ({template, types}) => {
         }
       },
       ReferencedIdentifier(path, state) {
+        const namedFsFunction = getNamedFsFunction(path);
+        if (
+          namedFsFunction !== undefined &&
+          !isFallbackOf(path, namedFsFunction.localName)
+        ) {
+          const {localName, symbolName} = namedFsFunction;
+          state.jestInjectedNamedFsFunctions ??= new Set();
+          if (!state.jestInjectedNamedFsFunctions.has(localName)) {
+            state.jestInjectedNamedFsFunctions.add(localName);
+            path
+              .findParent(p => p.isProgram())
+              .unshiftContainer('body', [
+                symbolDeclaration(),
+                namedFsFunctionDeclaration({
+                  FALLBACK: types.identifier(path.node.name),
+                  LOCAL_NAME: types.identifier(localName),
+                  SYMBOL_NAME: types.stringLiteral(symbolName),
+                }),
+              ]);
+          }
+
+          path.replaceWith(types.identifier(localName));
+          return;
+        }
+
         if (path.node.name === 'Promise' && !state.jestInjectedPromise) {
           state.jestInjectedPromise = true;
           path

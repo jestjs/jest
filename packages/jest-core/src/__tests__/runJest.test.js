@@ -19,6 +19,16 @@ jest.mock(
   () => async results => ({...results, processed: true}),
   {virtual: true},
 );
+jest.mock(
+  'context-reporter',
+  () =>
+    class ContextReporter {
+      constructor(_globalConfig, {onContext}, context) {
+        onContext(context);
+      }
+    },
+  {virtual: true},
+);
 
 describe('runJest', () => {
   let stderrSpy;
@@ -111,5 +121,43 @@ describe('runJest with collectTests', () => {
     } finally {
       fs.rmSync(dir, {force: true, recursive: true});
     }
+  });
+});
+
+describe('runJest with changed files', () => {
+  const run = (onContext, changedFilesPromise) =>
+    runJest({
+      changedFilesPromise,
+      contexts: [],
+      globalConfig: {
+        passWithNoTests: true,
+        reporters: [['context-reporter', {onContext}]],
+        rootDir: '',
+        testPathPatterns: new TestPathPatterns([]),
+        testSequencer: require.resolve('@jest/test-sequencer'),
+        watch: Boolean(changedFilesPromise),
+        watchAll: !changedFilesPromise,
+      },
+      onComplete: jest.fn(),
+      outputStream: {write: jest.fn()},
+      startRun: jest.fn(),
+      testWatcher: {isInterrupted: () => false, isWatchMode: () => true},
+    });
+
+  test('does not pass changed files on to a later run without them', async () => {
+    const changedFiles = new Set(['/changed.js']);
+    const onContext = jest.fn();
+
+    await run(
+      onContext,
+      Promise.resolve({changedFiles, repos: {git: new Set(['/'])}}),
+    );
+    await run(onContext);
+
+    const [[firstContext], [secondContext]] = onContext.mock.calls;
+    expect(firstContext.changedFiles).toEqual(changedFiles);
+    expect(firstContext.sourcesRelatedToTestsInChangedFiles).toEqual(new Set());
+    expect(secondContext.changedFiles).toBeUndefined();
+    expect(secondContext.sourcesRelatedToTestsInChangedFiles).toBeUndefined();
   });
 });
