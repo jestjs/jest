@@ -69,6 +69,12 @@ describe('loadConfig', () => {
     expect<RawConfig['projects']>().type.toBe<Array<RawConfig>>();
   });
 
+  test('has a readonly `configPath`', () => {
+    expect<Pick<RawConfig, 'configPath'>>().type.toBe<{
+      readonly configPath: string;
+    }>();
+  });
+
   test('normalizes to the configs of a run, which are not a config for Jest', () => {
     expect<ReturnType<RawConfig['normalize']>>().type.toBe<
       Promise<NormalizedConfig>

@@ -44,9 +44,12 @@ export type NormalizedConfig = {
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 };
 
-type RawConfigOrigin = {cwd: string} & (
-  {configPath: string; entry: string} | {parentDirectory: string}
-);
+type RawConfigOrigin = {
+  configPath: string;
+  cwd: string;
+  /** The project as `projects` lists it. An inline project has none. */
+  entry?: string;
+};
 
 // The options can also be a class instance, which `copyPlainValues` keeps.
 const copyOptions = (config: Config.InitialOptions): Config.InitialOptions =>
@@ -90,6 +93,14 @@ export class RawConfig {
     ) as Array<RawConfig>;
     this._origin = origin;
     this._writtenProjects = copyPlainValues(options.projects);
+  }
+
+  /**
+   * The absolute path of the config file. For a project that is an object in
+   * `projects`, it is the file that lists the project.
+   */
+  get configPath(): string {
+    return this._origin.configPath;
   }
 
   /**
@@ -154,16 +165,15 @@ export class RawConfig {
   }
 
   private async _getOptions(): Promise<LoadedProject> {
-    const origin = this._origin;
+    const {configPath, entry} = this._origin;
     const config = copyOptions(this.options);
 
-    if ('configPath' in origin) {
-      const {configPath, entry} = origin;
+    if (entry !== undefined) {
       return {config: setRootDir(config, configPath), configPath, entry};
     }
     const options = await readInitialOptions(undefined, {
       packageRootOrConfig: config,
-      parentConfigDirname: origin.parentDirectory,
+      parentConfigDirname: path.dirname(configPath),
     });
     return {...options, entry: config as Config.InitialProjectOptions};
   }
@@ -251,8 +261,8 @@ export async function loadRawConfig(
     entries.map(entry => {
       if (typeof entry !== 'string') {
         return new RawConfig(copyOptions(entry), {
+          configPath,
           cwd,
-          parentDirectory: path.dirname(configPath),
         });
       }
       return canBeProject(entry, cwd)

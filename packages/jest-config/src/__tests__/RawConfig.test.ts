@@ -59,6 +59,35 @@ test('has the options of every project as they are written', async () => {
   expect(projects).toHaveLength(4);
 });
 
+test('has the path of the config file, also for an inline project', async () => {
+  const {configPath, projects} = await loadConfig({cwd: workspace});
+
+  expect(configPath).toBe(path.join(workspace, 'jest.config.js'));
+  expect(
+    Object.fromEntries(
+      projects.map(project => [
+        project.options.displayName,
+        project.configPath,
+      ]),
+    ),
+  ).toEqual({
+    'glob-a': path.join(workspace, 'packages/glob-a/jest.config.js'),
+    'glob-b': path.join(workspace, 'packages/glob-b/jest.config.js'),
+    inline: configPath,
+    path: path.join(workspace, 'packages/path/jest.config.js'),
+  });
+});
+
+test('has the path of a `package.json` without a config', async () => {
+  const packagePath = path.join(root, 'package.json');
+  fs.writeFileSync(packagePath, '{}');
+
+  const rawConfig = await loadConfig({cwd: root});
+
+  expect(rawConfig.configPath).toBe(packagePath);
+  expect(rawConfig.options).toEqual({});
+});
+
 test('normalizes a preset, and keeps the options as they are written', async () => {
   const rawConfig = await loadConfig({cwd: fixtures});
   const written = structuredClone(rawConfig.options);

@@ -175,6 +175,7 @@ Without `config`, Jest looks for a config in `cwd` and then in its parent direct
 
 - `options`: the options as they are written in the config file. It does not have the defaults or the options of a [preset](#preset-string).
 - `projects`: an array with a `RawConfig` for every project in `projects` of the config file. Jest expands the globs and loads the config files of the projects. It is empty if the config has no projects, or if it lists only itself. In the second case, the config stays a project when you add others.
+- `configPath`: the absolute path of the config file, which you cannot change. For a project that is an object in `projects`, it is the file that lists the project. If Jest finds a `package.json` and no config, it is the path of the `package.json`.
 - `normalize()`: resolves with the config that Jest would run with.
 
 You can change the options of the root config and of every project, and remove or add projects:
