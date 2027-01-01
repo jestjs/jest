@@ -489,7 +489,7 @@ export default class Resolver {
     // 5. Throw an error if the module could not be found. `resolve.sync` only
     // produces an error based on the dirname but we have the actual current
     // module name available.
-    this._throwModNotFoundError(from, moduleName);
+    this._throwModNotFoundError(from, moduleName, options);
   }
 
   async resolveModuleAsync(
@@ -511,7 +511,7 @@ export default class Resolver {
     // 5. Throw an error if the module could not be found. `resolve` only
     // produces an error based on the dirname but we have the actual current
     // module name available.
-    this._throwModNotFoundError(from, moduleName);
+    this._throwModNotFoundError(from, moduleName, options);
   }
 
   /**
@@ -558,14 +558,51 @@ export default class Resolver {
     return null;
   }
 
-  private _throwModNotFoundError(from: string, moduleName: string): never {
+  private _throwModNotFoundError(
+    from: string,
+    moduleName: string,
+    options?: ResolveModuleConfig,
+  ): never {
     const relativePath =
       slash(path.relative(this._options.rootDir, from)) || '.';
+    const message = `Cannot find module '${moduleName}' from '${relativePath}'`;
+    const reason = this._explainMiss(path.dirname(from), moduleName, options);
 
     throw new ModuleNotFoundError(
-      `Cannot find module '${moduleName}' from '${relativePath}'`,
+      reason ? `${message}\n\n${reason}` : message,
       moduleName,
     );
+  }
+
+  /**
+   * Why the default resolver rejects an installed package, such as `exports`
+   * without an entry for these conditions. Nothing if there is no such package.
+   */
+  private _explainMiss(
+    dirname: string,
+    moduleName: string,
+    options?: ResolveModuleConfig,
+  ): string | undefined {
+    if (this._getCustomResolver(options)) {
+      return undefined;
+    }
+
+    // Without `paths`, because a miss there would replace the reason.
+    const {extensions, moduleDirectory} = this._prepareForResolution(
+      dirname,
+      moduleName,
+      options,
+    );
+    const {error} = baseResolver(moduleName, {
+      basedir: dirname,
+      conditions: options?.conditions,
+      defaultAsyncResolver,
+      defaultResolver,
+      extensions,
+      moduleDirectory,
+      rootDir: this._options.rootDir,
+    });
+    return error?.startsWith('Cannot find module') ? undefined : error;
   }
 
   private _getMapModuleName(matches: RegExpMatchArray | null) {
