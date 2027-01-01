@@ -9,20 +9,18 @@ import {performance} from 'node:perf_hooks';
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
 import * as fs from 'graceful-fs';
-import {CustomConsole} from '@jest/console';
 import type {AggregatedResult, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {readConfigs} from 'jest-config';
 import type {IHasteMap} from 'jest-haste-map';
-import Runtime from 'jest-runtime';
-import {createDirectory, pluralize, preRunMessage} from 'jest-util';
+import {pluralize, preRunMessage} from 'jest-util';
 import {TestWatcher} from 'jest-watcher';
+import buildContextsAndHasteMaps from '../buildContextsAndHasteMaps';
 import {formatHandleErrors} from '../collectHandles';
 import getChangedFilesPromise from '../getChangedFilesPromise';
 import getConfigsOfProjectsToRun from '../getConfigsOfProjectsToRun';
 import getProjectNamesMissingWarning from '../getProjectNamesMissingWarning';
 import getSelectProjectsMessage from '../getSelectProjectsMessage';
-import createContext from '../lib/createContext';
 import exitAndWait from '../lib/exitAndWait';
 import getResultsOrExit, {
   exitIfChangedFilesFailed,
@@ -31,6 +29,7 @@ import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
 import writeJSONResults from '../lib/writeJSONResults';
 import runJest from '../runJest';
+import setUpFilter from '../setUpFilter';
 import type {ChangedFilesResult, Filter} from '../types';
 import watch from '../watch';
 
@@ -65,46 +64,41 @@ export async function runCLI(
   }
 
   if (argv.clearCache) {
-    // stick in a Set to dedupe the deletions
-    const uniqueConfigDirectories = new Set(
-      configs.map(config => config.cacheDirectory),
-    );
-    for (const cacheDirectory of uniqueConfigDirectories) {
-      fs.rmSync(cacheDirectory, {force: true, recursive: true});
-      process.stdout.write(`Cleared ${cacheDirectory}\n`);
-    }
-
+    clearCacheDirectories(configs);
     return exitAndWait(0);
   }
 
-  const configsOfProjectsToRun = getConfigsOfProjectsToRun(configs, {
-    ignoreProjects: argv.ignoreProjects,
-    selectProjects: argv.selectProjects,
-  });
-  if (argv.selectProjects || argv.ignoreProjects) {
-    const namesMissingWarning = getProjectNamesMissingWarning(configs, {
-      ignoreProjects: argv.ignoreProjects,
-      selectProjects: argv.selectProjects,
-    });
-    if (namesMissingWarning) {
-      outputStream.write(namesMissingWarning);
-    }
-    outputStream.write(
-      getSelectProjectsMessage(configsOfProjectsToRun, {
-        ignoreProjects: argv.ignoreProjects,
-        selectProjects: argv.selectProjects,
-      }),
-    );
-  }
+  const configsOfProjectsToRun = selectProjectsToRun(
+    configs,
+    argv,
+    outputStream,
+  );
 
-  const results = await _run10000(
+  // Queries to hg/git can take a while, so we need to start the process
+  // as soon as possible, so by the time we need the result it's already there.
+  const changedFilesPromise = startFindingChangedFiles(
     globalConfig,
     configsOfProjectsToRun,
-    hasDeprecationWarnings,
+  );
+  void exitIfChangedFilesFailed(changedFilesPromise);
+
+  const filter = setUpFilter(globalConfig);
+
+  const {contexts, hasteMapInstances} = await buildContextsAndHasteMaps(
+    configsOfProjectsToRun,
+    globalConfig,
     outputStream,
   );
 
   if (globalConfig.watch || globalConfig.watchAll) {
+    await runWatch(
+      contexts,
+      hasDeprecationWarnings,
+      globalConfig,
+      outputStream,
+      hasteMapInstances,
+      filter,
+    );
     // If in watch mode, return the promise that will never resolve.
     // If the watch mode is interrupted, watch should handle the process
     // shutdown.
@@ -112,156 +106,104 @@ export async function runCLI(
     return new Promise(() => {});
   }
 
-  if (!results) {
-    throw new Error(
-      'AggregatedResult must be present after test run is complete',
-    );
-  }
-
-  const {openHandles} = results;
-
-  if (openHandles && openHandles.length > 0) {
-    const formatted = formatHandleErrors(openHandles, configs[0]);
-
-    const openHandlesString = pluralize('open handle', formatted.length, 's');
-
-    const message =
-      chalk.red(
-        `\nJest has detected the following ${openHandlesString} potentially keeping Jest from exiting:\n\n`,
-      ) + formatted.join('\n\n');
-
-    console.error(message);
-  }
-
-  performance.mark('jest/runCLI:end');
-  return {globalConfig, results};
-}
-
-const buildContextsAndHasteMaps = async (
-  configs: Array<Config.ProjectConfig>,
-  globalConfig: Config.GlobalConfig,
-  outputStream: WriteStream,
-) => {
-  const watch = globalConfig.watch || globalConfig.watchAll;
-  // Projects that need the same haste map share one.
-  const hasteMapKeys = configs.map((config, index) =>
-    config.haste.hasteMapModulePath
-      ? String(index)
-      : `${Runtime.getHasteMapId(config, watch)}-${config.cache}`,
-  );
-  const maxWorkers = Math.max(
-    1,
-    Math.floor(globalConfig.maxWorkers / new Set(hasteMapKeys).size),
-  );
-  const hasteMaps = new Map<string, Promise<IHasteMap>>();
-  const hasteMapInstances = await Promise.all(
-    configs.map((config, index) => {
-      const key = hasteMapKeys[index];
-      let hasteMap = hasteMaps.get(key);
-      if (!hasteMap) {
-        createDirectory(config.cacheDirectory);
-        hasteMap = Runtime.createHasteMap(config, {
-          console: new CustomConsole(outputStream, outputStream),
-          maxWorkers,
-          resetCache: !config.cache,
-          watch,
-          watchman: globalConfig.watchman,
-          workerThreads: globalConfig.workerThreads,
-        });
-        hasteMaps.set(key, hasteMap);
-      }
-      return hasteMap;
-    }),
-  );
-  const contexts = await Promise.all(
-    configs.map(async (config, index) =>
-      createContext(config, await hasteMapInstances[index].build()),
-    ),
-  );
-
-  return {contexts, hasteMapInstances};
-};
-
-const _run10000 = async (
-  globalConfig: Config.GlobalConfig,
-  configs: Array<Config.ProjectConfig>,
-  hasDeprecationWarnings: boolean,
-  outputStream: WriteStream,
-): Promise<AggregatedResult | undefined> => {
-  // Queries to hg/git can take a while, so we need to start the process
-  // as soon as possible, so by the time we need the result it's already there.
-  const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
-  void exitIfChangedFilesFailed(changedFilesPromise);
-  if (changedFilesPromise) {
-    performance.mark('jest/getChangedFiles:start');
-    changedFilesPromise.finally(() => {
-      performance.mark('jest/getChangedFiles:end');
-    });
-  }
-
-  // Filter may need to do an HTTP call or something similar to setup.
-  // We will wait on an async response from this before using the filter.
-  let filter: Filter | undefined;
-  if (globalConfig.filter && !globalConfig.skipFilter) {
-    const rawFilter = require(globalConfig.filter);
-    let filterSetupPromise: Promise<unknown | undefined> | undefined;
-    if (rawFilter.setup) {
-      // Wrap filter setup Promise to avoid "uncaught Promise" error.
-      // If an error is returned, we surface it in the return value.
-      filterSetupPromise = (async () => {
-        try {
-          await rawFilter.setup();
-        } catch (error) {
-          return error;
-        }
-        return undefined;
-      })();
-    }
-    filter = async (testPaths: Array<string>) => {
-      if (filterSetupPromise) {
-        // Expect an undefined return value unless there was an error.
-        const err = await filterSetupPromise;
-        if (err) {
-          throw err;
-        }
-      }
-      return rawFilter(testPaths);
-    };
-  }
-
-  performance.mark('jest/buildContextsAndHasteMaps:start');
-  const {contexts, hasteMapInstances} = await buildContextsAndHasteMaps(
-    configs,
-    globalConfig,
-    outputStream,
-  );
-  performance.mark('jest/buildContextsAndHasteMaps:end');
-
-  if (globalConfig.watch || globalConfig.watchAll) {
-    await runWatch(
-      contexts,
-      configs,
-      hasDeprecationWarnings,
-      globalConfig,
-      outputStream,
-      hasteMapInstances,
-      filter,
-    );
-    return undefined;
-  }
-
-  return runWithoutWatch(
+  const results = await runWithoutWatch(
     globalConfig,
     contexts,
     outputStream,
     changedFilesPromise,
     filter,
   );
-};
+
+  // A `testResultsProcessor` can return nothing.
+  if (!results) {
+    throw new Error(
+      'AggregatedResult must be present after test run is complete',
+    );
+  }
+
+  printOpenHandles(results, configs[0]);
+
+  performance.mark('jest/runCLI:end');
+  return {globalConfig, results};
+}
+
+function clearCacheDirectories(configs: Array<Config.ProjectConfig>): void {
+  // stick in a Set to dedupe the deletions
+  const uniqueConfigDirectories = new Set(
+    configs.map(config => config.cacheDirectory),
+  );
+  for (const cacheDirectory of uniqueConfigDirectories) {
+    fs.rmSync(cacheDirectory, {force: true, recursive: true});
+    process.stdout.write(`Cleared ${cacheDirectory}\n`);
+  }
+}
+
+function selectProjectsToRun(
+  configs: Array<Config.ProjectConfig>,
+  {
+    ignoreProjects,
+    selectProjects,
+  }: Pick<Config.Argv, 'ignoreProjects' | 'selectProjects'>,
+  outputStream: WriteStream,
+): Array<Config.ProjectConfig> {
+  const configsOfProjectsToRun = getConfigsOfProjectsToRun(configs, {
+    ignoreProjects,
+    selectProjects,
+  });
+  if (selectProjects || ignoreProjects) {
+    const namesMissingWarning = getProjectNamesMissingWarning(configs, {
+      ignoreProjects,
+      selectProjects,
+    });
+    if (namesMissingWarning) {
+      outputStream.write(namesMissingWarning);
+    }
+    outputStream.write(
+      getSelectProjectsMessage(configsOfProjectsToRun, {
+        ignoreProjects,
+        selectProjects,
+      }),
+    );
+  }
+  return configsOfProjectsToRun;
+}
+
+function startFindingChangedFiles(
+  globalConfig: Config.GlobalConfig,
+  configs: Array<Config.ProjectConfig>,
+): Promise<ChangedFilesResult> | undefined {
+  const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+  if (changedFilesPromise) {
+    performance.mark('jest/getChangedFiles:start');
+    changedFilesPromise.finally(() => {
+      performance.mark('jest/getChangedFiles:end');
+    });
+  }
+  return changedFilesPromise;
+}
+
+function printOpenHandles(
+  {openHandles}: AggregatedResult,
+  config: Config.ProjectConfig,
+): void {
+  if (!(openHandles && openHandles.length > 0)) {
+    return;
+  }
+
+  const formatted = formatHandleErrors(openHandles, config);
+
+  const openHandlesString = pluralize('open handle', formatted.length, 's');
+
+  const message =
+    chalk.red(
+      `\nJest has detected the following ${openHandlesString} potentially keeping Jest from exiting:\n\n`,
+    ) + formatted.join('\n\n');
+
+  console.error(message);
+}
 
 const runWatch = async (
   contexts: Array<TestContext>,
-  _configs: Array<Config.ProjectConfig>,
   hasDeprecationWarnings: boolean,
   globalConfig: Config.GlobalConfig,
   outputStream: WriteStream,
