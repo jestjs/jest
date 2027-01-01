@@ -31,6 +31,7 @@ const parseJSONObject = (key: string, text: string): unknown => {
 export default function setFromArgv(
   options: Config.InitialOptions,
   argv: Config.Argv,
+  overrides: Config.InitialOptions = {},
 ): Config.InitialOptions {
   const argvToOptions = Object.keys(argv).reduce(
     (options: Record<string, unknown>, key) => {
@@ -73,6 +74,7 @@ export default function setFromArgv(
   return {
     ...options,
     ...(isJSONString(argv.config) && JSON.parse(argv.config)),
+    ...overrides,
     ...argvToOptions,
   };
 }

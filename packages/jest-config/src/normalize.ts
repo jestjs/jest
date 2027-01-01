@@ -706,16 +706,17 @@ const getCurrentDirectory = (cwd?: string) => {
 };
 
 /**
- * Validates the options as written, and applies the flags in `argv` and the
- * preset. The result is still in the shape of a config file, except that
- * `rootDir` is an absolute path to a directory that exists, and that the globs
- * in `projects` are expanded.
+ * Validates the options as written, and applies `overrides`, the flags in `argv`
+ * and the preset, in this order. The result is still in the shape of a config
+ * file, except that `rootDir` is an absolute path to a directory that exists,
+ * and that the globs in `projects` are expanded.
  */
 export async function loadOptions(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
   isProjectOptions?: boolean,
   cwd?: string,
+  overrides: Config.InitialOptions = {},
 ): Promise<LoadedOptions> {
   // TODO: This runs before `setupPreset`, so options a preset contributes are
   // never validated - a preset used from a project config can carry global-only
@@ -727,7 +728,9 @@ export async function loadOptions(
   );
 
   let options = normalizeRootDir(
-    omitUndefinedValues(setFromArgv(initialOptions, argv)),
+    omitUndefinedValues(
+      setFromArgv(initialOptions, argv, omitUndefinedValues(overrides)),
+    ),
     cwd,
   );
 

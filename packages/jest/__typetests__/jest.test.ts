@@ -57,6 +57,8 @@ describe('loadConfig', () => {
       loadConfig({config: './jest.config.js', cwd: './project'}),
     ).type.toBe<Promise<RawConfig>>();
     expect(loadConfig).type.not.toBeCallableWith('./jest.config.js');
+    expect(loadConfig).type.toBeCallableWith({overrides: {testTimeout: 1}});
+    expect(loadConfig).type.not.toBeCallableWith({overrides: {id: 'a'}});
     expect(loadConfig).type.not.toBeCallableWith({} as Config);
     expect(loadConfig).type.not.toBeCallableWith({rootDir: './project'});
     expect(loadConfig).type.not.toBeCallableWith({

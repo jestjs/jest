@@ -141,9 +141,11 @@ export async function loadSingleConfig(
   packageRootOrConfig: string | Config.InitialOptions,
   {
     isProjectOptions = false,
+    overrides,
     ...readOptionsOptions
   }: Omit<ReadJestConfigOptions, 'packageRootOrConfig'> & {
     isProjectOptions?: boolean;
+    overrides?: Config.InitialOptions;
   },
 ): Promise<LoadedConfig> {
   const {config, configPath, writtenOptions} = await readOptions(argv.config, {
@@ -155,6 +157,7 @@ export async function loadSingleConfig(
     argv,
     isProjectOptions,
     readOptionsOptions.cwd,
+    overrides,
   );
 
   return {...loadedOptions, configPath, isProjectOptions, writtenOptions};
@@ -174,7 +177,14 @@ export async function loadSingleConfig(
 export async function loadConfigs(
   argv: Config.Argv,
   projectPaths: Array<string>,
-  {cwd: givenCwd}: {cwd?: string} = {},
+  {
+    cwd: givenCwd,
+    overrides,
+  }: {
+    cwd?: string;
+    /** Replace the same options of the root config and of every project. */
+    overrides?: Config.InitialOptions;
+  } = {},
 ): Promise<LoadedConfigs> {
   const startDirectory = givenCwd ?? process.cwd();
   const cwd =
@@ -185,7 +195,10 @@ export async function loadConfigs(
 
   if (projectPaths.length === 1) {
     const [projectPath] = projectPaths;
-    root = await loadSingleConfig(argv, projectPath, {cwd: givenCwd});
+    root = await loadSingleConfig(argv, projectPath, {
+      cwd: givenCwd,
+      overrides,
+    });
 
     const listedProjects = root.options.projects;
     if (listedProjects && listedProjects.length > 0) {
@@ -216,7 +229,10 @@ export async function loadConfigs(
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `readFromCwd`, so this is the only
     // place `--config` is read for the global scope.
-    root = await loadSingleConfig(argv, startDirectory, {cwd: givenCwd});
+    root = await loadSingleConfig(argv, startDirectory, {
+      cwd: givenCwd,
+      overrides,
+    });
   }
 
   const configPath = root?.configPath;
@@ -251,6 +267,7 @@ export async function loadConfigs(
         return loadSingleConfig(argv, project, {
           cwd: givenCwd,
           isProjectOptions: !suppliesGlobalConfig,
+          overrides,
           parentConfigDirname: configPath ? path.dirname(configPath) : cwd,
           readFromCwd,
           // we wanna skip the warning if this is the "main" project

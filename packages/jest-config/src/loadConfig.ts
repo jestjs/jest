@@ -7,11 +7,13 @@
 
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
+import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
 import {RawConfig} from './RawConfig';
-import {isPlainObject} from './copyPlainValues';
+import copyPlainValues, {isPlainObject} from './copyPlainValues';
 import {loadConfigs} from './loadConfigs';
+import {validateOptions} from './normalize';
 import resolveConfigPath from './resolveConfigPath';
 
 export type LoadConfigOptions = {
@@ -25,23 +27,48 @@ export type LoadConfigOptions = {
    * default is the current working directory.
    */
   cwd?: string;
+  /**
+   * Options that replace the same ones in the config file and in every project,
+   * before presets are applied, as command line options do.
+   */
+  overrides?: Omit<Config.InitialOptions, 'id'>;
 };
 
-const OPTION_NAMES = new Set(['config', 'cwd']);
+const OPTION_NAMES = new Set(['config', 'cwd', 'overrides']);
+
+function checkOverrides(overrides: unknown): void {
+  if (!isPlainObject(overrides)) {
+    throw new TypeError(
+      `Jest: \`overrides\` must be an object with options of a config, but received: ${prettyFormat(overrides)}`,
+    );
+  }
+  // The `id` names the cache of a project.
+  if (overrides.id !== undefined) {
+    throw new TypeError(
+      'Jest: `overrides` cannot have `id`, because every project needs its own.',
+    );
+  }
+  validateOptions(overrides);
+}
 
 function checkOptions(options: unknown): void {
   if (!isPlainObject(options)) {
     throw new TypeError(
-      `Jest: \`loadConfig\` takes an object with the options \`config\` and \`cwd\`, but received: ${prettyFormat(options)}`,
+      `Jest: \`loadConfig\` takes an object with the options \`config\`, \`cwd\` and \`overrides\`, but received: ${prettyFormat(options)}`,
     );
   }
   for (const [name, value] of Object.entries(options)) {
     if (!OPTION_NAMES.has(name)) {
       throw new TypeError(
-        `Jest: \`${name}\` is not an option of \`loadConfig\`. The options are \`config\` and \`cwd\`.`,
+        `Jest: \`${name}\` is not an option of \`loadConfig\`. The options are \`config\`, \`cwd\` and \`overrides\`.`,
       );
     }
-    if (value !== undefined && (typeof value !== 'string' || value === '')) {
+    if (value === undefined) {
+      continue;
+    }
+    if (name === 'overrides') {
+      checkOverrides(value);
+    } else if (typeof value !== 'string' || value === '') {
       throw new TypeError(
         `Jest: \`${name}\` must be a path, but received: ${prettyFormat(value)}`,
       );
@@ -105,7 +132,8 @@ export default async function loadConfig(
   const {root, ...loadedConfigs} = await loadConfigs(
     {$0: '', _: [], config: configPath},
     [cwd],
-    {cwd},
+    // The ones from the caller can change during the load.
+    {cwd, overrides: copyPlainValues(options.overrides)},
   );
   return RawConfig.fromLoadedConfigs(
     {...loadedConfigs, root: root!},

@@ -80,7 +80,7 @@ test.each([
   ['a function', () => ({config: configPath})],
 ])('rejects %s as the argument', async (_, options) => {
   await expect(loadConfig(options as never)).rejects.toThrow(
-    '`loadConfig` takes an object with the options `config` and `cwd`',
+    '`loadConfig` takes an object with the options `config`, `cwd` and `overrides`',
   );
 });
 
@@ -118,4 +118,56 @@ test('names the directory when `cwd` does not exist', async () => {
   await expect(loadConfig({config: configPath, cwd: missing})).rejects.toThrow(
     message,
   );
+});
+
+describe('overrides', () => {
+  const workspace = path.join(rootDir, 'projects');
+
+  test('replace the options of the root config and of every project', async () => {
+    const {options, projects} = await loadConfig({
+      cwd: workspace,
+      overrides: {displayName: undefined, maxConcurrency: 9, testTimeout: 2},
+    });
+
+    expect(options).toMatchObject({maxConcurrency: 9, testTimeout: 2});
+    expect(projects.map(project => project.options.testTimeout)).toEqual([
+      2, 2, 2, 2,
+    ]);
+    expect(projects[0].options.displayName).toBe('path');
+  });
+
+  test('are applied before the preset', async () => {
+    const {options} = await loadConfig({
+      cwd: rootDir,
+      overrides: {setupFiles: ['<rootDir>/other.js'], testMatch: ['**/*.js']},
+    });
+
+    expect(options).toMatchObject({
+      setupFiles: ['<rootDir>/preset-setup.js', '<rootDir>/other.js'],
+      testMatch: ['**/*.js'],
+    });
+  });
+
+  test('can set the preset and the projects', async () => {
+    const {options, projects} = await loadConfig({
+      cwd: rootDir,
+      overrides: {
+        preset: path.join(rootDir, 'projects/packages/path/jest.config.js'),
+        projects: ['projects/packages/glob-a'],
+      },
+    });
+
+    expect(options.displayName).toBe('path');
+    expect(projects.map(project => project.options.displayName)).toEqual([
+      'glob-a',
+    ]);
+  });
+
+  test.each([
+    [['a'], 'must be an object'],
+    [{id: 'a'}, 'cannot have `id`'],
+    [{testTimeout: 'a'}, '"testTimeout"'],
+  ])('reject %j', async (overrides, message) => {
+    await expect(loadConfig({overrides} as never)).rejects.toThrow(message);
+  });
 });

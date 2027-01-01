@@ -251,7 +251,7 @@ export class RawConfig {
       }
       if (options.preset !== undefined) {
         throw new TypeError(
-          'Jest: `options` of a `RawConfig` cannot have `preset`, because presets are already applied. Set it in the config file instead.',
+          'Jest: `options` of a `RawConfig` cannot have `preset`, because presets are already applied. Pass it in `overrides` of `loadConfig` instead.',
         );
       }
       if (rawConfig !== this && rawConfig.projects.length > 0) {
