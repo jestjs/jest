@@ -1,0 +1,75 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import {afterEach, expect, jest, test} from '@jest/globals';
+import type {JestEnvironment} from '@jest/environment';
+import {createEmptyTestResult} from '@jest/test-result';
+import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
+import type Runtime from 'jest-runtime';
+import jestAdapter from '../jestAdapter';
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+test.each([
+  ['CommonJS', false],
+  ['ESM', true],
+])('records when loading a %s test file finished', async (_, esm) => {
+  let now = 1000;
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  const load = (path: string) => {
+    now += path === '/setup.js' ? 10 : 100;
+  };
+
+  const initializer = {
+    initialize: async () => ({
+      globals: {beforeEach: () => {}},
+      snapshotState: {
+        getUncheckedCount: () => 0,
+        getUncheckedKeys: () => [],
+        save: () => ({deleted: false}),
+      },
+    }),
+    runAndTransformResultsToJestFormat: async ({
+      setupAfterEnvPerfStats,
+    }: {
+      setupAfterEnvPerfStats: object;
+    }) => {
+      now += 1000;
+      const result = createEmptyTestResult();
+      return {
+        ...result,
+        perfStats: {...result.perfStats, ...setupAfterEnvPerfStats},
+      };
+    },
+  };
+  const runtime = {
+    requireInternalModule: () => initializer,
+    requireModule: load,
+    setGlobalsForRuntime: () => {},
+    unstable_importModule: async (path: string) => {
+      await Promise.resolve();
+      load(path);
+    },
+    unstable_shouldLoadAsEsm: () => esm,
+  };
+
+  const {perfStats} = await jestAdapter(
+    makeGlobalConfig(),
+    makeProjectConfig({setupFilesAfterEnv: ['/setup.js']}),
+    {} as JestEnvironment,
+    runtime as unknown as Runtime,
+    '/file.test.js',
+  );
+
+  expect(perfStats).toMatchObject({
+    loadTestFileEnd: 1110,
+    setupAfterEnvEnd: 1010,
+    setupAfterEnvStart: 1000,
+  });
+});

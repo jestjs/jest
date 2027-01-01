@@ -7,6 +7,7 @@
 
 export {copyAssertionResult, copyTestResult} from './copyTestResult';
 export {default as formatTestResults} from './formatTestResults';
+export {default as getTimeBreakdown} from './getTimeBreakdown';
 export {
   addResult,
   buildFailureTestResult,
@@ -40,5 +41,6 @@ export type {
   TestResult,
   TestResultsProcessor,
   TestCaseResult,
+  TimeBreakdown,
   V8CoverageResult,
 } from './types';

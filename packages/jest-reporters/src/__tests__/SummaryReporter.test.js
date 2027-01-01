@@ -8,7 +8,10 @@
 
 import {stripVTControlCharacters} from 'node:util';
 import {TestPathPatterns} from '@jest/pattern';
-import {makeEmptyAggregatedTestResult} from '@jest/test-result';
+import {
+  createEmptyTestResult,
+  makeEmptyAggregatedTestResult,
+} from '@jest/test-result';
 
 let SummaryReporter;
 
@@ -483,5 +486,41 @@ describe('flaky tests', () => {
         {ancestorTitles: [], failedAttempts: 0, status: 'passed', title: 'a'},
       ]),
     ).not.toContain('Flaky');
+  });
+});
+
+describe('time breakdown', () => {
+  const run = (reporter, perfStats) => {
+    results = [];
+    reporter.onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numTotalTestSuites: 1,
+      startTime: Date.now() - 8000,
+      testResults: [
+        {
+          ...createEmptyTestResult(),
+          perfStats: Object.freeze({
+            ...createEmptyTestResult().perfStats,
+            ...perfStats,
+          }),
+        },
+      ],
+    });
+    return stripVTControlCharacters(results.join(''));
+  };
+
+  test('shows where the time of each run went', () => {
+    requireReporter();
+    const reporter = new SummaryReporter(globalConfig);
+
+    expect(run(reporter, {end: 400, loadTestFileEnd: 300})).toContain(
+      'Time:        8 s (import 75%, tests 25%)\nRan all test suites.',
+    );
+    expect(run(reporter, {end: 400, loadTestFileEnd: 100})).toContain(
+      'Time:        8 s (tests 75%, import 25%)\nRan all test suites.',
+    );
+    expect(run(reporter, {end: 400})).toContain(
+      'Time:        8 s\nRan all test suites.',
+    );
   });
 });

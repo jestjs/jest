@@ -6,11 +6,50 @@
  */
 
 import chalk from 'chalk';
-import type {AggregatedResult, Test, TestCaseResult} from '@jest/test-result';
+import {
+  type AggregatedResult,
+  type Test,
+  type TestCaseResult,
+  type TestResult,
+  type TimeBreakdown,
+  getTimeBreakdown,
+} from '@jest/test-result';
 import {formatTime, pluralize} from 'jest-util';
 import type {SummaryOptions} from './types';
 
 export const PROGRESS_BAR_WIDTH = 40;
+
+// In seconds. For shorter runs, the breakdown is mostly noise.
+const TIME_BREAKDOWN_THRESHOLD = 5;
+
+function renderTimeBreakdown(testResults: Array<TestResult>): string {
+  const sums: TimeBreakdown = {environment: 0, import: 0, setup: 0, tests: 0};
+  const phases = Object.keys(sums) as Array<keyof TimeBreakdown>;
+  let total = 0;
+
+  for (const testResult of testResults) {
+    const breakdown = getTimeBreakdown(testResult);
+    if (breakdown) {
+      for (const phase of phases) {
+        sums[phase] += breakdown[phase];
+        total += breakdown[phase];
+      }
+    }
+  }
+
+  // Shares instead of durations, because the sum over parallel workers is
+  // larger than the time of the run.
+  const shares = phases
+    .sort((a, b) => sums[b] - sums[a])
+    .map(phase => ({
+      percent: Math.round((sums[phase] / total) * 100),
+      phase,
+    }))
+    .filter(({percent}) => percent > 0)
+    .map(({percent, phase}) => `${phase} ${percent}%`);
+
+  return shares.length > 0 ? ` (${shares.join(', ')})` : '';
+}
 
 function getValuesCurrentTestCases(
   currentTestCases: Array<{test: Test; testCaseResult: TestCaseResult}> = [],
@@ -51,13 +90,18 @@ function getValuesCurrentTestCases(
   };
 }
 
-function renderTime(runTime: number, estimatedTime: number, width: number) {
+function renderTime(
+  runTime: number,
+  estimatedTime: number,
+  width: number,
+  breakdown: string,
+) {
   // If we are more than one second over the estimated time, highlight it.
   const renderedTime =
     estimatedTime && runTime >= estimatedTime + 1
       ? chalk.bold.yellow(formatTime(runTime, 0))
       : formatTime(runTime, 0);
-  let time = `${chalk.bold('Time:')}        ${renderedTime}`;
+  let time = `${chalk.bold('Time:')}        ${renderedTime}${breakdown}`;
   if (runTime < estimatedTime) {
     time += `, estimated ${formatTime(estimatedTime, 0)}`;
   }
@@ -192,7 +236,11 @@ export default function getSummary(
       : '')
   }${snapshotsTotal} total`;
 
-  const time = renderTime(runTime, estimatedTime, width);
+  const breakdown =
+    options?.showTimeBreakdown === true && runTime >= TIME_BREAKDOWN_THRESHOLD
+      ? renderTimeBreakdown(aggregatedResults.testResults)
+      : '';
+  const time = renderTime(runTime, estimatedTime, width, breakdown);
 
   return [...optionalLines, suites, tests, snapshots, time].join('\n');
 }

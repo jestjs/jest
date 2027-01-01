@@ -92,6 +92,7 @@ export default class SummaryReporter extends BaseReporter {
       estimatedTime: this._estimatedTime,
       seed: this._globalConfig.seed,
       showSeed: this._globalConfig.showSeed,
+      showTimeBreakdown: true,
     });
 
     if (!this._globalConfig.silent) {

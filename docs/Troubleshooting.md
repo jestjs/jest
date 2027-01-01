@@ -197,6 +197,25 @@ If you use GitHub Actions, you can use [`github-actions-cpu-cores`](https://gith
 
 Another thing you can do is use the [`shard`](CLI.md#--shard) flag to parallelize the test run across multiple machines.
 
+## Where the time of a test run goes {#time-breakdown}
+
+When a run takes 5 seconds or more, the summary shows how the test files spent their time:
+
+```text
+Time:        12.408 s (import 71%, tests 15%, setup 10%, environment 4%)
+```
+
+- `environment`: creating the [test environment](Configuration.md#testenvironment-node--jsdom--string), for example `jsdom`.
+- `setup`: loading and running [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array).
+- `import`: loading the test file and the modules it imports, including transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, see [Tests are slow to start](#tests-are-slow-to-start).
+- `tests`: running the tests and their hooks, including `beforeAll`, `afterAll` and retries.
+
+The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as `globalSetup` and loading the test framework itself.
+
+To see the milliseconds of each test file, run Jest with [`--json`](CLI.md#--json) and read `timeBreakdown` in each entry of `testResults`. Custom reporters and [`testResultsProcessor`](Configuration.md#testresultsprocessor-string) get the timestamps in `perfStats`.
+
+Only the default test runner, `jest-circus`, records these times. The breakdown leaves out files that failed to load, files run by another [`testRunner`](Configuration.md#testrunner-string) such as `jest-jasmine2`, and runs with [`--collectTests`](CLI.md#--collecttests).
+
 ## Tests are slow to start
 
 A common cause is an import from a barrel file: a file that only re-exports other modules, such as the `index.js` of a component or icon library. An import of one name from a barrel loads every module that the barrel re-exports. A bundler can remove the unused modules. Jest runs the code without bundling it, so it loads all of them, as Node does. Each test file also has its own module registry, so each test file loads its imports again.

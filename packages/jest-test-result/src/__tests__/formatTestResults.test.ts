@@ -6,7 +6,8 @@
  */
 
 import formatTestResults from '../formatTestResults';
-import type {AggregatedResult, AssertionResult} from '../types';
+import {createEmptyTestResult} from '../helpers';
+import type {AggregatedResult, AssertionResult, TestResult} from '../types';
 
 describe('formatTestResults', () => {
   it('includes test full name', () => {
@@ -105,5 +106,39 @@ describe('formatTestResults', () => {
     expect(result.testResults[0].assertionResults[0].status).toEqual(
       focusedAssertion.status,
     );
+  });
+
+  describe('time breakdown', () => {
+    const format = (result: Partial<TestResult>) =>
+      formatTestResults({
+        testResults: [
+          {
+            ...createEmptyTestResult(),
+            perfStats: {
+              ...createEmptyTestResult().perfStats,
+              end: 30,
+              loadTestFileEnd: 20,
+            },
+            ...result,
+          },
+        ],
+      } as AggregatedResult).testResults[0];
+
+    it.each<[string, Partial<TestResult>]>([
+      ['passed', {}],
+      ['skipped', {skipped: true}],
+      ['failed', {testExecError: {message: 'afterAll failed', stack: ''}}],
+    ])('is included for a %s file', (status, result) => {
+      expect(format(result)).toMatchObject({
+        status,
+        timeBreakdown: {environment: 0, import: 20, setup: 0, tests: 10},
+      });
+    });
+
+    it('is left out without the time that loading took', () => {
+      expect(
+        format({perfStats: createEmptyTestResult().perfStats}).timeBreakdown,
+      ).toBeUndefined();
+    });
   });
 });

@@ -157,6 +157,8 @@ const runTestFile = async (
     return copyTestResult(results);
   }
 
+  const loadTestFileEnd = Date.now();
+
   const setupAfterEnvPerfStats = {
     setupAfterEnvEnd,
     setupAfterEnvStart,
@@ -168,6 +170,7 @@ const runTestFile = async (
     setupAfterEnvPerfStats,
     testPath,
   });
+  results.perfStats.loadTestFileEnd = loadTestFileEnd;
 
   _addSnapshotData(results, snapshotState);
 

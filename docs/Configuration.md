@@ -2366,6 +2366,7 @@ This option allows the use of a custom results processor. This processor must be
       "end": epoch,
       "loadTestEnvironmentEnd": epoch,
       "loadTestEnvironmentStart": epoch,
+      "loadTestFileEnd": epoch (exists with `jest-circus`; loading starts at `setupAfterEnvEnd`),
       "runtime": number,
       "setupAfterEnvEnd": epoch,
       "setupAfterEnvStart": epoch,

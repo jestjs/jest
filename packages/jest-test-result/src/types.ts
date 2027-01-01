@@ -114,6 +114,11 @@ export type TestResult = {
     end: number;
     loadTestEnvironmentEnd: number;
     loadTestEnvironmentStart: number;
+    /**
+     * When loading the test file and its imports finished. Loading starts at
+     * `setupAfterEnvEnd`. Only `jest-circus` sets it.
+     */
+    loadTestFileEnd?: number;
     runtime: number;
     setupAfterEnvEnd: number;
     setupAfterEnvStart: number;
@@ -149,6 +154,15 @@ export type FormattedTestResult = {
   coverage: unknown;
   assertionResults: Array<FormattedAssertionResult>;
   retriedSetups?: Array<RetriedSetup>;
+  timeBreakdown?: TimeBreakdown;
+};
+
+/** Milliseconds that a test file spent in each phase. */
+export type TimeBreakdown = {
+  environment: number;
+  import: number;
+  setup: number;
+  tests: number;
 };
 
 export type FormattedTestResults = {

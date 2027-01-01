@@ -1,0 +1,12 @@
+{
+  "jest": {
+    "reporters": [
+      "<rootDir>/reporter.js",
+      "summary"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/setup.js"
+    ],
+    "testEnvironment": "node"
+  }
+}
