@@ -385,27 +385,24 @@ export class JestGlobals {
         );
       }
 
-      const {legacyFakeTimers} = {
+      const {doNotFake, toFake} = (fakeTimersConfig ??
+        {}) as Config.FakeTimersConfig;
+      const hasList = doNotFake !== undefined || toFake !== undefined;
+      const options = {
         ...this.config.fakeTimers,
+        // Either list replaces the one from the project config.
+        ...(hasList && {doNotFake: undefined, toFake: undefined}),
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      if (
-        legacyFakeTimers &&
-        (fakeTimersConfig as Config.FakeTimersConfig | undefined)?.toFake !==
-          undefined
-      ) {
+      if (toFake !== undefined && options.legacyFakeTimers) {
         throw new TypeError(
           'The `toFake` option of fake timers does not work with legacy fake timers. Add `legacyFakeTimers: false` to use modern ones.',
         );
       }
-      const fakeTimersImpl = legacyFakeTimers
+      const fakeTimersImpl = options.legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;
-      // Without the project config, since it merges that in by itself and has to
-      // know which options are from this call.
-      fakeTimersImpl!.useFakeTimers(
-        fakeTimersConfig as Config.FakeTimersConfig | undefined,
-      );
+      fakeTimersImpl!.useFakeTimers(options);
       this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
