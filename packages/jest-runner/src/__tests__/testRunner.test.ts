@@ -102,8 +102,8 @@ test.each([
   },
 );
 
-function setupBailRun({maxWorkers = 2, watch = false} = {}) {
-  const globalConfig = makeGlobalConfig({bail: 1, maxWorkers, watch});
+function setupBailRun({bail = 1, maxWorkers = 2, watch = false} = {}) {
+  const globalConfig = makeGlobalConfig({bail, maxWorkers, watch});
   const context = {
     config: makeProjectConfig({rootDir: '/path/'}),
     moduleMap: {toJSON: jest.fn()},
@@ -226,6 +226,77 @@ test.each([
     }
   },
 );
+
+describe.each([{bail: 0}, {bail: 1}])(
+  'when a listener throws in workers with bail=$bail',
+  ({bail}) => {
+    const listenerError = new Error('listener failed');
+
+    test('rejects with the error, and ends the workers', async () => {
+      const {run, runner} = setupBailRun({bail});
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+
+      await expect(run('first', 'second')).rejects.toBe(listenerError);
+
+      expect(mockWorkerFarm.end).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not report or start other files', async () => {
+      const {run, runner} = setupBailRun({bail});
+      const ended = Promise.withResolvers<void>();
+      const started: Array<string> = [];
+      const failures: Array<string> = [];
+      mockWorkerFarm.end.mockImplementationOnce(async () => {
+        mockWorkerFarm.worker.mockRejectedValue(new Error('Farm is ended'));
+        ended.resolve();
+        await setImmediate();
+        return {forceExited: false};
+      });
+      runner.on('test-file-start', async ([test]) => {
+        started.push(test.path);
+        if (test.path !== 'first') {
+          await ended.promise;
+        }
+      });
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+      runner.on('test-file-failure', ([test]) => {
+        failures.push(test.path);
+      });
+
+      try {
+        await expect(run('first', 'second', 'third', 'queued')).rejects.toBe(
+          listenerError,
+        );
+      } finally {
+        mockWorkerFarm.worker.mockResolvedValue(createEmptyTestResult());
+      }
+
+      expect(started).toContain('second');
+      expect(started).not.toContain('queued');
+      expect(failures).toEqual([]);
+    });
+  },
+);
+
+test('an interruption on bail resolves after a listener threw', async () => {
+  const {run, runner, watcher} = setupBailRun();
+  const listenerError = new Error('listener failed');
+  let interruption: Promise<void> | undefined;
+  mockWorkerFarm.end.mockImplementationOnce(async () => {
+    interruption = watcher.setState({interrupted: true});
+    return {forceExited: false};
+  });
+  runner.on('test-file-success', () => {
+    throw listenerError;
+  });
+
+  await expect(run('first')).rejects.toBe(listenerError);
+  await expect(interruption).resolves.toBeUndefined();
+});
 
 test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 1, watch: false});

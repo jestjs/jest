@@ -158,6 +158,32 @@ describe('Custom Reporters Integration', () => {
     expect(exitCode).toBe(1);
   });
 
+  test.each([
+    ['in band', '--runInBand'],
+    ['in workers', '--maxWorkers=2'],
+  ])('fails the run if `onTestResult` throws %s', (_, arg) => {
+    writeFiles(DIR, {
+      '__tests__/a.test.js': "test('a', () => {});",
+      '__tests__/b.test.js': "test('b', () => {});",
+      '__tests__/c.test.js': "test('c', () => {});",
+      'package.json': JSON.stringify({
+        jest: {reporters: ['<rootDir>/reporter.js']},
+      }),
+      'reporter.js': `
+        'use strict';
+        module.exports = class Reporter {
+          onTestResult() {
+            throw new Error('ON_TEST_RESULT_ERROR');
+          }
+        };
+      `,
+    });
+
+    const {stderr, exitCode} = runJest(DIR, [arg]);
+    expect(stderr).toMatch(/ON_TEST_RESULT_ERROR/);
+    expect(exitCode).toBe(1);
+  });
+
   test('supports reporter written in ESM', () => {
     writeFiles(DIR, {
       '__tests__/test.test.js': "test('test', () => {});",
