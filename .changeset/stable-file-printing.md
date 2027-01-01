@@ -1,5 +1,6 @@
 ---
 '@jest/expect-utils': patch
+expect: patch
 jest-snapshot: major
 pretty-format: patch
 ---
