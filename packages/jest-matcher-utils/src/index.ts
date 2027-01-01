@@ -449,12 +449,23 @@ const shouldPrintDiff = (actual: unknown, expected: unknown) => {
   return true;
 };
 
+// `deepCyclicCopyReplaceable` reads a copy only when it finds the same object again
+class CopiesByOriginal extends Map<unknown, unknown> {
+  readonly shared = new Set<unknown>();
+
+  override get(original: unknown): unknown {
+    const copy = super.get(original);
+    this.shared.add(copy);
+    return copy;
+  }
+}
+
 export function replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
-  const expectedCopies = new Map<unknown, unknown>();
-  const receivedCopies = new Map<unknown, unknown>();
+  const expectedCopies = new CopiesByOriginal();
+  const receivedCopies = new CopiesByOriginal();
   const expectedCopy = deepCyclicCopyReplaceable(
     replacedExpected,
     expectedCopies,
@@ -476,6 +487,7 @@ export function replaceMatchedToAsymmetricMatcher(
     [],
     [],
     originals,
+    new Set([...expectedCopies.shared, ...receivedCopies.shared]),
   );
 }
 
@@ -504,6 +516,8 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
   originals: Map<unknown, unknown>,
+  shared: Set<unknown>,
+  isInShared = false,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
     return {replacedExpected, replacedReceived};
@@ -527,6 +541,12 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles.push(replacedExpected);
   receivedCycles.push(replacedReceived);
 
+  // A shared object is printed in more than one place, but it can hold only one message
+  const canShowMessage =
+    !isInShared &&
+    !shared.has(replacedExpected) &&
+    !shared.has(replacedReceived);
+
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
 
@@ -535,7 +555,7 @@ function _replaceMatchedToAsymmetricMatcher(
     if (isAsymmetricMatcher(expectedValue)) {
       if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
-      } else if (!isAsymmetricMatcher(receivedValue)) {
+      } else if (canShowMessage && !isAsymmetricMatcher(receivedValue)) {
         expectedReplaceable.set(
           key,
           withMismatchMessage(expectedValue, receivedValue, originals),
@@ -544,7 +564,7 @@ function _replaceMatchedToAsymmetricMatcher(
     } else if (isAsymmetricMatcher(receivedValue)) {
       if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
-      } else {
+      } else if (canShowMessage) {
         receivedReplaceable.set(
           key,
           withMismatchMessage(receivedValue, expectedValue, originals),
@@ -557,6 +577,8 @@ function _replaceMatchedToAsymmetricMatcher(
         expectedCycles,
         receivedCycles,
         originals,
+        shared,
+        !canShowMessage,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);

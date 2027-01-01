@@ -329,6 +329,24 @@ describe('message of a failed asymmetric matcher', () => {
     expect(calls).toBe(2);
   });
 
+  it.each([
+    ['in the parent', (shared: unknown) => shared],
+    ['in a nested object', (shared: unknown) => ({nested: shared})],
+  ])('shows no message for an object used twice: %s', (_, wrap) => {
+    const shared = wrap({a: jestExpect.toBeWithinRange(1, 10)});
+
+    expect(() =>
+      jestExpect({x: wrap({a: 15}), y: wrap({a: 20})}).toEqual({
+        x: shared,
+        y: shared,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining('to be within range'),
+      }),
+    );
+  });
+
   it('shows no message for a matcher on both sides', () => {
     const matcher = jestExpect.toBeWithinRange(1, 10);
 
