@@ -1263,17 +1263,75 @@ describe('ScriptTransformer', () => {
       );
     });
 
+    it('gives the saved map the full location of its sources', async () => {
+      const save = async (map: Partial<FixedRawSourceMap>) => {
+        const result = await transform({
+          code: `var x = 1;\n${inlineSourceMap}`,
+          map: {mappings: 'AAAA', version: 3, ...map} as FixedRawSourceMap,
+        });
+        return JSON.parse(mockFs[result.sourceMapPath!]);
+      };
+
+      await expect(
+        save({
+          sources: [
+            'banana.ts',
+            '../a #1/apple.ts',
+            '/fruits/kiwi.ts',
+            'webpack:///pear.ts',
+            null,
+          ],
+        }),
+      ).resolves.toEqual({
+        mappings: 'AAAA',
+        sources: [
+          pathToFileURL('/fruits/banana.ts').href,
+          pathToFileURL('/a #1/apple.ts').href,
+          pathToFileURL('/fruits/kiwi.ts').href,
+          'webpack:///pear.ts',
+          null,
+        ],
+        version: 3,
+      });
+    });
+
+    it('does not change sources that are relative to a `sourceRoot`', async () => {
+      const map = {
+        mappings: 'AAAA',
+        sourceRoot: 'https://example.com/',
+        sources: ['banana.ts'],
+        version: 3,
+      };
+      const result = await transform({
+        code: `var x = 1;\n${inlineSourceMap}`,
+        map: map as FixedRawSourceMap,
+      });
+
+      expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
+    });
+
+    it('keeps the inline map if the transformer also returns a map as a string', async () => {
+      const code = `var x = 1;\n${inlineSourceMap}`;
+      const map = JSON.stringify({
+        mappings: 'AAAA',
+        sources: ['banana.ts'],
+        version: 3,
+      });
+      const result = await transform({code, map});
+
+      expect(result.code).toBe(code);
+      expect(mockFs[result.sourceMapPath!]).toBe(map);
+    });
+
     it.each([
       ['code follows it', `var x = 1;\n${inlineSourceMap}\nvar y = 2;`],
       ['it is not on its own line', `var x = 1; ${inlineSourceMap}`],
       ['it is not inline', 'var x = 1;\n//# sourceMappingURL=banana.js.map'],
-    ])('keeps the comment if %s', async (_, code) => {
-      const result = await transform({
-        code,
-        map: {mappings: 'AAAA', version: 3} as FixedRawSourceMap,
-      });
+    ])('keeps the comment and the map if %s', async (_, code) => {
+      const map = {mappings: 'AAAA', sources: ['banana.ts'], version: 3};
+      const result = await transform({code, map: map as FixedRawSourceMap});
 
-      expect(result.sourceMapPath).toEqual(expect.any(String));
+      expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
       expect(result.code).toBe(code);
     });
   });
@@ -1533,7 +1591,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap: FixedRawSourceMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1582,7 +1640,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1631,7 +1689,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1672,7 +1730,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',
@@ -1712,7 +1770,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',
@@ -1752,7 +1810,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',

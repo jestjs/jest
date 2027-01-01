@@ -554,13 +554,20 @@ class ScriptTransformer {
     if (map == null) {
       sourceMapPath = null;
     } else {
-      const sourceMapContent =
-        typeof map === 'string' ? map : JSON.stringify(map);
-
       invariant(sourceMapPath, 'We should always have default sourceMapPath');
 
-      writeCacheFile(sourceMapPath, sourceMapContent);
-      code = replaceInlineSourceMap(code, sourceMapPath);
+      if (typeof map !== 'string') {
+        const codeWithMapPath = replaceInlineSourceMap(code, sourceMapPath);
+        if (codeWithMapPath !== code) {
+          code = codeWithMapPath;
+          map = withAbsoluteSources(map, filename);
+        }
+      }
+
+      writeCacheFile(
+        sourceMapPath,
+        typeof map === 'string' ? map : JSON.stringify(map),
+      );
     }
 
     // The code cache is only read back when `config.cache` is on, but an entry
@@ -1071,6 +1078,29 @@ function replaceInlineSourceMap(code: string, sourceMapPath: string): string {
     return code;
   }
   return `${code.slice(0, index)}\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
+}
+
+/**
+ * Debuggers look for relative sources next to the map, but the saved map is in
+ * the cache folder.
+ */
+function withAbsoluteSources(
+  map: FixedRawSourceMap,
+  filename: string,
+): FixedRawSourceMap {
+  if (!map.sources || map.sourceRoot) {
+    return map;
+  }
+
+  const directory = path.dirname(filename);
+  return {
+    ...map,
+    sources: map.sources.map(source =>
+      source == null || /^[a-z][\w+.-]+:/i.test(source)
+        ? source
+        : pathToFileURL(path.resolve(directory, source)).href,
+    ),
+  };
 }
 
 /**
