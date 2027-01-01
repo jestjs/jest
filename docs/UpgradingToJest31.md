@@ -131,6 +131,14 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid options in a preset
+
+Jest stops with an error if an option from a [`preset`](/docs/configuration#preset-string) has the wrong type, as it does for your own config. Jest 30 used the value anyway, so `clearMocks: 'false'` in a preset turned `clearMocks` on.
+
+The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces. It still checks options that your config adds to: `globals`, `moduleNameMapper`, `modulePathIgnorePatterns`, `setupFiles`, `setupFilesAfterEnv` and `transform`.
+
+A preset that exports a function or an array is now an error too. Jest 30 ignored what it exported. Export an object with the options instead.
+
 ### Invalid `coverageProvider`, `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
 
 These values now stop the run with an error:
@@ -283,6 +291,10 @@ Files that were missing can now add uncovered lines to the report, so a [`covera
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
 
+### Errors in custom reporters
+
+If a custom reporter throws in `onTestResult` while tests run in workers, Jest now prints the error and exits with code 1. Jest 30 dropped the error and did not run the remaining test files, and could still exit with code 0. Fix the error in the reporter.
+
 ### Coverage for Yarn Plug'n'Play virtual paths
 
 With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path when another workspace imports it. If tests also loaded it from its real path, Jest 30 reported the file more than once, each time with only part of the hits. Jest now adds up the hits under the real path, with both coverage providers.
@@ -292,6 +304,10 @@ Coverage percentages can change. The total can also go down, because a well-cove
 ### Unknown `jest.useFakeTimers` options
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
+
+### More than one of `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor`
+
+These options each choose which changes to test, and passing more than one of them now fails. In Jest 30 all but one were ignored. For example, in a git repository `--changedSince=main --lastCommit` could skip tests that `--changedSince=main` runs. Keep the one you need.
 
 ### `--onlyChanged` without a repository
 
@@ -375,6 +391,21 @@ In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from
 A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
 
 Fix the file, or run Jest with `--updateSnapshot` to write it again.
+
+### `FormData`, `Headers` and `URLSearchParams` snapshots contain the entries
+
+Snapshots now show what these objects contain, and so do other web API classes that hold key-value pairs. Failure messages show it too, except when an assertion compares objects with such a value and another property also differs. The diff then lists the methods of the value and only marks the other property. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
+
+```diff
+-URLSearchParams {}
++URLSearchParams {
++  "page" => "2",
++}
+```
+
+A file in a `FormData` prints with its `name`, `size` and `type`, but not its contents.
+
+Run `jest -u` to update your snapshots. `Headers` can contain secrets such as `Authorization`, so check the new snapshots before you commit them.
 
 ### Boxed primitives in `pretty-format`
 
@@ -560,6 +591,32 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
+
+### `mockReset` returns to the initial implementation
+
+[`mockFn.mockReset()`](/docs/mock-function-api#mockfnmockreset), [`jest.resetAllMocks()`](/docs/jest-object#jestresetallmocks) and [`resetMocks`](/docs/configuration#resetmocks-boolean) now return a mock to the function passed to `jest.fn()`, or to the original method of a spy. In Jest 30 the mock returned `undefined` after a reset, including spies that were never changed.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+mockFn.mockReturnValue('changed');
+
+mockFn.mockReset();
+mockFn(); // 'initial', and undefined in Jest 30
+```
+
+You can remove code that passes the same implementation to a `jest.fn(implementation)` mock again after a reset. Keep it for mocks that get their implementation later, as in `jest.fn().mockReturnValue('value')` or `jest.fn().mockImplementation(implementation)`, because those still return `undefined` after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
+
+With `resetMocks`, check spies that a file changes only once, at the top level or in `beforeAll`. The reset before each test removes that change, so from now on **the original method runs**, for example one that sends a request. Change the spy in `beforeEach`, which runs after the reset:
+
+```js
+const send = jest.spyOn(client, 'send');
+
+beforeEach(() => {
+  send.mockReturnValue(undefined);
+});
+```
+
+[`mockFn.mockRestore()`](/docs/mock-function-api#mockfnmockrestore) resets the mock in the same way. After it, a `jest.fn(implementation)` mock calls `implementation`, and a variable that still holds the spy calls the original method. Both returned `undefined` in Jest 30.
 
 ### Mocks of paths that `moduleNameMapper` sends to one file
 

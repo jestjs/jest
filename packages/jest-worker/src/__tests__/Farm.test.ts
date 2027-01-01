@@ -6,13 +6,14 @@
  */
 
 import Farm from '../Farm';
-import type {
-  ChildMessage,
-  OnCustomMessage,
-  OnEnd,
-  OnStart,
-  WorkerCallback,
-  WorkerInterface,
+import {
+  CHILD_MESSAGE_CALL,
+  type ChildMessage,
+  type OnCustomMessage,
+  type OnEnd,
+  type OnStart,
+  type WorkerCallback,
+  type WorkerInterface,
 } from '../types';
 
 let mockWorkerCalls: Array<{
@@ -405,5 +406,33 @@ describe('Farm', () => {
     workerReply(1, null, 17);
     await p0;
     await p1;
+  });
+
+  it('finishes a long queue of tasks that all end while they are sent', async () => {
+    const sendError = new Error('could not be cloned');
+    const farm = new Farm(1, (workerId, request, onStart, onEnd) => {
+      if (request[0] === CHILD_MESSAGE_CALL && request[2] === 'unsendable') {
+        onEnd(sendError, null);
+      } else {
+        callback(workerId, request, onStart, onEnd, () => {});
+      }
+    });
+
+    const first = farm.doWork('foo');
+    const unsendable = Array.from({length: 20_000}, () =>
+      farm.doWork('unsendable'),
+    );
+    const last = farm.doWork('bar');
+
+    workerReply(0, null, 1);
+    await expect(first).resolves.toBe(1);
+
+    const results = await Promise.allSettled(unsendable);
+    expect(new Set(results.map(result => result.status))).toEqual(
+      new Set(['rejected']),
+    );
+
+    workerReply(1, null, 2);
+    await expect(last).resolves.toBe(2);
   });
 });

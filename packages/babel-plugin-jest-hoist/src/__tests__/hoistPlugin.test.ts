@@ -87,6 +87,52 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Imports `jest` from `@jest/globals` under another name, for a file that
+// uses the global.
+function importJestObject({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      Program(program) {
+        program.unshiftContainer(
+          'body',
+          t.importDeclaration(
+            [t.importSpecifier(t.identifier('_jest'), t.identifier('jest'))],
+            t.stringLiteral('@jest/globals'),
+          ),
+        );
+        program.traverse({
+          ReferencedIdentifier(id) {
+            if (id.node.name === 'jest') {
+              id.replaceWith(t.identifier('_jest'));
+            }
+          },
+        });
+        program.scope.crawl();
+      },
+    },
+  };
+}
+
+// Replaces a function with a copy that has the same body, after the hoist
+// plugin has seen the statements in it.
+function replaceFunctionWithCopy({types: t}: typeof babelCore): PluginObj {
+  const copies = new WeakSet<babelCore.types.Node>();
+  return {
+    visitor: {
+      FunctionDeclaration: {
+        exit(path) {
+          if (copies.has(path.node)) {
+            return;
+          }
+          const copy = t.cloneNode(path.node, false);
+          copies.add(copy);
+          path.replaceWith(copy);
+        },
+      },
+    },
+  };
+}
+
 // Declares the variable of a `for...of` loop in the loop body, as the
 // transform of `for...of` does for old targets.
 function declareLoopVariableInBody({types: t}: typeof babelCore): PluginObj {
@@ -376,6 +422,17 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'conditional mock after a conditional mock that sets the value it reads':
+        {
+          code: formatResult(`
+          require('./c');
+
+          if ((process.env.MOCK = load())) jest.mock('./a', () => 1);
+          if (process.env.MOCK) jest.mock('./b', () => 2);
+        `),
+          formatResult,
+          snapshot: true,
+        },
       'conditional statement in a class static block': {
         code: formatResult(`
           class Setup {
@@ -434,6 +491,17 @@ function defineTests({
           jest.mock('some-module', () => {
             jest.requireActual('some-module');
           });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'constant of a factory when no call in the file is hoisted': {
+        code: formatResult(`
+          jest.mock('a', () => value).useFakeTimers();
+
+          const a = require('a');
+
+          const value = 1;
         `),
         formatResult,
         snapshot: true,
@@ -2031,6 +2099,48 @@ function defineTests({
           }
         `),
         error: /it holds other code than hoisted calls/,
+      },
+      'call on an import of `@jest/globals` that another plugin adds': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [importJestObject],
+        },
+        code: formatResult(`
+          require('x');
+
+          jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call on the `jest` object of a namespace import behind `?.`': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+          import a from 'a';
+
+          (JestGlobals?.jest).mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call and constant in a function that another plugin replaces': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [replaceFunctionWithCopy],
+        },
+        code: formatResult(`
+          function setup() {
+            require('x');
+
+            const value = 1;
+
+            jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
       },
       'conditional statement with a variable that another plugin adds for its test':
         {

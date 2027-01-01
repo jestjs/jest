@@ -83,10 +83,9 @@ export const minify = (val: unknown): string =>
 export const deserializeString = (stringified: string): string =>
   stringified.slice(1, -1).replaceAll(/\\("|\\)/g, '$1');
 
-const isAnyOrAnything = (input: object) =>
+const isAsymmetricMatcher = (input: object) =>
   '$$typeof' in input &&
-  input.$$typeof === Symbol.for('jest.asymmetricMatcher') &&
-  ['Any', 'Anything'].includes(input.constructor.name);
+  input.$$typeof === Symbol.for('jest.asymmetricMatcher');
 
 const deepMergeArray = (target: Array<any>, source: Array<any>) => {
   const mergedOutput = [...target];
@@ -96,10 +95,11 @@ const deepMergeArray = (target: Array<any>, source: Array<any>) => {
 
     if (Array.isArray(target[index]) && Array.isArray(sourceElement)) {
       mergedOutput[index] = deepMergeArray(target[index], sourceElement);
-    } else if (isObject(targetElement) && !isAnyOrAnything(sourceElement)) {
+    } else if (isObject(targetElement) && !isAsymmetricMatcher(sourceElement)) {
       mergedOutput[index] = deepMerge(target[index], sourceElement);
     } else {
-      // Source does not exist in target or target is primitive and cannot be deep merged
+      // Source does not exist in target, target is primitive and cannot be deep merged,
+      // or source is an asymmetric matcher, which replaces the target even if it is an object
       mergedOutput[index] = sourceElement;
     }
   }
