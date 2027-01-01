@@ -329,6 +329,18 @@ describe('message of a failed asymmetric matcher', () => {
     expect(calls).toBe(2);
   });
 
+  it('shows no message for a matcher on both sides', () => {
+    const matcher = jestExpect.toBeWithinRange(1, 10);
+
+    expect(() =>
+      jestExpect({a: matcher, b: 1}).toEqual({a: matcher, b: 2}),
+    ).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining('to be within range'),
+      }),
+    );
+  });
+
   it('gets the message of a value that was not matched before', () => {
     const matcher: unknown = jestExpect.toBeWithinRange(1, 10);
     if (!(matcher instanceof AsymmetricMatcher)) {

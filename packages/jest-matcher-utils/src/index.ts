@@ -535,7 +535,7 @@ function _replaceMatchedToAsymmetricMatcher(
     if (isAsymmetricMatcher(expectedValue)) {
       if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
-      } else {
+      } else if (!isAsymmetricMatcher(receivedValue)) {
         expectedReplaceable.set(
           key,
           withMismatchMessage(expectedValue, receivedValue, originals),
