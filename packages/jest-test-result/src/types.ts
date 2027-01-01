@@ -91,7 +91,10 @@ export type Suite = {
   tests: Array<AssertionResult>;
 };
 
-export type TestCaseResult = AssertionResult & {startedAt?: number | null};
+export type TestCaseResult = AssertionResult & {
+  startedAt?: number | null;
+  willRetry?: boolean;
+};
 
 export type TestResult = {
   console?: ConsoleBuffer;

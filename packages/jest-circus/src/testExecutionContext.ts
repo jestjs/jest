@@ -9,9 +9,18 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import type {MatcherState} from '@jest/expect';
 import type {Circus} from '@jest/types';
 
+export type DescribeRetryAttemptContext = {
+  errorsBeforeAttempt: Map<Circus.TestEntry, number>;
+  hasExternalExpectState: boolean;
+  numRetriesAvailable: number;
+  processErrorGenerationBeforeAttempt: number;
+  unhandledErrorsBeforeAttempt: number;
+};
+
 type TestExecutionContext = {
   hook?: Circus.Hook;
   matcherState?: MatcherState;
+  numRetriesAvailable?: number;
   // Restarts the timer of the test or hook that is running.
   onTimeoutChange?: () => void;
   test?: Circus.TestEntry;
@@ -24,7 +33,9 @@ type TestExecutionContext = {
 const testExecutionContext = new AsyncLocalStorage<number>();
 const contexts = new Map<number, TestExecutionContext>();
 let nextContextId = 0;
-let activeDescribeRetryAttempts = 0;
+const activeDescribeRetryAttempts: Array<
+  DescribeRetryAttemptContext | undefined
+> = [];
 
 export const getTestExecutionContext = (): TestExecutionContext | undefined => {
   const id = testExecutionContext.getStore();
@@ -44,16 +55,53 @@ export const runInTestExecutionContext = <T>(
 // `AsyncLocalStorage` adds work to every promise created afterwards until
 // `disable()` is called, so a worker would get slower with every file.
 export const disableTestExecutionContext = (): void => {
+  activeDescribeRetryAttempts.length = 0;
   testExecutionContext.disable();
 };
 
-export const startDescribeRetryAttempt = (): void => {
-  activeDescribeRetryAttempts++;
+export const startDescribeRetryAttempt = (
+  attempt?: DescribeRetryAttemptContext,
+): void => {
+  activeDescribeRetryAttempts.push(attempt);
 };
 
 export const finishDescribeRetryAttempt = (): void => {
-  activeDescribeRetryAttempts--;
+  activeDescribeRetryAttempts.pop();
 };
 
 export const hasActiveDescribeRetryAttempt = (): boolean =>
-  activeDescribeRetryAttempts > 0;
+  activeDescribeRetryAttempts.length > 0;
+
+export const willCurrentTestRetry = (
+  test: Circus.TestEntry,
+  state: Circus.State,
+): boolean => {
+  if (
+    test.status === 'skip' ||
+    test.status === 'todo' ||
+    test.errors.length === 0
+  ) {
+    return false;
+  }
+
+  const context = getTestExecutionContext();
+  if (context?.test === test && (context.numRetriesAvailable ?? 0) > 0) {
+    return true;
+  }
+
+  return activeDescribeRetryAttempts.some(attempt => {
+    if (!attempt || attempt.numRetriesAvailable <= 0) {
+      return false;
+    }
+    const errorStart = attempt.errorsBeforeAttempt.get(test);
+    if (errorStart === undefined || test.errors.length <= errorStart) {
+      return false;
+    }
+    return (
+      !attempt.hasExternalExpectState &&
+      state.processErrorGeneration ===
+        attempt.processErrorGenerationBeforeAttempt &&
+      state.unhandledErrors.length === attempt.unhandledErrorsBeforeAttempt
+    );
+  });
+};

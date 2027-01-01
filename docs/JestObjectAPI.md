@@ -1266,6 +1266,8 @@ When test randomization is enabled, each describe block keeps the order selected
 
 `retryImmediately` only applies to ordinary per-test retries. A describe retry always finishes the complete current attempt before starting the next one.
 
+Custom reporters implementing `onTestCaseResult(test, testCaseResult)` can inspect `testCaseResult.willRetry` (`boolean`) to distinguish a failed test attempt that will be retried (`true`) from a final result (`false`).
+
 Returns the `jest` object for chaining.
 
 :::caution

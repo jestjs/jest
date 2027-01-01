@@ -11,6 +11,7 @@ import {
   type Config,
   type SnapshotSummary,
   type SummaryOptions,
+  type TestCaseResult,
   type TestResult,
   utils,
 } from '@jest/reporters';
@@ -21,7 +22,10 @@ declare const projectConfig: Config.ProjectConfig;
 declare const snapshot: TestResult['snapshot'];
 declare const snapshotSummary: SnapshotSummary;
 declare const summaryOptions: SummaryOptions;
+declare const testCaseResult: TestCaseResult;
 declare const testResult: TestResult;
+
+expect(testCaseResult.willRetry).type.toBe<boolean | undefined>();
 
 // utils.formatTestPath()
 
