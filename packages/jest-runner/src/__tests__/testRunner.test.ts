@@ -494,6 +494,82 @@ test('does not send `runOptions` to the workers', async () => {
   );
 });
 
+describe('in band', () => {
+  const setupInBandRun = () => {
+    const context = {config: makeProjectConfig()} as TestContext;
+    const runner = new TestRunner(makeGlobalConfig(), {});
+    const started: Array<string> = [];
+    runner.on('test-file-start', ([test]) => {
+      started.push(test.path);
+    });
+    const run = (...paths: Array<string>) =>
+      runner.runTests(
+        paths.map(path => ({context, path})),
+        new TestWatcher({isWatchMode: false}),
+        {serial: true},
+      );
+    return {run, runner, started};
+  };
+
+  test.each(['test-file-success', 'test-file-failure'] as const)(
+    'rejects with the error of a `%s` listener, and starts no other file',
+    async eventName => {
+      const {run, runner, started} = setupInBandRun();
+      const listenerError = new Error('listener failed');
+      const reported: Array<string> = [];
+      if (eventName === 'test-file-failure') {
+        jest.mocked(runTest).mockRejectedValueOnce(new Error('test failed'));
+      }
+      for (const name of ['test-file-success', 'test-file-failure'] as const) {
+        runner.on(name, ([test]) => {
+          reported.push(`${name} ${test.path}`);
+          throw listenerError;
+        });
+      }
+
+      await expect(run('first', 'second', 'third')).rejects.toBe(listenerError);
+
+      expect(started).toEqual(['first']);
+      expect(reported).toEqual([`${eventName} first`]);
+    },
+  );
+
+  test('goes on with the next file after a file that cannot run', async () => {
+    const {run, runner, started} = setupInBandRun();
+    const testError = new Error('test failed');
+    const failures: Array<unknown> = [];
+    jest.mocked(runTest).mockRejectedValueOnce(testError);
+    runner.on('test-file-failure', ([test, error]) => {
+      failures.push([test.path, error]);
+    });
+
+    await run('first', 'second');
+
+    expect(started).toEqual(['first', 'second']);
+    expect(failures).toEqual([['first', testError]]);
+  });
+
+  test('goes on with the next file after a start listener threw', async () => {
+    const {run, runner, started} = setupInBandRun();
+    const listenerError = new Error('listener failed');
+    const failures: Array<unknown> = [];
+    runner.on('test-file-start', ([test]) => {
+      if (test.path === 'first') {
+        throw listenerError;
+      }
+    });
+    runner.on('test-file-failure', ([test, error]) => {
+      failures.push([test.path, error]);
+    });
+
+    await run('first', 'second');
+
+    expect(started).toEqual(['first', 'second']);
+    expect(failures).toEqual([['first', listenerError]]);
+    expect(runTest).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('functions in `testEnvironmentOptions`', () => {
   const runWith = (
     testEnvironmentOptions: Record<string, unknown>,
