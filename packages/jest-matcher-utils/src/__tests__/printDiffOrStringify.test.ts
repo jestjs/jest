@@ -246,6 +246,28 @@ describe('printDiffOrStringify', () => {
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
     });
 
+    test.each([
+      ['line breaks', 'a\rb\r\nc\nd\u2028e\u2029f', 'a b c d e f'],
+      ['a message at the limit', 'x'.repeat(120), 'x'.repeat(120)],
+      ['a long message', 'x'.repeat(121), `${'x'.repeat(120)}…`],
+      [
+        'a surrogate pair at the limit',
+        `${'x'.repeat(119)}😀y`,
+        `${'x'.repeat(119)}…`,
+      ],
+    ])('getMismatchMessage with %s', (_, message, printed) => {
+      const matcher = {
+        $$typeof: Symbol.for('jest.asymmetricMatcher'),
+        asymmetricMatch: () => false,
+        getMismatchMessage: () => message,
+        toAsymmetricMatcher: () => 'never<>',
+      };
+
+      expect(testDiffOrStringify({a: matcher}, {a: 4})).toContain(
+        `"a": never<> (${printed}),`,
+      );
+    });
+
     test('getMismatchMessage of an object without $$typeof', () => {
       const isFive = {
         asymmetricMatch: (other: unknown) => other === 5,

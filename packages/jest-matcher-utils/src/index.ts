@@ -531,7 +531,7 @@ function _replaceMatchedToAsymmetricMatcher(
       } else {
         expectedReplaceable.set(
           key,
-          withMismatchMessage(expectedValue, receivedValue),
+          withMismatchMessage(expectedValue, receivedValue, originals),
         );
       }
     } else if (isAsymmetricMatcher(receivedValue)) {
@@ -540,7 +540,7 @@ function _replaceMatchedToAsymmetricMatcher(
       } else {
         receivedReplaceable.set(
           key,
-          withMismatchMessage(receivedValue, expectedValue),
+          withMismatchMessage(receivedValue, expectedValue, originals),
         );
       }
     } else if (Replaceable.isReplaceable(expectedValue, receivedValue)) {
@@ -571,11 +571,23 @@ type AsymmetricMatcher = {
 
 const ANSI_REGEX = ansiRegex();
 const ASYMMETRIC_MATCHER = Symbol.for('jest.asymmetricMatcher');
+const LINE_BREAK_REGEX = /[\n\r\u2028\u2029]/;
+const MAX_MISMATCH_MESSAGE_LENGTH = 120;
+
+const truncateMismatchMessage = (message: string): string =>
+  message.length <= MAX_MISMATCH_MESSAGE_LENGTH
+    ? message
+    : `${message
+        .slice(0, MAX_MISMATCH_MESSAGE_LENGTH)
+        // The cut can split a surrogate pair
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd()}…`;
 
 // One object for each failed field: a reused matcher has a different message on each field
 function withMismatchMessage(
   matcher: AsymmetricMatcher,
   other: unknown,
+  originals: Map<unknown, unknown>,
 ): AsymmetricMatcher {
   // pretty-format prints an object without this type as a plain object, from its own properties
   if (matcher.$$typeof !== ASYMMETRIC_MATCHER) {
@@ -584,7 +596,11 @@ function withMismatchMessage(
 
   let message: unknown;
   try {
-    message = matcher.getMismatchMessage?.(other);
+    const originalMatcher = (originals.get(matcher) ??
+      matcher) as AsymmetricMatcher;
+    message = originalMatcher.getMismatchMessage?.(
+      originals.get(other) ?? other,
+    );
   } catch {
     return matcher;
   }
@@ -594,7 +610,7 @@ function withMismatchMessage(
 
   const oneLine = message
     .replaceAll(ANSI_REGEX, '')
-    .split('\n')
+    .split(LINE_BREAK_REGEX)
     .map(line => line.trim())
     .filter(Boolean)
     .join(' ');
@@ -603,7 +619,7 @@ function withMismatchMessage(
     return matcher;
   }
 
-  const printed = `${name} (${oneLine})`;
+  const printed = `${name} (${truncateMismatchMessage(oneLine)})`;
   return Object.create(matcher, {
     toAsymmetricMatcher: {value: () => printed},
   });
