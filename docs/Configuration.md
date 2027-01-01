@@ -206,6 +206,7 @@ async function getConfigWithoutE2E() {
 - Projects do not inherit options from the root config, as in a config file. Change an option in every project that needs it.
 - To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options` has `projects`. To add a project, add the result of another `loadConfig` or `RawConfig.from` call. Its config cannot have projects of its own.
 - To use another preset, pass `preset` in `overrides`. `normalize` rejects if `rawConfig.options` has `preset`.
+- `rootDir` has to stay in `rawConfig.options`. If you replace the whole object, copy it: `{...rawConfig.options, verbose: true}`.
 - If you change `rootDir`, you change where the paths in the options point, and not what was loaded. The preset and the projects stay the same. A relative `rootDir` is relative to `cwd`, and `normalize` rejects if the directory does not exist. To also load the preset and the projects from another directory, use `loadConfig({overrides: {rootDir}})`, which sets the `rootDir` of every project too.
 - `normalize` of a project in `rawConfig.projects` gives the config of that project alone, without `projects` in its config file.
 
@@ -229,9 +230,11 @@ async function addLintProject() {
 }
 ```
 
+If `rawConfig.projects` is empty, the `lint` project replaces the config, as described above, and is then the only project.
+
 `NormalizedConfig.from(config, {cwd, setNodeEnv})` takes the same forms and a `NormalizedConfig`, and resolves with a `NormalizedConfig`.
 
-A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`.
+A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`. Do not list the same config file as a project from both copies: Jest then does not see that they are the same, and runs its tests twice.
 
 ### The normalized config
 

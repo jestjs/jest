@@ -212,9 +212,9 @@ export class RawConfig {
   }
 
   /**
-   * The `file:` URL of the config file, like `import.meta.url`. For a project that is an object in
-   * `projects`, it is the file that lists the project. A config that
-   * `RawConfig.from` made from an object has none.
+   * The `file:` URL of the config file, like `import.meta.url`. For a project
+   * that is an object in `projects`, it is the file that lists the project. A
+   * config that `RawConfig.from` made from an object has none.
    */
   get configUrl(): string | undefined {
     return this._configPath && pathToFileURL(this._configPath).href;

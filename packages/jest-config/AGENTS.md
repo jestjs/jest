@@ -76,7 +76,7 @@ The "single project vs multi-project" distinction is made in `loadConfigs`. `rea
 
 - `defineConfig(config)` — pure type-helper, returns `config` unchanged. Exists so users get autocompletion without an explicit `as Config.InitialOptions`. Supports object / promise / function / async-function forms via overloads.
 - `mergeConfig(defaults, overrides)` — `deepmerge.all([defaults, overrides])`. **Rejects function configs at runtime** (`TypeError: Cannot merge config in form of callback`). Don't try to make it accept functions — the merge has to inspect properties, and a function is opaque until called.
-- `loadConfig({config, cwd})` — resolves with a `RawConfig`, which has a copy of what `loadConfigs` gave, and one `RawConfig` per project. `RawConfig.normalize()` passes the options to `normalizeConfigs`, so there is one pipeline. Keep it that way: a step that changes what a run gets belongs in one of the two stages, not in `RawConfig`. Code that they reach must use the `cwd` that it gets, and not `process.cwd()`.
+- `loadConfig({config, cwd, overrides, setNodeEnv})` — resolves with a `RawConfig`, which has a copy of what `loadConfigs` gave, and one `RawConfig` per project. `RawConfig.normalize()` passes the options to `normalizeConfigs`, so there is one pipeline. Keep it that way: a step that changes what a run gets belongs in one of the two stages, not in `RawConfig`. Code that they reach must use the `cwd` that it gets, and not `process.cwd()`.
 
 ## Tests
 
