@@ -218,6 +218,7 @@ export default class TestRunner extends EmittingTestRunner {
     if (worker.getStderr()) worker.getStderr().pipe(process.stderr);
 
     const mutex = pLimit(this._globalConfig.maxWorkers);
+    let hasListenerFailed = false;
 
     // Send test suites to workers continuously instead of all at once to track
     // the start time of individual tests.
@@ -270,11 +271,16 @@ export default class TestRunner extends EmittingTestRunner {
           test,
           unpackTestResult(result),
         ]);
-      const onFailure = (error: SerializableError) =>
-        this.#eventEmitter.emit('test-file-failure', [
+      const onFailure = async (error: SerializableError) => {
+        // The workers have ended, so a file that was about to start can't run.
+        if (hasListenerFailed) {
+          return;
+        }
+        await this.#eventEmitter.emit('test-file-failure', [
           test,
           unpackNestedErrors(error),
         ]);
+      };
 
       if (!this._globalConfig.bail) {
         return mutex(run).then(onSuccess, onFailure);
@@ -305,7 +311,7 @@ export default class TestRunner extends EmittingTestRunner {
         this._globalConfig.bail &&
         watcher.isInterrupted() &&
         !watcher.isWatchMode();
-      if (forceExited && !bailed) {
+      if (forceExited && !bailed && !hasListenerFailed) {
         console.error(
           chalk.yellow(
             'A worker process has failed to exit gracefully and has been force exited. ' +
@@ -321,7 +327,12 @@ export default class TestRunner extends EmittingTestRunner {
     const runAllTests = Promise.all(tests.map(runTestInWorker));
     const finished = Promise.race([runAllTests, interrupt.promise]).then(
       cleanup,
-      cleanup,
+      async error => {
+        hasListenerFailed = true;
+        mutex.clearQueue();
+        await cleanup();
+        throw error;
+      },
     );
     const unsubscribe = watcher.on('change', async state => {
       if (!state.interrupted) {
@@ -331,7 +342,8 @@ export default class TestRunner extends EmittingTestRunner {
       interrupt.resolve();
       // The scheduler awaits the interruption before starting coverage workers.
       if (this._globalConfig.bail && !watcher.isWatchMode()) {
-        await finished;
+        // The caller of `runTests` gets the error.
+        await Promise.allSettled([finished]);
       }
     });
 

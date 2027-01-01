@@ -59,7 +59,7 @@ jest.doMock(
       // Call the callback
       onComplete({snapshot: {}});
 
-      return Promise.resolve();
+      return Promise.resolve({kind: 'completed', results: {}});
     },
 );
 

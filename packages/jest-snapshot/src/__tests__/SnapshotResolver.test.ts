@@ -90,6 +90,17 @@ describe('custom resolver in project config', () => {
 
     expect(other).not.toBe(snapshotResolver);
   });
+
+  it('does not reuse the resolver of another config with the same id', async () => {
+    const other = await buildSnapshotResolver({
+      ...projectConfig,
+      snapshotResolver: undefined,
+    });
+
+    expect(other.resolveSnapshotPath('/abc/__tests__/a.test.js')).toBe(
+      path.join('/abc', '__tests__', '__snapshots__', 'a.test.js.snap'),
+    );
+  });
 });
 
 describe('malformed custom resolver in project config', () => {

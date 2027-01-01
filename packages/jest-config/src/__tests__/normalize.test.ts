@@ -1237,6 +1237,48 @@ describe('testMatch', () => {
     ).rejects.toThrowErrorMatchingSnapshot();
   });
 
+  it('uses the default testMatch when it is null', async () => {
+    const {options} = await normalize(
+      {
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(Defaults.testMatch);
+  });
+
+  it('uses the default testMatch when it is null and the preset sets one', async () => {
+    const presetPath = '/root/test-match-preset.js';
+    jest.doMock(presetPath, () => ({testMatch: ['**/*.js']}), {virtual: true});
+    virtualModuleRegexes.push(/test-match-preset/);
+
+    const {options} = await normalize(
+      {
+        preset: presetPath,
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(Defaults.testMatch);
+  });
+
+  it('does not use the default testMatch when it is null and testRegex is set', async () => {
+    const {options} = await normalize(
+      {
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+        testRegex: '.*',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual([]);
+  });
+
   it('normalizes testMatch root directory', async () => {
     const {options} = await normalize(
       {
@@ -1426,10 +1468,139 @@ describe('preset', () => {
       ).catch(error => error);
 
       expect(stripVTControlCharacters(error.message)).toContain(
-        'Option coverageThreshold must be an object',
+        'Option "coverageThreshold" must be of type',
       );
     },
   );
+
+  describe('with invalid options', () => {
+    const normalizeWithPreset = (
+      name: string,
+      preset: unknown,
+      options: Config.InitialOptions = {},
+      isProjectOptions = false,
+    ) => {
+      jest.doMock(`/node_modules/${name}/jest-preset`, () => preset, {
+        virtual: true,
+      });
+      return normalize(
+        {preset: name, rootDir: '/root/path/foo', ...options},
+        {} as Config.Argv,
+        undefined,
+        undefined,
+        isProjectOptions,
+      );
+    };
+
+    test('throws and names the preset', async () => {
+      const error = await normalizeWithPreset('invalid-type', {
+        clearMocks: 'false',
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "clearMocks" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-type.',
+      );
+    });
+
+    test('accepts one that the config replaces', async () => {
+      const {options} = await normalizeWithPreset(
+        'replaced-type',
+        {clearMocks: 'false'},
+        {clearMocks: true},
+      );
+
+      expect(options.clearMocks).toBe(true);
+    });
+
+    test('names the preset for an invalid `maxWorkers`', async () => {
+      const error = await normalizeWithPreset('invalid-workers', {
+        maxWorkers: true,
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('maxWorkers has to be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-workers.',
+      );
+    });
+
+    test('checks options that a project ignores', async () => {
+      const error = await normalizeWithPreset(
+        'project-type',
+        {reporters: 'default'},
+        {},
+        true,
+      ).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "reporters" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset project-type.',
+      );
+    });
+
+    test('does not warn about valid options that a project ignores', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await normalizeWithPreset(
+        'project-ignored',
+        {reporters: ['default']},
+        {},
+        true,
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['globals', {a: 1}],
+      ['moduleNameMapper', {'^a$': '/a.js'}],
+      ['modulePathIgnorePatterns', ['/ignored/']],
+      ['setupFiles', ['/setup.js']],
+      ['setupFilesAfterEnv', ['/setup.js']],
+      ['transform', {'\\.js$': '/transform.js'}],
+    ])('throws for `%s`, which the config adds to', async (key, value) => {
+      const error = await normalizeWithPreset(
+        `merged-${key}`,
+        {[key]: 'invalid'},
+        {[key]: value},
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Option "${key}" must be of type`,
+      );
+    });
+
+    test.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['function', () => ({clearMocks: true})],
+      ['array', [{clearMocks: true}]],
+    ])('throws if the preset exports %s', async (type, preset) => {
+      const error = await normalizeWithPreset(`exports-${type}`, preset).catch(
+        error => error,
+      );
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Preset exports-${type} must export an object with options.`,
+      );
+    });
+
+    test('ignores unknown and undefined options', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const {options} = await normalizeWithPreset('unknown-option', {
+        clearMocks: undefined,
+        resetMocks: true,
+        unknownOption: true,
+      });
+
+      expect(options.resetMocks).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
 
   test('throws when preset not found', async () => {
     await expect(
@@ -2888,5 +3059,67 @@ describe('coverageThreshold', () => {
     );
 
     expect(stripVTControlCharacters(error.message)).toContain(message);
+  });
+});
+
+describe('input', () => {
+  const createOptions = (): Config.InitialOptions => ({
+    coverageThreshold: {global: {lines: 80}},
+    globals: {nested: {list: [1]}},
+    haste: {hasteImplModulePath: '<rootDir>/haste_impl.js'},
+    moduleNameMapper: {'^a$': '<rootDir>/a', '^b$': ['<rootDir>/b', 'b']},
+    modulePathIgnorePatterns: ['<rootDir>/ignored'],
+    projects: [
+      '<rootDir>/project',
+      {rootDir: '<rootDir>/other', transform: {'\\.js$': 'babel-jest'}},
+    ],
+    reporters: ['default', ['<rootDir>/reporter.js', {nested: {a: 1}}]],
+    roots: ['<rootDir>/src'],
+    runner: ['<rootDir>/runner.js', {nested: {a: 1}}],
+    setupFiles: ['<rootDir>/setup.js'],
+    setupFilesAfterEnv: ['<rootDir>/setup-after-env.js'],
+    snapshotFormat: {escapeString: true},
+    testEnvironmentOptions: {nested: {url: 'https://jestjs.io'}},
+    testMatch: ['<rootDir>/**/*.test.js'],
+    transform: {
+      '\\.js$': 'babel-jest',
+      '\\.ts$': ['babel-jest', {rootMode: 'upward'}],
+    },
+    watchPlugins: ['<rootDir>/plugin.js', ['<rootDir>/plugin.js', {a: 1}]],
+  });
+
+  beforeEach(() => {
+    const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
+      .default;
+    Resolver.findNodeModule = jest.fn((name: string) => name);
+  });
+
+  test('does not change the config', async () => {
+    const config = {...createOptions(), rootDir: '/root/'};
+
+    await normalize(config, {} as Config.Argv);
+
+    expect(config).toEqual({...createOptions(), rootDir: '/root/'});
+  });
+
+  test('does not change the preset', async () => {
+    const preset = createOptions();
+    jest.doMock('/root/input-preset.js', () => preset, {virtual: true});
+
+    await normalize(
+      {preset: '/root/input-preset.js', rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(preset).toEqual(createOptions());
+  });
+
+  test('does not change `argv`', async () => {
+    const argv = {_: ['a'], bail: 'b'} as unknown as Config.Argv;
+
+    const {options} = await normalize({rootDir: '/root/'}, argv);
+
+    expect(options.nonFlagArgs).toEqual(['a', 'b']);
+    expect(argv._).toEqual(['a']);
   });
 });
