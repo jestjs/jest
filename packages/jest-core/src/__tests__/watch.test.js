@@ -880,6 +880,61 @@ describe('Watch mode flows', () => {
     });
   });
 
+  it.each(['a', 'c'])(
+    'Pressing "%s" clears the related files that a WatchPlugin set',
+    async key => {
+      const pluginPath = `${__dirname}/__fixtures__/plugin_path_related_${key}`;
+      jest.doMock(
+        pluginPath,
+        () =>
+          class WatchPlugin {
+            getUsageInfo() {
+              return {key: 'x', prompt: 'run related tests'};
+            }
+
+            run(globalConfig, updateConfigAndRun) {
+              updateConfigAndRun({
+                findRelatedTests: true,
+                mode: 'watchAll',
+                nonFlagArgs: ['file1.js'],
+              });
+              return Promise.resolve();
+            }
+          },
+        {virtual: true},
+      );
+
+      await watch(
+        {
+          ...globalConfig,
+          rootDir: __dirname,
+          watchPlugins: [{config: {}, path: pluginPath}],
+        },
+        contexts,
+        pipe,
+        hasteMapInstances,
+        stdin,
+      );
+      await nextTick();
+
+      stdin.emit('x');
+      await nextTick();
+      expect(runJestMock.mock.lastCall[0].globalConfig).toMatchObject({
+        findRelatedTests: true,
+        nonFlagArgs: ['file1.js'],
+      });
+      runJestMock.mockClear();
+
+      stdin.emit(key);
+
+      expect(runJestMock).toHaveBeenCalledTimes(1);
+      expect(runJestMock.mock.lastCall[0].globalConfig).toMatchObject({
+        findRelatedTests: false,
+        nonFlagArgs: [],
+      });
+    },
+  );
+
   it('Pressing "ENTER" reruns the tests', async () => {
     await watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
     expect(runJestMock).toHaveBeenCalledTimes(1);
