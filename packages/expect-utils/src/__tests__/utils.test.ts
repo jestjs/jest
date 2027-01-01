@@ -1190,6 +1190,34 @@ describe('iterableEquality of own properties', () => {
     expect(iterableEquality(create(1), create(1))).toBe(true);
     expect(iterableEquality(create(1), create(2))).toBe(false);
   });
+
+  test('tells circular references to different objects apart', () => {
+    const a = new Iterable({}) as any;
+    a.child = new Iterable({child: a});
+    const b = new Iterable({}) as any;
+    b.child = b;
+
+    for (const testers of [[], [iterableEquality, subsetEquality]]) {
+      expect(iterableEquality(a, b, testers)).toBe(false);
+      expect(iterableEquality(b, a, testers)).toBe(false);
+    }
+  });
+
+  test.each(['some', 'filter', 'every'] as const)(
+    'works while a test mocks `Array.prototype.%s`',
+    method => {
+      const spy = jest
+        .spyOn(Array.prototype, method)
+        .mockReturnValue((method === 'filter' ? [] : false) as never);
+      const results = [
+        iterableEquality(new Iterable({a: 1}), new Iterable({a: 1})),
+        iterableEquality(new Iterable({a: 1}), new Iterable({a: 2})),
+      ];
+      spy.mockRestore();
+
+      expect(results).toEqual([true, false]);
+    },
+  );
 });
 
 describe('iterableEquality (cross-realm)', () => {

@@ -376,18 +376,52 @@ export const iterableEquality = (
     !isImmutableOrderedSet(a) &&
     !isImmutableRecord(a)
   ) {
-    // Own properties can be added in any order.
-    const aKeys = keysExceptIterator(a);
-    if (
-      aKeys.length !== keysExceptIterator(b).length ||
-      aKeys.some(
-        key =>
-          !(
-            Object.prototype.propertyIsEnumerable.call(b, key) &&
-            equals(a[key], b[key], filteredCustomTesters)
-          ),
-      )
-    ) {
+    // `iterableEquality` only looks for circular references in `a`.
+    const propertyTester = (aValue: any, bValue: any) => {
+      let index = bStack.length;
+      while (index--) {
+        if (bStack[index] === bValue && aStack[index] !== aValue) {
+          return false;
+        }
+      }
+      return iterableEqualityWithStack(aValue, bValue);
+    };
+    // `toMatchObject` has a tester after `iterableEquality`, so the order matters.
+    const propertyTesters: Array<Tester> = [];
+    let hasPropertyTester = false;
+    for (const tester of customTesters) {
+      if (tester === iterableEquality) {
+        propertyTesters.push(propertyTester);
+        hasPropertyTester = true;
+      } else {
+        propertyTesters.push(tester);
+      }
+    }
+    if (!hasPropertyTester) {
+      propertyTesters.push(propertyTester);
+    }
+
+    // Own properties can be added in any order. This uses loops, because a test
+    // can mock the methods of arrays.
+    let remainingKeys = 0;
+    for (const key of keys(b)) {
+      if (key !== IteratorSymbol) {
+        remainingKeys++;
+      }
+    }
+    for (const key of keys(a)) {
+      if (key === IteratorSymbol) {
+        continue;
+      }
+      if (
+        !Object.prototype.propertyIsEnumerable.call(b, key) ||
+        !equals(a[key], b[key], propertyTesters)
+      ) {
+        return false;
+      }
+      remainingKeys--;
+    }
+    if (remainingKeys !== 0) {
       return false;
     }
   }
@@ -397,9 +431,6 @@ export const iterableEquality = (
   bStack.pop();
   return true;
 };
-
-const keysExceptIterator = (obj: object) =>
-  keys(obj).filter(key => key !== IteratorSymbol);
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
