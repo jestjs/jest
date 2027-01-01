@@ -119,12 +119,14 @@ const ensureOptionsCanBeSent = (
 };
 
 // A worker that dies can't say which test it was running.
-const addRunningTests = (error: unknown, tests: Array<string>) => {
-  if (tests.length > 0 && error instanceof Error) {
+const addRunningTests = (error: unknown, tests: Map<string, number>) => {
+  if (tests.size > 0 && error instanceof Error) {
     // Node creates the stack, with the message, when it's first read.
     const {message, stack} = error;
     error.message = `${message}\n\nRunning when this happened:\n${tests
+      .keys()
       .map(test => `  ${test}`)
+      .toArray()
       .join('\n')}`;
     error.stack = stack?.replace(message, () => error.message);
   }
@@ -245,7 +247,8 @@ export default class TestRunner extends EmittingTestRunner {
           throw new CancelRun();
         }
 
-        const runningTests = new Set<string>();
+        // How many tests with each name are running, since names can repeat.
+        const runningTests = new Map<string, number>();
         const promise = worker.worker({
           config: test.context.config,
           context: {
@@ -265,11 +268,22 @@ export default class TestRunner extends EmittingTestRunner {
         if (promise.UNSTABLE_onCustomMessage) {
           // TODO: Get appropriate type for `onCustomMessage`
           promise.UNSTABLE_onCustomMessage(([event, payload]: any) => {
+            if (event === 'worker-start') {
+              // After a crash, another worker runs the file from the start.
+              runningTests.clear();
+              return;
+            }
             if (event === 'test-case-start') {
-              runningTests.add(payload[1].fullName);
+              const {fullName} = payload[1];
+              runningTests.set(fullName, (runningTests.get(fullName) ?? 0) + 1);
             } else if (event === 'test-case-result') {
               const [testPath, result] = payload;
-              runningTests.delete(result.fullName);
+              const count = runningTests.get(result.fullName) ?? 0;
+              if (count > 1) {
+                runningTests.set(result.fullName, count - 1);
+              } else {
+                runningTests.delete(result.fullName);
+              }
               return this.#eventEmitter.emit(event, [
                 testPath,
                 unpackFailureDetails(result),
@@ -280,7 +294,7 @@ export default class TestRunner extends EmittingTestRunner {
         }
 
         return promise.catch(error => {
-          throw addRunningTests(error, [...runningTests]);
+          throw addRunningTests(error, runningTests);
         });
       };
 

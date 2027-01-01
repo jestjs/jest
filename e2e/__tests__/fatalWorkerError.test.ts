@@ -53,25 +53,57 @@ test('fails a test that terminates the worker with a fatal error', () => {
   }
 });
 
-test('names the test that was running when the worker ran out of memory', () => {
+test('names only the test that was running in the last attempt', () => {
   writeFiles(DIR, {
     ...generateTestFilesToForceUsingWorkers(),
-    '__tests__/outOfMemory.test.js': `
-      const {setFlagsFromString} = require('v8');
+    '__tests__/restart.test.js': `
+      const {existsSync, writeFileSync} = require('fs');
+      const marker = __dirname + '/../started';
+      const name = existsSync(marker) ? 'later attempt' : 'first attempt';
+      writeFileSync(marker, '');
 
-      test('small', () => {});
-      describe('group', () => {
-        test('too large', () => {
-          setFlagsFromString('--max-old-space-size=1');
-          const list = [];
-          for (;;) list.push(Array.from({length: 1000}, () => ({})));
-        });
+      test(name, () => {
+        process.exit(134);
       });
     `,
     'package.json': '{}',
   });
 
   const {exitCode, stderr} = runJest(DIR, ['--maxWorkers=2']);
+
+  expect(exitCode).toBe(1);
+  expect(stderr).toContain('exceeding retry limit\n');
+  if (isJestJasmineRun()) {
+    return;
+  }
+
+  expect(stderr).toContain(
+    'Running when this happened:\n      later attempt\n',
+  );
+  expect(stderr).not.toContain('first attempt');
+});
+
+test('names the test that was running when the worker ran out of memory', () => {
+  writeFiles(DIR, {
+    ...generateTestFilesToForceUsingWorkers(),
+    '__tests__/outOfMemory.test.js': `
+      test('small', () => {});
+      describe('group', () => {
+        test('too large', () => {
+          const list = [];
+          for (let i = 0; i < 10_000; i++) {
+            list.push(Array.from({length: 1000}, () => ({})));
+          }
+        });
+      });
+    `,
+    'package.json': '{}',
+  });
+
+  const {exitCode, stderr} = runJest(DIR, ['--maxWorkers=2'], {
+    nodeOptions: '--max-old-space-size=96 --max-semi-space-size=8',
+    timeout: 60_000,
+  });
 
   expect(exitCode).toBe(1);
   expect(stderr).toContain('Jest worker ran out of memory and crashed\n');

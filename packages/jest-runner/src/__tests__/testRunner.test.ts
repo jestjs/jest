@@ -288,16 +288,34 @@ describe('a worker that dies', () => {
     expect(error.stack).toContain(message);
   });
 
-  test('names a test once when the file ran again', async () => {
-    const attempt = [start('first'), finish('first'), start('second')];
+  test('names only the tests of the last attempt when the file ran again', async () => {
     const error = await runUntilCrash(
-      [...attempt, ...attempt],
+      [['worker-start'], start('first'), ['worker-start'], start('second')],
       new Error('retries exceeded'),
     );
 
     expect(error.message).toBe(
       'retries exceeded\n\nRunning when this happened:\n  second',
     );
+  });
+
+  test('names a test once while others with its name end', async () => {
+    const same = 'same name';
+    const message = 'out of memory\n\nRunning when this happened:\n  same name';
+    const starts = [start(same), start(same), start(same)];
+
+    for (const finished of [0, 1, 2]) {
+      const error = await runUntilCrash(
+        [...starts, ...Array.from({length: finished}, () => finish(same))],
+        new Error('out of memory'),
+      );
+      expect(error.message).toBe(message);
+    }
+    const error = await runUntilCrash(
+      [...starts, finish(same), finish(same), finish(same)],
+      new Error('out of memory'),
+    );
+    expect(error.message).toBe('out of memory');
   });
 
   test('keeps the error when no test was running', async () => {
