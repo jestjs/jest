@@ -307,20 +307,18 @@ export class RawConfig {
       isProjectOptions,
     );
 
+    const cwd = this._loadedConfig.cwd ?? process.cwd();
     if (options.rootDir) {
-      const directory = this.configPath
-        ? path.dirname(this.configPath)
-        : (this._loadedConfig.cwd ?? process.cwd());
-      options.rootDir = path.resolve(
-        directory,
-        replaceRootDirInPath(directory, options.rootDir),
+      options.rootDir = replaceRootDirInPath(
+        this.configPath ? path.dirname(this.configPath) : cwd,
+        options.rootDir,
       );
     }
     return {
       ...this._loadedConfig,
       hasDeprecationWarnings,
       isProjectOptions,
-      options: normalizeRootDir(options),
+      options: normalizeRootDir(options, cwd),
     };
   }
 

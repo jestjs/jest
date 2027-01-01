@@ -7,7 +7,6 @@
 
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
-import {stripVTControlCharacters} from 'node:util';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {NormalizedConfig, RawConfig, loadConfig, readConfigs} from '../';
@@ -177,15 +176,14 @@ test('changes what a preset has set', async () => {
   expect(projectConfigs[0].testMatch).not.toContain('**/*.preset.js');
 });
 
-test.each([
-  ['relative', 'packages/path'],
-  ['absolute', path.join(workspace, 'packages/path')],
-])(
-  'resolves paths and the `id` from a changed `rootDir` that is %s',
-  async (_, rootDir) => {
-    const rawConfig = await loadConfig({cwd: workspace});
-    rawConfig.projects = [];
-    rawConfig.options.roots = ['<rootDir>'];
+describe('a changed `rootDir`', () => {
+  test.each([
+    ['relative to `cwd`', 'packages/path'],
+    ['absolute', path.join(workspace, 'packages/path')],
+  ])('is used for paths and the `id` if it is %s', async (_, rootDir) => {
+    write('jest.config.js', {roots: ['<rootDir>']});
+    const config = path.join(root, 'jest.config.js');
+    const rawConfig = await loadConfig({config, cwd: workspace});
     const before = await rawConfig.normalize();
 
     rawConfig.options.rootDir = rootDir;
@@ -195,19 +193,43 @@ test.each([
     expect(after.globalConfig.rootDir).toBe(directory);
     expect(after.projectConfigs[0].roots).toEqual([directory]);
     expect(after.projectConfigs[0].id).not.toBe(before.projectConfigs[0].id);
-  },
-);
+  });
 
-test.each([
-  ['missing', 'in the rootDir option was not found'],
-  ['', 'rootDir must be specified'],
-])('rejects `%s` as a changed `rootDir`', async (rootDir, message) => {
-  const rawConfig = await loadConfig({cwd: fixtures});
-  rawConfig.options.rootDir = rootDir;
+  test('does not look up the preset and the projects again', async () => {
+    write('jest.config.js', {
+      preset: '<rootDir>/preset.js',
+      projects: ['<rootDir>/a'],
+    });
+    write('preset.js', {testTimeout: 1});
+    write('a/jest.config.js', {displayName: 'a'});
+    write('other/preset.js', {testTimeout: 2});
+    write('other/a/jest.config.js', {displayName: 'other'});
+    const rawConfig = await loadConfig({cwd: root});
 
-  const error = await rawConfig.normalize().catch((error: Error) => error);
+    rawConfig.options.rootDir = 'other';
+    const {globalConfig, projectConfigs} = await rawConfig.normalize();
 
-  expect(stripVTControlCharacters((error as Error).message)).toMatch(message);
+    expect(globalConfig.rootDir).toBe(path.join(root, 'other'));
+    expect(globalConfig.testTimeout).toBe(1);
+    expect(names(projectConfigs)).toEqual(['a']);
+  });
+
+  test.each(['missing', ''])(
+    'rejects `%s` with the error of `loadConfig`',
+    async rootDir => {
+      const loadError = await loadConfig({
+        cwd: fixtures,
+        overrides: {rootDir},
+      }).catch((error: Error) => error);
+      const rawConfig = await loadConfig({cwd: fixtures});
+      rawConfig.options.rootDir = rootDir;
+
+      expect(loadError).toBeInstanceOf(Error);
+      await expect(rawConfig.normalize()).rejects.toThrow(
+        (loadError as Error).message,
+      );
+    },
+  );
 });
 
 test('uses changed options of the root and of a project', async () => {

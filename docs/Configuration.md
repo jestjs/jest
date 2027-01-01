@@ -203,7 +203,7 @@ async function getConfigWithoutE2E() {
 - Projects do not inherit options from the root config, as in a config file. Change an option in every project that needs it.
 - To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options` has `projects`. To add a project, add the result of another `loadConfig` or `RawConfig.from` call. Its config cannot have projects of its own.
 - To use another preset, pass `preset` in `overrides`. `normalize` rejects if `rawConfig.options` has `preset`.
-- If you change `rootDir`, a relative path is relative to the directory of the config file. `<rootDir>` in the other options then is the new directory. The preset and the projects stay the ones that were loaded. To load them from another directory, pass `rootDir` in `overrides`.
+- If you change `rootDir`, you change where the paths in the options point, and not what was loaded. The preset and the projects stay the same. A relative `rootDir` is relative to `cwd`, and `normalize` rejects if the directory does not exist. To also load the preset and the projects from another directory, use `loadConfig({overrides: {rootDir}})`, which sets the `rootDir` of every project too.
 - `normalize` of a project in `rawConfig.projects` gives the config of that project alone, without `projects` in its config file.
 
 The changes do not reach the config file or the result of another `loadConfig` call, except for changes inside values that are not plain objects or arrays, such as class instances.
