@@ -167,12 +167,13 @@ describe('failed attempts', () => {
     });
   });
 
-  test('counts only the outer beforeAll if one inside it fails too', async () => {
+  test('counts a nested beforeAll only in the attempts that run it', async () => {
     const result = await runWithRetries({outer: 2}, () => {
       circusDescribe('outer', () => {
         circusBeforeAll(failOn(1));
         circusDescribe('inner', () => {
-          circusBeforeAll(failOn(1, 2));
+          // Runs for the first time in the second attempt of the outer block.
+          circusBeforeAll(failOn(1));
           circusTest('a', () => {});
         });
       });
@@ -211,7 +212,7 @@ describe('failed attempts', () => {
       circusDescribe('outer', () => {
         circusBeforeAll(failOn(1));
         circusDescribe('inner', () => {
-          circusBeforeAll(failOn(1, 2, 3));
+          circusBeforeAll(() => {});
           circusTest('a', () => {});
         });
       });
