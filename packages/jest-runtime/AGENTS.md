@@ -13,6 +13,7 @@
 - `TransformCache` / `FileCache` — code-transform and file-content caches
 - `CjsExportsCache` — `cjs-module-lexer`-based static export analysis for CJS-as-ESM
 - `V8CoverageCollector` — V8 coverage instrumentation
+- `ChildProcessCoverage` — V8 coverage that Node writes for child processes and worker threads, through `NODE_V8_COVERAGE`
 
 **Loaders & executors**
 

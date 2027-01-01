@@ -17,6 +17,7 @@ import {
 } from '@jest/transform';
 import type {Config} from '@jest/types';
 import {globsToMatcher} from 'jest-util';
+import {ChildProcessCoverage} from './ChildProcessCoverage';
 import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
@@ -29,6 +30,8 @@ export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
   private readonly config: Config.ProjectConfig;
   private readonly transformCache: TransformCache;
+  private readonly childProcessCoverage = new ChildProcessCoverage();
+  private childProcessResult: V8CoverageResult = [];
   private instrumenter: InstrumenterWithSession | undefined;
   private readonly outerScriptIds = new Set<string>();
   private result: V8Coverage | undefined;
@@ -56,6 +59,7 @@ export class V8CoverageCollector {
       this.recordOuterScript,
     );
     await this.instrumenter.startInstrumenting();
+    this.childProcessCoverage.start();
   }
 
   private readonly recordOuterScript = ({
@@ -76,6 +80,12 @@ export class V8CoverageCollector {
     this.instrumenter.session.off(
       'Debugger.scriptParsed',
       this.recordOuterScript,
+    );
+    this.childProcessResult = this.childProcessCoverage.stop(
+      // With globs, tools outside the project need an explicit inclusion.
+      this.createFileFilter(
+        () => this.coverageOptions.collectCoverageFrom.length === 0,
+      ),
     );
     this.result = await this.instrumenter.stopInstrumenting();
     this.addTransforms(this.sources);
@@ -105,6 +115,27 @@ export class V8CoverageCollector {
       throw new Error('You need to call `stopCollectingV8Coverage` first.');
     }
     const sources = this.sources;
+    const shouldCollect = this.createFileFilter(filename =>
+      sources.has(filename),
+    );
+    const testResult = this.result
+      .filter(
+        res =>
+          res.url.startsWith('file://') &&
+          !this.outerScriptIds.has(res.scriptId),
+      )
+      .map(res => ({...res, url: fileURLToPath(res.url)}))
+      .filter(res => shouldCollect(res.url))
+      .map(result => ({
+        codeTransformResult: sources.get(result.url),
+        result,
+      }));
+    return [...testResult, ...this.childProcessResult];
+  }
+
+  private createFileFilter(
+    isLoaded: (filename: string) => boolean,
+  ): (filename: string) => boolean {
     const {collectCoverageFrom, globalRootDir} = this.coverageOptions;
     const rootDir = globalRootDir ?? this.config.rootDir;
     // Exclusion-only globs implicitly match every script V8 reports, including
@@ -118,43 +149,28 @@ export class V8CoverageCollector {
       rootDir,
       ...(matchesExternal ? this.config.roots : []),
     ].map(root => path.join(root, path.sep));
-    return (
-      this.result
-        .filter(
-          res =>
-            res.url.startsWith('file://') &&
-            !this.outerScriptIds.has(res.scriptId),
-        )
-        .map(res => ({...res, url: fileURLToPath(res.url)}))
-        // A wasm file runs as generated glue code that has no source to map to.
-        .filter(res => !isWasm(res.url))
-        .filter(
-          ({url}) =>
-            rootPrefixes.some(prefix => url.startsWith(prefix)) ||
-            (matchesExternal &&
-              (sources.has(url) ||
-                matchesExternal(path.relative(rootDir, url)))),
-        )
-        .filter(res =>
-          shouldInstrument(
-            res.url,
-            this.coverageOptions,
-            this.config,
-            // The files to cover: only this one, and only if the test loaded it.
-            sources.has(res.url) ? [res.url] : [],
-          ),
-        )
-        .map(result => ({
-          codeTransformResult: sources.get(result.url),
-          result,
-        }))
-    );
+
+    return filename =>
+      // A wasm file runs as generated glue code that has no source to map to.
+      !isWasm(filename) &&
+      (rootPrefixes.some(prefix => filename.startsWith(prefix)) ||
+        (matchesExternal !== undefined &&
+          (isLoaded(filename) ||
+            matchesExternal(path.relative(rootDir, filename))))) &&
+      shouldInstrument(
+        filename,
+        this.coverageOptions,
+        this.config,
+        // The files to cover: only this one, and only if the test loaded it.
+        isLoaded(filename) ? [filename] : [],
+      );
   }
 
   reset(): void {
     this.sources?.clear();
     this.outerScriptIds.clear();
     this.result = undefined;
+    this.childProcessResult = [];
     this.instrumenter = undefined;
   }
 }

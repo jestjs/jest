@@ -139,6 +139,17 @@ test('leaves out code that the test environment runs outside the sandbox', () =>
   expect(stdout).toMatchSnapshot();
 });
 
+test('reports code that only runs in child processes and worker threads', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'child-processes'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
 test('vm script coverage generator', () => {
   const dir = path.resolve(__dirname, '../vmscript-coverage');
   const {stdout, exitCode} = runJest(
