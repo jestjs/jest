@@ -93,20 +93,25 @@ export const makeTest = (
   unhandledRejectionErrorByPromise: new Map(),
 });
 
-// Traverse the tree of describe blocks and return true if at least one describe
-// block has an enabled test.
-const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean => {
-  const {hasFocusedTests, testNamePattern} = getState();
-  return describeBlock.children.some(child =>
+export const isTestSkipped = (
+  test: Circus.TestEntry,
+  {hasFocusedTests, testNamePattern}: Circus.State,
+  parentSkipped = test.parent.mode === 'skip',
+): boolean =>
+  parentSkipped ||
+  test.mode === 'skip' ||
+  (hasFocusedTests && test.mode === undefined) ||
+  (testNamePattern != null && !testNamePattern.test(getTestID(test)));
+
+const isTestEnabled = (test: Circus.TestEntry, state = getState()): boolean =>
+  test.mode !== 'todo' && !isTestSkipped(test, state);
+
+const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean =>
+  describeBlock.children.some(child =>
     child.type === 'describeBlock'
       ? hasEnabledTest(child)
-      : !(
-          child.mode === 'skip' ||
-          (hasFocusedTests && child.mode !== 'only') ||
-          (testNamePattern && !testNamePattern.test(getTestID(child)))
-        ),
+      : isTestEnabled(child),
   );
-};
 
 type DescribeHooks = {
   beforeAll: Array<Circus.Hook>;
@@ -508,18 +513,23 @@ export const isNestedDescribe = (
   describeBlock: Circus.DescribeBlock,
 ): boolean => describeBlock.parent?.parent !== undefined;
 
+// Circus instances share event handlers, but each has its own getState().
+// Handlers need the dispatcher's state to apply the right test filters.
 export const addErrorToEachTestUnderDescribe = (
   describeBlock: Circus.DescribeBlock,
   error: Circus.Exception,
   asyncError?: Circus.Exception,
+  state = getState(),
 ): void => {
   for (const child of describeBlock.children) {
     switch (child.type) {
       case 'describeBlock':
-        addErrorToEachTestUnderDescribe(child, error, asyncError);
+        addErrorToEachTestUnderDescribe(child, error, asyncError, state);
         break;
       case 'test':
-        child.errors.push(asyncError ? [error, asyncError] : error);
+        if (isTestEnabled(child, state)) {
+          child.errors.push(asyncError ? [error, asyncError] : error);
+        }
         break;
     }
   }

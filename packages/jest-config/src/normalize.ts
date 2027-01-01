@@ -109,6 +109,42 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+// `jest-cli` checks the flags, but only the config knows its own `watchAll`.
+function verifyWatchAllConflicts(
+  options: Config.InitialOptions,
+  argv: Config.Argv,
+) {
+  // `watch` wins when both are set.
+  if (!options.watchAll || options.watch) {
+    return;
+  }
+
+  const source = argv.watchAll
+    ? ''
+    : `\n\n  ${chalk.bold('watchAll')} is set in the Jest config.`;
+
+  for (const key of [
+    'onlyChanged',
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ]) {
+    if (argv[key]) {
+      throw createConfigError(
+        `  Both --${key} and --watchAll were specified, but cannot be used ` +
+          'together. Try the --watch option which reruns only tests ' +
+          `related to changed files.${source}`,
+      );
+    }
+  }
+
+  if (argv.onlyFailures) {
+    throw createConfigError(
+      `  Both --onlyFailures and --watchAll were specified, only one is allowed.${source}`,
+    );
+  }
+}
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -662,6 +698,15 @@ export default async function normalize(
     options = await setupPreset(options, options.preset);
   }
 
+  if (options.listTests || argv.collectTests) {
+    options.watch = false;
+    options.watchAll = false;
+  }
+
+  if (!isProjectOptions) {
+    verifyWatchAllConflicts(options, argv);
+  }
+
   if (!options.setupFilesAfterEnv) {
     options.setupFilesAfterEnv = [];
   }
@@ -1113,7 +1158,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1373,10 +1417,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {
