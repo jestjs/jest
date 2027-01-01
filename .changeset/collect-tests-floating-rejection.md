@@ -2,4 +2,4 @@
 jest-circus: patch
 ---
 
-Report a promise that is rejected while a test file loads with `--collectTests`, instead of crashing the process
+Do not crash with `--collectTests` when a promise is rejected while a test file loads. The rejection is not reported, because a test could handle it

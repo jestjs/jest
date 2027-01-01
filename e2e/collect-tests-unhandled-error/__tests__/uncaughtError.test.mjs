@@ -5,6 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-Promise.reject(new Error('rejected while loading'));
+await new Promise(resolve => {
+  setTimeout(() => {
+    setTimeout(resolve, 10);
+    throw new Error('thrown while loading');
+  }, 0);
+});
 
-test('another test', () => {});
+test('a test', () => {});

@@ -170,6 +170,7 @@ describe('collectTestsWithoutRunning', () => {
     const result = await collect();
 
     expect(result.numPassingTests).toBe(1);
+    expect(result.testExecError?.message).toBe('first');
     expect(result.testExecError?.stack).toContain('first');
     expect(result.failureMessage).toContain('first');
     expect(result.failureMessage).toContain('second');

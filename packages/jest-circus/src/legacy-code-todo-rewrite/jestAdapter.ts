@@ -147,7 +147,7 @@ const runTestFile = async (
 
   if (globalConfig.collectTests) {
     // Node reports the rejections from loading the file after the microtask
-    // queue is empty. `teardown` removes the listeners that record them.
+    // queue is empty. Without a listener, they would crash the process.
     await setImmediate();
     const results = await collectTestsWithoutRunning({
       config,

@@ -294,20 +294,30 @@ export const collectTestsWithoutRunning = async ({
   };
   walk(rootDescribeBlock, []);
 
-  // `teardown` adds the unhandled rejections to `state.unhandledErrors`.
+  // `teardown` adds the rejections from loading the file to
+  // `state.unhandledErrors`, but a test that is not run could handle them.
+  const unhandledErrorsResult = makeUnhandledErrorsResult(
+    state.unhandledErrors,
+  );
   await teardown();
+
+  const {failureMessage, testExecError} = addUnhandledErrors(
+    null,
+    unhandledErrorsResult,
+    config,
+    globalConfig,
+  );
 
   return {
     ...makeCollectedTestResult(assertionResults, {
       displayName: config.displayName,
       testFilePath: testPath,
     }),
-    ...addUnhandledErrors(
-      null,
-      makeUnhandledErrorsResult(state.unhandledErrors),
-      config,
-      globalConfig,
-    ),
+    failureMessage,
+    testExecError: testExecError && {
+      ...testExecError,
+      message: unhandledErrorsResult.unhandledErrorsDetailed[0].message,
+    },
   };
 };
 
