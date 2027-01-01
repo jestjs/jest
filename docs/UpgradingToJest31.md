@@ -283,6 +283,10 @@ Files that were missing can now add uncovered lines to the report, so a [`covera
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
 
+### Errors in custom reporters
+
+If a custom reporter throws in `onTestResult` while tests run in workers, Jest now prints the error and exits with code 1. Jest 30 dropped the error and did not run the remaining test files, and could still exit with code 0. Fix the error in the reporter.
+
 ### Coverage for Yarn Plug'n'Play virtual paths
 
 With Yarn Plug'n'Play, a workspace that has peer dependencies is loaded from a virtual path when another workspace imports it. If tests also loaded it from its real path, Jest 30 reported the file more than once, each time with only part of the hits. Jest now adds up the hits under the real path, with both coverage providers.
@@ -456,6 +460,8 @@ if (isCI) {
 }
 ```
 
+A constant in the module name of the call is the exception. When its value has no side effects, as in `const name = './banana'`, it is hoisted with the statement.
+
 Put the condition in the statement itself. For a value from another module, call `require` there:
 
 ```js
@@ -470,7 +476,7 @@ if (require('./config').mockBanana) {
 
 Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
-A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error, unless its module name uses the loop variable.
 
 A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
 
@@ -482,7 +488,7 @@ if (process.env.CI) {
 }
 ```
 
-Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A constant with a value that has no side effects moves with the call. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
 
 ```js
 // Error: it holds other code than hoisted calls.

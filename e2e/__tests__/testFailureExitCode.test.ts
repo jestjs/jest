@@ -271,6 +271,41 @@ test('a custom runner that interrupts a passing run does not exit as a bail', ()
   expect(exitCode).toBe(0);
 });
 
+test('bail ends a run that a reporter started', () => {
+  writeFiles(DIR, {
+    'package.json': JSON.stringify({
+      jest: {reporters: ['<rootDir>/reporter.js'], testFailureExitCode: 77},
+    }),
+    'reporter.js': `
+      const fs = require('fs');
+      const path = require('path');
+
+      module.exports = class {
+        constructor(globalConfig, _options, context) {
+          this.startRun = () => context.startRun(globalConfig);
+        }
+
+        async onRunComplete(_contexts, {numFailedTests}) {
+          if (numFailedTests === 0) {
+            fs.writeFileSync(
+              path.join(__dirname, 'test.test.js'),
+              "test('fails', () => { expect(1).toBe(2); });",
+            );
+            await this.startRun();
+            fs.writeFileSync(path.join(__dirname, 'returned'), '');
+          }
+        }
+      };
+    `,
+    'test.test.js': "test('passes', () => {});",
+  });
+
+  const {exitCode} = runJest(DIR, ['--bail']);
+
+  expect(fs.existsSync(path.join(DIR, 'returned'))).toBe(false);
+  expect(exitCode).toBe(77);
+});
+
 test('exits with a specified code when bailing from a failed test', () => {
   writeFiles(DIR, {
     '__tests__/test.test.js': "test('test', () => { expect(1).toBe(2); });",

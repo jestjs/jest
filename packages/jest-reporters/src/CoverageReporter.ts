@@ -449,10 +449,10 @@ export default class CoverageReporter extends BaseReporter {
     this._preparedCoverage = undefined;
 
     try {
-      const coverageReporters = this._globalConfig.coverageReporters || [];
+      let coverageReporters = this._globalConfig.coverageReporters || [];
 
       if (!this._globalConfig.useStderr && coverageReporters.length === 0) {
-        coverageReporters.push('text-summary');
+        coverageReporters = ['text-summary'];
       }
       for (let reporter of coverageReporters) {
         let additionalOptions = {};

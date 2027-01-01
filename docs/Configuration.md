@@ -58,7 +58,7 @@ export default defineConfig({
 
 ```js tab title="jest.config.js"
 const {defineConfig, mergeConfig} = require('jest');
-const jestConfig = require('./jest.config');
+const jestConfig = require('./jest.base.config');
 
 module.exports = mergeConfig(
   jestConfig,
@@ -84,7 +84,7 @@ export default mergeConfig(
 
 ```js tab title="jest.config.js"
 const {defineConfig, mergeConfig} = require('jest');
-const jestConfig = require('./jest.config');
+const jestConfig = require('./jest.base.config');
 
 module.exports = defineConfig(() =>
   mergeConfig(

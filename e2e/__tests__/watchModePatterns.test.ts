@@ -72,3 +72,24 @@ test('can press "t" to filter by test name', () => {
   }
   expect(exitCode).toBe(0);
 });
+
+test.each(['--findRelatedTests', '--runTestsByPath'])(
+  'can press "a" to run all tests after starting with %s',
+  flag => {
+    setupFiles([{keys: ['a']}, {keys: ['q']}]);
+
+    const {exitCode, stderr} = runJest(DIR, [
+      '--no-watchman',
+      '--watchAll',
+      flag,
+      '__tests__/bar.spec.js',
+    ]);
+    const [firstRun, secondRun] = extractSummaries(stderr);
+
+    expect(firstRun.rest).not.toContain('foo.spec.js');
+    expect(secondRun.rest).toContain('bar.spec.js');
+    expect(secondRun.rest).toContain('foo.spec.js');
+    expect(secondRun.summary).toContain('Ran all test suites.');
+    expect(exitCode).toBe(0);
+  },
+);

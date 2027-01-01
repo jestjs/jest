@@ -42,9 +42,17 @@ export type Status = AssertionResult['status'];
 
 export type AssertionResult = TestResult.AssertionResult;
 
+export type RetriedSetup = TestResult.RetriedSetup;
+
 export type FormattedAssertionResult = Pick<
   AssertionResult,
-  'ancestorTitles' | 'fullName' | 'location' | 'status' | 'title' | 'duration'
+  | 'ancestorTitles'
+  | 'duration'
+  | 'failedAttempts'
+  | 'fullName'
+  | 'location'
+  | 'status'
+  | 'title'
 > & {
   failureMessages: AssertionResult['failureMessages'] | null;
 };
@@ -114,6 +122,7 @@ export type TestResult = {
     slow: boolean;
     start: number;
   };
+  retriedSetups?: Array<RetriedSetup>;
   skipped: boolean;
   snapshot: {
     added: number;
@@ -139,6 +148,7 @@ export type FormattedTestResult = {
   endTime: number;
   coverage: unknown;
   assertionResults: Array<FormattedAssertionResult>;
+  retriedSetups?: Array<RetriedSetup>;
 };
 
 export type FormattedTestResults = {
