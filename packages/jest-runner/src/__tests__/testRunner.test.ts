@@ -288,6 +288,19 @@ describe('a worker that dies', () => {
     expect(error.stack).toContain(message);
   });
 
+  test('keeps the message if the stack is not a string', async () => {
+    const crash = new Error('out of memory');
+    for (const stack of [[{}], undefined]) {
+      Object.assign(crash, {message: 'out of memory', stack});
+      const error = await runUntilCrash([start('first')], crash);
+
+      expect(error.message).toBe(
+        'out of memory\n\nRunning when this happened:\n  first',
+      );
+      expect(error.stack).toBe('');
+    }
+  });
+
   test('names only the tests of the last attempt when the file ran again', async () => {
     const error = await runUntilCrash(
       [['worker-start'], start('first'), ['worker-start'], start('second')],

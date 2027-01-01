@@ -128,7 +128,12 @@ const addRunningTests = (error: unknown, tests: Map<string, number>) => {
       .map(test => `  ${test}`)
       .toArray()
       .join('\n')}`;
-    error.stack = stack?.replace(message, () => error.message);
+    // `Error.prepareStackTrace` can return any value. Without a stack, Jest
+    // prints the message.
+    error.stack =
+      typeof stack === 'string'
+        ? stack.replace(message, () => error.message)
+        : '';
   }
   return error;
 };
