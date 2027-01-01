@@ -376,7 +376,7 @@ Returns the `jest` object for chaining.
 
 When using `babel-jest`, calls to `mock` will automatically be hoisted to the top of the code block. Use this method if you want to explicitly avoid this behavior.
 
-A `jest.mock` call inside a conditional statement, such as `if (process.env.CI) jest.mock('../moduleName')`, is hoisted together with that statement. When the statement uses a variable of the same block or a value that the code above it sets, it cannot be hoisted and `babel-jest` throws. Use `jest.doMock` there. A statement that holds other code than hoisted calls stays in place, and the call moves to the top of its own block. When that block holds nothing else, or the call is in a `case` of a `switch` next to other code, `babel-jest` throws too.
+A `jest.mock` call inside a conditional statement, such as `if (process.env.CI) jest.mock('../moduleName')`, is hoisted together with that statement. When the statement uses a variable of the same block or a value that the code above it sets, it cannot be hoisted and `babel-jest` throws. Use `jest.doMock` there. A constant in the module name is the exception: when its value has no side effects, it is hoisted with the statement. A statement that holds other code than hoisted calls stays in place, and the call moves to the top of its own block. When that block holds nothing else, or the call is in a `case` of a `switch` next to other code, `babel-jest` throws too.
 
 One example when this is useful is when you want to mock a module differently within the same file:
 
