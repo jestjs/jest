@@ -47,7 +47,8 @@ export const equalsInside = (
   aParents: Array<unknown>,
   bParents: Array<unknown>,
   customTesters: Array<Tester>,
-): boolean => eq(a, b, aParents, bParents, customTesters, false);
+  strictCheck = false,
+): boolean => eq(a, b, aParents, bParents, customTesters, strictCheck);
 
 function isAsymmetric(obj: any) {
   if (!obj) {

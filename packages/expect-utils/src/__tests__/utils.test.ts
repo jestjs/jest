@@ -1240,6 +1240,66 @@ describe('iterableEquality of own properties', () => {
     expect(iterableEquality(d, c, testers)).toBe(true);
   });
 
+  describe('in `toStrictEqual`', () => {
+    const testers = [
+      iterableEquality,
+      typeEquality,
+      sparseArrayEquality,
+      arrayBufferEquality,
+    ];
+
+    test('tells circular references through arrays apart', () => {
+      const create = () => new Iterable({}) as any;
+      const a = create();
+      a.child = [create()];
+      a.child[0].child = a.child;
+      const b = create();
+      b.child = [create()];
+      b.child[0].child = [b.child[0]];
+
+      for (const x of [a, b]) {
+        expect(iterableEquality(x, x, testers)).toBe(true);
+        const y = x === a ? b : a;
+        expect(iterableEquality(x, y, testers)).toBe(false);
+        expect(iterableEquality(x, y)).toBe(false);
+      }
+
+      const same = create();
+      same.child = [create()];
+      same.child[0].child = same.child;
+      expect(iterableEquality(a, same, testers)).toBe(true);
+    });
+
+    test('compares iterables in arrays without `iterableEquality` in the testers', () => {
+      const create = (value: number) =>
+        new Iterable({child: [new Set([value])]});
+
+      const sparseOnly = [sparseArrayEquality];
+      expect(iterableEquality(create(1), create(1), sparseOnly)).toBe(true);
+      expect(iterableEquality(create(1), create(2), sparseOnly)).toBe(false);
+    });
+
+    test('compares arrays strictly', () => {
+      const compare = (x: unknown, y: unknown) =>
+        iterableEquality(
+          new Iterable({child: x}),
+          new Iterable({child: y}),
+          testers,
+        );
+
+      expect(compare([1, [2, {a: 1}]], [1, [2, {a: 1}]])).toBe(true);
+      expect(compare([new Set([1])], [new Set([1])])).toBe(true);
+      expect(compare([new Set([1])], [new Set([2])])).toBe(false);
+      // eslint-disable-next-line no-sparse-arrays
+      expect(compare([1, ,], [1, undefined])).toBe(false);
+      expect(compare([{a: undefined}], [{}])).toBe(false);
+      expect(compare([1], [1, 2])).toBe(false);
+      expect(compare([1], {0: 1})).toBe(false);
+      // Different classes, which `typeEquality` tells apart.
+      expect(compare([new (class {})()], [{}])).toBe(false);
+    });
+  });
+
   test.each(['some', 'filter', 'every'] as const)(
     'works while a test mocks `Array.prototype.%s`',
     method => {

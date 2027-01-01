@@ -378,6 +378,27 @@ describe('.toStrictEqual()', () => {
     expect([, , , 1, , ,]).not.toStrictEqual([, , , 1, undefined, ,]);
   });
 
+  it('tells iterables with different circular references through an array apart', () => {
+    const create = () => ({
+      *[Symbol.iterator]() {
+        yield 1;
+      },
+    });
+    const a = create();
+    const x = create();
+    a.child = [x];
+    x.child = a.child;
+    const b = create();
+    const y = create();
+    b.child = [y];
+    y.child = [y];
+
+    jestExpect(a).not.toEqual(b);
+    jestExpect(b).not.toEqual(a);
+    jestExpect(a).not.toStrictEqual(b);
+    jestExpect(b).not.toStrictEqual(a);
+  });
+
   it('ignores the insertion order of properties of iterables', () => {
     const create = properties =>
       Object.assign(properties, {

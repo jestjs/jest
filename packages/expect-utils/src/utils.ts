@@ -400,17 +400,35 @@ export const iterableEquality = (
     };
     // `toMatchObject` has a tester after `iterableEquality`, so the order matters.
     const propertyTesters: Array<Tester> = [];
+    // `sparseArrayEquality` is only for the outermost array.
+    const arrayItemTesters: Array<Tester> = [];
+    const sparseArrayTester = (aValue: unknown, bValue: unknown) =>
+      compareSparseArrays(aValue, bValue, () =>
+        equalsInside(
+          aValue,
+          bValue,
+          aParents,
+          bParents,
+          arrayItemTesters,
+          true,
+        ),
+      );
     let hasPropertyTester = false;
     for (const tester of customTesters) {
-      if (tester === iterableEquality) {
+      if (tester === sparseArrayEquality) {
+        propertyTesters.push(sparseArrayTester);
+      } else if (tester === iterableEquality) {
         propertyTesters.push(propertyTester);
+        arrayItemTesters.push(propertyTester);
         hasPropertyTester = true;
       } else {
         propertyTesters.push(tester);
+        arrayItemTesters.push(tester);
       }
     }
     if (!hasPropertyTester) {
       propertyTesters.push(propertyTester);
+      arrayItemTesters.push(propertyTester);
     }
 
     // Own properties can be added in any order. This uses loops, because a test
@@ -643,10 +661,10 @@ function isArrayBuffer(obj: unknown): obj is ArrayBuffer {
   return Object.prototype.toString.call(obj) === '[object ArrayBuffer]';
 }
 
-export const sparseArrayEquality = (
+const compareSparseArrays = (
   a: unknown,
   b: unknown,
-  customTesters: Array<Tester> = [],
+  compareItems: () => boolean,
 ): boolean | undefined => {
   if (!Array.isArray(a) || !Array.isArray(b)) {
     return undefined;
@@ -657,14 +675,23 @@ export const sparseArrayEquality = (
   return (
     aKeys.length === keys(b).length &&
     aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
+    compareItems()
+  );
+};
+
+export const sparseArrayEquality = (
+  a: unknown,
+  b: unknown,
+  customTesters: Array<Tester> = [],
+): boolean | undefined =>
+  compareSparseArrays(a, b, () =>
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    )
+    ),
   );
-};
 
 export const partition = <T>(
   items: Array<T>,
