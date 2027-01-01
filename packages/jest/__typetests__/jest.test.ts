@@ -75,9 +75,9 @@ describe('loadConfig', () => {
     expect<RawConfig['projects']>().type.toBe<Array<RawConfig>>();
   });
 
-  test('has a readonly `configPath`', () => {
-    expect<Pick<RawConfig, 'configPath'>>().type.toBe<{
-      readonly configPath: string | undefined;
+  test('has a readonly `configUrl`', () => {
+    expect<Pick<RawConfig, 'configUrl'>>().type.toBe<{
+      readonly configUrl: string | undefined;
     }>();
   });
 

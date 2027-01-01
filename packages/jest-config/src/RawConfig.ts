@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
@@ -197,12 +198,12 @@ export class RawConfig {
   }
 
   /**
-   * The absolute path of the config file. For a project that is an object in
+   * The `file:` URL of the config file, like `import.meta.url`. For a project that is an object in
    * `projects`, it is the file that lists the project. A config that
    * `RawConfig.from` made from an object has none.
    */
-  get configPath(): string | undefined {
-    return this._configPath;
+  get configUrl(): string | undefined {
+    return this._configPath && pathToFileURL(this._configPath).href;
   }
 
   /**
@@ -274,7 +275,7 @@ export class RawConfig {
     if (rawConfig instanceof RawConfig) {
       return rawConfig;
     }
-    const {configPath, options, source} = rawConfig as RawConfig;
+    const {configUrl, options, source} = rawConfig as RawConfig;
     return new RawConfig(
       {
         // It can also be the file that lists an inline project.
@@ -285,7 +286,7 @@ export class RawConfig {
         options: {...options} as Config.InitialOptionsWithRootDir,
         source,
       },
-      configPath,
+      configUrl && fileURLToPath(configUrl),
     );
   }
 
@@ -310,7 +311,7 @@ export class RawConfig {
     const cwd = this._loadedConfig.cwd ?? process.cwd();
     if (options.rootDir) {
       options.rootDir = replaceRootDirInPath(
-        this.configPath ? path.dirname(this.configPath) : cwd,
+        this._configPath ? path.dirname(this._configPath) : cwd,
         options.rootDir,
       );
     }

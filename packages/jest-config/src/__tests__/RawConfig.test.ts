@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {NormalizedConfig, RawConfig, loadConfig, readConfigs} from '../';
@@ -32,6 +33,9 @@ const write = (file: string, options: Config.InitialOptions) => {
   fs.mkdirSync(path.dirname(filePath), {recursive: true});
   fs.writeFileSync(filePath, `module.exports = ${JSON.stringify(options)};`);
 };
+
+const toUrl = (...segments: Array<string>) =>
+  pathToFileURL(path.join(...segments)).href;
 
 const names = (configs: ReadonlyArray<Config.ProjectConfig>) =>
   configs.map(({displayName}) => displayName?.name).sort();
@@ -63,23 +67,34 @@ test('has the options of every project and of its preset', async () => {
   ]);
 });
 
-test('has the path of the config file, also for an inline project', async () => {
-  const {configPath, projects} = await loadConfig({cwd: workspace});
+test('has the URL of the config file, also for an inline project', async () => {
+  const {configUrl, projects} = await loadConfig({cwd: workspace});
 
-  expect(configPath).toBe(path.join(workspace, 'jest.config.js'));
+  expect(configUrl).toBe(toUrl(workspace, 'jest.config.js'));
   expect(
     Object.fromEntries(
-      projects.map(project => [
-        project.options.displayName,
-        project.configPath,
-      ]),
+      projects.map(project => [project.options.displayName, project.configUrl]),
     ),
   ).toEqual({
-    'glob-a': path.join(workspace, 'packages/glob-a/jest.config.js'),
-    'glob-b': path.join(workspace, 'packages/glob-b/jest.config.js'),
-    inline: configPath,
-    path: path.join(workspace, 'packages/path/jest.config.js'),
+    'glob-a': toUrl(workspace, 'packages/glob-a/jest.config.js'),
+    'glob-b': toUrl(workspace, 'packages/glob-b/jest.config.js'),
+    inline: configUrl,
+    path: toUrl(workspace, 'packages/path/jest.config.js'),
   });
+});
+
+test('encodes the path of the config file in the URL', async () => {
+  const directory = 'a b#c%20d';
+  write(`${directory}/jest.config.js`, {});
+
+  const {configUrl} = await loadConfig({cwd: path.join(root, directory)});
+
+  expect(configUrl).toMatch(
+    /^file:\/\/\/.*\/a%20b%23c%2520d\/jest\.config\.js$/,
+  );
+  expect(fileURLToPath(configUrl!)).toBe(
+    path.join(root, directory, 'jest.config.js'),
+  );
 });
 
 test('has the path of a `package.json` without a config', async () => {
@@ -88,7 +103,7 @@ test('has the path of a `package.json` without a config', async () => {
 
   const rawConfig = await loadConfig({cwd: root});
 
-  expect(rawConfig.configPath).toBe(packagePath);
+  expect(rawConfig.configUrl).toBe(toUrl(packagePath));
   expect(rawConfig.options).toEqual({rootDir: root});
 });
 
@@ -649,10 +664,10 @@ describe('from', () => {
 
     const rawConfig = await RawConfig.from(options, {cwd: workspace});
 
-    expect(rawConfig.configPath).toBeUndefined();
+    expect(rawConfig.configUrl).toBeUndefined();
     expect(rawConfig.options.rootDir).toBe(workspace);
-    expect(rawConfig.projects.map(project => project.configPath)).toEqual([
-      path.join(workspace, 'packages/path/jest.config.js'),
+    expect(rawConfig.projects.map(project => project.configUrl)).toEqual([
+      toUrl(workspace, 'packages/path/jest.config.js'),
       undefined,
     ]);
     expect(options).toEqual(written);
@@ -738,11 +753,12 @@ describe('with a second copy of `jest-config`', () => {
   });
 
   test('uses only the public members of a project of another version', async () => {
+    write('a b/sub/file.js', {});
     const rawConfig = await loadConfig({cwd: fixtures});
     const project = {
       [Symbol.for('jest.RawConfig')]: true,
-      configPath: path.join(root, 'jest.config.js'),
-      options: {displayName: 'other', rootDir: root},
+      configUrl: toUrl(root, 'a b/jest.config.js'),
+      options: {displayName: 'other', rootDir: '<rootDir>/sub'},
       projects: [],
       source: {displayName: 'other'},
     };
@@ -752,7 +768,7 @@ describe('with a second copy of `jest-config`', () => {
 
     expect(projectConfigs[0]).toMatchObject({
       displayName: {name: 'other'},
-      rootDir: root,
+      rootDir: path.join(root, 'a b/sub'),
     });
   });
 
