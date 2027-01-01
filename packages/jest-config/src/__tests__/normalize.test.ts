@@ -2862,3 +2862,65 @@ describe('coverageThreshold', () => {
     expect(stripVTControlCharacters(error.message)).toContain(message);
   });
 });
+
+describe('input', () => {
+  const createOptions = (): Config.InitialOptions => ({
+    coverageThreshold: {global: {lines: 80}},
+    globals: {nested: {list: [1]}},
+    haste: {hasteImplModulePath: '<rootDir>/haste_impl.js'},
+    moduleNameMapper: {'^a$': '<rootDir>/a', '^b$': ['<rootDir>/b', 'b']},
+    modulePathIgnorePatterns: ['<rootDir>/ignored'],
+    projects: [
+      '<rootDir>/project',
+      {rootDir: '<rootDir>/other', transform: {'\\.js$': 'babel-jest'}},
+    ],
+    reporters: ['default', ['<rootDir>/reporter.js', {nested: {a: 1}}]],
+    roots: ['<rootDir>/src'],
+    runner: ['<rootDir>/runner.js', {nested: {a: 1}}],
+    setupFiles: ['<rootDir>/setup.js'],
+    setupFilesAfterEnv: ['<rootDir>/setup-after-env.js'],
+    snapshotFormat: {escapeString: true},
+    testEnvironmentOptions: {nested: {url: 'https://jestjs.io'}},
+    testMatch: ['<rootDir>/**/*.test.js'],
+    transform: {
+      '\\.js$': 'babel-jest',
+      '\\.ts$': ['babel-jest', {rootMode: 'upward'}],
+    },
+    watchPlugins: ['<rootDir>/plugin.js', ['<rootDir>/plugin.js', {a: 1}]],
+  });
+
+  beforeEach(() => {
+    const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
+      .default;
+    Resolver.findNodeModule = jest.fn((name: string) => name);
+  });
+
+  test('does not change the config', async () => {
+    const config = {...createOptions(), rootDir: '/root/'};
+
+    await normalize(config, {} as Config.Argv);
+
+    expect(config).toEqual({...createOptions(), rootDir: '/root/'});
+  });
+
+  test('does not change the preset', async () => {
+    const preset = createOptions();
+    jest.doMock('/root/input-preset.js', () => preset, {virtual: true});
+
+    await normalize(
+      {preset: '/root/input-preset.js', rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(preset).toEqual(createOptions());
+  });
+
+  test('does not change `argv`', async () => {
+    const argv = {_: ['a'], bail: 'b'} as unknown as Config.Argv;
+
+    const {options} = await normalize({rootDir: '/root/'}, argv);
+
+    expect(options.nonFlagArgs).toEqual(['a', 'b']);
+    expect(argv._).toEqual(['a']);
+  });
+});
