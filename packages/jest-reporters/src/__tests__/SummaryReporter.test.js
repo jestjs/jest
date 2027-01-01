@@ -6,7 +6,9 @@
  */
 'use strict';
 
+import {stripVTControlCharacters} from 'node:util';
 import {TestPathPatterns} from '@jest/pattern';
+import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 
 let SummaryReporter;
 
@@ -225,11 +227,13 @@ describe('summaryThreshold option', () => {
         failureMessage: 'FailureMessage1',
         numFailingTests: 1,
         testFilePath: 'path1',
+        testResults: [],
       },
       {
         failureMessage: 'FailureMessage2',
         numFailingTests: 1,
         testFilePath: 'path2',
+        testResults: [],
       },
     ],
   };
@@ -285,6 +289,7 @@ test('keeps characters outside the BMP intact in the failure summary', () => {
     numFailingTests: 1,
     perfStats: {runtime: 0, slow: false},
     testFilePath: '/root/a.test.js',
+    testResults: [],
   };
   const aggregatedResults = {
     numFailedTestSuites: 1,
@@ -319,4 +324,164 @@ test('snapshots needs update from a script that npm runs on publish', () => {
 
   // `npm prepublish` is not a command.
   expect(results.join('')).toContain('run `npm run prepublish -- -u`');
+});
+
+test.each([
+  {nonFlagArgs: [], summary: 'Ran all test suites.'},
+  {
+    nonFlagArgs: ['a.test.js'],
+    summary: 'Ran all test suites within paths "a.test.js".',
+  },
+])(
+  'names the paths of `runTestsByPath` only when there are any: $nonFlagArgs',
+  ({nonFlagArgs, summary}) => {
+    requireReporter();
+    new SummaryReporter({
+      ...globalConfig,
+      nonFlagArgs,
+      runTestsByPath: true,
+    }).onRunComplete(new Set(), {
+      numTotalTestSuites: 1,
+      snapshot: {uncheckedKeysByFile: []},
+      startTime: 0,
+      testResults: [],
+    });
+
+    expect(stripVTControlCharacters(results.join(''))).toContain(summary);
+  },
+);
+
+describe('flaky tests', () => {
+  const run = (testResults, displayName, retriedSetups) => {
+    requireReporter();
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numPassedTestSuites: 1,
+      numPassedTests: 1,
+      numTotalTestSuites: 1,
+      numTotalTests: 1,
+      startTime: 0,
+      testResults: [
+        {
+          displayName,
+          retriedSetups,
+          testFilePath: 'root/dir/flaky.test.js',
+          testResults,
+        },
+      ],
+    });
+    return results.join('');
+  };
+
+  test('lists the tests that passed on a retry', () => {
+    const output = run([
+      {
+        ancestorTitles: ['outer', 'inner'],
+        failedAttempts: 1,
+        status: 'passed',
+        title: 'once',
+      },
+      {ancestorTitles: [], failedAttempts: 2, status: 'passed', title: 'twice'},
+      {ancestorTitles: [], failedAttempts: 0, status: 'passed', title: 'fine'},
+      {
+        ancestorTitles: [],
+        failedAttempts: 3,
+        status: 'failed',
+        title: 'broken',
+      },
+      {ancestorTitles: [], status: 'passed', title: 'other runner'},
+    ]);
+
+    expect(output).toMatchSnapshot();
+  });
+
+  test('lists a failed beforeAll once, before the tests of the file', () => {
+    const output = run(
+      [
+        {
+          ancestorTitles: ['a'],
+          failedAttempts: 1,
+          status: 'passed',
+          title: 'b',
+        },
+      ],
+      undefined,
+      [
+        {failedAttempts: 2, status: 'passed', titles: ['a']},
+        {failedAttempts: 1, status: 'failed', titles: ['broken']},
+      ],
+    );
+
+    expect(output).toMatch(
+      /flaky\.test\.js.* › a › beforeAll \(failed 2 times\)\n.*flaky\.test\.js.* › a › b \(failed 1 time\)\n\n/,
+    );
+    expect(output).not.toContain('broken');
+  });
+
+  test('sorts the test files', () => {
+    requireReporter();
+    const testResults = ['c', 'a', 'b'].map(name => ({
+      testFilePath: `root/${name}.test.js`,
+      testResults: [
+        {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'z'},
+        {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'y'},
+      ],
+    }));
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numTotalTestSuites: 3,
+      startTime: 0,
+      testResults,
+    });
+
+    expect(results.join('').match(/[abc]\.test\.js|› [yz]/g)).toEqual(
+      ['a', 'b', 'c'].flatMap(name => [
+        `${name}.test.js`,
+        '› z',
+        `${name}.test.js`,
+        '› y',
+      ]),
+    );
+  });
+
+  test('sorts the results of a file by project', () => {
+    requireReporter();
+    new SummaryReporter(globalConfig).onRunComplete(new Set(), {
+      ...makeEmptyAggregatedTestResult(),
+      numTotalTestSuites: 4,
+      startTime: 0,
+      testResults: ['node', undefined, 'browser', undefined].map(name => ({
+        displayName: name && {color: 'blue', name},
+        testFilePath: 'root/a.test.js',
+        testResults: [
+          {ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'z'},
+        ],
+      })),
+    });
+
+    expect(
+      results
+        .join('')
+        .split('\n')
+        .filter(line => line.includes('a.test.js'))
+        .map(line => line.match(/node|browser/)?.[0]),
+    ).toEqual([undefined, undefined, 'browser', 'node']);
+  });
+
+  test('shows the project of a test', () => {
+    const output = run(
+      [{ancestorTitles: [], failedAttempts: 1, status: 'passed', title: 'a'}],
+      {color: 'blue', name: 'frontend'},
+    );
+
+    expect(output).toMatch(/ frontend .*flaky\.test\.js/);
+  });
+
+  test('prints nothing without a flaky test', () => {
+    expect(
+      run([
+        {ancestorTitles: [], failedAttempts: 0, status: 'passed', title: 'a'},
+      ]),
+    ).not.toContain('Flaky');
+  });
 });

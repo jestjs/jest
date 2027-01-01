@@ -123,6 +123,10 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 `--coverageThreshold`, `--globals`, `--haste`, `--moduleNameMapper`, `--testEnvironmentOptions` and `--transform` now fail if the value is not a JSON object. Jest 30 ignored most such values and ran without the option. Number options such as `--testTimeout` and `--seed` now fail for a value that is not a number.
 
+### `--bail` with a number
+
+`--bail=<n>` now stops the run once `n` tests have failed, like the [`bail`](/docs/configuration#bail-number--boolean) option. In Jest 30 the number turned `--bail` off. `--bail <n>` works too; Jest 30 used that number as a test path pattern. If you want the pattern, put it before `--bail`. Other values, such as `--bail=oops` and an empty `--bail=`, are an error.
+
 ### Invalid `coverageThreshold` values
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
@@ -135,6 +139,14 @@ These values now stop the run with an error:
 - `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
+
+### `sandboxInjectedGlobals` was removed
+
+Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
+
+Reads of globals are still slow in an environment with a [contextified](https://nodejs.org/api/vm.html#what-does-it-mean-to-contextify-an-object) global object. If you have a custom environment that passes an object to `vm.createContext()`, pass `vm.constants.DONT_CONTEXTIFY` instead, and set your globals on the object it returns. If you use `@jest/environment-jsdom-abstract`, update jsdom to 31.3.0 or later.
+
+The option also gave each module the value that a global had when the module was loaded. If a test replaces a global that was in the list, such as `globalThis.Math`, modules that are already loaded now see the replacement.
 
 ## Test Runner Behavior Changes
 
@@ -211,6 +223,14 @@ Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-proj
 
 A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
+### `beforeEach` and `afterEach` in concurrent tests
+
+With `jest-circus`, `beforeEach` and `afterEach` hooks run for every `test.concurrent` test. Jest 30 skipped them without a warning. This includes hooks in `setupFilesAfterEnv` files. If a `beforeEach` hook calls `expect.hasAssertions()`, a concurrent test that makes no assertion now fails.
+
+The hooks of tests that run at the same time overlap. If a concurrent test now fails, check its hooks for state that other tests use, such as a variable that `beforeEach` assigns, a database that `afterEach` clears, a call to `jest.clearAllMocks()`, or a call to `jest.useFakeTimers()`. Use `test` instead of `test.concurrent` for a test that needs such a hook.
+
+A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -253,9 +273,19 @@ With `coverageProvider: 'v8'`, a file without executable code, such as one that 
 
 Totals can go down in a project whose tests load such files, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. The code itself is covered as before. Add tests, or lower the threshold.
 
+### Code that `setupFiles` run in `v8` coverage
+
+With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/docs/configuration#setupfiles-array) run. Jest 30 started to collect coverage after the setup files, so it left out calls they made, and files that only they loaded.
+
+Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
+
+### Errors in custom reporters
+
+If a custom reporter throws in `onTestResult` while tests run in workers, Jest now prints the error and exits with code 1. Jest 30 dropped the error and did not run the remaining test files, and could still exit with code 0. Fix the error in the reporter.
 
 ### Coverage for Yarn Plug'n'Play virtual paths
 
@@ -376,6 +406,14 @@ If your Prettier config has no `tabWidth`, new inline snapshots are indented by 
 
 ## Module & Runtime Changes
 
+### `.mts` is always ESM, `.cts` is always CommonJS
+
+Jest decides the module format of `.mts` and `.cts` files on the extension alone, as Node does. In Jest 30 both were CommonJS unless listed in `extensionsToTreatAsEsm`.
+
+- A `.mts` file loads as an ECMAScript Module if you run Node with `--experimental-vm-modules`, so a transformer has to emit ESM for it. Without the flag, it still runs as CommonJS. `.mts` in `extensionsToTreatAsEsm` is still accepted.
+- CommonJS variables such as `__dirname` and `require` are not defined in an ES module, and neither is the `jest` global. Use `import.meta.dirname`, and import `jest` from `@jest/globals`. `jest.mock()` does not mock ES modules, so use [`jest.unstable_mockModule()`](ECMAScriptModules.md#module-mocking-in-esm) for those.
+- A `.cts` file loads as CommonJS. `.cts` in `extensionsToTreatAsEsm` is a configuration error.
+
 ### jsdom 31
 
 `jest-environment-jsdom` uses jsdom 31, where Jest 30 used jsdom 26. See the [jsdom releases](https://github.com/jsdom/jsdom/releases) for what changed in jsdom. You may also need to change your setup:
@@ -422,6 +460,8 @@ if (isCI) {
 }
 ```
 
+A constant in the module name of the call is the exception. When its value has no side effects, as in `const name = './banana'`, it is hoisted with the statement.
+
 Put the condition in the statement itself. For a value from another module, call `require` there:
 
 ```js
@@ -436,7 +476,7 @@ if (require('./config').mockBanana) {
 
 Jest sees a value that the code above the statement sets directly, such as `process.env.MOCK_BANANA = '1'`, or with `Object.assign`. It does not see a value that another function call or an import sets. With `import 'dotenv/config'`, the statement runs before that module is loaded, and there is no error.
 
-A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error.
+A loop moves as a whole only when Babel keeps it a loop. With `@babel/preset-env` and targets that have no block scoping, Babel moves the body of a loop into a function when a mock factory uses the loop variable. The call then stays in place, below the imports, and there is no error, unless its module name uses the loop variable.
 
 A statement that holds other code than hoisted calls, such as a `console.log`, a variable or a `try`, stays in place as in Jest 30. The call moves to the top of its own block:
 
@@ -448,7 +488,7 @@ if (process.env.CI) {
 }
 ```
 
-Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
+Jest throws when the module name of the call uses a variable of that block, since the call moves above the variable. A constant with a value that has no side effects moves with the call. A factory can use one, because it runs later. Jest also throws when the call has no other code in its own block, since it would not move above anything. A `case` of a `switch` is not a block, so a call in a `case` next to other code throws too:
 
 ```js
 // Error: it holds other code than hoisted calls.
@@ -569,3 +609,6 @@ module.exports = {
 - Type definitions no longer expose internal types that have been importable since Jest 30.4, such as `MockFunctionState` from `jest-mock` and `FormattedTestResult` from `@jest/test-result`.
 - `Circus.DescribeBlock` no longer has `tests`. Read `children` and keep the entries whose `type` is `'test'`.
 - `GlobalConfig.workerThreads` is required.
+- `scheduleTests` of `createTestScheduler` from `@jest/core` no longer runs `globalTeardown` or exits the process when `bail` stops the run. It returns the results with `wasInterrupted: true`, or rejects if the `onRunComplete` of a reporter throws. Set the exit code yourself if your script relied on the exit. `runCLI` still runs `globalTeardown` and exits, but it rejects after `globalTeardown` if the `onRunComplete` of a reporter throws.
+- Outside watch mode, the callbacks that `runTests` of a custom runner gets reject after `bail` has stopped the run. Before, the callbacks for the start and the result of a test file never settled. They still don't for a runner with `supportsEventEmitters`. Await each callback, or handle its rejection: `onResult(test, result).then(next)` without `await` or `catch` ends the process with an unhandled rejection. Stop when a callback rejects: a runner that ignores the errors and never calls `onStart` can run more files after the bail.
+- `IHasteMap` from `jest-haste-map` requires `end()`. This affects custom haste maps passed through `haste.hasteMapModulePath`. Add a method that stops the watchers and returns a promise, or `async end() {}` if there are none. A class that extends the one from `jest-haste-map` inherits it.

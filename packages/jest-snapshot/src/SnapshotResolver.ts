@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
+import {basename, dirname, join, posix, resolve} from 'node:path';
 import chalk from 'chalk';
 import {DOT_EXTENSION} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
@@ -27,33 +27,34 @@ const cache = new Map<string, SnapshotResolver>();
 export const buildSnapshotResolver = async (
   config: Config.ProjectConfig,
 ): Promise<SnapshotResolver> => {
-  const cached = cache.get(config.id);
+  const cacheKey = `${config.id}\0${config.snapshotResolver ?? ''}`;
+  const cached = cache.get(cacheKey);
   if (cached) {
     return cached;
   }
 
   const resolver = await createSnapshotResolver(config);
 
-  cache.set(config.id, resolver);
+  cache.set(cacheKey, resolver);
   return resolver;
 };
 
 function createDefaultSnapshotResolver(): SnapshotResolver {
   return {
     resolveSnapshotPath: (testPath: string) =>
-      path.join(
-        path.join(path.dirname(testPath), '__snapshots__'),
-        path.basename(testPath) + DOT_EXTENSION,
+      join(
+        join(dirname(testPath), '__snapshots__'),
+        basename(testPath) + DOT_EXTENSION,
       ),
 
     resolveTestPath: (snapshotPath: string) =>
-      path.resolve(
-        path.dirname(snapshotPath),
+      resolve(
+        dirname(snapshotPath),
         '..',
-        path.basename(snapshotPath, DOT_EXTENSION),
+        basename(snapshotPath, DOT_EXTENSION),
       ),
 
-    testPathForConsistencyCheck: path.posix.join(
+    testPathForConsistencyCheck: posix.join(
       'consistency_check',
       '__tests__',
       'example.test.js',

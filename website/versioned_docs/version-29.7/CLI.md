@@ -535,7 +535,7 @@ Watch files for changes and rerun tests related to changed files. If you want to
 
 :::tip
 
-Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. In most CI environments, this is automatically handled for you.
+Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. Jest does not turn off watch mode in CI environments.
 
 :::
 
@@ -545,7 +545,7 @@ Watch files for changes and rerun all tests when something changes. If you want 
 
 :::tip
 
-Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. In most CI environments, this is automatically handled for you.
+Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. Jest does not turn off watch mode in CI environments.
 
 :::
 
