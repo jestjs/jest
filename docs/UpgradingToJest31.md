@@ -313,7 +313,7 @@ mockFn.mockReset();
 mockFn(); // 'initial', and undefined in Jest 30
 ```
 
-Remove code that sets the implementation again after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
+You can remove code that passes the same implementation to a `jest.fn(implementation)` mock again after a reset. Keep it for mocks that get their implementation later, as in `jest.fn().mockReturnValue('value')` or `jest.fn().mockImplementation(implementation)`, because those still return `undefined` after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
 
 With `resetMocks`, check spies that a file changes only once, at the top level or in `beforeAll`. The reset before each test removes that change, so from now on **the original method runs**, for example one that sends a request. Change the spy in `beforeEach`, which runs after the reset:
 
@@ -325,7 +325,7 @@ beforeEach(() => {
 });
 ```
 
-A variable that still holds a spy after [`mockFn.mockRestore()`](/docs/mock-function-api#mockfnmockrestore) also calls the original method now, instead of returning `undefined`.
+[`mockFn.mockRestore()`](/docs/mock-function-api#mockfnmockrestore) resets the mock in the same way. After it, a `jest.fn(implementation)` mock calls `implementation`, and a variable that still holds the spy calls the original method. Both returned `undefined` in Jest 30.
 
 ### Mocks of paths that `moduleNameMapper` sends to one file
 

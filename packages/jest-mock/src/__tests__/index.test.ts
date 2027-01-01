@@ -2427,6 +2427,31 @@ describe('moduleMocker', () => {
       expect(methodOneRealCalls).toBe(1);
     });
 
+    it('supports resetting a setter spy', () => {
+      let value = 'initial';
+      const obj = {
+        get property() {
+          return value;
+        },
+        set property(newValue) {
+          value = newValue;
+        },
+      };
+
+      const spy = moduleMocker
+        .spyOn(obj, 'property', 'set')
+        .mockImplementation(() => {});
+      obj.property = 'ignored';
+      expect(value).toBe('initial');
+
+      spy.mockReset();
+      obj.property = 'changed';
+
+      // After resetting the spy, it calls the real setter.
+      expect(value).toBe('changed');
+      expect(spy.mock.calls).toEqual([['changed']]);
+    });
+
     it('supports resetting all spies', () => {
       const methodOneReturn = 10;
       const methodTwoReturn = 20;

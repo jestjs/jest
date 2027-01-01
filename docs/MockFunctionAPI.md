@@ -154,7 +154,8 @@ Beware that `mockFn.mockClear()` will replace `mockFn.mock`, not just reset the 
 
 Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also returns the mock to its initial implementation:
 
-- `jest.fn(implementation)` calls `implementation` again, and `jest.fn()` returns `undefined`.
+- `jest.fn(implementation)` calls `implementation` again.
+- `jest.fn()` returns `undefined`, even if it got an implementation later, as in `jest.fn().mockReturnValue('value')`.
 - A mock created with `jest.spyOn()` calls the original method again. It still records its calls, unlike after [`mockFn.mockRestore()`](#mockfnmockrestore).
 
 This also removes values that were queued with methods like `mockReturnValueOnce` and not used.
@@ -191,7 +192,7 @@ Accepts a function that should be used as the implementation of the mock. The mo
 
 :::tip
 
-`jest.fn(implementation)` is a shorthand for `jest.fn().mockImplementation(implementation)`.
+`jest.fn(implementation)` is a shorthand for `jest.fn().mockImplementation(implementation)`, except that [`mockFn.mockReset()`](#mockfnmockreset) keeps an implementation passed to `jest.fn()`.
 
 :::
 
