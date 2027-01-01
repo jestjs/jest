@@ -1249,6 +1249,23 @@ describe('testMatch', () => {
     expect(options.testMatch).toEqual(Defaults.testMatch);
   });
 
+  it('uses the default testMatch when it is null and the preset sets one', async () => {
+    const presetPath = '/root/test-match-preset.js';
+    jest.doMock(presetPath, () => ({testMatch: ['**/*.js']}), {virtual: true});
+    virtualModuleRegexes.push(/test-match-preset/);
+
+    const {options} = await normalize(
+      {
+        preset: presetPath,
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(Defaults.testMatch);
+  });
+
   it('does not use the default testMatch when it is null and testRegex is set', async () => {
     const {options} = await normalize(
       {
