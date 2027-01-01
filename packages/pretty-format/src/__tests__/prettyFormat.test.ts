@@ -404,6 +404,16 @@ describe('prettyFormat()', () => {
       );
     });
 
+    it('prints your own properties of a file in a FormData', () => {
+      const data = formData(['name', 'photo']);
+      data.append(
+        'upload',
+        Object.assign(new File(['x'], 'a.txt'), {path: 'x/a.txt'}),
+      );
+
+      expect(prettyFormat(data)).toContain('"path": "x/a.txt"');
+    });
+
     it('prints the properties of a class with a value that only inherits from File', () => {
       const {pairs} = makePairs([['a', Object.create(File.prototype)]]);
       Object.assign(pairs, {a: 1});
