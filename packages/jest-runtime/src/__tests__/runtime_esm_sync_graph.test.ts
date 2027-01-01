@@ -1377,6 +1377,90 @@ describe('Runtime sync ESM graph - require(esm)', () => {
   );
 
   testWithSyncEsm(
+    'allows a CJS dep to require a non-ancestor sibling ESM module in the active graph',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './sibling-require-root.mjs',
+      )) as any;
+      expect(m.namespace.sameInstance).toBe(true);
+      expect(m.namespace.evaluations).toBe(1);
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_CYCLE_MODULE when a CJS dep requires a non-root ancestor ESM module',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './ancestor-cycle-root.mjs',
+      )) as any;
+      expect(m.namespace.observed).toBe('ERR_REQUIRE_CYCLE_MODULE');
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_CYCLE_MODULE when a nested require() graph reaches a non-root ancestor',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './indirect-ancestor-cycle-root.mjs',
+      )) as any;
+      expect(m.namespace.observed).toBe('ERR_REQUIRE_CYCLE_MODULE');
+    },
+  );
+
+  testWithSyncEsm(
+    'throws ERR_REQUIRE_ASYNC_MODULE when a CJS dep requires a non-ancestor sibling with top-level await',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './sibling-tla-root.mjs',
+      )) as any;
+      expect(m.namespace.observed).toBe('ERR_REQUIRE_ASYNC_MODULE');
+    },
+  );
+
+  testWithSyncEsm(
+    'evaluates each module once when two CJS deps require the same sibling with its own CJS dep',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      const m = (await runtime.unstable_importModule(
+        FROM,
+        './shared-sibling-require-root.mjs',
+      )) as any;
+      expect(m.namespace.sameInstance).toBe(true);
+      expect(m.namespace.sameCjsDep).toBe(true);
+      expect(m.namespace.counts).toEqual({
+        cjsA: 1,
+        cjsB: 1,
+        cjsDep: 1,
+        sibling: 1,
+      });
+    },
+  );
+
+  testWithSyncEsm(
+    'evaluates a throwing sibling once and fails the outer graph import',
+    async () => {
+      const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
+      await expect(
+        runtime.unstable_importModule(FROM, './throwing-sibling-root.mjs'),
+      ).rejects.toThrow('throwing-sibling boom');
+      expect(
+        (runtime._environment.global as any).__throwingSiblingCjsError,
+      ).toBe('throwing-sibling boom');
+      expect(
+        (runtime._environment.global as any).__throwingSiblingEsmEvals,
+      ).toBe(1);
+    },
+  );
+
+  testWithSyncEsm(
     'a dynamic import() fired from a CJS body mid-walk settles on the walked instance',
     async () => {
       const runtime = await createRuntime(__filename, {rootDir: ROOT_DIR});
