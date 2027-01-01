@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {stripVTControlCharacters} from 'node:util';
 import type {
   AggregatedResult,
   AssertionResult,
@@ -899,6 +900,35 @@ describe('logs', () => {
       );
 
       expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
+    });
+
+    test('prints a file that fails to load as failed', () => {
+      const gha = new GitHubActionsReporter(makeGlobalConfig(), {
+        silent: false,
+      });
+
+      gha.onTestResult(
+        {context: {config: {rootDir: '/project'}}} as Test,
+        {
+          failureMessage: 'Failure message',
+          perfStats: {runtime: 0, slow: false},
+          testExecError: {message: 'Cannot find module', stack: ''},
+          testFilePath: '/project/a.test.js',
+          testResults: [] as Array<AssertionResult>,
+        } as TestResult,
+        {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 0,
+          numPendingTestSuites: 0,
+          numTotalTestSuites: 2,
+        } as AggregatedResult,
+      );
+
+      expect(
+        mockedStderrWrite.mock.calls.map(([chunk]) =>
+          stripVTControlCharacters(String(chunk)),
+        ),
+      ).toEqual(['  FAIL a.test.js (0 ms)\n']);
     });
 
     describe('with several files', () => {

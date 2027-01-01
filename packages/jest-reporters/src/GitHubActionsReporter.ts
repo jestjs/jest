@@ -195,6 +195,9 @@ export default class GitHubActionsReporter extends BaseReporter {
       this.getTestFileName(context.config, results),
       results.perfStats,
     );
+    if (results.testExecError) {
+      resultTree.passed = false;
+    }
     this.printResultTree(resultTree, context.config, results.console);
   }
 
