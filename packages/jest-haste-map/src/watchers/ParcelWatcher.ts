@@ -73,7 +73,7 @@ const RESUBSCRIBE_RETRY_DELAY = 1000;
 // All watchers share one native backend, which parcel drops with its last
 // subscription. A subscribe that overlaps that unsubscribe can get no events.
 let lastResubscribe: Promise<void> = Promise.resolve();
-const firstSubscribes = new Set<Promise<AsyncSubscription>>();
+const firstSubscribes = new Set<Promise<void>>();
 
 // Another watcher can join the queue during the wait.
 async function resubscribesToFinish(): Promise<void> {
@@ -96,6 +96,7 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   private _parcelIgnore: NonNullable<ParcelOptions['ignore']>;
   private _subscription: AsyncSubscription | null = null;
   private _closed = false;
+  private readonly _firstSubscribe = Promise.withResolvers<void>();
   private _resubscribed: Promise<void> = Promise.resolve();
   private _resubscribeQueued = false;
   private _skipRetryDelay: (() => void) | undefined;
@@ -179,17 +180,19 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       return;
     }
     this._resubscribeQueued = true;
-    lastResubscribe = lastResubscribe
-      .then(() => this._resubscribe(cause))
-      .catch(() => undefined);
-    this._resubscribed = lastResubscribe;
+    lastResubscribe = lastResubscribe.then(() => this._takeTurn(cause));
   }
 
-  private async _resubscribe(cause: Error): Promise<void> {
-    await Promise.allSettled(firstSubscribes);
+  private async _takeTurn(cause: Error): Promise<void> {
+    await Promise.all(firstSubscribes);
     if (this._closed) {
       return;
     }
+    this._resubscribed = this._resubscribe(cause).catch(() => undefined);
+    await this._resubscribed;
+  }
+
+  private async _resubscribe(cause: Error): Promise<void> {
     // Events occurring while the watcher is down are lost — they surface on
     // the next restart, when the startup crawl picks up the mtime changes.
     this._console.warn(
@@ -239,10 +242,9 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     if (this._closed) {
       return;
     }
-    const subscribing = this._subscribe();
-    firstSubscribes.add(subscribing);
+    firstSubscribes.add(this._firstSubscribe.promise);
     try {
-      const subscription = await subscribing;
+      const subscription = await this._subscribe();
 
       // WatcherDriver may time out and call close() while subscribe() was in
       // flight. Unsubscribe immediately rather than leaking the subscription.
@@ -256,8 +258,13 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     } catch (error) {
       this._emitError(error);
     } finally {
-      firstSubscribes.delete(subscribing);
+      this._releaseFirstSubscribe();
     }
+  }
+
+  private _releaseFirstSubscribe(): void {
+    firstSubscribes.delete(this._firstSubscribe.promise);
+    this._firstSubscribe.resolve();
   }
 
   private _handleEvents = (
@@ -380,6 +387,8 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
 
   async close(): Promise<void> {
     this._closed = true;
+    // The first subscribe can hang, and nothing may wait for it after this.
+    this._releaseFirstSubscribe();
     this._skipRetryDelay?.();
     await this._resubscribed;
     await this._subscription?.unsubscribe();
