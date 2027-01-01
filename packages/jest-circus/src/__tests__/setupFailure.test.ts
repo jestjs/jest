@@ -205,6 +205,59 @@ test('each describe retry starts with a new setup', async () => {
   expect(getErrors(result)).toEqual({test: []});
 });
 
+test('a describe retry sets up what its `afterAll` hooks clean up', async () => {
+  const calls: Array<string> = [];
+  let attempt = 0;
+  let server: {close: () => void} | undefined;
+
+  const result = await runIsolated(() => {
+    circusDescribe('retried', () => {
+      getState().describeRetryOptions.set(getState().currentDescribeBlock, {
+        numRetries: 1,
+      });
+      circusBeforeAll(() => {
+        attempt++;
+        if (attempt === 1) {
+          throw new Error('failed');
+        }
+      });
+      circusBeforeAll(() => {
+        calls.push(`start ${attempt}`);
+        server = {close: () => calls.push(`close ${attempt}`)};
+      });
+      circusAfterAll(() => {
+        server!.close();
+        server = undefined;
+      });
+      circusAfterEach(() => {
+        calls.push(`afterEach ${attempt}`);
+      });
+      circusDescribe('inner', () => {
+        defineHooks('inner', calls);
+        circusTest('test', () => {
+          calls.push(`test ${attempt}`);
+        });
+      });
+    });
+  });
+
+  expect(calls).toEqual([
+    'start 1',
+    'close 1',
+    'start 2',
+    'inner beforeAll 1',
+    'inner beforeAll 2',
+    'inner beforeEach',
+    'test 2',
+    'inner afterEach',
+    'afterEach 2',
+    'inner afterAll',
+    'close 2',
+  ]);
+  expect(getErrors(result)).toEqual({test: []});
+  expect(result.unhandledErrors).toEqual([]);
+});
+
 test('skips the hooks of concurrent tests after a failed `beforeAll` hook', async () => {
   const calls: Array<string> = [];
   const {concurrent} = circusTest as Global.ItConcurrent;

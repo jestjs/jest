@@ -346,14 +346,21 @@ const _runTestsForDescribeBlockOnce = async (
       : [];
     const hadErrors = tests.some(test => test.errors.length > 0);
     for (const hook of beforeAll) {
-      if (setupFailed) {
+      // An error in an `afterAll` hook ends the retries of a describe block, so
+      // while it retries, set up everything these hooks may clean up.
+      if (
+        setupFailed &&
+        (runContext.setupFailed || !runContext.insideDescribeRetry)
+      ) {
         break;
       }
       const trackSuppressedErrors = runContext.insideDescribeRetry;
       const suppressedErrorsBeforeHook = trackSuppressedErrors
         ? jestExpect.getState().suppressedErrors.length
         : undefined;
-      setupFailed = !(await _callCircusHookForDescribe(describeBlock, hook));
+      if (!(await _callCircusHookForDescribe(describeBlock, hook))) {
+        setupFailed = true;
+      }
       if (suppressedErrorsBeforeHook !== undefined) {
         for (const error of takeNewSuppressedErrors(
           suppressedErrorsBeforeHook,

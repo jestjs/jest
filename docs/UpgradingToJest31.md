@@ -233,13 +233,15 @@ A library can add such a hook too. If it registers an `afterEach` when you impor
 
 ### Hooks after a failed `beforeAll`
 
-When a `beforeAll` hook fails, which includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, Jest marks the tests it applies to as failed without running them. With `jest-circus`, Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
 
 - the `beforeAll` hooks after it, in the same block
 - the `beforeAll` and `afterAll` hooks of nested blocks
 - the `afterEach` hooks
 
 `afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
+A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options) still runs all of its own `beforeAll` hooks, because an error in an `afterAll` hook would end the retries.
 
 ### `testTimeout` in a project config
 
