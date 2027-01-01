@@ -242,7 +242,7 @@ function validateCoverageThreshold(
   }
 }
 
-function omitUndefinedValues<T extends object>(config: T): T {
+export function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
   ) as T;
@@ -271,7 +271,7 @@ const mergeGlobalsWithPreset = (
   }
 };
 
-const setupPreset = async (
+export const setupPreset = async (
   options: Config.InitialOptionsWithRootDir,
   optionsPreset: string,
 ): Promise<Config.InitialOptionsWithRootDir> => {
@@ -497,7 +497,7 @@ const normalizeMissingOptions = (
   return options;
 };
 
-const normalizeRootDir = (
+export const normalizeRootDir = (
   options: Config.InitialOptions,
 ): Config.InitialOptionsWithRootDir => {
   // Assert that there *is* a rootDir
