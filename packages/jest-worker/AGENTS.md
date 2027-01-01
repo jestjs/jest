@@ -38,11 +38,12 @@ From inside a worker, call `messageParent(data)` to send a custom message to the
 
 ## Benchmark
 
-Run it when you change `Farm`, the task queues or the messages between parent and child. It loads `build/`, so run `yarn build:js` first:
+Run it when you change `Farm`, the task queues, the messages between parent and child, or how `ChildProcessWorker` handles stderr. It loads `build/`, so run `yarn build:js` first:
 
 ```bash
 node --allow-natives-syntax packages/jest-worker/__benchmarks__/test.mts empty
 node --allow-natives-syntax packages/jest-worker/__benchmarks__/test.mts loadTest
+node --allow-natives-syntax packages/jest-worker/__benchmarks__/test.mts stderr
 ```
 
-`empty` measures the overhead per call, and `loadTest` adds CPU work in the worker. Both use child processes, and neither measures worker startup or shutdown.
+`empty` measures the overhead per call, and `loadTest` adds CPU work in the worker. `stderr` measures the main thread while a child process writes a lot to stderr. All three use child processes, and none measures worker startup or shutdown.

@@ -108,6 +108,48 @@ export const diffLinesUnified = (
     normalizeDiffOptions(options),
   );
 
+// Replace each common line that the caller rejects with a deleted and an
+// inserted line. Deleted lines come first between two common lines.
+const splitCommonLines = (
+  diffs: Array<Diff>,
+  isCommonLine: (aIndex: number, bIndex: number) => boolean,
+): Array<Diff> => {
+  const result: Array<Diff> = [];
+  let inserted: Array<Diff> = [];
+  let aIndex = 0;
+  let bIndex = 0;
+
+  for (const diff of diffs) {
+    switch (diff[0]) {
+      case DIFF_DELETE:
+        result.push(diff);
+        aIndex += 1;
+        break;
+
+      case DIFF_INSERT:
+        inserted.push(diff);
+        bIndex += 1;
+        break;
+
+      default:
+        if (isCommonLine(aIndex, bIndex)) {
+          for (const insertedDiff of inserted) {
+            result.push(insertedDiff);
+          }
+          inserted = [];
+          result.push(diff);
+        } else {
+          result.push(new Diff(DIFF_DELETE, diff[1]));
+          inserted.push(new Diff(DIFF_INSERT, diff[1]));
+        }
+        aIndex += 1;
+        bIndex += 1;
+    }
+  }
+
+  return [...result, ...inserted];
+};
+
 // Given two pairs of arrays of strings:
 // Compare the pair of comparison arrays line-by-line.
 // Format the corresponding lines in the pair of displayable arrays.
@@ -135,7 +177,10 @@ export const diffLinesUnified2 = (
     return diffLinesUnified(aLinesDisplay, bLinesDisplay, options);
   }
 
-  const diffs = diffLinesRaw(aLinesCompare, bLinesCompare);
+  let diffs = diffLinesRaw(aLinesCompare, bLinesCompare);
+  if (options?.isCommonLine) {
+    diffs = splitCommonLines(diffs, options.isCommonLine);
+  }
 
   // Replace comparison lines with displayable lines.
   let aIndex = 0;

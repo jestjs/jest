@@ -262,8 +262,9 @@ const toThrowExpectedObject = (
   expected: Error,
 ): SyncExpectationResult => {
   const expectedMessageAndCause = createMessageAndCause(expected);
-  const thrownMessageAndCause =
-    thrown === null ? null : createMessageAndCause(thrown.value);
+  const thrownMessageAndCause = thrown?.hasMessage
+    ? createMessageAndCause(thrown.value)
+    : null;
   const isCompareErrorInstance = thrown?.isError && isError(expected);
   const isExpectedCustomErrorInstance =
     expected.constructor.name !== Error.name;

@@ -51,6 +51,6 @@ test('updates the file size when a file changes', async () => {
   const {hasteFS} = await new Promise(resolve =>
     hasteMap.once('change', resolve),
   );
-  hasteMap.end();
+  await hasteMap.end();
   expect(hasteFS.getSize(path.join(DIR, 'file.js'))).toBe(6);
 });
