@@ -43,6 +43,26 @@ describe('Runtime', () => {
     });
 
     it.each([
+      [undefined, {now: 1, toFake: ['Date']}],
+      [{timerLimit: 5}, {now: 1, timerLimit: 5, toFake: ['Date']}],
+      [{doNotFake: ['Date']}, {doNotFake: ['Date'], now: 1}],
+    ])(
+      'passes the call %j and the project config to a custom environment',
+      async (call, expected) => {
+        const runtime = await createRuntime(__filename, {
+          fakeTimers: {now: 1, toFake: ['Date']},
+        });
+        const root = runtime.requireModule(runtime.__mockRootPath);
+        const useFakeTimers = jest.fn();
+        runtime._environment.fakeTimersModern = {useFakeTimers};
+
+        root.jest.useFakeTimers(call);
+
+        expect(useFakeTimers.mock.calls).toEqual([[expected]]);
+      },
+    );
+
+    it.each([
       [{toFake: ['Date']}, {legacyFakeTimers: true}],
       [{legacyFakeTimers: true, toFake: ['Date']}, {}],
     ])(
