@@ -12,10 +12,13 @@ import type {
   TestContext,
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
+import {pluralize} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import formatTestPath from './formatTestPath';
 import getResultHeader from './getResultHeader';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
+import printDisplayName from './printDisplayName';
 import type {ReporterOnStartOptions} from './types';
 
 const {npm_config_user_agent, npm_lifecycle_event, npm_lifecycle_script} =
@@ -82,6 +85,7 @@ export default class SummaryReporter extends BaseReporter {
     }
 
     this._printSummary(aggregatedResults, this._globalConfig);
+    this._printFlakyTests(aggregatedResults, this._globalConfig);
     this._printSnapshotSummary(aggregatedResults.snapshot, this._globalConfig);
 
     let message = getSummary(aggregatedResults, {
@@ -168,6 +172,62 @@ export default class SummaryReporter extends BaseReporter {
           `${getResultHeader(testResult, globalConfig)}\n${failureMessage}\n`,
         );
       }
+    }
+    this.log(''); // print empty line
+  }
+
+  private _printFlakyTests(
+    aggregatedResults: AggregatedResult,
+    globalConfig: Config.GlobalConfig,
+  ) {
+    const flakyTests = aggregatedResults.testResults
+      .flatMap(({displayName, retriedSetups = [], testFilePath, testResults}) =>
+        [
+          ...retriedSetups.map(({titles, ...setup}) => ({
+            ...setup,
+            titles: [...titles, 'beforeAll'],
+          })),
+          ...testResults.map(
+            ({ancestorTitles, failedAttempts, status, title}) => ({
+              failedAttempts,
+              status,
+              titles: [...ancestorTitles, title],
+            }),
+          ),
+        ]
+          .filter(
+            ({failedAttempts, status}) => failedAttempts && status === 'passed',
+          )
+          .map(({failedAttempts = 0, titles}) => ({
+            displayName,
+            failedAttempts,
+            testFilePath,
+            titles,
+          })),
+      )
+      // The results are in the order in which the test files finished.
+      .sort(
+        (a, b) =>
+          a.testFilePath.localeCompare(b.testFilePath) ||
+          (a.displayName?.name ?? '').localeCompare(b.displayName?.name ?? ''),
+      );
+
+    if (flakyTests.length === 0) {
+      return;
+    }
+
+    this.log(chalk.bold.yellow('Flaky tests that passed on a retry'));
+    for (const {
+      displayName,
+      failedAttempts,
+      testFilePath,
+      titles,
+    } of flakyTests) {
+      // The same file can run in several projects.
+      const project = displayName ? `${printDisplayName({displayName})} ` : '';
+      this.log(
+        `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${titles.join(' \u203A ')} (failed ${pluralize('time', failedAttempts)})`,
+      );
     }
     this.log(''); // print empty line
   }

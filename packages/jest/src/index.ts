@@ -11,6 +11,7 @@ export {
   SearchSource,
   createTestScheduler,
   getVersion,
+  isPrintedError,
   runCLI,
 } from '@jest/core';
 

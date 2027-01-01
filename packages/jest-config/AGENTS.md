@@ -59,10 +59,13 @@ For glob/regex patterns specifically there's a separate path: `replaceRootDirTag
 readConfig(argv, packageRoot)
   → resolveConfigPath(...)               find file
   → readConfigFileAndSetRootDir(...)     load + parse (multi-format)
-  → setFromArgv(options, argv)           CLI overrides
-  → normalize(options, argv, configPath) the big switch
-    → preset merging (if `preset` set)
-    → recursion per `projects` entry
+  → normalize(options, argv, configPath)
+    → loadOptions                        which options the config has, in the shape of a config file
+      → validate                         the options as written, without the preset
+      → setFromArgv(options, argv)       CLI overrides
+      → preset merging (if `preset` set)
+    → normalizeOptions                   the big switch: defaults, absolute paths, resolved modules
+  → recursion per `projects` entry
   → split into {globalConfig, projectConfig}
 ```
 

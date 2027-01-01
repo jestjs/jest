@@ -26,6 +26,7 @@ export type {
   AssertionResult,
   FailedAssertion,
   FormattedTestResults,
+  RetriedSetup,
   RuntimeTransformResult,
   SerializableError,
   SnapshotSummary,

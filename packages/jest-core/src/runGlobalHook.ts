@@ -8,6 +8,7 @@
 import type {Test} from '@jest/test-result';
 import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
+import {separateMessageFromStack} from 'jest-message-util';
 import {isError} from 'jest-util';
 import prettyFormat from 'pretty-format';
 
@@ -15,10 +16,16 @@ export default async function runGlobalHook({
   allTests,
   globalConfig,
   moduleName,
+  onError,
+  onStart,
 }: {
   allTests: Array<Test>;
   globalConfig: Config.GlobalConfig;
   moduleName: 'globalSetup' | 'globalTeardown';
+  // The next modules run unless this throws.
+  onError: (error: Error) => void;
+  // Called before each module runs.
+  onStart?: () => void;
 }): Promise<void> {
   const globalModulePaths = new Set(
     allTests.map(test => test.context.config[moduleName]),
@@ -34,6 +41,8 @@ export default async function runGlobalHook({
         continue;
       }
 
+      onStart?.();
+
       const correctConfig = allTests.find(
         t => t.context.config[moduleName] === modulePath,
       );
@@ -43,9 +52,8 @@ export default async function runGlobalHook({
         : // Fallback to first config
           allTests[0].context.config;
 
-      const transformer = await createScriptTransformer(projectConfig);
-
       try {
+        const transformer = await createScriptTransformer(projectConfig);
         await transformer.requireAndTranspileModule(
           modulePath,
           async globalModule => {
@@ -59,27 +67,41 @@ export default async function runGlobalHook({
           },
         );
       } catch (error) {
-        if (
-          isError(error) &&
-          (Object.getOwnPropertyDescriptor(error, 'message')?.writable ||
-            Object.getOwnPropertyDescriptor(
-              Object.getPrototypeOf(error),
-              'message',
-            )?.writable)
-        ) {
-          error.message = `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${error.message}`;
-
-          throw error;
-        }
-
-        throw new Error(
-          `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${prettyFormat(
-            error,
-            {maxDepth: 3},
-          )}`,
-          {cause: error},
-        );
+        onError(describeError(error, moduleName, modulePath));
       }
     }
+  }
+}
+
+function describeError(
+  error: unknown,
+  moduleName: string,
+  modulePath: string,
+): Error {
+  const getMessage = (reason: string) =>
+    `Jest: Got error running ${moduleName} - ${modulePath}, reason: ${reason}`;
+
+  // Reading or printing what was thrown can throw too.
+  try {
+    if (!isError(error)) {
+      return new Error(getMessage(prettyFormat(error, {maxDepth: 3})), {
+        cause: error,
+      });
+    }
+
+    const message = getMessage(error.message);
+    if (Reflect.set(error, 'message', message)) {
+      return error;
+    }
+
+    // The message of some errors is read-only.
+    const copy = new Error(message, {cause: error});
+    const {stack} = separateMessageFromStack(error.stack ?? '');
+    copy.stack = `${error.name}: ${message}\n${stack}`;
+    return copy;
+  } catch {
+    return new Error(getMessage('a value that cannot be printed'), {
+      cause: error,
+    });
   }
 }
