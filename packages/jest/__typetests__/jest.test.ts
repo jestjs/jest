@@ -59,6 +59,10 @@ describe('loadConfig', () => {
     expect(loadConfig).type.not.toBeCallableWith('./jest.config.js');
     expect(loadConfig).type.toBeCallableWith({overrides: {testTimeout: 1}});
     expect(loadConfig).type.toBeCallableWith({setNodeEnv: false});
+    expect(loadConfig).type.toBeCallableWith({
+      config: new URL('file:///jest.config.js'),
+      cwd: new URL('file:///'),
+    });
     expect(loadConfig).type.not.toBeCallableWith({overrides: {id: 'a'}});
     expect(loadConfig).type.not.toBeCallableWith({} as Config);
     expect(loadConfig).type.not.toBeCallableWith({rootDir: './project'});
@@ -90,6 +94,7 @@ describe('loadConfig', () => {
 
   test('is made from a path, options or a `RawConfig`', () => {
     expect(RawConfig.from).type.toBeCallableWith('./jest.config.js');
+    expect(RawConfig.from).type.toBeCallableWith(new URL('file:///a.js'));
     expect(RawConfig.from).type.toBeCallableWith({} as Config, {cwd: '.'});
     expect(RawConfig.from).type.toBeCallableWith('.', {setNodeEnv: false});
     expect(RawConfig.from).type.toBeCallableWith({} as RawConfig);

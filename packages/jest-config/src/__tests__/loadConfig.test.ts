@@ -7,6 +7,7 @@
 
 import * as os from 'node:os';
 import * as path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import * as fs from 'graceful-fs';
 import {type LoadConfigOptions, loadConfig} from '../';
 
@@ -98,7 +99,7 @@ test.each([
   ['cwd', ''],
 ])('rejects `%s` with the value %j', async (name, value) => {
   await expect(loadConfig({[name]: value} as never)).rejects.toThrow(
-    `\`${name}\` must be a path, but received: `,
+    `\`${name}\` must be a path or a \`file:\` URL, but received: `,
   );
 });
 
@@ -169,5 +170,58 @@ describe('overrides', () => {
     [{testTimeout: 'a'}, '"testTimeout"'],
   ])('reject %j', async (overrides, message) => {
     await expect(loadConfig({overrides} as never)).rejects.toThrow(message);
+  });
+});
+
+describe('with a URL', () => {
+  const configUrl = pathToFileURL(configPath);
+  const directoryUrl = pathToFileURL(`${rootDir}${path.sep}`);
+
+  test.each([
+    ['`config` as a string', {config: configUrl.href}],
+    ['`config` as an object', {config: configUrl}],
+    ['`config` with a query', {config: `${configUrl.href}?update=1#a`}],
+    [
+      '`config` with an uppercase scheme',
+      {
+        config: configUrl.href.replace('file:', 'FILE:'),
+      },
+    ],
+    ['`cwd` as a string', {cwd: directoryUrl.href}],
+    ['`cwd` as an object', {cwd: directoryUrl}],
+  ])('loads the config from %s', async (_, options) => {
+    const rawConfig = await loadConfig(options);
+
+    expect(rawConfig.configUrl).toBe(configUrl.href);
+    expect(rawConfig.options.rootDir).toBe(rootDir);
+  });
+
+  test.each([
+    'https://example.com/jest.config.js',
+    new URL('https://example.com/jest.config.js'),
+    new URL('data:text/javascript,1'),
+  ])('rejects another scheme: %s', async url => {
+    for (const name of ['config', 'cwd']) {
+      await expect(loadConfig({[name]: url})).rejects.toThrow(
+        `\`${name}\` must be a path or a \`file:\` URL, but received: "${String(url)}"`,
+      );
+    }
+  });
+
+  test.each(['file:///a%2Fb.js', 'file:///%zz', 'file://%'])(
+    'rejects the invalid URL %s',
+    async config => {
+      await expect(loadConfig({config})).rejects.toThrow(
+        `\`config\` is not a valid \`file:\` URL: ${config}`,
+      );
+    },
+  );
+
+  test('uses a path that only looks like a URL if it starts with `./`', async () => {
+    await expect(
+      loadConfig({config: './file:x', cwd: rootDir}),
+    ).rejects.toThrow(
+      `The config file ${path.join(rootDir, 'file:x')} does not exist.`,
+    );
   });
 });

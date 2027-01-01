@@ -6,6 +6,7 @@
  */
 
 import * as path from 'node:path';
+import type {URL} from 'node:url';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
@@ -14,19 +15,20 @@ import {NormalizedConfig, RawConfig} from './RawConfig';
 import copyPlainValues, {isPlainObject} from './copyPlainValues';
 import {loadConfigs} from './loadConfigs';
 import {validateOptions} from './normalize';
+import {toPath} from './pathOrUrl';
 import resolveConfigPath from './resolveConfigPath';
 
 export type LoadConfigOptions = {
   /**
-   * The path of a config file, relative to `cwd`. Without it, Jest searches for
-   * a config file from `cwd`.
+   * The path of a config file, relative to `cwd`, or its `file:` URL. Without
+   * it, Jest searches for a config file from `cwd`.
    */
-  config?: string;
+  config?: string | URL;
   /**
-   * The directory to load the config from, as if Jest was started there. The
-   * default is the current working directory.
+   * The directory to load the config from, as if Jest was started there. It is
+   * a path or a `file:` URL. The default is the current working directory.
    */
-  cwd?: string;
+  cwd?: string | URL;
   /**
    * Options that replace the same ones in the config file and in every project,
    * before presets are applied, as command line options do.
@@ -79,10 +81,8 @@ function checkOptions(options: unknown): void {
           `Jest: \`setNodeEnv\` must be a boolean, but received: ${prettyFormat(value)}`,
         );
       }
-    } else if (typeof value !== 'string' || value === '') {
-      throw new TypeError(
-        `Jest: \`${name}\` must be a path, but received: ${prettyFormat(value)}`,
-      );
+    } else {
+      toPath(name, value);
     }
   }
 }
@@ -116,9 +116,9 @@ function checkConfigFile(configPath: string): void {
   }
 }
 
-function resolveDirectory(cwd = process.cwd()): string {
+function resolveDirectory(cwd: string | URL = process.cwd()): string {
   // `process.cwd()` has no symlinks either.
-  const directory = tryRealpath(path.resolve(cwd));
+  const directory = tryRealpath(path.resolve(toPath('cwd', cwd)));
   checkDirectory(directory);
   return directory;
 }
@@ -159,7 +159,7 @@ export default async function loadConfig(
   if (options.config === undefined) {
     configPath = resolveConfigPath(cwd, cwd);
   } else {
-    configPath = path.resolve(cwd, options.config);
+    configPath = path.resolve(cwd, toPath('config', options.config));
     checkConfigFile(configPath);
   }
 
@@ -192,7 +192,7 @@ export async function loadPlainConfig(
     NormalizedConfig.isNormalizedConfig(config)
   ) {
     throw new TypeError(
-      `Jest: A config must be a path, an object with options or a \`RawConfig\`, but received: ${prettyFormat(config)}`,
+      `Jest: A config must be a path, a \`file:\` URL, an object with options or a \`RawConfig\`, but received: ${prettyFormat(config)}`,
     );
   }
 

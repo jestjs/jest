@@ -164,8 +164,8 @@ async function getTestEnvironments() {
 
 `loadConfig` takes an object with these options:
 
-- `cwd`: the directory to load the config from, as if you started Jest there. A config file that calls `process.cwd()` still gets the directory of the current process. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
-- `config`: a path to a config file. A relative path is relative to `cwd`.
+- `cwd`: the directory to load the config from, as if you started Jest there. A config file that calls `process.cwd()` still gets the directory of the current process. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory. It can also be a `file:` URL.
+- `config`: a path or a `file:` URL of a config file, so you can pass `rawConfig.configUrl`. A URL is a string or a [`URL`](https://nodejs.org/api/url.html#class-url) object. A relative path is relative to `cwd`. A string that starts with `file:` is always a URL. For a file with such a name, use a path like `./file:name.js`.
 - `overrides`: an object with options that replace the same options in the config file and in every project, as command line options do. They are applied before [presets](#preset-string), so `setupFiles` of a preset, for example, is still added. Relative paths and `<rootDir>` resolve from the `rootDir` of each project. `id` is not allowed.
 - `setNodeEnv`: whether to set `process.env.NODE_ENV` to `'test'` if it is not set. The default is `true`.
 
@@ -214,7 +214,7 @@ The changes do not reach the config file or the result of another `loadConfig` c
 
 ### Other forms of a config
 
-`RawConfig.from(config, {cwd, setNodeEnv})` makes a `RawConfig` from a path to a config file or from an object with options. It returns a `RawConfig` as it is. The options work as in `loadConfig`. An object is loaded as if it was the config file of `cwd`:
+`RawConfig.from(config, {cwd, setNodeEnv})` makes a `RawConfig` from a path or a `file:` URL of a config file, or from an object with options. It returns a `RawConfig` as it is. The options work as in `loadConfig`. An object is loaded as if it was the config file of `cwd`:
 
 ```js
 const {RawConfig, loadConfig} = require('jest');

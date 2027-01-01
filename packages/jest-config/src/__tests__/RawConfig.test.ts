@@ -88,6 +88,7 @@ test('encodes the path of the config file in the URL', async () => {
   write(`${directory}/jest.config.js`, {});
 
   const {configUrl} = await loadConfig({cwd: path.join(root, directory)});
+  const again = await loadConfig({config: configUrl});
 
   expect(configUrl).toMatch(
     /^file:\/\/\/.*\/a%20b%23c%2520d\/jest\.config\.js$/,
@@ -95,6 +96,7 @@ test('encodes the path of the config file in the URL', async () => {
   expect(fileURLToPath(configUrl!)).toBe(
     path.join(root, directory, 'jest.config.js'),
   );
+  expect(again.configUrl).toBe(configUrl);
 });
 
 test('has the path of a `package.json` without a config', async () => {
@@ -718,6 +720,8 @@ describe('from', () => {
 
   test.each([
     ['a path', async () => configPath],
+    ['a URL string', async () => pathToFileURL(configPath).href],
+    ['a `URL`', async () => pathToFileURL(configPath)],
     [
       'options',
       async () => jest.requireActual<Config.InitialOptions>(configPath),
@@ -831,7 +835,7 @@ describe('from', () => {
       normalizedConfig,
     ]) {
       await expect(RawConfig.from(value as never)).rejects.toThrow(
-        'A config must be a path, an object with options or a `RawConfig`',
+        'A config must be a path, a `file:` URL, an object with options or a `RawConfig`',
       );
     }
   });

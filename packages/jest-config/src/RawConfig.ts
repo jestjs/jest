@@ -6,7 +6,7 @@
  */
 
 import * as path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {type URL, fileURLToPath, pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
@@ -24,6 +24,7 @@ import {
   validateOptions,
 } from './normalize';
 import {normalizeConfigs} from './normalizeConfigs';
+import {isUrlObject} from './pathOrUrl';
 import type {ProjectEntry} from './projects';
 import {replaceRootDirInPath} from './utils';
 
@@ -64,7 +65,7 @@ export class NormalizedConfig {
    * `RawConfig.from`.
    */
   static async from(
-    config: string | Config.InitialOptions | RawConfig | NormalizedConfig,
+    config: string | URL | Config.InitialOptions | RawConfig | NormalizedConfig,
     options: FromOptions = {},
   ): Promise<NormalizedConfig> {
     checkFromOptions(options);
@@ -169,20 +170,20 @@ export class RawConfig {
   }
 
   /**
-   * Resolves with the `RawConfig` of a path to a config file, or of an object
-   * with the options of one. A `RawConfig` is returned as it is. `cwd` and
+   * Resolves with the `RawConfig` of a path or a `file:` URL of a config file,
+   * or of an object with the options of one. A `RawConfig` is returned as it is. `cwd` and
    * `setNodeEnv` are the ones of `loadConfig`. An object without a `rootDir`
    * gets `cwd`.
    */
   static async from(
-    config: string | Config.InitialOptions | RawConfig,
+    config: string | URL | Config.InitialOptions | RawConfig,
     options: FromOptions = {},
   ): Promise<RawConfig> {
     checkFromOptions(options);
     if (RawConfig.isRawConfig(config)) {
       return config;
     }
-    return typeof config === 'string'
+    return typeof config === 'string' || isUrlObject(config)
       ? loadConfig({...options, config})
       : loadPlainConfig(config, options);
   }
