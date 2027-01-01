@@ -376,9 +376,18 @@ export const iterableEquality = (
     !isImmutableOrderedSet(a) &&
     !isImmutableRecord(a)
   ) {
-    const aEntries = entries(a);
-    const bEntries = entries(b);
-    if (!equals(aEntries, bEntries)) {
+    // Own properties can be added in any order.
+    const aKeys = keysExceptIterator(a);
+    if (
+      aKeys.length !== keysExceptIterator(b).length ||
+      aKeys.some(
+        key =>
+          !(
+            Object.prototype.propertyIsEnumerable.call(b, key) &&
+            equals(a[key], b[key], filteredCustomTesters)
+          ),
+      )
+    ) {
       return false;
     }
   }
@@ -389,15 +398,8 @@ export const iterableEquality = (
   return true;
 };
 
-const entries = (obj: any) => {
-  if (!isObject(obj)) return [];
-
-  const symbolProperties = Object.getOwnPropertySymbols(obj)
-    .filter(key => key !== Symbol.iterator)
-    .map(key => [key, obj[key]]);
-
-  return [...symbolProperties, ...Object.entries(obj)];
-};
+const keysExceptIterator = (obj: object) =>
+  keys(obj).filter(key => key !== IteratorSymbol);
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 

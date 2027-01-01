@@ -1105,6 +1105,93 @@ describe('typeEquality', () => {
   });
 });
 
+describe('iterableEquality of own properties', () => {
+  class Iterable {
+    constructor(properties: object) {
+      Object.assign(this, properties);
+    }
+
+    *[Symbol.iterator]() {
+      yield 1;
+    }
+  }
+  const symbol = Symbol('symbol');
+  const isEqual = (a: object, b: object) => [
+    iterableEquality(new Iterable(a), new Iterable(b)),
+    iterableEquality(new Iterable(b), new Iterable(a)),
+  ];
+
+  test('ignores their order', () => {
+    /* eslint-disable sort-keys */
+    expect(isEqual({a: 1, b: 2}, {b: 2, a: 1})).toEqual([true, true]);
+    expect(isEqual({a: 1, b: 2}, {b: 1, a: 2})).toEqual([false, false]);
+    /* eslint-enable */
+  });
+
+  test('compares which ones exist', () => {
+    expect(isEqual({a: 1}, {})).toEqual([false, false]);
+    expect(isEqual({a: undefined}, {b: undefined})).toEqual([false, false]);
+    expect(isEqual({a: 1}, {[symbol]: 1})).toEqual([false, false]);
+  });
+
+  test('ignores hidden ones', () => {
+    for (const key of ['hidden', symbol]) {
+      const a = new Iterable({a: 1});
+      const b = Object.defineProperty(new Iterable({a: 1}), key, {value: 1});
+
+      expect(iterableEquality(a, b)).toBe(true);
+      expect(iterableEquality(b, a)).toBe(true);
+
+      const c = new Iterable({[key]: 1});
+      const d = Object.defineProperty(new Iterable({a: 1}), key, {value: 1});
+      expect(iterableEquality(c, d)).toBe(false);
+      expect(iterableEquality(d, c)).toBe(false);
+    }
+  });
+
+  test('ignores an own iterator', () => {
+    const create = () => ({
+      a: 1,
+      *[Symbol.iterator]() {
+        yield 1;
+      },
+    });
+
+    expect(iterableEquality(create(), create())).toBe(true);
+  });
+
+  test('compares iterables in them', () => {
+    expect(isEqual({a: new Set([1])}, {a: new Set([1])})).toEqual([true, true]);
+    expect(isEqual({a: new Set([1])}, {a: new Set([2])})).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  test('uses custom testers', () => {
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+    const a = new Iterable({a: 1});
+    const b = new Iterable({a: -1});
+
+    expect(iterableEquality(a, b)).toBe(false);
+    expect(iterableEquality(a, b, [equalByMagnitude])).toBe(true);
+  });
+
+  test('supports circular references', () => {
+    const create = (value: number) => {
+      const iterable = new Iterable({}) as any;
+      iterable.child = {parent: iterable, value};
+      return iterable;
+    };
+
+    expect(iterableEquality(create(1), create(1))).toBe(true);
+    expect(iterableEquality(create(1), create(2))).toBe(false);
+  });
+});
+
 describe('iterableEquality (cross-realm)', () => {
   test('returns true for cross-realm Sets with same values', () => {
     const context = createContext({});

@@ -378,6 +378,22 @@ describe('.toStrictEqual()', () => {
     expect([, , , 1, , ,]).not.toStrictEqual([, , , 1, undefined, ,]);
   });
 
+  it('ignores the insertion order of properties of iterables', () => {
+    const create = properties =>
+      Object.assign(properties, {
+        *[Symbol.iterator]() {
+          yield 1;
+        },
+      });
+    const received = create({a: 1, b: 2});
+
+    /* eslint-disable sort-keys */
+    jestExpect(received).toEqual(create({b: 2, a: 1}));
+    jestExpect(received).toStrictEqual(create({b: 2, a: 1}));
+    jestExpect(received).not.toEqual(create({b: 1, a: 2}));
+    /* eslint-enable */
+  });
+
   it('ignores the insertion order of named array properties', () => {
     const received = Object.assign([1], {a: 2, b: 3});
     const expected = Object.assign([1], {b: 3}, {a: 2});
