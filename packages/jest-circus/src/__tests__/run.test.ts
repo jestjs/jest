@@ -198,15 +198,23 @@ test('expect state exposes test identities to tests and each hooks', async () =>
   expect(jestExpect.getState().currentTestIdentity?.()).toBeUndefined();
 });
 
-async function collectGarbage() {
-  // A `WeakRef` keeps its target alive until the current job ends.
-  await new Promise(resolve => setImmediate(resolve));
-
+// An optimization job of V8 keeps what its function closes over alive until the
+// job is done, so one garbage collection is not always enough.
+async function collectGarbage(references: Array<WeakRef<object>>) {
   const isGarbageCollectorHidden = globalThis.gc == null;
   setFlagsFromString('--expose-gc');
-  runInNewContext('gc')();
+  const runGarbageCollector: () => void = runInNewContext('gc');
   if (isGarbageCollectorHidden) {
     setFlagsFromString('--no-expose-gc');
+  }
+
+  for (let attempt = 0; attempt < 30; attempt++) {
+    // A `WeakRef` keeps its target alive until the current job ends.
+    await new Promise(resolve => setTimeout(resolve, 10));
+    runGarbageCollector();
+    if (references.every(reference => reference.deref() === undefined)) {
+      return;
+    }
   }
 }
 
@@ -226,7 +234,7 @@ test('releases what a describe block closes over when the block finishes', async
       });
     });
     circusTest('later test', async () => {
-      await collectGarbage();
+      await collectGarbage(fixtures);
       retainedFixtures = fixtures.map(fixture => fixture.deref());
     });
   });
@@ -257,7 +265,7 @@ test('releases what tests and hooks in a nested describe use', async () => {
     });
   });
   circusTest('later test', async () => {
-    await collectGarbage();
+    await collectGarbage([fixtureReference]);
     retainedFixture = fixtureReference.deref();
   });
 
