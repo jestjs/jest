@@ -39,6 +39,31 @@ test('addEventHandler and removeEventHandler control handlers', async () => {
   expect(spy).not.toHaveBeenCalledWith({name: 'unknown2'}, expect.anything());
 });
 
+test('registers focus as soon as test.only is added to a skipped describe', () => {
+  resetState();
+  const state = getState();
+  let focusedDuringDefinition = false;
+
+  circusDescribe.skip('skipped', () => {
+    eventHandler(
+      {
+        asyncError: new Error(),
+        concurrent: false,
+        failing: false,
+        fn: () => {},
+        mode: 'only',
+        name: 'add_test',
+        testName: 'focused',
+        timeout: undefined,
+      },
+      state,
+    );
+    focusedDuringDefinition = state.hasFocusedTests;
+  });
+
+  expect(focusedDuringDefinition).toBe(true);
+});
+
 test('clears the currently running test when a test is skipped or todo', async () => {
   resetState();
   const state = getState();
