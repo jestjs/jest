@@ -9,6 +9,7 @@
 import * as path from 'path';
 import chalk from 'chalk';
 import {TestPathPatterns} from '@jest/pattern';
+import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 import {JestHook, KEYS, TestWatcher} from 'jest-watcher';
 
 const exitMock = jest.fn();
@@ -233,6 +234,36 @@ describe('Watch mode flows', () => {
       ),
     });
     expect(pipe.write.mock.calls.reverse()[0]).toMatchSnapshot();
+  });
+
+  it('writes the JSON results before it shows usage', async () => {
+    const stdoutWrite = jest
+      .spyOn(process.stdout, 'write')
+      .mockReturnValue(true);
+    results = {...makeEmptyAggregatedTestResult(), numPassedTests: 3};
+
+    try {
+      await watch(
+        {...globalConfig, json: true},
+        contexts,
+        pipe,
+        hasteMapInstances,
+        stdin,
+      );
+
+      expect(stdoutWrite).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(stdoutWrite.mock.calls[0][0])).toMatchObject({
+        numPassedTests: 3,
+      });
+      const usageCall = pipe.write.mock.calls.findIndex(([text]) =>
+        text.includes('Watch Usage'),
+      );
+      expect(stdoutWrite.mock.invocationCallOrder[0]).toBeLessThan(
+        pipe.write.mock.invocationCallOrder[usageCall],
+      );
+    } finally {
+      stdoutWrite.mockRestore();
+    }
   });
 
   it('Runs Jest in a non-interactive environment not showing usage', async () => {

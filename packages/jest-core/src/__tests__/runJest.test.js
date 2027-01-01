@@ -5,9 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {tmpdir} from 'node:os';
-import * as path from 'node:path';
-import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import {makeProjectConfig} from '@jest/test-utils';
 import SearchSource from '../SearchSource';
@@ -73,22 +70,19 @@ describe('runJest with collectTests', () => {
     }
   });
 
-  test('writes the processed JSON before calling onComplete when no tests match', async () => {
-    const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
-    const outputFile = path.join(dir, 'results.json');
-    const onComplete = jest.fn(results => {
-      expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toEqual(results);
-    });
+  test('returns the processed results without writing JSON when no tests match', async () => {
+    const stdoutWrite = jest
+      .spyOn(process.stdout, 'write')
+      .mockReturnValue(true);
 
     try {
-      await collect(onComplete, {json: true, outputFile});
-
-      expect(onComplete).toHaveBeenCalledTimes(1);
-      expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({numTotalTests: 0, processed: true}),
-      );
+      await expect(collect(undefined, {json: true})).resolves.toEqual({
+        kind: 'completed',
+        results: expect.objectContaining({numTotalTests: 0, processed: true}),
+      });
+      expect(stdoutWrite).not.toHaveBeenCalled();
     } finally {
-      fs.rmSync(dir, {force: true, recursive: true});
+      stdoutWrite.mockRestore();
     }
   });
 });
