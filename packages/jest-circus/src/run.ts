@@ -28,6 +28,7 @@ import {
   getAllHooksForDescribe,
   getEachHooksForTest,
   getTestID,
+  hasEnabledTest,
   isNestedDescribe,
   isTestSkipped,
   makeRunResult,
@@ -316,15 +317,21 @@ const _runTestsForDescribeBlockOnce = async (
   await dispatch({describeBlock, name: 'run_describe_start'});
   const {beforeAll, afterAll} = getAllHooksForDescribe(describeBlock);
 
-  for (const hook of beforeAll) {
-    const trackSuppressedErrors = runContext.insideDescribeRetry;
-    const suppressedErrorsBeforeHook = trackSuppressedErrors
-      ? jestExpect.getState().suppressedErrors.length
-      : undefined;
-    await _callCircusHookForDescribe(describeBlock, hook);
-    if (suppressedErrorsBeforeHook !== undefined) {
-      for (const error of takeNewSuppressedErrors(suppressedErrorsBeforeHook)) {
-        addErrorToEachTestUnderDescribe(describeBlock, error);
+  const isSkipped = !hasEnabledTest(describeBlock);
+
+  if (!isSkipped) {
+    for (const hook of beforeAll) {
+      const trackSuppressedErrors = runContext.insideDescribeRetry;
+      const suppressedErrorsBeforeHook = trackSuppressedErrors
+        ? jestExpect.getState().suppressedErrors.length
+        : undefined;
+      await _callCircusHookForDescribe(describeBlock, hook);
+      if (suppressedErrorsBeforeHook !== undefined) {
+        for (const error of takeNewSuppressedErrors(
+          suppressedErrorsBeforeHook,
+        )) {
+          addErrorToEachTestUnderDescribe(describeBlock, error);
+        }
       }
     }
   }
@@ -433,15 +440,19 @@ const _runTestsForDescribeBlockOnce = async (
     await rerunTest(test);
   }
 
-  for (const hook of afterAll) {
-    const trackSuppressedErrors = runContext.insideDescribeRetry;
-    const suppressedErrorsBeforeHook = trackSuppressedErrors
-      ? jestExpect.getState().suppressedErrors.length
-      : undefined;
-    await _callCircusHookForDescribe(describeBlock, hook);
-    if (suppressedErrorsBeforeHook !== undefined) {
-      for (const error of takeNewSuppressedErrors(suppressedErrorsBeforeHook)) {
-        getState().unhandledErrors.push(error);
+  if (!isSkipped) {
+    for (const hook of afterAll) {
+      const trackSuppressedErrors = runContext.insideDescribeRetry;
+      const suppressedErrorsBeforeHook = trackSuppressedErrors
+        ? jestExpect.getState().suppressedErrors.length
+        : undefined;
+      await _callCircusHookForDescribe(describeBlock, hook);
+      if (suppressedErrorsBeforeHook !== undefined) {
+        for (const error of takeNewSuppressedErrors(
+          suppressedErrorsBeforeHook,
+        )) {
+          getState().unhandledErrors.push(error);
+        }
       }
     }
   }

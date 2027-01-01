@@ -116,6 +116,28 @@ test('runs the hooks of a skipped block around a nested focused suite', async ()
   expect(calls).toEqual(['beforeAll', 'test', 'afterAll']);
 });
 
+test('runs beforeEach and afterEach only around test.only in a skipped block', async () => {
+  const calls: Array<string> = [];
+  circusDescribe.skip('outer', () => {
+    circusBeforeEach(() => {
+      calls.push('beforeEach');
+    });
+    circusAfterEach(() => {
+      calls.push('afterEach');
+    });
+    circusTest('skipped', () => {
+      calls.push('skipped');
+    });
+    circusTest.only('focused', () => {
+      calls.push('focused');
+    });
+  });
+
+  await run();
+
+  expect(calls).toEqual(['beforeEach', 'focused', 'afterEach']);
+});
+
 test('skips suite hooks when a name filter excludes the focused test', async () => {
   getState().testNamePattern = /other/;
   const hook = jest.fn<() => void>();

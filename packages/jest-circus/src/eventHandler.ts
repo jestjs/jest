@@ -69,14 +69,18 @@ const eventHandler: Circus.EventHandler = (event, state) => {
       );
       if (shouldPassMode) {
         for (const child of currentDescribeBlock.children) {
-          if (child.type !== 'test' || child.mode) {
-            continue;
-          }
-          child.mode = currentDescribeBlock.mode;
-          if (child.mode === 'only') {
-            state.hasFocusedTests = true;
+          if (child.type === 'test' && !child.mode) {
+            child.mode = currentDescribeBlock.mode;
           }
         }
+      }
+      if (
+        !state.hasFocusedTests &&
+        currentDescribeBlock.children.some(
+          child => child.type === 'test' && child.mode === 'only',
+        )
+      ) {
+        state.hasFocusedTests = true;
       }
 
       if (currentDescribeBlock.parent) {

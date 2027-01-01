@@ -167,9 +167,11 @@ Tests:       3 total, 1 runnable, 1 skipped, 1 todo
 
 Parametrized tests declared with [`test.each`](GlobalAPI.md#testeachtablename-fn-timeout) / `describe.each` are expanded to one entry per case, and each collected test is categorized exactly as a real run would categorize it:
 
-- a test that would run is reported in the `passed` bucket and flagged `wouldRun: true` (it was selected but never executed);
-- [`test.skip`](GlobalAPI.md#testskipname-fn), tests inside a skipped `describe`, tests deselected by `test.only`, and tests excluded by `--testNamePattern` are reported as `pending`;
-- [`test.todo`](GlobalAPI.md#testtodoname) is reported as `todo`.
+- Tests that would run are reported as `passed` with `wouldRun: true`.
+- Tests skipped by [`test.skip`](GlobalAPI.md#testskipname-fn) or [`describe.skip`](GlobalAPI.md#describeskipname-fn) and tests excluded by `.only` or `--testNamePattern` are reported as `pending`.
+- [`test.todo`](GlobalAPI.md#testtodoname) is reported as `todo` unless the test was skipped or filtered out.
+
+With the default `jest-circus` runner, `test.only` and `describe.only` override an enclosing `describe.skip`. The tests they select have `wouldRun: true` unless `--testNamePattern` excludes them.
 
 Because every test is accounted for in the same bucket an actual run would use, the counts reported by `--collectTests` match those of a run in which every selected test passes — so it can be used to count tests without executing them, including under `--testNamePattern`.
 
