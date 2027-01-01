@@ -340,8 +340,11 @@ const setupPreset = async (
     );
   }
 
-  if (options.setupFiles) {
-    options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
+  if (options.setupFiles || preset.setupFiles) {
+    options.setupFiles = [
+      ...(preset.setupFiles || []),
+      ...(options.setupFiles || []),
+    ];
   }
   if (options.setupFilesAfterEnv) {
     options.setupFilesAfterEnv = [
@@ -359,7 +362,11 @@ const setupPreset = async (
   mergeOptionWithPreset(options, preset, 'transform');
   mergeGlobalsWithPreset(options, preset);
 
-  return {...omitUndefinedValues(preset), ...options};
+  const presetOptions = omitUndefinedValues(preset);
+  // Several configs can use one preset, so its `id` cannot identify a config.
+  delete presetOptions.id;
+
+  return {...presetOptions, ...options};
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
@@ -657,16 +664,32 @@ function validateExtensionsToTreatAsEsm(
   }
 }
 
-export default async function normalize(
+type LoadedOptions = {
+  /** The current directory, which a config file can change. */
+  cwd?: string;
+  hasDeprecationWarnings: boolean;
+  options: Config.InitialOptionsWithRootDir;
+};
+
+const getCurrentDirectory = () => {
+  try {
+    // try to resolve windows short paths, ignoring errors (permission errors, mostly)
+    return tryRealpath(process.cwd());
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Validates the options as written, and applies the flags in `argv` and the
+ * preset. The result is still in the shape of a config file, except that
+ * `rootDir` is an absolute path to a directory that exists.
+ */
+async function loadOptions(
   initialOptions: Config.InitialOptions,
   argv: Config.Argv,
-  configPath?: string | null,
-  projectIndex = Infinity,
   isProjectOptions?: boolean,
-): Promise<{
-  hasDeprecationWarnings: boolean;
-  options: AllOptions;
-}> {
+): Promise<LoadedOptions> {
   // TODO: This runs before `setupPreset`, so options a preset contributes are
   // never validated - a preset used from a project config can carry global-only
   // options without a warning. Validating after the merge needs a way to not
@@ -688,15 +711,33 @@ export default async function normalize(
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });
 
-  let options = normalizeMissingOptions(
-    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
-    configPath,
-    projectIndex,
+  let options = normalizeRootDir(
+    omitUndefinedValues(setFromArgv(initialOptions, argv)),
   );
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
   }
+
+  return {cwd: getCurrentDirectory(), hasDeprecationWarnings, options};
+}
+
+/**
+ * Brings loaded options into the shape that a run uses: defaults, absolute
+ * paths and resolved modules.
+ */
+async function normalizeOptions(
+  loaded: LoadedOptions,
+  argv: Config.Argv,
+  configPath: string | null | undefined,
+  projectIndex: number,
+  isProjectOptions?: boolean,
+): Promise<AllOptions> {
+  const options = normalizeMissingOptions(
+    {...loaded.options},
+    configPath,
+    projectIndex,
+  );
 
   if (options.listTests || argv.collectTests) {
     options.watch = false;
@@ -1227,11 +1268,8 @@ export default async function normalize(
     verifyDirectoryExists(root, `roots[${i}]`);
   }
 
-  try {
-    // try to resolve windows short paths, ignoring errors (permission errors, mostly)
-    newOptions.cwd = tryRealpath(process.cwd());
-  } catch {
-    // ignored
+  if (loaded.cwd !== undefined) {
+    newOptions.cwd = loaded.cwd;
   }
 
   newOptions.testSequencer = resolveSequencer(newOptions.resolver, {
@@ -1431,8 +1469,29 @@ export default async function normalize(
     newOptions.shard = parseShardPair(argv.shard);
   }
 
+  return newOptions;
+}
+
+export default async function normalize(
+  initialOptions: Config.InitialOptions,
+  argv: Config.Argv,
+  configPath?: string | null,
+  projectIndex = Infinity,
+  isProjectOptions?: boolean,
+): Promise<{
+  hasDeprecationWarnings: boolean;
+  options: AllOptions;
+}> {
+  const loaded = await loadOptions(initialOptions, argv, isProjectOptions);
+
   return {
-    hasDeprecationWarnings,
-    options: newOptions,
+    hasDeprecationWarnings: loaded.hasDeprecationWarnings,
+    options: await normalizeOptions(
+      loaded,
+      argv,
+      configPath,
+      projectIndex,
+      isProjectOptions,
+    ),
   };
 }

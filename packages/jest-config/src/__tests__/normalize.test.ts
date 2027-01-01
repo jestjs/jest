@@ -1431,6 +1431,22 @@ describe('preset', () => {
     },
   );
 
+  test('ignores the `id` of a preset', async () => {
+    jest.doMock(
+      '/node_modules/with-id/jest-preset',
+      () => ({id: 'preset-id'}),
+      {virtual: true},
+    );
+    const normalizeIn = (rootDir: string) =>
+      normalize({preset: 'with-id', rootDir}, {} as Config.Argv);
+
+    const first = await normalizeIn('/root/first');
+    const second = await normalizeIn('/root/second');
+
+    expect(first.options.id).not.toBe('preset-id');
+    expect(first.options.id).not.toBe(second.options.id);
+  });
+
   test('throws when preset not found', async () => {
     await expect(
       normalize(

@@ -314,6 +314,27 @@ test('objects in project configuration', () => {
   expect(exitCode).toBe(0);
 });
 
+test('keeps the `cwd` of a project when the config of another one changes the directory', () => {
+  writeFiles(DIR, {
+    'b/jest.config.js': `
+      module.exports = () => {
+        process.chdir(__dirname);
+        return {displayName: 'b'};
+      };
+    `,
+    'package.json': JSON.stringify({
+      jest: {projects: [{displayName: 'a'}, '<rootDir>/b']},
+    }),
+  });
+
+  const {configs} = getConfig(DIR);
+
+  expect(configs.map(({cwd}) => path.basename(cwd))).toEqual([
+    path.basename(DIR),
+    'b',
+  ]);
+});
+
 test('allows a single project', () => {
   writeFiles(DIR, {
     '__tests__/file1.test.js': `
