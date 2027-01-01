@@ -115,6 +115,11 @@ export default class GitHubActionsReporter extends BaseReporter {
     }
   }
 
+  // A run that stops early, as with `--bail`, has no last test file.
+  override onRunComplete(): void {
+    this.printFailedTestLogs();
+  }
+
   private generateAnnotations(
     {context}: Test,
     {testResults}: TestResult,
@@ -176,19 +181,12 @@ export default class GitHubActionsReporter extends BaseReporter {
   }
 
   private isLastTestSuite(results: AggregatedResult): boolean {
-    const passedTestSuites = results.numPassedTestSuites;
-    const failedTestSuites = results.numFailedTestSuites;
-    const totalTestSuites = results.numTotalTestSuites;
-    const computedTotal = passedTestSuites + failedTestSuites;
-    if (computedTotal < totalTestSuites) {
-      return false;
-    }
-    if (computedTotal === totalTestSuites) {
-      return true;
-    }
-    throw new Error(
-      `Sum(${computedTotal}) of passed (${passedTestSuites}) and failed (${failedTestSuites}) test suites is greater than the total number of test suites (${totalTestSuites}). Please report the bug at https://github.com/jestjs/jest/issues`,
-    );
+    const reportedTestSuites =
+      results.numPassedTestSuites +
+      results.numFailedTestSuites +
+      results.numPendingTestSuites;
+    // A custom runner can report more results than there are test files.
+    return reportedTestSuites >= results.numTotalTestSuites;
   }
 
   private printFullResult(context: TestContext, results: TestResult): void {
