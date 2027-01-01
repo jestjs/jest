@@ -44,4 +44,34 @@ test('fails a test that terminates the worker with a fatal error', () => {
   expect(stderr).toContain(
     'Jest worker encountered 4 child process exceptions, exceeding retry limit',
   );
+  expect(stderr).toContain(
+    'Running when this happened:\n      fatal worker error\n',
+  );
+});
+
+test('names the test that was running when the worker ran out of memory', () => {
+  writeFiles(DIR, {
+    ...generateTestFilesToForceUsingWorkers(),
+    '__tests__/outOfMemory.test.js': `
+      const {setFlagsFromString} = require('v8');
+
+      test('small', () => {});
+      describe('group', () => {
+        test('too large', () => {
+          setFlagsFromString('--max-old-space-size=1');
+          const list = [];
+          for (;;) list.push(Array.from({length: 1000}, () => ({})));
+        });
+      });
+    `,
+    'package.json': '{}',
+  });
+
+  const {exitCode, stderr} = runJest(DIR, ['--maxWorkers=2']);
+
+  expect(exitCode).toBe(1);
+  expect(stderr).toContain(
+    'Jest worker ran out of memory and crashed\n\n' +
+      '    Running when this happened:\n      group too large\n',
+  );
 });
