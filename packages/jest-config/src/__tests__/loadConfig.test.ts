@@ -155,8 +155,10 @@ test('names the config file when it does not exist', async () => {
 
 test('names the directory when `cwd` does not exist', async () => {
   const missing = path.join(rootDir, 'missing');
+  const message = `The directory ${missing} does not exist.`;
 
-  await expect(loadConfig({cwd: missing})).rejects.toThrow(
-    `Provided path to resolve: ${missing}`,
+  await expect(loadConfig({cwd: missing})).rejects.toThrow(message);
+  await expect(loadConfig({config: configPath, cwd: missing})).rejects.toThrow(
+    message,
   );
 });

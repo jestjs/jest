@@ -66,7 +66,12 @@ const getStats = (filePath: string) =>
   fs.statSync(filePath, {throwIfNoEntry: false});
 
 function checkDirectory(directory: string): void {
-  if (getStats(directory)?.isFile()) {
+  const stats = getStats(directory);
+
+  if (!stats) {
+    throw new Error(`Jest: The directory ${directory} does not exist.`);
+  }
+  if (stats.isFile()) {
     throw new TypeError(
       `Jest: \`cwd\` must be a directory, but ${directory} is a file. Use \`config\` for the path of a config file.`,
     );
