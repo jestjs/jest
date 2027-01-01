@@ -935,9 +935,12 @@ class ScriptTransformer {
       transform: (code, filename) => {
         try {
           transforming = true;
-          return (
-            this.transformSource(filename, code, transformOptions).code || code
+          const transformed = this.transformSource(
+            filename,
+            code,
+            transformOptions,
           );
+          return useSourceMapPath(transformed.code || code);
         } finally {
           transforming = false;
         }
@@ -1062,7 +1065,11 @@ function writeCodeCacheFile(
   writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
 }
 
-const INLINE_SOURCE_MAP = '\n//# sourceMappingURL=data:';
+const INLINE_SOURCE_MAP = '\n//# sourceMappingURL=data:application/json;';
+// Nothing else can follow the map, such as the end of a template literal.
+const REST_OF_INLINE_SOURCE_MAP =
+  /^(?:charset=[\w-]+;)?base64,[\d+/A-Za-z]+=*\s*$/;
+const SOURCE_MAP_FILE = '\n//# sourceMappingURL=file://';
 
 /**
  * Debuggers look for the source map in the last comment of the code. An inline
@@ -1073,11 +1080,24 @@ function replaceInlineSourceMap(code: string, sourceMapPath: string): string {
   const index = code.lastIndexOf(INLINE_SOURCE_MAP);
   if (
     index === -1 ||
-    /\s\S/.test(code.slice(index + INLINE_SOURCE_MAP.length))
+    !REST_OF_INLINE_SOURCE_MAP.test(
+      code.slice(index + INLINE_SOURCE_MAP.length),
+    )
   ) {
     return code;
   }
   return `${code.slice(0, index)}\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
+}
+
+/**
+ * Node's `--enable-source-maps` ignores file URLs, but reads the file if the
+ * comment has only the path of the URL.
+ */
+function useSourceMapPath(code: string): string {
+  const index = code.lastIndexOf(SOURCE_MAP_FILE);
+  return index === -1
+    ? code
+    : `${code.slice(0, index)}\n//# sourceMappingURL=${code.slice(index + SOURCE_MAP_FILE.length)}`;
 }
 
 /**

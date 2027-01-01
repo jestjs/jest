@@ -1327,6 +1327,7 @@ describe('ScriptTransformer', () => {
       ['code follows it', `var x = 1;\n${inlineSourceMap}\nvar y = 2;`],
       ['it is not on its own line', `var x = 1; ${inlineSourceMap}`],
       ['it is not inline', 'var x = 1;\n//# sourceMappingURL=banana.js.map'],
+      ['it is in a template literal', `var x = \`\n${inlineSourceMap}\`;`],
     ])('keeps the comment and the map if %s', async (_, code) => {
       const map = {mappings: 'AAAA', sources: ['banana.ts'], version: 3};
       const result = await transform({code, map: map as FixedRawSourceMap});
