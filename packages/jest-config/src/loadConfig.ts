@@ -10,7 +10,7 @@ import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {tryRealpath} from 'jest-util';
 import {format as prettyFormat} from 'pretty-format';
-import {RawConfig} from './RawConfig';
+import {NormalizedConfig, RawConfig} from './RawConfig';
 import copyPlainValues, {isPlainObject} from './copyPlainValues';
 import {loadConfigs} from './loadConfigs';
 import {validateOptions} from './normalize';
@@ -105,6 +105,13 @@ function checkConfigFile(configPath: string): void {
   }
 }
 
+function resolveDirectory(cwd = process.cwd()): string {
+  // `process.cwd()` has no symlinks either.
+  const directory = tryRealpath(path.resolve(cwd));
+  checkDirectory(directory);
+  return directory;
+}
+
 /**
  * Loads the options of a config file and of its `projects`, and applies their
  * presets. `normalize` of the result resolves with the configs that Jest would
@@ -117,10 +124,7 @@ export default async function loadConfig(
 ): Promise<RawConfig> {
   checkOptions(options);
 
-  // `process.cwd()` has no symlinks either.
-  const cwd = tryRealpath(path.resolve(options.cwd ?? process.cwd()));
-  checkDirectory(cwd);
-
+  const cwd = resolveDirectory(options.cwd);
   let configPath: string;
   if (options.config === undefined) {
     configPath = resolveConfigPath(cwd, cwd);
@@ -139,4 +143,30 @@ export default async function loadConfig(
     {...loadedConfigs, root: root!},
     configPath,
   );
+}
+
+/**
+ * Loads an object as if it was the config of `cwd`.
+ */
+export async function loadPlainConfig(
+  config: Config.InitialOptions,
+  givenCwd?: string,
+): Promise<RawConfig> {
+  if (
+    typeof config !== 'object' ||
+    config === null ||
+    Array.isArray(config) ||
+    NormalizedConfig.isNormalizedConfig(config)
+  ) {
+    throw new TypeError(
+      `Jest: A config must be a path, an object with options or a \`RawConfig\`, but received: ${prettyFormat(config)}`,
+    );
+  }
+
+  const cwd = resolveDirectory(givenCwd);
+  const {root, ...loadedConfigs} = await loadConfigs({$0: '', _: []}, [cwd], {
+    cwd,
+    rootOptions: copyPlainValues({...config}),
+  });
+  return RawConfig.fromLoadedConfigs({...loadedConfigs, root: root!});
 }

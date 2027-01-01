@@ -17,13 +17,14 @@ export {
 
 export {run, buildArgv} from 'jest-cli';
 
-export {defineConfig, loadConfig, mergeConfig} from 'jest-config';
-export type {
-  ConfigLoader,
-  LoadConfigOptions,
+export {
   NormalizedConfig,
   RawConfig,
+  defineConfig,
+  loadConfig,
+  mergeConfig,
 } from 'jest-config';
+export type {ConfigLoader, LoadConfigOptions} from 'jest-config';
 
 export type Config = ConfigTypes.InitialOptions;
 export type GlobalConfig = ConfigTypes.GlobalConfig;

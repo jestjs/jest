@@ -11,8 +11,8 @@ import {
   type ConfigLoader,
   type GlobalConfig as ExportedGlobalConfig,
   type ProjectConfig as ExportedProjectConfig,
-  type NormalizedConfig,
-  type RawConfig,
+  NormalizedConfig,
+  RawConfig,
   loadConfig,
 } from 'jest';
 
@@ -77,7 +77,7 @@ describe('loadConfig', () => {
 
   test('has a readonly `configPath`', () => {
     expect<Pick<RawConfig, 'configPath'>>().type.toBe<{
-      readonly configPath: string;
+      readonly configPath: string | undefined;
     }>();
   });
 
@@ -85,6 +85,15 @@ describe('loadConfig', () => {
     expect<Pick<RawConfig, 'writtenOptions'>>().type.toBe<{
       readonly writtenOptions: Readonly<Config>;
     }>();
+  });
+
+  test('is made from a path, options or a `RawConfig`', () => {
+    expect(RawConfig.from).type.toBeCallableWith('./jest.config.js');
+    expect(RawConfig.from).type.toBeCallableWith({} as Config, {cwd: '.'});
+    expect(RawConfig.from).type.toBeCallableWith({} as RawConfig);
+    expect(RawConfig.from).type.not.toBeCallableWith({} as NormalizedConfig);
+    expect(NormalizedConfig.from).type.toBeCallableWith({} as NormalizedConfig);
+    expect(RawConfig).type.not.toBeConstructableWith();
   });
 
   test('normalizes to the configs of a run, which are not a config for Jest', () => {

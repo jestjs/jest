@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import {stripVTControlCharacters} from 'node:util';
 import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
-import {loadConfig, readConfigs} from '../';
+import {NormalizedConfig, RawConfig, loadConfig, readConfigs} from '../';
 
 const fixtures = path.resolve(__dirname, '__fixtures__/load-config');
 const workspace = path.join(fixtures, 'projects');
@@ -578,5 +578,134 @@ describe('writtenOptions', () => {
     expect(writtenOptions.globals!.plugin).toBe(config.globals.plugin);
     expect(Object.isFrozen(config.globals)).toBe(false);
     expect(Object.isFrozen(config.globals.plugin)).toBe(false);
+  });
+});
+
+describe('from', () => {
+  const configPath = path.join(fixtures, 'jest.config.js');
+
+  test.each([
+    ['a path', async () => configPath],
+    ['options', async () => jest.requireActual(configPath)],
+    ['a `RawConfig`', async () => loadConfig({cwd: fixtures})],
+  ])('makes each form of config from %s', async (_, getConfig) => {
+    const config = await getConfig();
+
+    const rawConfig = await RawConfig.from(config, {cwd: fixtures});
+    const normalizedConfig = await NormalizedConfig.from(config, {
+      cwd: fixtures,
+    });
+
+    expect(rawConfig.options.testMatch).toEqual(['**/*.preset.js']);
+    expect(normalizedConfig.projectConfigs[0]).toMatchObject({
+      rootDir: fixtures,
+      testMatch: ['**/*.preset.js'],
+    });
+  });
+
+  test('returns a config that already has the form', async () => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+    const normalizedConfig = await rawConfig.normalize();
+
+    await expect(RawConfig.from(rawConfig)).resolves.toBe(rawConfig);
+    await expect(NormalizedConfig.from(normalizedConfig)).resolves.toBe(
+      normalizedConfig,
+    );
+  });
+
+  test('loads the projects of an object, and does not change the object', async () => {
+    const options = {
+      projects: [
+        'packages/path',
+        {displayName: 'inline', rootDir: '<rootDir>'},
+      ],
+    };
+    const written = structuredClone(options);
+
+    const rawConfig = await RawConfig.from(options, {cwd: workspace});
+
+    expect(rawConfig.configPath).toBeUndefined();
+    expect(rawConfig.options.rootDir).toBe(workspace);
+    expect(rawConfig.projects.map(project => project.configPath)).toEqual([
+      path.join(workspace, 'packages/path/jest.config.js'),
+      undefined,
+    ]);
+    expect(options).toEqual(written);
+    expect(rawConfig.writtenOptions).toEqual(written);
+  });
+
+  test('adds an object as a project', async () => {
+    const rawConfig = await loadConfig({cwd: workspace});
+
+    rawConfig.projects = [
+      await RawConfig.from({displayName: 'a'}, {cwd: workspace}),
+      await RawConfig.from({displayName: 'b'}, {cwd: workspace}),
+    ];
+    const {projectConfigs} = await rawConfig.normalize();
+
+    expect(names(projectConfigs)).toEqual(['a', 'b']);
+  });
+
+  test('rejects anything else, also a `NormalizedConfig`', async () => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+    const normalizedConfig = await rawConfig.normalize();
+
+    for (const value of [
+      undefined,
+      null,
+      5,
+      [],
+      () => ({}),
+      normalizedConfig,
+    ]) {
+      await expect(RawConfig.from(value as never)).rejects.toThrow(
+        'A config must be a path, an object with options or a `RawConfig`',
+      );
+    }
+  });
+});
+
+describe('with a second copy of `jest-config`', () => {
+  let other: typeof import('../');
+
+  beforeEach(() => {
+    jest.isolateModules(() => {
+      other = require('../');
+    });
+  });
+
+  test('recognises the configs of the other copy', async () => {
+    const rawConfig = await other.loadConfig({cwd: fixtures});
+    const normalizedConfig = await rawConfig.normalize();
+
+    expect(rawConfig).not.toBeInstanceOf(RawConfig);
+    expect(RawConfig.isRawConfig(rawConfig)).toBe(true);
+    expect(RawConfig.isRawConfig(normalizedConfig)).toBe(false);
+    expect(RawConfig.isRawConfig({})).toBe(false);
+    expect(NormalizedConfig.isNormalizedConfig(normalizedConfig)).toBe(true);
+    await expect(NormalizedConfig.from(rawConfig)).resolves.toMatchObject({
+      projectConfigs: [{rootDir: fixtures}],
+    });
+  });
+
+  test('normalizes a project of the other copy', async () => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+    const {projects} = await other.loadConfig({cwd: workspace});
+    for (const project of projects) {
+      project.options.testTimeout = 3;
+    }
+
+    rawConfig.projects = projects;
+    const {projectConfigs} = await rawConfig.normalize();
+
+    expect(names(projectConfigs)).toEqual([
+      'glob-a',
+      'glob-b',
+      'inline',
+      'path',
+    ]);
+    expect(projectConfigs.map(({testTimeout}) => testTimeout)).toEqual([
+      3, 3, 3, 3,
+    ]);
   });
 });

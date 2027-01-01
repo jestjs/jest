@@ -182,10 +182,13 @@ export async function loadConfigs(
   {
     cwd: givenCwd,
     overrides,
+    rootOptions,
   }: {
     cwd?: string;
     /** Replace the same options of the root config and of every project. */
     overrides?: Config.InitialOptions;
+    /** Used in place of the config file of the only project path. */
+    rootOptions?: Config.InitialOptions;
   } = {},
 ): Promise<LoadedConfigs> {
   const startDirectory = givenCwd ?? process.cwd();
@@ -197,9 +200,10 @@ export async function loadConfigs(
 
   if (projectPaths.length === 1) {
     const [projectPath] = projectPaths;
-    root = await loadSingleConfig(argv, projectPath, {
+    root = await loadSingleConfig(argv, rootOptions ?? projectPath, {
       cwd: givenCwd,
       overrides,
+      parentConfigDirname: rootOptions && startDirectory,
     });
 
     const listedProjects = root.options.projects;

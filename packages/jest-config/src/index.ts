@@ -18,7 +18,7 @@ import {
 export {isJSONString} from './utils';
 export {default as loadConfig} from './loadConfig';
 export type {LoadConfigOptions} from './loadConfig';
-export type {NormalizedConfig, RawConfig} from './RawConfig';
+export {NormalizedConfig, RawConfig} from './RawConfig';
 export {default as normalize} from './normalize';
 export {default as deprecationEntries} from './Deprecated';
 export {replaceRootDirInPath} from './utils';

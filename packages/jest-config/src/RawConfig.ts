@@ -10,6 +10,7 @@ import {isDeepStrictEqual} from 'node:util';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
 import copyPlainValues from './copyPlainValues';
+import loadConfig, {loadPlainConfig} from './loadConfig';
 import type {LoadedConfig, LoadedConfigs} from './loadConfigs';
 import {
   GLOBAL_ONLY_OPTIONS,
@@ -20,6 +21,14 @@ import {
 import {normalizeConfigs} from './normalizeConfigs';
 import type {ProjectEntry} from './projects';
 import {replaceRootDirInPath} from './utils';
+
+// A tool can have a copy of `jest-config` of its own, whose classes are not the
+// ones of this file.
+const RAW_CONFIG = Symbol.for('jest.RawConfig');
+const NORMALIZED_CONFIG = Symbol.for('jest.NormalizedConfig');
+
+const hasMark = (value: unknown, mark: symbol) =>
+  typeof value === 'object' && value !== null && mark in value;
 
 /**
  * The configs that Jest runs with.
@@ -35,8 +44,7 @@ export class NormalizedConfig {
    */
   readonly projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 
-  /** @internal */
-  constructor(
+  private constructor(
     globalConfig: Config.GlobalConfig,
     projectConfigs: Array<Config.ProjectConfig>,
   ) {
@@ -45,7 +53,38 @@ export class NormalizedConfig {
       projectConfigs.map(config => Object.freeze(copyPlainValues(config))),
     );
   }
+
+  /**
+   * Resolves with the normalized form of a config in any form. Everything else
+   * than a `NormalizedConfig` goes through `RawConfig.from`.
+   */
+  static async from(
+    config: string | Config.InitialOptions | RawConfig | NormalizedConfig,
+    options?: {cwd?: string},
+  ): Promise<NormalizedConfig> {
+    if (NormalizedConfig.isNormalizedConfig(config)) {
+      return config;
+    }
+    const rawConfig = await RawConfig.from(config, options);
+    return rawConfig.normalize();
+  }
+
+  /** @internal */
+  static create(
+    globalConfig: Config.GlobalConfig,
+    projectConfigs: Array<Config.ProjectConfig>,
+  ): NormalizedConfig {
+    return new NormalizedConfig(globalConfig, projectConfigs);
+  }
+
+  /** Also recognises a `NormalizedConfig` of another copy of `jest-config`. */
+  static isNormalizedConfig(value: unknown): value is NormalizedConfig {
+    return hasMark(value, NORMALIZED_CONFIG);
+  }
 }
+Object.defineProperty(NormalizedConfig.prototype, NORMALIZED_CONFIG, {
+  value: true,
+});
 
 const frozenCopy = <T extends object>(value: T): T => {
   const copies = new Map<unknown, unknown>();
@@ -77,17 +116,27 @@ export class RawConfig {
    * case, the config stays a project when others are added.
    */
   projects: Array<RawConfig> = [];
-  private readonly _configPath: string;
+  /** @internal */
+  private readonly _configPath: string | undefined;
+  /** @internal */
   private readonly _loadedConfig: LoadedConfig;
+  /** @internal */
   private _isValidatedAsProject: boolean;
+  /** @internal */
   private _listsItself = false;
+  /** @internal */
   private _loadedProjects: ReadonlyArray<RawConfig> = [];
+  /** @internal */
   private _projectEntries?: Array<ProjectEntry>;
+  /** @internal */
   private _validatedOptions: RawOptions;
+  /** @internal */
   private readonly _writtenOptions: Readonly<Config.InitialOptions>;
 
-  /** @internal */
-  constructor(loadedConfig: LoadedConfig, configPath: string) {
+  private constructor(
+    loadedConfig: LoadedConfig,
+    configPath: string | undefined,
+  ) {
     const options = copyPlainValues(loadedConfig.options);
     delete options.preset;
     delete options.projects;
@@ -100,10 +149,32 @@ export class RawConfig {
     this._writtenOptions = frozenCopy(loadedConfig.writtenOptions);
   }
 
+  /**
+   * Resolves with the `RawConfig` of a path to a config file, or of an object
+   * with the options of one. A `RawConfig` is returned as it is. `cwd` is the
+   * one of `loadConfig`, and the `rootDir` of an object without one.
+   */
+  static async from(
+    config: string | Config.InitialOptions | RawConfig,
+    {cwd}: {cwd?: string} = {},
+  ): Promise<RawConfig> {
+    if (RawConfig.isRawConfig(config)) {
+      return config;
+    }
+    return typeof config === 'string'
+      ? loadConfig({config, cwd})
+      : loadPlainConfig(config, cwd);
+  }
+
+  /** Also recognises a `RawConfig` of another copy of `jest-config`. */
+  static isRawConfig(value: unknown): value is RawConfig {
+    return hasMark(value, RAW_CONFIG);
+  }
+
   /** @internal */
   static fromLoadedConfigs(
     {projects, root}: LoadedConfigs & {root: LoadedConfig},
-    configPath: string,
+    configPath?: string,
   ): RawConfig {
     const rawConfig = new RawConfig(root, configPath);
     const projectEntries = root.options.projects;
@@ -126,9 +197,10 @@ export class RawConfig {
 
   /**
    * The absolute path of the config file. For a project that is an object in
-   * `projects`, it is the file that lists the project.
+   * `projects`, it is the file that lists the project. A config that
+   * `RawConfig.from` made from an object has none.
    */
-  get configPath(): string {
+  get configPath(): string | undefined {
     return this._configPath;
   }
 
@@ -154,9 +226,10 @@ export class RawConfig {
       this._getLoadedConfigs(),
       {$0: '', _: []},
     );
-    return new NormalizedConfig(globalConfig, configs);
+    return NormalizedConfig.create(globalConfig, configs);
   }
 
+  /** @internal */
   private _getLoadedConfigs(): LoadedConfigs {
     this._checkValues();
 
@@ -165,9 +238,12 @@ export class RawConfig {
       this.projects.every(
         (project, index) => project === this._loadedProjects[index],
       );
+    const projectsOfThisCopy = this.projects.map(project =>
+      this._toThisCopy(project),
+    );
     const listedProjects = this._listsItself
-      ? [this, ...this.projects]
-      : this.projects;
+      ? [this, ...projectsOfThisCopy]
+      : projectsOfThisCopy;
     const projectEntries =
       (isLoadedList
         ? this._projectEntries
@@ -191,12 +267,35 @@ export class RawConfig {
     return {projectEntries, projects, root};
   }
 
+  // Only uses the public members, as the other copy can be another version.
+  /** @internal */
+  private _toThisCopy(rawConfig: RawConfig): RawConfig {
+    if (rawConfig instanceof RawConfig) {
+      return rawConfig;
+    }
+    const {configPath, options, writtenOptions} = rawConfig as RawConfig;
+    return new RawConfig(
+      {
+        // It can also be the file that lists an inline project.
+        configPath: null,
+        cwd: this._loadedConfig.cwd,
+        hasDeprecationWarnings: false,
+        isProjectOptions: true,
+        options: {...options} as Config.InitialOptionsWithRootDir,
+        writtenOptions,
+      },
+      configPath,
+    );
+  }
+
   /** The config as `globalConfig.projects` lists it. */
+  /** @internal */
   private get _entry(): ProjectEntry {
     const {configPath, writtenOptions} = this._loadedConfig;
     return configPath ?? (writtenOptions as Config.InitialProjectOptions);
   }
 
+  /** @internal */
   private _getLoadedConfig(isProjectOptions: boolean): LoadedConfig {
     const options = omitUndefinedValues(copyPlainValues({...this.options}));
     const hasDeprecationWarnings = this._validateChanges(
@@ -205,7 +304,9 @@ export class RawConfig {
     );
 
     if (options.rootDir) {
-      const directory = path.dirname(this.configPath);
+      const directory = this.configPath
+        ? path.dirname(this.configPath)
+        : (this._loadedConfig.cwd ?? process.cwd());
       options.rootDir = path.resolve(
         directory,
         replaceRootDirInPath(directory, options.rootDir),
@@ -221,6 +322,7 @@ export class RawConfig {
 
   // Loading has validated the options of the file, and never validates the ones
   // of a preset.
+  /** @internal */
   private _validateChanges(
     options: RawOptions,
     isProjectOptions: boolean,
@@ -247,6 +349,7 @@ export class RawConfig {
     return hasDeprecationWarnings || result.hasDeprecationWarnings;
   }
 
+  /** @internal */
   private _checkValues(): void {
     if (!Array.isArray(this.projects)) {
       throw new TypeError(
@@ -254,7 +357,7 @@ export class RawConfig {
       );
     }
     for (const rawConfig of [this, ...this.projects]) {
-      if (!(rawConfig instanceof RawConfig)) {
+      if (!RawConfig.isRawConfig(rawConfig)) {
         throw new TypeError(
           `Jest: \`projects\` of a \`RawConfig\` can only have other \`RawConfig\` objects, but has: ${prettyFormat(rawConfig)}`,
         );
@@ -283,3 +386,4 @@ export class RawConfig {
     }
   }
 }
+Object.defineProperty(RawConfig.prototype, RAW_CONFIG, {value: true});
