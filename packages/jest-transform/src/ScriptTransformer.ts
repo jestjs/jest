@@ -557,10 +557,13 @@ class ScriptTransformer {
       invariant(sourceMapPath, 'We should always have default sourceMapPath');
 
       if (typeof map !== 'string') {
-        const codeWithMapPath = replaceInlineSourceMap(code, sourceMapPath);
-        if (codeWithMapPath !== code) {
-          code = codeWithMapPath;
-          map = withAbsoluteSources(map, filename);
+        const movableMap = withAbsoluteSources(map, filename);
+        if (movableMap !== null) {
+          const codeWithMapPath = replaceInlineSourceMap(code, sourceMapPath);
+          if (codeWithMapPath !== code) {
+            code = codeWithMapPath;
+            map = movableMap;
+          }
         }
       }
 
@@ -940,7 +943,10 @@ class ScriptTransformer {
             code,
             transformOptions,
           );
-          return useSourceMapPath(transformed.code || code);
+          return useSourceMapPath(
+            transformed.code || code,
+            transformed.sourceMapPath,
+          );
         } finally {
           transforming = false;
         }
@@ -1069,7 +1075,8 @@ const INLINE_SOURCE_MAP = '\n//# sourceMappingURL=data:application/json;';
 // Nothing else can follow the map, such as the end of a template literal.
 const REST_OF_INLINE_SOURCE_MAP =
   /^(?:charset=[\w-]+;)?base64,[\d+/A-Za-z]+=*\s*$/;
-const SOURCE_MAP_FILE = '\n//# sourceMappingURL=file://';
+
+const getSourceMapComment = (url: string) => `\n//# sourceMappingURL=${url}`;
 
 /**
  * Debuggers look for the source map in the last comment of the code. An inline
@@ -1086,30 +1093,45 @@ function replaceInlineSourceMap(code: string, sourceMapPath: string): string {
   ) {
     return code;
   }
-  return `${code.slice(0, index)}\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
+  return (
+    code.slice(0, index) +
+    getSourceMapComment(pathToFileURL(sourceMapPath).href)
+  );
 }
 
 /**
  * Node's `--enable-source-maps` ignores file URLs, but reads the file if the
  * comment has only the path of the URL.
  */
-function useSourceMapPath(code: string): string {
-  const index = code.lastIndexOf(SOURCE_MAP_FILE);
-  return index === -1
-    ? code
-    : `${code.slice(0, index)}\n//# sourceMappingURL=${code.slice(index + SOURCE_MAP_FILE.length)}`;
+function useSourceMapPath(code: string, sourceMapPath: string | null): string {
+  if (sourceMapPath === null) {
+    return code;
+  }
+
+  const url = pathToFileURL(sourceMapPath).href;
+  const comment = getSourceMapComment(url);
+  return code.endsWith(comment)
+    ? code.slice(0, -comment.length) +
+        getSourceMapComment(url.slice('file://'.length))
+    : code;
 }
 
 /**
  * Debuggers look for relative sources next to the map, but the saved map is in
- * the cache folder.
+ * the cache folder. Returns `null` if it's not clear which files they are: some
+ * tools write paths as they are and others as URLs, where these characters have
+ * a meaning.
  */
 function withAbsoluteSources(
   map: FixedRawSourceMap,
   filename: string,
-): FixedRawSourceMap {
-  if (!map.sources || map.sourceRoot) {
-    return map;
+): FixedRawSourceMap | null {
+  if (
+    !map.sources ||
+    map.sourceRoot ||
+    map.sources.some(source => source != null && /[#%?]/.test(source))
+  ) {
+    return null;
   }
 
   const directory = path.dirname(filename);

@@ -15,6 +15,41 @@ const DIR = path.resolve(tmpdir(), 'native-source-maps');
 beforeEach(() => cleanup(DIR));
 afterAll(() => cleanup(DIR));
 
+test('a global setup keeps a string that looks like a source map comment', () => {
+  const comment = '//# sourceMappingURL=file:///saved.map';
+  writeFiles(DIR, {
+    '__tests__/test.js': `
+      test('has the same string', () => {
+        expect(process.env.COMMENT).toBe(${JSON.stringify(`\n${comment}`)});
+      });
+    `,
+    'globalSetup.js': `module.exports = () => {\n  process.env.COMMENT = \`\n${comment}\`;\n};\n`,
+    'package.json': JSON.stringify({
+      jest: {
+        globalSetup: '<rootDir>/globalSetup.js',
+        transform: {'globalSetup\\.js$': '<rootDir>/transformer.js'},
+      },
+    }),
+    'transformer.js': `
+      module.exports = {
+        process: (code, filename) => ({
+          code,
+          map: {mappings: 'AAAA', names: [], sources: [filename], version: 3},
+        }),
+      };
+    `,
+  });
+
+  // The second run reads the transformed code from the cache.
+  for (let run = 0; run < 2; run++) {
+    const {exitCode} = runJest(DIR, [
+      `--cacheDirectory=${path.join(DIR, 'cache')}`,
+    ]);
+
+    expect(exitCode).toBe(0);
+  }
+});
+
 test('errors in a global setup have the original line with `--enable-source-maps`', () => {
   writeFiles(DIR, {
     '__tests__/test.js': "test('passes', () => {});",

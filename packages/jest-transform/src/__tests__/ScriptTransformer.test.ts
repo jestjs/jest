@@ -1206,7 +1206,7 @@ describe('ScriptTransformer', () => {
 
   describe('inline source maps', () => {
     const inlineSourceMap = `//# sourceMappingURL=data:application/json;base64,${Buffer.from(
-      JSON.stringify({mappings: 'AAAA', version: 3}),
+      JSON.stringify({mappings: 'AAAA', sources: [], version: 3}),
     ).toString('base64')}`;
 
     const transform = async (transformed: TransformedSource) => {
@@ -1251,7 +1251,7 @@ describe('ScriptTransformer', () => {
     });
 
     it('refers to the saved map if the transformer also returns the map', async () => {
-      const map = {mappings: ';AAAA', version: 3};
+      const map = {mappings: ';AAAA', names: [], sources: [], version: 3};
       const result = await transform({
         code: `var x = 1;\n${inlineSourceMap}`,
         map: map as FixedRawSourceMap,
@@ -1276,7 +1276,7 @@ describe('ScriptTransformer', () => {
         save({
           sources: [
             'banana.ts',
-            '../a #1/apple.ts',
+            '../a b/apple.ts',
             '/fruits/kiwi.ts',
             'webpack:///pear.ts',
             null,
@@ -1286,7 +1286,7 @@ describe('ScriptTransformer', () => {
         mappings: 'AAAA',
         sources: [
           pathToFileURL('/fruits/banana.ts').href,
-          pathToFileURL('/a #1/apple.ts').href,
+          pathToFileURL('/a b/apple.ts').href,
           pathToFileURL('/fruits/kiwi.ts').href,
           'webpack:///pear.ts',
           null,
@@ -1295,20 +1295,26 @@ describe('ScriptTransformer', () => {
       });
     });
 
-    it('does not change sources that are relative to a `sourceRoot`', async () => {
-      const map = {
-        mappings: 'AAAA',
-        sourceRoot: 'https://example.com/',
-        sources: ['banana.ts'],
-        version: 3,
-      };
-      const result = await transform({
-        code: `var x = 1;\n${inlineSourceMap}`,
-        map: map as FixedRawSourceMap,
-      });
+    it.each([
+      {sourceRoot: './src/', sources: ['banana.ts']},
+      {sources: ['banana%20split.ts']},
+      {sources: ['banana.ts', 'banana.vue?script']},
+      {sources: ['banana #1.ts']},
+      {sections: []},
+    ])(
+      'keeps the inline map if it is not clear where its sources are: %j',
+      async partialMap => {
+        const code = `var x = 1;\n${inlineSourceMap}`;
+        const map = {mappings: 'AAAA', version: 3, ...partialMap};
+        const result = await transform({
+          code,
+          map: map as unknown as FixedRawSourceMap,
+        });
 
-      expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
-    });
+        expect(result.code).toBe(code);
+        expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
+      },
+    );
 
     it('keeps the inline map if the transformer also returns a map as a string', async () => {
       const code = `var x = 1;\n${inlineSourceMap}`;
