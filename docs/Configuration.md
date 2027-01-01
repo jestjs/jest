@@ -708,6 +708,7 @@ Configuration options:
 type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'

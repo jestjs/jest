@@ -21,6 +21,7 @@ import {formatStackTrace} from 'jest-message-util';
 // current one is not a mistake.
 const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'Date',
+  'Intl',
   'Temporal',
   'cancelAnimationFrame',
   'cancelIdleCallback',
@@ -307,12 +308,13 @@ export default class FakeTimers {
 
     const {doNotFake, toFake} = fakeTimersConfig;
     // Not `includes`, since a test can mock the methods of its arrays.
-    const names = new Set(toFake ?? doNotFake);
+    const names = new Set<FakeableAPI>(toFake ?? doNotFake);
     const isFaked = (name: FakeableAPI) => {
       // `Intl` formats the current time by default, so it follows `Date`.
-      const api = (name === 'Intl' ? 'Date' : name) as Config.FakeableAPI;
+      const isListed =
+        names.has(name) || (name === 'Intl' && names.has('Date'));
 
-      return names.has(api) === (toFake !== undefined);
+      return isListed === (toFake !== undefined);
     };
 
     return {

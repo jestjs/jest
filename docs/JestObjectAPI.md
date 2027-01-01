@@ -909,12 +909,15 @@ Fake timers will swap out `Date`, `performance.now()`, `queueMicrotask()`, `setI
 
 In Node environment `process.hrtime`, `process.nextTick()` and in JSDOM environment `requestAnimationFrame()`, `cancelAnimationFrame()`, `requestIdleCallback()`, `cancelIdleCallback()` will be replaced as well.
 
+`Intl` is replaced whenever `Date` is, so that `Intl.DateTimeFormat` formats the fake time by default. List `'Intl'` in `doNotFake` to keep the real one.
+
 Configuration options:
 
 ```ts
 type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'

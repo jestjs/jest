@@ -1601,7 +1601,9 @@ describe('doNotFake', () => {
       timers.useFakeTimers({
         doNotFake: ['Date', 'setTimout' as 'setTimeout'],
       }),
-    ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
+    ).toThrow(
+      'has an unknown name "setTimout". The names are Date, Intl, Temporal,',
+    );
   });
 
   it('rejects `undefined`', () => {
@@ -1692,6 +1694,19 @@ describe('toFake', () => {
     });
 
     expect(format.format()).toBe(realYear);
+  });
+
+  it.each([
+    [{doNotFake: ['Intl' as const]}, {Date: true, Intl: false}],
+    [{toFake: ['Intl' as const]}, {Date: false, Intl: true}],
+  ])('fakes `Intl` on its own with %j', (options, faked) => {
+    const realIntl = globalThis.Intl;
+    createTimers().useFakeTimers(options);
+
+    expect({
+      Date: globalThis.Date !== realDate,
+      Intl: globalThis.Intl !== realIntl,
+    }).toEqual(faked);
   });
 
   it.each([
