@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
+import {basename, dirname, join, posix, resolve} from 'node:path';
 import chalk from 'chalk';
 import {DOT_EXTENSION} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
@@ -41,19 +41,19 @@ export const buildSnapshotResolver = async (
 function createDefaultSnapshotResolver(): SnapshotResolver {
   return {
     resolveSnapshotPath: (testPath: string) =>
-      path.join(
-        path.join(path.dirname(testPath), '__snapshots__'),
-        path.basename(testPath) + DOT_EXTENSION,
+      join(
+        join(dirname(testPath), '__snapshots__'),
+        basename(testPath) + DOT_EXTENSION,
       ),
 
     resolveTestPath: (snapshotPath: string) =>
-      path.resolve(
-        path.dirname(snapshotPath),
+      resolve(
+        dirname(snapshotPath),
         '..',
-        path.basename(snapshotPath, DOT_EXTENSION),
+        basename(snapshotPath, DOT_EXTENSION),
       ),
 
-    testPathForConsistencyCheck: path.posix.join(
+    testPathForConsistencyCheck: posix.join(
       'consistency_check',
       '__tests__',
       'example.test.js',

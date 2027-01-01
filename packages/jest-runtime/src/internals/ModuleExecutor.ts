@@ -19,9 +19,9 @@ import type {
   ModuleWrapper,
 } from '@jest/environment';
 import {handlePotentialSyntaxError} from '@jest/transform';
-import type {Config, Global} from '@jest/types';
+import type {Config} from '@jest/types';
 import Resolver from 'jest-resolve';
-import {invariant, isError, isNonNullable} from 'jest-util';
+import {invariant, isError} from 'jest-util';
 import type {JestGlobals} from './JestGlobals';
 import type {Resolution} from './Resolution';
 import type {TestMainModule} from './TestMainModule';
@@ -222,10 +222,7 @@ export class ModuleExecutor {
     this.testMainModule = options.testMainModule;
     this.jestGlobals = options.jestGlobals;
     this.dynamicImport = options.dynamicImport;
-    this.jestOnlyModuleParameters = [
-      this.config.injectGlobals ? 'jest' : undefined,
-      ...this.config.sandboxInjectedGlobals,
-    ].filter(isNonNullable);
+    this.jestOnlyModuleParameters = this.config.injectGlobals ? ['jest'] : [];
     this.injectedModuleParameters = [
       ...NODE_MODULE_PARAMETERS,
       ...this.jestOnlyModuleParameters,
@@ -277,25 +274,12 @@ export class ModuleExecutor {
         return 'env-disposed';
       }
 
-      const sandboxGlobals =
-        this.config.sandboxInjectedGlobals.map<Global.Global>(
-          globalVariable => {
-            if (this.environment.global[globalVariable]) {
-              return this.environment.global[globalVariable];
-            }
-
-            throw new Error(
-              `You have requested '${globalVariable}' as a global variable, but it was not present. Please check your config or your global environment.`,
-            );
-          },
-        );
-
       // Positional, so this has to line up with
       // `injectedModuleParameters` name for name.
       const injectedModuleArguments: InjectedModuleArguments = this.config
         .injectGlobals
-        ? [this.jestGlobals.jestObjectFor(filename), ...sandboxGlobals]
-        : sandboxGlobals;
+        ? [this.jestGlobals.jestObjectFor(filename)]
+        : [];
 
       if (!this.testMainModule.current && filename === this.testPath) {
         this.testMainModule.current = module;

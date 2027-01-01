@@ -195,6 +195,7 @@ const config = defineConfig(
             '**/__tests__/**',
             '**/__typetests__/**',
             '**/?(*.)(spec|test).js?(x)',
+            'benchmarks/**',
             'scripts/**',
             'babel.config.js',
             'testSetupFile.js',
@@ -1049,7 +1050,7 @@ const config = defineConfig(
     'e2e/resolve-no-extensions-no-js/**',
     'e2e/timeouts/**',
     'e2e/timeouts-legacy/**',
-    'e2e/ts-node-integration/**',
+    'e2e/typescript-config-integration/**',
     'e2e/to-match-inline-snapshot/__tests__/**',
     'e2e/to-match-snapshot/__tests__/**',
 

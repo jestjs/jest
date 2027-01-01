@@ -5,14 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* eslint-disable import-x/default */
 import istanbulCoverage, {
   type CoverageMap,
   type CoverageMapData,
   type FileCoverageData,
   type Range,
 } from 'istanbul-lib-coverage';
-/* eslint-enable import-x/default */
 
 const locationKey = ({start, end}: Range) =>
   `${start.line}|${start.column}|${end.line}|${end.column}`;
@@ -135,7 +133,8 @@ export default class CoverageMerger {
       const file = other.fileCoverageFor(key);
 
       if (!this._addHits(file.data)) {
-        rest[key] = file;
+        // Istanbul keeps this object and changes it, but other reporters have it too.
+        rest[key] = {...file.data};
       }
     }
 

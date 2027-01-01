@@ -257,17 +257,11 @@ export const iterableEquality = (
   aStack.push(a);
   bStack.push(b);
 
+  // Rebuild the tester from the original list at each depth. Reusing the
+  // parent's wrapper would compare nested cycles against a stale stack.
   const iterableEqualityWithStack = (a: any, b: any) =>
-    iterableEquality(
-      a,
-      b,
-      [...filteredCustomTesters],
-      [...aStack],
-      [...bStack],
-    );
+    iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
-  // Replace any instance of iterableEquality with the new
-  // iterableEqualityWithStack so we can do circular detection
   const filteredCustomTesters: Array<Tester> = [
     ...customTesters.filter(t => t !== iterableEquality),
     iterableEqualityWithStack,
@@ -501,7 +495,10 @@ export const subsetEquality = (
 
         const trackReference = isObjectWithKeys(expected);
         if (trackReference && seenReferences.has(expected)) {
-          return equals(received, expected, filteredCustomTesters);
+          return (
+            seenReferences.get(expected) === received ||
+            equals(received, expected, filteredCustomTesters)
+          );
         }
         const result = equals(received, expected, [
           ...filteredCustomTesters,
@@ -612,16 +609,17 @@ export const sparseArrayEquality = (
     return undefined;
   }
 
-  // A sparse array [, , 1] will have keys ["2"] whereas [undefined, undefined, 1] will have keys ["0", "1", "2"]
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // Holes have no key, but named properties can be added in any order.
+  const aKeys = keys(a);
   return (
+    aKeys.length === keys(b).length &&
+    aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    ) && equals(aKeys, bKeys)
+    )
   );
 };
 

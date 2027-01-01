@@ -9,6 +9,7 @@ import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
+import {formatShortStacks, formatStacks} from './definitionStacks';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -27,6 +28,8 @@ import {
   getAllHooksForDescribe,
   getEachHooksForTest,
   getTestID,
+  isNestedDescribe,
+  isTestSkipped,
   makeRunResult,
 } from './utils';
 
@@ -102,6 +105,79 @@ function* regroupConcurrentChildren(
 }
 
 const _runTestsForDescribeBlock = async (
+  describeBlock: Circus.DescribeBlock,
+  runContext: RunContext,
+): Promise<void> => {
+  await _runDescribeBlockWithRetries(describeBlock, runContext);
+
+  // A retry of an enclosing describe calls these functions again.
+  if (runContext.insideDescribeRetry) {
+    return;
+  }
+  releaseFunctions(describeBlock);
+  if (getState().describeRetryOptions.has(describeBlock)) {
+    releaseNestedFunctions(describeBlock);
+  }
+};
+
+// The state outlives the describe, so it would keep everything these functions
+// close over in memory until the test file ends.
+const releaseFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const hook of describeBlock.hooks) {
+    hook.fn = undefined;
+  }
+  for (const child of describeBlock.children) {
+    if (child.type === 'test') {
+      child.fn = undefined;
+    }
+  }
+  if (isNestedDescribe(describeBlock)) {
+    releaseStackFrames(describeBlock);
+  }
+};
+
+const releaseStackFrames = (describeBlock: Circus.DescribeBlock): void => {
+  const {children, hooks} = describeBlock;
+  const failed: Array<Circus.Exception> = [];
+  const passed: Array<Circus.Exception> = [];
+
+  if (hooks.length > 0) {
+    const mayHaveFailedHook =
+      getState().unhandledErrors.length > 0 ||
+      getTestsForDescribeBlock(describeBlock).some(hasFailedAttempt);
+    const hookErrors = mayHaveFailedHook ? failed : passed;
+    hookErrors.push(...hooks.map(hook => hook.asyncError));
+  }
+  for (const child of children) {
+    if (child.type !== 'test') {
+      continue;
+    }
+
+    const testErrors = hasFailedAttempt(child) ? failed : passed;
+    testErrors.push(child.asyncError);
+  }
+
+  // The rows of a `test.failing.each` share one error, so a failed row must
+  // format it first.
+  formatStacks(failed);
+  formatShortStacks(passed);
+};
+
+const hasFailedAttempt = (test: Circus.TestEntry): boolean =>
+  test.errors.length > 0 || test.retryReasons.length > 0;
+
+const releaseNestedFunctions = (describeBlock: Circus.DescribeBlock): void => {
+  for (const child of describeBlock.children) {
+    if (child.type !== 'describeBlock') {
+      continue;
+    }
+
+    releaseFunctions(child);
+    releaseNestedFunctions(child);
+  }
+};
+
+const _runDescribeBlockWithRetries = async (
   describeBlock: Circus.DescribeBlock,
   runContext: RunContext,
 ): Promise<void> => {
@@ -396,16 +472,8 @@ const _runTestInContext = async (
   parentSkipped: boolean,
 ): Promise<void> => {
   await dispatch({name: 'test_start', test});
-  const testContext = Object.create(null);
-  const {hasFocusedTests, testNamePattern} = getState();
 
-  const isSkipped =
-    parentSkipped ||
-    test.mode === 'skip' ||
-    (hasFocusedTests && test.mode === undefined) ||
-    (testNamePattern && !testNamePattern.test(getTestID(test)));
-
-  if (isSkipped) {
+  if (isTestSkipped(test, getState(), parentSkipped)) {
     await dispatch({name: 'test_skip', test});
     return;
   }
@@ -417,6 +485,7 @@ const _runTestInContext = async (
 
   await dispatch({name: 'test_started', test});
 
+  const testContext = Object.create(null);
   const {afterEach, beforeEach} = getEachHooksForTest(test);
 
   for (const hook of beforeEach) {

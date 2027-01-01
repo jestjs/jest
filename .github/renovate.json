@@ -28,15 +28,14 @@
       "enabled": false
     },
     {
-      "description": "Aliases that must stay on Prettier 2",
-      "matchDepNames": ["prettier-2", "prettier-v2", "@types/prettier-v2"],
+      "description": "The alias that must stay on Prettier 2",
+      "matchDepNames": ["prettier-2"],
       "enabled": false
     },
     {
       "description": "Loaded inside the test sandbox, and newer majors are ESM only",
       "matchDepNames": [
         "@babel/**",
-        "ansi-escapes",
         "ansi-regex",
         "ansi-styles",
         "camelcase",
