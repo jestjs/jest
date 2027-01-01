@@ -314,6 +314,23 @@ test('objects in project configuration', () => {
   expect(exitCode).toBe(0);
 });
 
+test('uses the directory that the config file changes to', () => {
+  writeFiles(DIR, {
+    'package.json': '{}',
+    'sub/jest.config.js': `
+      process.chdir(__dirname);
+      module.exports = {projects: [{rootDir: 'packages/a'}]};
+    `,
+    'sub/packages/a/a.test.js': "test('a', () => {});",
+  });
+
+  const {configs} = getConfig(DIR, ['--config', 'sub/jest.config.js']);
+
+  expect(configs).toHaveLength(1);
+  expect(configs[0].cwd).toMatch(/sub$/);
+  expect(configs[0].rootDir).toBe(path.join(configs[0].cwd, 'packages', 'a'));
+});
+
 test('allows a single project', () => {
   writeFiles(DIR, {
     '__tests__/file1.test.js': `

@@ -499,7 +499,7 @@ const normalizeMissingOptions = (
 
 const normalizeRootDir = (
   options: Config.InitialOptions,
-  cwd: string,
+  cwd: string | undefined,
 ): Config.InitialOptionsWithRootDir => {
   // Assert that there *is* a rootDir
   if (!options.rootDir) {
@@ -507,9 +507,10 @@ const normalizeRootDir = (
       `  Configuration option ${chalk.bold('rootDir')} must be specified.`,
     );
   }
-  options.rootDir = path.isAbsolute(options.rootDir)
-    ? path.normalize(options.rootDir)
-    : path.resolve(cwd, options.rootDir);
+  options.rootDir =
+    cwd === undefined
+      ? path.normalize(options.rootDir)
+      : path.resolve(cwd, options.rootDir);
 
   try {
     // try to resolve windows short paths, ignoring errors (permission errors, mostly)
@@ -666,7 +667,7 @@ export default async function normalize(
   configPath?: string | null,
   projectIndex = Infinity,
   isProjectOptions?: boolean,
-  cwd = process.cwd(),
+  cwd?: string,
 ): Promise<{
   hasDeprecationWarnings: boolean;
   options: AllOptions;
@@ -1236,7 +1237,7 @@ export default async function normalize(
 
   try {
     // try to resolve windows short paths, ignoring errors (permission errors, mostly)
-    newOptions.cwd = tryRealpath(cwd);
+    newOptions.cwd = tryRealpath(cwd ?? process.cwd());
   } catch {
     // ignored
   }
