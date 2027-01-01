@@ -6,6 +6,8 @@
  *
  */
 
+import {createContext, runInContext} from 'node:vm';
+
 import {getType} from '../';
 
 describe('.getType()', () => {
@@ -23,4 +25,26 @@ describe('.getType()', () => {
   test('set', () => expect(getType(new Set())).toBe('set'));
   test('date', () => expect(getType(new Date())).toBe('date'));
   test('bigint', () => expect(getType(BigInt(1))).toBe('bigint'));
+
+  test('subclasses', () => {
+    class MyRegExp extends RegExp {}
+    class MyMap extends Map {}
+    class MySet extends Set {}
+    class MyDate extends Date {}
+
+    expect(getType(new MyRegExp('abc'))).toBe('regexp');
+    expect(getType(new MyMap())).toBe('map');
+    expect(getType(new MySet())).toBe('set');
+    expect(getType(new MyDate())).toBe('date');
+  });
+
+  test('values from another realm', () => {
+    const context = createContext({});
+
+    expect(getType(runInContext('/abc/', context))).toBe('regexp');
+    expect(getType(runInContext('new Map()', context))).toBe('map');
+    expect(getType(runInContext('new Set()', context))).toBe('set');
+    expect(getType(runInContext('new Date()', context))).toBe('date');
+    expect(getType(runInContext('({})', context))).toBe('object');
+  });
 });
