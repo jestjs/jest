@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
+import execa from 'execa';
 import {cleanup, extractSummary, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
@@ -179,4 +180,56 @@ describe('Custom Reporters Integration', () => {
     expect(stderr).toMatch(/ON_RUN_START_ERROR/);
     expect(exitCode).toBe(1);
   });
+
+  test.each`
+    method             | reporters                       | bail
+    ${'constructor'}   | ${['default', './reporter.js']} | ${0}
+    ${'onRunStart'}    | ${['default', './reporter.js']} | ${0}
+    ${'onRunComplete'} | ${['./reporter.js', 'default']} | ${0}
+    ${'onRunComplete'} | ${['./reporter.js', 'default']} | ${1}
+  `(
+    'releases stdout and the process when `$method` throws with reporters $reporters and bail $bail',
+    ({method, reporters, bail}) => {
+      writeFiles(DIR, {
+        '__tests__/test.test.js': `test('test', () => {
+          expect(${bail}).toBe(0);
+        });`,
+        'package.json': JSON.stringify({jest: {bail, reporters}}),
+        'reporter.js': `module.exports = class Reporter {
+          ${method}() {
+            throw new Error('REPORTER_ERROR');
+          }
+        };`,
+        'run.js': `
+          const {runCLI} = require(${JSON.stringify(
+            require.resolve('@jest/core'),
+          )});
+          let stdout = '';
+          process.stdout.write = chunk => {
+            stdout += chunk;
+            return true;
+          };
+          runCLI({verbose: false}, [__dirname]).catch(error => {
+            stdout = '';
+            process.stdout.write('written after the run');
+            console.error(JSON.stringify({message: error.message, stdout}));
+          });
+        `,
+      });
+
+      const {exitCode, stderr, timedOut} = execa.sync(
+        process.execPath,
+        ['run.js'],
+        {cwd: DIR, reject: false, timeout: 20_000},
+      );
+
+      const result = JSON.parse(stderr.trim().split('\n').at(-1)!);
+      expect({...result, exitCode, timedOut}).toEqual({
+        exitCode: 0,
+        message: expect.stringContaining('REPORTER_ERROR'),
+        stdout: 'written after the run',
+        timedOut: false,
+      });
+    },
+  );
 });
