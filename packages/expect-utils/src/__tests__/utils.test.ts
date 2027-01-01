@@ -486,6 +486,21 @@ describe('getObjectSubset() with array properties', () => {
 });
 
 describe('subsetEquality()', () => {
+  test('matches nested objects when a browser bundle stubs util/types', () => {
+    jest.doMock('util/types', () => ({}));
+    try {
+      jest.isolateModules(() => {
+        const utils = jest.requireActual<typeof import('../utils')>('../utils');
+        const received = {a: {b: 1, c: 2}};
+        const expected = {a: {b: 1}};
+        expect(utils.subsetEquality(received, expected)).toBe(true);
+        expect(utils.getObjectSubset(received, expected)).toEqual(expected);
+      });
+    } finally {
+      jest.dontMock('util/types');
+    }
+  });
+
   test('matching object returns true', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'bar'})).toBe(true);
   });
@@ -517,6 +532,25 @@ describe('subsetEquality()', () => {
       subsetEquality({foo: /b/}, {foo: runInContext('/b/', context)}),
     ).toBe(true);
   });
+
+  test.each([
+    ['new Date(1)', new Date(2)],
+    ['new Error("expected")', new Error('received')],
+    ['new Set([1])', {}],
+    ['new Map([[1, 2]])', {}],
+  ])('compares %s from another realm by value', (expression, received) => {
+    const expected = runInContext(expression, createContext({}));
+    expect(subsetEquality(received, expected)).toBeUndefined();
+    expect(subsetEquality({a: received}, {a: expected})).toBe(false);
+  });
+
+  test.each([new Date(0), new Error('test'), new Set(), new Map()])(
+    'does not treat a proxy around %p as an empty subset',
+    value => {
+      const expected = new Proxy(value, {});
+      expect(subsetEquality({a: null}, {a: expected})).toBe(false);
+    },
+  );
 
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();

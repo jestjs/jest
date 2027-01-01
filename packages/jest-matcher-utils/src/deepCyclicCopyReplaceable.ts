@@ -90,9 +90,21 @@ const isBuiltInObject = (object: any) =>
 const isMap = (value: any): value is Map<unknown, unknown> =>
   value.constructor === Map;
 
+const builtInTags = new Set([
+  '[object Date]',
+  '[object DOMException]',
+  '[object Error]',
+  '[object Map]',
+  '[object Set]',
+]);
+
 /** Whether `deepCyclicCopyReplaceable` returns the object itself, not a copy. */
 export const isKeptByReference = (value: unknown): boolean => {
   const tag = Object.prototype.toString.call(value);
+  // Copying descriptors loses the internal slots of built-ins from other realms.
+  if (builtInTags.has(tag)) {
+    return !isMap(value);
+  }
   if (tag === '[object Blob]' || tag === '[object File]') {
     // Copy real files so the diff can replace values that satisfy asymmetric matchers.
     // A mock can supply all the printed fields but still throw on lastModified.

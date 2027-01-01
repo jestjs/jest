@@ -156,7 +156,7 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (object instanceof Date) {
+  } else if (object instanceof Date || isA('Date', object)) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -401,14 +401,22 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
+const nonSubsetTags = new Set([
+  '[object Date]',
+  '[object Map]',
+  '[object RegExp]',
+  '[object Set]',
+]);
+
+// Tags work across realms. Keep instanceof for proxies that hide the tag.
 const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
-  !(a instanceof Error) &&
   !Array.isArray(a) &&
+  !isError(a) &&
   !(a instanceof Date) &&
-  !isA('RegExp', a) &&
   !(a instanceof Set) &&
-  !(a instanceof Map);
+  !(a instanceof Map) &&
+  !nonSubsetTags.has(Object.prototype.toString.call(a));
 
 // URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
 const getSubsetKeys = (subset: object): Array<string | symbol> => {
@@ -666,7 +674,8 @@ export const isError = (value: unknown): value is Error => {
     case '[object DOMException]':
       return true;
     default:
-      return value instanceof Error || isNativeOrRealmError(value);
+      // Browser bundles can stub util/types on engines without Error.isError.
+      return value instanceof Error || (isNativeOrRealmError?.(value) ?? false);
   }
 };
 

@@ -321,6 +321,19 @@ expect({message: 'hello'}).toMatchObject({
 
 If a test now fails, check that it expects the right URL or file. The content of a `Blob` or `File` is not compared.
 
+### `toMatchObject` compares built-ins from other realms
+
+`toMatchObject` and snapshot property matchers compare dates, errors, maps and sets from other JavaScript realms by value. In Jest 30 an expected object from another realm could match a different value because it had no enumerable properties.
+
+For example, in the Node test environment, `structuredClone` can return a date from outside the test's realm. This assertion fails in Jest 31 because the timestamps differ.
+
+```js
+const expected = structuredClone(new Date(0));
+expect({createdAt: new Date(1)}).toMatchObject({createdAt: expected});
+```
+
+If a test starts failing, check the expected timestamp, error message or collection entries.
+
 ### `toHaveProperty` compares properties of primitives
 
 `toHaveProperty(keyPath, value)` compares the value when the last property belongs to a primitive. In Jest 30 `expect({name: 'Ada'}).toHaveProperty('name.length', 6)` passed, because the matcher only checked that `length` exists. The same applies to a `Proxy` that returns a value for a property that the `in` operator does not find.
