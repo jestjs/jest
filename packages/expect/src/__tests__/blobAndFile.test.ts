@@ -36,6 +36,35 @@ describe('Blob and File', () => {
     }
   });
 
+  test('`objectContaining` compares a file or blob itself', () => {
+    const {objectContaining} = jestExpect;
+    const blob = new Blob(['a'], {type: 'text/plain'});
+
+    jestExpect(create(1)).toEqual(objectContaining(create(2)));
+    jestExpect(Object.assign(create(1), {path: 'a'})).toEqual(
+      objectContaining(create(2)),
+    );
+    jestExpect(blob).toEqual(objectContaining(blob.slice(0, 1, blob.type)));
+
+    for (const sample of [create(1), blob]) {
+      for (const other of [
+        {},
+        null,
+        create(1, 'b.txt'),
+        new File(['aa'], 'a.txt'),
+        new Blob(['aa'], {type: 'text/plain'}),
+        new Blob(['a']),
+      ]) {
+        jestExpect(other).not.toEqual(objectContaining(sample));
+        jestExpect(other).toEqual(jestExpect.not.objectContaining(sample));
+      }
+      jestExpect(sample).not.toEqual(jestExpect.not.objectContaining(sample));
+    }
+    jestExpect(create(1)).not.toEqual(
+      objectContaining(Object.assign(create(1), {path: 'a'})),
+    );
+  });
+
   test('symbols are ignored', () => {
     const state = Symbol('state');
     const withState = <T extends Blob>(blob: T, value: number) =>

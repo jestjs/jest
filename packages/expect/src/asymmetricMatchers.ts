@@ -6,7 +6,13 @@
  *
  */
 
-import {equals, getObjectKeys, isA, iterableEquality} from '@jest/expect-utils';
+import {
+  equals,
+  getObjectKeys,
+  isA,
+  iterableEquality,
+  subsetEquality,
+} from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
 import {matcherUtils} from './matcherUtils';
@@ -292,18 +298,23 @@ class ObjectContaining extends AsymmetricMatcher<
       return false;
     }
 
+    const matcherContext = this.getMatcherContext();
+    const testers = [...matcherContext.customTesters, iterableEquality];
+
+    if (isA('Blob', this.sample) || isA('File', this.sample)) {
+      // Its name, size and type aren't own properties.
+      const result = subsetEquality(other, this.sample, testers) === true;
+      return this.inverse ? !result : result;
+    }
+
     let result = true;
 
-    const matcherContext = this.getMatcherContext();
     const objectKeys = getObjectKeys(this.sample);
 
     for (const key of objectKeys) {
       if (
         !hasProperty(other, key) ||
-        !equals(this.sample[key], other[key], [
-          ...matcherContext.customTesters,
-          iterableEquality,
-        ])
+        !equals(this.sample[key], other[key], testers)
       ) {
         result = false;
         break;
