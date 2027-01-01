@@ -1,7 +1,7 @@
 ---
 '@jest/core': major
 _:
-  pr: 0
+  pr: 17039
 ---
 
 Apply `transform` to custom `reporters`
