@@ -1254,7 +1254,7 @@ describe('ScriptTransformer', () => {
       const map = {mappings: ';AAAA', names: [], sources: [], version: 3};
       const result = await transform({
         code: `var x = 1;\n${inlineSourceMap}`,
-        map: map as FixedRawSourceMap,
+        map,
       });
 
       expect(mockFs[result.sourceMapPath!]).toBe(JSON.stringify(map));
