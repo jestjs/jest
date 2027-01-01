@@ -34,6 +34,13 @@ type AnnotationOptions = {
   type: 'error' | 'warning';
 };
 
+// copied from: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts
+const escapeData = (data: string): string =>
+  data.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+
+const escapeProperty = (property: string): string =>
+  escapeData(property).replaceAll(':', '%3A').replaceAll(',', '%2C');
+
 const titleSeparator = ' \u203A ';
 const ICONS = specialChars.ICONS;
 
@@ -144,16 +151,10 @@ export default class GitHubActionsReporter extends BaseReporter {
   }
 
   #createAnnotation({file, line, message, title, type}: AnnotationOptions) {
-    message = stripAnsi(
-      // copied from: https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts
-      message
-        .replaceAll('%', '%25')
-        .replaceAll('\r', '%0D')
-        .replaceAll('\n', '%0A'),
-    );
+    message = stripAnsi(escapeData(message));
 
     this.log(
-      `\n::${type} file=${file},line=${line},title=${title}::${message}`,
+      `\n::${type} file=${escapeProperty(String(file))},line=${line},title=${escapeProperty(title)}::${message}`,
     );
   }
 
