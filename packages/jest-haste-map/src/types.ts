@@ -57,6 +57,7 @@ export interface IHasteFS {
 export interface IHasteMap {
   on(eventType: 'change', handler: (event: ChangeEvent) => void): void;
   build(): Promise<{hasteFS: IHasteFS; moduleMap: IModuleMap}>;
+  end(): Promise<void>;
 }
 
 export type HasteMapStatic<S = SerializableModuleMap> = {
@@ -95,6 +96,9 @@ export type CrawlerOptions = {
   extensions: Array<string>;
   forceNodeFilesystemAPI: boolean;
   ignore: IgnoreMatcher;
+  // Answers for every file in a directory, from its path with a trailing
+  // separator. `ignore` cannot: it can reject a directory and accept its files.
+  ignoreDirectory?: IgnoreMatcher;
   retainAllFiles: boolean;
   rootDir: string;
   roots: Array<string>;

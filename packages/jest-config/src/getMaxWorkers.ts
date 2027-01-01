@@ -12,10 +12,10 @@ import {ValidationError} from 'jest-validate';
 import {BULLET, DOCUMENTATION_NOTE} from './utils';
 
 export default function getMaxWorkers(
-  argv: Partial<
-    Pick<Config.Argv, 'maxWorkers' | 'runInBand' | 'watch' | 'watchAll'>
+  argv: Partial<Pick<Config.Argv, 'maxWorkers' | 'runInBand'>>,
+  defaultOptions?: Partial<
+    Pick<Config.Argv, 'maxWorkers' | 'watch' | 'watchAll'>
   >,
-  defaultOptions?: Partial<Pick<Config.Argv, 'maxWorkers'>>,
 ): number {
   if (argv.runInBand) {
     return 1;
@@ -29,7 +29,7 @@ export default function getMaxWorkers(
 
   // In watch mode, Jest should be unobtrusive and not use all available CPUs.
   const numCpus = availableParallelism();
-  const isWatchModeEnabled = argv.watch || argv.watchAll;
+  const isWatchModeEnabled = defaultOptions?.watch || defaultOptions?.watchAll;
   return Math.max(
     isWatchModeEnabled ? Math.floor(numCpus / 2) : numCpus - 1,
     1,

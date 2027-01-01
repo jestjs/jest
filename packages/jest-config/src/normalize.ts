@@ -108,6 +108,42 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+// `jest-cli` checks the flags, but only the config knows its own `watchAll`.
+function verifyWatchAllConflicts(
+  options: Config.InitialOptions,
+  argv: Config.Argv,
+) {
+  // `watch` wins when both are set.
+  if (!options.watchAll || options.watch) {
+    return;
+  }
+
+  const source = argv.watchAll
+    ? ''
+    : `\n\n  ${chalk.bold('watchAll')} is set in the Jest config.`;
+
+  for (const key of [
+    'onlyChanged',
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ]) {
+    if (argv[key]) {
+      throw createConfigError(
+        `  Both --${key} and --watchAll were specified, but cannot be used ` +
+          'together. Try the --watch option which reruns only tests ' +
+          `related to changed files.${source}`,
+      );
+    }
+  }
+
+  if (argv.onlyFailures) {
+    throw createConfigError(
+      `  Both --onlyFailures and --watchAll were specified, only one is allowed.${source}`,
+    );
+  }
+}
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -490,7 +526,7 @@ const normalizeReporters = ({
             `  Module name: ${reporterPath}`,
         );
       }
-      normalizedReporterConfig[0] = reporter;
+      return [reporter, normalizedReporterConfig[1]];
     }
     return normalizedReporterConfig;
   });
@@ -568,12 +604,14 @@ function validateExtensionsToTreatAsEsm(
     );
   }
 
-  if (extensionsToTreatAsEsm.includes('.cjs')) {
-    throw createConfigError(
-      `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
-        "'.cjs'",
-      )} which is always treated as CommonJS.`,
-    );
+  for (const commonjsExtension of ['.cjs', '.cts']) {
+    if (extensionsToTreatAsEsm.includes(commonjsExtension)) {
+      throw createConfigError(
+        `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
+          `'${commonjsExtension}'`,
+        )} which is always treated as CommonJS.`,
+      );
+    }
   }
 
   if (extensionsToTreatAsEsm.includes('.mjs')) {
@@ -624,6 +662,15 @@ export default async function normalize(
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
+  }
+
+  if (options.listTests || argv.collectTests) {
+    options.watch = false;
+    options.watchAll = false;
+  }
+
+  if (!isProjectOptions) {
+    verifyWatchAllConflicts(options, argv);
   }
 
   if (!options.setupFilesAfterEnv) {
@@ -913,7 +960,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         if (option == null) {
-          value = option;
+          value = key === 'testMatch' ? DEFAULT_CONFIG.testMatch : option;
           break;
         }
         const patterns = Array.isArray(option) ? option : [option];
@@ -975,7 +1022,7 @@ export default async function normalize(
           // If Jest is invoked as `jest --bail someTestPattern` then need to
           // move the pattern from the `bail` configuration and into `argv._`
           // to be processed as an extra parameter
-          argv._.push(bail);
+          argv = {...argv, _: [...argv._, bail]};
         } else {
           value = oldOptions[key];
         }
@@ -1078,7 +1125,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1338,10 +1384,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {

@@ -58,7 +58,7 @@ jobs:
           - name: ts integration
             run: yarn test-ts --selectProjects ts-integration
           - name: type tests
-            run: yarn test-types --target '>=5.7 <6.0' # For documentation, see: https://tstyche.org/guides/typescript-versions
+            run: yarn test-types --target '>=5.7 <7.0' # For documentation, see: https://tstyche.org/guides/typescript-versions
           - name: verify TypeScript@5.7 compatibility
             run: yarn verify-old-ts
           - name: run ESLint with type info

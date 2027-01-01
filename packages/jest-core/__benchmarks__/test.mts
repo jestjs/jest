@@ -16,9 +16,10 @@
  * searching the index for its tests, and what `jest-runtime` and
  * `@jest/transform` keep per project.
  *
- * `timeJest` passes `--no-cache`, so every run crawls the files again: once if
- * the projects share the index, and once per project if they don't. It also
- * turns off Watchman and the workers, so this measures neither of them.
+ * `sampleJestWallTimes` passes `--no-cache`, so every run crawls the files
+ * again: once if the projects share the index, and once per project if they
+ * don't. It also turns off Watchman and the workers, so this measures neither
+ * of them.
  *
  * This spawns the built CLI, so run `yarn build:js` first.
  *
@@ -34,17 +35,15 @@
  * 25 extra projects. It grows with the number of files even with one index,
  * because every project searches all files for its tests. It is a small
  * difference between two larger numbers, so a few ms are noise. To compare two
- * revisions, alternate between the two builds.
+ * revisions, use `yarn compare-benchmark`.
  */
 
 import * as os from 'node:os';
 import * as path from 'node:path';
 import fs from 'graceful-fs';
-import {
-  formatSamples,
-  median,
-  timeJest,
-} from '../../../benchmarks/timeJest.mts';
+import {reportResult} from '../../../benchmarks/reportResult.mts';
+import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';
+import {formatSamples, median} from '../../../benchmarks/samples.mts';
 
 const PROJECTS = 26;
 const FILES_PER_DIRECTORY = 100;
@@ -151,7 +150,7 @@ function writeFixture(cwd: string, fileCount: number) {
 }
 
 function timeProjects(cwd: string, fileCount: number, projectCount: number) {
-  return timeJest(cwd, {
+  return sampleJestWallTimes(cwd, {
     BENCHMARK_FILES: String(fileCount),
     BENCHMARK_PROJECTS: String(projectCount),
   });
@@ -185,16 +184,32 @@ try {
     );
     const one = median(oneSamples);
     const many = median(manySamples);
+    const perExtraProject = (many - one) / (PROJECTS - 1);
 
     console.log(
       [
         `${String(fileCount).padStart(6)} files`,
         `1 project ${one.toFixed(0)} ms`,
         `${PROJECTS} projects ${many.toFixed(0)} ms with ${indexCount} ${indexCount === 1 ? 'index' : 'indexes'}`,
-        `per extra project ${((many - one) / (PROJECTS - 1)).toFixed(1)} ms`,
+        `per extra project ${perExtraProject.toFixed(1)} ms`,
         `(samples ${formatSamples(oneSamples)}, ${formatSamples(manySamples)})`,
       ].join(' | '),
     );
+    reportResult({
+      name: `${fileCount} files, 1 project: total`,
+      unit: 'ms',
+      value: one,
+    });
+    reportResult({
+      name: `${fileCount} files, ${PROJECTS} projects: total`,
+      unit: 'ms',
+      value: many,
+    });
+    reportResult({
+      name: `${fileCount} files: per extra project`,
+      unit: 'ms',
+      value: perExtraProject,
+    });
   }
 } finally {
   fs.rmSync(root, {force: true, recursive: true});

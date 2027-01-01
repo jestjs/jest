@@ -80,6 +80,31 @@ describe('crawl', () => {
     expect(data.clocks.size).toBe(0);
   });
 
+  it('calls `onWatchmanFailure` before it falls back to node', async () => {
+    mockWatchmanCrawl.mockRejectedValue(new Error('watchman unavailable'));
+    const calls: Array<string> = [];
+    mockNodeCrawl.mockImplementationOnce(async () => {
+      calls.push('nodeCrawl');
+      return mockResult;
+    });
+
+    await crawl(crawlerOptions, true, async () => {
+      await Promise.resolve();
+      calls.push('onWatchmanFailure');
+    });
+
+    expect(calls).toEqual(['onWatchmanFailure', 'nodeCrawl']);
+  });
+
+  it('does not call `onWatchmanFailure` when watchman works', async () => {
+    mockWatchmanCrawl.mockResolvedValue(mockResult);
+    const onWatchmanFailure = jest.fn(async () => {});
+
+    await crawl(crawlerOptions, true, onWatchmanFailure);
+
+    expect(onWatchmanFailure).not.toHaveBeenCalled();
+  });
+
   it('throws a combined error when watchman fails and node retry also fails', async () => {
     mockWatchmanCrawl.mockRejectedValue(new Error('watchman error'));
     mockNodeCrawl.mockRejectedValue(new Error('node error'));

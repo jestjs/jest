@@ -206,7 +206,7 @@ Object {
       "1": Object {
         "decl": Object {
           "end": Object {
-            "column": 36,
+            "column": 33,
             "line": 12,
           },
           "start": Object {
@@ -220,7 +220,7 @@ Object {
             "line": 12,
           },
           "start": Object {
-            "column": 30,
+            "column": 36,
             "line": 12,
           },
         },
@@ -229,7 +229,7 @@ Object {
       "2": Object {
         "decl": Object {
           "end": Object {
-            "column": 49,
+            "column": 46,
             "line": 12,
           },
           "start": Object {
@@ -243,7 +243,7 @@ Object {
             "line": 12,
           },
           "start": Object {
-            "column": 43,
+            "column": 49,
             "line": 12,
           },
         },
@@ -314,7 +314,7 @@ Object {
       },
       "5": Object {
         "end": Object {
-          "column": 41,
+          "column": 40,
           "line": 12,
         },
         "start": Object {
@@ -324,7 +324,7 @@ Object {
       },
       "6": Object {
         "end": Object {
-          "column": 54,
+          "column": 53,
           "line": 12,
         },
         "start": Object {

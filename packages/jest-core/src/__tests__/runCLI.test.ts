@@ -11,6 +11,11 @@ import * as path from 'node:path';
 import type {Config} from '@jest/types';
 import Runtime from 'jest-runtime';
 import {runCLI} from '../cli';
+import getChangedFilesPromise from '../getChangedFilesPromise';
+import watch from '../watch';
+
+jest.mock('../getChangedFilesPromise');
+jest.mock('../watch');
 
 describe('runCLI with several projects', () => {
   let directory: string;
@@ -138,4 +143,111 @@ describe('runCLI with several projects', () => {
       createHasteMap.mock.calls.map(([, options]) => options?.resetCache),
     ).toEqual([true, false]);
   });
+});
+
+describe('runCLI in watch mode', () => {
+  let directory: string;
+  let log: jest.Spied<typeof console.log>;
+  let createHasteMap: jest.Spied<typeof Runtime.createHasteMap>;
+
+  beforeEach(() => {
+    directory = fs.realpathSync.native(
+      fs.mkdtempSync(path.join(tmpdir(), 'jest-watch-option-')),
+    );
+    log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    createHasteMap = jest.spyOn(Runtime, 'createHasteMap');
+  });
+
+  afterEach(async () => {
+    log.mockRestore();
+    for (const {value} of createHasteMap.mock.results) {
+      await (await value).end();
+    }
+    createHasteMap.mockRestore();
+    fs.rmSync(directory, {force: true, recursive: true});
+  });
+
+  it.each(['watch', 'watchAll'])(
+    'keeps running when the config file sets `%s`',
+    async option => {
+      const watchStarted = new Promise<void>(resolve => {
+        jest.mocked(watch).mockImplementationOnce(async () => resolve());
+      });
+      const configFile = path.join(directory, 'jest.config.json');
+      fs.writeFileSync(
+        configFile,
+        JSON.stringify({
+          cacheDirectory: path.join(directory, 'cache'),
+          [option]: true,
+        }),
+      );
+
+      const run = runCLI({$0: '', _: [], config: configFile, watchman: false}, [
+        directory,
+      ]).then(() => 'finished');
+      // `runCLI` settles in microtasks once `watch` returns, before this does.
+      const stillRunning = watchStarted.then(
+        () =>
+          new Promise<string>(resolve => {
+            setImmediate(() => resolve('still running'));
+          }),
+      );
+
+      await expect(Promise.race([run, stillRunning])).resolves.toBe(
+        'still running',
+      );
+    },
+  );
+
+  it('returns the results when `--watchAll=false` turns off `--watch`', async () => {
+    const {results} = await runCLI(
+      {
+        $0: '',
+        _: [],
+        config: JSON.stringify({
+          cacheDirectory: path.join(directory, 'cache'),
+          rootDir: directory,
+        }),
+        passWithNoTests: true,
+        reporters: [],
+        watch: true,
+        watchAll: false,
+        watchman: false,
+      },
+      [directory],
+    );
+
+    expect(results.success).toBe(true);
+  });
+});
+
+test('runCLI exits for a failed VCS command before the haste map is built', async () => {
+  const exited = Promise.withResolvers<unknown>();
+  const consoleError = jest
+    .spyOn(console, 'error')
+    .mockImplementation(() => {});
+  const processExit = jest
+    .spyOn(process, 'exit')
+    .mockImplementation((code => exited.resolve(code)) as typeof process.exit);
+  const createHasteMap = jest
+    .spyOn(Runtime, 'createHasteMap')
+    .mockReturnValue(Promise.withResolvers<never>().promise);
+  jest
+    .mocked(getChangedFilesPromise)
+    .mockReturnValueOnce(
+      Promise.resolve({kind: 'changed-files-failed', message: 'bad revision'}),
+    );
+
+  try {
+    void runCLI({$0: '', _: [], config: '{}'}, [__dirname]);
+
+    await expect(exited.promise).resolves.toBe(1);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('bad revision'),
+    );
+  } finally {
+    consoleError.mockRestore();
+    processExit.mockRestore();
+    createHasteMap.mockRestore();
+  }
 });

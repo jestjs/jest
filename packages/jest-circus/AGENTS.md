@@ -12,7 +12,7 @@ The entry point for `jest-runner` is `legacy-code-todo-rewrite/jestAdapter.ts`. 
 
 **`test.failing` inverts at the dispatch layer.** A throwing body → `test_fn_success`; a passing body → `test_fn_failure`. `jest-snapshot`'s `State.match` also reads `testFailing` to accept snapshot mismatches. Don't add another inversion on top.
 
-**`beforeEach`/`afterEach` don't run for `test.concurrent`.** `getEachHooksForTest` returns empty arrays when `test.concurrent === true`. `beforeAll`/`afterAll` of the enclosing describe still run. Concurrent tests are batched with `pLimit(state.maxConcurrency)` (default 5).
+**Concurrent tests share their `beforeEach`/`afterEach` hooks.** Each hook runs in the async context of its test, and one `Hook` object can run several times at once, so don't keep state of an invocation on it. The hook in `jestAdapter.ts` for `clearMocks`, `resetMocks`, `restoreMocks` and `resetModules` skips concurrent tests. Concurrent tests are batched with `pLimit(state.maxConcurrency)` (default 5).
 
 **Retry symbols are read at describe-block start.** `jest.retryTimes(n)` writes `globalThis[RETRY_TIMES]`; `RETRY_IMMEDIATELY` and `WAIT_BEFORE_RETRY` refine timing. Changing them mid-suite only affects not-yet-started describe blocks.
 
@@ -28,10 +28,12 @@ Run it when you change event dispatching, the test tree or how tests and hooks r
 
 ```bash
 node packages/jest-circus/__benchmarks__/test.mts # every case, with 10,000 and 50,000 tests
-node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, hooks, nested
+node packages/jest-circus/__benchmarks__/test.mts flat # or concurrent, fixtures, hooks, nested, nestedFixtures
 node packages/jest-circus/__benchmarks__/test.mts 10000 flat # one size
 ```
 
-If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Compare the `tests` column, not `total`, and alternate between the two revisions at least twice.
+If `per test` is clearly higher at 50,000 tests than at 10,000, a cost grows faster than the number of tests. Read the `tests` column, not `total`. Use `yarn compare-benchmark` to compare two revisions.
 
-When you change `testExecutionContext.ts` or what `teardown` cleans up, run `packages/jest-runner/__benchmarks__/test.mts` with Node 22 instead. It runs many async test files in one process, and shows whether each file makes the next ones slower. An `AsyncLocalStorage` that stays enabled is visible only before Node 24, so a good result on Node 24 or later does not rule it out.
+`heap per test` is what a test still holds when the file's tests are done. Read it when you change what the test tree, a `TestEntry` or a per-test store keeps.
+
+When you change `testExecutionContext.ts` or what `teardown` cleans up, run `packages/jest-runner/__benchmarks__/test.mts` with Node 22 instead. It runs many async test files in one process, and shows whether each file makes the next ones slower. An `AsyncLocalStorage` that stays enabled is visible only before Node 24, so a good result on Node 24 or later does not rule it out. Its `heap growth per file` shows whether a file's environment stays alive after `teardown`: about 9 KB is normal, and a kept environment adds hundreds of KB.

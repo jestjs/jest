@@ -6,12 +6,10 @@
  */
 
 import {runInNewContext} from 'node:vm';
-/* eslint-disable import-x/default */
 import istanbulCoverage, {
   type CoverageMapData,
   type FileCoverageData,
 } from 'istanbul-lib-coverage';
-/* eslint-enable import-x/default */
 import {createInstrumenter} from 'istanbul-lib-instrument';
 import CoverageMerger from '../CoverageMerger';
 
@@ -164,6 +162,35 @@ test('does not change the counts that a reporter kept', () => {
     expect(b).toEqual({0: [0, 1]});
     expect(f).toEqual({0: 1, 1: 0});
   }
+});
+
+test.each([
+  ['with the same locations', [cover(code, [1]), cover(code, [2])]],
+  ['with other locations', [cover(code, [1]), cover(otherCode, [2])]],
+  [
+    'that replace a file no test has loaded',
+    [
+      edit(cover(code, []), file => {
+        Object.assign(file, {all: true});
+      }),
+      cover(code, [1]),
+      cover(code, [2]),
+    ],
+  ],
+])('keeps the hits of two coverage maps apart for results %s', (_, results) => {
+  const coverageMaps = [createCoverageMap({}), createCoverageMap({})];
+  const mergers = coverageMaps.map(
+    coverageMap => new CoverageMerger(coverageMap),
+  );
+  const expected = plain(mergeAll(results));
+
+  for (const result of results) {
+    for (const merger of mergers) {
+      merger.merge(result);
+    }
+  }
+
+  expect(plain(coverageMaps)).toEqual([expected, expected]);
 });
 
 test('counts a branch without a count as not taken', () => {

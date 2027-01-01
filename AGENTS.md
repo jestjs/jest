@@ -63,7 +63,7 @@ CI runs the test matrix with `nick-fields/retry` (10-min timeout, up to 3 retrie
 
 Some packages have a benchmark in `packages/<name>/__benchmarks__/test.mts`. The Benchmarks section of `CONTRIBUTING.md` says how to run, compare and type check them.
 
-**When to run one**: before and after a change that is meant to improve performance, or that touches code a benchmark covers. Put both sets of numbers in the PR description. Numbers from a busy machine only show that the benchmark works.
+**When to run one**: before and after a change that is meant to improve performance, or that touches code a benchmark covers. `yarn compare-benchmark --base upstream/main <package> [benchmark arguments]` runs both and prints a table for the PR description; `benchmarks/README.md` says how to read it. Numbers from a busy machine only show that the benchmark works.
 
 **When to add or extend one**:
 
