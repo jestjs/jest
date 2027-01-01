@@ -9,7 +9,7 @@
 
 /// <reference lib="dom" />
 
-import {isError} from '../utils';
+import {isError, subsetEquality} from '../utils';
 
 // Copied from https://github.com/graingert/angular.js/blob/a43574052e9775cbc1d7dd8a086752c979b0f020/test/AngularSpec.js#L1883
 describe('isError', () => {
@@ -29,6 +29,7 @@ describe('isError', () => {
 
       const error = createError(contentWindow);
       expect(isError(error)).toBe(true);
+      return error;
     } finally {
       iframe.remove();
     }
@@ -47,6 +48,17 @@ describe('isError', () => {
     testErrorFromDifferentContext(
       win => new (win as typeof globalThis).Error(),
     );
+  });
+
+  it('compares DOMExceptions from another context by message', () => {
+    const error = testErrorFromDifferentContext(
+      win => new (win as typeof globalThis).DOMException('denied'),
+    );
+    expect(error).not.toBeInstanceOf(Error);
+    const same = new DOMException('denied');
+    const other = new DOMException('other');
+    expect(subsetEquality({error: same}, {error})).toBe(true);
+    expect(subsetEquality({error: other}, {error})).toBe(false);
   });
 
   it('should detect DOMException errors from another context', () => {

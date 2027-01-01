@@ -524,6 +524,18 @@ describe('.toStrictEqual()', () => {
 });
 
 describe('.toEqual()', () => {
+  class CustomMap extends Map {}
+  class CustomSet extends Set {}
+
+  it.each([
+    ['a Map from another realm', runInNewContext('new Map([[1, "entry"]])')],
+    ['a Set from another realm', runInNewContext('new Set(["entry"])')],
+    ['a Map subclass', new CustomMap([[1, 'entry']])],
+    ['a Set subclass', new CustomSet(['entry'])],
+  ])('prints %s in a diff', (_name, value) => {
+    expect(() => jestExpect({a: {}}).toEqual({a: value})).toThrow('entry');
+  });
+
   /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
   for (const [a, b] of [
     [true, false],
@@ -2154,6 +2166,22 @@ describe('.toHaveProperty()', () => {
 });
 
 describe('toMatchObject()', () => {
+  it.each([
+    ['new Date(0)', new Date(0), new Date(1)],
+    ['new Error("a")', new Error('a'), new Error('b')],
+    ['new Set([1])', new Set([1]), new Set([2])],
+    ['new Map([[1, 2]])', new Map([[1, 2]]), new Map([[1, 3]])],
+  ])(
+    'compares %s from another realm on either side',
+    (expression, same, other) => {
+      const foreign = {a: runInNewContext(expression)};
+      jestExpect({a: same}).toMatchObject(foreign);
+      jestExpect(foreign).toMatchObject({a: same});
+      jestExpect({a: other}).not.toMatchObject(foreign);
+      jestExpect(foreign).not.toMatchObject({a: other});
+    },
+  );
+
   it.each([
     ['new Date(0)', '1970-01-01'],
     ['new Error("other realm")', 'other realm'],

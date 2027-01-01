@@ -469,6 +469,21 @@ describe('emptyObject()', () => {
 });
 
 describe('subsetEquality()', () => {
+  test('matches nested objects when a browser bundle stubs util/types', () => {
+    jest.doMock('util/types', () => ({}));
+    try {
+      jest.isolateModules(() => {
+        const utils = jest.requireActual<typeof import('../utils')>('../utils');
+        const received = {a: {b: 1, c: 2}};
+        const expected = {a: {b: 1}};
+        expect(utils.subsetEquality(received, expected)).toBe(true);
+        expect(utils.getObjectSubset(received, expected)).toEqual(expected);
+      });
+    } finally {
+      jest.dontMock('util/types');
+    }
+  });
+
   test('matching object returns true', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'bar'})).toBe(true);
   });
