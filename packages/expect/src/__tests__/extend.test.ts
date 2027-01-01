@@ -347,6 +347,18 @@ describe('message of a failed asymmetric matcher', () => {
     );
   });
 
+  it('shows the message when only the received object is circular', () => {
+    const received: Record<string, unknown> = {a: 15};
+    received.self = received;
+
+    expect(() =>
+      jestExpect(received).toEqual({
+        a: jestExpect.toBeWithinRange(1, 10),
+        self: jestExpect.anything(),
+      }),
+    ).toThrow('to be within range');
+  });
+
   it('shows no message for a matcher on both sides', () => {
     const matcher = jestExpect.toBeWithinRange(1, 10);
 

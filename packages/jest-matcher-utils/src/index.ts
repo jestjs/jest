@@ -505,7 +505,8 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles: Array<unknown>,
   receivedCycles: Array<unknown>,
   originals: Map<unknown, unknown>,
-  isInShared = false,
+  isInSharedExpected = false,
+  isInSharedReceived = false,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
     return {replacedExpected, replacedReceived};
@@ -530,10 +531,10 @@ function _replaceMatchedToAsymmetricMatcher(
   receivedCycles.push(replacedReceived);
 
   // A shared object is printed in more than one place, but it can hold only one message
-  const canShowMessage =
-    !isInShared &&
-    !sharedCopies.has(replacedExpected) &&
-    !sharedCopies.has(replacedReceived);
+  const isExpectedShared =
+    isInSharedExpected || sharedCopies.has(replacedExpected);
+  const isReceivedShared =
+    isInSharedReceived || sharedCopies.has(replacedReceived);
 
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
@@ -543,7 +544,7 @@ function _replaceMatchedToAsymmetricMatcher(
     if (isAsymmetricMatcher(expectedValue)) {
       if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
-      } else if (canShowMessage && !isAsymmetricMatcher(receivedValue)) {
+      } else if (!isExpectedShared && !isAsymmetricMatcher(receivedValue)) {
         expectedReplaceable.set(
           key,
           withMismatchMessage(expectedValue, receivedValue, originals),
@@ -552,7 +553,7 @@ function _replaceMatchedToAsymmetricMatcher(
     } else if (isAsymmetricMatcher(receivedValue)) {
       if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
-      } else if (canShowMessage) {
+      } else if (!isReceivedShared) {
         receivedReplaceable.set(
           key,
           withMismatchMessage(receivedValue, expectedValue, originals),
@@ -565,7 +566,8 @@ function _replaceMatchedToAsymmetricMatcher(
         expectedCycles,
         receivedCycles,
         originals,
-        !canShowMessage,
+        isExpectedShared,
+        isReceivedShared,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);
