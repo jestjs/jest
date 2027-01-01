@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
+import {isJestJasmineRun} from '@jest/test-utils';
 import {
   cleanup,
   generateTestFilesToForceUsingWorkers,
@@ -44,9 +45,12 @@ test('fails a test that terminates the worker with a fatal error', () => {
   expect(stderr).toContain(
     'Jest worker encountered 4 child process exceptions, exceeding retry limit',
   );
-  expect(stderr).toContain(
-    'Running when this happened:\n      fatal worker error\n',
-  );
+  // jest-jasmine2 doesn't report which tests are running.
+  if (!isJestJasmineRun()) {
+    expect(stderr).toContain(
+      'Running when this happened:\n      fatal worker error\n',
+    );
+  }
 });
 
 test('names the test that was running when the worker ran out of memory', () => {
@@ -70,8 +74,10 @@ test('names the test that was running when the worker ran out of memory', () => 
   const {exitCode, stderr} = runJest(DIR, ['--maxWorkers=2']);
 
   expect(exitCode).toBe(1);
-  expect(stderr).toContain(
-    'Jest worker ran out of memory and crashed\n\n' +
-      '    Running when this happened:\n      group too large\n',
-  );
+  expect(stderr).toContain('Jest worker ran out of memory and crashed\n');
+  if (!isJestJasmineRun()) {
+    expect(stderr).toContain(
+      'crashed\n\n    Running when this happened:\n      group too large\n',
+    );
+  }
 });
