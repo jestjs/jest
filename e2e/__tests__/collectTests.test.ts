@@ -92,6 +92,27 @@ describe('jest --collect-tests', () => {
     expect(stdout).toContain('this one collects fine'); // healthy file still listed
   });
 
+  // `jest-jasmine2` accepts a hook in a describe block without tests.
+  testOnCircus('reports the same unhandled errors as a real run', () => {
+    const real = runJest('collect-tests-unhandled-error', ['--json']);
+    const collected = runJest('collect-tests-unhandled-error', [
+      '--collect-tests',
+      '--json',
+    ]);
+    const realJson = JSON.parse(real.stdout);
+    const collectedJson = JSON.parse(collected.stdout);
+
+    expect(collected.exitCode).toBe(1);
+    expect(real.exitCode).toBe(1);
+    expect(collectedJson.testResults[0].message).toContain(
+      'Invalid: beforeEach() may not be used in a describe block containing no tests.',
+    );
+    expect(collectedJson.testResults[0].message).toBe(
+      realJson.testResults[0].message,
+    );
+    expect(counts(collectedJson)).toEqual(counts(realJson));
+  });
+
   test('does not execute test bodies (failing tests still exit 0)', () => {
     const {exitCode, stdout} = runJest('each', [
       '--collect-tests',

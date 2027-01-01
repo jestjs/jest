@@ -6,7 +6,7 @@
  */
 
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
-import {makeProjectConfig} from '@jest/test-utils';
+import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Circus} from '@jest/types';
 import {describe as circusDescribe, test as circusTest} from '../../index';
 import {getState as getRunnerState, resetState} from '../../state';
@@ -43,7 +43,11 @@ const addTest = (
 };
 
 const collect = (testPath = '/test.js') =>
-  collectTestsWithoutRunning({config: makeProjectConfig(), testPath});
+  collectTestsWithoutRunning({
+    config: makeProjectConfig(),
+    globalConfig: makeGlobalConfig(),
+    testPath,
+  });
 
 describe('collectTestsWithoutRunning', () => {
   it('resolves status and counts per test mode to match a real run', async () => {
@@ -156,6 +160,19 @@ describe('collectTestsWithoutRunning', () => {
   it('returns empty results when no tests exist', async () => {
     const result = await collect();
     expect(result.testResults).toHaveLength(0);
+  });
+
+  it('reports unhandled errors along with the collected tests', async () => {
+    const state = getRunnerState();
+    addTest('a test', state.rootDescribeBlock);
+    state.unhandledErrors.push(new Error('first'), new Error('second'));
+
+    const result = await collect();
+
+    expect(result.numPassingTests).toBe(1);
+    expect(result.testExecError?.stack).toContain('first');
+    expect(result.failureMessage).toContain('first');
+    expect(result.failureMessage).toContain('second');
   });
 
   it('reports testNamePattern-deselected tests as pending, like a real run', async () => {

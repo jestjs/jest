@@ -148,6 +148,7 @@ const runTestFile = async (
   if (globalConfig.collectTests) {
     const results = await collectTestsWithoutRunning({
       config,
+      globalConfig,
       testPath,
     });
     return copyTestResult(results);

@@ -334,18 +334,24 @@ export const getTestDuration = (test: Circus.TestEntry): number | null => {
   return typeof startedAt === 'number' ? Date.now() - startedAt : null;
 };
 
-export const makeRunResult = (
-  describeBlock: Circus.DescribeBlock,
+export const makeUnhandledErrorsResult = (
   unhandledErrors: Circus.State['unhandledErrors'],
-): Circus.RunResult => {
+): Pick<Circus.RunResult, 'unhandledErrors' | 'unhandledErrorsDetailed'> => {
   const unhandledErrorsDetailed = unhandledErrors.map(_getError);
 
   return {
-    testResults: makeTestResults(describeBlock),
     unhandledErrors: unhandledErrorsDetailed.map(flattenErrorStack),
     unhandledErrorsDetailed,
   };
 };
+
+export const makeRunResult = (
+  describeBlock: Circus.DescribeBlock,
+  unhandledErrors: Circus.State['unhandledErrors'],
+): Circus.RunResult => ({
+  testResults: makeTestResults(describeBlock),
+  ...makeUnhandledErrorsResult(unhandledErrors),
+});
 
 const getTestNamesPath = (test: Circus.TestEntry): Circus.TestNamesPath => {
   const titles = [];
