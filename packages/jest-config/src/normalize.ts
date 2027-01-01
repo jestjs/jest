@@ -993,7 +993,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         if (option == null) {
-          value = option;
+          value = key === 'testMatch' ? DEFAULT_CONFIG.testMatch : option;
           break;
         }
         const patterns = Array.isArray(option) ? option : [option];
