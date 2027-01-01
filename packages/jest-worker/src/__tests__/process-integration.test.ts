@@ -10,6 +10,7 @@ import type {JestWorkerFarm, Worker, WorkerFarmOptions} from '../';
 import {
   CHILD_MESSAGE_CALL,
   CHILD_MESSAGE_MEM_USAGE,
+  PARENT_MESSAGE_MEM_USAGE,
   PARENT_MESSAGE_OK,
 } from '../types';
 
@@ -269,6 +270,28 @@ describe('Jest Worker Integration', () => {
       await expect(farm.foo('unsendable')).rejects.toBe(sendError);
 
       assertCallsToChild(0, ['foo', 'unsendable']);
+    });
+
+    it('rejects a call that waited for a memory check and sends the next one', async () => {
+      const farm = createFarm({idleMemoryLimit: 0.4});
+      const promise0 = farm.foo('param-0');
+      const promise1 = farm.foo('unsendable');
+      const promise2 = farm.foo('param-2');
+
+      replySuccess(0, 'worker-0');
+      expect(await promise0).toBe('worker-0');
+      expect(
+        jest.mocked(mockForkedProcesses[0].send).mock.lastCall![0],
+      ).toEqual([CHILD_MESSAGE_MEM_USAGE]);
+
+      mockForkedProcesses[0].emit('message', [PARENT_MESSAGE_MEM_USAGE, 1]);
+      await expect(promise1).rejects.toBe(sendError);
+
+      expect(
+        jest.mocked(mockForkedProcesses[0].send).mock.lastCall![0],
+      ).toEqual([CHILD_MESSAGE_CALL, true, 'foo', ['param-2']]);
+      replySuccess(0, 'worker-2');
+      expect(await promise2).toBe('worker-2');
     });
   });
 });
