@@ -125,6 +125,7 @@ const GlobalFakeTimersConfig = Type.Partial(
 const FakeableAPI = Type.Union([
   Type.Literal('Date'),
   Type.Literal('hrtime'),
+  Type.Literal('Intl'),
   Type.Literal('nextTick'),
   Type.Literal('performance'),
   Type.Literal('queueMicrotask'),

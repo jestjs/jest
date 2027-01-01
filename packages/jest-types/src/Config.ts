@@ -18,6 +18,7 @@ type CoverageProvider = 'babel' | 'v8';
 export type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'

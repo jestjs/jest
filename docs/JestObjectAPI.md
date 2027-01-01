@@ -911,12 +911,15 @@ In Node environment `process.hrtime` and in JSDOM environment `requestAnimationF
 
 `process.nextTick()` and `queueMicrotask()` are left alone, because packages such as `undici` and `readable-stream` hang without them. List them in the `toFake` option to fake them.
 
+`Intl` is replaced whenever `Date` is, so that `Intl.DateTimeFormat` formats the fake time by default. List `'Intl'` in `doNotFake` to keep the real one.
+
 Configuration options:
 
 ```ts
 type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'
