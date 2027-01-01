@@ -351,6 +351,12 @@ export default class TestRunner extends EmittingTestRunner {
     if (options?.testNamePattern === undefined) {
       return this._globalConfig;
     }
+    // A child process would get a regular expression as an empty object.
+    if (typeof options.testNamePattern !== 'string') {
+      throw new TypeError(
+        'The `testNamePattern` in the `options` of a test must be a string.',
+      );
+    }
     return Object.freeze({
       ...this._globalConfig,
       testNamePattern: options.testNamePattern,

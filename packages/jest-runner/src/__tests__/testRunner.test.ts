@@ -286,6 +286,28 @@ describe('`testNamePattern` in the options of a test', () => {
       jest.mocked(runTest).mock.calls.map(([path, config]) => [path, config]),
     ).toEqual(expected);
   });
+
+  test.each([true, false])(
+    'fails the file if the pattern is not a string, serial=%s',
+    async serial => {
+      const runner = new TestRunner(globalConfig, {});
+      const onFailure = jest.fn();
+      runner.on('test-file-failure', ([, error]) => {
+        onFailure(error.message);
+      });
+
+      await runner.runTests(
+        // @ts-expect-error: a JavaScript runner can pass a regular expression
+        [{context, options: {testNamePattern: /own/}, path: 'own'}],
+        new TestWatcher({isWatchMode: false}),
+        {serial},
+      );
+
+      expect(onFailure).toHaveBeenCalledWith(
+        'The `testNamePattern` in the `options` of a test must be a string.',
+      );
+    },
+  );
 });
 
 test('does not send `runInput` to the workers', async () => {
