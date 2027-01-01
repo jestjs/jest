@@ -1671,6 +1671,12 @@ describe('.toContain(), .toContainEqual()', () => {
     expect(() => jestExpect('1').toContain(BigInt(1))).toThrow('toContain');
   });
 
+  test('reports a matcher error for a null-prototype object', () => {
+    expect(() => jestExpect('abc').not.toContain(Object.create(null))).toThrow(
+      'value must be a string',
+    );
+  });
+
   test('error cases for a received value that is not iterable', () => {
     expect(() =>
       jestExpect({a: 1}).toContain('a'),

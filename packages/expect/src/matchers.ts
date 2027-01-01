@@ -556,12 +556,7 @@ const matchers: MatchersObject = {
       if (typeof expected !== 'string') {
         throw new TypeError(
           this.utils.matcherErrorMessage(
-            this.utils.matcherHint(
-              matcherName,
-              received,
-              String(expected),
-              options,
-            ),
+            this.utils.matcherHint(matcherName, undefined, undefined, options),
             wrongTypeErrorMessage,
             // eslint-disable-next-line prefer-template
             this.utils.printWithType(
