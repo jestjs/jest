@@ -106,6 +106,21 @@ test('returns a copy that can be changed', async () => {
   expect(config).toEqual(copy);
 });
 
+test('copies an option that refers to itself', async () => {
+  const options: Record<string, unknown> = {name: 'reporter'};
+  options.self = options;
+
+  const config = await loadConfig({
+    reporters: [['<rootDir>/reporter.js', options]],
+    rootDir,
+  });
+
+  const copy = config.reporters![0][1] as Record<string, unknown>;
+  expect(copy).not.toBe(options);
+  expect(copy.name).toBe('reporter');
+  expect(copy.self).toBe(copy);
+});
+
 test('keeps functions and class instances in the options of a reporter', async () => {
   const onDone = () => {};
   const startTime = new Date();

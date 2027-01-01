@@ -8,30 +8,10 @@
 import * as path from 'node:path';
 import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
+import copyPlainValues, {isPlainObject} from './copyPlainValues';
 import {normalizeRootDir, omitUndefinedValues, setupPreset} from './normalize';
 import readConfigFileAndSetRootDir from './readConfigFileAndSetRootDir';
 import resolveConfigPath from './resolveConfigPath';
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  // An object of another realm has a different `Object.prototype`.
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === null || Object.getPrototypeOf(prototype) === null;
-};
-
-const copyPlainValues = <T>(value: T): T => {
-  if (Array.isArray(value)) {
-    return value.map(item => copyPlainValues(item)) as T;
-  }
-  if (isPlainObject(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, copyPlainValues(item)]),
-    ) as T;
-  }
-  return value;
-};
 
 const readOptions = async (
   config: string | Config.InitialOptions,
