@@ -553,7 +553,7 @@ function cov_25u22311x4() {
 cov_25u22311x4();
 cov_25u22311x4().s[0]++;
 module.exports = "banana";
-//# sourceMappingURL=file:///cache/jest-transform-cache-test/60/banana_60da12e78c7dffcdd4eaab878d38dbdc.map"
+//# sourceMappingURL=<saved map>"
 `;
 
 exports[`ScriptTransformer transforms a file async properly 2`] = `
@@ -647,7 +647,7 @@ module.exports = () => {
   cov_23yvu8etmu().s[1]++;
   return "kiwi";
 };
-//# sourceMappingURL=file:///cache/jest-transform-cache-test/2a/kiwi_2afb4d358b83ff6bc2f6f4fe8c4874a4.map"
+//# sourceMappingURL=<saved map>"
 `;
 
 exports[`ScriptTransformer transforms a file properly 1`] = `
@@ -698,7 +698,7 @@ function cov_25u22311x4() {
 cov_25u22311x4();
 cov_25u22311x4().s[0]++;
 module.exports = "banana";
-//# sourceMappingURL=file:///cache/jest-transform-cache-test/60/banana_60da12e78c7dffcdd4eaab878d38dbdc.map"
+//# sourceMappingURL=<saved map>"
 `;
 
 exports[`ScriptTransformer transforms a file properly 2`] = `
@@ -792,7 +792,7 @@ module.exports = () => {
   cov_23yvu8etmu().s[1]++;
   return "kiwi";
 };
-//# sourceMappingURL=file:///cache/jest-transform-cache-test/2a/kiwi_2afb4d358b83ff6bc2f6f4fe8c4874a4.map"
+//# sourceMappingURL=<saved map>"
 `;
 
 exports[`ScriptTransformer uses mixture of sync/async preprocessors 1`] = `

@@ -283,9 +283,9 @@ const getCachePath = (
 const getSourceMapComment = (sourceMapPath: string) =>
   `\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
 
-// On Windows, the URL of a path such as `/cache` has the current drive.
-const withoutDrive = (code: string) =>
-  code.replace(pathToFileURL('/').href, 'file:///');
+// The URL of the saved map contains a hash of the config.
+const withoutSourceMapUrl = (code: string) =>
+  code.replace(/(?<=sourceMappingURL=)file:\S+$/, '<saved map>');
 
 let createScriptTransformer: typeof import('../ScriptTransformer').createScriptTransformer;
 let config: Config.ProjectConfig;
@@ -356,7 +356,9 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
 
-    expect(withoutDrive(transformedBananaWithCoverage.code)).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedBananaWithCoverage.code),
+    ).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -375,7 +377,9 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(withoutDrive(transformedKiwiWithCoverage.code)).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedKiwiWithCoverage.code),
+    ).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
@@ -401,7 +405,9 @@ describe('ScriptTransformer', () => {
         getCoverageOptions({collectCoverage: true}),
       );
 
-    expect(withoutDrive(transformedBananaWithCoverage.code)).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedBananaWithCoverage.code),
+    ).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -421,7 +427,9 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(withoutDrive(transformedKiwiWithCoverage.code)).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedKiwiWithCoverage.code),
+    ).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
