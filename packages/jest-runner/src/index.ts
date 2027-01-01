@@ -157,6 +157,8 @@ export default class TestRunner extends EmittingTestRunner {
 
               await this.#eventEmitter.emit('test-file-start', [test]);
 
+              const globalConfig = this.#globalConfigFor(test);
+
               // In watch mode, the user can quit while tests are running.
               if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
                 process.on('exit', failOnExit);
@@ -166,7 +168,7 @@ export default class TestRunner extends EmittingTestRunner {
               // process after it with the configured exit code.
               return runTest(
                 test.path,
-                this.#globalConfigFor(test),
+                globalConfig,
                 test.context.config,
                 test.context.resolver,
                 this._context,

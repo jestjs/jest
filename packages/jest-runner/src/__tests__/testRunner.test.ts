@@ -295,6 +295,7 @@ describe('`testNamePattern` in the options of a test', () => {
       runner.on('test-file-failure', ([, error]) => {
         onFailure(error.message);
       });
+      const exitListeners = process.listeners('exit');
 
       await runner.runTests(
         // @ts-expect-error: a JavaScript runner can pass a regular expression
@@ -306,6 +307,7 @@ describe('`testNamePattern` in the options of a test', () => {
       expect(onFailure).toHaveBeenCalledWith(
         'The `testNamePattern` in the `options` of a test must be a string.',
       );
+      expect(process.listeners('exit')).toEqual(exitListeners);
     },
   );
 });
