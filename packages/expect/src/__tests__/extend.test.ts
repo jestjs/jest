@@ -258,6 +258,92 @@ it('prints an async asymmetric matcher as before', () => {
   ).toThrowErrorMatchingSnapshot();
 });
 
+describe('message of a failed asymmetric matcher', () => {
+  class Account {
+    #balance: number;
+
+    constructor(balance: number) {
+      this.#balance = balance;
+    }
+
+    readBalance() {
+      return this.#balance;
+    }
+  }
+
+  const getError = (received: unknown, expected: unknown): string => {
+    try {
+      jestExpect(received).toEqual(expected);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    throw new Error('expected toEqual to fail');
+  };
+
+  it('runs the matcher on the original value, not on a copy', () => {
+    jestExpect.extend({
+      toBeRich(account: Account) {
+        try {
+          const balance = account.readBalance();
+          return {message: () => `balance is ${balance}`, pass: balance > 100};
+        } catch {
+          return {message: () => 'not an account', pass: false};
+        }
+      },
+    });
+    const matcher = (jestExpect as any).toBeRich();
+    const account = new Account(5);
+
+    expect(getError({a: account}, {a: matcher})).toContain(
+      'toBeRich<> (balance is 5)',
+    );
+    expect(getError({a: matcher}, {a: account})).toContain(
+      'toBeRich<> (balance is 5)',
+    );
+  });
+
+  it('runs the original matcher, not a copy', () => {
+    jestExpect.extend({
+      toBeMoreThan(actual: number, account: Account) {
+        const balance = account.readBalance();
+        return {
+          message: () => `${actual} is not more than ${balance}`,
+          pass: actual > balance,
+        };
+      },
+    });
+
+    expect(
+      getError({a: 1}, {a: (jestExpect as any).toBeMoreThan(new Account(5))}),
+    ).toContain('(1 is not more than 5)');
+  });
+
+  it('does not run the matcher again to get the message', () => {
+    let calls = 0;
+    jestExpect.extend({
+      toCountCalls() {
+        const call = ++calls;
+        return {message: () => `call ${call}`, pass: false};
+      },
+    });
+
+    // One call for the comparison and one call for the diff
+    expect(getError({a: 1}, {a: (jestExpect as any).toCountCalls()})).toContain(
+      '(call 2)',
+    );
+    expect(calls).toBe(2);
+  });
+
+  it('gets the message of a value that was not matched before', () => {
+    const matcher = (jestExpect as any).toBeWithinRange(1, 10);
+
+    expect(matcher.getMismatchMessage(15)).toContain('15');
+    expect(matcher.asymmetricMatch(20)).toBe(false);
+    expect(matcher.getMismatchMessage(15)).toContain('15');
+    expect(matcher.getMismatchMessage(5)).toBeUndefined();
+  });
+});
+
 it('prints the Symbol into the error message', () => {
   const foo = Symbol('foo');
   const bar = Symbol('bar');

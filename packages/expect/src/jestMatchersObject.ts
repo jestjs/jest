@@ -8,7 +8,6 @@
 
 import type {Tester} from '@jest/expect-utils';
 import {getType} from '@jest/get-type';
-import {isPromise} from 'jest-util';
 import {AsymmetricMatcher} from './asymmetricMatchers';
 import type {
   Expect,
@@ -58,6 +57,12 @@ export const setState = <State extends MatcherState = MatcherState>(
 export const getMatchers = (): MatchersObject =>
   (globalThis as any)[JEST_MATCHERS_OBJECT].matchers;
 
+// Not a field: copies of a matcher must work too, and a field would be printed or compared
+const lastFailures = new WeakMap<
+  object,
+  {other: unknown; result: SyncExpectationResult}
+>();
+
 export const setMatchers = (
   matchers: MatchersObject,
   isInternal: boolean,
@@ -90,29 +95,36 @@ export const setMatchers = (
       }
 
       asymmetricMatch(other: unknown) {
-        const {pass} = this.callMatcher(other) as SyncExpectationResult;
+        const result = matcher.call(
+          this.getMatcherContext(),
+          other,
+          ...this.sample,
+        ) as SyncExpectationResult;
+        const matches = this.inverse ? !result.pass : result.pass;
 
-        return this.inverse ? !pass : pass;
+        if (matches) {
+          lastFailures.delete(this);
+        } else {
+          lastFailures.set(this, {other, result});
+        }
+
+        return matches;
       }
 
       override getMismatchMessage(other: unknown): string | undefined {
-        const result = this.callMatcher(other);
-        if (isPromise(result)) {
-          // The diff does not wait for this promise: a rejection must not be unhandled
-          // eslint-disable-next-line @typescript-eslint/no-empty-function
-          result.catch(() => {});
-          return undefined;
+        // Use the result of the failed match, to not run the matcher again
+        let failure = lastFailures.get(this);
+        if (!failure || !Object.is(failure.other, other)) {
+          if (this.asymmetricMatch(other)) {
+            return undefined;
+          }
+          failure = lastFailures.get(this);
         }
+        lastFailures.delete(this);
 
-        const {message, pass} = result as SyncExpectationResult;
-        if (typeof message !== 'function' || (this.inverse ? !pass : pass)) {
-          return undefined;
-        }
-        return message();
-      }
-
-      private callMatcher(other: unknown) {
-        return matcher.call(this.getMatcherContext(), other, ...this.sample);
+        // An async matcher returns a promise, which has no message
+        const message = failure?.result.message;
+        return typeof message === 'function' ? message() : undefined;
       }
 
       toString() {
