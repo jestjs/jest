@@ -322,6 +322,8 @@ If the process ends while Jest still waits for a promise, for example from `glob
 
 With `coverageProvider: 'v8'`, coverage now includes code that tests run in Node.js child processes and worker threads. Jest 30 only covered code that ran in the test itself.
 
+To collect it, Jest sets `NODE_V8_COVERAGE` while a test file runs. Child processes get the variable even if a test passes its own `env`, such as `{}`, and they take longer because Node.js records their coverage. A test that compares the whole environment of a child process, or has a tight timeout, can fail.
+
 Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
 
 ### `process.exit()` in a test

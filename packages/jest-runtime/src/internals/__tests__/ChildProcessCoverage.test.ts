@@ -164,6 +164,46 @@ describe('ChildProcessCoverage', () => {
     fs.rmSync(directory, {recursive: true});
   });
 
+  test('accepts a script that Node reports by its path', () => {
+    const coverage = new ChildProcessCoverage();
+    coverage.start();
+    const suffix = `\n\n//# sourceURL=${filename}`;
+    writeReport({result: [script(filename, code.length + suffix.length)]});
+
+    expect(coverage.stop(collectAll)).toHaveLength(1);
+  });
+
+  test('marks compiled code without mappings as not executable', () => {
+    const coverage = new ChildProcessCoverage();
+    coverage.start();
+    const sourceMap = {mappings: ';;', names: [], sources: [filename]};
+    writeReport({
+      result: [script(url, 31)],
+      'source-map-cache': {[url]: {data: sourceMap, lineLengths: [11, 19]}},
+    });
+
+    const [{codeTransformResult}] = coverage.stop(collectAll);
+    const lines = codeTransformResult!.code.split('\n').slice(0, -1);
+    expect(lines).toEqual([' '.repeat(11), ' '.repeat(19)]);
+  });
+
+  test.each(['with', 'without'])(
+    'removes a directory that a later process creates again, %s reports before',
+    reports => {
+      const coverage = new ChildProcessCoverage();
+      coverage.start();
+      const directory = process.env.NODE_V8_COVERAGE!;
+      if (reports === 'with') {
+        writeReport({result: [script(url, code.length)]});
+      }
+      coverage.stop(collectAll);
+      fs.mkdirSync(directory, {recursive: true});
+
+      coverage.cleanup();
+      expect(fs.existsSync(directory)).toBe(false);
+    },
+  );
+
   test('ignores an incomplete report', () => {
     const coverage = new ChildProcessCoverage();
     coverage.start();

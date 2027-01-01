@@ -91,6 +91,10 @@ export class V8CoverageCollector {
     this.addTransforms(this.sources);
   }
 
+  removeChildProcessCoverage(): void {
+    this.childProcessCoverage.cleanup();
+  }
+
   // Snapshot transforms about to be cleared (e.g. by `resetModules`) so the
   // mapping from URL to transformed source survives across the reset.
   snapshotTransforms(): void {

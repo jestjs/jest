@@ -23,16 +23,19 @@ type NodeCoverageReport = {
 };
 
 // Node only saves the line lengths of compiled code, which is all that is
-// needed to map offsets.
+// needed to map offsets. A source map without mappings is what compiling a file
+// that only holds types leaves. Spaces then tell the reporter that it has no
+// executable code.
 function restoreCompiledCode(
   filename: string,
   lineLengths: Array<number>,
-  sourceMap: {sourcesContent?: Array<string>},
+  sourceMap: {mappings?: string; sourcesContent?: Array<string>},
 ): TransformResult {
+  const filler = /[^,;]/.test(sourceMap.mappings ?? '') ? '.' : ' ';
   const encodedMap = Buffer.from(JSON.stringify(sourceMap)).toString('base64');
   return {
     code: [
-      ...lineLengths.map(length => '.'.repeat(length)),
+      ...lineLengths.map(length => filler.repeat(length)),
       `//# sourceMappingURL=data:application/json;base64,${encodedMap}`,
     ].join('\n'),
     originalCode:
@@ -54,12 +57,23 @@ function isCodeOnDisk(
   );
 }
 
+// Node reports a script by its file URL, but some versions report CommonJS
+// TypeScript by its path.
+function toFilename(url: string): string | undefined {
+  if (url.startsWith('file://')) {
+    return fileURLToPath(url);
+  }
+  return path.isAbsolute(url) ? url : undefined;
+}
+
 /**
  * Collects the coverage that Node writes when a child process or worker thread
- * exits. Node passes `NODE_V8_COVERAGE` on even if a test sets its own `env`.
+ * exits. Node passes `NODE_V8_COVERAGE` on to a child process even if a test
+ * sets its own `env`.
  */
 export class ChildProcessCoverage {
   private directory: string | undefined;
+  private collectedDirectory: string | undefined;
 
   start(): void {
     // Another tool, e.g. `c8`, already collects this coverage.
@@ -79,6 +93,7 @@ export class ChildProcessCoverage {
     delete process.env.NODE_V8_COVERAGE;
 
     // Node creates the directory when the first process exits.
+    this.collectedDirectory = directory;
     if (!fs.existsSync(directory)) {
       return [];
     }
@@ -90,11 +105,23 @@ export class ChildProcessCoverage {
           this.readReport(path.join(directory, file), shouldCollect),
         );
     } finally {
-      try {
-        fs.rmSync(directory, {force: true, maxRetries: 3, recursive: true});
-      } catch {
-        // A process that is still running can write to it meanwhile.
-      }
+      this.remove(directory);
+    }
+  }
+
+  // A process that exits after `stop`, e.g. a server that the test environment
+  // shuts down, creates the directory again.
+  cleanup(): void {
+    if (this.collectedDirectory !== undefined) {
+      this.remove(this.collectedDirectory);
+    }
+  }
+
+  private remove(directory: string): void {
+    try {
+      fs.rmSync(directory, {force: true, maxRetries: 3, recursive: true});
+    } catch {
+      // A process that is still running can write to it meanwhile.
     }
   }
 
@@ -112,11 +139,12 @@ export class ChildProcessCoverage {
 
     const coverage: V8CoverageResult = [];
     for (const script of report.result) {
-      if (!script.url.startsWith('file://')) {
-        continue;
-      }
-      const filename = fileURLToPath(script.url);
-      if (!shouldCollect(filename) || !fs.existsSync(filename)) {
+      const filename = toFilename(script.url);
+      if (
+        filename === undefined ||
+        !shouldCollect(filename) ||
+        !fs.existsSync(filename)
+      ) {
         continue;
       }
 

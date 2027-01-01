@@ -220,6 +220,8 @@ async function runTestInternal(
     try {
       await environment.teardown();
     } finally {
+      // The environment may only now have ended the processes it started.
+      runtime.removeChildProcessCoverage();
       isTornDown = true;
     }
   };

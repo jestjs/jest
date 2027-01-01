@@ -369,7 +369,7 @@ These pattern strings match against the full path. Use the `<rootDir>` string to
 
 Indicates which provider should be used to instrument code for coverage. Allowed values are `babel` (default) or `v8`.
 
-With `v8`, coverage includes the code that tests run in Node.js child processes and worker threads. A process has to exit before its test file ends, and Node.js writes no coverage for a process that is killed by a signal.
+With `v8`, coverage includes the code that tests run in Node.js child processes and worker threads. A process has to exit before its test file ends, and Node.js writes no coverage for a process that is killed by a signal. A worker thread that is created with its own `env` is not covered, and nothing is collected from child processes or worker threads if `NODE_V8_COVERAGE` is already set.
 
 ### `coverageReporters` \[array&lt;string | \[string, options]&gt;]
 

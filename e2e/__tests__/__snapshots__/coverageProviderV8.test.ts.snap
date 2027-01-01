@@ -118,7 +118,8 @@ exports[`reports code that only runs in child processes and worker threads 1`] =
 "-----------------|---------|----------|---------|---------|-------------------
 File             | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
 -----------------|---------|----------|---------|---------|-------------------
-All files        |    86.2 |     92.3 |   55.55 |    86.2 |                   
+All files        |   85.57 |    93.33 |   54.54 |   85.57 |                   
+ common.cts      |   82.35 |      100 |      50 |   82.35 | 12-14             
  compiled.custom |   82.35 |      100 |      50 |   82.35 | 12-14             
  shared.js       |     100 |      100 |     100 |     100 |                   
  spawned.js      |   82.35 |    66.66 |      50 |   82.35 | 12-14             

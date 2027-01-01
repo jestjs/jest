@@ -21,6 +21,7 @@ test('child processes', () => {
   execFileSync(process.execPath, [resolve('shared.js'), 'child'], {env: {}});
   execSync(`"${process.execPath}" "${resolve('spawned.js')}"`);
   execFileSync(process.execPath, [resolve('typed.mts')]);
+  execFileSync(process.execPath, [resolve('common.cts')]);
   expect(
     spawnSync(process.execPath, [
       '--require',
