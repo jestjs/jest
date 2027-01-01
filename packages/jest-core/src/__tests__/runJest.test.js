@@ -9,6 +9,8 @@ import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
+import {makeProjectConfig} from '@jest/test-utils';
+import SearchSource from '../SearchSource';
 import {hasBailed} from '../TestScheduler';
 import runJest from '../runJest';
 
@@ -132,13 +134,14 @@ describe('runJest with changed files', () => {
 describe('runJest outcome', () => {
   const run = ({
     changedFilesPromise,
+    contexts = [],
     interrupted = false,
     onComplete,
     ...globalConfig
   }) =>
     runJest({
       changedFilesPromise,
-      contexts: [],
+      contexts,
       globalConfig: {
         passWithNoTests: true,
         reporters: [],
@@ -230,16 +233,36 @@ describe('runJest outcome', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  test('is `completed` with empty results for `listTests`', async () => {
+  test('is `listed` with each test path once for `listTests`', async () => {
+    const context = {
+      config: makeProjectConfig(),
+      hasteFS: {getSize: () => 1},
+    };
     const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const getTestPaths = jest
+      .spyOn(SearchSource.prototype, 'getTestPaths')
+      .mockImplementation(async () => ({
+        tests: ['/a.test.js', '/b.test.js'].map(testPath => ({
+          context,
+          path: testPath,
+        })),
+      }));
 
     try {
-      await expect(run({listTests: true})).resolves.toEqual({
-        kind: 'completed',
-        results: expect.objectContaining({numTotalTests: 0}),
+      const outcome = await run({
+        contexts: [context, context],
+        listTests: true,
       });
+
+      expect(outcome).toEqual({
+        kind: 'listed',
+        testPaths: expect.arrayContaining(['/a.test.js', '/b.test.js']),
+      });
+      expect(outcome.testPaths).toHaveLength(2);
+      expect(consoleSpy).not.toHaveBeenCalled();
     } finally {
       consoleSpy.mockRestore();
+      getTestPaths.mockRestore();
     }
   });
 });
