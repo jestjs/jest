@@ -12,7 +12,8 @@ import type {Config} from '@jest/types';
 import {format as prettyFormat} from 'pretty-format';
 import copyPlainValues from './copyPlainValues';
 import loadConfig, {
-  type LoadConfigOptions,
+  type FromOptions,
+  checkFromOptions,
   loadPlainConfig,
 } from './loadConfig';
 import type {LoadedConfig, LoadedConfigs} from './loadConfigs';
@@ -33,8 +34,6 @@ const NORMALIZED_CONFIG = Symbol.for('jest.NormalizedConfig');
 
 const hasMark = (value: unknown, mark: symbol) =>
   typeof value === 'object' && value !== null && mark in value;
-
-type FromOptions = Pick<LoadConfigOptions, 'cwd' | 'setNodeEnv'>;
 
 /**
  * The configs that Jest runs with.
@@ -66,8 +65,9 @@ export class NormalizedConfig {
    */
   static async from(
     config: string | Config.InitialOptions | RawConfig | NormalizedConfig,
-    options?: FromOptions,
+    options: FromOptions = {},
   ): Promise<NormalizedConfig> {
+    checkFromOptions(options);
     if (NormalizedConfig.isNormalizedConfig(config)) {
       return config;
     }
@@ -161,14 +161,15 @@ export class RawConfig {
    */
   static async from(
     config: string | Config.InitialOptions | RawConfig,
-    {cwd, setNodeEnv}: FromOptions = {},
+    options: FromOptions = {},
   ): Promise<RawConfig> {
+    checkFromOptions(options);
     if (RawConfig.isRawConfig(config)) {
       return config;
     }
     return typeof config === 'string'
-      ? loadConfig({config, cwd, setNodeEnv})
-      : loadPlainConfig(config, {cwd, setNodeEnv});
+      ? loadConfig({...options, config})
+      : loadPlainConfig(config, options);
   }
 
   /** Also recognises a `RawConfig` of another copy of `jest-config`. */

@@ -123,6 +123,18 @@ function resolveDirectory(cwd = process.cwd()): string {
   return directory;
 }
 
+export type FromOptions = Pick<LoadConfigOptions, 'cwd' | 'setNodeEnv'>;
+
+export function checkFromOptions(options: FromOptions): void {
+  for (const name of Object.keys(options)) {
+    if (name !== 'cwd' && name !== 'setNodeEnv') {
+      throw new TypeError(
+        `Jest: \`${name}\` is not an option of \`from\`. The options are \`cwd\` and \`setNodeEnv\`.`,
+      );
+    }
+  }
+}
+
 function setMissingNodeEnv(): void {
   // The build replaces `process.env.NODE_ENV` with a string.
   const {env} = process;
@@ -171,7 +183,7 @@ export default async function loadConfig(
  */
 export async function loadPlainConfig(
   config: Config.InitialOptions,
-  options: Pick<LoadConfigOptions, 'cwd' | 'setNodeEnv'>,
+  options: FromOptions,
 ): Promise<RawConfig> {
   if (
     typeof config !== 'object' ||

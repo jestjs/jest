@@ -757,6 +757,19 @@ describe('from', () => {
     expect(rawConfig.source.globals).toEqual({value: 1});
   });
 
+  test.each([
+    ['RawConfig', RawConfig],
+    ['NormalizedConfig', NormalizedConfig],
+  ])('`%s.from` rejects an option it does not have', async (_, configClass) => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+
+    for (const config of [configPath, {}, rawConfig]) {
+      await expect(
+        configClass.from(config, {cwd: fixtures, overrides: {}} as never),
+      ).rejects.toThrow('`overrides` is not an option of `from`');
+    }
+  });
+
   test('rejects anything else, also a `NormalizedConfig`', async () => {
     const rawConfig = await loadConfig({cwd: fixtures});
     const normalizedConfig = await rawConfig.normalize();
