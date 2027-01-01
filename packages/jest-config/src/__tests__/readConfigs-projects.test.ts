@@ -9,7 +9,7 @@ import {tmpdir} from 'os';
 import * as path from 'path';
 import {glob} from 'glob';
 import * as fs from 'graceful-fs';
-import {readConfigs} from '../';
+import {readConfigs, readInitialOptions} from '../';
 
 const names = ['a', 'b', 'c'];
 let root: string;
@@ -33,6 +33,44 @@ beforeEach(() => {
 afterEach(() => {
   globSync.mockRestore();
   fs.rmSync(root, {force: true, recursive: true});
+});
+
+test('accepts a single glob or an array of globs in project testMatch', async () => {
+  const projects = [
+    {testMatch: '**/*.unit.js'},
+    {testMatch: ['**/*.integration.js', '!**/fixtures/**']},
+  ];
+  fs.writeFileSync(
+    path.join(root, 'jest.config.json'),
+    JSON.stringify({projects}),
+  );
+
+  const {configs} = await readConfigs({$0: '', _: []}, [root]);
+
+  expect(configs.map(config => config.testMatch)).toEqual([
+    ['**/*.unit.js'],
+    ['**/*.integration.js', '!**/fixtures/**'],
+  ]);
+});
+
+test('does not change the inline projects of a config file that Node.js caches', async () => {
+  const configPath = path.join(root, 'jest.config.js');
+  fs.writeFileSync(
+    configPath,
+    "module.exports = {projects: [{displayName: 'a'}, {rootDir: '<rootDir>/b'}]};",
+  );
+
+  const {configs} = await readConfigs({$0: '', _: []}, [root]);
+
+  expect(configs.map(config => config.rootDir)).toEqual([
+    root,
+    path.join(root, 'b'),
+  ]);
+  const {config} = await readInitialOptions(configPath);
+  expect(config.projects).toEqual([
+    {displayName: 'a'},
+    {rootDir: '<rootDir>/b'},
+  ]);
 });
 
 test('expands each project from the command line once', async () => {

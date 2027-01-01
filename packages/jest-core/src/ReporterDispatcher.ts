@@ -7,6 +7,7 @@
 
 import {
   CoverageReporter,
+  DefaultReporter,
   type Reporter,
   type ReporterOnStartOptions,
 } from '@jest/reporters';
@@ -53,6 +54,7 @@ export default class ReporterDispatcher {
     // Release memory if unused later.
     testResult.coverage = undefined;
     testResult.console = undefined;
+    testResult.v8Coverage = undefined;
   }
 
   async onTestFileStart(test: Test): Promise<void> {
@@ -117,6 +119,24 @@ export default class ReporterDispatcher {
     for (const reporter of this._reporters) {
       if (reporter.onRunComplete) {
         await reporter.onRunComplete(testContexts, results);
+      }
+    }
+  }
+
+  /**
+   * `DefaultReporter` wraps the output streams and keeps a timer until its
+   * `onRunComplete`, which an error from another reporter can skip.
+   */
+  releaseOutput(): void {
+    // The first reporter that wrapped the streams has the original ones.
+    for (const reporter of [...this._reporters].reverse()) {
+      if (reporter instanceof DefaultReporter) {
+        try {
+          // The `onRunComplete` of a subclass can be what threw the error.
+          DefaultReporter.prototype.onRunComplete.call(reporter);
+        } catch {
+          // The caller rethrows the error that ended the run.
+        }
       }
     }
   }

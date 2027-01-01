@@ -27,6 +27,7 @@ const formatTestResult = (
       endTime: now,
       message: testResult.failureMessage ?? testResult.testExecError.message,
       name: testResult.testFilePath,
+      retriedSetups: testResult.retriedSetups,
       startTime: now,
       status: 'failed',
       summary: '',
@@ -58,6 +59,7 @@ const formatTestResult = (
     endTime: testResult.perfStats.end,
     message: testResult.failureMessage ?? '',
     name: testResult.testFilePath,
+    retriedSetups: testResult.retriedSetups,
     startTime: testResult.perfStats.start,
     status: allTestsPassed
       ? allTestsExecuted

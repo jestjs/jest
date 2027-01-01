@@ -15,6 +15,7 @@ import {
 } from 'node:util';
 import chalk from 'chalk';
 import {ErrorWithStack, formatTime, invariant} from 'jest-util';
+import indentMessage from './indentMessage';
 import type {
   ConsoleBuffer,
   LogCounters,
@@ -71,7 +72,7 @@ export default class BufferedConsole extends Console {
     BufferedConsole.write(
       this._buffer,
       type,
-      '  '.repeat(this._groupDepth) + message,
+      indentMessage(message, this._groupDepth),
       3,
     );
   }

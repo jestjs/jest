@@ -372,7 +372,11 @@ export async function watchmanCrawl(options: CrawlerOptions): Promise<{
 
         let nextData: FileMetaData;
 
-        if (existingFileData && existingFileData[H.MTIME] === mtime) {
+        if (
+          existingFileData &&
+          existingFileData[H.MTIME] === mtime &&
+          existingFileData[H.SIZE] === size
+        ) {
           nextData = existingFileData;
         } else if (
           existingFileData &&
