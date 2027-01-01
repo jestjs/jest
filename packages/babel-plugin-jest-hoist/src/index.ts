@@ -1070,10 +1070,9 @@ function isObjectOfCallStatement(jestObject: NodePath): boolean {
 }
 
 // A check on the nodes, so that most statements get no paths. The root of
-// the call chain is `jest` or, in a file that imports `@jest/globals`, an import.
+// the call chain is `jest` or an import.
 function canBeCallOnJestObject(
   statement: NodePath<ExpressionStatement>,
-  importsJestGlobals: boolean,
 ): boolean {
   const {expression} = statement.node;
   let root: Node = expression;
@@ -1088,25 +1087,25 @@ function canBeCallOnJestObject(
       property.type === 'Identifier' && property.name in FUNCTIONS;
     root = root.callee.object;
   }
-  if (root === expression) {
-    return false;
-  }
-  if (root.type === 'MemberExpression') {
-    root = root.object;
-  }
+  // Inside a hoisted call, every use of `jest` goes through the getter.
   if (
-    root.type !== 'Identifier' ||
-    (root.name !== JEST_GLOBAL_NAME &&
-      !(
-        importsJestGlobals &&
-        statement.scope.getBinding(root.name)?.kind === 'module'
-      ))
+    root === expression ||
+    !(
+      hasHoistableFunction || filesWithHoistedJestExpressions.has(statement.hub)
+    )
   ) {
     return false;
   }
-  // Inside a hoisted call, every use of `jest` goes through the getter.
+  if (
+    root.type === 'MemberExpression' ||
+    root.type === 'OptionalMemberExpression'
+  ) {
+    root = root.object;
+  }
   return (
-    hasHoistableFunction || filesWithHoistedJestExpressions.has(statement.hub)
+    root.type === 'Identifier' &&
+    (root.name === JEST_GLOBAL_NAME ||
+      statement.scope.getBinding(root.name)?.kind === 'module')
   );
 }
 
@@ -1609,8 +1608,6 @@ function getPathsOfTarget(assigned: Node): Array<Array<string>> {
   return [];
 }
 
-// At the top of its block a statement runs above every statement next to it:
-// above their declarations, and above what the ones before it set.
 type VariableOfBlock = {
   isAboveOnly: boolean;
   position: number;
@@ -1735,6 +1732,8 @@ function getVariablesOfBlock(
   return ofBlock;
 }
 
+// At the top of its block a statement runs above every statement next to it:
+// above their declarations, and above what the ones before it set.
 function getSiblingVariables(
   statement: NodePath,
   getterName: string,
@@ -2037,7 +2036,6 @@ function takeAssignments(
 export default function jestHoist(babel: typeof babelCore): PluginObj<{
   declareJestGlobalsGetterIdentifier: () => Identifier;
   declareJestObjGetterIdentifier: () => Identifier;
-  importsJestGlobals: boolean;
   jestGlobalsGetterIdentifier?: Identifier;
   jestObjGetterIdentifier?: Identifier;
 }> {
@@ -2099,11 +2097,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
   return {
     pre({path: program}) {
-      this.importsJestGlobals = program.node.body.some(
-        statement =>
-          statement.type === 'ImportDeclaration' &&
-          statement.source.value === JEST_GLOBALS_MODULE_NAME,
-      );
       this.declareJestGlobalsGetterIdentifier = () => {
         if (this.jestGlobalsGetterIdentifier) {
           return this.jestGlobalsGetterIdentifier;
@@ -2144,7 +2137,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
     },
     visitor: {
       ExpressionStatement(exprStmt) {
-        if (!canBeCallOnJestObject(exprStmt, this.importsJestGlobals)) {
+        if (!canBeCallOnJestObject(exprStmt)) {
           return;
         }
         const jestGlobalsReferences: JestGlobalsReferences = {
@@ -2301,12 +2294,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             },
           },
         BlockStatement: {
-          // A skipped block gets no `exit`.
-          enter(path) {
-            if (hasNoHoistedNode(path)) {
-              path.skip();
-              return;
-            }
+          enter() {
             stack.push({calls: [], vars: []});
           },
           exit(path) {
@@ -2436,9 +2424,6 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
 
           // should be assert function, but it's not. So let's cast below
           varDecl.parentPath.assertVariableDeclaration();
-          // The move changes what the statements around the variable declare.
-          siblingVariables.clear();
-
           const declaration = varDecl.parent as VariableDeclaration;
           const exportPath = varDecl.parentPath.parentPath;
           const isExported = exportPath?.isExportNamedDeclaration() === true;
@@ -2467,6 +2452,8 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
             );
             if (assignments.length > 0) {
               statement.insertBefore(assignments);
+              // The new statements set what the declaration did.
+              siblingVariables.clear();
             }
             statement.remove();
             node.trailingComments = ownComments;
@@ -2478,6 +2465,7 @@ export default function jestHoist(babel: typeof babelCore): PluginObj<{
           const assignments = takeAssignments(declarator, t);
           if (assignments.length > 0) {
             varDecl.parentPath.insertAfter(assignments);
+            siblingVariables.clear();
           }
           varDecl.remove();
           const moved = t.variableDeclaration(declaration.kind, [declarator]);

@@ -87,6 +87,32 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Imports `jest` from `@jest/globals` under another name, for a file that
+// uses the global.
+function importJestObject({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      Program(program) {
+        program.unshiftContainer(
+          'body',
+          t.importDeclaration(
+            [t.importSpecifier(t.identifier('_jest'), t.identifier('jest'))],
+            t.stringLiteral('@jest/globals'),
+          ),
+        );
+        program.traverse({
+          ReferencedIdentifier(id) {
+            if (id.node.name === 'jest') {
+              id.replaceWith(t.identifier('_jest'));
+            }
+          },
+        });
+        program.scope.crawl();
+      },
+    },
+  };
+}
+
 // Replaces a function with a copy that has the same body, after the hoist
 // plugin has seen the statements in it.
 function replaceFunctionWithCopy({types: t}: typeof babelCore): PluginObj {
@@ -2073,6 +2099,30 @@ function defineTests({
           }
         `),
         error: /it holds other code than hoisted calls/,
+      },
+      'call on an import of `@jest/globals` that another plugin adds': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [importJestObject],
+        },
+        code: formatResult(`
+          require('x');
+
+          jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call on the `jest` object of a namespace import behind `?.`': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+          import a from 'a';
+
+          (JestGlobals?.jest).mock('a');
+        `),
+        formatResult,
+        snapshot: true,
       },
       'call and constant in a function that another plugin replaces': {
         babelOptions: {

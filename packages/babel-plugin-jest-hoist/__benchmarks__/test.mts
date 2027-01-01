@@ -13,8 +13,9 @@
  * run an empty plugin, so that this part of the time is known: in a file
  * without mocks, the plugin costs the difference.
  *
- * Each case runs with 10 and with 200 mocks. If the time per mock is clearly
- * higher at the larger size, a cost grows faster than the number of mocks.
+ * Each case runs with 10 and with 200 statements of its kind. If the time per
+ * statement is clearly higher at the larger size, a cost grows faster than
+ * the size of the file.
  *
  * To start the test, build the repo and run:
  *   node --allow-natives-syntax packages/babel-plugin-jest-hoist/__benchmarks__/test.mts

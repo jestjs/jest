@@ -161,6 +161,45 @@ if (useMock) {
 
 `;
 
+exports[`babel 7 babel-plugin-jest-hoist call on an import of \`@jest/globals\` that another plugin adds: call on an import of \`@jest/globals\` that another plugin adds 1`] = `
+
+require('x');
+
+jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest2} from '@jest/globals';
+_getJestObj().mock('a');
+function _getJestObj() {
+  return _jest2;
+}
+import {jest as _jest} from '@jest/globals';
+require('x');
+
+`;
+
+exports[`babel 7 babel-plugin-jest-hoist call on the \`jest\` object of a namespace import behind \`?.\`: call on the \`jest\` object of a namespace import behind \`?.\` 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import a from 'a';
+
+(JestGlobals?.jest).mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a');
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import a from 'a';
+
+`;
+
 exports[`babel 7 babel-plugin-jest-hoist call that reads a global in a class static block: call that reads a global in a class static block 1`] = `
 
 class Setup {
@@ -2806,6 +2845,45 @@ if (useMock) {
     require('x');
   });
 }
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist call on an import of \`@jest/globals\` that another plugin adds: call on an import of \`@jest/globals\` that another plugin adds 1`] = `
+
+require('x');
+
+jest.mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest2} from '@jest/globals';
+_getJestObj().mock('a');
+function _getJestObj() {
+  return _jest2;
+}
+import {jest as _jest} from '@jest/globals';
+require('x');
+
+`;
+
+exports[`babel 8 babel-plugin-jest-hoist call on the \`jest\` object of a namespace import behind \`?.\`: call on the \`jest\` object of a namespace import behind \`?.\` 1`] = `
+
+import * as JestGlobals from '@jest/globals';
+import a from 'a';
+
+(JestGlobals?.jest).mock('a');
+
+
+      ↓ ↓ ↓ ↓ ↓ ↓
+
+import {jest as _jest} from '@jest/globals';
+_getJestObj().mock('a');
+function _getJestObj() {
+  return _jest;
+}
+import * as JestGlobals from '@jest/globals';
+import a from 'a';
 
 `;
 
