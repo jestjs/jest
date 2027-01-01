@@ -55,8 +55,9 @@ export class NormalizedConfig {
   }
 
   /**
-   * Resolves with the normalized form of a config in any form. Everything else
-   * than a `NormalizedConfig` goes through `RawConfig.from`.
+   * Resolves with the normalized form of a config in any form. A
+   * `NormalizedConfig` is returned as it is, and all other forms go through
+   * `RawConfig.from`.
    */
   static async from(
     config: string | Config.InitialOptions | RawConfig | NormalizedConfig,
@@ -288,8 +289,11 @@ export class RawConfig {
     );
   }
 
-  /** The config as `globalConfig.projects` lists it. */
-  /** @internal */
+  /**
+   * The config as `globalConfig.projects` lists it.
+   *
+   * @internal
+   */
   private get _entry(): ProjectEntry {
     const {configPath, writtenOptions} = this._loadedConfig;
     return configPath ?? (writtenOptions as Config.InitialProjectOptions);

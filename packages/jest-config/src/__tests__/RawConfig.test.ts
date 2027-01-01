@@ -586,7 +586,10 @@ describe('from', () => {
 
   test.each([
     ['a path', async () => configPath],
-    ['options', async () => jest.requireActual(configPath)],
+    [
+      'options',
+      async () => jest.requireActual<Config.InitialOptions>(configPath),
+    ],
     ['a `RawConfig`', async () => loadConfig({cwd: fixtures})],
   ])('makes each form of config from %s', async (_, getConfig) => {
     const config = await getConfig();
@@ -646,6 +649,17 @@ describe('from', () => {
     expect(names(projectConfigs)).toEqual(['a', 'b']);
   });
 
+  test('uses the object as it is at the time of the call', async () => {
+    const options = {globals: {value: 1}};
+
+    const result = RawConfig.from(options, {cwd: root});
+    options.globals.value = 2;
+    const rawConfig = await result;
+
+    expect(rawConfig.options.globals).toEqual({value: 1});
+    expect(rawConfig.writtenOptions.globals).toEqual({value: 1});
+  });
+
   test('rejects anything else, also a `NormalizedConfig`', async () => {
     const rawConfig = await loadConfig({cwd: fixtures});
     const normalizedConfig = await rawConfig.normalize();
@@ -685,6 +699,25 @@ describe('with a second copy of `jest-config`', () => {
     expect(NormalizedConfig.isNormalizedConfig(normalizedConfig)).toBe(true);
     await expect(NormalizedConfig.from(rawConfig)).resolves.toMatchObject({
       projectConfigs: [{rootDir: fixtures}],
+    });
+  });
+
+  test('uses only the public members of a project of another version', async () => {
+    const rawConfig = await loadConfig({cwd: fixtures});
+    const project = {
+      [Symbol.for('jest.RawConfig')]: true,
+      configPath: path.join(root, 'jest.config.js'),
+      options: {displayName: 'other', rootDir: root},
+      projects: [],
+      writtenOptions: {displayName: 'other'},
+    };
+
+    rawConfig.projects = [project as unknown as RawConfig];
+    const {projectConfigs} = await rawConfig.normalize();
+
+    expect(projectConfigs[0]).toMatchObject({
+      displayName: {name: 'other'},
+      rootDir: root,
     });
   });
 

@@ -166,6 +166,7 @@ async function getTestEnvironments() {
 
 - `cwd`: the directory to load the config from, as if you started Jest there. A config file that calls `process.cwd()` still gets the directory of the current process. Relative paths in [`projects`](#projects-arraystring--projectconfig) are relative to it. The default is the current working directory.
 - `config`: a path to a config file. A relative path is relative to `cwd`.
+- `overrides`: an object with options that replace the same options in the config file and in every project, as command line options do. They are applied before [presets](#preset-string), so `setupFiles` of a preset, for example, is still added. Relative paths and `<rootDir>` resolve from the `rootDir` of each project. `id` is not allowed.
 
 Without `config`, Jest looks for a config in `cwd` and then in its parent directories, as it does on the command line. If a directory has more than one config, use `config`.
 
@@ -173,9 +174,10 @@ Without `config`, Jest looks for a config in `cwd` and then in its parent direct
 
 `loadConfig` resolves with a `RawConfig`, which has:
 
-- `options`: the options as they are written in the config file, without `projects`. It does not have the defaults or the options of a [preset](#preset-string).
-- `projects`: an array with a `RawConfig` for every project in `projects` of the config file. Jest expands the globs and loads the config files of the projects. It is empty if the config has no projects, or if it lists only itself. In the second case, the config stays a project when you add others.
-- `configPath`: the absolute path of the config file, which you cannot change. For a project that is an object in `projects`, it is the file that lists the project. If Jest finds a `package.json` and no config, it is the path of the `package.json`.
+- `options`: the options of the config file and of its [preset](#preset-string), with `overrides` and an absolute `rootDir`. It does not have the defaults, and it does not have `preset` and `projects`.
+- `projects`: an array with a `RawConfig` for every project in `projects` of the config file or of its preset. Jest expands the globs and loads the config files of the projects. It is empty if the config has no projects, or if it lists only itself. In the second case, the config stays a project when you add others.
+- `configPath`: the absolute path of the config file, which you cannot change. For a project that is an object in `projects`, it is the file that lists the project. If Jest finds a `package.json` and no config, it is the path of the `package.json`. It is `undefined` for a config that `RawConfig.from` made from an object.
+- `writtenOptions`: the options exactly as the config file has them, also `preset` and `projects`, and without `overrides`. They are for reading only and frozen, so change `options` instead. If the file exports a function, they are what the function returned. Class instances and functions in them are the ones of the config file, and are not frozen.
 - `normalize()`: resolves with the config that Jest would run with.
 
 You can change the options of the root config and of every project, and remove or add projects:
@@ -199,30 +201,52 @@ async function getConfigWithoutE2E() {
 ```
 
 - Projects do not inherit options from the root config, as in a config file. Change an option in every project that needs it.
-- To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options` has `projects`. To add a project, add the result of another `loadConfig` call. Its config cannot have `projects` of its own, and `projects` from its preset are ignored.
-- Paths follow the rules of the config file. A relative `rootDir` is relative to the directory of the file. In a project that is an object in `projects`, it is relative to `cwd`.
-- The projects that a preset adds are not in `rawConfig.projects`. `normalize` loads them, unless you add projects, which replace them.
+- To change the list of projects, change `rawConfig.projects`. `normalize` rejects if `rawConfig.options` has `projects`. To add a project, add the result of another `loadConfig` or `RawConfig.from` call. Its config cannot have projects of its own.
+- To use another preset, pass `preset` in `overrides`. `normalize` rejects if `rawConfig.options` has `preset`.
+- If you change `rootDir`, a relative path is relative to the directory of the config file. `<rootDir>` in the other options then is the new directory. The preset and the projects stay the ones that were loaded. To load them from another directory, pass `rootDir` in `overrides`.
 - `normalize` of a project in `rawConfig.projects` gives the config of that project alone, without `projects` in its config file.
 
 The changes do not reach the config file or the result of another `loadConfig` call, except for changes inside values that are not plain objects or arrays, such as class instances.
 
+### Other forms of a config
+
+`RawConfig.from(config, {cwd})` makes a `RawConfig` from a path to a config file or from an object with options. It returns a `RawConfig` as it is. An object is loaded as if it was the config file of `cwd`:
+
+```js
+const {RawConfig, loadConfig} = require('jest');
+
+async function addLintProject() {
+  const rawConfig = await loadConfig();
+
+  rawConfig.projects.push(
+    await RawConfig.from({displayName: 'lint', runner: 'jest-runner-eslint'}),
+  );
+
+  return rawConfig.normalize();
+}
+```
+
+`NormalizedConfig.from(config, {cwd})` takes the same forms and a `NormalizedConfig`, and resolves with a `NormalizedConfig`.
+
+A tool can have its own copy of Jest, whose classes are different ones. Use `RawConfig.isRawConfig(value)` and `NormalizedConfig.isNormalizedConfig(value)`, which also recognise the configs of another copy, and not `instanceof`.
+
 ### The normalized config
 
-`normalize` applies presets, fills in the defaults and resolves paths. Its result has two properties:
+`normalize` fills in the defaults and resolves paths and modules. It does not load config files or presets. It resolves with a `NormalizedConfig`, which has two properties:
 
 - `globalConfig`: the options for the whole run, such as `maxWorkers` and `reporters`.
 - `projectConfigs`: an array with the options of every project, such as `testEnvironment` and `transform`. Without projects, it has one entry.
 
 `projectConfigs` has the same order as `rawConfig.projects`, so the project at an index of one list is the project at the same index of the other. There are two exceptions:
 
-- If `rawConfig.projects` is empty, `projectConfigs` has the root config, or the projects of its preset.
+- If `rawConfig.projects` is empty, `projectConfigs` has the root config.
 - If the config file lists only itself and you add projects, the root config comes first, and the projects that you added follow.
 
 Reporters and test environments get objects of the same shape. The values are the ones of a run without command line options. The `seed` is an exception: it is a new random number for every call.
 
 The result is for reading. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config. It does not change if you change the `RawConfig` later. You can call `normalize` again to get a new result.
 
-`normalize` validates the options. It prints warnings to the console, as a run does, and rejects if an option is not valid. `loadConfig` only rejects if it cannot find or load a config file.
+`loadConfig` validates the options of the config files and `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed.
 
 Neither function changes `process.cwd()` or `process.env.NODE_ENV`. The `jest` command sets `NODE_ENV` to `test` if it has no value, so set it before you call `loadConfig` if your config depends on it.
 
