@@ -281,6 +281,15 @@ describe('getObjectSubset', () => {
 
       expect(getObjectSubset(object, subset)).toBe(object);
     });
+
+    test('boxed primitive', () => {
+      /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+      const object = new String('abc');
+      const subset = new String('ab');
+      /* eslint-enable */
+
+      expect(getObjectSubset(object, subset)).toBe(object);
+    });
   });
 
   describe('returns the subset instance if its property values are equal', () => {
@@ -763,6 +772,54 @@ describe('subsetEquality()', () => {
     test('returns undefined if subset is Map', () => {
       expect(subsetEquality({foo: 'bar'}, new Map())).toBeUndefined();
     });
+    test('returns false if subset is a boxed primitive and object is not', () => {
+      /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+      expect(subsetEquality({foo: 'bar'}, new Number(1))).toBe(false);
+      expect(subsetEquality({foo: 'bar'}, new String('a'))).toBe(false);
+      /* eslint-enable */
+    });
+  });
+
+  test('compares boxed primitives by value', () => {
+    /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+    expect(subsetEquality({a: new Number(1)}, {a: new Number(2)})).toBe(false);
+    expect(
+      subsetEquality({a: new Boolean(true)}, {a: new Boolean(false)}),
+    ).toBe(false);
+    expect(subsetEquality({a: new String('abc')}, {a: new String('ab')})).toBe(
+      false,
+    );
+    expect(subsetEquality({a: new Number(1)}, {a: new Number(1)})).toBe(true);
+    expect(subsetEquality({a: Object(1n)}, {a: Object(2n)})).toBe(false);
+    expect(subsetEquality({a: Object(1n)}, {a: Object(1n)})).toBe(true);
+    const symbol = Symbol('a');
+    expect(subsetEquality({a: Object(Symbol('a'))}, {a: Object(symbol)})).toBe(
+      false,
+    );
+    expect(subsetEquality({a: Object(symbol)}, {a: Object(symbol)})).toBe(true);
+    /* eslint-enable */
+  });
+
+  test('does not match a primitive against a boxed primitive', () => {
+    /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+    expect(subsetEquality({a: 1}, {a: new Number(1)})).toBe(false);
+    expect(subsetEquality({a: new Number(1)}, {a: 1})).toBe(false);
+    expect(subsetEquality({a: 'ab'}, {a: new String('ab')})).toBe(false);
+    expect(subsetEquality({a: new String('ab')}, {a: 'ab'})).toBe(false);
+    expect(subsetEquality({a: true}, {a: new Boolean(true)})).toBe(false);
+    expect(subsetEquality({a: 1n}, {a: Object(1n)})).toBe(false);
+    /* eslint-enable */
+  });
+
+  test('does not take an object with a Number toStringTag for a boxed number', () => {
+    class Tagged {
+      get [Symbol.toStringTag]() {
+        return 'Number';
+      }
+      constructor(public x: number) {}
+    }
+    expect(subsetEquality({a: new Tagged(1)}, {a: new Tagged(1)})).toBe(true);
+    expect(subsetEquality({a: new Tagged(1)}, {a: new Tagged(2)})).toBe(false);
   });
 });
 
