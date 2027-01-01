@@ -227,8 +227,16 @@ export type TestEvents = {
   'test-file-start': [Test];
   'test-file-success': [Test, TestResult];
   'test-file-failure': [Test, SerializableError];
-  'test-case-start': [string, Circus.TestCaseStartInfo];
-  'test-case-result': [string, TestCaseResult];
+  /**
+   * A runner should add the test that it was asked to run. The path doesn't say
+   * which project a test case belongs to if its file is in more than one.
+   */
+  'test-case-start': [string, Circus.TestCaseStartInfo, Test?];
+  /**
+   * A runner should add the test that it was asked to run. The path doesn't say
+   * which project a test case belongs to if its file is in more than one.
+   */
+  'test-case-result': [string, TestCaseResult, Test?];
 };
 
 export type TestFileEvent<T extends keyof TestEvents = keyof TestEvents> = (
