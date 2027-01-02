@@ -53,7 +53,8 @@ test.each([
 
 jestExpect.extend({
   async toBeEventually(received: Promise<unknown>, expected: unknown) {
-    return {message: () => '', pass: (await received) === expected};
+    const value = await received;
+    return {message: () => '', pass: value === expected};
   },
   async toFinish({promise}: {promise: Promise<unknown>}) {
     await promise;

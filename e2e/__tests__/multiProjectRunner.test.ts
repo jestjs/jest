@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
+import * as fs from 'graceful-fs';
 import {cleanup, extractSummary, sortLines, writeFiles} from '../Utils';
 import runJest, {getConfig} from '../runJest';
 
@@ -331,6 +332,26 @@ test('allows a single project', () => {
   expect(stderr).toContain('PASS __tests__/file1.test.js');
   expect(stderr).toContain('Test Suites: 1 passed, 1 total');
   expect(stdout).toBe('');
+  expect(exitCode).toBe(0);
+});
+
+test('runs a project that is a linked directory', () => {
+  writeFiles(DIR, {
+    'linked/__tests__/linked.test.js': "test('linked', () => {});",
+    'linked/jest.config.js': "module.exports = {displayName: 'LINKED'};",
+    'linked/main.js': "module.exports = {displayName: 'MAIN'};",
+    'linked/package.json': '{"main": "main.js"}',
+    'root/package.json': '{"jest": {"projects": ["<rootDir>/link"]}}',
+  });
+  fs.symlinkSync(
+    path.join(DIR, 'linked'),
+    path.join(DIR, 'root', 'link'),
+    'junction',
+  );
+
+  const {exitCode, stderr} = runJest(path.join(DIR, 'root'), ['--no-watchman']);
+
+  expect(stderr).toMatch('PASS LINKED');
   expect(exitCode).toBe(0);
 });
 

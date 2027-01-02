@@ -314,6 +314,82 @@ test('an interruption on bail resolves after a listener threw', async () => {
   await expect(interruption).resolves.toBeUndefined();
 });
 
+test.each([{serial: true}, {serial: false}])(
+  'emits test case events with their own test if a file is in two projects, serial=$serial',
+  async ({serial}) => {
+    const tests = ['first', 'second'].map(id => ({
+      context: {
+        config: makeProjectConfig({id}),
+        moduleMap: {toJSON: jest.fn()},
+      } as unknown as TestContext,
+      path: './shared.test.js',
+    }));
+    const start = {
+      ancestorTitles: [],
+      fullName: 'a',
+      mode: undefined,
+      title: 'a',
+    };
+    const result = {
+      ancestorTitles: [],
+      failureDetails: [],
+      failureMessages: [],
+      fullName: 'a',
+      numPassingAsserts: 0,
+      status: 'passed' as const,
+      title: 'a',
+    };
+    for (const {path} of tests) {
+      if (serial) {
+        jest
+          .mocked(runTest)
+          .mockImplementationOnce(
+            async (
+              _path,
+              _globalConfig,
+              _config,
+              _resolver,
+              _context,
+              send,
+            ) => {
+              await send!('test-case-start', [path, start]);
+              await send!('test-case-result', [path, result]);
+              return createEmptyTestResult();
+            },
+          );
+      } else {
+        mockWorkerFarm.worker.mockImplementationOnce(() =>
+          Object.assign(Promise.resolve(createEmptyTestResult()), {
+            UNSTABLE_onCustomMessage(listener: (message: unknown) => void) {
+              listener(['test-case-start', [path, start]]);
+              listener(['test-case-result', [path, result]]);
+            },
+          }),
+        );
+      }
+    }
+    const runner = new TestRunner(makeGlobalConfig({maxWorkers: 2}), {});
+    const started: Array<unknown> = [];
+    const finished: Array<unknown> = [];
+    runner.on('test-case-start', event => {
+      started.push(event[2]);
+    });
+    runner.on('test-case-result', event => {
+      finished.push(event[2]);
+    });
+
+    await runner.runTests(tests, new TestWatcher({isWatchMode: false}), {
+      serial,
+    });
+
+    for (const emitted of [started, finished]) {
+      expect(emitted).toHaveLength(2);
+      expect(emitted[0]).toBe(tests[0]);
+      expect(emitted[1]).toBe(tests[1]);
+    }
+  },
+);
+
 test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 1, watch: false});
   const config = makeProjectConfig({rootDir: '/path/'});

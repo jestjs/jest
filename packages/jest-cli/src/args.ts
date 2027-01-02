@@ -527,7 +527,8 @@ export const options: {[key: string]: Options} = {
   openHandlesTimeout: {
     description:
       'Print a warning about probable open handles if Jest does not exit ' +
-      'cleanly after this number of milliseconds. `0` to disable.',
+      'cleanly after this number of milliseconds, and exit if it is still ' +
+      'running 10 seconds later. `0` to disable.',
     requiresArg: true,
     type: 'number',
   },

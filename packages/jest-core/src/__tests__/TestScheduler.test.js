@@ -556,6 +556,45 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 
     spyCreateScriptTransformer.mockRestore();
   });
+
+  const circular = {code: 42};
+  circular.self = circular;
+  const files = Array.from({length: 50}, (_, index) => `file-${index}.js`);
+  const longCircular = {files};
+  longCircular.self = longCircular;
+
+  test.each([
+    ['a bigint', 1n, '1n'],
+    ['a symbol', Symbol('failed'), 'Symbol(failed)'],
+    ['a function', function failed() {}, '[Function: failed]'],
+    [
+      'a circular object',
+      circular,
+      '<ref *1> { code: 42, self: [Circular *1] }',
+    ],
+    [
+      'a long circular object',
+      longCircular,
+      `<ref *1> { files: [ '${files.join("', '")}' ], self: [Circular *1] }`,
+    ],
+  ])(
+    'ends the run if the runner throws %s',
+    async (_description, error, message) => {
+      mockSerialRunner.runTests.mockImplementationOnce(() => {
+        throw error;
+      });
+
+      await expect(
+        scheduler.scheduleTests([t], new TestWatcher({isWatchMode: false})),
+      ).rejects.toBe(error);
+
+      expect(mockReporter.onRunComplete).toHaveBeenCalledTimes(1);
+      const [, {runExecError}] = mockReporter.onRunComplete.mock.calls[0];
+      expect(runExecError.message).toBe(message);
+      expect(runExecError.stack).toContain(message);
+    },
+  );
+
   test.each`
     watchMode | isInterrupted | hasExecError
     ${false}  | ${false}      | ${true}
@@ -1019,6 +1058,49 @@ test('reports test cases with the context of their own project if projects share
       ['./first.js', 'first'],
       ['./second.js', 'second'],
     ]);
+  }
+});
+
+test('reports test cases with the context of their own project if a file is in two projects', async () => {
+  const scheduler = await createTestScheduler(makeGlobalConfig(), {});
+  const onTestCaseStart = jest.fn();
+  const onTestCaseResult = jest.fn();
+  scheduler.addReporter({onTestCaseResult, onTestCaseStart});
+  const tests = ['first', 'second'].map(id => ({
+    context: {
+      config: makeProjectConfig({
+        id,
+        runner: 'jest-runner-emitting-tests',
+        transform: [],
+      }),
+      hasteFS: {matchFiles: jest.fn(() => [])},
+    },
+    path: './shared.js',
+  }));
+  const listeners = new Map();
+  const runner = {
+    on(name, listener) {
+      listeners.set(name, listener);
+      return () => listeners.delete(name);
+    },
+    async runTests(tests) {
+      for (const test of tests) {
+        await listeners.get('test-case-start')([test.path, {}, test]);
+        await listeners.get('test-case-result')([test.path, {}, test]);
+      }
+    },
+    supportsEventEmitters: true,
+  };
+  jest.doMock('jest-runner-emitting-tests', () => jest.fn(() => runner), {
+    virtual: true,
+  });
+
+  await scheduler.scheduleTests(tests, new TestWatcher({isWatchMode: false}));
+
+  for (const reporterMethod of [onTestCaseStart, onTestCaseResult]) {
+    expect(
+      reporterMethod.mock.calls.map(([{context}]) => context.config.id),
+    ).toEqual(['first', 'second']);
   }
 });
 

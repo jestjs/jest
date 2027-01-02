@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {inspect} from 'node:util';
 import chalk from 'chalk';
 import {GITHUB_ACTIONS} from 'ci-info';
 import {
@@ -42,6 +43,7 @@ import {ErrorWithStack, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
 import TestRunnerEvents, {type TestEventSource} from './TestRunnerEvents';
+import addReporterPathToError from './lib/addReporterPathToError';
 import {shouldRunInBand} from './testSchedulerHelper';
 
 // Env vars that indicate the process is running inside an AI coding agent.
@@ -455,11 +457,8 @@ class TestScheduler {
       this.addReporter(
         new Reporter(this._globalConfig, options, this._context),
       );
-    } catch (error: any) {
-      error.message = `An error occurred while adding the reporter at path "${chalk.bold(
-        reporter,
-      )}".\n${error instanceof Error ? error.message : ''}`;
-      throw error;
+    } catch (error) {
+      throw addReporterPathToError(error, reporter);
     }
   }
 }
@@ -500,6 +499,17 @@ const strToError = (errString: string): SerializableError => {
   return {message, stack: error.stack || ''};
 };
 
+const stringify = (value: unknown): string => {
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    // For example a circular object or a `BigInt`.
+  }
+  // On one line, because `strToError` only keeps the first line.
+  return json ?? inspect(value, {breakLength: Infinity, compact: true});
+};
+
 const buildExecError = (err: unknown): SerializableError => {
   if (typeof err === 'string' || err == null) {
     return strToError(err || 'Error');
@@ -511,5 +521,5 @@ const buildExecError = (err: unknown): SerializableError => {
     }
     return strToError(anyErr.message);
   }
-  return strToError(JSON.stringify(err));
+  return strToError(stringify(err));
 };

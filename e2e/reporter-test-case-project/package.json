@@ -1,0 +1,17 @@
+{
+  "jest": {
+    "projects": [
+      {
+        "displayName": "first",
+        "testEnvironment": "node"
+      },
+      {
+        "displayName": "second",
+        "testEnvironment": "node"
+      }
+    ],
+    "reporters": [
+      "<rootDir>/reporter.js"
+    ]
+  }
+}
