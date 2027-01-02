@@ -1,0 +1,8 @@
+{
+  "jest": {
+    "reporters": [
+      "default",
+      "<rootDir>/reporter.ts"
+    ]
+  }
+}

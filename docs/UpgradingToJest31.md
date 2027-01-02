@@ -292,6 +292,20 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+### Custom reporters are transformed
+
+Jest now applies [`transform`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to custom [`reporters`](/docs/configuration#reporters-arraymodulename--modulename-options), as it does to `globalSetup`, `runner` and `testEnvironment`. Reporters in `node_modules` are not transformed by default. A reporter in a linked package, such as a workspace, can be transformed, because Jest normally uses its real path, which is outside `node_modules`.
+
+A reporter that Node could load by itself can now fail, for example:
+
+- a TypeScript reporter, if `babel-jest` has no TypeScript preset
+- an ES module in a `.js` file that uses `import.meta` or top-level `await`, if your transformer turns it into CommonJS
+- a reporter, or a file it loads with `require`, that matches a transformer with only `processAsync`
+
+Line numbers in a reporter's stack traces can now be those of the transformed code.
+
+To leave a reporter and the files it loads untransformed, add the reporter's resolved path to [`transformIgnorePatterns`](/docs/configuration#transformignorepatterns-arraystring). Keep `/node_modules/` in the list, because your value replaces the default.
+
 ### More files in `babel` coverage
 
 With `coverageProvider: 'babel'`, coverage includes every file your config selects. Jest 30 left out these files:

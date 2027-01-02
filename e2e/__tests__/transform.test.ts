@@ -281,6 +281,30 @@ describe('transform-testrunner', () => {
   });
 });
 
+describe('transform-reporter', () => {
+  const dir = path.resolve(__dirname, '../transform/transform-reporter');
+
+  it('should transform a custom reporter', () => {
+    const {exitCode, stderr, stdout} = runJest(dir, [
+      '--no-cache',
+      '--maxWorkers=2',
+    ]);
+    expect(stderr).toMatch(/PASS/);
+    expect(exitCode).toBe(0);
+    expect(stdout).toBe('Custom reporter ran with a transformed dependency');
+  });
+
+  it('should transform a custom reporter when no tests run', () => {
+    const {exitCode, stdout} = runJest(dir, [
+      '--no-cache',
+      '--passWithNoTests',
+      'no-such-test',
+    ]);
+    expect(stdout).toMatch('Custom reporter ran with a transformed dependency');
+    expect(exitCode).toBe(0);
+  });
+});
+
 describe('esm-transformer', () => {
   const dir = path.resolve(__dirname, '../transform/esm-transformer');
 

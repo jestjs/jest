@@ -32,6 +32,7 @@ import {
   copyAsUnpacked,
   makeEmptyAggregatedTestResult,
 } from '@jest/test-result';
+import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
 import {formatExecError, separateMessageFromStack} from 'jest-message-util';
 import type {TestRunnerContext} from 'jest-runner';
@@ -88,11 +89,13 @@ export type TestSchedulerContext = ReporterContext & TestRunnerContext;
 export async function createTestScheduler(
   globalConfig: Config.GlobalConfig,
   context: TestSchedulerContext,
+  projectConfigs: ReadonlyArray<Config.ProjectConfig> = [],
 ): Promise<TestScheduler> {
   return new TestScheduler(
     globalConfig,
     context,
     new TestRunnerEvents(globalConfig, context),
+    projectConfigs,
   );
 }
 
@@ -101,16 +104,19 @@ class TestScheduler {
   private readonly _dispatcher: ReporterDispatcher;
   private readonly _eventSource: TestEventSource;
   private readonly _globalConfig: Config.GlobalConfig;
+  private readonly _projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 
   constructor(
     globalConfig: Config.GlobalConfig,
     context: TestSchedulerContext,
     eventSource: TestEventSource,
+    projectConfigs: ReadonlyArray<Config.ProjectConfig>,
   ) {
     this._context = context;
     this._dispatcher = new ReporterDispatcher();
     this._eventSource = eventSource;
     this._globalConfig = globalConfig;
+    this._projectConfigs = projectConfigs;
   }
 
   addReporter(reporter: Reporter): void {
@@ -403,6 +409,27 @@ class TestScheduler {
       [detectAgent() ? 'agent' : 'default', {}],
     ];
     let summaryOptions: SummaryReporterOptions | null = null;
+    let transformer: ReturnType<typeof createScriptTransformer> | undefined;
+    let ignorePatternsRegExp: RegExp | undefined;
+    const projectConfig =
+      this._projectConfigs.find(
+        ({rootDir}) => rootDir === this._globalConfig.rootDir,
+      ) ?? this._projectConfigs.at(0);
+    const getTransformer = (reporter: string) => {
+      if (!projectConfig || projectConfig.transform.length === 0) {
+        return;
+      }
+
+      const {transformIgnorePatterns} = projectConfig;
+      if (transformIgnorePatterns.length > 0) {
+        ignorePatternsRegExp ??= new RegExp(transformIgnorePatterns.join('|'));
+        if (ignorePatternsRegExp.test(reporter)) {
+          return;
+        }
+      }
+
+      return (transformer ??= createScriptTransformer(projectConfig));
+    };
 
     for (const [reporter, options] of reporters) {
       switch (reporter) {
@@ -429,7 +456,7 @@ class TestScheduler {
           summaryOptions = options;
           break;
         default:
-          await this._addCustomReporter(reporter, options);
+          await this._addCustomReporter(reporter, options, getTransformer);
       }
     }
 
@@ -449,10 +476,17 @@ class TestScheduler {
   private async _addCustomReporter(
     reporter: string,
     options: Record<string, unknown>,
+    getTransformer: (
+      reporter: string,
+    ) => ReturnType<typeof createScriptTransformer> | undefined,
   ) {
     try {
-      const Reporter =
-        await requireOrImportModule<ReporterConstructor>(reporter);
+      const transformer = await getTransformer(reporter);
+      const Reporter = transformer
+        ? await transformer.requireAndTranspileModule<ReporterConstructor>(
+            reporter,
+          )
+        : await requireOrImportModule<ReporterConstructor>(reporter);
 
       this.addReporter(
         new Reporter(this._globalConfig, options, this._context),
