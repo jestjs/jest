@@ -2517,20 +2517,23 @@ describe('openHandlesTimeout', () => {
   });
 
   // Node would run the timer after 1 ms.
-  it.each([-1, NaN, Infinity, 2 ** 31])('throws for %p', async timeout => {
-    const message = 'must be a number of milliseconds from 0 to 2147483647.';
-    await expect(
-      normalize(
-        {openHandlesTimeout: timeout, rootDir: '/root/'},
-        {} as Config.Argv,
-      ),
-    ).rejects.toThrow(message);
-    await expect(
-      normalize({rootDir: '/root/'}, {
-        openHandlesTimeout: timeout,
-      } as unknown as Config.Argv),
-    ).rejects.toThrow(message);
-  });
+  it.each([-1, NaN, Infinity, 2 ** 31, null as unknown as number])(
+    'throws for %p',
+    async timeout => {
+      const message = 'must be a number of milliseconds from 0 to 2147483647.';
+      await expect(
+        normalize(
+          {openHandlesTimeout: timeout, rootDir: '/root/'},
+          {} as Config.Argv,
+        ),
+      ).rejects.toThrow(message);
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          openHandlesTimeout: timeout,
+        } as unknown as Config.Argv),
+      ).rejects.toThrow(message);
+    },
+  );
 });
 
 describe('testTimeout', () => {
