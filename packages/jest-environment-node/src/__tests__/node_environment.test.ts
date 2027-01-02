@@ -132,8 +132,9 @@ describe('globals cleanup', () => {
     ['off', 'on', 0],
     ['on', 'off', 1],
     // `soft` keeps the property, but reading it warns.
-    ['on', undefined, 1],
-    ['off', undefined, 1],
+    ['on', 'soft', 1],
+    ['off', 'soft', 1],
+    ['off', undefined, 0],
   ])(
     'after a file in %s mode, uses the %s mode of the next file',
     async (first, second, remaining) => {
@@ -152,7 +153,7 @@ describe('globals cleanup', () => {
 
         expect(Object.keys(value)).toHaveLength(remaining);
         void value.foo;
-        expect(emitWarning).toHaveBeenCalledTimes(second === undefined ? 1 : 0);
+        expect(emitWarning).toHaveBeenCalledTimes(second === 'soft' ? 1 : 0);
       } finally {
         emitWarning.mockRestore();
       }

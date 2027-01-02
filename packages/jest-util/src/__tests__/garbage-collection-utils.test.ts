@@ -116,8 +116,8 @@ describe('initializeGarbageCollectionUtils', () => {
     globalObject = {} as typeof globalThis;
   });
 
-  it('defaults to soft when no mode is given', () => {
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
+  it('defaults to on when no mode is given', () => {
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
   });
 
   it('replaces the initialized mode', () => {
@@ -127,8 +127,8 @@ describe('initializeGarbageCollectionUtils', () => {
     expect(initializeGarbageCollectionUtils(globalObject, 'off')).toBe('off');
     expect(Reflect.get(globalObject, mode)).toBe('off');
 
-    expect(initializeGarbageCollectionUtils(globalObject)).toBe('soft');
-    expect(Reflect.get(globalObject, mode)).toBe('soft');
+    expect(initializeGarbageCollectionUtils(globalObject)).toBe('on');
+    expect(Reflect.get(globalObject, mode)).toBe('on');
   });
 });
 

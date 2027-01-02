@@ -21,7 +21,7 @@ Key members every environment must provide:
 
 **`GlobalsCleaner`**: Remembers the values that are on `global` at the end of the constructor. At teardown, it cleans up the values that aren't among them. This is how the built-ins and Jest's own globals survive while user-created globals are cleaned up. A value that a test overwrote or deleted before teardown isn't cleaned up.
 
-**`globalsCleanup`**: `testEnvironmentOptions.globalsCleanup: 'on' | 'soft' | 'off'`. `'on'` deletes the properties of tracked globals at teardown, `'soft'` (default) instead wraps them in accessors that emit a `JEST-01` deprecation warning, but leaves arrays as they are, `'off'` disables cleanup. Each environment uses its own mode, so test files with different modes can run in the same worker. `Symbol.for('$$jest-deletion-mode')` on the worker's `globalThis` only holds the mode of the last environment that was created.
+**`globalsCleanup`**: `testEnvironmentOptions.globalsCleanup: 'on' | 'soft' | 'off'`. `'on'` (default) deletes the properties of tracked globals at teardown, `'soft'` instead wraps them in accessors that emit a `JEST-01` deprecation warning, but leaves arrays as they are, `'off'` disables cleanup. Each environment uses its own mode, so test files with different modes can run in the same worker. `Symbol.for('$$jest-deletion-mode')` on the worker's `globalThis` only holds the mode of the last environment that was created.
 
 **Storage globals** (`localStorage`/`sessionStorage`): Installed as passthrough getters on Node 25+ to avoid warnings and keep `GlobalsCleaner` away from them.
 

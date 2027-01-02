@@ -173,6 +173,25 @@ The option also gave each module the value that a global had when the module was
 
 ## Test Runner Behavior Changes
 
+### Globals are deleted between test files
+
+`testEnvironmentOptions.globalsCleanup` now defaults to `'on'`. When a test file finishes, Jest deletes the properties of the objects that the file put on the global scope. Code that reads such a property after its test file finished gets `undefined`.
+
+Jest 30 defaulted to `'soft'`, which kept the properties and emitted a `JEST-01` deprecation warning on access. It did not warn about most objects that a test file creates itself, such as plain objects, arrays and class instances, so a suite without warnings can still be affected.
+
+To find the code that reads these properties, set `globalsCleanup` to `'soft'` and look for the warning. `'soft'` does not warn about arrays, but `'on'` empties them. Release the reference that the warning names, or turn the cleanup off:
+
+```js
+const {defineConfig} = require('jest');
+
+module.exports = defineConfig({
+  testEnvironment: 'node',
+  testEnvironmentOptions: {
+    globalsCleanup: 'off',
+  },
+});
+```
+
 ### The global object in `jest-environment-node`
 
 Tests now run with an ordinary global object, like the one in Node itself. Reading a global is much faster, and assigning to a variable that was never declared throws a `ReferenceError` in strict mode, as it does outside of Jest. To fix such an error, declare the variable or set it on `globalThis`. On Node 26, Jest 30 already threw this error. On older Node versions, it created a global.

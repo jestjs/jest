@@ -10,6 +10,6 @@ import runJest from '../runJest';
 test('each test file uses its own `globalsCleanup` mode', () => {
   const {exitCode, stdout} = runJest('globals-cleanup-mode', ['--runInBand']);
 
-  expect(stdout).toBe('default: warns\noff: kept\non: deleted');
+  expect(stdout).toBe('default: deleted\noff: kept\non: deleted\nsoft: warns');
   expect(exitCode).toBe(0);
 });
