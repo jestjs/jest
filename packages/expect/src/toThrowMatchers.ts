@@ -581,11 +581,16 @@ const formatStack = (thrown: Thrown | null) => {
 
 function createMessageAndCause(error: Error) {
   if (error.cause) {
-    const seen = new WeakSet();
-    return JSON.stringify(buildSerializeError(error), (_, value) => {
+    const ancestors: Array<object> = [];
+    return JSON.stringify(buildSerializeError(error), function (_, value) {
       if (isObject(value)) {
-        if (seen.has(value)) return;
-        seen.add(value); // stop circular references
+        // The replacer's `this` is the parent. Siblings can share a value
+        // without forming a cycle.
+        while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+          ancestors.pop();
+        }
+        if (ancestors.includes(value)) return;
+        ancestors.push(value);
       }
       if (typeof value === 'bigint' || value === undefined) {
         return String(value);

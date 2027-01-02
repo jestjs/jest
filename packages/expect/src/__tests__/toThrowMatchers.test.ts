@@ -358,6 +358,39 @@ describe('toThrow', () => {
         }).not.toThrow(expected);
       });
 
+      test('matches shared cause fields by value', () => {
+        const timeout = {code: 'TIMEOUT'};
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {initial: timeout, retry: timeout},
+          });
+        }).toThrow(
+          new Error('request failed', {
+            cause: {initial: {code: 'TIMEOUT'}, retry: {code: 'TIMEOUT'}},
+          }),
+        );
+      });
+
+      test('does not match a missing cause field that shares its value', () => {
+        const timeout = {code: 'TIMEOUT'};
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {initial: timeout, retry: timeout},
+          });
+        }).not.toThrow(
+          new Error('request failed', {cause: {initial: timeout}}),
+        );
+      });
+
+      test('handles a cycle inside a cause field', () => {
+        const detail: Record<string, unknown> = {code: 'TIMEOUT'};
+        detail.self = detail;
+        const error = new Error('request failed', {cause: {detail}});
+        jestExpect(() => {
+          throw error;
+        }).toThrow(error);
+      });
+
       test('matches an error that is its own cause', () => {
         const error = new Error('outer');
         error.cause = error;
