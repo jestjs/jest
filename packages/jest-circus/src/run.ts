@@ -23,6 +23,7 @@ import {
 } from './testExecutionContext';
 import {RETRY_IMMEDIATELY, RETRY_TIMES, WAIT_BEFORE_RETRY} from './types';
 import {
+  GeneratorFunctionError,
   addErrorToEachTestUnderDescribe,
   callAsyncCircusFn,
   getAllHooksForDescribe,
@@ -605,7 +606,8 @@ const _callCircusTest = async (
       await dispatch({name: 'test_fn_success', test});
     }
   } catch (error) {
-    if (test.failing) {
+    // `test.failing` expects its body to fail, but this body never ran.
+    if (test.failing && !(error instanceof GeneratorFunctionError)) {
       await dispatch({name: 'test_fn_success', test});
     } else {
       await dispatch({error, name: 'test_fn_failure', test});

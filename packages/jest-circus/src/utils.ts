@@ -6,8 +6,7 @@
  */
 
 import * as path from 'node:path';
-import co from 'co';
-import isGeneratorFn from 'is-generator-fn';
+import {isGeneratorObject} from 'node:util/types';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
 import type {Status, TestCaseResult} from '@jest/test-result';
@@ -28,16 +27,18 @@ import {getTestExecutionContext} from './testExecutionContext';
 
 const stackUtils = new StackUtils({cwd: 'A path that does not exist'});
 
+export class GeneratorFunctionError extends Error {
+  constructor(isHook: boolean) {
+    super(
+      `${isHook ? 'Hooks' : 'Tests'} cannot be generator functions. Use an async function instead.`,
+    );
+  }
+}
+
 const jestEachBuildDir = slash(path.dirname(require.resolve('jest-each')));
 
 function takesDoneCallback(fn: Circus.AsyncFn): fn is Global.DoneTakingTestFn {
   return fn.length > 0;
-}
-
-function isGeneratorFunction(
-  fn: Global.PromiseReturningTestFn | Global.GeneratorReturningTestFn,
-): fn is Global.GeneratorReturningTestFn {
-  return isGeneratorFn(fn);
 }
 
 export const makeDescribe = (
@@ -287,23 +288,29 @@ export const callAsyncCircusFn = (
 
       returnedValue = fn.call(testContext, done);
 
+      if (isGeneratorObject(returnedValue)) {
+        reject(new GeneratorFunctionError(isHook));
+      }
+
       return;
     }
 
     let returnedValue: Global.TestReturnValue;
-    if (isGeneratorFunction(fn)) {
-      returnedValue = co.wrap(fn).call(testContext);
-    } else {
-      try {
-        returnedValue = fn.call(testContext);
-      } catch (error) {
-        reject(error);
-        return;
-      }
+    try {
+      returnedValue = fn.call(testContext);
+    } catch (error) {
+      reject(error);
+      return;
     }
 
     if (isPromise(returnedValue)) {
       returnedValue.then(() => resolve(), reject);
+      return;
+    }
+
+    // The body of a generator function hasn't run at this point.
+    if (isGeneratorObject(returnedValue)) {
+      reject(new GeneratorFunctionError(isHook));
       return;
     }
 

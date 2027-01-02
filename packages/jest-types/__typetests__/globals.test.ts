@@ -54,7 +54,7 @@ test(testName, done => {
 
 expect(beforeAll(fn)).type.toBe<void>();
 expect(beforeAll(asyncFn)).type.toBe<void>();
-expect(beforeAll(genFn)).type.toBe<void>();
+expect(beforeAll(genFn)).type.toRaiseError();
 expect(
   beforeAll(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -63,7 +63,7 @@ expect(
 
 expect(beforeAll(fn, timeout)).type.toBe<void>();
 expect(beforeAll(asyncFn, timeout)).type.toBe<void>();
-expect(beforeAll(genFn, timeout)).type.toBe<void>();
+expect(beforeAll(genFn, timeout)).type.toRaiseError();
 expect(
   beforeAll(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -88,7 +88,7 @@ expect(
 
 expect(beforeEach(fn)).type.toBe<void>();
 expect(beforeEach(asyncFn)).type.toBe<void>();
-expect(beforeEach(genFn)).type.toBe<void>();
+expect(beforeEach(genFn)).type.toRaiseError();
 expect(
   beforeEach(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -97,7 +97,7 @@ expect(
 
 expect(beforeEach(fn, timeout)).type.toBe<void>();
 expect(beforeEach(asyncFn, timeout)).type.toBe<void>();
-expect(beforeEach(genFn, timeout)).type.toBe<void>();
+expect(beforeEach(genFn, timeout)).type.toRaiseError();
 expect(
   beforeEach(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -122,7 +122,7 @@ expect(
 
 expect(afterAll(fn)).type.toBe<void>();
 expect(afterAll(asyncFn)).type.toBe<void>();
-expect(afterAll(genFn)).type.toBe<void>();
+expect(afterAll(genFn)).type.toRaiseError();
 expect(
   afterAll(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -131,7 +131,7 @@ expect(
 
 expect(afterAll(fn, timeout)).type.toBe<void>();
 expect(afterAll(asyncFn, timeout)).type.toBe<void>();
-expect(afterAll(genFn, timeout)).type.toBe<void>();
+expect(afterAll(genFn, timeout)).type.toRaiseError();
 expect(
   afterAll(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -156,7 +156,7 @@ expect(
 
 expect(afterEach(fn)).type.toBe<void>();
 expect(afterEach(asyncFn)).type.toBe<void>();
-expect(afterEach(genFn)).type.toBe<void>();
+expect(afterEach(genFn)).type.toRaiseError();
 expect(
   afterEach(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -165,7 +165,7 @@ expect(
 
 expect(afterEach(fn, timeout)).type.toBe<void>();
 expect(afterEach(asyncFn, timeout)).type.toBe<void>();
-expect(afterEach(genFn, timeout)).type.toBe<void>();
+expect(afterEach(genFn, timeout)).type.toRaiseError();
 expect(
   afterEach(done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -190,7 +190,7 @@ expect(
 
 expect(test(testName, fn)).type.toBe<void>();
 expect(test(testName, asyncFn)).type.toBe<void>();
-expect(test(testName, genFn)).type.toBe<void>();
+expect(test(testName, genFn)).type.toRaiseError();
 expect(
   test(testName, done => {
     expect(done).type.toBe<Global.DoneFn>();
@@ -199,7 +199,7 @@ expect(
 
 expect(test(testName, fn, timeout)).type.toBe<void>();
 expect(test(testName, asyncFn, timeout)).type.toBe<void>();
-expect(test(testName, genFn, timeout)).type.toBe<void>();
+expect(test(testName, genFn, timeout)).type.toRaiseError();
 expect(
   test(
     testName,

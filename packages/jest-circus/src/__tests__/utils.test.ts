@@ -195,26 +195,28 @@ test('keeps the message of an unhandled rejection that is not an error', () => {
   ]);
 });
 
-test('a generator test body receives the shared test context', async () => {
-  const rootDescribe = makeDescribe(ROOT_DESCRIBE_BLOCK_NAME);
-  const testContext = {fromHook: 'hook value'};
-  let sawSharedContext = false;
+test.each([
+  [false, 'Tests cannot be generator functions'],
+  [true, 'Hooks cannot be generator functions'],
+])('rejects a generator function (hook: %p)', async (isHook, message) => {
+  const body = jest.fn();
   const circusTest = makeTest(
-    function* (this: Circus.TestContext) {
-      sawSharedContext = this === testContext;
+    function* () {
+      body();
     } as unknown as Circus.TestFn,
     undefined,
     false,
     'generator test',
-    rootDescribe,
+    makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
     undefined,
     new Error('async error'),
     false,
   );
 
-  await callAsyncCircusFn(circusTest, testContext, {isHook: false});
-
-  expect(sawSharedContext).toBe(true);
+  await expect(callAsyncCircusFn(circusTest, {}, {isHook})).rejects.toThrow(
+    message,
+  );
+  expect(body).not.toHaveBeenCalled();
 });
 
 test('a late done callback does not affect a later invocation', async () => {

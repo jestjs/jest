@@ -26,8 +26,6 @@
     "@jest/types": "workspace:*",
     "@types/node": "*",
     "chalk": "^4.1.2",
-    "co": "^4.6.0",
-    "is-generator-fn": "^2.1.0",
     "jest-each": "workspace:*",
     "jest-matcher-utils": "workspace:*",
     "jest-message-util": "workspace:*",
@@ -43,7 +41,6 @@
   "devDependencies": {
     "@babel/core": "^7.27.4",
     "@babel/register": "^7.27.1",
-    "@types/co": "^4.6.6",
     "@types/graceful-fs": "^4.1.9",
     "@types/stack-utils": "^2.0.3",
     "execa": "^5.1.1",

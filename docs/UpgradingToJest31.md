@@ -259,6 +259,21 @@ If tests now time out, look for a call with a low value, or with `Infinity`, whi
 
 Workers can't receive functions, so in Jest 30 a function in [`testEnvironmentOptions`](/docs/configuration#testenvironmentoptions-object) was missing from the options that the test environment got, or `null` if it was in an array, unless the tests ran in the main process. Jest now throws before it starts the workers. Move the function to a module, for example a custom [`testEnvironment`](/docs/configuration#testenvironment-string), or use `--runInBand`.
 
+### Generator functions as tests and hooks
+
+A test or hook can no longer be a generator function. It now fails instead of running through [`co`](https://github.com/tj/co). Use an `async` function, and replace `yield` with `await`:
+
+```diff
+-test('loads the user', function* () {
+-  const user = yield fetchUser();
++test('loads the user', async () => {
++  const user = await fetchUser();
+   expect(user.name).toBe('Ada');
+ });
+```
+
+`yield` also accepted an array of promises or another generator. Use `await Promise.all([…])` for an array, and turn the other generator into an `async` function.
+
 ### `coverageMap` in custom reporters
 
 With `--coverage`, Jest builds the coverage map before it calls any reporter's `onRunComplete`. A custom reporter can read `results.coverageMap` there, whatever its position in `reporters`. Since Jest 28 the map was `undefined` for reporters listed before the built-in coverage reporter, which was every custom reporter.

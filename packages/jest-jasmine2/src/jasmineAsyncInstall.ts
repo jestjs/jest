@@ -10,8 +10,7 @@
  * returning a promise from `it/test` and `before/afterEach/All` blocks.
  */
 
-import co from 'co';
-import isGeneratorFn from 'is-generator-fn';
+import {isGeneratorObject} from 'node:util/types';
 import pLimit from 'p-limit';
 import type {Config, Global} from '@jest/types';
 import {isPromise} from 'jest-util';
@@ -34,7 +33,6 @@ function promisifyLifeCycleFunction(
     fn:
       | ((done: DoneFn) => void | PromiseLike<T>)
       | (() => Promise<T>)
-      | GeneratorFunction
       | undefined,
     timeout?: number,
   ): void {
@@ -73,8 +71,7 @@ function promisifyLifeCycleFunction(
     // We make *all* functions async and run `done` right away if they
     // didn't return a promise.
     const asyncJestLifecycle = function (done: DoneFn) {
-      const wrappedFn = isGeneratorFn(fn) ? co.wrap(fn) : fn;
-      const returnValue = wrappedFn.call({}, doneFnNoop);
+      const returnValue = fn.call({}, doneFnNoop);
 
       if (isPromise(returnValue)) {
         returnValue.then(done.bind(null, null), (error: Error) => {
@@ -88,6 +85,13 @@ function promisifyLifeCycleFunction(
           }
           done.fail(checkIsError ? error : extraError);
         });
+      } else if (isGeneratorObject(returnValue)) {
+        // The body of a generator function hasn't run at this point.
+        done.fail(
+          new Error(
+            'Hooks cannot be generator functions. Use an async function instead.',
+          ),
+        );
       } else {
         done();
       }
@@ -148,8 +152,7 @@ function promisifyIt(
     const originalExtraErrorStack = extraError.stack;
 
     const asyncJestTest = function (done: DoneFn) {
-      const wrappedFn = isGeneratorFn(fn) ? co.wrap(fn) : fn;
-      const returnValue = wrappedFn.call({}, doneFnNoop);
+      const returnValue = fn.call({}, doneFnNoop);
 
       if (isPromise(returnValue)) {
         returnValue.then(done.bind(null, null), (error: Error) => {
@@ -171,6 +174,12 @@ function promisifyIt(
         });
       } else if (returnValue === undefined) {
         done();
+      } else if (isGeneratorObject(returnValue)) {
+        done.fail(
+          new Error(
+            'Tests cannot be generator functions. Use an async function instead.',
+          ),
+        );
       } else {
         done.fail(
           new Error(
