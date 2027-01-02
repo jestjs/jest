@@ -16,7 +16,7 @@ import userResolver from '../__mocks__/userResolver';
 import userResolverAsync from '../__mocks__/userResolverAsync';
 import defaultResolver, {defaultAsyncResolver} from '../defaultResolver';
 import nodeModulesPaths from '../nodeModulesPaths';
-import Resolver, {preloadResolver} from '../resolver';
+import Resolver, {type ResolveModuleConfig, preloadResolver} from '../resolver';
 import type {ResolverConfig} from '../types';
 
 jest.mock('../__mocks__/userResolver').mock('../__mocks__/userResolverAsync');
@@ -709,6 +709,103 @@ describe('resolveModule', () => {
     expect(resolver.resolveModule(src, '@Foo/bar')).toBe(
       require.resolve('../__mocks__/foo/bar/index.js'),
     );
+  });
+});
+
+describe('reason for a missing module', () => {
+  const root = path.resolve(__dirname, '../__mocks__/conditions');
+  const from = path.join(root, 'index.js');
+  const createResolver = (config: Partial<ResolverConfig> = {}) =>
+    new Resolver(ModuleMap.create('/'), {
+      extensions: ['.js'],
+      moduleDirectories: ['node_modules'],
+      rootDir: root,
+      ...config,
+    } as ResolverConfig);
+
+  async function getMessages(
+    resolver: Resolver,
+    moduleName: string,
+    conditions: Array<string>,
+    options: ResolveModuleConfig = {},
+  ): Promise<Array<string>> {
+    const getMessage = async (resolve: () => unknown) => {
+      try {
+        await resolve();
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error('Expected an error');
+    };
+    return [
+      await getMessage(() =>
+        resolver.resolveModule(from, moduleName, {conditions, ...options}),
+      ),
+      await getMessage(() =>
+        resolver.resolveModuleAsync(from, moduleName, {conditions, ...options}),
+      ),
+    ];
+  }
+
+  it.each([
+    ['a package without an entry for the conditions', 'import-only', '"."'],
+    ['a path that `exports` leaves out', 'exports/main.js', '"./main.js"'],
+  ])('is given for %s', async (_, moduleName, entry) => {
+    const messages = await getMessages(createResolver(), moduleName, [
+      'require',
+      'custom',
+    ]);
+
+    expect(messages[0]).toContain(
+      `Cannot find module '${moduleName}' from 'index.js'\n\n${entry} is not exported under the conditions ["require", "custom"]`,
+    );
+    expect(messages[1]).toBe(messages[0]);
+  });
+
+  it('is given when `modulePaths` does not have the module either', async () => {
+    const messages = await getMessages(
+      createResolver({modulePaths: [path.join(root, 'other')]}),
+      'import-only',
+      ['require'],
+    );
+
+    expect(messages[0]).toContain('"." is not exported under');
+    expect(messages[1]).toBe(messages[0]);
+  });
+
+  it('is left out when there is no such package', async () => {
+    const message = "Cannot find module 'missing' from 'index.js'";
+
+    await expect(
+      getMessages(createResolver(), 'missing', ['require']),
+    ).resolves.toEqual([message, message]);
+  });
+
+  it('is left out when packages are not looked up', async () => {
+    const message = "Cannot find module 'import-only' from 'index.js'";
+
+    await expect(
+      getMessages(createResolver(), 'import-only', ['require'], {
+        skipNodeResolution: true,
+      }),
+    ).resolves.toEqual([message, message]);
+  });
+
+  it('is left out with a custom resolver, which may use other rules', async () => {
+    mockUserResolver.mockImplementation(() => {
+      throw new Error('custom');
+    });
+    const message = "Cannot find module 'import-only' from 'index.js'";
+
+    await expect(
+      getMessages(
+        createResolver({
+          resolver: require.resolve('../__mocks__/userResolver'),
+        }),
+        'import-only',
+        ['require'],
+      ),
+    ).resolves.toEqual([message, message]);
   });
 });
 
