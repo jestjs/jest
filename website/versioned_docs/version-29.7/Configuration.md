@@ -693,7 +693,7 @@ export default config;
 
 ### `forceCoverageMatch` \[array&lt;string&gt;]
 
-Default: `['']`
+Default: `[]`
 
 Test files are normally ignored from collecting code coverage. With this option, you can overwrite this behavior and include otherwise ignored files in code coverage.
 
