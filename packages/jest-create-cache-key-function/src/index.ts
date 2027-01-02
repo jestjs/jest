@@ -19,22 +19,21 @@ type OldCacheKeyOptions = {
 
 type NewCacheKeyOptions = TransformTypes.CacheKeyOptions;
 
-type OldGetCacheKeyFunction = (
-  fileData: string,
-  filePath: string,
-  configStr: string,
-  options: OldCacheKeyOptions,
-) => string;
-
-// Narrower than `Transformer['getCacheKey']`, which gets the full
-// `TransformOptions`, and so stays assignable to it.
-type NewGetCacheKeyFunction = (
-  sourceText: string,
-  sourcePath: string,
-  options: NewCacheKeyOptions,
-) => string;
-
-type GetCacheKeyFunction = OldGetCacheKeyFunction & NewGetCacheKeyFunction;
+interface GetCacheKeyFunction {
+  /**
+   * @deprecated These are the arguments from before Jest 27. Pass `options` as
+   * the third argument, with the config string in `options.configString`.
+   */
+  (
+    fileData: string,
+    filePath: string,
+    configStr: string,
+    options: OldCacheKeyOptions,
+  ): string;
+  // Narrower than `Transformer['getCacheKey']`, which gets the full
+  // `TransformOptions`, and so stays assignable to it.
+  (sourceText: string, sourcePath: string, options: NewCacheKeyOptions): string;
+}
 
 const {NODE_ENV, BABEL_ENV} = process.env;
 
