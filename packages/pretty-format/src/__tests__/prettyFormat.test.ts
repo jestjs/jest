@@ -709,7 +709,7 @@ describe('prettyFormat()', () => {
   });
   /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
 
-  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol'])(
+  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol', 'Date'])(
     'prints a plain object tagged as %s as an object',
     tag => {
       const val = {[Symbol.toStringTag]: tag};
@@ -722,6 +722,20 @@ describe('prettyFormat()', () => {
   it('prints a date', () => {
     const val = new Date(10e11);
     expect(prettyFormat(val)).toBe('2001-09-09T01:46:40.000Z');
+  });
+
+  it('prints a date without calling its custom valueOf', () => {
+    const val = new Date(0);
+    val.valueOf = () => {
+      throw new Error('unexpected coercion');
+    };
+    expect(prettyFormat(val)).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  it('recognizes an invalid date even when valueOf returns a number', () => {
+    const val = new Date(NaN);
+    val.valueOf = () => 0;
+    expect(prettyFormat(val)).toBe('Date { NaN }');
   });
 
   it('prints an invalid date', () => {

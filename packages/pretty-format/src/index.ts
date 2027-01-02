@@ -47,6 +47,7 @@ export type {
 } from './types';
 
 const toString = Object.prototype.toString;
+const dateGetTime = Date.prototype.getTime;
 const toISOString = Date.prototype.toISOString;
 const errorToString = Error.prototype.toString;
 const regExpToString = RegExp.prototype.toString;
@@ -262,7 +263,9 @@ function printBasicValue(
     );
   }
   if (toStringed === '[object Date]') {
-    return Number.isNaN(+val) ? 'Date { NaN }' : toISOString.call(val);
+    return printBoxedPrimitive(val, dateGetTime, time =>
+      Number.isNaN(time) ? 'Date { NaN }' : toISOString.call(val),
+    );
   }
   if (toStringed === '[object Error]') {
     return printError(val);
