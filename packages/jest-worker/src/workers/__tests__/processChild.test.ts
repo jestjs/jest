@@ -573,6 +573,7 @@ describe('when the parent disconnects', () => {
     expect(spyProcessExit).toHaveBeenCalledWith(1);
   });
 
+  // Guards `teardown` when the parent exits without awaiting `end()`.
   it('lets a worker that was asked to end finish', () => {
     process.emit('message', [CHILD_MESSAGE_END, true], undefined);
     process.emit('disconnect');
