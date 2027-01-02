@@ -97,3 +97,59 @@ test('errors in a global setup have the original line with `--enable-source-maps
     expect(exitCode).toBe(1);
   }
 });
+
+test.each([
+  {nodeOptions: '--inspect=0', url: /^data:application\/json;base64,/},
+  {nodeOptions: '', url: /^(file:\/\/)?\/.*\.map$/},
+])('source maps are only inline with a debugger: %j', ({nodeOptions, url}) => {
+  const transformer = `
+      module.exports = {
+        process(source, filename) {
+          const map = {mappings: 'AAAA', names: [], sources: [filename], version: 3};
+          const inlineMap = Buffer.from(JSON.stringify(map)).toString('base64');
+          return {
+            code: \`\${source}\\n//# sourceMappingURL=data:application/json;base64,\${inlineMap}\`,
+          };
+        },
+      };
+    `;
+  writeFiles(DIR, {
+    '__tests__/test.js': `
+        const {Session} = require('node:inspector');
+        test('has source maps', () => {
+          const urls = {};
+          const session = new Session();
+          session.connect();
+          session.on('Debugger.scriptParsed', ({params}) => {
+            urls[params.url.split('/').at(-1)] = params.sourceMapURL;
+          });
+          session.post('Debugger.enable');
+          session.disconnect();
+
+          expect(urls['test.js']).toMatch(${url});
+          expect(urls['globalSetup.js']).toMatch(${url});
+        });
+      `,
+    'globalSetup.js':
+      'module.exports = () => { globalThis.keep = module.exports; };',
+    'package.json': JSON.stringify({
+      jest: {
+        globalSetup: '<rootDir>/globalSetup.js',
+        transform: {'\\.js$': '<rootDir>/transformer.js'},
+      },
+    }),
+    'transformer.js': transformer,
+  });
+
+  // The second run reads the transformed code from the cache.
+  for (let run = 0; run < 2; run++) {
+    const {exitCode, stderr} = runJest(
+      DIR,
+      ['--runInBand', `--cacheDirectory=${path.join(DIR, 'cache')}`],
+      {nodeOptions},
+    );
+
+    expect(stderr).toContain('1 passed');
+    expect(exitCode).toBe(0);
+  }
+});

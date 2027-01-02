@@ -7,6 +7,7 @@
  */
 
 import {tmpdir} from 'os';
+import * as path from 'path';
 import {pathToFileURL} from 'url';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
@@ -61,6 +62,7 @@ jest
     }),
     /* eslint-enable */
   }))
+  .mock('../mayHaveDebugger', () => ({__esModule: true, default: jest.fn()}))
   .mock('jest-haste-map', () => ({
     getStatic() {
       return {
@@ -1240,6 +1242,67 @@ describe('ScriptTransformer', () => {
         expect(cachedCode.slice(34)).toBe(code);
       },
     );
+
+    describe('with a debugger', () => {
+      const code = `var x = 1;\n${inlineSourceMap}`;
+      const map = {
+        mappings: ';AAAA',
+        names: [],
+        sources: ['banana.ts'],
+        version: 3,
+      };
+      const absoluteMap = {
+        ...map,
+        sources: [pathToFileURL(path.resolve('/fruits/banana.ts')).href],
+      };
+
+      beforeEach(() => {
+        jest
+          .mocked(
+            jest.requireMock<typeof import('../mayHaveDebugger')>(
+              '../mayHaveDebugger',
+            ).default,
+          )
+          .mockReturnValue(true);
+      });
+
+      const getInlineMap = (code: string) =>
+        JSON.parse(
+          Buffer.from(
+            /^var x = 1;\n\/\/# sourceMappingURL=data:application\/json;base64,(\S+)$/.exec(
+              code,
+            )![1],
+            'base64',
+          ).toString(),
+        );
+
+      it('returns the saved map inline, but saves the code without it', async () => {
+        const result = await transform({code, map});
+
+        expect(getInlineMap(result.code)).toEqual(absoluteMap);
+        expect(mockFs[result.sourceMapPath!.slice(0, -4)]).toContain(
+          getSourceMapComment(result.sourceMapPath!),
+        );
+      });
+
+      it('returns the saved map inline for asynchronous transforms', async () => {
+        await transform({code, map});
+        const scriptTransformer = await createScriptTransformer(config);
+        const result = await scriptTransformer.transformAsync(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(getInlineMap(result.code)).toEqual(absoluteMap);
+      });
+
+      it('keeps a comment that does not name the saved map', async () => {
+        const otherCode = 'var x = 1;\n//# sourceMappingURL=banana.js.map';
+        const result = await transform({code: otherCode, map});
+
+        expect(result.code).toBe(otherCode);
+      });
+    });
 
     it('only replaces the last comment', async () => {
       const code = `var x = \`\n${inlineSourceMap}\`;`;

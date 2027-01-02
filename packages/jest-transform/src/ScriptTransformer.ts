@@ -27,6 +27,7 @@ import {
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
 import handlePotentialSyntaxError from './enhanceUnexpectedTokenMessage';
+import mayHaveDebugger from './mayHaveDebugger';
 import {
   makeInvalidReturnValueError,
   makeInvalidSourceMapWarning,
@@ -772,8 +773,11 @@ class ScriptTransformer {
           transformOptions,
         );
 
-        code = transformedSource.code;
         sourceMapPath = transformedSource.sourceMapPath;
+        code = inlineSourceMapForDebugger(
+          transformedSource.code,
+          sourceMapPath,
+        );
       }
 
       return {
@@ -820,8 +824,11 @@ class ScriptTransformer {
           transformOptions,
         );
 
-        code = transformedSource.code;
         sourceMapPath = transformedSource.sourceMapPath;
+        code = inlineSourceMapForDebugger(
+          transformedSource.code,
+          sourceMapPath,
+        );
       }
 
       return {
@@ -944,7 +951,10 @@ class ScriptTransformer {
             transformOptions,
           );
           return useSourceMapPath(
-            transformed.code || code,
+            inlineSourceMapForDebugger(
+              transformed.code || code,
+              transformed.sourceMapPath,
+            ),
             transformed.sourceMapPath,
           );
         } finally {
@@ -1114,6 +1124,26 @@ function useSourceMapPath(code: string, sourceMapPath: string | null): string {
     ? code.slice(0, -comment.length) +
         getSourceMapComment(url.slice('file://'.length))
     : code;
+}
+
+/**
+ * By default, VS Code ignores source map files outside the workspace, where the
+ * cache folder usually is. A debugger on another machine can't read them.
+ */
+function inlineSourceMapForDebugger(
+  code: string,
+  sourceMapPath: string | null,
+): string {
+  if (sourceMapPath === null || !mayHaveDebugger()) {
+    return code;
+  }
+
+  const comment = getSourceMapComment(pathToFileURL(sourceMapPath).href);
+  if (!code.endsWith(comment)) {
+    return code;
+  }
+  const map = Buffer.from(fs.readFileSync(sourceMapPath, 'utf8'));
+  return `${code.slice(0, -comment.length)}${INLINE_SOURCE_MAP}base64,${map.toString('base64')}`;
 }
 
 /**
