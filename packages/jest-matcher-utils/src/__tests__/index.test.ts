@@ -96,7 +96,7 @@ describe('stringify()', () => {
 
     // Only truncate when the message would be too long.
     expect(stringify(big)).toBe(
-      prettyFormat(big, {maxDepth: 10, maxWidth: 640, min: true}),
+      prettyFormat(big, {maxDepth: 10, maxWidth: 320, min: true}),
     );
     expect(stringify(small)).toBe(prettyFormat(small, {min: true}));
   });
