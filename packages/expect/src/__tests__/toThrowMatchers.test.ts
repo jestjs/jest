@@ -382,6 +382,60 @@ describe('toThrow', () => {
         );
       });
 
+      test('reads a shared object once even when many paths lead to it', () => {
+        const makeError = (leaf: object) => {
+          let cause = leaf;
+          for (let i = 0; i < 20; i++) {
+            cause = {left: cause, right: cause};
+          }
+          return new Error('request failed', {cause});
+        };
+        let reads = 0;
+        const error = makeError({
+          get code() {
+            if (++reads > 1) throw new Error('read the same leaf twice');
+            return 'TIMEOUT';
+          },
+        });
+
+        jestExpect(() => {
+          throw error;
+        }).toThrow(makeError({code: 'TIMEOUT'}));
+        expect(reads).toBe(1);
+      });
+
+      test('visits each object once when all cause fields link back to each other', () => {
+        let reads = 0;
+        const makeError = () => {
+          const nodes = Array.from({length: 10}, (_, index) => ({
+            get value() {
+              if (++reads > 20) throw new Error('read a node twice');
+              return index;
+            },
+          }));
+          for (const node of nodes) Object.assign(node, nodes);
+          return new Error('request failed', {cause: nodes[0]});
+        };
+
+        jestExpect(() => {
+          throw makeError();
+        }).toThrow(makeError());
+        expect(reads).toBe(20);
+      });
+
+      test('distinguishes shared fields that refer to different values', () => {
+        const first = {code: 'TIMEOUT'};
+        const second = {code: 'OFFLINE'};
+
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {first, retry: first, second},
+          });
+        }).not.toThrow(
+          new Error('request failed', {cause: {first, retry: second, second}}),
+        );
+      });
+
       test('handles a cycle inside a cause field', () => {
         const detail: Record<string, unknown> = {code: 'TIMEOUT'};
         detail.self = detail;
@@ -484,6 +538,28 @@ describe('toThrow', () => {
         ).toThrow(
           /^(?=.*Expected message and cause: ).*Received message and cause: /s,
         );
+      });
+
+      test('prints shared fields without reading them again', () => {
+        let reads = 0;
+        const timeout = {
+          get code() {
+            reads++;
+            return 'TIMEOUT';
+          },
+        };
+        const error = new Error('request failed', {
+          cause: {initial: timeout, retry: timeout},
+        });
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('request failed')),
+        ).toThrow(
+          /Received message and cause: .*initial.*TIMEOUT.*retry.*\[Same as initial\]/,
+        );
+        expect(reads).toBe(1);
       });
 
       test('prints the circular cause in the received error', () => {
