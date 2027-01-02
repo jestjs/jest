@@ -280,9 +280,10 @@ const toThrowExpectedObject = (
   thrown: Thrown | null,
   expected: Error,
 ): SyncExpectationResult => {
-  const expectedMessageAndCause = createMessageAndCause(expected);
+  const values = new Map<string, number>();
+  const expectedMessageAndCause = createMessageAndCause(expected, values);
   const thrownMessageAndCause = thrown?.hasMessage
-    ? createMessageAndCause(thrown.value)
+    ? createMessageAndCause(thrown.value, values)
     : null;
   const isCompareErrorInstance = thrown?.isError && isError(expected);
   const isExpectedCustomErrorInstance =
@@ -291,7 +292,7 @@ const toThrowExpectedObject = (
   const pass =
     thrown !== null &&
     thrown.message === expected.message &&
-    thrownMessageAndCause === expectedMessageAndCause &&
+    thrownMessageAndCause?.id === expectedMessageAndCause.id &&
     (!isCompareErrorInstance ||
       !isExpectedCustomErrorInstance ||
       thrown.value instanceof expected.constructor);
@@ -304,7 +305,7 @@ const toThrowExpectedObject = (
         formatExpected(
           utils,
           `Expected ${messageAndCause(expected)}: not `,
-          expectedMessageAndCause,
+          expectedMessageAndCause.print(),
         ) +
         (thrown !== null && thrown.hasMessage
           ? formatStack(thrown)
@@ -318,15 +319,15 @@ const toThrowExpectedObject = (
             formatExpected(
               utils,
               `Expected ${messageAndCause(expected)}: `,
-              expectedMessageAndCause,
+              expectedMessageAndCause.print(),
             ) +
             '\n' +
             DID_NOT_THROW
           : thrown.hasMessage
             ? // eslint-disable-next-line prefer-template
               utils.printDiffOrStringify(
-                expectedMessageAndCause,
-                thrownMessageAndCause,
+                expectedMessageAndCause.print(),
+                thrownMessageAndCause?.print(),
                 `Expected ${messageAndCause(expected)}`,
                 `Received ${messageAndCause(thrown.value)}`,
                 true,
@@ -336,7 +337,7 @@ const toThrowExpectedObject = (
             : formatExpected(
                 utils,
                 `Expected ${messageAndCause(expected)}: `,
-                expectedMessageAndCause,
+                expectedMessageAndCause.print(),
               ) + formatReceived(utils, 'Received value:   ', thrown, 'value'));
 
   return {message, pass};
@@ -579,41 +580,98 @@ const formatStack = (thrown: Thrown | null) => {
   );
 };
 
-function createMessageAndCause(error: Error) {
-  if (error.cause) {
-    const seen = new WeakSet();
-    return JSON.stringify(buildSerializeError(error), (_, value) => {
-      if (isObject(value)) {
-        if (seen.has(value)) return;
-        seen.add(value); // stop circular references
-      }
+type SerializedCauses = Map<object, {copy: object; index: number}>;
+
+function circularCause(index: number) {
+  return ['[Circular cause]', index];
+}
+
+function createMessageAndCause(error: Error, values: Map<string, number>) {
+  if (!error.cause) {
+    return {id: error.message, print: () => error.message};
+  }
+
+  const causes: SerializedCauses = new Map();
+  const seen = new Map<object, unknown>();
+
+  // Compare by value even when only one side shares an object. A node's key
+  // contains its children's IDs, so it never expands an entire subtree.
+  function visit(node: object): number {
+    seen.set(node, undefined); // A reference to an ancestor is a cycle.
+
+    let root = true;
+    const key = JSON.stringify(node, (_, value) => {
       if (typeof value === 'bigint' || value === undefined) {
         return String(value);
       }
+      if (root) {
+        root = false;
+        return value;
+      }
+      if (isObject(value)) {
+        const cause = causes.get(value);
+        const child = cause?.copy ?? value;
+        if (!seen.has(child)) visit(child);
+        const ref = seen.get(child);
+        // Keep fields that point back to an active cause. Returning undefined
+        // here would make them indistinguishable from missing fields.
+        return cause && ref === undefined ? circularCause(cause.index) : ref;
+      }
       return value;
     });
+    const id = values.get(key) ?? values.size;
+    values.set(key, id);
+    // Inline boxed primitives so they compare like their literal values.
+    // Arrays get their own ID, so a tuple cannot be a literal field.
+    const primitive = key && key[0] !== '{' && key[0] !== '[';
+    seen.set(node, primitive ? JSON.parse(key) : [id]);
+    return id;
   }
 
-  return error.message;
+  const id = visit(buildSerializeError(error, causes));
+  return {
+    id,
+    print() {
+      // Reuse the recorded fields so printing a diff never rereads a getter.
+      const nodes = Array.from(values, ([key]) => key);
+      const printed = new Map<number, string>();
+      function expand(index: number, field: string): unknown {
+        const previous = printed.get(index);
+        if (previous !== undefined) return `[Same as ${previous}]`;
+        printed.set(index, field);
+        const node: Record<string, unknown> = JSON.parse(nodes[index]);
+        if (!isObject(node)) return node;
+        for (const key of Object.keys(node)) {
+          const ref = node[key];
+          // Only single-element tuples are IDs. Leave circular causes intact.
+          if (Array.isArray(ref) && ref.length === 1) {
+            node[key] = expand(ref[0], key);
+          }
+        }
+        return node;
+      }
+      return JSON.stringify(expand(id, 'error'));
+    },
+  };
 }
 
 function buildSerializeError(
   error: {[key: string]: any},
-  causes = new Map<object, number>(),
+  causes: SerializedCauses,
 ) {
   if (!isObject(error)) {
     return error;
   }
 
-  const index = causes.get(error);
-  if (index !== undefined) {
+  const previous = causes.get(error);
+  if (previous !== undefined) {
     // Even array causes are copied into plain objects below, so a tuple
     // distinguishes a back reference from a literal cause.
-    return ['[Circular cause]', index];
+    return circularCause(previous.index);
   }
-  causes.set(error, causes.size);
 
   const result: {[key: string]: any} = {};
+  causes.set(error, {copy: result, index: causes.size});
   for (const name of Object.getOwnPropertyNames(error).sort()) {
     if (['stack', 'fileName', 'lineNumber'].includes(name)) {
       continue;

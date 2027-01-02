@@ -358,6 +358,150 @@ describe('toThrow', () => {
         }).not.toThrow(expected);
       });
 
+      test('matches shared cause fields by value', () => {
+        const timeout = {code: 'TIMEOUT'};
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {initial: timeout, retry: timeout},
+          });
+        }).toThrow(
+          new Error('request failed', {
+            cause: {initial: {code: 'TIMEOUT'}, retry: {code: 'TIMEOUT'}},
+          }),
+        );
+      });
+
+      test('compares a shared boxed value like its primitive', () => {
+        class HttpStatus extends Number {}
+        const status = new HttpStatus(503);
+        const fail = () => {
+          throw new Error('request failed', {
+            cause: {initial: status, retry: status},
+          });
+        };
+
+        jestExpect(fail).toThrow(
+          new Error('request failed', {cause: {initial: 503, retry: 503}}),
+        );
+        jestExpect(fail).not.toThrow(
+          new Error('request failed', {cause: {initial: 503}}),
+        );
+      });
+
+      test('does not match a missing cause field that shares its value', () => {
+        const timeout = {code: 'TIMEOUT'};
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {initial: timeout, retry: timeout},
+          });
+        }).not.toThrow(
+          new Error('request failed', {cause: {initial: timeout}}),
+        );
+      });
+
+      test('reads a shared object once even when many paths lead to it', () => {
+        const makeError = (leaf: object) => {
+          let cause = leaf;
+          for (let i = 0; i < 20; i++) {
+            cause = {left: cause, right: cause};
+          }
+          return new Error('request failed', {cause});
+        };
+        let reads = 0;
+        const error = makeError({
+          get code() {
+            if (++reads > 1) throw new Error('read the same leaf twice');
+            return 'TIMEOUT';
+          },
+        });
+
+        jestExpect(() => {
+          throw error;
+        }).toThrow(makeError({code: 'TIMEOUT'}));
+        expect(reads).toBe(1);
+      });
+
+      test('visits each object once when all cause fields link back to each other', () => {
+        let reads = 0;
+        const makeError = () => {
+          const nodes = Array.from({length: 10}, (_, index) => ({
+            get value() {
+              if (++reads > 20) throw new Error('read a node twice');
+              return index;
+            },
+          }));
+          for (const node of nodes) Object.assign(node, nodes);
+          return new Error('request failed', {cause: nodes[0]});
+        };
+
+        jestExpect(() => {
+          throw makeError();
+        }).toThrow(makeError());
+        expect(reads).toBe(20);
+      });
+
+      test('distinguishes shared fields that refer to different values', () => {
+        const first = {code: 'TIMEOUT'};
+        const second = {code: 'OFFLINE'};
+
+        jestExpect(() => {
+          throw new Error('request failed', {
+            cause: {first, retry: first, second},
+          });
+        }).not.toThrow(
+          new Error('request failed', {cause: {first, retry: second, second}}),
+        );
+      });
+
+      test('handles a cycle inside a cause field', () => {
+        const detail: Record<string, unknown> = {code: 'TIMEOUT'};
+        detail.self = detail;
+        const error = new Error('request failed', {cause: {detail}});
+        jestExpect(() => {
+          throw error;
+        }).toThrow(error);
+      });
+
+      test('distinguishes a self-reference in the cause from a missing field', () => {
+        const cause: Record<string, unknown> = {code: 'TIMEOUT'};
+        cause.self = cause;
+        const withSelf = new Error('request failed', {cause});
+        const withoutSelf = new Error('request failed', {
+          cause: {code: 'TIMEOUT'},
+        });
+        const fail = () => {
+          throw withSelf;
+        };
+
+        jestExpect(fail).not.toThrow(withoutSelf);
+        jestExpect(() => {
+          throw withoutSelf;
+        }).not.toThrow(withSelf);
+        expect(() => jestExpect(fail).toThrow(withoutSelf)).toThrow(
+          /Received message and cause: .*self/,
+        );
+      });
+
+      test('compares the target of a cause field that closes a cycle', () => {
+        const makeError = (self: boolean) => {
+          const cause: Record<string, unknown> = {code: 'TIMEOUT'};
+          const error = new Error('request failed', {cause});
+          cause.link = self ? cause : error;
+          return error;
+        };
+        const fail = () => {
+          throw makeError(true);
+        };
+
+        jestExpect(fail).toThrow(makeError(true));
+        jestExpect(fail).not.toThrow(makeError(false));
+        jestExpect(fail).not.toThrow(
+          new Error('request failed', {
+            cause: {code: 'TIMEOUT', link: ['[Circular cause]', 1]},
+          }),
+        );
+      });
+
       test('matches an error that is its own cause', () => {
         const error = new Error('outer');
         error.cause = error;
@@ -451,6 +595,43 @@ describe('toThrow', () => {
         ).toThrow(
           /^(?=.*Expected message and cause: ).*Received message and cause: /s,
         );
+      });
+
+      test('prints shared fields without reading them again', () => {
+        let reads = 0;
+        const timeout = {
+          get code() {
+            reads++;
+            return 'TIMEOUT';
+          },
+        };
+        const error = new Error('request failed', {
+          cause: {initial: timeout, retry: timeout},
+        });
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('request failed')),
+        ).toThrow(
+          /Received message and cause: .*initial.*TIMEOUT.*retry.*\[Same as initial\]/,
+        );
+        expect(reads).toBe(1);
+      });
+
+      test('prints an error whose toJSON returns null', () => {
+        const error = Object.assign(
+          new Error('request failed', {cause: errorA}),
+          {
+            toJSON: () => null,
+          },
+        );
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('request failed')),
+        ).toThrow(/Received message and cause: .*null/);
       });
 
       test('prints the circular cause in the received error', () => {

@@ -12,7 +12,8 @@
  * registered matcher, so each of these cases also runs with many custom
  * matchers, as a library like `jest-extended` adds.
  *
- * A failing `toEqual` of many objects and a failing `toMatchObject` of a deep
+ * A passing `toThrow` with a shared cause, a failing `toEqual` of many
+ * objects and a failing `toMatchObject` of a deep
  * object run only with the built-in matchers. The time of the `toEqual` goes to
  * the message, which `jest-matcher-utils`, `jest-diff` and `pretty-format`
  * create.
@@ -77,7 +78,7 @@ function getNestedObject(depth: number, name: string) {
   return value;
 }
 
-async function runLargeFailuresSuite() {
+async function runLargeInputsSuite() {
   const suite = new Suite({reporter: false});
 
   for (const n of [200, 8000]) {
@@ -90,6 +91,24 @@ async function runLargeFailuresSuite() {
         () => expect(received).toEqual(expected),
         (error: Error) => error.message.includes('"name": "other"'),
       );
+    });
+  }
+
+  for (const depth of [4, 12]) {
+    const makeError = () => {
+      let cause: object = {code: 'TIMEOUT'};
+      for (let i = 0; i < depth; i++) {
+        cause = {left: cause, right: cause};
+      }
+      return new Error('request failed', {cause});
+    };
+    const error = makeError();
+    const expected = makeError();
+    const fail = () => {
+      throw error;
+    };
+    suite.add(`toThrow, shared cause ${depth} levels deep`, () => {
+      expect(fail).toThrow(expected);
     });
   }
 
@@ -107,7 +126,7 @@ async function runLargeFailuresSuite() {
 }
 
 const builtInResults = await runSuite('built-in matchers');
-const largeFailuresResults = await runLargeFailuresSuite();
+const largeInputsResults = await runLargeInputsSuite();
 
 const customMatchers: Parameters<typeof expect.extend>[0] = {};
 for (let index = 0; index < CUSTOM_MATCHER_COUNT; index++) {
@@ -123,5 +142,5 @@ const customResults = await runSuite(`${CUSTOM_MATCHER_COUNT} custom matchers`);
 createTableReporter('µs')([
   ...builtInResults,
   ...customResults,
-  ...largeFailuresResults,
+  ...largeInputsResults,
 ]);
