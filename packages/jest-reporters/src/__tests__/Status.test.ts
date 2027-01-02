@@ -7,7 +7,12 @@
 
 import * as path from 'node:path';
 import {stripVTControlCharacters as stripAnsi} from 'node:util';
-import type {Test, TestCaseResult} from '@jest/test-result';
+import {
+  type Test,
+  type TestCaseResult,
+  createEmptyTestResult,
+  makeEmptyAggregatedTestResult,
+} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import Status from '../Status';
 
@@ -52,10 +57,12 @@ let originalColumns: number;
 beforeEach(() => {
   originalColumns = process.stdout.columns;
   process.stdout.columns = 200;
+  jest.useFakeTimers();
 });
 
 afterEach(() => {
   process.stdout.columns = originalColumns;
+  jest.useRealTimers();
 });
 
 test('shows only the path of a running file whose tests have not finished', () => {
@@ -136,3 +143,35 @@ test('keeps the counts on the line when the path has to be shortened', () => {
   expect(line).toMatch(/ \(1 passed\)$/);
   expect(line.length).toBeLessThanOrEqual(40);
 });
+
+test.each([
+  ['first', 'second'],
+  ['second', 'first'],
+])(
+  'removes only the %s project when a file runs in two projects',
+  (finished, running) => {
+    const testPath = '/root/shared.test.js';
+    const makeConfig = (name: string) =>
+      makeProjectConfig({
+        displayName: {color: 'white', name},
+        id: name,
+        rootDir: '/root',
+      });
+    const configs = [makeConfig('first'), makeConfig('second')];
+    const status = new Status(makeGlobalConfig());
+    for (const config of configs) {
+      status.testStarted(testPath, config);
+    }
+
+    status.testFinished(
+      configs.find(({id}) => id === finished)!,
+      {...createEmptyTestResult(), testFilePath: testPath},
+      makeEmptyAggregatedTestResult(),
+    );
+    jest.runAllTimers();
+
+    const content = stripAnsi(status.get().content);
+    expect(content).toContain(running);
+    expect(content).not.toContain(finished);
+  },
+);

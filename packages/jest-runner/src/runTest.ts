@@ -110,7 +110,7 @@ async function runTestInternal(
     });
   }
 
-  const cacheFS = new Map([[path, testSource]]);
+  const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
   const TestEnvironment: typeof JestEnvironment =
@@ -205,6 +205,8 @@ async function runTestInternal(
     path,
     globalConfig,
   );
+  // The runtime's constructor empties `cacheFS`.
+  cacheFS.set(path, testSource);
 
   let isTornDown = false;
 
@@ -224,18 +226,47 @@ async function runTestInternal(
 
   const start = Date.now();
 
-  const setupFilesStart = Date.now();
-  for (const path of projectConfig.setupFiles) {
-    const esm = runtime.unstable_shouldLoadAsEsm(path);
+  // if we don't have `getVmContext` on the env skip coverage
+  const collectV8Coverage =
+    globalConfig.collectCoverage &&
+    globalConfig.coverageProvider === 'v8' &&
+    typeof environment.getVmContext === 'function';
 
-    if (esm) {
-      await runtime.unstable_importModule(path);
-    } else {
-      const setupFile = runtime.requireModule(path);
-      if (typeof setupFile === 'function') {
-        await setupFile();
+  let setupFilesStart: number;
+  try {
+    // Modules loaded by `setupFiles` stay in the registry, and V8 only reports
+    // calls made after collection starts.
+    if (collectV8Coverage) {
+      await runtime.collectV8Coverage();
+    }
+
+    setupFilesStart = Date.now();
+    for (const path of projectConfig.setupFiles) {
+      const esm = runtime.unstable_shouldLoadAsEsm(path);
+
+      if (esm) {
+        await runtime.unstable_importModule(path);
+      } else {
+        const setupFile = runtime.requireModule(path);
+        if (typeof setupFile === 'function') {
+          await setupFile();
+        }
       }
     }
+  } catch (error) {
+    try {
+      if (collectV8Coverage) {
+        await runtime.stopCollectingV8Coverage();
+      }
+    } catch {
+      // The setup file's error is the one to report.
+    }
+    try {
+      await tearDownEnv();
+    } catch {
+      // The setup file's error is the one to report.
+    }
+    throw error;
   }
   const setupFilesEnd = Date.now();
 
@@ -268,24 +299,14 @@ async function runTestInternal(
     };
   }
 
-  // if we don't have `getVmContext` on the env skip coverage
-  const collectV8Coverage =
-    globalConfig.collectCoverage &&
-    globalConfig.coverageProvider === 'v8' &&
-    typeof environment.getVmContext === 'function';
-
   // Node's error-message stack size is limited at 10, but it's pretty useful
   // to see more than that when a test fails.
   Error.stackTraceLimit = 100;
   try {
-    await environment.setup();
-
     let result: TestResult;
 
     try {
-      if (collectV8Coverage) {
-        await runtime.collectV8Coverage();
-      }
+      await environment.setup();
       result = await testFramework(
         globalConfig,
         projectConfig,
@@ -296,8 +317,15 @@ async function runTestInternal(
       );
     } catch (error: any) {
       // Access all stacks before uninstalling sourcemaps
+      const visitedErrors = new Set<unknown>();
       let e = error;
-      while (typeof e === 'object' && e !== null && 'stack' in e) {
+      while (
+        typeof e === 'object' &&
+        e !== null &&
+        'stack' in e &&
+        !visitedErrors.has(e)
+      ) {
+        visitedErrors.add(e);
         void e.stack;
         e = e?.cause;
       }
@@ -332,7 +360,8 @@ async function runTestInternal(
     };
     result.testFilePath = path;
     result.console = testConsole.getBuffer();
-    result.skipped = testCount === result.numPendingTests;
+    result.skipped =
+      !result.testExecError && testCount === result.numPendingTests;
     result.displayName = projectConfig.displayName;
 
     const coverage = runtime.getAllCoverageInfoCopy();

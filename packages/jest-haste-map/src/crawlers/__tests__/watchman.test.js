@@ -260,6 +260,50 @@ describe('watchman watch', () => {
     );
   });
 
+  test('reports a file whose size changed and whose mtime did not', async () => {
+    mockFiles.set(STRAWBERRY_RELATIVE, ['Strawberry', 30, 40, 1, '', null]);
+    mockResponse = {
+      'list-capabilities': {
+        [undefined]: {
+          capabilities: ['field-content.sha1hex'],
+        },
+      },
+      query: {
+        [ROOT_MOCK]: {
+          clock: 'c:fake-clock:2',
+          files: [
+            {
+              exists: true,
+              mtime_ms: {toNumber: () => 30},
+              name: 'fruits/strawberry.js',
+              size: 45,
+            },
+          ],
+          is_fresh_instance: false,
+          version: '4.5.0',
+        },
+      },
+      'watch-project': WATCH_PROJECT_MOCK,
+    };
+
+    const {changedFiles} = await watchmanCrawl({
+      data: {
+        clocks: createMap({'': 'c:fake-clock:1'}),
+        files: mockFiles,
+      },
+      extensions: ['js', 'json'],
+      ignore: pearMatcher,
+      rootDir: ROOT_MOCK,
+      roots: ROOTS,
+    });
+
+    expect(changedFiles).toEqual(
+      createMap({
+        [STRAWBERRY_RELATIVE]: ['', 30, 45, 0, '', null],
+      }),
+    );
+  });
+
   test('resets the file map and tracks removedFiles when watchman is fresh', async () => {
     const mockTomatoSha1 = '321f6b7e8bf7f29aab89c5e41a555b1b0baa41a9';
 
@@ -355,7 +399,7 @@ describe('watchman watch', () => {
     );
   });
 
-  test('properly resets the file map when only one watcher is reset', async () => {
+  test('resets only the files of the watch root that is fresh', async () => {
     mockResponse = {
       'list-capabilities': {
         [undefined]: {
@@ -405,10 +449,13 @@ describe('watchman watch', () => {
       [VEGETABLES_RELATIVE]: 'c:fake-clock:2',
     });
 
+    const durian = path.join(VEGETABLES_RELATIVE, 'durian.json');
+    const files = new Map([...mockFiles, [durian, ['', 34, 44, 0, '', null]]]);
+
     const {changedFiles, hasteMap, removedFiles} = await watchmanCrawl({
       data: {
         clocks,
-        files: mockFiles,
+        files,
       },
       extensions: ['js', 'json'],
       ignore: pearMatcher,
@@ -425,13 +472,72 @@ describe('watchman watch', () => {
 
     expect(changedFiles).toBeUndefined();
 
+    // The delta for fruits lists only kiwi, so its other files are unchanged.
+    expect(hasteMap.files).toEqual(
+      createMap({
+        [KIWI_RELATIVE]: ['', 42, 52, 0, '', null],
+        [MELON_RELATIVE]: ['', 33, 43, 0, '', null],
+        [STRAWBERRY_RELATIVE]: ['', 30, 40, 0, '', null],
+        [TOMATO_RELATIVE]: ['', 31, 41, 0, '', null],
+      }),
+    );
+
+    expect(removedFiles).toEqual(
+      createMap({[durian]: ['', 34, 44, 0, '', null]}),
+    );
+  });
+
+  test('keeps the files of a watch root nested in a fresh one', async () => {
+    mockResponse = {
+      query: {
+        [ROOT_MOCK]: {
+          clock: 'c:fake-clock:3',
+          files: [
+            {
+              exists: true,
+              mtime_ms: {toNumber: () => 42},
+              name: 'fruits/kiwi.js',
+              size: 52,
+            },
+          ],
+          is_fresh_instance: true,
+          version: '4.5.0',
+        },
+        [VEGETABLES]: {
+          clock: 'c:fake-clock:4',
+          files: [],
+          is_fresh_instance: false,
+          version: '4.5.0',
+        },
+      },
+      'watch-project': {
+        [FRUITS]: WATCH_PROJECT_MOCK[FRUITS],
+        [VEGETABLES]: {
+          watch: forcePOSIXPaths(VEGETABLES),
+        },
+      },
+    };
+
+    const {hasteMap, removedFiles} = await watchmanCrawl({
+      data: {
+        clocks: createMap({
+          '': 'c:fake-clock:1',
+          [VEGETABLES_RELATIVE]: 'c:fake-clock:2',
+        }),
+        files: mockFiles,
+      },
+      extensions: ['js', 'json'],
+      ignore: pearMatcher,
+      rootDir: ROOT_MOCK,
+      roots: ROOTS,
+    });
+
     expect(hasteMap.files).toEqual(
       createMap({
         [KIWI_RELATIVE]: ['', 42, 52, 0, '', null],
         [MELON_RELATIVE]: ['', 33, 43, 0, '', null],
       }),
     );
-
     expect(removedFiles).toEqual(
       createMap({
         [STRAWBERRY_RELATIVE]: ['', 30, 40, 0, '', null],

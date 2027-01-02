@@ -51,10 +51,14 @@ const initializeState = (state: Circus.State): Circus.State => {
   return state;
 };
 
-export const getState = (): Circus.State =>
-  (globalThis as Global.Global)[STATE_SYM] as Circus.State;
+// This is read for every event, and globals are slow to read if the global object
+// is contextified. The global is there for the environment's globals cleanup.
+let currentState: Circus.State;
+
+export const getState = (): Circus.State => currentState;
 export const setState = (state: Circus.State): Circus.State => {
   const initializedState = initializeState(state);
+  currentState = initializedState;
   setGlobal(globalThis, STATE_SYM, initializedState);
   protectProperties(initializedState, [
     'describeRetryOptions',

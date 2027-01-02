@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {Debugger, InspectorNotification, Session} from 'node:inspector';
+import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
 import type {V8CoverageResult} from '@jest/test-result';
@@ -14,13 +16,21 @@ import {
   shouldInstrument,
 } from '@jest/transform';
 import type {Config} from '@jest/types';
+import {globsToMatcher} from 'jest-util';
+import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
+
+// `collect-v8-coverage` leaves its session out of its types.
+type InstrumenterWithSession = CoverageInstrumenter & {
+  readonly session: Session;
+};
 
 export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
   private readonly config: Config.ProjectConfig;
   private readonly transformCache: TransformCache;
-  private instrumenter: CoverageInstrumenter | undefined;
+  private instrumenter: InstrumenterWithSession | undefined;
+  private readonly outerScriptIds = new Set<string>();
   private result: V8Coverage | undefined;
   private sources: Map<string, TransformResult> | undefined;
 
@@ -35,20 +45,40 @@ export class V8CoverageCollector {
   }
 
   async start(): Promise<void> {
-    this.instrumenter = new CoverageInstrumenter();
+    this.instrumenter = new CoverageInstrumenter() as InstrumenterWithSession;
     this.sources = new Map();
+    this.outerScriptIds.clear();
+
+    // Enabling the debugger announces every script that is already loaded, and
+    // later ones as they load, e.g. from the `setup` of a custom environment.
+    this.instrumenter.session.on(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     await this.instrumenter.startInstrumenting();
   }
+
+  private readonly recordOuterScript = ({
+    params,
+  }: InspectorNotification<Debugger.ScriptParsedEventDataType>): void => {
+    const contextData = params.executionContextAuxData as
+      {isDefault?: boolean} | undefined;
+    // Tests run in a context of their own, never in the default one.
+    if (contextData?.isDefault) {
+      this.outerScriptIds.add(params.scriptId);
+    }
+  };
 
   async stop(): Promise<void> {
     if (!this.instrumenter || !this.sources) {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
+    this.instrumenter.session.off(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     this.result = await this.instrumenter.stopInstrumenting();
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
   }
 
   // Snapshot transforms about to be cleared (e.g. by `resetModules`) so the
@@ -61,10 +91,13 @@ export class V8CoverageCollector {
     ) {
       return;
     }
-    this.sources = new Map([
-      ...this.sources,
-      ...this.transformCache.getEntries(),
-    ]);
+    this.addTransforms(this.sources);
+  }
+
+  private addTransforms(sources: Map<string, TransformResult>): void {
+    for (const [filename, transform] of this.transformCache.getEntries()) {
+      sources.set(filename, transform);
+    }
   }
 
   getResult(): V8CoverageResult {
@@ -72,31 +105,55 @@ export class V8CoverageCollector {
       throw new Error('You need to call `stopCollectingV8Coverage` first.');
     }
     const sources = this.sources;
-    const loadedFilenames = sources.keys().toArray();
-    return this.result
-      .filter(res => res.url.startsWith('file://'))
-      .map(res => ({...res, url: fileURLToPath(res.url)}))
-      .filter(
-        res =>
-          // TODO: will this work on windows? It might be better if `shouldInstrument` deals with it anyways
-          res.url.startsWith(
-            this.coverageOptions.globalRootDir ?? this.config.rootDir,
-          ) &&
+    const {collectCoverageFrom, globalRootDir} = this.coverageOptions;
+    const rootDir = globalRootDir ?? this.config.rootDir;
+    // Exclusion-only globs implicitly match every script V8 reports, including
+    // Jest itself. Seed the matcher with the root directory, which cannot match
+    // an external file, so these scripts need an explicit inclusion.
+    const matchesExternal =
+      collectCoverageFrom.length > 0
+        ? globsToMatcher(['.', ...collectCoverageFrom])
+        : undefined;
+    const rootPrefixes = [
+      rootDir,
+      ...(matchesExternal ? this.config.roots : []),
+    ].map(root => path.join(root, path.sep));
+    return (
+      this.result
+        .filter(
+          res =>
+            res.url.startsWith('file://') &&
+            !this.outerScriptIds.has(res.scriptId),
+        )
+        .map(res => ({...res, url: fileURLToPath(res.url)}))
+        // A wasm file runs as generated glue code that has no source to map to.
+        .filter(res => !isWasm(res.url))
+        .filter(
+          ({url}) =>
+            rootPrefixes.some(prefix => url.startsWith(prefix)) ||
+            (matchesExternal &&
+              (sources.has(url) ||
+                matchesExternal(path.relative(rootDir, url)))),
+        )
+        .filter(res =>
           shouldInstrument(
             res.url,
             this.coverageOptions,
             this.config,
-            loadedFilenames,
+            // The files to cover: only this one, and only if the test loaded it.
+            sources.has(res.url) ? [res.url] : [],
           ),
-      )
-      .map(result => ({
-        codeTransformResult: sources.get(result.url),
-        result,
-      }));
+        )
+        .map(result => ({
+          codeTransformResult: sources.get(result.url),
+          result,
+        }))
+    );
   }
 
   reset(): void {
     this.sources?.clear();
+    this.outerScriptIds.clear();
     this.result = undefined;
     this.instrumenter = undefined;
   }

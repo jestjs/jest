@@ -12,7 +12,8 @@ import {format as pretty} from 'pretty-format';
 import type {EachTests} from '../bind';
 import {type Templates, interpolateVariables} from './interpolation';
 
-const SUPPORTED_PLACEHOLDERS = /%[#Odfijops]/g;
+const SUPPORTED_PLACEHOLDERS = /%[#$Odfijops]/;
+const VALUE_PLACEHOLDER = /%[Odfijops]/;
 const PRETTY_PLACEHOLDER = '%p';
 const JSON_PLACEHOLDER = '%j';
 const INDEX_PLACEHOLDER = '%#';
@@ -20,6 +21,7 @@ const NUMBER_PLACEHOLDER = '%$';
 const PLACEHOLDER_PREFIX = '%';
 const ESCAPED_PLACEHOLDER_PREFIX = '%%';
 const JEST_EACH_PLACEHOLDER_ESCAPE = '@@__JEST_EACH_PLACEHOLDER_ESCAPE__@@';
+const CIRCULAR_REFERENCE = new TypeError('Circular reference');
 
 export default function array(
   title: string,
@@ -64,17 +66,15 @@ const formatTitle = (
   row
     .reduce<string>(
       (formattedTitle, value) => {
-        const [placeholder] = getMatchingPlaceholders(formattedTitle);
+        const [placeholder] = VALUE_PLACEHOLDER.exec(formattedTitle) || [];
         if (!placeholder) return formattedTitle;
 
-        const normalisedValue = normalisePlaceholderValue(value);
-        if (placeholder === PRETTY_PLACEHOLDER)
-          return interpolatePrettyPlaceholder(formattedTitle, normalisedValue);
-
-        if (placeholder === JSON_PLACEHOLDER)
-          return interpolateJsonPlaceholder(formattedTitle, normalisedValue);
-
-        return util.format(formattedTitle, normalisedValue);
+        // A `%` in the printed value is not a placeholder for the next value.
+        const printedValue = printValue(placeholder, value).replaceAll(
+          PLACEHOLDER_PREFIX,
+          JEST_EACH_PLACEHOLDER_ESCAPE,
+        );
+        return formattedTitle.replace(placeholder, () => printedValue);
       },
       interpolateTitleIndexAndNumber(
         interpolateEscapedPlaceholders(title),
@@ -83,51 +83,46 @@ const formatTitle = (
     )
     .replaceAll(JEST_EACH_PLACEHOLDER_ESCAPE, PLACEHOLDER_PREFIX);
 
-const normalisePlaceholderValue = (value: unknown) =>
-  typeof value === 'string'
-    ? value.replaceAll(PLACEHOLDER_PREFIX, JEST_EACH_PLACEHOLDER_ESCAPE)
-    : value;
+const printValue = (placeholder: string, value: unknown): string => {
+  if (placeholder === PRETTY_PLACEHOLDER)
+    return pretty(value, {maxDepth: 1, min: true});
 
-const getMatchingPlaceholders = (title: string) =>
-  title.match(SUPPORTED_PLACEHOLDERS) || [];
+  if (placeholder === JSON_PLACEHOLDER) return stringifyJson(value);
+
+  return util.format(placeholder, value);
+};
 
 const interpolateEscapedPlaceholders = (title: string) =>
   title.replaceAll(ESCAPED_PLACEHOLDER_PREFIX, JEST_EACH_PLACEHOLDER_ESCAPE);
 
 const interpolateTitleIndexAndNumber = (title: string, index: number) =>
   title
-    .replace(INDEX_PLACEHOLDER, String(index))
-    .replace(NUMBER_PLACEHOLDER, String(index + 1));
-
-const interpolatePrettyPlaceholder = (title: string, value: unknown) => {
-  const prettyValue = pretty(value, {maxDepth: 1, min: true});
-  return title.replace(PRETTY_PLACEHOLDER, () => prettyValue);
-};
-
-const interpolateJsonPlaceholder = (title: string, value: unknown) => {
-  const json = stringifyJson(value);
-  return title.replace(JSON_PLACEHOLDER, () => json);
-};
+    .replaceAll(INDEX_PLACEHOLDER, String(index))
+    .replaceAll(NUMBER_PLACEHOLDER, String(index + 1));
 
 // `util.format('%j', …)` throws on a `bigint`, so serialize here instead and
 // render bigints the way a JavaScript literal reads. Cyclic values keep the
 // `[Circular]` output `util.format` gives them.
 function stringifyJson(value: unknown): string {
-  if (isCyclic(value)) {
-    return '[Circular]';
-  }
-  return `${JSON.stringify(value, (_, entry) =>
-    typeof entry === 'bigint' ? `${entry}n` : entry,
-  )}`;
-}
+  const ancestors: Array<object> = [];
+  try {
+    const json = JSON.stringify(value, function (_, entry) {
+      if (typeof entry === 'bigint') return `${entry}n`;
+      if (entry === null || typeof entry !== 'object') return entry;
 
-function isCyclic(value: unknown, ancestors: Array<unknown> = []): boolean {
-  if (value === null || typeof value !== 'object') {
-    return false;
+      // The replacer sees the value after toJSON, with its parent as `this`.
+      // Keep only the current path so siblings can share a value.
+      while (ancestors.length > 0 && ancestors.at(-1) !== this) {
+        ancestors.pop();
+      }
+      // Stop before reading later getters. A user's toJSON can also throw a TypeError.
+      if (ancestors.includes(entry)) throw CIRCULAR_REFERENCE;
+      ancestors.push(entry);
+      return entry;
+    });
+    return String(json);
+  } catch (error) {
+    if (error === CIRCULAR_REFERENCE) return '[Circular]';
+    throw error;
   }
-  if (ancestors.includes(value)) {
-    return true;
-  }
-  const nested = [...ancestors, value];
-  return Object.values(value).some(entry => isCyclic(entry, nested));
 }

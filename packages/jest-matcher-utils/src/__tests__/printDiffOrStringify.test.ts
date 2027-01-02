@@ -14,6 +14,40 @@ describe('printDiffOrStringify', () => {
   const testDiffOrStringify = (expected: unknown, received: unknown): string =>
     printDiffOrStringify(expected, received, 'Expected', 'Received', true);
 
+  describe('arrays that differ only in non-index properties', () => {
+    test('shows the properties', () => {
+      const symbol = Symbol('foo');
+      const expected = {a: Object.assign([1], {foo: 1})};
+      const received = {a: Object.assign([1], {foo: 2, [symbol]: [3]})};
+      expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
+    });
+
+    test('supports circular references', () => {
+      const expected: Array<unknown> = [];
+      expected.push(expected);
+      const received: Array<unknown> = Object.assign([], {foo: 1});
+      received.push(received);
+      expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
+    });
+
+    test('does not report values that match an asymmetric matcher', () => {
+      const expected = {
+        a: Object.assign([1], {bar: expect.any(Number), foo: 1}),
+        id: expect.any(Number),
+      };
+      const received = {a: Object.assign([1], {bar: 5, foo: 2}), id: 5};
+      expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
+      expect(received.a.bar).toBe(5);
+    });
+
+    test('reports the same string when the properties do not differ either', () => {
+      const value = () => Object.assign([Symbol('a')], {foo: 1});
+      expect(testDiffOrStringify(value(), value())).toContain(
+        'serializes to the same string',
+      );
+    });
+  });
+
   test('expected is empty and received is single line', () => {
     const expected = '';
     const received = 'single line';
@@ -145,6 +179,30 @@ describe('printDiffOrStringify', () => {
       };
 
       expect(testDiffOrStringify(expected, received)).toMatchSnapshot();
+    });
+
+    test('asymmetricMatcher that reads a private field', () => {
+      class Box {
+        #content: number;
+        constructor(content: number) {
+          this.#content = content;
+        }
+        getContent() {
+          return this.#content;
+        }
+      }
+      const boxOfOne = {
+        $$typeof: Symbol.for('jest.asymmetricMatcher'),
+        asymmetricMatch: (value: Box) => value.getContent() === 1,
+        toAsymmetricMatcher: () => 'BoxOfOne',
+      };
+
+      const difference = testDiffOrStringify(
+        {box: boxOfOne, id: 1},
+        {box: new Box(1), id: 2},
+      );
+
+      expect(difference).toContain('  "box": BoxOfOne');
     });
 
     test('custom asymmetricMatcher', () => {

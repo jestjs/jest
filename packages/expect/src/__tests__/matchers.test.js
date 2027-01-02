@@ -378,6 +378,15 @@ describe('.toStrictEqual()', () => {
     expect([, , , 1, , ,]).not.toStrictEqual([, , , 1, undefined, ,]);
   });
 
+  it('ignores the insertion order of named array properties', () => {
+    const received = Object.assign([1], {a: 2, b: 3});
+    const expected = Object.assign([1], {b: 3}, {a: 2});
+
+    jestExpect(received).toStrictEqual(expected);
+    expected.b = 4;
+    jestExpect(received).not.toStrictEqual(expected);
+  });
+
   it('passes when comparing same type', () => {
     expect({
       test: new TestClassA(1, 2),
@@ -1185,6 +1194,23 @@ describe('.toBeInstanceOf()', () => {
       jestExpect({}).toBeInstanceOf(4),
     ).toThrowErrorMatchingSnapshot();
   });
+
+  it('throws if constructor is a function without a prototype', () => {
+    const arrow = () => {};
+    expect(() =>
+      jestExpect({}).toBeInstanceOf(arrow),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() => jestExpect({}).not.toBeInstanceOf(arrow)).toThrow(
+      'value must be a class or a constructor function',
+    );
+  });
+
+  it('accepts a bound class', () => {
+    class A {}
+    const BoundA = A.bind(null);
+    jestExpect(new A()).toBeInstanceOf(BoundA);
+    jestExpect({}).not.toBeInstanceOf(BoundA);
+  });
 });
 
 describe('.toBeTruthy(), .toBeFalsy()', () => {
@@ -1645,6 +1671,19 @@ describe('.toContain(), .toContainEqual()', () => {
     expect(() => jestExpect('1').toContain(BigInt(1))).toThrow('toContain');
   });
 
+  test('error cases for a received value that is not iterable', () => {
+    expect(() =>
+      jestExpect({a: 1}).toContain('a'),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() => jestExpect(1).not.toContain(1)).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect({a: 1}).toContainEqual({a: 1}),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect(true).not.toContainEqual(true),
+    ).toThrowErrorMatchingSnapshot();
+  });
+
   for (const [list, v] of [
     [[1, 2, 3, 4], 1],
     [['a', 'b', 'c', 'd'], 'a'],
@@ -2059,6 +2098,8 @@ describe('.toHaveProperty()', () => {
     [{a: {b: 3}}, 'a.b', undefined],
     [1, 'a.b.c', 'test'],
     ['abc', 'a.b.c', {a: 5}],
+    ['abc', [0], 'b'],
+    [{name: 'Ada'}, 'name.length', 6],
     [{a: {b: {c: 5}}}, 'a.b', {c: 4}],
     [new Foo(), 'a', 'a'],
     [new Foo(), 'b', undefined],
@@ -2237,6 +2278,8 @@ describe('toMatchObject()', () => {
 
       testToMatchSnapshots([
         [{}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: null}, transitiveCircularObjA1],
+        [{a: 'hello', nestedObj: undefined}, transitiveCircularObjA1],
         [transitiveCircularObjB, transitiveCircularObjA1],
         [primitiveInsteadOfRef, transitiveCircularObjA1],
       ]);
@@ -2419,6 +2462,11 @@ describe('toMatchObject()', () => {
       a: runInContext('/bar/', context),
     });
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
+  it('ignores extra non-index properties of arrays', () => {
+    jestExpect({a: /a/.exec('ab')}).toMatchObject({a: ['a']});
+    jestExpect({a: /a/.exec('ab')}).not.toMatchObject({a: ['b']});
   });
 
   it('toMatchObject ignores symbol key properties', () => {

@@ -9,9 +9,10 @@ import {createHash} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
+import * as fs from 'graceful-fs';
 import type {Config} from '@jest/types';
 import {escapePathForRegex} from 'jest-regex-util';
-import {requireOrImportModule} from 'jest-util';
+import {isError, requireOrImportModule} from 'jest-util';
 import HasteFS from './HasteFS';
 import HasteModuleMap from './ModuleMap';
 import H from './constants';
@@ -19,10 +20,16 @@ import {crawl as crawlFiles} from './crawlers';
 import {CacheManager} from './lib/CacheManager';
 import {DuplicateError, FileProcessor} from './lib/FileProcessor';
 import {WorkerPool} from './lib/WorkerPool';
-import {buildIgnoreMatcher} from './lib/buildIgnoreMatcher';
+import {
+  buildDirectoryIgnoreMatcher,
+  buildIgnoreMatcher,
+} from './lib/buildIgnoreMatcher';
 import * as fastPath from './lib/fast_path';
 import getPlatformExtension from './lib/getPlatformExtension';
+import {isIgnorableFileError} from './lib/isIgnorableFileError';
+import normalizePathSep from './lib/normalizePathSep';
 import {copyMap, createEmptyMap} from './lib/util';
+import {VCS_DIRECTORIES} from './lib/vcsDirectories';
 import {getWatchmanAvailability} from './lib/watchmanSockname';
 import type {
   DependencyExtractor,
@@ -104,9 +111,30 @@ export type {
   SerializableModuleMap,
 } from './types';
 
-const VCS_DIRECTORIES = ['.git', '.hg', '.sl']
-  .map(vcs => escapePathForRegex(path.sep + vcs + path.sep))
-  .join('|');
+const VCS_DIRECTORIES_SOURCE = VCS_DIRECTORIES.map(vcs =>
+  escapePathForRegex(path.sep + vcs + path.sep),
+).join('|');
+
+type WatchedPath = {filePath: string; root: string};
+
+// `ENOTDIR` means a parent directory was replaced with a file.
+function lstatIfPresent(filePath: string): fs.Stats | undefined {
+  try {
+    return fs.lstatSync(filePath, {throwIfNoEntry: false});
+  } catch (error) {
+    if (isError(error) && 'code' in error && error.code === 'ENOTDIR') {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function changeType(stat: fs.Stats | undefined, isTracked: boolean): string {
+  if (stat === undefined) {
+    return 'delete';
+  }
+  return isTracked ? 'change' : 'add';
+}
 
 /**
  * HasteMap is a JavaScript implementation of Facebook's haste module system.
@@ -190,6 +218,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
   private _buildPromise: Promise<InternalHasteMapObject> | null = null;
   private _cacheManager!: CacheManager;
   private _changeQueue?: ChangeQueue;
+  private readonly _pathsChangedDuringBuild = new Map<string, WatchedPath>();
   private _fileProcessor!: FileProcessor;
   private _ignoreFn: (filePath: string) => boolean = () => false;
   private readonly _console: Console;
@@ -225,7 +254,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
       dependencyExtractor: options.dependencyExtractor || null,
       enableSymlinks: options.enableSymlinks ?? false,
       extensions: options.extensions,
-      forceNodeFilesystemAPI: options.forceNodeFilesystemAPI ?? false,
+      forceNodeFilesystemAPI: options.forceNodeFilesystemAPI ?? true,
       hasteImplModulePath: options.hasteImplModulePath,
       id: options.id,
       maxWorkers: options.maxWorkers,
@@ -248,7 +277,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     if (options.ignorePattern) {
       if (options.ignorePattern instanceof RegExp) {
         this._options.ignorePattern = new RegExp(
-          `${options.ignorePattern.source}|${VCS_DIRECTORIES}`,
+          `${options.ignorePattern.source}|${VCS_DIRECTORIES_SOURCE}`,
           options.ignorePattern.flags,
         );
       } else {
@@ -257,7 +286,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
         );
       }
     } else {
-      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES);
+      this._options.ignorePattern = new RegExp(VCS_DIRECTORIES_SOURCE);
     }
 
     if (this._options.enableSymlinks && this._options.useWatchman) {
@@ -366,6 +395,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
   build(): Promise<InternalHasteMapObject> {
     if (!this._buildPromise) {
       this._buildPromise = (async () => {
+        await this._watchDuringBuild();
         const data = await this._buildFileMap();
 
         // Persist when we don't know if files changed (changedFiles undefined)
@@ -401,7 +431,10 @@ class HasteMap extends EventEmitter implements IHasteMap {
           hasteFS,
           moduleMap,
         };
-      })();
+      })().catch(async error => {
+        await this.end();
+        throw error;
+      });
     }
     return this._buildPromise;
   }
@@ -484,11 +517,14 @@ class HasteMap extends EventEmitter implements IHasteMap {
         extensions: options.extensions,
         forceNodeFilesystemAPI: options.forceNodeFilesystemAPI,
         ignore: this._ignore.bind(this),
+        ignoreDirectory: buildDirectoryIgnoreMatcher(options.ignorePattern),
+        retainAllFiles: options.retainAllFiles,
         rootDir: options.rootDir,
         roots: options.roots,
         watchmanSockname: watchmanAvailability?.sockname,
       },
       watchmanAvailability?.installed ?? false,
+      () => this._watchWithoutWatchman(),
     );
   }
 
@@ -504,6 +540,7 @@ class HasteMap extends EventEmitter implements IHasteMap {
     // all files, even changes to node_modules.
     this._options.throwOnModuleCollision = false;
     this._options.retainAllFiles = true;
+    const ignoreInCrawl = this._ignoreFn;
     this._ignoreFn = buildIgnoreMatcher(this._options.ignorePattern, true);
     this._fileProcessor = new FileProcessor(
       {
@@ -522,23 +559,12 @@ class HasteMap extends EventEmitter implements IHasteMap {
       this._workerPool,
     );
 
-    this._watcherDriver = new WatcherDriver({
-      console: this._console,
-      extensions: this._options.extensions,
-      ignorePattern: this._options.ignorePattern,
-      onError: error =>
-        this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
-      roots: this._options.roots,
-      useWatchman: await shouldUseWatchman(
-        this._options.useWatchman,
-        this._options.cacheDirectory,
-      ),
-    });
-
     this._changeQueue = new ChangeQueue(hasteMap, this._options.extensions, {
       cleanup: () => this._workerPool.end(),
       emit: event => this.emit('change', event),
+      hasListeners: () => this.listenerCount('change') > 0,
       ignore: filePath => this._ignore(filePath),
+      ignoreInCrawl,
       mocksPattern: this._options.mocksPattern,
       onError: error =>
         this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`),
@@ -550,14 +576,111 @@ class HasteMap extends EventEmitter implements IHasteMap {
     });
 
     this._changeQueue.start();
-    try {
-      await this._watcherDriver.start((type, filePath, root, stat) =>
-        this._changeQueue!.onChange(type, filePath, root, stat),
+    if (this._watcherDriver) {
+      this._replayChangesDuringBuild(hasteMap);
+    } else {
+      await this._startWatchers(true, watchRoot =>
+        this._crawlClock(hasteMap, watchRoot),
       );
-    } catch (error) {
-      this._changeQueue.stop();
-      throw error;
     }
+  }
+
+  // Watchman reports what changed since the crawl's clock, so it starts after
+  // the crawl. Other watchers start here, and their events wait for the build.
+  private async _watchDuringBuild(): Promise<void> {
+    if (!this._options.watch) {
+      return;
+    }
+    const useWatchman = await shouldUseWatchman(
+      this._options.useWatchman,
+      this._options.cacheDirectory,
+    );
+    if (!useWatchman) {
+      await this._startWatchers(false, () => undefined);
+    }
+  }
+
+  // The watchman watcher fails where the watchman crawl does. The other
+  // watchers have to start before the crawl that replaces it.
+  private async _watchWithoutWatchman(): Promise<void> {
+    if (this._options.watch) {
+      await this._startWatchers(false, () => undefined);
+    }
+  }
+
+  private async _startWatchers(
+    useWatchman: boolean,
+    getWatchmanClock: (watchRoot: string) => string | undefined,
+  ): Promise<void> {
+    this._watcherDriver = new WatcherDriver({
+      console: this._console,
+      extensions: this._options.extensions,
+      getWatchmanClock,
+      ignorePattern: this._options.ignorePattern,
+      onError: error => this._onWatchError(error),
+      roots: this._options.roots,
+      useWatchman,
+    });
+
+    await this._watcherDriver.start(
+      (type, filePath, root, stat, isFreshInstance) => {
+        if (this._changeQueue) {
+          this._changeQueue.onChange(
+            type,
+            filePath,
+            root,
+            stat,
+            isFreshInstance,
+          );
+        } else {
+          this._pathsChangedDuringBuild.set(path.join(root, filePath), {
+            filePath,
+            root,
+          });
+        }
+      },
+    );
+  }
+
+  // The crawl saw some of these changes and missed others, so each path is
+  // compared with the map as it is now, whatever its events said.
+  private _replayChangesDuringBuild(hasteMap: InternalHasteMap): void {
+    for (const [absolutePath, watchedPath] of this._pathsChangedDuringBuild) {
+      let stat;
+      try {
+        stat = lstatIfPresent(absolutePath);
+      } catch (error) {
+        // A path that cannot be read must not stop Jest from starting.
+        if (!isIgnorableFileError(error as NodeJS.ErrnoException)) {
+          this._onWatchError(error as Error);
+        }
+        continue;
+      }
+      const isTracked = hasteMap.files.has(
+        fastPath.relative(this._options.rootDir, absolutePath),
+      );
+      this._changeQueue!.onChange(
+        changeType(stat, isTracked),
+        watchedPath.filePath,
+        watchedPath.root,
+        stat,
+      );
+    }
+    this._pathsChangedDuringBuild.clear();
+  }
+
+  private _onWatchError(error: Error): void {
+    this._console.error(`jest-haste-map: watch error:\n  ${error.stack}\n`);
+  }
+
+  private _crawlClock(
+    hasteMap: InternalHasteMap,
+    watchRoot: string,
+  ): string | undefined {
+    const clock = hasteMap.clocks.get(
+      fastPath.relative(this._options.rootDir, normalizePathSep(watchRoot)),
+    );
+    return typeof clock === 'string' ? clock : undefined;
   }
 
   /**

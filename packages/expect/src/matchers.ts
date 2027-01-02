@@ -29,7 +29,7 @@ import {
   printReceivedStringContainExpectedResult,
   printReceivedStringContainExpectedSubstring,
 } from './print';
-import type {MatchersObject} from './types';
+import type {MatcherUtils, MatchersObject} from './types';
 
 // Omit colon and one or more spaces, so can call getLabelPrinter.
 const EXPECTED_LABEL = 'Expected';
@@ -53,6 +53,24 @@ type ContainIterable =
   | NodeListOf<Node>
   | DOMTokenList
   | HTMLCollectionOf<any>;
+
+const ensureIterable = (
+  utils: MatcherUtils['utils'],
+  received: Iterable<unknown>,
+  matcherName: string,
+  options: MatcherHintOptions,
+  expectedType: string,
+): void => {
+  if (typeof received[Symbol.iterator] !== 'function') {
+    throw new TypeError(
+      utils.matcherErrorMessage(
+        utils.matcherHint(matcherName, undefined, undefined, options),
+        `${utils.RECEIVED_COLOR('received')} value must be ${expectedType}`,
+        utils.printWithType('Received', received, utils.printReceived),
+      ),
+    );
+  }
+};
 
 const matchers: MatchersObject = {
   toBe(received: unknown, expected: unknown) {
@@ -311,7 +329,30 @@ const matchers: MatchersObject = {
       );
     }
 
-    const pass = received instanceof expected;
+    let pass: boolean;
+    try {
+      pass = received instanceof expected;
+    } catch (error) {
+      // An arrow function or a method has no prototype to check against.
+      if (
+        typeof expected.prototype === 'object' &&
+        expected.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new TypeError(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, undefined, options),
+          `${this.utils.EXPECTED_COLOR('expected')} value must be a class or a constructor function`,
+          this.utils.printWithType(
+            'Expected',
+            expected,
+            this.utils.printExpected,
+          ),
+        ),
+        {cause: error},
+      );
+    }
 
     const message = pass
       ? () =>
@@ -574,6 +615,14 @@ const matchers: MatchersObject = {
       return {message, pass};
     }
 
+    ensureIterable(
+      this.utils,
+      received,
+      matcherName,
+      options,
+      'a string or an iterable',
+    );
+
     const indexable = [...received];
     const index = indexable.indexOf(expected);
     const pass = index !== -1;
@@ -634,6 +683,8 @@ const matchers: MatchersObject = {
         ),
       );
     }
+
+    ensureIterable(this.utils, received, matcherName, options, 'an iterable');
 
     const index = [...received].findIndex(item =>
       equals(item, expected, [...this.customTesters, iterableEquality]),
@@ -854,18 +905,18 @@ const matchers: MatchersObject = {
     }
 
     const result = getPath(received, expectedPath);
-    const {lastTraversedObject, endPropIsDefined, hasEndProp, value} = result;
+    const {lastTraversedObject, hasEndProp, value} = result;
     const receivedPath = result.traversedPath;
     const hasCompletePath = receivedPath.length === expectedPathLength;
-    const receivedValue = hasCompletePath ? result.value : lastTraversedObject;
+    const receivedValue = hasCompletePath ? value : lastTraversedObject;
 
     const pass =
-      hasValue && endPropIsDefined
-        ? equals(value, expectedValue, [
-            ...this.customTesters,
-            iterableEquality,
-          ])
-        : Boolean(hasEndProp);
+      Boolean(hasEndProp) &&
+      (!hasValue ||
+        equals(value, expectedValue, [
+          ...this.customTesters,
+          iterableEquality,
+        ]));
 
     const message = pass
       ? () =>

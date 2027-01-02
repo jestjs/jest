@@ -136,6 +136,29 @@ describe('with custom equality testers', () => {
     );
   });
 
+  it('asymmetric matchers apply custom testers inside iterables', () => {
+    expect({a: new Set([volume1])}).toEqual(
+      expect.objectContaining({a: new Set([volume2])}),
+    );
+    expect({a: new Set([volume1])}).not.toEqual(
+      expect.objectContaining({a: new Set([volumeArg3])}),
+    );
+  });
+
+  it('custom asymmetric matchers receive only the user-provided testers', () => {
+    let customTesters: Array<Tester> = [];
+    jestExpect.extend({
+      toCaptureCustomTesters() {
+        customTesters = this.customTesters;
+        return {message: () => '', pass: true};
+      },
+    });
+
+    jestExpect(1).toEqual((jestExpect as any).toCaptureCustomTesters());
+
+    expect(customTesters).toEqual([areVolumesEqual]);
+  });
+
   it('spy matchers pass different Volume objects', () => {
     const mockFn = jest.fn<(...args: Array<unknown>) => unknown>(
       () => volumeReturn1,

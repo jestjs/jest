@@ -7,7 +7,6 @@
 
 import * as path from 'node:path';
 import type {WriteStream} from 'node:tty';
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import exit from 'exit-x';
 import slash from 'slash';
@@ -36,12 +35,17 @@ import SearchSource from './SearchSource';
 import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
 import createContext from './lib/createContext';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from './lib/getResultsOrExit';
 import isValidPath from './lib/isValidPath';
+import {isPrintedError} from './lib/runErrors';
 import updateGlobalConfig from './lib/updateGlobalConfig';
 import {
   filterInteractivePlugins,
   getSortedUsageRows,
 } from './lib/watchPluginsHelpers';
+import writeJSONResults from './lib/writeJSONResults';
 import FailedTestsInteractivePlugin from './plugins/FailedTestsInteractive';
 import QuitPlugin from './plugins/Quit';
 import TestNamePatternPlugin from './plugins/TestNamePattern';
@@ -68,6 +72,10 @@ let hasExitListener = false;
 // changes during a run need a limit. A key press or a file change between runs
 // resets the count.
 const MAX_RERUNS_FOR_CHANGES_DURING_RUN = 2;
+
+// Every project has its own haste map, and each one reports a change up to 30 ms
+// after it happened. A run that starts before the last report uses stale files.
+const OTHER_PROJECTS_DELAY = 50;
 
 const INTERNAL_PLUGINS = [
   FailedTestsInteractivePlugin,
@@ -232,6 +240,7 @@ export default async function watch(
   // A file changed while a run was in progress, so that run did not see it.
   let hasChangesDuringRun = false;
   let rerunsForChangesDuringRun = 0;
+  let pendingRun: NodeJS.Timeout | undefined;
   let testWatcher: TestWatcher;
   let shouldDisplayWatchUsage = true;
   let isWatchUsageDisplayed = false;
@@ -256,7 +265,9 @@ export default async function watch(
 
   emitFileChange();
 
-  for (const [index, hasteMapInstance] of hasteMapInstances.entries()) {
+  // Projects can share a haste map.
+  const uniqueHasteMapInstances = new Set(hasteMapInstances);
+  for (const hasteMapInstance of uniqueHasteMapInstances) {
     hasteMapInstance.on('change', ({eventsQueue, hasteFS, moduleMap}) => {
       const validPaths = eventsQueue.filter(({filePath}) =>
         isValidPath(globalConfig, filePath),
@@ -266,25 +277,33 @@ export default async function watch(
         return;
       }
 
-      const context = (contexts[index] = createContext(contexts[index].config, {
-        hasteFS,
-        moduleMap,
-      }));
-
       activePlugin = null;
 
-      searchSources = [...searchSources];
-      searchSources[index] = {
-        context,
-        searchSource: new SearchSource(context),
-      };
+      searchSources = searchSources.map((searchSource, index) => {
+        if (hasteMapInstances[index] !== hasteMapInstance) {
+          return searchSource;
+        }
+        const context = (contexts[index] = createContext(
+          contexts[index].config,
+          {hasteFS, moduleMap},
+        ));
+        return {context, searchSource: new SearchSource(context)};
+      });
       emitFileChange();
       if (isRunning) {
         hasChangesDuringRun = true;
-      } else {
-        rerunsForChangesDuringRun = 0;
+        return;
       }
-      startRun(globalConfig);
+
+      rerunsForChangesDuringRun = 0;
+      if (uniqueHasteMapInstances.size === 1) {
+        startRun(globalConfig);
+      } else {
+        pendingRun ??= setTimeout(
+          () => startRun(globalConfig),
+          OTHER_PROJECTS_DELAY,
+        );
+      }
     });
   }
 
@@ -311,8 +330,8 @@ export default async function watch(
         return;
       }
 
-      outputStream.write(ansiEscapes.cursorDown());
-      outputStream.write(ansiEscapes.eraseDown);
+      outputStream.write(specialChars.cursorDown(1));
+      outputStream.write(specialChars.ERASE_DOWN);
     });
   }
 
@@ -321,6 +340,8 @@ export default async function watch(
       return;
     }
 
+    clearTimeout(pendingRun);
+    pendingRun = undefined;
     testWatcher = new TestWatcher({isWatchMode: true});
     if (isInteractive) {
       outputStream.write(specialChars.CLEAR);
@@ -330,9 +351,10 @@ export default async function watch(
     hasChangesDuringRun = false;
     const configs = contexts.map(context => context.config);
     const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+    void exitIfChangedFilesFailed(changedFilesPromise);
 
     try {
-      await runJest({
+      const outcome = await runJest({
         changedFilesPromise,
         contexts,
         failedTestsCache,
@@ -340,13 +362,12 @@ export default async function watch(
         globalConfig,
         jestHooks: hooks.getEmitter(),
         onComplete: results => {
+          if (globalConfig.json) {
+            writeJSONResults(results, globalConfig.outputFile, outputStream);
+          }
+
           isRunning = false;
           hooks.getEmitter().onTestRunComplete(results);
-
-          // Create a new testWatcher instance so that re-runs won't be blocked.
-          // The old instance that was passed to Jest will still be interrupted
-          // and prevent test runs from the previous run.
-          testWatcher = new TestWatcher({isWatchMode: true});
 
           // Do not show any Watch Usage related stuff when running in a
           // non-interactive environment
@@ -366,25 +387,33 @@ export default async function watch(
           failedTestsCache.setTestResults(results.testResults);
         },
         outputStream,
+        printError,
         startRun,
         testWatcher,
       });
+      await getResultsOrExit(outcome, globalConfig, outputStream);
     } catch (error) {
       // `onComplete` is not called when `runJest` throws before the end.
       isRunning = false;
 
       // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
-      // continuous watch mode execution. We need to reprint them to the
-      // terminal and give just a little bit of extra space so they fit below
-      // `preRunMessagePrint` message nicely.
-      console.error(
-        `\n\n${formatExecError(error as any, contexts[0].config, {
-          noStackTrace: false,
-        })}`,
-      );
+      // continuous watch mode execution.
+      if (!isPrintedError(error)) {
+        printError(error);
+      }
     }
 
     startRunForChangesDuringRun();
+  };
+
+  const printError = (error: unknown) => {
+    // We need to reprint errors to the terminal and give just a little bit of
+    // extra space so they fit below `preRunMessagePrint` message nicely.
+    console.error(
+      `\n\n${formatExecError(error as any, contexts[0].config, {
+        noStackTrace: false,
+      })}`,
+    );
   };
 
   const interruptRun = () => {
@@ -462,7 +491,9 @@ export default async function watch(
         break;
       case 'a':
         globalConfig = updateGlobalConfig(globalConfig, {
+          findRelatedTests: false,
           mode: 'watchAll',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
@@ -470,7 +501,9 @@ export default async function watch(
         break;
       case 'c':
         updateConfigAndRun({
+          findRelatedTests: false,
           mode: 'watch',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
@@ -493,8 +526,8 @@ export default async function watch(
         break;
       case 'w':
         if (!shouldDisplayWatchUsage && !isWatchUsageDisplayed) {
-          outputStream.write(ansiEscapes.cursorUp());
-          outputStream.write(ansiEscapes.eraseDown);
+          outputStream.write(specialChars.cursorUp(1));
+          outputStream.write(specialChars.ERASE_DOWN);
           outputStream.write(usage(globalConfig, watchPlugins));
           isWatchUsageDisplayed = true;
           shouldDisplayWatchUsage = false;
@@ -504,10 +537,10 @@ export default async function watch(
   };
 
   const onCancelPatternPrompt = () => {
-    outputStream.write(ansiEscapes.cursorHide);
+    outputStream.write(specialChars.CURSOR_HIDE);
     outputStream.write(specialChars.CLEAR);
     outputStream.write(usage(globalConfig, watchPlugins));
-    outputStream.write(ansiEscapes.cursorShow);
+    outputStream.write(specialChars.CURSOR_SHOW);
   };
 
   if (typeof stdin.setRawMode === 'function') {

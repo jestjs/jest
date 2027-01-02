@@ -5,12 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
+import {basename, dirname, join, posix, resolve} from 'node:path';
 import chalk from 'chalk';
 import {DOT_EXTENSION} from '@jest/snapshot-utils';
-import {createTranspilingRequire} from '@jest/transform';
 import type {Config} from '@jest/types';
-import {interopRequireDefault} from 'jest-util';
 
 export type SnapshotResolver = {
   /** Resolves from `testPath` to snapshot path. */
@@ -26,50 +24,37 @@ export const isSnapshotPath = (path: string): boolean =>
 
 const cache = new Map<string, SnapshotResolver>();
 
-type LocalRequire = (module: string) => unknown;
-
 export const buildSnapshotResolver = async (
   config: Config.ProjectConfig,
-  localRequire: Promise<LocalRequire> | LocalRequire = createTranspilingRequire(
-    config,
-  ),
 ): Promise<SnapshotResolver> => {
-  const key = config.rootDir;
+  const cacheKey = `${config.id}\0${config.snapshotResolver ?? ''}`;
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
 
-  const resolver =
-    cache.get(key) ??
-    (await createSnapshotResolver(await localRequire, config.snapshotResolver));
+  const resolver = await createSnapshotResolver(config);
 
-  cache.set(key, resolver);
-
+  cache.set(cacheKey, resolver);
   return resolver;
 };
-
-async function createSnapshotResolver(
-  localRequire: LocalRequire,
-  snapshotResolverPath?: string | null,
-): Promise<SnapshotResolver> {
-  return typeof snapshotResolverPath === 'string'
-    ? createCustomSnapshotResolver(snapshotResolverPath, localRequire)
-    : createDefaultSnapshotResolver();
-}
 
 function createDefaultSnapshotResolver(): SnapshotResolver {
   return {
     resolveSnapshotPath: (testPath: string) =>
-      path.join(
-        path.join(path.dirname(testPath), '__snapshots__'),
-        path.basename(testPath) + DOT_EXTENSION,
+      join(
+        join(dirname(testPath), '__snapshots__'),
+        basename(testPath) + DOT_EXTENSION,
       ),
 
     resolveTestPath: (snapshotPath: string) =>
-      path.resolve(
-        path.dirname(snapshotPath),
+      resolve(
+        dirname(snapshotPath),
         '..',
-        path.basename(snapshotPath, DOT_EXTENSION),
+        basename(snapshotPath, DOT_EXTENSION),
       ),
 
-    testPathForConsistencyCheck: path.posix.join(
+    testPathForConsistencyCheck: posix.join(
       'consistency_check',
       '__tests__',
       'example.test.js',
@@ -77,13 +62,24 @@ function createDefaultSnapshotResolver(): SnapshotResolver {
   };
 }
 
-async function createCustomSnapshotResolver(
-  snapshotResolverPath: string,
-  localRequire: LocalRequire,
+async function createSnapshotResolver(
+  config: Config.ProjectConfig,
 ): Promise<SnapshotResolver> {
-  const custom: SnapshotResolver = interopRequireDefault(
-    await localRequire(snapshotResolverPath),
-  ).default;
+  if (typeof config.snapshotResolver !== 'string') {
+    return createDefaultSnapshotResolver();
+  }
+
+  // Load the transformer outside the test VM so it can import native ESM.
+  const {createTranspilingRequire} = require(
+    require.resolve('@jest/transform', {
+      [Symbol.for('jest-resolve-outside-vm-option')]: true,
+    }),
+  ) as typeof import('@jest/transform');
+  const localRequire = await createTranspilingRequire(config);
+  const custom = await localRequire<SnapshotResolver>(
+    config.snapshotResolver,
+    true,
+  );
 
   const keys: Array<[keyof SnapshotResolver, string]> = [
     ['resolveSnapshotPath', 'function'],

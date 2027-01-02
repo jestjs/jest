@@ -16,7 +16,14 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {equals, isA} from './jasmineUtils';
+import {
+  blobKeys,
+  equals,
+  isA,
+  keys,
+  readProperty,
+  unreadable,
+} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -44,18 +51,10 @@ const hasPropertyInObject = (object: object, key: string | symbol): boolean => {
   );
 };
 
-// Retrieves an object's keys for evaluation by getObjectSubset.  This evaluates
-// the prototype chain for string keys but not for non-enumerable symbols.
-// (Otherwise, it could find values such as a Set or Map's Symbol.toStringTag,
-// with unexpected results.)
-export const getObjectKeys = (object: object): Array<string | symbol> => {
-  return [
-    ...Object.keys(object),
-    ...Object.getOwnPropertySymbols(object).filter(
-      s => Object.getOwnPropertyDescriptor(object, s)?.enumerable,
-    ),
-  ];
-};
+// Retrieves an object's keys for evaluation by getObjectSubset. Leaves out
+// non-enumerable symbols, such as the `Symbol.toStringTag` of a Set or Map.
+export const getObjectKeys = (object: object): Array<string | symbol> =>
+  keys(object);
 
 export const getPath = (
   object: Record<string, any>,
@@ -118,19 +117,55 @@ export const getObjectSubset = (
   object: any,
   subset: any,
   customTesters: Array<Tester> = [],
-  seenReferences: WeakMap<object, boolean> = new WeakMap(),
+  seenReferences: WeakMap<object, Map<object, any>> = new WeakMap(),
 ): any => {
   /* eslint-enable @typescript-eslint/explicit-module-boundary-types */
   if (Array.isArray(object)) {
     if (Array.isArray(subset) && subset.length === object.length) {
+      const seenSubsets = seenReferences.get(object) ?? new Map<object, any>();
+      if (seenSubsets.has(subset)) {
+        return seenSubsets.get(subset);
+      }
+
       // The map method returns correct subclass of subset.
-      return subset.map((sub: any, i: number) =>
-        getObjectSubset(object[i], sub, customTesters),
-      );
+      const trimmed = subset.map(() => undefined);
+      seenReferences.set(object, seenSubsets.set(subset, trimmed));
+      for (const [index, item] of subset.entries()) {
+        if (index in subset) {
+          trimmed[index] = getObjectSubset(
+            object[index],
+            item,
+            customTesters,
+            seenReferences,
+          );
+        }
+      }
+      for (const key of getObjectKeys(subset)) {
+        if (!isIndex(key) && hasPropertyInObject(object, key)) {
+          Reflect.set(
+            trimmed,
+            key,
+            getObjectSubset(
+              Reflect.get(object, key),
+              Reflect.get(subset, key),
+              customTesters,
+              seenReferences,
+            ),
+          );
+        }
+      }
+      return trimmed;
     }
   } else if (object instanceof Date) {
     return object;
   } else if (isObject(object) && isObject(subset)) {
+    // The same object can be compared with several subsets, which pick different
+    // properties, so only the pair identifies a circular reference.
+    const seenSubsets = seenReferences.get(object) ?? new Map<object, any>();
+    if (seenSubsets.has(subset)) {
+      return seenSubsets.get(subset);
+    }
+
     if (
       equals(object, subset, [
         ...customTesters,
@@ -143,26 +178,29 @@ export const getObjectSubset = (
     }
 
     const trimmed: any = {};
-    seenReferences.set(object, trimmed);
+    seenReferences.set(object, seenSubsets.set(subset, trimmed));
 
     for (const key of getObjectKeys(object)) {
       if (!hasPropertyInObject(subset, key)) {
         continue;
       }
 
-      trimmed[key] = seenReferences.has(object[key])
-        ? seenReferences.get(object[key])
-        : getObjectSubset(
-            object[key],
-            subset[key],
-            customTesters,
-            seenReferences,
-          );
+      const expected = readProperty(subset, key);
+      if (expected === unreadable) {
+        continue;
+      }
+      trimmed[key] = getObjectSubset(
+        object[key],
+        expected,
+        customTesters,
+        seenReferences,
+      );
     }
 
     if (getObjectKeys(trimmed).length > 0) {
       return trimmed;
     }
+    seenSubsets.set(subset, object);
   }
   return object;
 };
@@ -219,17 +257,11 @@ export const iterableEquality = (
   aStack.push(a);
   bStack.push(b);
 
+  // Rebuild the tester from the original list at each depth. Reusing the
+  // parent's wrapper would compare nested cycles against a stale stack.
   const iterableEqualityWithStack = (a: any, b: any) =>
-    iterableEquality(
-      a,
-      b,
-      [...filteredCustomTesters],
-      [...aStack],
-      [...bStack],
-    );
+    iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
-  // Replace any instance of iterableEquality with the new
-  // iterableEqualityWithStack so we can do circular detection
   const filteredCustomTesters: Array<Tester> = [
     ...customTesters.filter(t => t !== iterableEquality),
     iterableEqualityWithStack,
@@ -308,6 +340,12 @@ export const iterableEquality = (
   try {
     aIterator = a[IteratorSymbol]();
     bIterator = b[IteratorSymbol]();
+    // Calling next() twice on the same iterator would compare consecutive values.
+    if (a === b && aIterator === bIterator) {
+      aStack.pop();
+      bStack.pop();
+      return true;
+    }
   } catch {
     // If the iterator factory itself throws (e.g. a TypedArray method used as
     // [Symbol.iterator] on a plain object), we cannot compare as iterables.
@@ -363,7 +401,7 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
-const isObjectWithKeys = (a: any) =>
+const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
   !(a instanceof Error) &&
   !Array.isArray(a) &&
@@ -372,19 +410,40 @@ const isObjectWithKeys = (a: any) =>
   !(a instanceof Set) &&
   !(a instanceof Map);
 
-// `getObjectKeys` misses the state of these types: it is in prototype getters.
-const getterKeysByClassName: Record<string, Array<string> | undefined> = {
-  '[object Blob]': ['size', 'type'],
-  '[object File]': ['name', 'size', 'type'],
-  '[object URL]': ['href'],
-};
-
+// URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
 const getSubsetKeys = (subset: object): Array<string | symbol> => {
   const className = Object.prototype.toString.call(subset);
-  const getterKeys = getterKeysByClassName[className] ?? [];
+  const getterKeys =
+    className === '[object URL]' ? ['href'] : (blobKeys[className] ?? []);
 
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
 };
+
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
+
+const isIndex = (key: string | symbol) =>
+  typeof key === 'string' &&
+  /^(?:0|[1-9]\d*)$/.test(key) &&
+  Number(key) < MAX_ARRAY_LENGTH;
+
+const isArraySubset = (
+  array: Array<unknown>,
+  subset: Array<unknown>,
+  customTesters: Array<Tester>,
+): boolean =>
+  getObjectKeys(subset).every(key => {
+    const expected = Reflect.get(subset, key);
+    // `subsetEquality` matches `undefined` with `{}`, but a missing item does not match it.
+    return hasPropertyInObject(array, key)
+      ? equals(Reflect.get(array, key), expected, customTesters)
+      : equals(undefined, expected);
+  }) &&
+  getObjectKeys(array).every(
+    key =>
+      hasPropertyInObject(subset, key) ||
+      !isIndex(key) ||
+      equals(Reflect.get(array, key), undefined, customTesters),
+  );
 
 export const subsetEquality = (
   object: unknown,
@@ -397,34 +456,62 @@ export const subsetEquality = (
   // it has already visited to avoid infinite loops in case
   // there are circular references in the subset passed to it.
   const subsetEqualityWithContext =
-    (seenReferences: WeakMap<object, boolean> = new WeakMap()) =>
+    (seenReferences: WeakMap<object, unknown> = new WeakMap()) =>
     (object: any, subset: any): boolean | undefined => {
-      if (!isObjectWithKeys(subset)) {
+      const areDifferentArrays =
+        Array.isArray(object) && Array.isArray(subset) && object !== subset;
+      if (!areDifferentArrays && !isObjectWithKeys(subset)) {
         return undefined;
       }
 
-      if (seenReferences.has(subset)) return undefined;
-      seenReferences.set(subset, true);
+      if (seenReferences.has(subset)) {
+        // This pair is already being compared further up, which decides the result.
+        return seenReferences.get(subset) === object ? true : undefined;
+      }
+      seenReferences.set(subset, object);
+
+      if (areDifferentArrays) {
+        const isSubset = isArraySubset(object, subset, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
+        seenReferences.delete(subset);
+        return isSubset;
+      }
 
       const matchResult = getSubsetKeys(subset).every(key => {
-        if (isObjectWithKeys(subset[key])) {
-          if (seenReferences.has(subset[key])) {
-            return equals(object[key], subset[key], filteredCustomTesters);
-          }
+        if (object == null) {
+          return false;
         }
-        const result =
-          object != null &&
-          hasPropertyInObject(object, key) &&
-          equals(object[key], subset[key], [
-            ...filteredCustomTesters,
-            subsetEqualityWithContext(seenReferences),
-          ]);
+        const expected = readProperty(subset, key);
+        if (!hasPropertyInObject(object, key)) {
+          return false;
+        }
+
+        const received = readProperty(object, key);
+        if (expected === unreadable || received === unreadable) {
+          return received === expected;
+        }
+
+        const trackReference = isObjectWithKeys(expected);
+        if (trackReference && seenReferences.has(expected)) {
+          return (
+            seenReferences.get(expected) === received ||
+            equals(received, expected, filteredCustomTesters)
+          );
+        }
+        const result = equals(received, expected, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
         // The main goal of using seenReference is to avoid circular node on tree.
         // It will only happen within a parent and its child, not a node and nodes next to it (same level)
         // We should keep the reference for a parent and its child only
         // Thus we should delete the reference immediately so that it doesn't interfere
         // other nodes within the same level on tree.
-        seenReferences.delete(subset[key]);
+        if (trackReference) {
+          seenReferences.delete(expected);
+        }
         return result;
       });
       seenReferences.delete(subset);
@@ -522,16 +609,17 @@ export const sparseArrayEquality = (
     return undefined;
   }
 
-  // A sparse array [, , 1] will have keys ["2"] whereas [undefined, undefined, 1] will have keys ["0", "1", "2"]
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // Holes have no key, but named properties can be added in any order.
+  const aKeys = keys(a);
   return (
+    aKeys.length === keys(b).length &&
+    aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    ) && equals(aKeys, bKeys)
+    )
   );
 };
 

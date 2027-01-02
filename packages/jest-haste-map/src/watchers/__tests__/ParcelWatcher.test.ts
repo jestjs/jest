@@ -6,6 +6,7 @@
  */
 
 import type {EventEmitter} from 'node:events';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import type * as parcelWatcherType from '@parcel/watcher';
 import * as gracefulFs from 'graceful-fs';
@@ -364,6 +365,165 @@ describe('ParcelWatcher', () => {
     );
   });
 
+  describe('directories', () => {
+    const actualLstat = jest.requireActual<typeof gracefulFs>('graceful-fs')
+      .lstat as LstatSimple;
+    let root: string;
+
+    beforeEach(() => {
+      root = gracefulFs.realpathSync(
+        gracefulFs.mkdtempSync(path.join(os.tmpdir(), 'jest-parcel-watcher-')),
+      );
+      gracefulFs.mkdirSync(path.join(root, 'pkg', 'lib'), {recursive: true});
+      gracefulFs.writeFileSync(path.join(root, 'pkg', 'index.js'), '');
+      gracefulFs.writeFileSync(path.join(root, 'pkg', 'lib', 'a.js'), '');
+      gracefulFs.writeFileSync(path.join(root, 'pkg', 'readme.txt'), '');
+      mockLstat.mockImplementation(actualLstat);
+    });
+
+    afterEach(() => {
+      gracefulFs.rmSync(root, {force: true, recursive: true});
+    });
+
+    function nextEvents(
+      watcher: EventEmitter,
+      count: number,
+    ): Promise<Array<string>> {
+      return new Promise(resolve => {
+        const events: Array<string> = [];
+        watcher.on('all', (type: string, relativePath: string) => {
+          events.push(`${type} ${relativePath}`);
+          if (events.length === count) {
+            resolve(events.sort());
+          }
+        });
+      });
+    }
+
+    it('emits add for a created directory and the files inside it', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const events = nextEvents(watcher, 3);
+
+      subscribeCallback(null, [{path: path.join(root, 'pkg'), type: 'create'}]);
+
+      await expect(events).resolves.toEqual([
+        'add pkg',
+        `add ${path.join('pkg', 'index.js')}`,
+        `add ${path.join('pkg', 'lib', 'a.js')}`,
+      ]);
+    });
+
+    it('emits one add for a file that also has its own event', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const onChange = jest.fn();
+      watcher.on('all', onChange);
+      const events = nextEvents(watcher, 3);
+
+      subscribeCallback(null, [
+        {path: path.join(root, 'pkg'), type: 'create'},
+        {path: path.join(root, 'pkg', 'lib'), type: 'create'},
+        {path: path.join(root, 'pkg', 'index.js'), type: 'create'},
+      ]);
+      await events;
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      expect(onChange).toHaveBeenCalledTimes(3);
+    });
+
+    it('walks a directory that is reported as updated', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const events = nextEvents(watcher, 3);
+
+      subscribeCallback(null, [{path: path.join(root, 'pkg'), type: 'update'}]);
+
+      await expect(events).resolves.toEqual([
+        'add pkg',
+        `add ${path.join('pkg', 'index.js')}`,
+        `add ${path.join('pkg', 'lib', 'a.js')}`,
+      ]);
+    });
+
+    it('emits delete for a directory whose parent is reported as created', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const events = nextEvents(watcher, 4);
+
+      subscribeCallback(null, [
+        {path: path.join(root, 'pkg'), type: 'create'},
+        {path: path.join(root, 'pkg', 'gone'), type: 'delete'},
+      ]);
+
+      await expect(events).resolves.toContain(
+        `delete ${path.join('pkg', 'gone')}`,
+      );
+    });
+
+    describe('with a pattern that rejects a directory and accepts its files', () => {
+      const ignored = /pkg\/(?!lib\/)/;
+
+      it('emits add for the created directory and the files inside it', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const events = nextEvents(watcher, 2);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'lib'), type: 'create'},
+        ]);
+
+        await expect(events).resolves.toEqual([
+          `add ${path.join('pkg', 'lib')}`,
+          `add ${path.join('pkg', 'lib', 'a.js')}`,
+        ]);
+      });
+
+      it('emits delete for the directory', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const events = nextEvents(watcher, 1);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'lib'), type: 'delete'},
+        ]);
+
+        await expect(events).resolves.toEqual([
+          `delete ${path.join('pkg', 'lib')}`,
+        ]);
+      });
+
+      it('emits nothing for a file that the pattern rejects', async () => {
+        const watcher = makeWatcher(root, {...defaultOpts, ignored});
+        await waitReady(watcher);
+        const onChange = jest.fn();
+        watcher.on('all', onChange);
+
+        subscribeCallback(null, [
+          {path: path.join(root, 'pkg', 'index.js'), type: 'update'},
+        ]);
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(onChange).not.toHaveBeenCalled();
+      });
+    });
+
+    it('emits delete for a path outside the globs', async () => {
+      const watcher = makeWatcher(root);
+      await waitReady(watcher);
+      const onChange = jest.fn();
+      watcher.on('all', onChange);
+
+      subscribeCallback(null, [
+        {path: path.join(root, 'gone', 'lib'), type: 'delete'},
+        {path: path.join(root, 'gone'), type: 'delete'},
+      ]);
+      await flush();
+
+      expect(onChange.mock.calls).toEqual([['delete', 'gone', root]]);
+    });
+  });
+
   describe('backend selection', () => {
     const originalPlatform = process.platform;
 
@@ -445,6 +605,13 @@ describe('ParcelWatcher', () => {
     it('falls back to VCS globs for a regex with flags', async () => {
       expect(await subscribedIgnore(/node_modules/i)).toEqual(VCS);
     });
+
+    it.each([/packages\/(?!keep\/)/, /\/dist$/, /\/dist\b/])(
+      'falls back to VCS globs for %s, which can match a directory and not its files',
+      async ignored => {
+        expect(await subscribedIgnore(ignored)).toEqual(VCS);
+      },
+    );
 
     it('falls back to VCS globs when ignored is undefined', async () => {
       expect(await subscribedIgnore(undefined)).toEqual(VCS);

@@ -39,31 +39,49 @@ type Thrown =
       value: Error;
     }
   | {
-      hasMessage: boolean;
+      hasMessage: true;
       isError: false;
       message: string;
+      value: any;
+    }
+  | {
+      hasMessage: false;
+      isError: false;
+      message: undefined;
       value: any;
     };
 
 const getThrown = (e: any): Thrown => {
-  const hasMessage =
-    e !== null && e !== undefined && typeof e.message === 'string';
+  const message = e?.message;
 
-  if (hasMessage && typeof e.name === 'string' && typeof e.stack === 'string') {
+  if (typeof message !== 'string') {
     return {
-      hasMessage,
-      isError: true,
-      message: e.message,
+      hasMessage: false,
+      isError: false,
+      message: undefined,
       value: e,
     };
   }
 
   return {
-    hasMessage,
-    isError: false,
-    message: hasMessage ? e.message : String(e),
+    hasMessage: true,
+    isError: typeof e.name === 'string' && typeof e.stack === 'string',
+    message,
     value: e,
   };
+};
+
+// Only string and RegExp matchers need a textual form of a non-error value.
+const getThrownMessage = (thrown: Thrown | null): string | undefined => {
+  if (thrown === null || thrown.hasMessage) {
+    return thrown?.message;
+  }
+  try {
+    return String(thrown.value);
+  } catch {
+    // A value such as Object.create(null) has no string representation.
+    return undefined;
+  }
 };
 
 export const createMatcher = (
@@ -78,38 +96,32 @@ export const createMatcher = (
 
     let thrown = null;
 
-    if (fromPromise && isError(received)) {
-      thrown = getThrown(received);
-    } else {
-      if (typeof received === 'function') {
-        try {
-          received();
-        } catch (error) {
-          thrown = getThrown(error);
-        }
-      } else {
-        if (!fromPromise) {
-          const placeholder = expected === undefined ? '' : 'expected';
-          throw new Error(
-            this.utils.matcherErrorMessage(
-              this.utils.matcherHint(
-                matcherName,
-                undefined,
-                placeholder,
-                options,
-              ),
-              `${this.utils.RECEIVED_COLOR(
-                'received',
-              )} value must be a function`,
-              this.utils.printWithType(
-                'Received',
-                received,
-                this.utils.printReceived,
-              ),
-            ),
-          );
-        }
+    if (typeof received === 'function') {
+      try {
+        received();
+      } catch (error) {
+        thrown = getThrown(error);
       }
+    } else if (fromPromise) {
+      // Treating a Promise.resolve(err) as "throws" is unusual but matches with
+      // previous versions of Jest.
+      thrown =
+        this.promise === 'rejects' || isError(received)
+          ? getThrown(received)
+          : null;
+    } else {
+      const placeholder = expected === undefined ? '' : 'expected';
+      throw new Error(
+        this.utils.matcherErrorMessage(
+          this.utils.matcherHint(matcherName, undefined, placeholder, options),
+          `${this.utils.RECEIVED_COLOR('received')} value must be a function`,
+          this.utils.printWithType(
+            'Received',
+            received,
+            this.utils.printReceived,
+          ),
+        ),
+      );
     }
 
     if (expected === undefined) {
@@ -186,7 +198,8 @@ const toThrowExpectedRegExp = (
   thrown: Thrown | null,
   expected: RegExp,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && expected.test(thrown.message);
+  const received = getThrownMessage(thrown);
+  const pass = received !== undefined && expected.test(received);
 
   const message = pass
     ? () =>
@@ -268,8 +281,9 @@ const toThrowExpectedObject = (
   expected: Error,
 ): SyncExpectationResult => {
   const expectedMessageAndCause = createMessageAndCause(expected);
-  const thrownMessageAndCause =
-    thrown === null ? null : createMessageAndCause(thrown.value);
+  const thrownMessageAndCause = thrown?.hasMessage
+    ? createMessageAndCause(thrown.value)
+    : null;
   const isCompareErrorInstance = thrown?.isError && isError(expected);
   const isExpectedCustomErrorInstance =
     expected.constructor.name !== Error.name;
@@ -335,7 +349,28 @@ const toThrowExpectedClass = (
   thrown: Thrown | null,
   expected: Function,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && thrown.value instanceof expected;
+  let pass = false;
+  if (thrown !== null) {
+    try {
+      pass = thrown.value instanceof expected;
+    } catch (error) {
+      // An arrow function or a method has no prototype to check against.
+      if (
+        typeof expected.prototype === 'object' &&
+        expected.prototype !== null
+      ) {
+        throw error;
+      }
+      throw new Error(
+        utils.matcherErrorMessage(
+          utils.matcherHint(matcherName, undefined, undefined, options),
+          `${utils.EXPECTED_COLOR('expected')} value must be a class or a constructor function`,
+          utils.printWithType('Expected', expected, utils.printExpected),
+        ),
+        {cause: error},
+      );
+    }
+  }
 
   const message = pass
     ? () =>
@@ -400,7 +435,8 @@ const toThrowExpectedString = (
   thrown: Thrown | null,
   expected: string,
 ): SyncExpectationResult => {
-  const pass = thrown !== null && thrown.message.includes(expected);
+  const received = getThrownMessage(thrown);
+  const pass = received !== undefined && received.includes(expected);
 
   const message = pass
     ? () =>
@@ -476,7 +512,7 @@ const formatReceived = (
     return '';
   }
 
-  if (key === 'message') {
+  if (key === 'message' && thrown.hasMessage) {
     const message = thrown.message;
 
     if (typeof expected === 'string') {
@@ -561,10 +597,21 @@ function createMessageAndCause(error: Error) {
   return error.message;
 }
 
-function buildSerializeError(error: {[key: string]: any}) {
+function buildSerializeError(
+  error: {[key: string]: any},
+  causes = new Map<object, number>(),
+) {
   if (!isObject(error)) {
     return error;
   }
+
+  const index = causes.get(error);
+  if (index !== undefined) {
+    // Even array causes are copied into plain objects below, so a tuple
+    // distinguishes a back reference from a literal cause.
+    return ['[Circular cause]', index];
+  }
+  causes.set(error, causes.size);
 
   const result: {[key: string]: any} = {};
   for (const name of Object.getOwnPropertyNames(error).sort()) {
@@ -572,7 +619,7 @@ function buildSerializeError(error: {[key: string]: any}) {
       continue;
     }
     if (name === 'cause') {
-      result[name] = buildSerializeError(error['cause']);
+      result[name] = buildSerializeError(error['cause'], causes);
       continue;
     }
     result[name] = error[name];

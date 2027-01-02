@@ -195,6 +195,7 @@ const config = defineConfig(
             '**/__tests__/**',
             '**/__typetests__/**',
             '**/?(*.)(spec|test).js?(x)',
+            'benchmarks/**',
             'scripts/**',
             'babel.config.js',
             'testSetupFile.js',
@@ -604,12 +605,10 @@ const config = defineConfig(
 
   {
     files: [
-      'website/fetchSupporters.js',
       'website/src/prism/themeLight.js',
       'website/src/prism/themeDark.js',
       'website/babel.config.js',
       'website/i18n.js',
-      'website/fetchSupporters.js',
     ],
     languageOptions: {
       sourceType: 'commonjs',
@@ -918,8 +917,9 @@ const config = defineConfig(
   },
   {
     files: [
+      'benchmarks/*',
       'scripts/*',
-      'packages/*/__benchmarks__/test.js',
+      'packages/*/__benchmarks__/test.mts',
       'packages/create-jest/src/runCreate.ts',
     ],
     rules: {
@@ -946,8 +946,18 @@ const config = defineConfig(
     },
   },
   {
+    files: ['**/__benchmarks__/**'],
+    rules: {
+      '@typescript-eslint/no-empty-function': 'off',
+    },
+  },
+  {
     // `graceful-fs` is CommonJS, which Node exposes as a default export. TypeScript checks it
-    files: ['scripts/*.mts'],
+    files: [
+      'benchmarks/*.mts',
+      'scripts/*.mts',
+      'packages/*/__benchmarks__/**/*.mts',
+    ],
     rules: {
       'import-x/default': 'off',
     },
@@ -1003,7 +1013,7 @@ const config = defineConfig(
   },
   // Instruction files for AI agents
   {
-    files: ['**/CLAUDE.md/**', '.github/copilot-instructions.md/**'],
+    files: ['**/AGENTS.md/**'],
     rules: {
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-unused-expressions': 'off',
@@ -1040,7 +1050,7 @@ const config = defineConfig(
     'e2e/resolve-no-extensions-no-js/**',
     'e2e/timeouts/**',
     'e2e/timeouts-legacy/**',
-    'e2e/ts-node-integration/**',
+    'e2e/typescript-config-integration/**',
     'e2e/to-match-inline-snapshot/__tests__/**',
     'e2e/to-match-snapshot/__tests__/**',
 

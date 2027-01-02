@@ -14,6 +14,7 @@ import {
   type Diff,
   type DiffOptions as ImportDiffOptions,
   diff as diffDefault,
+  diffLinesUnified,
   diffStringsRaw,
   diffStringsUnified,
 } from 'jest-diff';
@@ -21,6 +22,7 @@ import {
   format as prettyFormat,
   plugins as prettyFormatPlugins,
 } from 'pretty-format';
+import * as ArrayWithProperties from './ArrayWithProperties';
 import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
@@ -329,6 +331,13 @@ const isLineDiffable = (expected: unknown, received: unknown): boolean => {
 
 const MAX_DIFF_STRING_LENGTH = 20_000;
 
+const formatWithArrayProperties = (value: unknown): string =>
+  prettyFormat(value, {
+    callToJSON: false,
+    maxDepth: 10,
+    plugins: [ArrayWithProperties, ...PLUGINS],
+  });
+
 export const printDiffOrStringify = (
   expected: unknown,
   received: unknown,
@@ -377,7 +386,7 @@ export const printDiffOrStringify = (
 
   if (isLineDiffable(expected, received)) {
     const {replacedExpected, replacedReceived} =
-      replaceMatchedToAsymmetricMatcher(expected, received, [], []);
+      replaceMatchedToAsymmetricMatcher(expected, received);
     const difference = diffDefault(replacedExpected, replacedReceived, {
       aAnnotation: expectedLabel,
       bAnnotation: receivedLabel,
@@ -391,6 +400,24 @@ export const printDiffOrStringify = (
       difference.includes(`+ ${receivedLabel}`)
     ) {
       return difference;
+    }
+
+    if (stringify(replacedExpected) === stringify(replacedReceived)) {
+      const expectedText = formatWithArrayProperties(replacedExpected);
+      const receivedText = formatWithArrayProperties(replacedReceived);
+
+      if (expectedText !== receivedText) {
+        return diffLinesUnified(
+          expectedText.split('\n'),
+          receivedText.split('\n'),
+          {
+            aAnnotation: expectedLabel,
+            bAnnotation: receivedLabel,
+            expand,
+            includeChangeCounts: true,
+          },
+        );
+      }
     }
   }
 
@@ -424,22 +451,51 @@ const shouldPrintDiff = (actual: unknown, expected: unknown) => {
 export function replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
-  expectedCycles: Array<unknown>,
-  receivedCycles: Array<unknown>,
 ): {replacedExpected: unknown; replacedReceived: unknown} {
-  return _replaceMatchedToAsymmetricMatcher(
-    deepCyclicCopyReplaceable(replacedExpected),
-    deepCyclicCopyReplaceable(replacedReceived),
-    expectedCycles,
-    receivedCycles,
+  const expectedCopies = new Map<unknown, unknown>();
+  const receivedCopies = new Map<unknown, unknown>();
+  const expectedCopy = deepCyclicCopyReplaceable(
+    replacedExpected,
+    expectedCopies,
   );
+  const receivedCopy = deepCyclicCopyReplaceable(
+    replacedReceived,
+    receivedCopies,
+  );
+  const originals = new Map(
+    [...expectedCopies, ...receivedCopies].map(([original, copy]) => [
+      copy,
+      original,
+    ]),
+  );
+
+  return _replaceMatchedToAsymmetricMatcher(
+    expectedCopy,
+    receivedCopy,
+    new Set(),
+    new Set(),
+    originals,
+  );
+}
+
+// Copies have no private fields, so a matcher that reads one would throw.
+function matchOriginals(
+  matcher: AsymmetricMatcher,
+  value: unknown,
+  originals: Map<unknown, unknown>,
+): boolean {
+  const originalMatcher = (originals.get(matcher) ??
+    matcher) as AsymmetricMatcher;
+
+  return originalMatcher.asymmetricMatch(originals.get(value) ?? value);
 }
 
 function _replaceMatchedToAsymmetricMatcher(
   replacedExpected: unknown,
   replacedReceived: unknown,
-  expectedCycles: Array<unknown>,
-  receivedCycles: Array<unknown>,
+  expectedCycles: Set<unknown>,
+  receivedCycles: Set<unknown>,
+  originals: Map<unknown, unknown>,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
     return {replacedExpected, replacedReceived};
@@ -454,14 +510,14 @@ function _replaceMatchedToAsymmetricMatcher(
   }
 
   if (
-    expectedCycles.includes(replacedExpected) ||
-    receivedCycles.includes(replacedReceived)
+    expectedCycles.has(replacedExpected) ||
+    receivedCycles.has(replacedReceived)
   ) {
     return {replacedExpected, replacedReceived};
   }
 
-  expectedCycles.push(replacedExpected);
-  receivedCycles.push(replacedReceived);
+  expectedCycles.add(replacedExpected);
+  receivedCycles.add(replacedReceived);
 
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
@@ -469,11 +525,11 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedReplaceable.forEach((expectedValue: unknown, key: unknown) => {
     const receivedValue = receivedReplaceable.get(key);
     if (isAsymmetricMatcher(expectedValue)) {
-      if (expectedValue.asymmetricMatch(receivedValue)) {
+      if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
       }
     } else if (isAsymmetricMatcher(receivedValue)) {
-      if (receivedValue.asymmetricMatch(expectedValue)) {
+      if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
       }
     } else if (Replaceable.isReplaceable(expectedValue, receivedValue)) {
@@ -482,6 +538,7 @@ function _replaceMatchedToAsymmetricMatcher(
         receivedValue,
         expectedCycles,
         receivedCycles,
+        originals,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);

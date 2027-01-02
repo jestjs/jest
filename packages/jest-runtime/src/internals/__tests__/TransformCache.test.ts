@@ -40,7 +40,9 @@ function makeFixture(
   const readFile: jest.MockedFunction<FileCache['readFile']> = jest.fn(
     () => source,
   );
-  const fileCache = {readFile} as unknown as FileCache;
+  const readInternalFile: jest.MockedFunction<FileCache['readInternalFile']> =
+    jest.fn(() => source);
+  const fileCache = {readFile, readInternalFile} as unknown as FileCache;
 
   const transform: jest.MockedFunction<ScriptTransformer['transform']> =
     jest.fn(() => result);
@@ -64,6 +66,7 @@ function makeFixture(
     fileCache,
     getOptions,
     readFile,
+    readInternalFile,
     scriptTransformer,
     transform,
     transformAsync,
@@ -83,9 +86,9 @@ describe('TransformCache', () => {
     });
 
     test('skips transform for internal modules and returns raw source', () => {
-      const {cache, readFile, transform} = makeFixture('orig');
+      const {cache, readInternalFile, transform} = makeFixture('orig');
       expect(cache.transform('/a.js', internalOptions)).toBe('orig');
-      expect(readFile).toHaveBeenCalledWith('/a.js');
+      expect(readInternalFile).toHaveBeenCalledWith('/a.js');
       expect(transform).not.toHaveBeenCalled();
       expect(cache.getCachedSource('/a.js')).toBeUndefined();
     });

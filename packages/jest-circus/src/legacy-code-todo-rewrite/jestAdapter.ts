@@ -5,12 +5,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {setImmediate} from 'node:timers/promises';
 import type {JestEnvironment} from '@jest/environment';
-import type {TestFileEvent, TestResult} from '@jest/test-result';
+import {
+  type TestFileEvent,
+  type TestResult,
+  copyTestResult,
+} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import type {SnapshotState} from 'jest-snapshot';
-import {deepCyclicCopy} from 'jest-util';
 
 const FRAMEWORK_INITIALIZER = require.resolve('./jestAdapterInit');
 
@@ -22,17 +26,53 @@ const jestAdapter = async (
   testPath: string,
   sendMessageToJest?: TestFileEvent,
 ): Promise<TestResult> => {
+  const frameworkInitializer = runtime.requireInternalModule<
+    typeof import('./jestAdapterInit')
+  >(FRAMEWORK_INITIALIZER);
+
+  try {
+    return await runTestFile(
+      frameworkInitializer,
+      globalConfig,
+      config,
+      environment,
+      runtime,
+      testPath,
+      sendMessageToJest,
+    );
+  } catch (error) {
+    // Node reports the rejections from loading the file after the microtask
+    // queue is empty. Without a listener, they would crash the process.
+    await setImmediate();
+    try {
+      await frameworkInitializer.teardown();
+    } catch {
+      // The error that stopped the test file is the one to report.
+    }
+    throw error;
+  }
+};
+
+const runTestFile = async (
+  frameworkInitializer: typeof import('./jestAdapterInit'),
+  globalConfig: Config.GlobalConfig,
+  config: Config.ProjectConfig,
+  environment: JestEnvironment,
+  runtime: Runtime,
+  testPath: string,
+  sendMessageToJest?: TestFileEvent,
+): Promise<TestResult> => {
   const {
     collectTestsWithoutRunning,
     initialize,
+    isInConcurrentTest,
     runAndTransformResultsToJestFormat,
-  } = runtime.requireInternalModule<typeof import('./jestAdapterInit')>(
-    FRAMEWORK_INITIALIZER,
-  );
+  } = frameworkInitializer;
 
   const {globals, snapshotState} = await initialize({
     config,
     environment,
+    formatStack: Error.prepareStackTrace,
     globalConfig,
     localRequire: runtime.requireModule.bind(runtime),
     parentProcess: process,
@@ -52,6 +92,12 @@ const jestAdapter = async (
   }
 
   globals.beforeEach(() => {
+    // These options reset the whole test file, which would break the concurrent
+    // tests that are still running.
+    if (isInConcurrentTest()) {
+      return;
+    }
+
     if (config.resetModules) {
       runtime.resetModules();
     }
@@ -100,11 +146,15 @@ const jestAdapter = async (
   }
 
   if (globalConfig.collectTests) {
+    // Node reports the rejections from loading the file after the microtask
+    // queue is empty. Without a listener, they would crash the process.
+    await setImmediate();
     const results = await collectTestsWithoutRunning({
       config,
+      globalConfig,
       testPath,
     });
-    return deepCyclicCopy(results, {keepPrototype: false});
+    return copyTestResult(results);
   }
 
   const setupAfterEnvPerfStats = {
@@ -124,7 +174,7 @@ const jestAdapter = async (
   // We need to copy the results object to ensure we don't leaks the prototypes
   // from the VM. Jasmine creates the result objects in the parent process, we
   // should consider doing that for circus as well.
-  return deepCyclicCopy(results, {keepPrototype: false});
+  return copyTestResult(results);
 };
 
 const _addSnapshotData = (

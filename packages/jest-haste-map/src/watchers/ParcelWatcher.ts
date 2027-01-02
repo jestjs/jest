@@ -13,14 +13,17 @@ import type {
   Event as ParcelEvent,
   Options as ParcelOptions,
 } from '@parcel/watcher';
-import anymatch from 'anymatch';
 import * as fs from 'graceful-fs';
+import {matchesEveryPathBelow} from '../lib/buildIgnoreMatcher';
 import {isIgnorableFileError} from '../lib/isIgnorableFileError';
+import {VCS_DIRECTORIES} from '../lib/vcsDirectories';
+import {walk} from '../lib/walk';
 import {
   ADD_EVENT,
   ALL_EVENT,
   CHANGE_EVENT,
   DELETE_EVENT,
+  createIgnoreMatcher,
   isFileIncluded,
 } from './common';
 import type {IWatcher, WatcherOptions} from './types';
@@ -48,17 +51,19 @@ function pickBackend(useWatchman: boolean): BackendType | undefined {
   }
 }
 
+const VCS_DIRECTORY_NAMES = new Set(VCS_DIRECTORIES);
+
 // Both forms are needed: the bare glob prunes the directory itself from
 // parcel's initial scan, while the `/**` variant filters per-event paths —
 // fs-events delivers paths inside the directory that only match the latter.
-const VCS_IGNORE_GLOBS = [
-  '**/.git',
-  '**/.git/**',
-  '**/.hg',
-  '**/.hg/**',
-  '**/.sl',
-  '**/.sl/**',
-];
+const VCS_IGNORE_GLOBS = VCS_DIRECTORIES.flatMap(name => [
+  `**/${name}`,
+  `**/${name}/**`,
+]);
+
+function neverIgnore(): boolean {
+  return false;
+}
 
 const MAX_RESUBSCRIBE_ATTEMPTS = 3;
 // Give transient conditions (fd exhaustion, inotify limits) a moment to
@@ -71,6 +76,8 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
   private readonly _dot: boolean;
   private readonly _glob: ReadonlyArray<string>;
   private readonly _doIgnore: (path: string) => boolean;
+  // Whether everything below an ignored path is ignored too.
+  private readonly _ignoreHoldsBelow: boolean;
   private readonly _backend: BackendType | undefined;
   private _parcelIgnore: NonNullable<ParcelOptions['ignore']>;
   private _subscription: AsyncSubscription | null = null;
@@ -84,15 +91,20 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
     this._glob = opts.glob;
     // Fallback for patterns parcel's native matcher can't take: flagged
     // regexes, and sources std::regex rejects or matches differently.
-    this._doIgnore = opts.ignored ? anymatch(opts.ignored) : () => false;
+    this._doIgnore = createIgnoreMatcher(opts.ignored);
     this._backend = pickBackend(opts.useWatchman);
     // Parcel matches the pattern against the path relative to the watched
     // root, same as isFileIncluded does — but flags are unsupported. The VCS
     // globs are always appended: the path parcel matches has no leading
     // separator, so HasteMap's separator-anchored VCS alternation
     // (`/\.git/|…`) never matches the root's own `.git` directory.
+    // Parcel does not watch a directory whose path the pattern matches.
+    this._ignoreHoldsBelow =
+      opts.ignored instanceof RegExp && matchesEveryPathBelow(opts.ignored);
     this._parcelIgnore =
-      opts.ignored instanceof RegExp && opts.ignored.flags === ''
+      opts.ignored instanceof RegExp &&
+      opts.ignored.flags === '' &&
+      this._ignoreHoldsBelow
         ? [opts.ignored, ...VCS_IGNORE_GLOBS]
         : VCS_IGNORE_GLOBS;
 
@@ -214,17 +226,39 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
       return;
     }
 
+    const eventPaths = new Set(events.map(event => event.path));
+    const deletedPaths = new Set(
+      events.filter(event => event.type === 'delete').map(event => event.path),
+    );
+    const existingPaths = eventPaths.difference(deletedPaths);
+
     for (const event of events) {
       const absPath = event.path;
       const relPath = path.relative(this.root, absPath);
 
-      if (!isFileIncluded(this._glob, this._dot, this._doIgnore, relPath)) {
+      // An ignored path can be a directory with files that the pattern
+      // accepts, unless the pattern holds for every path below a match.
+      if (this._doIgnore(relPath) && this._ignoreHoldsBelow) {
         continue;
       }
+      // With no globs, only the dot option applies.
+      if (!isFileIncluded([], this._dot, neverIgnore, relPath)) {
+        continue;
+      }
+      const matchesGlob = isFileIncluded(
+        this._glob,
+        this._dot,
+        this._doIgnore,
+        relPath,
+      );
 
       if (event.type === 'delete') {
-        this.emit(DELETE_EVENT, relPath, this.root);
-        this.emit(ALL_EVENT, DELETE_EVENT, relPath, this.root);
+        // A path outside the globs can be a directory, whose delete is the only
+        // event for its files. A parent's delete in the same batch covers it.
+        if (matchesGlob || !this._hasAncestorIn(deletedPaths, absPath)) {
+          this.emit(DELETE_EVENT, relPath, this.root);
+          this.emit(ALL_EVENT, DELETE_EVENT, relPath, this.root);
+        }
       } else {
         const type = event.type === 'create' ? ADD_EVENT : CHANGE_EVENT;
         fs.lstat(absPath, (error, stat) => {
@@ -234,12 +268,67 @@ export class ParcelWatcher extends EventEmitter implements IWatcher {
             }
             return;
           }
+          if (stat.isDirectory()) {
+            if (!this._hasAncestorIn(existingPaths, absPath)) {
+              // The directory can have replaced another one at the same path.
+              this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
+              this._emitFilesIn(absPath, eventPaths);
+            }
+            return;
+          }
+          if (!matchesGlob) {
+            return;
+          }
+
           this.emit(type, relPath, this.root, stat);
           this.emit(ALL_EVENT, type, relPath, this.root, stat);
         });
       }
     }
   };
+
+  private _hasAncestorIn(paths: ReadonlySet<string>, absPath: string): boolean {
+    let ancestor = path.dirname(absPath);
+    while (ancestor.length > this.root.length) {
+      if (paths.has(ancestor)) {
+        return true;
+      }
+      ancestor = path.dirname(ancestor);
+    }
+    return false;
+  }
+
+  // A created or moved-in directory arrives as one event for the directory,
+  // without events for the files already in it.
+  private _emitFilesIn(
+    directory: string,
+    reportedPaths: ReadonlySet<string>,
+  ): void {
+    walk(
+      {
+        exclude: filePath => this._doIgnore(path.relative(this.root, filePath)),
+        excludeDirectory: this._ignoreHoldsBelow
+          ? directoryPath =>
+              this._doIgnore(path.relative(this.root, directoryPath) + path.sep)
+          : undefined,
+        onEntry: (kind, filePath, stat) => {
+          const relPath = path.relative(this.root, filePath);
+          if (
+            kind !== 'file' ||
+            reportedPaths.has(filePath) ||
+            !isFileIncluded(this._glob, this._dot, this._doIgnore, relPath)
+          ) {
+            return;
+          }
+          this.emit(ADD_EVENT, relPath, this.root, stat);
+          this.emit(ALL_EVENT, ADD_EVENT, relPath, this.root, stat);
+        },
+        root: directory,
+        skipDirectories: VCS_DIRECTORY_NAMES,
+      },
+      () => undefined,
+    );
+  }
 
   async close(): Promise<void> {
     this._closed = true;

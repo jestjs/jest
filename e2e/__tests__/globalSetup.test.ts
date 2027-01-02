@@ -104,6 +104,32 @@ test('should call globalSetup function of multiple projects', () => {
   expect(fs.existsSync(project2DIR)).toBe(true);
 });
 
+test('stops at the first globalSetup that throws', () => {
+  const project = (name: string) => ({
+    [`${name}/a.test.js`]: "test('passes', () => {});",
+    [`${name}/package.json`]: JSON.stringify({
+      jest: {globalSetup: '<rootDir>/setup.js'},
+    }),
+    [`${name}/setup.js`]: `module.exports = () => {
+      console.log('setup');
+      throw new Error('setup failed');
+    };`,
+  });
+  writeFiles(DIR, {
+    ...project('one'),
+    ...project('two'),
+    'package.json': JSON.stringify({
+      jest: {projects: ['<rootDir>/one', '<rootDir>/two']},
+    }),
+  });
+
+  const {exitCode, stderr, stdout} = runJest(DIR);
+
+  expect(stdout).toBe('setup');
+  expect(stderr).toMatch(/globalSetup - .*reason: setup failed/);
+  expect(exitCode).toBe(1);
+});
+
 test('should not call a globalSetup of a project if there are no tests to run from this project', () => {
   const configPath = path.resolve(e2eDir, 'projects.jest.config.js');
 
@@ -219,5 +245,25 @@ test('CommonJS imported by an ESM globalSetup is transformed', () => {
   ]);
 
   expect(stdout).toContain('setup.mjs transformed');
+  expect(exitCode).toBe(0);
+});
+
+test('CommonJS globalSetup can require TypeScript without an extension', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupExtensionless.cjs',
+  ]);
+
+  expect(stdout).toContain('extensionless.ts transformed');
+  expect(exitCode).toBe(0);
+});
+
+test('a `require` hook that a globalSetup adds runs once per file', () => {
+  const {exitCode, stdout} = runJest('global-setup-module-formats', [
+    '--no-cache',
+    '--globalSetup=<rootDir>/setupOwnRequireHook.cjs',
+  ]);
+
+  expect(stdout).toContain('own require hook calls: 1');
   expect(exitCode).toBe(0);
 });

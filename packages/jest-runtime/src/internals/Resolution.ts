@@ -7,7 +7,10 @@
 
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import Resolver, {type ResolveModuleConfig} from 'jest-resolve';
+import Resolver, {
+  type ModuleLookups,
+  type ResolveModuleConfig,
+} from 'jest-resolve';
 import {supportsSyncEvaluate} from './nodeCapabilities';
 
 export const isWasm = (modulePath: string): boolean =>
@@ -23,14 +26,15 @@ export class Resolution {
   private readonly esmResolveOptions: ResolveModuleConfig;
   private readonly internalResolveOptions: ResolveModuleConfig;
   private readonly extensionsToTreatAsEsm: ReadonlyArray<string>;
-  private readonly cjsCache = new Map<string, string>();
-  private readonly esmCache = new Map<string, string>();
-  private readonly internalCache = new Map<string, string>();
   private readonly manualMockCache = new Map<string, string | null>();
+  private readonly pathsResolvedForCjs = new Map<string, Set<string>>();
+  private cjsLookups: ModuleLookups;
+  private esmLookups: ModuleLookups;
+  private internalLookups: ModuleLookups;
 
   constructor(
     resolver: Resolver,
-    envExportConditions: ReadonlyArray<string>,
+    envExportConditions: ReadonlyArray<string> | undefined,
     extensionsToTreatAsEsm: ReadonlyArray<string>,
   ) {
     this.resolver = resolver;
@@ -41,13 +45,20 @@ export class Resolution {
         // that way. Claiming it otherwise resolves dual packages to their ESM
         // entry point, which we then cannot execute.
         ...(supportsSyncEvaluate ? ['module-sync'] : []),
-        'node',
+        // Environments that declare their own export conditions decide whether
+        // `node` applies (jest-environment-node does, jsdom does not).
+        ...(envExportConditions === undefined ? ['node'] : []),
         'default',
-        ...envExportConditions,
+        ...(envExportConditions ?? []),
       ]),
     ];
     this.esmConditions = [
-      ...new Set(['import', 'module-sync', 'default', ...envExportConditions]),
+      ...new Set([
+        'import',
+        'module-sync',
+        'default',
+        ...(envExportConditions ?? []),
+      ]),
     ];
     this.cjsResolveOptions = Object.freeze({conditions: this.cjsConditions});
     this.esmResolveOptions = Object.freeze({conditions: this.esmConditions});
@@ -56,6 +67,11 @@ export class Resolution {
       skipCustomResolver: true,
     });
     this.extensionsToTreatAsEsm = extensionsToTreatAsEsm;
+    this.cjsLookups = resolver.getModuleLookups(this.cjsResolveOptions);
+    this.esmLookups = resolver.getModuleLookups(this.esmResolveOptions);
+    this.internalLookups = resolver.getModuleLookups(
+      this.internalResolveOptions,
+    );
   }
 
   shouldLoadAsEsm(modulePath: string): boolean {
@@ -70,11 +86,11 @@ export class Resolution {
 
   // Package `type` governs only files whose extension leaves the format
   // open - `.mjs` and configured ESM extensions are ESM regardless.
-  // The .cjs extension is explicitly CommonJS on its own; the package `type`
-  // field governs only .js files.
+  // The .cjs and .cts extensions are explicitly CommonJS on their own; the
+  // package `type` field governs only .js files.
   isExplicitlyCommonjs(modulePath: string): boolean {
     const extension = path.extname(modulePath);
-    if (extension === '.cjs') {
+    if (extension === '.cjs' || extension === '.cts') {
       return true;
     }
     return (
@@ -84,7 +100,29 @@ export class Resolution {
 
   resolveCjs(from: string, to: string | undefined): string {
     if (!to) return from;
-    return this.resolveCached(from, to, this.cjsCache, this.cjsResolveOptions);
+    if (this.isResolvedForCjs(from, to)) return to;
+    return this.resolveCached(
+      from,
+      to,
+      this.cjsLookups,
+      this.cjsResolveOptions,
+    );
+  }
+
+  // `modulePath` is what an import from `from` resolved to. `require` gets
+  // that path as its request, and would resolve it and look for its mocks with
+  // `moduleNameMapper` applied a second time.
+  markResolvedForCjs(from: string, modulePath: string): void {
+    let paths = this.pathsResolvedForCjs.get(from);
+    if (paths === undefined) {
+      paths = new Set();
+      this.pathsResolvedForCjs.set(from, paths);
+    }
+    paths.add(modulePath);
+  }
+
+  isResolvedForCjs(from: string, moduleName: string): boolean {
+    return this.pathsResolvedForCjs.get(from)?.has(moduleName) === true;
   }
 
   // For what Jest's own modules load: the user's `resolver` is written for
@@ -94,14 +132,19 @@ export class Resolution {
     return this.resolveCached(
       from,
       to,
-      this.internalCache,
+      this.internalLookups,
       this.internalResolveOptions,
     );
   }
 
   resolveEsm(from: string, to: string | undefined): string {
     if (!to) return from;
-    return this.resolveCached(from, to, this.esmCache, this.esmResolveOptions);
+    return this.resolveCached(
+      from,
+      to,
+      this.esmLookups,
+      this.esmResolveOptions,
+    );
   }
 
   resolveEsmAsync(from: string, to: string | undefined): Promise<string> {
@@ -114,6 +157,14 @@ export class Resolution {
     from: string,
     moduleName?: string,
   ): string {
+    if (moduleName && this.isResolvedForCjs(from, moduleName)) {
+      return this.resolver.getModuleID(
+        virtualMocks,
+        moduleName,
+        undefined,
+        this.cjsResolveOptions,
+      );
+    }
     return this.resolver.getModuleID(
       virtualMocks,
       from,
@@ -149,17 +200,20 @@ export class Resolution {
   }
 
   getCjsMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    if (this.isResolvedForCjs(from, moduleName)) return null;
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.cjsLookups,
       this.cjsResolveOptions,
     );
   }
 
   getEsmMockModule(from: string, moduleName: string): string | null {
-    return this.resolver.getMockModule(
+    return this.getMockModuleCached(
       from,
       moduleName,
+      this.esmLookups,
       this.esmResolveOptions,
     );
   }
@@ -294,6 +348,10 @@ export class Resolution {
     return this.resolver.getModule(name);
   }
 
+  getFixedMapping(moduleName: string): ReturnType<Resolver['getFixedMapping']> {
+    return this.resolver.getFixedMapping(moduleName);
+  }
+
   getModulePath(from: string, moduleName: string): string {
     return this.resolver.getModulePath(from, moduleName);
   }
@@ -319,23 +377,46 @@ export class Resolution {
   }
 
   clear(): void {
-    this.cjsCache.clear();
-    this.esmCache.clear();
-    this.internalCache.clear();
+    // Asked for again instead of emptied, since other test files may share them.
+    this.cjsLookups = this.resolver.getModuleLookups(this.cjsResolveOptions);
+    this.esmLookups = this.resolver.getModuleLookups(this.esmResolveOptions);
+    this.internalLookups = this.resolver.getModuleLookups(
+      this.internalResolveOptions,
+    );
     this.manualMockCache.clear();
+    this.pathsResolvedForCjs.clear();
+  }
+
+  // The resolver tries every `moduleNameMapper` pattern on each call, and
+  // `require()` asks before it looks in the module registry.
+  private getMockModuleCached(
+    from: string,
+    moduleName: string,
+    {mocks}: ModuleLookups,
+    resolveOptions: ResolveModuleConfig,
+  ): string | null {
+    let mockModule = mocks.get(from, moduleName);
+    if (mockModule === undefined) {
+      mockModule = this.resolver.getMockModule(
+        from,
+        moduleName,
+        resolveOptions,
+      );
+      mocks.set(from, moduleName, mockModule);
+    }
+    return mockModule;
   }
 
   private resolveCached(
     from: string,
     to: string,
-    cache: Map<string, string>,
+    {modules}: ModuleLookups,
     resolveOptions: ResolveModuleConfig,
   ): string {
-    const key = `${from}\0${to}`;
-    const cached = cache.get(key);
+    const cached = modules.get(from, to);
     if (cached !== undefined) return cached;
     const resolved = this.resolver.resolveModule(from, to, resolveOptions);
-    cache.set(key, resolved);
+    modules.set(from, to, resolved);
     return resolved;
   }
 }

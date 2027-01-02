@@ -37,6 +37,32 @@ describe('--findRelatedTests flag', () => {
     expect(stderr).toMatch(summaryMsg);
   });
 
+  test('says which paths it skipped because they are outside roots', () => {
+    writeFiles(DIR, {
+      '.watchmanconfig': '{}',
+      'package.json': JSON.stringify({
+        jest: {roots: ['<rootDir>/tests'], testEnvironment: 'node'},
+      }),
+      'src/a.js': 'module.exports = {};',
+      'tests/a.test.js': `
+      const a = require('../src/a');
+      test('a', () => {});
+    `,
+    });
+
+    const {exitCode, stdout} = runJest(DIR, [
+      '--findRelatedTests',
+      '--passWithNoTests',
+      'src/a.js',
+    ]);
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch('No tests found, exiting with code 0');
+    expect(stdout).toMatch(
+      '1 path passed to `--findRelatedTests` is not known to Jest',
+    );
+    expect(stdout).toMatch(`  ${path.join('src', 'a.js')}`);
+  });
+
   test('runs tests related to uppercased filename on case-insensitive os', () => {
     if (process.platform !== 'win32') {
       // This test is Windows specific, skip it on other platforms.

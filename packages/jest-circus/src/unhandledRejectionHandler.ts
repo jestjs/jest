@@ -8,6 +8,7 @@
 import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
+import {UnhandledPromiseRejection} from './UnhandledPromiseRejection';
 import {addErrorToEachTestUnderDescribe} from './utils';
 
 // Global values can be overwritten by mocks or tests. We'll capture
@@ -24,38 +25,18 @@ const takeUnhandledRejectionErrors = (
   state: Circus.State,
   errorsByPromise: Map<Promise<unknown>, Circus.Exception>,
 ): Array<Circus.Exception> => {
-  const errors = errorsByPromise.values().toArray();
+  if (errorsByPromise.size === 0) {
+    return [];
+  }
+  const errors = Array.from(
+    errorsByPromise.values(),
+    reason => new UnhandledPromiseRejection(reason),
+  );
   for (const promise of errorsByPromise.keys()) {
     state.unhandledRejectionErrorByPromiseTarget.delete(promise);
   }
   errorsByPromise.clear();
   return errors;
-};
-
-const getTestsForDescribeBlock = (
-  describeBlock: Circus.DescribeBlock,
-): Array<Circus.TestEntry> => {
-  const tests: Array<Circus.TestEntry> = [];
-  for (const child of describeBlock.children) {
-    if (child.type === 'describeBlock') {
-      tests.push(...getTestsForDescribeBlock(child));
-    } else {
-      tests.push(child);
-    }
-  }
-  return tests;
-};
-
-const getHooksForDescribeBlock = (
-  describeBlock: Circus.DescribeBlock,
-): Array<Circus.Hook> => {
-  const hooks = [...describeBlock.hooks];
-  for (const child of describeBlock.children) {
-    if (child.type === 'describeBlock') {
-      hooks.push(...getHooksForDescribeBlock(child));
-    }
-  }
-  return hooks;
 };
 
 const addPendingHookRejections = (
@@ -72,7 +53,12 @@ const addPendingHookRejections = (
   state.unhandledRejectionErrorByPromiseByHook.delete(hook);
   for (const error of errors) {
     if (hook.type === 'beforeAll') {
-      addErrorToEachTestUnderDescribe(hook.parent, error, hook.asyncError);
+      addErrorToEachTestUnderDescribe(
+        hook.parent,
+        error,
+        hook.asyncError,
+        state,
+      );
     } else if (hook.type === 'afterAll') {
       state.unhandledErrors.push([error, hook.asyncError]);
     }
@@ -88,6 +74,33 @@ const addPendingTestRejections = (
     test.unhandledRejectionErrorByPromise,
   )) {
     test.errors.push([error, test.asyncError]);
+  }
+};
+
+const addPendingHookRejectionsUnderDescribe = (
+  state: Circus.State,
+  describeBlock: Circus.DescribeBlock,
+): void => {
+  for (const hook of describeBlock.hooks) {
+    addPendingHookRejections(state, hook);
+  }
+  for (const child of describeBlock.children) {
+    if (child.type === 'describeBlock') {
+      addPendingHookRejectionsUnderDescribe(state, child);
+    }
+  }
+};
+
+const addPendingTestRejectionsUnderDescribe = (
+  state: Circus.State,
+  describeBlock: Circus.DescribeBlock,
+): void => {
+  for (const child of describeBlock.children) {
+    if (child.type === 'describeBlock') {
+      addPendingTestRejectionsUnderDescribe(state, child);
+    } else {
+      addPendingTestRejections(state, child);
+    }
   }
 };
 
@@ -116,7 +129,12 @@ export const unhandledRejectionHandler = (
       if (type === 'beforeAll') {
         invariant(describeBlock, 'always present for `*All` hooks');
         for (const error of errors) {
-          addErrorToEachTestUnderDescribe(describeBlock, error, asyncError);
+          addErrorToEachTestUnderDescribe(
+            describeBlock,
+            error,
+            asyncError,
+            state,
+          );
         }
       } else if (type === 'afterAll') {
         // Attaching `afterAll` errors to each test makes execution flow
@@ -136,7 +154,9 @@ export const unhandledRejectionHandler = (
         }
       }
     } else if (event.name === 'test_fn_start') {
-      runtime.enterTestCode();
+      if (event.test.errors.length === 0) {
+        runtime.enterTestCode();
+      }
     } else if (
       event.name === 'test_fn_success' ||
       event.name === 'test_fn_failure'
@@ -163,12 +183,8 @@ export const unhandledRejectionHandler = (
         await untilNextEventLoopTurn();
       }
 
-      for (const hook of getHooksForDescribeBlock(event.describeBlock)) {
-        addPendingHookRejections(state, hook);
-      }
-      for (const test of getTestsForDescribeBlock(event.describeBlock)) {
-        addPendingTestRejections(state, test);
-      }
+      addPendingHookRejectionsUnderDescribe(state, event.describeBlock);
+      addPendingTestRejectionsUnderDescribe(state, event.describeBlock);
     } else if (event.name === 'run_finish' || event.name === 'teardown') {
       if (waitForUnhandledRejections) {
         // We need to give event loop the time to actually execute `rejectionHandled`, `uncaughtException` or `unhandledRejection` events

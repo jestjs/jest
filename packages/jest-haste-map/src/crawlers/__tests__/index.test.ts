@@ -28,6 +28,7 @@ const crawlerOptions = {
   extensions: ['js'],
   forceNodeFilesystemAPI: false,
   ignore: () => false,
+  retainAllFiles: false,
   rootDir: '/root',
   roots: ['/root'],
   watchmanSockname: undefined,
@@ -66,6 +67,42 @@ describe('crawl', () => {
     const result = await crawl(crawlerOptions, true);
     expect(result).toBe(mockResult);
     expect(mockNodeCrawl).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the cached clocks when it falls back to node', async () => {
+    mockWatchmanCrawl.mockRejectedValue(new Error('watchman unavailable'));
+    mockNodeCrawl.mockResolvedValue(mockResult);
+    const data = createEmptyMap();
+    data.clocks.set('', 'c:from-an-earlier-run');
+
+    await crawl({...crawlerOptions, data}, true);
+
+    expect(data.clocks.size).toBe(0);
+  });
+
+  it('calls `onWatchmanFailure` before it falls back to node', async () => {
+    mockWatchmanCrawl.mockRejectedValue(new Error('watchman unavailable'));
+    const calls: Array<string> = [];
+    mockNodeCrawl.mockImplementationOnce(async () => {
+      calls.push('nodeCrawl');
+      return mockResult;
+    });
+
+    await crawl(crawlerOptions, true, async () => {
+      await Promise.resolve();
+      calls.push('onWatchmanFailure');
+    });
+
+    expect(calls).toEqual(['onWatchmanFailure', 'nodeCrawl']);
+  });
+
+  it('does not call `onWatchmanFailure` when watchman works', async () => {
+    mockWatchmanCrawl.mockResolvedValue(mockResult);
+    const onWatchmanFailure = jest.fn(async () => {});
+
+    await crawl(crawlerOptions, true, onWatchmanFailure);
+
+    expect(onWatchmanFailure).not.toHaveBeenCalled();
   });
 
   it('throws a combined error when watchman fails and node retry also fails', async () => {

@@ -7,7 +7,12 @@
 
 /* eslint-disable local/prefer-rest-params-eventually */
 
-import prettyFormat, {type PrettyFormatOptions} from '../';
+import {runInNewContext} from 'node:vm';
+import prettyFormat, {
+  type NewPlugin,
+  type PrettyFormatOptions,
+  plugins as builtInPlugins,
+} from '../';
 
 function returnArguments(..._args: Array<unknown>) {
   return arguments;
@@ -77,6 +82,29 @@ describe('prettyFormat()', () => {
     expect(prettyFormat(val)).toBe('Uint32Array [\n  0,\n  0,\n  0,\n]');
   });
 
+  it('prints bigint typed arrays with items', () => {
+    expect(prettyFormat(BigInt64Array.of(1n, -2n))).toBe(
+      'BigInt64Array [\n  1n,\n  -2n,\n]',
+    );
+    expect(prettyFormat(BigUint64Array.of(3n), {min: true})).toBe('[3n]');
+  });
+
+  // Float16Array is not available in Node 22.
+  const {Float16Array} = globalThis as {
+    Float16Array?: {of(...items: Array<number>): ArrayLike<number>};
+  };
+  (Float16Array ? it : it.skip)('prints a Float16Array with items', () => {
+    expect(prettyFormat(Float16Array?.of(1.5, -0))).toBe(
+      'Float16Array [\n  1.5,\n  -0,\n]',
+    );
+  });
+
+  it('prints a shared array buffer', () => {
+    const val = new SharedArrayBuffer(2);
+    new Uint8Array(val)[1] = 7;
+    expect(prettyFormat(val)).toBe('SharedArrayBuffer [\n  0,\n  7,\n]');
+  });
+
   it('prints an array buffer', () => {
     const val = new ArrayBuffer(3);
     expect(prettyFormat(val)).toBe('ArrayBuffer [\n  0,\n  0,\n  0,\n]');
@@ -85,6 +113,34 @@ describe('prettyFormat()', () => {
   it('prints an data view', () => {
     const val = new DataView(new ArrayBuffer(3));
     expect(prettyFormat(val)).toBe('DataView [\n  0,\n  0,\n  0,\n]');
+  });
+
+  it('prints bytes of buffers and views from another realm', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = Uint8Array.of(3, 255, 8).buffer;
+      [buffer, new DataView(buffer, 1, 1)];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer [\n  3,\n  -1,\n  8,\n]');
+    expect(prettyFormat(view)).toBe('DataView [\n  -1,\n]');
+  });
+
+  it('prints detached buffers and views without bytes', () => {
+    const buffer = new ArrayBuffer(3);
+    const view = new DataView(buffer);
+    structuredClone(buffer, {transfer: [buffer]});
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
+  });
+
+  it('prints detached buffers and views from another realm without bytes', () => {
+    const [buffer, view] = runInNewContext(`
+      const buffer = new ArrayBuffer(3);
+      const view = new DataView(buffer);
+      buffer.transfer();
+      [buffer, view];
+    `);
+    expect(prettyFormat(buffer)).toBe('ArrayBuffer []');
+    expect(prettyFormat(view)).toBe('DataView []');
   });
 
   it('prints a nested array', () => {
@@ -172,6 +228,340 @@ describe('prettyFormat()', () => {
   it('prints -Infinity', () => {
     const val = -Infinity;
     expect(prettyFormat(val)).toBe('-Infinity');
+  });
+
+  describe('web collections', () => {
+    const formData = (...entries: Array<[string, string]>) => {
+      const data = new FormData();
+      for (const [name, value] of entries) {
+        data.append(name, value);
+      }
+      return data;
+    };
+
+    it.each([
+      ['FormData', formData()],
+      ['Headers', new Headers()],
+      ['URLSearchParams', new URLSearchParams()],
+    ])('prints an empty %s', (name, val) => {
+      expect(prettyFormat(val)).toBe(`${name} {}`);
+    });
+
+    it.each([
+      ['FormData', formData(['b', '1'], ['a', '2'], ['b', '3'])],
+      ['URLSearchParams', new URLSearchParams('b=1&a=2&b=3')],
+    ])('prints repeated keys of %s in order', (name, val) => {
+      expect(prettyFormat(val)).toBe(
+        `${name} {\n  "b" => "1",\n  "a" => "2",\n  "b" => "3",\n}`,
+      );
+    });
+
+    it('prints Headers', () => {
+      expect(prettyFormat(new Headers({Accept: '*/*', 'X-B': '1'}))).toBe(
+        'Headers {\n  "accept" => "*/*",\n  "x-b" => "1",\n}',
+      );
+    });
+
+    it('prints a nested URLSearchParams with min', () => {
+      expect(
+        prettyFormat({query: new URLSearchParams('a=1')}, {min: true}),
+      ).toBe('{"query": URLSearchParams {"a" => "1"}}');
+    });
+
+    it('stops at maxDepth', () => {
+      expect(
+        prettyFormat({query: new URLSearchParams('a=1')}, {maxDepth: 1}),
+      ).toBe('Object {\n  "query": [URLSearchParams],\n}');
+    });
+
+    // Follows the standard, and counts the entries that are read.
+    const makePairs = (values: Array<unknown>) => {
+      const read = jest.fn();
+      class Pairs {
+        entries() {
+          const iterator = (function* () {
+            for (const value of values) {
+              read();
+              yield value;
+            }
+          })();
+          return Object.defineProperty(iterator, Symbol.toStringTag, {
+            value: 'Pairs Iterator',
+          });
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+        get [Symbol.toStringTag]() {
+          return 'Pairs';
+        }
+      }
+      return {pairs: new Pairs(), read};
+    };
+
+    it('prints other classes that hold pairs', () => {
+      expect(prettyFormat(makePairs([['a', '1']]).pairs)).toBe(
+        'Pairs {\n  "a" => "1",\n}',
+      );
+    });
+
+    it.each([
+      [{maxDepth: 0}, '[Pairs]', 0],
+      [{maxWidth: 0}, 'Pairs {\n  …\n}', 1],
+      [{maxWidth: 1}, 'Pairs {\n  "a" => "1",\n  …\n}', 2],
+      [
+        {maxWidth: 3},
+        'Pairs {\n  "a" => "1",\n  "a" => "1",\n  "a" => "1",\n}',
+        3,
+      ],
+    ])('reads only what it prints with %p', (options, expected, count) => {
+      const {pairs, read} = makePairs(
+        Array.from({length: count === 3 ? 3 : 100}, () => ['a', '1']),
+      );
+      expect(prettyFormat(pairs, options)).toBe(expected);
+      expect(read).toHaveBeenCalledTimes(count);
+    });
+
+    it('does not look for an iterator in a class without entries', () => {
+      const getIterator = jest.fn();
+      class Packet {
+        get [Symbol.iterator]() {
+          return getIterator();
+        }
+        get [Symbol.toStringTag]() {
+          return 'Packet';
+        }
+      }
+      expect(prettyFormat(new Packet())).toBe('Packet {}');
+      expect(getIterator).not.toHaveBeenCalled();
+    });
+
+    it('does not read other iterators', () => {
+      const rows = [['b', '2']].values();
+      class Rows {
+        a = 1;
+        entries() {
+          return rows;
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+        get [Symbol.toStringTag]() {
+          return 'Rows';
+        }
+      }
+      expect(prettyFormat(new Rows())).toBe('Rows {\n  "a": 1,\n}');
+      expect([...rows]).toEqual([['b', '2']]);
+    });
+
+    it('prints a FormData with a file the same every time', () => {
+      const upload = (lastModified: number) => {
+        const data = formData(['name', 'photo']);
+        data.append(
+          'upload',
+          new File(['x'], 'file.txt', {
+            lastModified,
+            type: 'text/plain',
+          }),
+        );
+        return data;
+      };
+
+      expect(prettyFormat(upload(1))).toBe(
+        [
+          'FormData {',
+          '  "name" => "photo",',
+          '  "upload" => File {',
+          '    "name": "file.txt",',
+          '    "size": 1,',
+          '    "type": "text/plain",',
+          '  },',
+          '}',
+        ].join('\n'),
+      );
+      expect(prettyFormat(upload(2))).toBe(prettyFormat(upload(1)));
+      expect(prettyFormat(upload(1), {maxDepth: 1})).toBe(
+        'FormData {\n  "name" => "photo",\n  "upload" => [File],\n}',
+      );
+    });
+
+    it('prints a file in a FormData with a plugin', () => {
+      const data = formData(['name', 'photo']);
+      data.append('upload', new File(['x'], 'private.txt'));
+      const redact: NewPlugin = {
+        serialize: () => '<redacted>',
+        test: val => val instanceof File,
+      };
+      const {BlobAndFile} = builtInPlugins;
+
+      for (const plugins of [[redact], [redact, BlobAndFile]]) {
+        expect(prettyFormat(data, {plugins})).toBe(
+          'FormData {\n  "name" => "photo",\n  "upload" => <redacted>,\n}',
+        );
+      }
+      expect(prettyFormat(data, {plugins: [BlobAndFile]})).toBe(
+        prettyFormat(data),
+      );
+    });
+
+    it('prints the properties of a class with a value that only inherits from File', () => {
+      const {pairs} = makePairs([['a', Object.create(File.prototype)]]);
+      Object.assign(pairs, {a: 1});
+      expect(prettyFormat(pairs)).toBe('Pairs {\n  "a": 1,\n}');
+    });
+
+    it('does not print the entries of a Map with its own Symbol.toStringTag', () => {
+      class Registry extends Map<string, string> {
+        override get [Symbol.toStringTag]() {
+          return 'Registry';
+        }
+      }
+      expect(prettyFormat(new Registry([['a', '1']]))).toBe('Registry {}');
+    });
+
+    it.each([
+      ['a key that is not a string', [[1, 'b']]],
+      ['a value that is not a string', [['a', {b: 1}]]],
+      ['an entry that is not a pair', [undefined]],
+    ])('prints the properties of a class with %s', (_, values) => {
+      const {pairs} = makePairs([['b', '2'], ...values]);
+      Object.assign(pairs, {a: 1});
+      expect(prettyFormat(pairs)).toBe('Pairs {\n  "a": 1,\n}');
+    });
+
+    it('prints the properties of classes that do not follow the standard', () => {
+      const named = (name: string) =>
+        Object.defineProperty([['b', '2']].values(), Symbol.toStringTag, {
+          value: `${name} Iterator`,
+        });
+      class Unnamed {
+        a = 1;
+        entries() {
+          return named('Object');
+        }
+        get [Symbol.iterator]() {
+          return this.entries;
+        }
+      }
+      class OtherIterator {
+        a = 1;
+        entries() {
+          return named('OtherIterator');
+        }
+        *[Symbol.iterator]() {
+          yield 2;
+        }
+        get [Symbol.toStringTag]() {
+          return 'OtherIterator';
+        }
+      }
+      expect(prettyFormat(new Unnamed())).toBe('Unnamed {\n  "a": 1,\n}');
+      expect(prettyFormat(new OtherIterator())).toBe(
+        'OtherIterator {\n  "a": 1,\n}',
+      );
+    });
+
+    it('stops at maxWidth before a file', () => {
+      const data = formData(['name', 'photo']);
+      data.append('upload', new File(['x'], 'file.txt'));
+
+      expect(prettyFormat(data, {maxWidth: 1})).toBe(
+        'FormData {\n  "name" => "photo",\n  …\n}',
+      );
+    });
+
+    it('prints the name of a subclass', () => {
+      class Query extends URLSearchParams {}
+      const val = new Query('a=1');
+
+      expect(prettyFormat(val)).toBe('Query {\n  "a" => "1",\n}');
+      expect(prettyFormat(val, {maxDepth: 0})).toBe('[Query]');
+    });
+
+    it('prints an anonymous subclass with the name of the class', () => {
+      const val = new (class extends URLSearchParams {})('a=1');
+      expect(prettyFormat(val)).toBe('URLSearchParams {\n  "a" => "1",\n}');
+      expect(prettyFormat(val, {maxDepth: 0})).toBe('[URLSearchParams]');
+    });
+
+    it('prints a subclass with its own Symbol.toStringTag', () => {
+      class Query extends URLSearchParams {
+        get [Symbol.toStringTag]() {
+          return 'Custom';
+        }
+      }
+      expect(prettyFormat(new Query('a=1'))).toBe('Query {\n  "a" => "1",\n}');
+    });
+
+    it('prints the own properties of a subclass after the entries', () => {
+      class Query extends URLSearchParams {
+        extra = {b: 1};
+      }
+      const val = new Query('a=1');
+
+      expect(prettyFormat({val})).toBe(
+        [
+          'Object {',
+          '  "val": Query {',
+          '    "a" => "1",',
+          '    "extra": Object {',
+          '      "b": 1,',
+          '    },',
+          '  },',
+          '}',
+        ].join('\n'),
+      );
+      expect(prettyFormat(val, {min: true})).toBe(
+        'Query {"a" => "1", "extra": {"b": 1}}',
+      );
+      expect(prettyFormat(new Query(), {min: true})).toBe(
+        'Query {"extra": {"b": 1}}',
+      );
+    });
+
+    // The iterator of some of these only throws when it is read.
+    it.each([
+      ['FormData', FormData],
+      ['Headers', Headers],
+      ['URLSearchParams', URLSearchParams],
+    ])('prints an object that only inherits from %s', (name, {prototype}) => {
+      expect(prettyFormat(Object.create(prototype))).toBe(`${name} {}`);
+    });
+
+    it('prints a mock that replaces the methods of the class', () => {
+      const entries = () => undefined;
+      const mock = Object.create(Headers.prototype, {
+        [Symbol.iterator]: {value: entries},
+        entries: {value: entries},
+      });
+      expect(prettyFormat(mock)).toBe('Headers {}');
+    });
+
+    it.each(['entries', Symbol.iterator])(
+      'prints the properties of a class whose %s getter throws',
+      key => {
+        class Packet {
+          a = 1;
+          entries() {}
+          get [Symbol.toStringTag]() {
+            return 'Packet';
+          }
+        }
+        Object.defineProperty(Packet.prototype, key, {
+          get() {
+            throw new Error('unexpected');
+          },
+        });
+        expect(prettyFormat(new Packet())).toBe('Packet {\n  "a": 1,\n}');
+      },
+    );
+
+    it('prints the properties of an object that only looks like Headers', () => {
+      const val = {a: 1, [Symbol.toStringTag]: 'Headers'};
+      expect(prettyFormat(val)).toBe(
+        'Object {\n  "a": 1,\n  Symbol(Symbol.toStringTag): "Headers",\n}',
+      );
+    });
   });
 
   it('prints an empty map', () => {
@@ -276,6 +666,58 @@ describe('prettyFormat()', () => {
     const val = BigInt(-0);
     expect(prettyFormat(val)).toBe('0n');
   });
+
+  /* eslint-disable no-new-wrappers, unicorn/new-for-builtins */
+  it('prints a Number wrapper object', () => {
+    const val = new Number(123);
+    expect(prettyFormat(val)).toBe('[Number: 123]');
+  });
+
+  it('prints a Number wrapper object of negative zero', () => {
+    const val = new Number(-0);
+    expect(prettyFormat(val)).toBe('[Number: -0]');
+  });
+
+  it('prints a String wrapper object', () => {
+    const val = new String('string');
+    expect(prettyFormat(val)).toBe('[String: "string"]');
+  });
+
+  it('prints a String wrapper object with escapes', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val)).toBe('[String: "\\"-\\""]');
+  });
+
+  it('prints a String wrapper object with {escapeString: false}', () => {
+    const val = new String('"-"');
+    expect(prettyFormat(val, {escapeString: false})).toBe('[String: ""-""]');
+  });
+
+  it('prints a Boolean wrapper object', () => {
+    const val = new Boolean(true);
+    expect(prettyFormat(val)).toBe('[Boolean: true]');
+  });
+
+  it('prints a BigInt wrapper object', () => {
+    const val = Object(BigInt(123));
+    expect(prettyFormat(val)).toBe('[BigInt: 123n]');
+  });
+
+  it('prints a Symbol wrapper object', () => {
+    const val = Object(Symbol('symbol'));
+    expect(prettyFormat(val)).toBe('[Symbol: Symbol(symbol)]');
+  });
+  /* eslint-enable no-new-wrappers, unicorn/new-for-builtins */
+
+  it.each(['Number', 'String', 'Boolean', 'BigInt', 'Symbol'])(
+    'prints a plain object tagged as %s as an object',
+    tag => {
+      const val = {[Symbol.toStringTag]: tag};
+      expect(prettyFormat(val)).toBe(
+        `Object {\n  Symbol(Symbol.toStringTag): "${tag}",\n}`,
+      );
+    },
+  );
 
   it('prints a date', () => {
     const val = new Date(10e11);
@@ -509,6 +951,18 @@ describe('prettyFormat()', () => {
     );
   });
 
+  it('prints a `window` defined after the module loads as its constructor name', () => {
+    const scope = globalThis as {window?: unknown};
+    scope.window = {location: {}};
+    try {
+      expect(prettyFormat({nested: scope.window})).toBe(
+        'Object {\n  "nested": [Object],\n}',
+      );
+    } finally {
+      delete scope.window;
+    }
+  });
+
   describe('indent option', () => {
     const val = [
       {
@@ -717,6 +1171,48 @@ describe('prettyFormat()', () => {
       ],
     };
     expect(prettyFormat(val, options)).toBe('');
+  });
+
+  it('uses a plugin that is added to the same array between calls', () => {
+    const plugins: Array<NewPlugin> = [];
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('["a"]');
+
+    plugins.push({
+      serialize: val => `<${val}>`,
+      test: val => typeof val === 'string',
+    });
+    expect(prettyFormat(['a'], {min: true, plugins})).toBe('[<a>]');
+  });
+
+  it.each([
+    {$$typeof: Symbol.for('react.test.json'), type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true},
+    {'@@__IMMUTABLE_RECORD__@@': true},
+    {[Symbol.toStringTag]: 'Blob', size: 1, type: 'text/plain'},
+    {attributes: [], childNodes: [], nodeType: 1, tagName: 'custom-element'},
+    {$$typeof: Symbol.for('react.test.json'), __proto__: null, type: 'div'},
+    {'@@__IMMUTABLE_ITERABLE__@@': true, __proto__: null},
+    {'@@__IMMUTABLE_RECORD__@@': true, __proto__: null},
+    {
+      __proto__: null,
+      [Symbol.toStringTag]: 'Blob',
+      size: 1,
+      type: 'text/plain',
+    },
+  ])('finds the built-in plugin for a plain object: %j', val => {
+    const matchingPlugins = Object.values(builtInPlugins).filter(plugin =>
+      plugin.test(val),
+    );
+    expect(matchingPlugins).toHaveLength(1);
+
+    const serialize = jest
+      .spyOn(matchingPlugins[0] as NewPlugin, 'serialize')
+      .mockReturnValue('serialized');
+    try {
+      expect(prettyFormat(val, {plugins: matchingPlugins})).toBe('serialized');
+    } finally {
+      serialize.mockRestore();
+    }
   });
 
   it('throws if plugin does not return a string', () => {

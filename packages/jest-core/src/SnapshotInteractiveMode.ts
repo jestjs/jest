@@ -5,13 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import type {AggregatedResult, AssertionLocation} from '@jest/test-result';
 import {pluralize, specialChars} from 'jest-util';
 import {KEYS} from 'jest-watcher';
 
-const {ARROW, CLEAR} = specialChars;
+const {ARROW, CLEAR, ERASE_DOWN, cursorUp} = specialChars;
 
 export default class SnapshotInteractiveMode {
   private readonly _pipe: NodeJS.WritableStream;
@@ -39,8 +38,8 @@ export default class SnapshotInteractiveMode {
   }
 
   private _clearTestSummary() {
-    this._pipe.write(ansiEscapes.cursorUp(6));
-    this._pipe.write(ansiEscapes.eraseDown);
+    this._pipe.write(cursorUp(6));
+    this._pipe.write(ERASE_DOWN);
   }
 
   private _drawUIProgress() {

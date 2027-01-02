@@ -24,7 +24,7 @@ With the warnings out of the way, this is how you activate ESM support in your t
 
    If your codebase includes ESM imports from `*.wasm` files, you do _not_ need to pass `--experimental-wasm-modules` to `node`. Current implementation of WebAssembly imports in Jest relies on experimental VM modules, however, this may change in the future.
 
-1. Beyond that, we attempt to follow `node`'s logic for activating "ESM mode" (such as looking at `type` in `package.json` or `.mjs` files), see [their docs](https://nodejs.org/api/esm.html#esm_enabling) for details.
+1. Beyond that, we attempt to follow `node`'s logic for activating "ESM mode" (such as looking at `type` in `package.json` or `.mjs` and `.mts` files, and at the syntax of a file whose `package.json` has no `type`), see [their docs](https://nodejs.org/api/esm.html#esm_enabling) for details.
 1. If you want to treat other file extensions (such as `.jsx` or `.ts`) as ESM, please use the [`extensionsToTreatAsEsm` option](Configuration.md#extensionstotreatasesm-arraystring).
 
 ## Differences between ESM and CommonJS
@@ -64,15 +64,18 @@ On Node versions older than v24.9, `require()` of an ESM file still throws `ERR_
 
 Jest's module system diverges from Node's in a few places:
 
-- In a graph that mixes ESM and CJS, the CJS dependencies execute after the graph resolves but before the ESM bodies run, so a CJS module can run earlier relative to its ESM siblings than it would in Node. As in Node, a graph with a resolution or import-attribute error executes nothing on Node 24.9+; the legacy loader on older versions still executes a CJS dependency while linking, before a later graph error surfaces.
+- In a graph that mixes ESM and CJS, the CJS dependencies execute after the graph resolves but before the ESM bodies run, so a CJS module can run earlier relative to its ESM siblings than it would in Node. On Node 24.9+, the CJS dependencies run in the same order relative to each other as in Node. On older versions, they run in the order the loader links them. As in Node, a graph with a resolution or import-attribute error executes nothing on Node 24.9+; the legacy loader on older versions still executes a CJS dependency while linking, before a later graph error surfaces. A link error, such as an import of a name that the target does not export, surfaces after the CJS dependencies have run, where Node runs nothing.
 - Automock metadata is collected after the importing graph resolves, one mocked module at a time: each decision loads its real module, so a load failure in one mocked module's own graph does not undo the metadata loads that came before it.
 - The named exports of a CJS module imported from ESM are a superset of Node's: keys present on `module.exports` after evaluation are exposed in addition to what static analysis finds.
 - Writes to and deletes from `require.cache` are silently ignored.
 - The static members of `require('module')` (such as `Module._resolveFilename`) come from the host Node, not from Jest's module system.
-- `require()` of an ES module that is part of a graph currently being loaded throws `ERR_REQUIRE_CYCLE_MODULE` even when the required module is not an ancestor of the requiring module.
+- `require()` of an ES module that is part of a graph currently being loaded throws `ERR_REQUIRE_CYCLE_MODULE` when called from a `jest.unstable_mockModule` factory running while the graph loads, or when targeting a module that imports the running CommonJS file by another path even if that module has not started to evaluate.
 - The `'module.exports'` named export of an imported CJS module is exposed on every Node version, including versions older than v23 where Node itself does not provide it.
 - An `application/wasm` data: URI requires the `;base64` parameter and reports a descriptive error without it, where Node hands the percent-decoded text to WebAssembly and fails with `CompileError`.
 - A bare core specifier with a query or fragment (`import 'fs?q'`) throws `ERR_UNKNOWN_BUILTIN_MODULE`, where Node treats the whole string as a package name and fails with `ERR_MODULE_NOT_FOUND`. The `node:`-prefixed form throws the same error in both.
+- A relative import of a directory or of a file without its extension resolves as it does for `require()`, where Node throws `ERR_UNSUPPORTED_DIR_IMPORT` or `ERR_MODULE_NOT_FOUND`.
+- Percent-encoding in a bare specifier (`import 'pkg/a%20b.mjs'`) or a package import (`#lib/a%20b.mjs`) is not decoded, where Node decodes the path inside the package.
+- `import.meta.resolve()` resolves with Jest's resolver, so it throws `ERR_MODULE_NOT_FOUND` for a file that does not exist, where Node returns the URL without looking for the file.
 - Source phase imports (`import source` / `import.source()`, used for WebAssembly) throw `ERR_SOURCE_PHASE_NOT_DEFINED`: Node attaches the compiled `WebAssembly.Module` to the target through an internal API that `node:vm` does not expose, so Jest cannot provide the source object.
 - Stack traces show file paths, not `file://` URLs.
 

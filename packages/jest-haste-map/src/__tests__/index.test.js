@@ -105,6 +105,11 @@ jest.mock('graceful-fs', () => ({
 
     return false;
   }),
+  lstatSync: jest.fn(path =>
+    mockFs[path]
+      ? {isDirectory: () => false, mtime: {getTime: () => 45}, size: 55}
+      : undefined,
+  ),
   readFileSync: jest.fn((path, options) => {
     // A file change can be triggered by writing into the
     // mockChangedFiles object.
@@ -578,6 +583,60 @@ describe('HasteMap', () => {
         useWatchman: false,
       }),
     ).resolves.not.toThrow();
+  });
+
+  it('lets the crawler skip a directory only when the ignore pattern rejects all of it', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+    const kiwiDirectory = path.join('/project', 'Kiwi') + path.sep;
+
+    const withPrefixPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi/,
+      useWatchman: false,
+    });
+    await withPrefixPattern.build();
+    const {ignoreDirectory} = node.mock.lastCall[0];
+    expect(ignoreDirectory(kiwiDirectory)).toBe(true);
+    expect(ignoreDirectory(path.join('/project', 'fruits') + path.sep)).toBe(
+      false,
+    );
+
+    const withEndPattern = await HasteMap.create({
+      ...defaultConfig,
+      ignorePattern: /Kiwi$/,
+      useWatchman: false,
+    });
+    await withEndPattern.build();
+    expect(node.mock.lastCall[0].ignoreDirectory).toBeUndefined();
+  });
+
+  it('crawls with the Node fs APIs unless `forceNodeFilesystemAPI` is false', async () => {
+    const node = require('../crawlers/node').nodeCrawl;
+    node.mockImplementation(({data}) =>
+      Promise.resolve({hasteMap: data, removedFiles: new Map()}),
+    );
+
+    const withDefault = await HasteMap.create({
+      ...defaultConfig,
+      useWatchman: false,
+    });
+    await withDefault.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: true}),
+    );
+
+    const withFind = await HasteMap.create({
+      ...defaultConfig,
+      forceNodeFilesystemAPI: false,
+      useWatchman: false,
+    });
+    await withFind.build();
+    expect(node).toHaveBeenLastCalledWith(
+      expect.objectContaining({forceNodeFilesystemAPI: false}),
+    );
   });
 
   describe('builds a haste map on a fresh cache with SHA-1s', () => {
@@ -1536,6 +1595,52 @@ describe('HasteMap', () => {
     expect(console.warn.mock.calls[0][0]).toMatchSnapshot();
   });
 
+  it('watches without watchman when the watchman crawl fails', async () => {
+    const watchman = require('../crawlers/watchman').watchmanCrawl;
+    const node = require('../crawlers/node').nodeCrawl;
+
+    watchman.mockImplementation(() => {
+      throw new Error('watchman error');
+    });
+    let watchersBeforeNodeCrawl;
+    node.mockImplementation(options => {
+      watchersBeforeNodeCrawl = mockWatcherConstructor.mock.calls.length;
+      return Promise.resolve({
+        hasteMap: options.data,
+        removedFiles: new Map(),
+      });
+    });
+    mockWatcherConstructor.mockClear();
+
+    const hasteMap = await HasteMap.create({...defaultConfig, watch: true});
+    await hasteMap.build();
+    await hasteMap.end();
+
+    expect(watchersBeforeNodeCrawl).toBe(defaultConfig.roots.length);
+    expect(
+      mockWatcherConstructor.mock.calls.map(
+        ([, options]) => options.useWatchman,
+      ),
+    ).toEqual(defaultConfig.roots.map(() => false));
+  });
+
+  it('closes the watchers it started when the node crawl fails too', async () => {
+    const watchman = require('../crawlers/watchman').watchmanCrawl;
+    const node = require('../crawlers/node').nodeCrawl;
+
+    watchman.mockImplementation(() => {
+      throw new Error('watchman error');
+    });
+    node.mockImplementation(() => Promise.reject(new Error('node error')));
+
+    const hasteMap = await HasteMap.create({...defaultConfig, watch: true});
+
+    await expect(hasteMap.build()).rejects.toThrow('Crawler retry failed');
+    for (const root of defaultConfig.roots) {
+      expect(mockEmitters[root].close).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('tries to crawl using node as a fallback when promise fails once', async () => {
     const watchman = require('../crawlers/watchman').watchmanCrawl;
     const node = require('../crawlers/node').nodeCrawl;
@@ -1617,7 +1722,7 @@ describe('HasteMap', () => {
         if (options.mockFs) {
           mockFs = options.mockFs;
         }
-        const watchConfig = {...defaultConfig, watch: true};
+        const watchConfig = {...defaultConfig, ...options.config, watch: true};
         const hm = await HasteMap.create(watchConfig);
         await hm.build();
         try {
@@ -1627,6 +1732,102 @@ describe('HasteMap', () => {
         }
       });
     }
+
+    hm_it('gives the watchers the clock of the crawl', async () => {
+      const [, watcherOptions] = mockWatcherConstructor.mock.calls.at(-1);
+
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'fruits')),
+      ).toBe('c:fake-clock:1');
+      expect(
+        watcherOptions.getInitialClock(path.join('/', 'project', 'unknown')),
+      ).toBeUndefined();
+    });
+
+    describe('while the map is built without watchman', () => {
+      const fruits = path.join('/', 'project', 'fruits');
+      const bananaPath = path.join(fruits, 'Banana.js');
+
+      function mockNodeCrawl(crawl) {
+        require('../crawlers/node').nodeCrawl.mockImplementation(
+          async ({data}) => {
+            data.files = createMap({
+              [path.join('fruits', 'Banana.js')]: ['', 32, 42, 0, '', null],
+            });
+            crawl();
+            return {hasteMap: data, removedFiles: new Map()};
+          },
+        );
+      }
+
+      it('reports a file that is deleted after the crawl has seen it', async () => {
+        mockNodeCrawl(() => {
+          delete mockFs[bananaPath];
+          mockEmitters[fruits].emit('all', 'delete', 'Banana.js', fruits);
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+        const change = waitForItToChange(hm);
+
+        try {
+          await hm.build();
+          const {eventsQueue, hasteFS} = await change;
+
+          expect(eventsQueue).toEqual([
+            {filePath: bananaPath, stat: undefined, type: 'delete'},
+          ]);
+          expect(hasteFS.exists(bananaPath)).toBe(false);
+        } finally {
+          await hm.end();
+        }
+      });
+
+      it('starts when a changed path cannot be read', async () => {
+        mockNodeCrawl(() => {
+          mockEmitters[fruits].emit('all', 'change', 'Banana.js', fruits);
+        });
+        const error = Object.assign(new Error('permission denied'), {
+          code: 'EACCES',
+        });
+        fs.lstatSync.mockImplementationOnce(() => {
+          throw error;
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        try {
+          const {hasteFS} = await hm.build();
+
+          expect(hasteFS.exists(bananaPath)).toBe(true);
+          expect(console.error).toHaveBeenCalledWith(
+            expect.stringContaining('permission denied'),
+          );
+        } finally {
+          await hm.end();
+        }
+      });
+
+      it('closes the watchers when the crawl fails', async () => {
+        mockNodeCrawl(() => {
+          throw new Error('node error');
+        });
+        const hm = await HasteMap.create({
+          ...defaultConfig,
+          useWatchman: false,
+          watch: true,
+        });
+
+        await expect(hm.build()).rejects.toThrow('node error');
+
+        expect(mockEmitters[fruits].close).toHaveBeenCalled();
+      });
+    });
 
     hm_it('provides a new set of hasteHS and moduleMap', async hm => {
       const initialResult = await hm.build();
@@ -1747,6 +1948,49 @@ describe('HasteMap', () => {
         ]);
         expect(hasteFS.getModuleName(filePath)).toBeDefined();
       },
+    );
+
+    function emitListOfRestartedWatchman() {
+      const fruits = path.join('/', 'project', 'fruits');
+      mockFs[path.join(fruits, 'Tomato.js')] = `
+        // Tomato!
+      `;
+      const e = mockEmitters[fruits];
+      e.emit(
+        'all',
+        'add',
+        path.join('node_modules', 'apple.js'),
+        fruits,
+        MOCK_STAT_FILE,
+        true,
+      );
+      e.emit('all', 'add', 'Tomato.js', fruits, MOCK_STAT_FILE, true);
+    }
+
+    hm_it(
+      'drops a file in node_modules that a restarted watchman server lists',
+      async hm => {
+        emitListOfRestartedWatchman();
+
+        const {eventsQueue} = await waitForItToChange(hm);
+        expect(eventsQueue.map(event => event.filePath)).toEqual([
+          path.join('/', 'project', 'fruits', 'Tomato.js'),
+        ]);
+      },
+    );
+
+    hm_it(
+      'keeps a file in node_modules that a restarted watchman server lists with `retainAllFiles`',
+      async hm => {
+        emitListOfRestartedWatchman();
+
+        const {eventsQueue} = await waitForItToChange(hm);
+        expect(eventsQueue.map(event => event.filePath)).toEqual([
+          path.join('/', 'project', 'fruits', 'node_modules', 'apple.js'),
+          path.join('/', 'project', 'fruits', 'Tomato.js'),
+        ]);
+      },
+      {config: {retainAllFiles: true}},
     );
 
     hm_it(

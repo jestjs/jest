@@ -128,6 +128,17 @@ test('prints correct coverage report, if a TS module is transpiled by custom tra
   expect(stdout).toMatchSnapshot();
 });
 
+test('leaves out code that the test environment runs outside the sandbox', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'used-by-test-environment'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
 test('vm script coverage generator', () => {
   const dir = path.resolve(__dirname, '../vmscript-coverage');
   const {stdout, exitCode} = runJest(
@@ -140,9 +151,31 @@ test('vm script coverage generator', () => {
   expect(stdout).toMatchSnapshot();
 });
 
+test('reports code that only runs from `setupFiles`', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'setup-files'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
 test('reports a file whose source map is missing', () => {
   const {stdout, exitCode} = runJest(
     path.join(DIR, 'missing-sourcemap-file'),
+    ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
+    {stripAnsi: true},
+  );
+
+  expect(exitCode).toBe(0);
+  expect(stdout).toMatchSnapshot();
+});
+
+test('reports no statements for a loaded file that only holds types', () => {
+  const {stdout, exitCode} = runJest(
+    path.join(DIR, 'loaded-types-only-file'),
     ['--coverage', '--coverage-provider', 'v8', '--no-cache'],
     {stripAnsi: true},
   );

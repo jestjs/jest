@@ -388,9 +388,26 @@ describe('SearchSource', () => {
         path.resolve('packages/programs (x86)/my-program.ts'),
       ]);
     });
-    it('should allow no results found', () => {
+    it('should keep a path that is not in the haste map', () => {
       const result = searchSource.filterPathsWin32(['not/exists']);
-      expect(result).toHaveLength(0);
+      expect(result).toEqual([path.resolve('not/exists')]);
+    });
+    it('keeps the first match for each input in order, including duplicates', () => {
+      const result = searchSource.filterPathsWin32([
+        'packages\\@CORE\\MY-APP.TS',
+        'packages/*/*.ts',
+        'not/FOUND.ts',
+        'packages/*/*.ts',
+      ]);
+      expect(result).toEqual([
+        path.resolve('packages/@core/my-app.ts'),
+        path.resolve('packages/lib/my-lib.ts'),
+        path.resolve('not/FOUND.ts'),
+        path.resolve('packages/lib/my-lib.ts'),
+      ]);
+    });
+    it('returns an empty list for no inputs', () => {
+      expect(searchSource.filterPathsWin32([])).toEqual([]);
     });
   });
 
@@ -492,6 +509,18 @@ describe('SearchSource', () => {
       const input = ['non-existend.js'];
       const data = await searchSource.findRelatedTestsFromPattern(input, false);
       expect(data.tests).toEqual([]);
+    });
+
+    it('reports the input paths that are not in the haste map', async () => {
+      const input = [
+        'packages/jest-core/src/__tests__/test_root/module.jsx',
+        'non-existend.js',
+      ];
+      const data = await searchSource.findRelatedTestsFromPattern(input, false);
+      expect(toPaths(data.tests).length).toBeGreaterThan(0);
+      expect(data.skippedPaths).toEqual([
+        path.resolve(process.cwd(), 'non-existend.js'),
+      ]);
     });
 
     it('returns empty search result if no related tests were found', async () => {

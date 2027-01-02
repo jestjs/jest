@@ -267,11 +267,11 @@ __metadata:
   linkType: hard
 
 "node-abi@npm:^3.3.0":
-  version: 3.106.0
-  resolution: "node-abi@npm:3.106.0"
+  version: 3.107.0
+  resolution: "node-abi@npm:3.107.0"
   dependencies:
     semver: "npm:^7.3.5"
-  checksum: 10/36d424dbaa668bda47fe72872cc3a2a1ecfb399f2b5ab02e5758c868cdc3e7c570229314966630b01af9b2fa202e03f998659f8f47e5a7ea9dccc21d84a1a884
+  checksum: 10/f8edc62996674fff3c469409ea0e57e8ea65cbabd86c95b087bf4e32adf970b2992097c9eb65aeb1e91e07127763caf26479b968a4a53bfb21b7cc21b59c24eb
   languageName: node
   linkType: hard
 
@@ -506,9 +506,9 @@ __metadata:
   linkType: hard
 
 "tar@npm:^8.0.2":
-  version: 8.1.10
-  resolution: "tar@npm:8.1.10"
-  checksum: 10/08634b473bca6c74d8116b4e3d148be4c2261d2a454035f1951744912cdb4b62b4dfbd5a38940bbb03b33edf2e09c644ef8273c64be373eddd9363e82763f8f8
+  version: 8.2.1
+  resolution: "tar@npm:8.2.1"
+  checksum: 10/578e269d573883ce1d697734d5c29a7bfb76ccc3de1cfe3beea3116d72924236f557bfe6efa3c3d6b2ff3b88ab32d29ad173b14b56f29534ed1a56dd6bbf5b6a
   languageName: node
   linkType: hard
 

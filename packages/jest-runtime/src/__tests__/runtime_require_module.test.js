@@ -79,6 +79,16 @@ describe('Runtime requireModule', () => {
     expect(exports.parent).toBeNull();
   });
 
+  it('keeps `module.parent` after the module registry is reset', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children[0].parent).toBe(parentModule);
+  });
+
   it('resolve module.parent.require correctly', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(
@@ -371,6 +381,30 @@ describe('Runtime requireModule', () => {
     ).toThrow('throwing');
   });
 
+  it('handles directory paths with and without a trailing separator in module.createRequire', async () => {
+    const runtime = await createRuntime(__filename);
+    const Module = runtime.requireModule(runtime.__mockRootPath, 'node:module');
+    const directory = path.dirname(runtime.__mockRootPath);
+    const url = pathToFileURL(directory + path.sep);
+    const request = './create_require_module';
+
+    for (const base of [`${directory}/`, url, url.href]) {
+      const customRequire = Module.createRequire(base);
+      expect(customRequire(request).foo).toBe('foo');
+      expect(customRequire.resolve(request)).toBe(
+        path.join(directory, 'create_require_module.js'),
+      );
+      expect(customRequire.resolve.paths(request)).toEqual([directory]);
+    }
+
+    expect(
+      Module.createRequire(`${directory}\\`).resolve.paths(request),
+    ).toEqual([path.sep === '\\' ? directory : path.dirname(directory)]);
+    expect(Module.createRequire(directory).resolve.paths(request)).toEqual([
+      path.dirname(directory),
+    ]);
+  });
+
   it('overrides module.createRequire', async () => {
     const runtime = await createRuntime(__filename);
     const exports = runtime.requireModule(runtime.__mockRootPath, 'module');
@@ -458,6 +492,36 @@ describe('Runtime requireModule module.children', () => {
       'ChildrenFailedChildModule',
     );
     expect(parentModule.children).toHaveLength(0);
+  });
+
+  it('keeps children while the test file runs and releases them on teardown', async () => {
+    const runtime = await createRuntime(__filename);
+    const parentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    runtime.resetModules();
+    expect(parentModule.children).toHaveLength(1);
+
+    const reloadedParentModule = runtime.requireModule(
+      runtime.__mockRootPath,
+      'ChildrenParentModule',
+    );
+    expect(reloadedParentModule.children).toHaveLength(1);
+
+    let isolatedParentModule;
+    runtime.isolateModules(() => {
+      isolatedParentModule = runtime.requireModule(
+        runtime.__mockRootPath,
+        'ChildrenParentModule',
+      );
+    });
+    expect(isolatedParentModule.children).toHaveLength(1);
+
+    runtime.teardown();
+    expect(parentModule.children).toHaveLength(0);
+    expect(reloadedParentModule.children).toHaveLength(0);
+    expect(isolatedParentModule.children).toHaveLength(0);
   });
 
   testWithSyncEsm('records a require()d ES module', async () => {

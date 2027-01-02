@@ -8,32 +8,36 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
-import yargs from 'yargs';
-import {getVersion, runCLI} from '@jest/core';
 import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
+import parseValidArgv from './parseValidArgv';
+import takeBailCount from './takeBailCount';
 
 export async function run(
   maybeArgv?: Array<string>,
   project?: string,
 ): Promise<void> {
+  let core: typeof import('@jest/core') | undefined;
   try {
     const argv = await buildArgv(maybeArgv);
     const projects = getProjectListFromCLIArgs(argv, project);
 
-    const {results, globalConfig} = await runCLI(argv, projects);
+    core = require('@jest/core') as typeof import('@jest/core');
+    const {results, globalConfig} = await core.runCLI(argv, projects);
     readResultsAndExit(results, globalConfig);
   } catch (error: any) {
-    clearLine(process.stderr);
-    clearLine(process.stdout);
-    if (error?.stack) {
-      console.error(chalk.red(error.stack));
-    } else {
-      console.error(chalk.red(error));
+    if (!core?.isPrintedError(error)) {
+      clearLine(process.stderr);
+      clearLine(process.stdout);
+      if (error?.stack) {
+        console.error(chalk.red(error.stack));
+      } else {
+        console.error(chalk.red(error));
+      }
     }
 
     exit(1);
@@ -41,22 +45,50 @@ export async function run(
   }
 }
 
-export async function buildArgv(
-  maybeArgv?: Array<string>,
+// Prints the help, the version, or what is wrong with the arguments.
+async function parseWithYargs(
+  rawArgv: Array<string>,
+  bailError?: string,
 ): Promise<Config.Argv> {
+  // `--version` and `--help` exit while parsing, before `@jest/core` is needed.
+  const {version: coreVersion} = require('@jest/core/package.json') as {
+    version: string;
+  };
   const version =
-    getVersion() +
+    coreVersion +
     (__dirname.includes(`packages${path.sep}jest-cli`) ? '-dev' : '');
+  const {default: yargs} = await import('yargs');
 
-  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
-  const argv: Config.Argv = await yargs(rawArgv)
+  return yargs(rawArgv)
     .usage(args.usage)
     .version(version)
     .alias('help', 'h')
     .options(args.options)
     .epilogue(args.docs)
-    .check(args.check)
+    .check(argv => {
+      if (bailError) {
+        throw new Error(bailError);
+      }
+      args.checkBooleanValues(rawArgv);
+      return args.check(argv as Config.Argv);
+    })
     .parse();
+}
+
+export async function buildArgv(
+  maybeArgv?: Array<string>,
+): Promise<Config.Argv> {
+  const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
+  const {args: argvWithoutCount, bail, error} = takeBailCount(rawArgv);
+  const argv: Config.Argv =
+    (error ? null : parseValidArgv(argvWithoutCount)) ??
+    (await parseWithYargs(argvWithoutCount, error));
+
+  // Not after `--no-bail`.
+  if (bail !== undefined && argv.bail) {
+    argv.bail = bail;
+    argv.b = bail;
+  }
 
   // maxWorkers is a scalar option, so repeated values should use the last one.
   if (Array.isArray(argv.maxWorkers)) {

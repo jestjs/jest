@@ -69,6 +69,7 @@ const DEFAULT_GLOBAL_CONFIG: Config.GlobalConfig = {
   watchAll: false,
   watchPlugins: [],
   watchman: false,
+  workerThreads: false,
 };
 
 const DEFAULT_PROJECT_CONFIG: Config.ProjectConfig = {
@@ -112,7 +113,6 @@ const DEFAULT_PROJECT_CONFIG: Config.ProjectConfig = {
   runner: 'jest-runner',
   runnerOptions: {},
   runtime: '/test_module_loader_path',
-  sandboxInjectedGlobals: [],
   setupFiles: [],
   setupFilesAfterEnv: [],
   skipFilter: false,

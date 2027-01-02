@@ -20,6 +20,8 @@ import type {Filter, Stats, TestPathCases} from './types';
 
 export type SearchResult = {
   noSCM?: boolean;
+  /** `--findRelatedTests` paths that are not in this project's haste map. */
+  skippedPaths?: Array<string>;
   stats?: Stats;
   collectCoverageFrom?: Set<string>;
   tests: Array<Test>;
@@ -250,7 +252,16 @@ export default class SearchSource {
       const resolvedPaths = paths.map(p =>
         path.resolve(this._context.config.cwd, p),
       );
-      return this.findRelatedTests(new Set(resolvedPaths), collectCoverage);
+      const skippedPaths = resolvedPaths.filter(
+        p => !this._context.hasteFS.exists(p),
+      );
+      return {
+        ...(await this.findRelatedTests(
+          new Set(resolvedPaths),
+          collectCoverage,
+        )),
+        skippedPaths,
+      };
     }
     return {tests: []};
   }
@@ -305,21 +316,22 @@ export default class SearchSource {
   }
 
   public filterPathsWin32(paths: Array<string>): Array<string> {
-    const allFiles = this._context.hasteFS.getAllFiles();
+    if (paths.length === 0) {
+      return [];
+    }
+
+    // Use forward slashes because backslashes escape glob characters on Windows.
+    // https://github.com/micromatch/micromatch#backslashes
+    const allFiles = this._context.hasteFS.getAllFiles().map(normalizePosix);
     const options = {nocase: true, windows: false};
 
-    paths = paths
-      .map(p => {
-        // micromatch works with forward slashes: https://github.com/micromatch/micromatch#backslashes
-        const normalizedPath = normalizePosix(
-          path.resolve(this._context.config.cwd, p),
-        );
-        const matcher = globsToMatcher([normalizedPath], options);
-        return allFiles.map(normalizePosix).find(matcher);
-      })
-      .filter(p => p !== undefined)
-      .map(p => path.resolve(p));
-    return paths;
+    return paths.map(p => {
+      const normalizedPath = normalizePosix(
+        path.resolve(this._context.config.cwd, p),
+      );
+      const matcher = globsToMatcher([normalizedPath], options);
+      return path.resolve(allFiles.find(matcher) ?? normalizedPath);
+    });
   }
 
   async getTestPaths(

@@ -7,11 +7,13 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment} from '@jest/environment';
+import type {JestExpect} from '@jest/expect';
 import {SourceMapSupport} from '@jest/source-map';
 import {
   type AssertionResult,
   type Status,
   type TestResult,
+  copyTestResult,
   makeCollectedTestResult,
 } from '@jest/test-result';
 import type {Config, Global} from '@jest/types';
@@ -164,7 +166,7 @@ export default async function jasmine2(
   const jasmine = jasmineFactory.create({
     process,
     testPath,
-    testTimeout: config.testTimeout || globalConfig.testTimeout,
+    testTimeout: config.testTimeout ?? globalConfig.testTimeout,
   });
 
   const env = jasmine.getEnv();
@@ -291,6 +293,39 @@ export default async function jasmine2(
     });
   }
 
+  const {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    fdescribe,
+    fit,
+    it,
+    test,
+    xdescribe,
+    xit,
+    xtest,
+  } = environment.global;
+
+  // Must run before `snapshotSerializers` and `setupFilesAfterEnv` load, as they can import `@jest/globals`.
+  runtime.setGlobalsForRuntime({
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect: expect as JestExpect,
+    fdescribe,
+    fit,
+    it,
+    test,
+    xdescribe,
+    xit,
+    xtest,
+  });
+
   const snapshotState: SnapshotState = await runtime
     .requireInternalModule<typeof import('./setup_jest_globals')>(
       require.resolve('./setup_jest_globals.js'),
@@ -341,7 +376,10 @@ export default async function jasmine2(
 
   const results = await reporter.getResults();
 
-  return addSnapshotData(results, snapshotState);
+  addSnapshotData(results, snapshotState);
+
+  // The errors in the results would otherwise keep the test file in memory.
+  return copyTestResult(results);
 }
 
 const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {
