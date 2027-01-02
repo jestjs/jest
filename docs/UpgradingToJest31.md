@@ -239,6 +239,18 @@ The hooks of tests that run at the same time overlap. If a concurrent test now f
 
 A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
 
+### Hooks after a failed `beforeAll`
+
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+
+- the `beforeAll` hooks after it, in the same block
+- the `beforeAll` and `afterAll` hooks of nested blocks
+- the `afterEach` hooks
+
+`afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
+A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options), and each block inside it, still runs all of its own `beforeAll` hooks after one of them fails, because an error in an `afterAll` hook would end the retries.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -350,6 +362,28 @@ If a test now fails, check that it expects the right value.
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
 
 If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
+
+### Binary data is compared by its bytes
+
+Every matcher that compares values deeply - among them `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, `toHaveBeenCalledWith` and snapshot property matchers - compares an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. Jest 30 read those bytes in `toStrictEqual` alone, and never for a `SharedArrayBuffer`. Everywhere else any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect(Uint8Array.from([1, 2]).buffer).toEqual(Uint8Array.from([3, 4]).buffer);
+```
+
+For the same reason `toMatchObject` now compares a typed array by its elements instead of treating a shorter one as a subset of a longer one, as it already did for arrays:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect({body: Uint8Array.from([1, 2, 3])}).toMatchObject({
+  body: Uint8Array.from([1, 2]),
+});
+```
+
+It also no longer accepts a plain object where a typed array is expected.
+
+A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 
