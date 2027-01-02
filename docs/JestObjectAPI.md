@@ -200,7 +200,8 @@ module.exports = {
     return a * b;
   },
   asyncFunction: async function asyncSquare(a, b) {
-    const result = (await a) * b;
+    const value = await a;
+    const result = value * b;
     return result;
   },
   class: new (class Bar {

@@ -239,6 +239,18 @@ The hooks of tests that run at the same time overlap. If a concurrent test now f
 
 A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
 
+### Hooks after a failed `beforeAll`
+
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+
+- the `beforeAll` hooks after it, in the same block
+- the `beforeAll` and `afterAll` hooks of nested blocks
+- the `afterEach` hooks
+
+`afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
+A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options), and each block inside it, still runs all of its own `beforeAll` hooks after one of them fails, because an error in an `afterAll` hook would end the retries.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
