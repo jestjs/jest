@@ -61,7 +61,7 @@ test('describe block _can_ have hooks if a child describe block has tests', () =
   expect(result.stdout).toMatchSnapshot();
 });
 
-test('describe block hooks must not run if describe block is skipped', () => {
+test('describe block hooks must not run if all tests are skipped', () => {
   const result = runTest(`
     describe.skip('describe', () => {
       afterAll(() => console.log('> afterAll'));
@@ -83,13 +83,14 @@ test('child tests marked with todo should not run if describe block is skipped',
   expect(result.stdout).toMatchSnapshot();
 });
 
-test('child tests marked with only should not run if describe block is skipped', () => {
+test('a focused test in a skipped describe runs with its suite hooks', () => {
   const result = runTest(`
     describe.skip('describe', () => {
       afterAll(() => console.log('> afterAll'));
       beforeAll(() => console.log('> beforeAll'));
       test.only('my test', () => console.log('> my test'));
     })
+    test('unfocused', () => console.log('> unfocused'));
   `);
   expect(result.stdout).toMatchSnapshot();
 });

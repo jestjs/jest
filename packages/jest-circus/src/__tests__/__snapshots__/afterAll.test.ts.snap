@@ -1,17 +1,30 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
-exports[`child tests marked with only should not run if describe block is skipped 1`] = `
+exports[`a focused test in a skipped describe runs with its suite hooks 1`] = `
 "start_describe_definition: describe
 add_hook: afterAll
 add_hook: beforeAll
 add_test: my test
 finish_describe_definition: describe
+add_test: unfocused
 run_start
 run_describe_start: ROOT_DESCRIBE_BLOCK
 run_describe_start: describe
+hook_start: beforeAll
+> beforeAll
+hook_success: beforeAll
 test_start: my test
-test_skip
+test_started: my test
+test_fn_start: my test
+> my test
+test_fn_success: my test
+test_done: my test
+hook_start: afterAll
+> afterAll
+hook_success: afterAll
 run_describe_finish: describe
+test_start: unfocused
+test_skip
 run_describe_finish: ROOT_DESCRIBE_BLOCK
 run_finish
 
@@ -93,7 +106,7 @@ run_finish
 unhandledErrors: 4"
 `;
 
-exports[`describe block hooks must not run if describe block is skipped 1`] = `
+exports[`describe block hooks must not run if all tests are skipped 1`] = `
 "start_describe_definition: describe
 add_hook: afterAll
 add_hook: beforeAll

@@ -231,6 +231,12 @@ Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-proj
 
 A path after the names counts as a name too, for example if you add one to a script that runs `jest --selectProjects unit`. Put `--` before the path: `jest --selectProjects unit -- path/to/test`.
 
+### `test.only` inside `describe.skip`
+
+With `jest-circus`, a `test.only` inside `describe.skip` now runs and causes Jest to skip unfocused tests in the same file. The skipped block's `beforeAll` and `afterAll` hooks now run when a `test.only` or a nested `describe.only` selects a test in that block.
+
+To keep the entire block skipped, remove any `.only` modifiers inside it and replace `fit` and `fdescribe` with `test` and `describe`.
+
 ### `beforeEach` and `afterEach` in concurrent tests
 
 With `jest-circus`, `beforeEach` and `afterEach` hooks run for every `test.concurrent` test. Jest 30 skipped them without a warning. This includes hooks in `setupFilesAfterEnv` files. If a `beforeEach` hook calls `expect.hasAssertions()`, a concurrent test that makes no assertion now fails.

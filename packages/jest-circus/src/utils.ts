@@ -96,9 +96,8 @@ export const makeTest = (
 export const isTestSkipped = (
   test: Circus.TestEntry,
   {hasFocusedTests, testNamePattern}: Circus.State,
-  parentSkipped = test.parent.mode === 'skip',
 ): boolean =>
-  parentSkipped ||
+  (test.parent.mode === 'skip' && test.mode !== 'only') ||
   test.mode === 'skip' ||
   (hasFocusedTests && test.mode === undefined) ||
   (testNamePattern != null && !testNamePattern.test(getTestID(test)));
@@ -106,7 +105,7 @@ export const isTestSkipped = (
 const isTestEnabled = (test: Circus.TestEntry, state = getState()): boolean =>
   test.mode !== 'todo' && !isTestSkipped(test, state);
 
-const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean =>
+export const hasEnabledTest = (describeBlock: Circus.DescribeBlock): boolean =>
   describeBlock.children.some(child =>
     child.type === 'describeBlock'
       ? hasEnabledTest(child)
@@ -126,16 +125,14 @@ export const getAllHooksForDescribe = (
     beforeAll: [],
   };
 
-  if (hasEnabledTest(describe)) {
-    for (const hook of describe.hooks) {
-      switch (hook.type) {
-        case 'beforeAll':
-          result.beforeAll.push(hook);
-          break;
-        case 'afterAll':
-          result.afterAll.push(hook);
-          break;
-      }
+  for (const hook of describe.hooks) {
+    switch (hook.type) {
+      case 'beforeAll':
+        result.beforeAll.push(hook);
+        break;
+      case 'afterAll':
+        result.afterAll.push(hook);
+        break;
     }
   }
 

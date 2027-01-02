@@ -28,6 +28,7 @@ import {
   getAllHooksForDescribe,
   getEachHooksForTest,
   getTestID,
+  hasEnabledTest,
   isNestedDescribe,
   isTestSkipped,
   makeRunResult,
@@ -333,7 +334,7 @@ const _runTestsForDescribeBlockOnce = async (
   await dispatch({describeBlock, name: 'run_describe_start'});
   const {beforeAll, afterAll} = getAllHooksForDescribe(describeBlock);
 
-  const isSkipped = describeBlock.mode === 'skip';
+  const isSkipped = !hasEnabledTest(describeBlock);
 
   if (!isSkipped) {
     const tests = runContext.insideDescribeRetry
@@ -402,7 +403,7 @@ const _runTestsForDescribeBlockOnce = async (
         await new Promise(resolve => setTimeout(resolve, waitBeforeRetry));
       }
 
-      await _runTest(test, isSkipped);
+      await _runTest(test);
       numRetriesAvailable--;
     }
   };
@@ -427,7 +428,7 @@ const _runTestsForDescribeBlockOnce = async (
   };
   const runTestWithContext = async (child: Circus.TestEntry) => {
     const hasErrorsBeforeTestRun = child.errors.length > 0;
-    await _runTest(child, isSkipped);
+    await _runTest(child);
     await handleRetry(child, hasErrorsBeforeTestRun, hasRetryTimes);
   };
 
@@ -487,21 +488,13 @@ const _runTestsForDescribeBlockOnce = async (
   await dispatch({describeBlock, name: 'run_describe_finish'});
 };
 
-const _runTest = async (
-  test: Circus.TestEntry,
-  parentSkipped: boolean,
-): Promise<void> =>
-  runInTestExecutionContext({test}, () =>
-    _runTestInContext(test, parentSkipped),
-  );
+const _runTest = async (test: Circus.TestEntry): Promise<void> =>
+  runInTestExecutionContext({test}, () => _runTestInContext(test));
 
-const _runTestInContext = async (
-  test: Circus.TestEntry,
-  parentSkipped: boolean,
-): Promise<void> => {
+const _runTestInContext = async (test: Circus.TestEntry): Promise<void> => {
   await dispatch({name: 'test_start', test});
 
-  if (isTestSkipped(test, getState(), parentSkipped)) {
+  if (isTestSkipped(test, getState())) {
     await dispatch({name: 'test_skip', test});
     return;
   }

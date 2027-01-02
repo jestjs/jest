@@ -83,9 +83,10 @@ describe('collectTestsWithoutRunning', () => {
     expect(result.numPendingTests).toBe(1);
   });
 
-  it('collects a focused describe inside a skipped describe', async () => {
+  it('collects focused tests and suites inside a skipped describe', async () => {
     circusDescribe.skip('skipped', () => {
-      circusTest.only('still skipped', () => {});
+      circusTest('still skipped', () => {});
+      circusTest.only('direct', () => {});
       circusDescribe.only('focused', () => {
         circusTest('selected', () => {});
         circusTest.todo('future');
@@ -96,8 +97,27 @@ describe('collectTestsWithoutRunning', () => {
 
     expect(result.testResults).toMatchObject([
       {status: 'pending', title: 'still skipped'},
+      {status: 'passed', title: 'direct', wouldRun: true},
       {status: 'passed', title: 'selected', wouldRun: true},
       {status: 'todo', title: 'future'},
+    ]);
+  });
+
+  it('focuses the file when a test overrides an inherited skip', async () => {
+    circusDescribe.skip('skipped', () => {
+      circusDescribe('nested', () => {
+        circusTest.only('focused', () => {});
+        circusTest.todo('later');
+      });
+    });
+    circusTest('unfocused', () => {});
+
+    const result = await collect();
+
+    expect(result.testResults).toMatchObject([
+      {status: 'passed', title: 'focused', wouldRun: true},
+      {status: 'pending', title: 'later'},
+      {status: 'pending', title: 'unfocused'},
     ]);
   });
 
