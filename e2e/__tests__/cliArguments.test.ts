@@ -20,7 +20,7 @@ test('parses valid arguments like yargs, without loading it', () => {
     ['--run-in-band', '--test-timeout', '100'],
     ['-w', '50%'],
     ['--maxWorkers', '-1'],
-    ['-t', 'a name', '--testNamePattern=other'],
+    ['-t', 'a name'],
     ['--testNamePattern', '123'],
     ['--testMatch', '**/a.js', '**/b.js', '--ci'],
     ['--test-match', '**/a.js', '--', 'path'],

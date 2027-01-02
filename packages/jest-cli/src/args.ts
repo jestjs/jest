@@ -87,13 +87,15 @@ export function check(argv: Config.Argv): true {
     );
   }
 
+  // A repeated option is an array, and the last value is used.
+  const config = [argv.config].flat().at(-1);
   if (
-    argv.config &&
-    !isJSONString(argv.config) &&
+    config &&
+    !isJSONString(config) &&
     !new RegExp(
       `\\.(${constants.JEST_CONFIG_EXT_ORDER.map(e => e.slice(1)).join('|')})$`,
       'i',
-    ).test(argv.config)
+    ).test(config)
   ) {
     throw new Error(
       `The --config option requires a JSON string literal, or a file path with one of these extensions: ${constants.JEST_CONFIG_EXT_ORDER.join(
@@ -110,6 +112,21 @@ export function check(argv: Config.Argv): true {
   }
 
   return true;
+}
+
+// A repeated option is an array. Those that take one value use the last.
+export function useLastValues(argv: Config.Argv): void {
+  for (const [name, {alias, type}] of Object.entries(options)) {
+    if (type === 'array' || name === 'collectCoverageFrom') {
+      continue;
+    }
+    for (const key of [name, alias as string]) {
+      const value = argv[key];
+      if (Array.isArray(value)) {
+        argv[key] = value.at(-1);
+      }
+    }
+  }
 }
 
 // `yargs` reads every value of a boolean option except `true` as `false`, so

@@ -39,6 +39,19 @@ describe('buildArgv', () => {
     expect(argv.maxWorkers).toBe('7');
   });
 
+  test('uses the last value of other options that take one', () => {
+    const argv = buildArgv('-t a --testNamePattern=b --seed=1 --seed=2');
+    expect(argv).toMatchObject({seed: 2, t: 'b', testNamePattern: 'b'});
+  });
+
+  test.each([
+    ['--config=jest.config.js --config={}', '{}'],
+    ['--config={} --config=jest.config.js', 'jest.config.js'],
+    ['-c jest.config.js --config={}', '{}'],
+  ])('uses the last config with %s', (args, config) => {
+    expect(buildArgv(args)).toMatchObject({c: config, config});
+  });
+
   test.each([
     ['--bail', true],
     ['--bail=2', 2],
