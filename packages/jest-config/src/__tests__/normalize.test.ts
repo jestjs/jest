@@ -1433,10 +1433,139 @@ describe('preset', () => {
       ).catch(error => error);
 
       expect(stripVTControlCharacters(error.message)).toContain(
-        'Option coverageThreshold must be an object',
+        'Option "coverageThreshold" must be of type',
       );
     },
   );
+
+  describe('with invalid options', () => {
+    const normalizeWithPreset = (
+      name: string,
+      preset: unknown,
+      options: Config.InitialOptions = {},
+      isProjectOptions = false,
+    ) => {
+      jest.doMock(`/node_modules/${name}/jest-preset`, () => preset, {
+        virtual: true,
+      });
+      return normalize(
+        {preset: name, rootDir: '/root/path/foo', ...options},
+        {} as Config.Argv,
+        undefined,
+        undefined,
+        isProjectOptions,
+      );
+    };
+
+    test('throws and names the preset', async () => {
+      const error = await normalizeWithPreset('invalid-type', {
+        clearMocks: 'false',
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "clearMocks" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-type.',
+      );
+    });
+
+    test('accepts one that the config replaces', async () => {
+      const {options} = await normalizeWithPreset(
+        'replaced-type',
+        {clearMocks: 'false'},
+        {clearMocks: true},
+      );
+
+      expect(options.clearMocks).toBe(true);
+    });
+
+    test('names the preset for an invalid `maxWorkers`', async () => {
+      const error = await normalizeWithPreset('invalid-workers', {
+        maxWorkers: true,
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('maxWorkers has to be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-workers.',
+      );
+    });
+
+    test('checks options that a project ignores', async () => {
+      const error = await normalizeWithPreset(
+        'project-type',
+        {reporters: 'default'},
+        {},
+        true,
+      ).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "reporters" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset project-type.',
+      );
+    });
+
+    test('does not warn about valid options that a project ignores', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await normalizeWithPreset(
+        'project-ignored',
+        {reporters: ['default']},
+        {},
+        true,
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['globals', {a: 1}],
+      ['moduleNameMapper', {'^a$': '/a.js'}],
+      ['modulePathIgnorePatterns', ['/ignored/']],
+      ['setupFiles', ['/setup.js']],
+      ['setupFilesAfterEnv', ['/setup.js']],
+      ['transform', {'\\.js$': '/transform.js'}],
+    ])('throws for `%s`, which the config adds to', async (key, value) => {
+      const error = await normalizeWithPreset(
+        `merged-${key}`,
+        {[key]: 'invalid'},
+        {[key]: value},
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Option "${key}" must be of type`,
+      );
+    });
+
+    test.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['function', () => ({clearMocks: true})],
+      ['array', [{clearMocks: true}]],
+    ])('throws if the preset exports %s', async (type, preset) => {
+      const error = await normalizeWithPreset(`exports-${type}`, preset).catch(
+        error => error,
+      );
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Preset exports-${type} must export an object with options.`,
+      );
+    });
+
+    test('ignores unknown and undefined options', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const {options} = await normalizeWithPreset('unknown-option', {
+        clearMocks: undefined,
+        resetMocks: true,
+        unknownOption: true,
+      });
+
+      expect(options.resetMocks).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    });
+  });
 
   test('throws when preset not found', async () => {
     await expect(

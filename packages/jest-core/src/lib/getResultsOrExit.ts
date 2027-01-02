@@ -8,7 +8,10 @@
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
 import {CustomConsole} from '@jest/console';
-import type {AggregatedResult} from '@jest/test-result';
+import {
+  type AggregatedResult,
+  makeEmptyAggregatedTestResult,
+} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type {
   ChangedFilesFailure,
@@ -16,6 +19,7 @@ import type {
   RunOutcome,
 } from '../types';
 import exitAndWait from './exitAndWait';
+import printTestPaths from './printTestPaths';
 
 function exitWithChangedFilesFailure({message}: ChangedFilesFailure): never {
   console.error(chalk.red(`\n\n${message}`));
@@ -44,6 +48,9 @@ export default async function getResultsOrExit(
     case 'completed':
     case 'interrupted':
       return outcome.results;
+    case 'listed':
+      printTestPaths(outcome.testPaths, globalConfig);
+      return makeEmptyAggregatedTestResult();
     case 'bailed':
       return exitAndWait(globalConfig.testFailureExitCode);
     case 'changed-files-failed':

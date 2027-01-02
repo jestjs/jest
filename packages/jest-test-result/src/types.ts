@@ -198,9 +198,20 @@ export type SnapshotSummary = {
   updated: number;
 };
 
+/** Options for one file, for the runner. */
+export type TestFileOptions = {
+  [option: string]: unknown;
+  /**
+   * Replaces `testNamePattern` from the global config for this file. An empty
+   * string selects every test.
+   */
+  testNamePattern?: string;
+};
+
 export type Test = {
   context: TestContext;
   duration?: number;
+  options?: TestFileOptions;
   path: string;
 };
 

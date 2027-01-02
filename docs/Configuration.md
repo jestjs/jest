@@ -1224,6 +1224,8 @@ export default defineConfig({
 });
 ```
 
+In a [project](#projects-arraystring--projectconfig), Jest ignores the options of the preset that only take effect in the root config.
+
 :::info
 
 If you also have specified [`rootDir`](#rootdir-string), the resolution of this file will be relative to that root directory.
@@ -1312,7 +1314,7 @@ Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `cl
 
 :::note
 
-Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. If you need to use any of these options, define them in the root config instead of a project config.
+Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. It also ignores the ones that come from the [`preset`](#preset-string) of a project, without a warning. If you need to use any of these options, define them in the root config instead of a project config.
 
 The `jest` package exports the `ProjectConfig` and `GlobalConfig` TypeScript types if you need to distinguish between the two:
 
@@ -1491,7 +1493,7 @@ For the full list of hooks and argument types see the `Reporter` interface in [p
 
 Default: `false`
 
-Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This will lead to any mocks having their fake implementations removed but does not restore their initial implementation.
+Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This returns every mock to its initial implementation, such as the function passed to `jest.fn()` or the original method of a spy. Spies stay in place.
 
 ### `resetModules` \[boolean]
 
@@ -1605,7 +1607,7 @@ The default resolver returns the real path of a symlinked module, like Node does
 
 Default: `false`
 
-Automatically restore mock state and implementation before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This will lead to any mocks having their fake implementations removed and restores their initial implementation.
+Automatically restore spies and replaced properties before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This removes spies created with `jest.spyOn()` and puts the original methods back, and does the same for properties replaced with `jest.replaceProperty()`. It doesn't change `jest.fn()` mocks.
 
 ### `rootDir` \[string]
 
@@ -1777,6 +1779,16 @@ export default class MyRunner extends CallbackTestRunner {
   }
 }
 ```
+
+A runner can also support these optional features:
+
+- `test.options` has the options for one file in `tests`. `jest-runner` supports `testNamePattern`, a string that replaces [`--testNamePattern`](CLI.md#--testnamepatternregex) for that file. An empty string selects every test in the file.
+- `context.runOptions` has options for the runner that apply to one run. `context` is the second argument to the constructor. These are not the `options` that `runTests` gets as its last argument, which has `serial`. `jest-runner` doesn't use `context.runOptions`.
+- `operations` is a property of the runner. It has the functions, by name, that do something with files other than running them. Each function gets the same `tests`, `watcher` and `options` arguments as `runTests`, and returns a promise. Use arrow functions if they need the runner, because `this` can be the `operations` object. To check if a runner supports an operation, check that `runner.operations?.[name]` is set.
+
+If a runner sends the values in `test.options` or `context.runOptions` to a worker, they have to be serializable.
+
+Jest itself doesn't set `test.options` or `context.runOptions` yet, and doesn't call any `operations`. A runner that extends or wraps another runner can use them.
 
 If you need to restrict your test-runner to only run in serial rather than being executed in parallel your class should have the property `isSerial` to be set as `true`.
 

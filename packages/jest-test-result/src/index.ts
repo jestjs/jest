@@ -36,6 +36,7 @@ export type {
   TestContext,
   TestEvents,
   TestFileEvent,
+  TestFileOptions,
   TestResult,
   TestResultsProcessor,
   TestCaseResult,

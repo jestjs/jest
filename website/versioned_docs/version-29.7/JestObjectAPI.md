@@ -780,7 +780,7 @@ See [TypeScript Usage](MockFunctionAPI.md#jestspiedsource) chapter of Mock Funct
 
 ### `jest.clearAllMocks()`
 
-Clears the `mock.calls`, `mock.instances`, `mock.contexts` and `mock.results` properties of all mocks. Equivalent to calling [`.mockClear()`](MockFunctionAPI.md#mockfnmockclear) on every mocked function.
+Clears the `mock.calls`, `mock.instances`, `mock.contexts`, `mock.invocationCallOrder`, `mock.lastCall` and `mock.results` properties of all mocks. Equivalent to calling [`.mockClear()`](MockFunctionAPI.md#mockfnmockclear) on every mocked function.
 
 Returns the `jest` object for chaining.
 
