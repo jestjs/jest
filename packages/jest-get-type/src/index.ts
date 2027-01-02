@@ -49,19 +49,19 @@ export function getType(value: unknown): ValueType {
     return 'bigint';
   }
   if (typeof value === 'object') {
-    if (value.constructor === RegExp) {
-      return 'regexp';
+    // The tag is the same for subclasses and for values from another realm.
+    switch (Object.prototype.toString.call(value)) {
+      case '[object RegExp]':
+        return 'regexp';
+      case '[object Map]':
+        return 'map';
+      case '[object Set]':
+        return 'set';
+      case '[object Date]':
+        return 'date';
+      default:
+        return 'object';
     }
-    if (value.constructor === Map) {
-      return 'map';
-    }
-    if (value.constructor === Set) {
-      return 'set';
-    }
-    if (value.constructor === Date) {
-      return 'date';
-    }
-    return 'object';
   }
   if (typeof value === 'symbol') {
     return 'symbol';
