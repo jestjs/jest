@@ -49,20 +49,7 @@ export function getType(value: unknown): ValueType {
     return 'bigint';
   }
   if (typeof value === 'object') {
-    if (value instanceof RegExp) {
-      return 'regexp';
-    }
-    if (value instanceof Map) {
-      return 'map';
-    }
-    if (value instanceof Set) {
-      return 'set';
-    }
-    if (value instanceof Date) {
-      return 'date';
-    }
-    // Values from another realm fail the instanceof checks above, so fall
-    // back to the internal class tag, which is realm independent.
+    // The tag is the same for subclasses and for values from another realm.
     switch (Object.prototype.toString.call(value)) {
       case '[object RegExp]':
         return 'regexp';
