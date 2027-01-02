@@ -25,17 +25,14 @@ beforeEach(() => {
       setInterval(() => {}, 1000);
       test('passes', () => {});
     `,
-    // Exits with 1 if Jest schedules its own exit after the warning.
+    // Exits with 1 if Jest starts any timer right after the warning, since that
+    // would be the one for its own exit.
     'caller.js': `
       const warn = console.warn;
       console.warn = (...args) => {
         warn(...args);
         if (!String(args[0]).includes('Jest did not exit')) return;
-        const originalSetTimeout = globalThis.setTimeout;
-        globalThis.setTimeout = (callback, delay, ...rest) => {
-          if (delay === 10_000) process.exit(1);
-          return originalSetTimeout(callback, delay, ...rest);
-        };
+        globalThis.setTimeout = () => process.exit(1);
         setImmediate(() => process.exit(0));
       };
       require(${JSON.stringify(JEST_CLI)}).run(['passing']);

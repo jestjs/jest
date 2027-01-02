@@ -47,7 +47,7 @@ export default function readResultsAndExit(
         chalk.yellow.bold(
           `Jest did not exit ${
             timeout === 1000 ? 'one second' : `${timeout / 1000} seconds`
-          } after the test run has completed.\n\n'`,
+          } after the test run has completed.\n\n`,
         ) +
           chalk.yellow(
             'This usually means that there are asynchronous operations that ' +
