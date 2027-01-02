@@ -65,7 +65,11 @@ function parseJsonConfig(fileContent: string, configPath: string) {
 //    from node, perform a dynamic import instead.
 export default async function readConfigFileAndSetRootDir(
   configPath: string,
-): Promise<Config.InitialOptions> {
+): Promise<{
+  config: Config.InitialOptions;
+  /** The options without the `rootDir` that `config` gets. */
+  source: Config.InitialOptions;
+}> {
   const isTS =
     configPath.endsWith(JEST_CONFIG_EXT_TS) ||
     configPath.endsWith(JEST_CONFIG_EXT_MTS) ||
@@ -92,6 +96,16 @@ export default async function readConfigFileAndSetRootDir(
     configObject = await configObject();
   }
 
+  return {
+    config: setRootDir(configObject, configPath),
+    source: configObject,
+  };
+}
+
+function setRootDir(
+  configObject: Config.InitialOptions,
+  configPath: string,
+): Config.InitialOptions {
   if (configObject.rootDir) {
     // We don't touch it if it has an absolute path specified
     if (!path.isAbsolute(configObject.rootDir)) {

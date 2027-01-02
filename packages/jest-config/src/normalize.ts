@@ -10,7 +10,6 @@ import {totalmem} from 'node:os';
 import * as path from 'node:path';
 import chalk from 'chalk';
 import merge from 'deepmerge';
-import {glob} from 'glob';
 import {statSync} from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
 import type {Config} from '@jest/types';
@@ -48,6 +47,7 @@ import {getDisplayNameColor} from './color';
 import {DEFAULT_JS_PATTERN} from './constants';
 import getMaxWorkers from './getMaxWorkers';
 import {parseShardPair} from './parseShardPair';
+import {expandProjects} from './projects';
 import setFromArgv from './setFromArgv';
 import stringToBytes from './stringToBytes';
 import {
@@ -63,7 +63,7 @@ const ERROR = `${BULLET}Validation Error`;
 const PRESET_EXTENSIONS = ['.json', '.js', '.cjs', '.mjs'];
 const PRESET_NAME = 'jest-preset';
 
-const GLOBAL_ONLY_OPTIONS = new Set(
+export const GLOBAL_ONLY_OPTIONS = new Set(
   Object.keys(VALID_CONFIG).filter(
     key => !Object.hasOwn(VALID_PROJECT_CONFIG, key),
   ),
@@ -231,7 +231,7 @@ function validateCoverageThreshold(
   }
 }
 
-function omitUndefinedValues<T extends object>(config: T): T {
+export function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
   ) as T;
@@ -277,8 +277,8 @@ const OPTIONS_MERGED_WITH_PRESET = new Set([
   'transform',
 ]);
 
-// The options that the config replaces don't matter, and only the author of the
-// preset can do something about unknown ones.
+// The `id` and the options that the config replaces don't matter, and only the
+// author of the preset can do something about unknown ones.
 const validatePreset = (
   preset: Config.InitialOptions,
   presetPath: string,
@@ -287,8 +287,9 @@ const validatePreset = (
   const usedOptions = Object.fromEntries(
     Object.entries(omitUndefinedValues(preset)).filter(
       ([key]) =>
-        OPTIONS_MERGED_WITH_PRESET.has(key) ||
-        options[key as keyof Config.InitialOptions] === undefined,
+        key !== 'id' &&
+        (OPTIONS_MERGED_WITH_PRESET.has(key) ||
+          options[key as keyof Config.InitialOptions] === undefined),
     ),
   );
   validate(usedOptions, {
@@ -375,8 +376,11 @@ const setupPreset = async (
   }
   validatePreset(preset, presetPath, options);
 
-  if (options.setupFiles) {
-    options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
+  if (options.setupFiles || preset.setupFiles) {
+    options.setupFiles = [
+      ...(preset.setupFiles || []),
+      ...(options.setupFiles || []),
+    ];
   }
   if (options.setupFilesAfterEnv) {
     options.setupFilesAfterEnv = [
@@ -394,7 +398,11 @@ const setupPreset = async (
   mergeOptionWithPreset(options, preset, 'transform');
   mergeGlobalsWithPreset(options, preset);
 
-  return {...omitUndefinedValues(preset), ...options};
+  const presetOptions = omitUndefinedValues(preset);
+  // Several configs can use one preset, so its `id` cannot identify a config.
+  delete presetOptions.id;
+
+  return {...presetOptions, ...options};
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
@@ -537,8 +545,9 @@ const normalizeMissingOptions = (
   return options;
 };
 
-const normalizeRootDir = (
+export const normalizeRootDir = (
   options: Config.InitialOptions,
+  cwd?: string,
 ): Config.InitialOptionsWithRootDir => {
   // Assert that there *is* a rootDir
   if (!options.rootDir) {
@@ -546,7 +555,10 @@ const normalizeRootDir = (
       `  Configuration option ${chalk.bold('rootDir')} must be specified.`,
     );
   }
-  options.rootDir = path.normalize(options.rootDir);
+  options.rootDir =
+    cwd === undefined
+      ? path.normalize(options.rootDir)
+      : path.resolve(cwd, options.rootDir);
 
   try {
     // try to resolve windows short paths, ignoring errors (permission errors, mostly)
@@ -697,17 +709,11 @@ function validateExtensionsToTreatAsEsm(
   }
 }
 
-export default async function normalize(
-  initialOptions: Config.InitialOptions,
-  argv: Config.Argv,
-  configPath?: string | null,
-  projectIndex = Infinity,
+export const validateOptions = (
+  options: Config.InitialOptions,
   isProjectOptions?: boolean,
-): Promise<{
-  hasDeprecationWarnings: boolean;
-  options: AllOptions;
-}> {
-  const {hasDeprecationWarnings} = validate(initialOptions, {
+): {hasDeprecationWarnings: boolean} =>
+  validate(options, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
     exampleConfig: isProjectOptions ? VALID_PROJECT_CONFIG : VALID_CONFIG,
@@ -721,15 +727,80 @@ export default async function normalize(
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });
 
-  let options = normalizeMissingOptions(
-    normalizeRootDir(omitUndefinedValues(setFromArgv(initialOptions, argv))),
-    configPath,
-    projectIndex,
+export type LoadedOptions = {
+  /** The current directory, which a config file can change. */
+  cwd?: string;
+  hasDeprecationWarnings: boolean;
+  options: Config.InitialOptionsWithRootDir;
+};
+
+const getCurrentDirectory = (cwd?: string) => {
+  try {
+    // try to resolve windows short paths, ignoring errors (permission errors, mostly)
+    return tryRealpath(cwd ?? process.cwd());
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Validates the options as written, and applies `overrides`, the flags in `argv`
+ * and the preset, in this order. The result is still in the shape of a config
+ * file, except that `rootDir` is an absolute path to a directory that exists,
+ * and that the globs in `projects` are expanded.
+ */
+export async function loadOptions(
+  initialOptions: Config.InitialOptions,
+  argv: Config.Argv,
+  isProjectOptions?: boolean,
+  cwd?: string,
+  overrides: Config.InitialOptions = {},
+): Promise<LoadedOptions> {
+  const {hasDeprecationWarnings} = validateOptions(
+    initialOptions,
+    isProjectOptions,
+  );
+
+  let options = normalizeRootDir(
+    omitUndefinedValues(
+      setFromArgv(initialOptions, argv, omitUndefinedValues(overrides)),
+    ),
+    cwd,
   );
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
   }
+
+  // Only the global config lists projects, and expanding their globs for every
+  // project would repeat that work.
+  if (!isProjectOptions && options.projects) {
+    options.projects = expandProjects(
+      options.projects,
+      options.rootDir,
+      cwd,
+    ) as Config.InitialOptions['projects'];
+  }
+
+  return {cwd: getCurrentDirectory(cwd), hasDeprecationWarnings, options};
+}
+
+/**
+ * Brings loaded options into the shape that a run uses: defaults, absolute
+ * paths and resolved modules.
+ */
+export async function normalizeOptions(
+  loaded: LoadedOptions,
+  argv: Config.Argv,
+  configPath: string | null | undefined,
+  projectIndex: number,
+  isProjectOptions?: boolean,
+): Promise<AllOptions> {
+  const options = normalizeMissingOptions(
+    {...loaded.options},
+    configPath,
+    projectIndex,
+  );
 
   if (options.listTests || argv.collectTests) {
     options.watch = false;
@@ -990,37 +1061,7 @@ export default async function normalize(
         }
         break;
       case 'projects':
-        // Only the global config lists projects, and expanding their globs here
-        // would repeat that work for every project.
-        if (isProjectOptions) {
-          break;
-        }
-        value = (oldOptions[key] || [])
-          .map(project =>
-            typeof project === 'string'
-              ? _replaceRootDirTags(options.rootDir, project)
-              : project,
-          )
-          .reduce<Array<string | Config.InitialProjectOptions>>(
-            (projects, project) => {
-              // Project can be specified as globs. If a glob matches any files,
-              // We expand it to these paths. If not, we keep the original path
-              // for the future resolution.
-              const globMatches =
-                typeof project === 'string'
-                  ? glob.sync(project, {windowsPathsNoEscape: true})
-                  : [];
-              const projectEntry =
-                globMatches.length > 0 ? globMatches : project;
-              return [
-                ...projects,
-                ...(Array.isArray(projectEntry)
-                  ? projectEntry
-                  : [projectEntry]),
-              ];
-            },
-            [],
-          );
+        value = isProjectOptions ? undefined : oldOptions[key] || [];
         break;
       case 'moduleDirectories':
       case 'testMatch': {
@@ -1275,11 +1316,8 @@ export default async function normalize(
     verifyDirectoryExists(root, `roots[${i}]`);
   }
 
-  try {
-    // try to resolve windows short paths, ignoring errors (permission errors, mostly)
-    newOptions.cwd = tryRealpath(process.cwd());
-  } catch {
-    // ignored
+  if (loaded.cwd !== undefined) {
+    newOptions.cwd = loaded.cwd;
   }
 
   newOptions.testSequencer = resolveSequencer(newOptions.resolver, {
@@ -1479,8 +1517,30 @@ export default async function normalize(
     newOptions.shard = parseShardPair(argv.shard);
   }
 
+  return newOptions;
+}
+
+export default async function normalize(
+  initialOptions: Config.InitialOptions,
+  argv: Config.Argv,
+  configPath?: string | null,
+  projectIndex = Infinity,
+  isProjectOptions?: boolean,
+  cwd?: string,
+): Promise<{
+  hasDeprecationWarnings: boolean;
+  options: AllOptions;
+}> {
+  const loaded = await loadOptions(initialOptions, argv, isProjectOptions, cwd);
+
   return {
-    hasDeprecationWarnings,
-    options: newOptions,
+    hasDeprecationWarnings: loaded.hasDeprecationWarnings,
+    options: await normalizeOptions(
+      loaded,
+      argv,
+      configPath,
+      projectIndex,
+      isProjectOptions,
+    ),
   };
 }

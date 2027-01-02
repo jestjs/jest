@@ -251,3 +251,37 @@ test('reads every project if the config lists itself first', async () => {
 
   expect(configs.map(config => config.rootDir)).toEqual([root, directory]);
 });
+
+test('resolves several project paths and `--config` from `cwd`', async () => {
+  const cwd = path.join(root, 'elsewhere');
+  writeConfig(path.join(cwd, 'base.config.js'), {maxConcurrency: 3});
+  writeConfig(path.join(cwd, 'a', 'jest.config.js'));
+  writeConfig(path.join(cwd, 'b', 'jest.config.js'));
+
+  const {configs, globalConfig} = await readConfigs(
+    {$0: '', _: [], config: 'base.config.js'},
+    ['a', 'b'],
+    {cwd},
+  );
+
+  expect(globalConfig.maxConcurrency).toBe(3);
+  expect(configs.map(config => config.rootDir)).toEqual([
+    path.join(cwd, 'a'),
+    path.join(cwd, 'b'),
+  ]);
+});
+
+test('reads the projects of a nested list', async () => {
+  for (const name of ['a', 'b', 'c']) {
+    writeConfig(path.join(root, name, 'jest.config.js'));
+  }
+  writeConfig(configPath, {projects: [['a', 'b'], 'c']} as never);
+
+  const {configs} = await read({}, [root]);
+
+  expect(configs.map(config => path.basename(config.rootDir))).toEqual([
+    'a',
+    'b',
+    'c',
+  ]);
+});
