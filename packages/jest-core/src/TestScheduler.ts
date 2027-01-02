@@ -419,7 +419,7 @@ class TestScheduler {
       }
 
       const {transformIgnorePatterns} = projectConfig;
-      if (transformIgnorePatterns?.length) {
+      if (transformIgnorePatterns.length > 0) {
         ignorePatternsRegExp ??= new RegExp(transformIgnorePatterns.join('|'));
         if (ignorePatternsRegExp.test(reporter)) {
           return;
