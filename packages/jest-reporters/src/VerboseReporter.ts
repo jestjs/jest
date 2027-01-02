@@ -118,6 +118,9 @@ export default class VerboseReporter extends DefaultReporter {
     if (status === 'failed') {
       return chalk.red(ICONS.failed);
     }
+    if (status === 'warn') {
+      return chalk.yellow(ICONS.warn);
+    }
     if (status === 'pending') {
       return chalk.yellow(ICONS.pending);
     }

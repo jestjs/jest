@@ -134,6 +134,19 @@ describe('annotations', () => {
     });
   });
 
+  test('logs warning annotation when a runner reports a warning', () => {
+    reporter.generateAnnotations(testMeta, {
+      testResults: [{...testCaseResult, status: 'warn'}],
+    } as TestResult);
+
+    expect(mockedStderrWrite).toHaveBeenCalledTimes(1);
+    expect(mockedStderrWrite).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '::warning file=/user/project/__tests__/example.test.js,line=20,title=example test::',
+      ),
+    );
+  });
+
   describe('logs warning annotation before logging errors', () => {
     test('when test result includes retry reasons', () => {
       reporter.generateAnnotations(testMeta, {
@@ -565,6 +578,40 @@ describe('logs', () => {
       expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
     });
 
+    test('warn single test inside describe', () => {
+      const generatedTree = {
+        children: [
+          {
+            children: [
+              {
+                children: [],
+                duration: 10,
+                name: 'test',
+                status: 'warn' as Status,
+              },
+            ],
+            name: 'Test describe',
+            passed: true,
+          },
+        ],
+        name: '/',
+        passed: true,
+        performanceInfo: {
+          end: 30,
+          runtime: 20,
+          slow: false,
+          start: 10,
+        },
+      };
+      const gha = new GitHubActionsReporter(makeGlobalConfig(), {
+        silent: false,
+      });
+
+      gha.printResultTree(generatedTree);
+
+      expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
+    });
+
     test('skipped single test inside describe', () => {
       const generatedTree = {
         children: [
@@ -671,6 +718,52 @@ describe('logs', () => {
         numFailedTestSuites: 1,
         numPassedTestSuites: 2,
         numTotalTestSuites: 3,
+        testResults: [mockTestResult],
+      };
+      const gha = new GitHubActionsReporter(makeGlobalConfig(), {
+        silent: false,
+      });
+      gha.generateAnnotations = jest.fn();
+
+      gha.onTestResult(
+        mockTest as Test,
+        mockTestResult as unknown as TestResult,
+        mockResults as unknown as AggregatedResult,
+      );
+
+      expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
+    });
+
+    test('onTestResult last with only warnings', () => {
+      const mockTest = {
+        context: {
+          config: {
+            rootDir: '/testDir',
+          },
+        },
+      };
+      const mockTestResult = {
+        failureMessage: 'Warning message',
+        numFailingTests: 0,
+        numWarnTests: 1,
+        perfStats: {
+          runtime: 20,
+          slow: false,
+        },
+        testFilePath: '/testDir/test1.js',
+        testResults: [
+          {
+            ancestorTitles: [],
+            duration: 10,
+            status: 'warn',
+            title: 'test1',
+          },
+        ],
+      };
+      const mockResults = {
+        numFailedTestSuites: 0,
+        numPassedTestSuites: 1,
+        numTotalTestSuites: 1,
         testResults: [mockTestResult],
       };
       const gha = new GitHubActionsReporter(makeGlobalConfig(), {
