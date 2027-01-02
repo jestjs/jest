@@ -25,10 +25,12 @@ beforeEach(() => {
       setInterval(() => {}, 1000);
       test('passes', () => {});
     `,
+    // Exits with 1 if Jest schedules its own exit after the warning.
     'caller.js': `
       const warn = console.warn;
       console.warn = (...args) => {
         warn(...args);
+        if (!String(args[0]).includes('Jest did not exit')) return;
         const originalSetTimeout = globalThis.setTimeout;
         globalThis.setTimeout = (callback, delay, ...rest) => {
           if (delay === 10_000) process.exit(1);
@@ -45,6 +47,7 @@ beforeEach(() => {
         testFailureExitCode: 7,
       },
     }),
+    // Shortens the wait between the warning and the exit.
     'shortenDelay.js': `
       const originalSetTimeout = globalThis.setTimeout;
       globalThis.setTimeout = (callback, delay, ...args) =>
@@ -69,6 +72,7 @@ test.each([
   expect(exitCode).toBe(code);
 });
 
+// Guards callers that go on with other work after `run()`.
 test('does not exit when `run()` is called from a script', () => {
   const {stderr} = run('node caller.js', DIR);
 

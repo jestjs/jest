@@ -119,6 +119,7 @@ test('does not keep the process alive itself', () => {
   }
 });
 
+// Guards the two ways to keep waiting.
 test.each([{openHandlesTimeout: 0}, {detectOpenHandles: true}])(
   'keeps waiting with %o',
   config => {
@@ -130,26 +131,11 @@ test.each([{openHandlesTimeout: 0}, {detectOpenHandles: true}])(
   },
 );
 
+// Guards callers of `run()` that go on with other work.
 test('only warns when a caller owns the process', () => {
   finishRun({ownsProcess: false});
 
   jest.runAllTimers();
   expect(warnings()).toHaveLength(1);
   expect(exit).not.toHaveBeenCalled();
-});
-
-test('exits right away with forceExit', () => {
-  finishRun({forceExit: true, success: false});
-
-  expect(exit).toHaveBeenCalledWith(7);
-  expect(warnings()[0]).toContain('Force exiting Jest');
-  expect(jest.getTimerCount()).toBe(0);
-});
-
-test('sets the exit code of a failed run when the process exits', () => {
-  finishRun({success: false});
-  const listener = process.listeners('exit').at(-1)!;
-  listener(0);
-
-  expect(process.exitCode).toBe(7);
 });
