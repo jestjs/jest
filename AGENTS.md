@@ -90,6 +90,7 @@ Full lint (`yarn lint` and `yarn lint-ts-files`) before pushing. ESLint 10.x fla
 - **`graceful-fs`, never `fs`/`node:fs`** — both are banned by `no-restricted-imports`.
 - **`globalThis`, never `global`** — banned by `no-restricted-globals`.
 - **`node:` protocol** for Node built-ins in source files (`import * as path from 'node:path'`). **Exception**: `expect`, `expect-utils`, `jest-matcher-utils`, `jest-message-util`, `jest-pattern`, `jest-regex-util`, `jest-util` are consumed by webpack/browser bundles — they must NOT use `node:`. ESLint enforces this with `no-restricted-syntax/no-node-protocol` (see CHANGELOG #16167).
+- **No `await` directly inside a unary, binary or logical expression**, such as `a || (await b())` — assign the awaited value to a variable first. ESLint enforces this with `no-restricted-syntax/no-await-in-expression`.
 - **`sort-keys`** alphabetical in source. Off in tests.
 - **`import-x/order`** alphabetical within groups (`builtin → external → internal → parent → sibling → index`, `newlines-between: never`). Auto-fix handles it.
 - **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. `yarn lint` rejects the wrappers, but only `yarn lint-ts-files` rejects `Function`.
