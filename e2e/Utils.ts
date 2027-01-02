@@ -200,6 +200,7 @@ export const replaceSeed = (str: string) =>
 const replaceTime = (str: string) =>
   str
     .replaceAll(/\d*\.?\d+ m?s\b/g, '<<REPLACED>>')
+    .replaceAll(/(<<REPLACED>>) \([a-z]+ \d+%(?:, [a-z]+ \d+%)*\)/g, '$1')
     .replaceAll(', estimated <<REPLACED>>', '');
 
 export const replaceNodeInfo = (str: string) =>

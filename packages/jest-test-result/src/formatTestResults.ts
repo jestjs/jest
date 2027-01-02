@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import getTimeBreakdown from './getTimeBreakdown';
 import type {
   AggregatedResult,
   CodeCoverageFormatter,
@@ -78,9 +79,10 @@ export default function formatTestResults(
   codeCoverageFormatter?: CodeCoverageFormatter,
   reporter?: CodeCoverageReporter,
 ): FormattedTestResults {
-  const testResults = results.testResults.map(testResult =>
-    formatTestResult(testResult, codeCoverageFormatter, reporter),
-  );
+  const testResults = results.testResults.map(testResult => ({
+    ...formatTestResult(testResult, codeCoverageFormatter, reporter),
+    timeBreakdown: getTimeBreakdown(testResult),
+  }));
 
   return {...results, testResults};
 }

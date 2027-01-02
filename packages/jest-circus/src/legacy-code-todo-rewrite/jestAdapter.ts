@@ -69,12 +69,24 @@ const runTestFile = async (
     runAndTransformResultsToJestFormat,
   } = frameworkInitializer;
 
+  // A custom runtime can be older than this method.
+  const getTransformTime = () => runtime.getTransformTime?.() ?? 0;
+  const transformTimeBeforeSerializers = getTransformTime();
+  let loadSnapshotSerializersStart: number | undefined;
+  let loadSnapshotSerializersEnd: number | undefined;
+
   const {globals, snapshotState} = await initialize({
     config,
     environment,
     formatStack: Error.prepareStackTrace,
     globalConfig,
-    localRequire: runtime.requireModule.bind(runtime),
+    // Only used for `snapshotSerializers`.
+    localRequire: <T>(path: string) => {
+      loadSnapshotSerializersStart ??= Date.now();
+      const serializer = runtime.requireModule<T>(path);
+      loadSnapshotSerializersEnd = Date.now();
+      return serializer;
+    },
     parentProcess: process,
     runtime,
     sendMessageToJest,
@@ -123,6 +135,7 @@ const runTestFile = async (
     }
   });
 
+  const transformTimeBeforeSetup = getTransformTime();
   const setupAfterEnvStart = Date.now();
   for (const path of config.setupFilesAfterEnv) {
     const esm = runtime.unstable_shouldLoadAsEsm(path);
@@ -137,6 +150,9 @@ const runTestFile = async (
     }
   }
   const setupAfterEnvEnd = Date.now();
+
+  const transformTimeBeforeLoad = getTransformTime();
+  const loadTestFileStart = Date.now();
   const esm = runtime.unstable_shouldLoadAsEsm(testPath);
 
   if (esm) {
@@ -157,16 +173,41 @@ const runTestFile = async (
     return copyTestResult(results);
   }
 
+  const loadTestFileEnd = Date.now();
+  const transformTimeBeforeRun = getTransformTime();
   const setupAfterEnvPerfStats = {
     setupAfterEnvEnd,
     setupAfterEnvStart,
   };
 
+  const runTestsStart = Date.now();
+  let runTestsEnd: number | undefined;
+  let runTestsTransformTime: number | undefined;
   const results = await runAndTransformResultsToJestFormat({
     config,
     globalConfig,
+    // `jestAdapterInit` runs in the test environment, where tests can mock the
+    // clock.
+    onRunEnd: () => {
+      runTestsEnd = Date.now();
+      runTestsTransformTime = getTransformTime() - transformTimeBeforeRun;
+    },
     setupAfterEnvPerfStats,
     testPath,
+  });
+  Object.assign(results.perfStats, {
+    loadSnapshotSerializersEnd,
+    loadSnapshotSerializersStart,
+    loadSnapshotSerializersTransformTime:
+      transformTimeBeforeSetup - transformTimeBeforeSerializers,
+    loadTestFileEnd,
+    loadTestFileStart,
+    loadTestFileTransformTime: transformTimeBeforeRun - transformTimeBeforeLoad,
+    runTestsEnd,
+    runTestsStart,
+    runTestsTransformTime,
+    setupAfterEnvTransformTime:
+      transformTimeBeforeLoad - transformTimeBeforeSetup,
   });
 
   _addSnapshotData(results, snapshotState);

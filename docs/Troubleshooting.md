@@ -197,6 +197,26 @@ If you use GitHub Actions, you can use [`github-actions-cpu-cores`](https://gith
 
 Another thing you can do is use the [`shard`](CLI.md#--shard) flag to parallelize the test run across multiple machines.
 
+## Where the time of a test run goes {#time-breakdown}
+
+When a run takes 5 seconds or more, the summary shows how the test files spent their time:
+
+```text
+Time:        12.408 s (import 52%, transform 23%, tests 15%, setup 6%, environment 4%)
+```
+
+- `environment`: everything that a test file runs in. This is loading the transformers, the test framework, Jest's runtime and the [test environment](Configuration.md#testenvironment-node--jsdom--string), for example `jsdom`, then creating the environment and running its `setup` method. Transforming the file of a custom environment counts here, not as `transform`.
+- `setup`: loading and running [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array), and loading [`snapshotSerializers`](Configuration.md#snapshotserializers-arraystring).
+- `transform`: [transforming](CodeTransformation.md) the files that the other phases load, or reading them from Jest's [cache](Configuration.md#cachedirectory-string). If this share is high, keep the cache between CI runs or use a faster transformer.
+- `import`: loading the test file and the modules it imports, without transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, see [Tests are slow to start](#tests-are-slow-to-start).
+- `tests`: running the tests and their hooks, including `beforeAll`, `afterAll` and retries.
+
+The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as starting workers, preparing the test framework inside each test file, collecting V8 coverage and the `teardown` method of the environment.
+
+To see the milliseconds of each test file, run Jest with [`--json`](CLI.md#--json) and read `timeBreakdown` in each entry of `testResults`. Later versions can add phases, so look them up by name. Custom reporters and [`testResultsProcessor`](Configuration.md#testresultsprocessor-string) get the timestamps in `perfStats`. For example, `createTestEnvironmentStart` and `createTestEnvironmentEnd` show how long the test environment itself took, without the test framework and its `setup` method.
+
+Only the default test runner, `jest-circus`, records when loading a test file finished. The breakdown leaves out files that failed to load, files run by a [`testRunner`](Configuration.md#testrunner-string) that doesn't use `jest-circus`, such as `jest-jasmine2`, and runs with [`--collectTests`](CLI.md#--collecttests).
+
 ## Tests are slow to start
 
 A common cause is an import from a barrel file: a file that only re-exports other modules, such as the `index.js` of a component or icon library. An import of one name from a barrel loads every module that the barrel re-exports. A bundler can remove the unused modules. Jest runs the code without bundling it, so it loads all of them, as Node does. Each test file also has its own module registry, so each test file loads its imports again.

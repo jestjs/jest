@@ -284,6 +284,8 @@ This option is only supported using the default `jest-circus` test runner.
 
 Prints the test results in JSON. This mode will send all other test output and user messages to stderr.
 
+The `timeBreakdown` of each test file has the milliseconds that it spent in each [phase](Troubleshooting.md#time-breakdown).
+
 ### `--lastCommit`
 
 Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--changedSince`.

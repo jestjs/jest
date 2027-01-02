@@ -1,0 +1,22 @@
+{
+  "jest": {
+    "reporters": [
+      "<rootDir>/reporter.js",
+      "summary"
+    ],
+    "setupFiles": [
+      "<rootDir>/setup.js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/setup.js"
+    ],
+    "snapshotSerializers": [
+      "<rootDir>/serializer.js"
+    ],
+    "testEnvironment": "<rootDir>/environment.js",
+    "testRunner": "<rootDir>/runner.js",
+    "transform": {
+      "\\.js$": "<rootDir>/transform.js"
+    }
+  }
+}

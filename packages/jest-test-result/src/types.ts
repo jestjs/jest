@@ -111,14 +111,43 @@ export type TestResult = {
   numTodoTests: number;
   openHandles: Array<Error>;
   perfStats: {
+    /**
+     * The part of `loadTestEnvironment` for the test environment itself: loading
+     * its file, with the transform of that file, and running its constructor.
+     */
+    createTestEnvironmentEnd?: number;
+    createTestEnvironmentStart?: number;
     end: number;
+    /** Loading `snapshotSerializers`. Only `jest-circus` sets it. */
+    loadSnapshotSerializersEnd?: number;
+    loadSnapshotSerializersStart?: number;
+    loadSnapshotSerializersTransformTime?: number;
+    /**
+     * Everything that a test file runs in: loading the transformers, the test
+     * framework, the runtime and the test environment, with the transforms of
+     * those files, and creating the environment.
+     */
     loadTestEnvironmentEnd: number;
     loadTestEnvironmentStart: number;
+    /** Loading the test file and its imports. Only `jest-circus` sets it. */
+    loadTestFileEnd?: number;
+    loadTestFileStart?: number;
+    /** The milliseconds of this phase that transforms took. */
+    loadTestFileTransformTime?: number;
+    /** Running the tests and their hooks. Only `jest-circus` sets it. */
+    runTestsEnd?: number;
+    runTestsStart?: number;
+    runTestsTransformTime?: number;
     runtime: number;
     setupAfterEnvEnd: number;
     setupAfterEnvStart: number;
+    setupAfterEnvTransformTime?: number;
     setupFilesEnd: number;
     setupFilesStart: number;
+    setupFilesTransformTime?: number;
+    /** The `setup` method of the test environment. */
+    setupTestEnvironmentEnd?: number;
+    setupTestEnvironmentStart?: number;
     slow: boolean;
     start: number;
   };
@@ -151,6 +180,19 @@ export type FormattedTestResult = {
   memoryUsage?: number;
   assertionResults: Array<FormattedAssertionResult>;
   retriedSetups?: Array<RetriedSetup>;
+  timeBreakdown?: TimeBreakdown;
+};
+
+/**
+ * Milliseconds that a test file spent in each phase. Phases don't overlap, and
+ * new ones can be added.
+ */
+export type TimeBreakdown = {
+  environment: number;
+  import: number;
+  setup: number;
+  tests: number;
+  transform: number;
 };
 
 export type FormattedTestResults = {

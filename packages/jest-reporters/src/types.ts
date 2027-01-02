@@ -71,6 +71,8 @@ export type SummaryOptions = {
   roundTime?: boolean;
   width?: number;
   showSeed?: boolean;
+  /** Shows where the time of a long run went. */
+  showTimeBreakdown?: boolean;
   seed?: number;
 };
 

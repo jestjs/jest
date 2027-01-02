@@ -753,6 +753,11 @@ export default class Runtime {
     return this.v8Coverage.getResult();
   }
 
+  /** The milliseconds that transforms have taken so far. */
+  getTransformTime(): number {
+    return this.transformCache.getTransformTime();
+  }
+
   getSourceMaps(): SourceMapRegistry {
     return this.transformCache.getSourceMaps();
   }

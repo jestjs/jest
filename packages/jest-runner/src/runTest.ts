@@ -113,8 +113,6 @@ async function runTestInternal(
   const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
-  const TestEnvironment: typeof JestEnvironment =
-    await transformer.requireAndTranspileModule(testEnvironment);
   const testFramework: TestFramework =
     await transformer.requireAndTranspileModule(
       process.env.JEST_JASMINE === '1'
@@ -124,6 +122,10 @@ async function runTestInternal(
   const Runtime: typeof RuntimeClass = interopRequireDefault(
     require(projectConfig.runtime || 'jest-runtime'),
   ).default;
+
+  const createTestEnvironmentStart = Date.now();
+  const TestEnvironment: typeof JestEnvironment =
+    await transformer.requireAndTranspileModule(testEnvironment);
 
   const consoleOut = globalConfig.useStderr ? process.stderr : process.stdout;
   const consoleFormatter = (type: LogType, message: LogMessage) =>
@@ -180,6 +182,7 @@ async function runTestInternal(
   }
 
   const loadTestEnvironmentEnd = Date.now();
+  const createTestEnvironmentEnd = loadTestEnvironmentEnd;
 
   const leakDetector = projectConfig.detectLeaks
     ? new LeakDetector(environment)
@@ -269,6 +272,8 @@ async function runTestInternal(
     throw error;
   }
   const setupFilesEnd = Date.now();
+  // A custom runtime can be older than this method.
+  const setupFilesTransformTime = runtime.getTransformTime?.();
 
   sourceMapSupport.install(runtime.getSourceMaps());
 
@@ -304,9 +309,12 @@ async function runTestInternal(
   Error.stackTraceLimit = 100;
   try {
     let result: TestResult;
+    const setupTestEnvironmentStart = Date.now();
+    let setupTestEnvironmentEnd: number;
 
     try {
       await environment.setup();
+      setupTestEnvironmentEnd = Date.now();
       result = await testFramework(
         globalConfig,
         projectConfig,
@@ -349,12 +357,17 @@ async function runTestInternal(
     const testRuntime = end - start;
     result.perfStats = {
       ...result.perfStats,
+      createTestEnvironmentEnd,
+      createTestEnvironmentStart,
       end,
       loadTestEnvironmentEnd,
       loadTestEnvironmentStart,
       runtime: testRuntime,
       setupFilesEnd,
       setupFilesStart,
+      setupFilesTransformTime,
+      setupTestEnvironmentEnd,
+      setupTestEnvironmentStart,
       slow: testRuntime / 1000 > projectConfig.slowTestThreshold,
       start,
     };

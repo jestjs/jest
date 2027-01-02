@@ -324,15 +324,18 @@ export const collectTestsWithoutRunning = async ({
 export const runAndTransformResultsToJestFormat = async ({
   config,
   globalConfig,
+  onRunEnd,
   setupAfterEnvPerfStats,
   testPath,
 }: {
   config: Config.ProjectConfig;
   globalConfig: Config.GlobalConfig;
+  onRunEnd: () => void;
   testPath: string;
   setupAfterEnvPerfStats: Config.SetupAfterEnvPerfStats;
 }): Promise<TestResult> => {
   const runResult: Circus.RunResult = await run();
+  onRunEnd();
   const formatRetryError = makeRetryErrorFormatter(
     config,
     globalConfig,
