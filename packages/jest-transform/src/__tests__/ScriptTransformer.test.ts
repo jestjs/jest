@@ -7,6 +7,8 @@
  */
 
 import {tmpdir} from 'os';
+import * as path from 'path';
+import {pathToFileURL} from 'url';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import type {Config} from '@jest/types';
 import type {
@@ -60,6 +62,7 @@ jest
     }),
     /* eslint-enable */
   }))
+  .mock('../mayHaveDebugger', () => ({__esModule: true, default: jest.fn()}))
   .mock('jest-haste-map', () => ({
     getStatic() {
       return {
@@ -279,6 +282,13 @@ const getCachePath = (
   return null;
 };
 
+const getSourceMapComment = (sourceMapPath: string) =>
+  `\n//# sourceMappingURL=${pathToFileURL(sourceMapPath).href}`;
+
+// The URL of the saved map contains a hash of the config.
+const withoutSourceMapUrl = (code: string) =>
+  code.replace(/(?<=sourceMappingURL=)file:\S+$/, '<saved map>');
+
 let createScriptTransformer: typeof import('../ScriptTransformer').createScriptTransformer;
 let config: Config.ProjectConfig;
 let fs: typeof import('fs');
@@ -348,7 +358,9 @@ describe('ScriptTransformer', () => {
       getCoverageOptions({collectCoverage: true}),
     );
 
-    expect(transformedBananaWithCoverage.code).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedBananaWithCoverage.code),
+    ).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -367,7 +379,9 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(transformedKiwiWithCoverage.code).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedKiwiWithCoverage.code),
+    ).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
@@ -393,7 +407,9 @@ describe('ScriptTransformer', () => {
         getCoverageOptions({collectCoverage: true}),
       );
 
-    expect(transformedBananaWithCoverage.code).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedBananaWithCoverage.code),
+    ).toMatchSnapshot();
 
     // no-cache case
     expect(fs.readFileSync).toHaveBeenCalledTimes(1);
@@ -413,7 +429,9 @@ describe('ScriptTransformer', () => {
       '/fruits/kiwi.js',
       getCoverageOptions({collectCoverage: true}),
     );
-    expect(transformedKiwiWithCoverage.code).toMatchSnapshot();
+    expect(
+      withoutSourceMapUrl(transformedKiwiWithCoverage.code),
+    ).toMatchSnapshot();
 
     expect(transformedBananaWithCoverage.code).not.toEqual(
       transformedKiwiWithCoverage.code,
@@ -1188,6 +1206,232 @@ describe('ScriptTransformer', () => {
     );
   });
 
+  describe('inline source maps', () => {
+    const inlineSourceMap = `//# sourceMappingURL=data:application/json;base64,${Buffer.from(
+      JSON.stringify({mappings: 'AAAA', sources: [], version: 3}),
+    ).toString('base64')}`;
+
+    const transform = async (transformed: TransformedSource) => {
+      config = {
+        ...config,
+        transform: [['\\.js$', 'preprocessor-with-sourcemaps', {}]],
+      };
+      const scriptTransformer = await createScriptTransformer(config);
+      jest
+        .mocked(
+          (require('preprocessor-with-sourcemaps') as SyncTransformer).process,
+        )
+        .mockReturnValue(transformed);
+
+      return scriptTransformer.transform(
+        '/fruits/banana.js',
+        getCoverageOptions(),
+      );
+    };
+
+    it.each(['', '\n'])(
+      'refers to the saved map instead, with %j after it',
+      async end => {
+        const result = await transform({
+          code: `var x = 1;\n${inlineSourceMap}${end}`,
+        });
+
+        const code = `var x = 1;${getSourceMapComment(result.sourceMapPath!)}`;
+        expect(result.code).toBe(code);
+        const cachedCode = mockFs[result.sourceMapPath!.slice(0, -4)];
+        expect(cachedCode.slice(34)).toBe(code);
+      },
+    );
+
+    describe('with a debugger', () => {
+      const code = `var x = 1;\n${inlineSourceMap}`;
+      const map = {
+        mappings: ';AAAA',
+        names: [],
+        sources: ['banana.ts'],
+        version: 3,
+      };
+      const absoluteMap = {
+        ...map,
+        sources: [pathToFileURL(path.resolve('/fruits/banana.ts')).href],
+      };
+
+      const openDebugger = () => {
+        jest
+          .mocked(
+            jest.requireMock<typeof import('../mayHaveDebugger')>(
+              '../mayHaveDebugger',
+            ).default,
+          )
+          .mockReturnValue(true);
+      };
+
+      beforeEach(openDebugger);
+
+      // Keeps the cache folder, but nothing that is in memory.
+      const createAnotherScriptTransformer = () => {
+        const previous = {config, mockFs};
+        reset();
+        ({config, mockFs} = previous);
+        openDebugger();
+        return createScriptTransformer(config);
+      };
+
+      const getInlineMap = (code: string) =>
+        JSON.parse(
+          Buffer.from(
+            /^var x = 1;\n\/\/# sourceMappingURL=data:application\/json;base64,(\S+)$/.exec(
+              code,
+            )![1],
+            'base64',
+          ).toString(),
+        );
+
+      it('returns the saved map inline, but saves the code without it', async () => {
+        const result = await transform({code, map});
+
+        expect(getInlineMap(result.code)).toEqual(absoluteMap);
+        expect(mockFs[result.sourceMapPath!.slice(0, -4)]).toContain(
+          getSourceMapComment(result.sourceMapPath!),
+        );
+      });
+
+      it('keeps the cached code if the saved map is missing', async () => {
+        const {sourceMapPath} = await transform({code, map});
+        delete mockFs[sourceMapPath!];
+
+        const scriptTransformer = await createAnotherScriptTransformer();
+        const result = scriptTransformer.transform(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(result.code).toBe(
+          `var x = 1;${getSourceMapComment(sourceMapPath!)}`,
+        );
+      });
+
+      it('returns the saved map inline for asynchronous transforms', async () => {
+        await transform({code, map});
+        const scriptTransformer = await createAnotherScriptTransformer();
+        const result = await scriptTransformer.transformAsync(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(getInlineMap(result.code)).toEqual(absoluteMap);
+      });
+
+      it('keeps a comment that does not name the saved map', async () => {
+        const otherCode = 'var x = 1;\n//# sourceMappingURL=banana.js.map';
+        const result = await transform({code: otherCode, map});
+
+        expect(result.code).toBe(otherCode);
+      });
+    });
+
+    it('only replaces the last comment', async () => {
+      const code = `var x = \`\n${inlineSourceMap}\`;`;
+      const result = await transform({code: `${code}\n${inlineSourceMap}`});
+
+      expect(result.code).toBe(
+        `${code}${getSourceMapComment(result.sourceMapPath!)}`,
+      );
+    });
+
+    it('refers to the saved map if the transformer also returns the map', async () => {
+      const map = {mappings: ';AAAA', names: [], sources: [], version: 3};
+      const result = await transform({
+        code: `var x = 1;\n${inlineSourceMap}`,
+        map,
+      });
+
+      expect(mockFs[result.sourceMapPath!]).toBe(JSON.stringify(map));
+      expect(result.code).toBe(
+        `var x = 1;${getSourceMapComment(result.sourceMapPath!)}`,
+      );
+    });
+
+    it('gives the saved map the full location of its sources', async () => {
+      const save = async (map: Partial<FixedRawSourceMap>) => {
+        const result = await transform({
+          code: `var x = 1;\n${inlineSourceMap}`,
+          map: {mappings: 'AAAA', version: 3, ...map} as FixedRawSourceMap,
+        });
+        return JSON.parse(mockFs[result.sourceMapPath!]);
+      };
+
+      await expect(
+        save({
+          sources: [
+            'banana.ts',
+            '../a b/apple.ts',
+            '/fruits/kiwi.ts',
+            'webpack:///pear.ts',
+            null,
+          ],
+        }),
+      ).resolves.toEqual({
+        mappings: 'AAAA',
+        sources: [
+          pathToFileURL('/fruits/banana.ts').href,
+          pathToFileURL('/a b/apple.ts').href,
+          pathToFileURL('/fruits/kiwi.ts').href,
+          'webpack:///pear.ts',
+          null,
+        ],
+        version: 3,
+      });
+    });
+
+    it.each([
+      {sourceRoot: './src/', sources: ['banana.ts']},
+      {sources: ['banana%20split.ts']},
+      {sources: ['banana.ts', 'banana.vue?script']},
+      {sources: ['banana #1.ts']},
+      {sections: []},
+    ])(
+      'keeps the inline map if it is not clear where its sources are: %j',
+      async partialMap => {
+        const code = `var x = 1;\n${inlineSourceMap}`;
+        const map = {mappings: 'AAAA', version: 3, ...partialMap};
+        const result = await transform({
+          code,
+          map: map as unknown as FixedRawSourceMap,
+        });
+
+        expect(result.code).toBe(code);
+        expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
+      },
+    );
+
+    it('keeps the inline map if the transformer also returns a map as a string', async () => {
+      const code = `var x = 1;\n${inlineSourceMap}`;
+      const map = JSON.stringify({
+        mappings: 'AAAA',
+        sources: ['banana.ts'],
+        version: 3,
+      });
+      const result = await transform({code, map});
+
+      expect(result.code).toBe(code);
+      expect(mockFs[result.sourceMapPath!]).toBe(map);
+    });
+
+    it.each([
+      ['code follows it', `var x = 1;\n${inlineSourceMap}\nvar y = 2;`],
+      ['it is not on its own line', `var x = 1; ${inlineSourceMap}`],
+      ['it is not inline', 'var x = 1;\n//# sourceMappingURL=banana.js.map'],
+      ['it is in a template literal', `var x = \`\n${inlineSourceMap}\`;`],
+    ])('keeps the comment and the map if %s', async (_, code) => {
+      const map = {mappings: 'AAAA', sources: ['banana.ts'], version: 3};
+      const result = await transform({code, map: map as FixedRawSourceMap});
+
+      expect(JSON.parse(mockFs[result.sourceMapPath!])).toEqual(map);
+      expect(result.code).toBe(code);
+    });
+  });
+
   it('warns of unparsable inlined source maps from the preprocessor', async () => {
     const warn = console.warn;
     console.warn = jest.fn();
@@ -1443,7 +1687,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap: FixedRawSourceMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1471,8 +1715,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('in async mode, should write a source map for the instrumented file when transformed', async () => {
@@ -1492,7 +1736,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1520,8 +1764,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when async transformed', async () => {
@@ -1541,7 +1785,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'content'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['content'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,OAAO',
@@ -1570,8 +1814,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when not transformed', async () => {
@@ -1582,7 +1826,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',
@@ -1610,8 +1854,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('in async mode, should write a source map for the instrumented file when not transformed', async () => {
@@ -1622,7 +1866,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',
@@ -1650,8 +1894,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('should write a source map for the instrumented file when not transformed by async preprocessor', async () => {
@@ -1662,7 +1906,7 @@ describe('ScriptTransformer', () => {
     const instrumentedCodeMap = {
       version: 3,
       names: ['cov_25u22311x4', 'actualCoverage', 's', 'module', 'exports'],
-      sources: ['banana.js'],
+      sources: [pathToFileURL('/fruits/banana.js').href],
       sourcesContent: ['module.exports = "banana";'],
       mappings:
         ';;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;IAeY;IAAAA,cAAA,YAAAA,CAAA;MAAA,OAAAC,cAAA;IAAA;EAAA;EAAA,OAAAA,cAAA;AAAA;AAAAD,cAAA;AAAAA,cAAA,GAAAE,CAAA;AAfZC,MAAM,CAACC,OAAO,GAAG,QAAQ',
@@ -1691,8 +1935,8 @@ describe('ScriptTransformer', () => {
       JSON.stringify(instrumentedCodeMap),
     );
 
-    // Inline source map allows debugging of original source when running instrumented code
-    expect(result.code).toContain('//# sourceMappingURL');
+    // Allows debugging of original source when running instrumented code
+    expect(result.code).toContain(getSourceMapComment(result.sourceMapPath!));
   });
 
   it('passes expected transform options to getCacheKey', async () => {

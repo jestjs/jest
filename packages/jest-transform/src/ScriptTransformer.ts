@@ -7,6 +7,7 @@
 
 import {createHash} from 'node:crypto';
 import * as path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {transformSync as babelTransform} from '@babel/core';
 // @ts-expect-error: should just be `require.resolve`, but the tests mess that up
 import babelPluginIstanbul from 'babel-plugin-istanbul';
@@ -26,6 +27,7 @@ import {
 } from 'jest-util';
 import addTransformHook from './addTransformHook';
 import handlePotentialSyntaxError from './enhanceUnexpectedTokenMessage';
+import mayHaveDebugger from './mayHaveDebugger';
 import {
   makeInvalidReturnValueError,
   makeInvalidSourceMapWarning,
@@ -553,12 +555,23 @@ class ScriptTransformer {
     if (map == null) {
       sourceMapPath = null;
     } else {
-      const sourceMapContent =
-        typeof map === 'string' ? map : JSON.stringify(map);
-
       invariant(sourceMapPath, 'We should always have default sourceMapPath');
 
-      writeCacheFile(sourceMapPath, sourceMapContent);
+      if (typeof map !== 'string') {
+        const movableMap = withAbsoluteSources(map, filename);
+        if (movableMap !== null) {
+          const codeWithMapPath = replaceInlineSourceMap(code, sourceMapPath);
+          if (codeWithMapPath !== code) {
+            code = codeWithMapPath;
+            map = movableMap;
+          }
+        }
+      }
+
+      writeCacheFile(
+        sourceMapPath,
+        typeof map === 'string' ? map : JSON.stringify(map),
+      );
     }
 
     // The code cache is only read back when `config.cache` is on, but an entry
@@ -760,8 +773,11 @@ class ScriptTransformer {
           transformOptions,
         );
 
-        code = transformedSource.code;
         sourceMapPath = transformedSource.sourceMapPath;
+        code = inlineSourceMapForDebugger(
+          transformedSource.code,
+          sourceMapPath,
+        );
       }
 
       return {
@@ -808,8 +824,11 @@ class ScriptTransformer {
           transformOptions,
         );
 
-        code = transformedSource.code;
         sourceMapPath = transformedSource.sourceMapPath;
+        code = inlineSourceMapForDebugger(
+          transformedSource.code,
+          sourceMapPath,
+        );
       }
 
       return {
@@ -926,8 +945,17 @@ class ScriptTransformer {
       transform: (code, filename) => {
         try {
           transforming = true;
-          return (
-            this.transformSource(filename, code, transformOptions).code || code
+          const transformed = this.transformSource(
+            filename,
+            code,
+            transformOptions,
+          );
+          return useSourceMapPath(
+            inlineSourceMapForDebugger(
+              transformed.code || code,
+              transformed.sourceMapPath,
+            ),
+            transformed.sourceMapPath,
           );
         } finally {
           transforming = false;
@@ -1051,6 +1079,106 @@ function writeCodeCacheFile(
     ? SOURCE_MAP_MARKER
     : NO_SOURCE_MAP_MARKER;
   writeCacheFile(cachePath, `${checksum}${sourceMapMarker}\n${code}`);
+}
+
+const INLINE_SOURCE_MAP = '\n//# sourceMappingURL=data:application/json;';
+// Nothing else can follow the map, such as the end of a template literal.
+const REST_OF_INLINE_SOURCE_MAP =
+  /^(?:charset=[\w-]+;)?base64,[\d+/A-Za-z]+=*\s*$/;
+
+const getSourceMapComment = (url: string) => `\n//# sourceMappingURL=${url}`;
+
+/**
+ * Debuggers look for the source map in the last comment of the code. An inline
+ * map is often larger than the code, and every worker that runs the file would
+ * read it and keep it in memory. The comment can name the saved map instead.
+ */
+function replaceInlineSourceMap(code: string, sourceMapPath: string): string {
+  const index = code.lastIndexOf(INLINE_SOURCE_MAP);
+  if (
+    index === -1 ||
+    !REST_OF_INLINE_SOURCE_MAP.test(
+      code.slice(index + INLINE_SOURCE_MAP.length),
+    )
+  ) {
+    return code;
+  }
+  return (
+    code.slice(0, index) +
+    getSourceMapComment(pathToFileURL(sourceMapPath).href)
+  );
+}
+
+/**
+ * Node's `--enable-source-maps` ignores file URLs, but reads the file if the
+ * comment has only the path of the URL.
+ */
+function useSourceMapPath(code: string, sourceMapPath: string | null): string {
+  if (sourceMapPath === null) {
+    return code;
+  }
+
+  const url = pathToFileURL(sourceMapPath).href;
+  const comment = getSourceMapComment(url);
+  return code.endsWith(comment)
+    ? code.slice(0, -comment.length) +
+        getSourceMapComment(url.slice('file://'.length))
+    : code;
+}
+
+/**
+ * By default, VS Code ignores source map files outside the workspace, where the
+ * cache folder usually is. A debugger on another machine can't read them.
+ */
+function inlineSourceMapForDebugger(
+  code: string,
+  sourceMapPath: string | null,
+): string {
+  if (sourceMapPath === null || !mayHaveDebugger()) {
+    return code;
+  }
+
+  const comment = getSourceMapComment(pathToFileURL(sourceMapPath).href);
+  if (!code.endsWith(comment)) {
+    return code;
+  }
+  let map: Buffer;
+  try {
+    map = Buffer.from(fs.readFileSync(sourceMapPath, 'utf8'));
+  } catch {
+    // Something else removed the saved map. The code still runs without it.
+    return code;
+  }
+  return `${code.slice(0, -comment.length)}${INLINE_SOURCE_MAP}base64,${map.toString('base64')}`;
+}
+
+/**
+ * Debuggers look for relative sources next to the map, but the saved map is in
+ * the cache folder. Returns `null` if it's not clear which files they are: some
+ * tools write paths as they are and others as URLs, where these characters have
+ * a meaning.
+ */
+function withAbsoluteSources(
+  map: FixedRawSourceMap,
+  filename: string,
+): FixedRawSourceMap | null {
+  if (
+    !map.sources ||
+    map.sourceRoot ||
+    map.sources.some(source => source != null && /[#%?]/.test(source))
+  ) {
+    return null;
+  }
+
+  const directory = path.dirname(filename);
+  return {
+    ...map,
+    sources: map.sources.map(source =>
+      source == null || /^[a-z][\w+.-]+:/i.test(source)
+        ? source
+        : pathToFileURL(path.resolve(directory, source)).href,
+    ),
+  };
 }
 
 /**
