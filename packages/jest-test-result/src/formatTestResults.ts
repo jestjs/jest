@@ -57,6 +57,7 @@ const formatTestResult = (
         ? testResult.coverage
         : codeCoverageFormatter(testResult.coverage, reporter),
     endTime: testResult.perfStats.end,
+    memoryUsage: testResult.memoryUsage,
     message: testResult.failureMessage ?? '',
     name: testResult.testFilePath,
     retriedSetups: testResult.retriedSetups,

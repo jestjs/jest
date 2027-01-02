@@ -32,6 +32,23 @@ describe('formatTestResults', () => {
     );
   });
 
+  it('includes the memory usage', () => {
+    const results = {
+      testResults: [
+        {
+          memoryUsage: 1234,
+          numFailingTests: 0,
+          perfStats: {end: 2, runtime: 1, slow: false, start: 1},
+          testResults: [],
+        },
+      ],
+    } as unknown as AggregatedResult;
+
+    expect(
+      formatTestResults(results, undefined, null).testResults[0].memoryUsage,
+    ).toBe(1234);
+  });
+
   it('should mark result status to skipped', () => {
     const skippedAssertion = {
       fullName: 'Pending test',

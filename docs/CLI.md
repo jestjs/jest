@@ -294,7 +294,7 @@ Lists all test files that Jest will run given the arguments, and exits.
 
 ### `--logHeapUsage`
 
-Logs the heap usage after every test. Useful to debug memory leaks. Use together with `--runInBand` and `--expose-gc` in node.
+Logs the heap usage after every test. Useful to debug memory leaks. Use together with `--runInBand` and `--expose-gc` in node. With [`--json`](#--json), each test file has its heap usage in bytes as `memoryUsage`.
 
 ### `--maxConcurrency=<num>`
 
