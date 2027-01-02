@@ -134,6 +134,42 @@ describe('annotations', () => {
     });
   });
 
+  test.each([
+    ['adds 1, 2: returns 3', 'adds 1%2C 2%3A returns 3'],
+    ['Foo::bar', 'Foo%3A%3Abar'],
+    ['is 100%', 'is 100%25'],
+    ['first\r\nsecond', 'first%0D%0Asecond'],
+  ])('escapes the title %j', (title, expected) => {
+    reporter.generateAnnotations(testMeta, {
+      testResults: [{...testCaseResult, title}],
+    } as TestResult);
+
+    expect(mockedStderrWrite).toHaveBeenCalledTimes(1);
+    expect(mockedStderrWrite.mock.calls[0][0]).toContain(
+      `,line=20,title=${expected}::expect(received).toBe(expected)`,
+    );
+  });
+
+  test('escapes the file path', () => {
+    reporter.generateAnnotations(testMeta, {
+      testResults: [
+        {
+          ...testCaseResult,
+          failureMessages: [
+            expectationsErrorMessage.replaceAll(
+              'example.test.js',
+              'a,b.test.js',
+            ),
+          ],
+        },
+      ],
+    } as TestResult);
+
+    expect(mockedStderrWrite.mock.calls[0][0]).toContain(
+      '::error file=/user/project/__tests__/a%2Cb.test.js,line=20,',
+    );
+  });
+
   describe('logs warning annotation before logging errors', () => {
     test('when test result includes retry reasons', () => {
       reporter.generateAnnotations(testMeta, {
