@@ -19,6 +19,7 @@ import {
 } from '@jest/expect-utils';
 import {getType, isPrimitive} from '@jest/get-type';
 import type {MatcherHintOptions} from 'jest-matcher-utils';
+import isInstanceOf from './isInstanceOf';
 import {
   printCloseTo,
   printExpectedConstructorName,
@@ -331,7 +332,7 @@ const matchers: MatchersObject = {
 
     let pass: boolean;
     try {
-      pass = received instanceof expected;
+      pass = isInstanceOf(received, expected);
     } catch (error) {
       // An arrow function or a method has no prototype to check against.
       if (

@@ -422,6 +422,12 @@ It also no longer accepts a plain object where a typed array is expected.
 
 A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
+### `toBeInstanceOf` and `toThrow` reject functions that are not classes
+
+`toBeInstanceOf` and `toThrow` report a matcher error for a function that cannot be used with `instanceof`, such as an arrow function or a method, also when the received or thrown value is a primitive. In Jest 30 `expect(1).not.toBeInstanceOf(() => {})` passed, because `instanceof` is `false` for every primitive.
+
+If a test now fails, pass the class instead of the function.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.

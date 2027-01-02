@@ -261,6 +261,15 @@ describe('toThrow', () => {
         }).toThrow(arrow);
       }).toThrowErrorMatchingSnapshot();
     });
+
+    test('threw a primitive, but class is a function without a prototype', () => {
+      expect(() => {
+        jestExpect(() => {
+          // eslint-disable-next-line no-throw-literal
+          throw 'apple';
+        }).not.toThrow(() => {});
+      }).toThrow('value must be a class or a constructor function');
+    });
   });
 
   describe('error-message', () => {

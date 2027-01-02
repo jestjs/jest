@@ -1329,11 +1329,18 @@ describe('.toBeInstanceOf()', () => {
     );
   });
 
+  it('throws for a primitive if constructor is a function without a prototype', () => {
+    expect(() => jestExpect(1).not.toBeInstanceOf(() => {})).toThrow(
+      'value must be a class or a constructor function',
+    );
+  });
+
   it('accepts a bound class', () => {
     class A {}
     const BoundA = A.bind(null);
     jestExpect(new A()).toBeInstanceOf(BoundA);
     jestExpect({}).not.toBeInstanceOf(BoundA);
+    jestExpect(1).not.toBeInstanceOf(BoundA);
   });
 });
 

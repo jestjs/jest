@@ -13,6 +13,7 @@ import {
   formatStackTrace,
   separateMessageFromStack,
 } from 'jest-message-util';
+import isInstanceOf from './isInstanceOf';
 import {
   printExpectedConstructorName,
   printExpectedConstructorNameNot,
@@ -352,7 +353,7 @@ const toThrowExpectedClass = (
   let pass = false;
   if (thrown !== null) {
     try {
-      pass = thrown.value instanceof expected;
+      pass = isInstanceOf(thrown.value, expected);
     } catch (error) {
       // An arrow function or a method has no prototype to check against.
       if (
