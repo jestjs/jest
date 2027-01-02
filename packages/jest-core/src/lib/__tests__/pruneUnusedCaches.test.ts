@@ -38,6 +38,8 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(tmpdir(), 'jest-prune-caches-'));
   cacheDirectory = path.join(root, 'cache');
   fs.mkdirSync(cacheDirectory);
+  // A paused clock keeps a slow machine from reaching the time limit.
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now());
 });
 
 afterEach(() => {
@@ -122,6 +124,7 @@ test('removes caches that were not used for a month', () => {
   expect(entries()).toEqual([]);
 });
 
+// Guards the length of the period after which caches expire.
 test('keeps caches that were used in the last month', () => {
   const kept = [
     makeDirectory(transformCachePath('recent'), 29),
@@ -160,6 +163,7 @@ test('without cache, records the use of the transform cache only', () => {
   expect(fs.existsSync(path.join(cacheDirectory, MARKER))).toBe(false);
 });
 
+// Guards that caches managed by a custom haste map are left alone.
 test('does nothing with a custom haste map', () => {
   const config = makeConfig();
   const transformCache = makeDirectory(getTransformCacheDirectory(config), 90);
@@ -171,6 +175,7 @@ test('does nothing with a custom haste map', () => {
   expect(fs.existsSync(other)).toBe(true);
 });
 
+// Guards the patterns, since `cacheDirectory` can hold unrelated files.
 test('leaves other files and directories alone', () => {
   const hash = 'a'.repeat(32);
   const directories = [
@@ -202,6 +207,7 @@ test('leaves other files and directories alone', () => {
   expect(entries()).toEqual([...directories, ...files].sort());
 });
 
+// Guards that a matching name alone isn't enough to remove an entry.
 test('leaves entries of an unexpected type alone', () => {
   const kept = [
     makeFile(transformCachePath('file'), 90),
@@ -215,6 +221,7 @@ test('leaves entries of an unexpected type alone', () => {
   expect(entries()).toEqual(kept.map(entry => path.basename(entry)).sort());
 });
 
+// Guards that symbolic links are neither removed nor followed.
 test('does not follow symbolic links', () => {
   const target = makeDirectory(path.join(root, 'target'), 90);
   const config = makeConfig();
@@ -278,6 +285,7 @@ describe('throttling', () => {
     expect(fs.existsSync(cache)).toBe(false);
   });
 
+  // Guards that Jest doesn't take over something else with the marker's name.
   test('leaves a marker path that is not a file alone', () => {
     const marker = makeDirectory(path.join(cacheDirectory, MARKER), 90);
     const cache = makeDirectory(transformCachePath('old'), 90);
@@ -288,6 +296,7 @@ describe('throttling', () => {
     expect(isRecent(marker)).toBe(false);
   });
 
+  // Guards that a file system error doesn't fail the run.
   test('ignores a cache directory that does not exist', () => {
     expect(() =>
       prune(makeConfig({cacheDirectory: path.join(root, 'missing')})),
@@ -296,6 +305,7 @@ describe('throttling', () => {
 });
 
 describe('caches of Jest versions that do not record use', () => {
+  // Guards projects that an older Jest still runs in the same directory.
   test('keeps them while their project still runs', () => {
     const cache = makeDirectory(transformCachePath('legacy'), 90);
     makeFile(perfCachePath('legacy'), 1);
@@ -342,7 +352,7 @@ describe('time limit', () => {
       1,
     );
 
-    jest.restoreAllMocks();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now());
     jest.mocked(fs.rmSync).mockImplementation(actualFs.rmSync);
     const marker = path.join(cacheDirectory, MARKER);
     const wait = (minutes: number) => {
@@ -379,6 +389,7 @@ describe('time limit', () => {
 });
 
 describe('concurrent changes and errors', () => {
+  // Guards the second check of the time right before removing.
   test('keeps a cache that another run started to use during the scan', () => {
     const cache = makeDirectory(transformCachePath('app'), 90);
     let calls = 0;

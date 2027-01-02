@@ -75,6 +75,7 @@ describe('CacheManager', () => {
       expect(new Date(modified).getTime()).toBeLessThanOrEqual(Date.now());
     });
 
+    // Guards that a failure to record the use doesn't fail the build.
     it('ignores a missing cache file', () => {
       jest.mocked(lutimesSync).mockImplementationOnce(() => {
         throw Object.assign(new Error('ENOENT'), {code: 'ENOENT'});

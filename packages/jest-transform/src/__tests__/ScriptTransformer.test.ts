@@ -1897,6 +1897,7 @@ describe('ScriptTransformer', () => {
       ]);
     });
 
+    // Guards against retrying forever when the directory keeps disappearing.
     it('retries only once', async () => {
       const {run} = await transform();
       failWrites('ENOENT', 3);
@@ -1905,6 +1906,7 @@ describe('ScriptTransformer', () => {
       expect(writeFileAtomic.default).toHaveBeenCalledTimes(2);
     });
 
+    // Guards that only a missing directory leads to a retry.
     it('does not retry other errors', async () => {
       const {run} = await transform();
       failWrites('ENOSPC', 1);
@@ -1914,6 +1916,7 @@ describe('ScriptTransformer', () => {
     });
   });
 
+  // Guards that other read errors still fail, as `EPERM` does outside Windows.
   it.each([
     ['EPERM', 'linux'],
     ['EACCES', 'win32'],

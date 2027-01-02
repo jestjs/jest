@@ -45,7 +45,8 @@ export class CacheManager {
     try {
       lutimesSync(this._cachePath, now, now);
     } catch {
-      // A project without files has no cache file.
+      // Reusing the cache worked. A cache file that another user owns or that
+      // was removed meanwhile must not fail the build.
     }
   }
 

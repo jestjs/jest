@@ -262,7 +262,7 @@ The directory where Jest should store its cached dependency information.
 
 Jest attempts to scan your dependency tree once (up-front) and cache it in order to ease some of the filesystem churn that needs to happen while running tests. This config option lets you customize where Jest stores that cache data on disk.
 
-Jest keeps a separate cache for each project and Jest version in this directory. Once a day, a run removes the caches that haven't been used for 30 days, such as those of deleted checkouts or older Jest versions. It spends about a second on this. If there is more to remove, another run continues an hour later. The caches of the projects in the current run are always kept, and Jest only removes files and directories that it created itself.
+Jest keeps separate caches for each project in this directory, and starts new ones after an upgrade. Once a day, a run removes the caches that haven't been used for 30 days, such as those of deleted checkouts or older Jest versions. It spends up to about a second on this. If there is more to remove, a later run continues after an hour. The caches of the projects in the current run are kept, and Jest leaves files alone whose names don't follow the pattern of its own caches.
 
 Jest doesn't remove unused caches when the cache is disabled with [`--no-cache`](CLI.md#--cache) or when a project uses a custom `haste.hasteMapModulePath`. To remove all caches at once, use [`--clearCache`](CLI.md#--clearcache).
 

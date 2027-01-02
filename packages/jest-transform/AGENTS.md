@@ -3,7 +3,8 @@
 ## What's public
 
 - `createScriptTransformer(config, cacheFS?)` — async factory; awaits `loadTransformers()` before returning. Use this, not the `ScriptTransformer` class directly.
-- `createTranspilingRequire(config)` — returns a `require`-like function that transforms on demand; used by `jest-config` and `jest-snapshot` for loading `.ts` config/resolver files.
+- `createTranspilingRequire(config)` — returns a `require`-like function that transforms on demand; used by `jest-snapshot` for loading a custom snapshot resolver.
+- `getTransformCacheDirectory(config)` — returns the directory that holds the cached transforms of a project.
 - `shouldInstrument(filename, options, config)` — pure predicate for Istanbul coverage instrumentation.
 - Type exports: `Transformer`, `SyncTransformer`, `AsyncTransformer`, `TransformerFactory`, `TransformOptions`, `TransformedSource`, etc.
 
