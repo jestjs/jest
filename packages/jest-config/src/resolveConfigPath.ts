@@ -18,7 +18,7 @@ import {
 import {BULLET, DOCUMENTATION_NOTE} from './utils';
 
 const isFile = (filePath: string) =>
-  fs.existsSync(filePath) && !fs.lstatSync(filePath).isDirectory();
+  fs.existsSync(filePath) && !fs.statSync(filePath).isDirectory();
 
 const getConfigFilename = (ext: string) => JEST_CONFIG_BASE_NAME + ext;
 

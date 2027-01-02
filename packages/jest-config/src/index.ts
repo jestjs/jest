@@ -383,7 +383,7 @@ export async function readInitialOptions(
 // A glob in `projects` can match files that are not configs. They are ignored.
 const canBeProject = (root: string) =>
   !fs.existsSync(root) ||
-  fs.lstatSync(root).isDirectory() ||
+  fs.statSync(root).isDirectory() ||
   constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext));
 
 // Possible scenarios:
