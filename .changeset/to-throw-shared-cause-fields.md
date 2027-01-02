@@ -2,4 +2,4 @@
 expect: patch
 ---
 
-Compare every field in `toThrow` when multiple properties of an error's `cause` refer to the same object
+Compare all fields of an error's `cause` in `toThrow` when several fields share an object. A test that omits one of those fields from the expected error can now fail.

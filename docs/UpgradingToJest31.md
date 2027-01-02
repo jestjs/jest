@@ -379,6 +379,26 @@ It also no longer accepts a plain object where a typed array is expected.
 
 A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
+### `toThrow` compares every field that shares an object
+
+When two fields of an error's `cause` refer to the same object, Jest 30 skipped the second field. A test that left it out of the expected error could pass.
+
+```js
+const timeout = {code: 'TIMEOUT'};
+const request = () => {
+  throw new Error('request failed', {
+    cause: {initial: timeout, retry: timeout},
+  });
+};
+
+// Passed in Jest 30, fails in Jest 31
+expect(request).toThrow(
+  new Error('request failed', {cause: {initial: timeout}}),
+);
+```
+
+Include `retry` in the expected cause as well. If only the message matters, use `expect(request).toThrow('request failed')`.
+
 ### `.resolves` and `.rejects` failures have a `cause`
 
 When a promise settles the wrong way with an error, the assertion error that `.resolves` or `.rejects` throws now has that error as its `cause`. The failure report prints the original stack trace.
