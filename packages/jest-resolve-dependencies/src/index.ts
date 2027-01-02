@@ -15,14 +15,6 @@ export type ResolvedModule = {
   dependencies: Array<string>;
 };
 
-export type InverseDependenciesOptions = {
-  /**
-   * Those of the given paths that were deleted. A module depends on one of
-   * them if an import that can't be resolved points to its path.
-   */
-  deletedFiles?: ReadonlySet<string>;
-};
-
 // Each path an import can name, mapped to the deleted file it would find.
 const indexDeletedFiles = (files: Array<string>) => {
   const index = new Map<string, string>();
@@ -147,11 +139,14 @@ export class DependencyResolver {
     }, []);
   }
 
+  /**
+   * Paths that the haste map doesn't have count as deleted files. A module
+   * depends on one of them if an import that can't be resolved points to it.
+   */
   resolveInverseModuleMap(
     paths: Set<string>,
     filter: (file: string) => boolean,
     options?: ResolveModuleConfig,
-    {deletedFiles}: InverseDependenciesOptions = {},
   ): Array<ResolvedModule> {
     if (paths.size === 0) {
       return [];
@@ -196,10 +191,6 @@ export class DependencyResolver {
     const deletedModules: Array<string> = [];
     for (const path of paths) {
       const exists = this._hasteFS.exists(path);
-      if (!exists && !deletedFiles?.has(path)) {
-        continue;
-      }
-
       const isSnapshot = isSnapshotPath(path);
       const modulePath = isSnapshot
         ? this._snapshotResolver.resolveTestPath(path)
@@ -240,13 +231,9 @@ export class DependencyResolver {
     paths: Set<string>,
     filter: (file: string) => boolean,
     options?: ResolveModuleConfig,
-    inverseOptions?: InverseDependenciesOptions,
   ): Array<string> {
-    return this.resolveInverseModuleMap(
-      paths,
-      filter,
-      options,
-      inverseOptions,
-    ).map(module => module.file);
+    return this.resolveInverseModuleMap(paths, filter, options).map(
+      module => module.file,
+    );
   }
 }

@@ -327,7 +327,7 @@ These options each choose which changes to test, and passing more than one of th
 
 ### Related tests include deleted files
 
-In a git repository, `--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor` and `--watch` now run the tests that import a deleted file, and the test whose snapshot file was deleted. This includes tests that still import the old path of a renamed file. In Jest 30 deleted files were ignored, so a change that only deleted an imported file ran no tests and passed.
+`--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor` and `--watch` now run the tests that import a deleted file, and the test whose snapshot file was deleted. This includes tests that still import the old path of a renamed file. In Jest 30 deleted files were ignored, so a change that only deleted an imported file ran no tests and passed.
 
 Jest matches imports that can't be resolved against the path of each deleted file. An optional import inside `try`/`catch` counts too, so deleting the file it points to runs its tests. `--findRelatedTests` still skips paths that don't exist.
 
