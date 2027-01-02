@@ -68,9 +68,9 @@ Generates a stand-alone function with members that help drive unit tests or conf
 
 An object with the following members:
 
-- `calls`: array of the arguments with which the function was called.
+- `calls`: array of the calls made to the function. Each item is an array of the arguments passed in that call.
 - `results`: array of the results of all calls made to the function.
-- `instances`: array of the values of `this` for each `new` call to the function. This is useful for retrieving instances from a constructor.
+- `instances`: array of the values of `this` for each call to the function. This is useful for retrieving instances from a constructor.
 - `contexts`: array of the values of `this` received by the function (such as via `Function.prototype.bind`, `Function.prototype.call` and `Function.prototype.apply`).
 - `lastCall`: array of the most recent call's arguments if called. If not called, will be `undefined` instead.
 - `invocationCallOrder`: array of indexes representing the order in which the mock was called in relation to all mock calls across the entire test file, starting at 1.
