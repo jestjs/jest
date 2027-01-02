@@ -39,20 +39,14 @@ describe('requestAnimationFrame', () => {
 });
 
 describe('setImmediate', () => {
-  test('fakes setImmediate w/o `waitForUnhandledRejections`', () => {
-    const result = runJest('fake-timers-legacy/set-immediate');
-
-    expect(result.stderr).toMatch('setImmediate test');
-    expect(result.exitCode).toBe(0);
-  });
-
-  test('fakes setImmediate w/ `waitForUnhandledRejections`', () => {
+  test.each([
+    ['w/o', []],
+    ['w/', ['--waitForUnhandledRejections']],
+  ])('fakes setImmediate %s `waitForUnhandledRejections`', (_, args) => {
     // Jasmine runner does not handle unhandled promise rejections that are causing the test to fail in Jest circus
     const expectedExitCode = isJestJasmineRun() ? 0 : 1;
 
-    const result = runJest('fake-timers-legacy/set-immediate', [
-      '--waitForUnhandledRejections',
-    ]);
+    const result = runJest('fake-timers-legacy/set-immediate', args);
 
     expect(result.stderr).toMatch('setImmediate test');
     expect(result.exitCode).toBe(expectedExitCode);
