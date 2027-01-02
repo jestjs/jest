@@ -295,6 +295,36 @@ test('gets changed files for git', async () => {
   ]);
 });
 
+test('gets changed files with non-ASCII names for git', async () => {
+  const getFileNames = (
+    options: Parameters<typeof getChangedFilesForRoots>[1],
+  ) =>
+    [...getChangedFilesForRoots([DIR], options).changedFiles]
+      // `slash` leaves paths with non-ASCII characters as they are.
+      .map(filePath => path.relative(DIR, filePath).replaceAll(path.sep, '/'))
+      .sort();
+
+  writeFiles(DIR, {'año.txt': '1', 'dir 中/file.txt': '1'});
+  gitInit(DIR);
+  expect(getFileNames({})).toEqual(['año.txt', 'dir 中/file.txt']);
+
+  run(`${GIT} add .`, DIR);
+  expect(getFileNames({})).toEqual(['año.txt', 'dir 中/file.txt']);
+
+  run(`${GIT} commit --no-gpg-sign -m "test"`, DIR);
+  expect(getFileNames({})).toEqual([]);
+  expect(getFileNames({lastCommit: true})).toEqual([
+    'año.txt',
+    'dir 中/file.txt',
+  ]);
+
+  writeFiles(DIR, {'año.txt': '2'});
+  expect(getFileNames({})).toEqual(['año.txt']);
+
+  run(`${GIT} commit --no-gpg-sign -am "test2"`, DIR);
+  expect(getFileNames({changedSince: 'HEAD^'})).toEqual(['año.txt']);
+});
+
 test('monitors only root paths for git', async () => {
   writeFiles(DIR, {
     'file1.txt': 'file1',
