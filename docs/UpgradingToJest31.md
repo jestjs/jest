@@ -317,7 +317,7 @@ These options each choose which changes to test, and passing more than one of th
 
 When the `jest` command is still running 10 seconds after it warned that Jest did not exit, it now exits with the exit code of the test run. By default that is 11 seconds after the tests completed. Jest 30 waited forever. This mostly affects tests that run in the main process, for example a single test file or `--runInBand`, because Jest already stopped worker processes that did not exit.
 
-Close servers, connections and timers in `afterAll` or `globalTeardown`. `--detectOpenHandles` shows where they were opened. If something needs more time after the run, such as a custom reporter that writes in the background, await it in `onRunComplete` or increase [`openHandlesTimeout`](/docs/configuration#openhandlestimeout-number). Set `openHandlesTimeout` to `0` to keep waiting as before. This also turns off the warning.
+Close servers, connections and timers in `afterAll` or `globalTeardown`. `--detectOpenHandles` shows where they were opened. If something needs more time after the run, such as a custom reporter that writes in the background, await it in `onRunComplete` or increase [`openHandlesTimeout`](/docs/configuration#openhandlestimeout-number). Set `openHandlesTimeout` to `0` to keep waiting as before. This also turns off the warning. Jest now rejects values below 0 or above 2147483647, which Node would treat as 1 ms.
 
 `--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
 

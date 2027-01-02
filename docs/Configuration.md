@@ -1180,7 +1180,7 @@ Specifies notification mode. Requires `notify: true`.
 
 Default: `1000`
 
-Print a warning indicating that there are probable open handles if Jest does not exit cleanly this number of milliseconds after it completes. If the process is still running 10 seconds after the warning, the `jest` command exits with the exit code of the test run. Use `0` to disable both the warning and the exit.
+Print a warning indicating that there are probable open handles if Jest does not exit cleanly this number of milliseconds after it completes. If the process is still running 10 seconds after the warning, the `jest` command exits with the exit code of the test run. Use `0` to disable both the warning and the exit. The maximum is `2147483647`.
 
 ### `preset` \[string]
 
