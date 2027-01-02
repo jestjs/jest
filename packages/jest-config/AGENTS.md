@@ -63,7 +63,7 @@ readConfigs(argv, projectPaths)
     → loadOptions                        which options the config has, in the shape of a config file
       → validateOptions                  the options as written, without the preset
       → setFromArgv(options, argv)       CLI overrides
-      → preset merging (if `preset` set)
+      → setupPreset (if `preset` set)    validates the options of the preset, and merges them
       → expandProjects                   globs in `projects`, only in the root
   → normalizeConfigs(...)                for the root and every project, loads no config or preset
     → normalizeOptions                   the big switch: defaults, absolute paths, resolved modules

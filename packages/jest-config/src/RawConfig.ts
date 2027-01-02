@@ -349,8 +349,7 @@ export class RawConfig {
     };
   }
 
-  // Loading has validated the options of the file, and never validates the ones
-  // of a preset.
+  // Loading has validated the options of the file and of its preset.
   /** @internal */
   private _validateChanges(
     options: RawOptions,

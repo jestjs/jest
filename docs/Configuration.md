@@ -249,7 +249,7 @@ Reporters and test environments get objects of the same shape. The values are th
 
 The result is for reading. Its options have other names and shapes than the ones in a config file, so you cannot pass it to Jest as a config. It does not change if you change the `RawConfig` later. You can call `normalize` again to get a new result.
 
-`loadConfig` validates the options of the config files and `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed. It does not validate changed options of a project in `rawConfig.projects` that another copy of Jest loaded.
+`loadConfig` validates the options of the config files, of their presets and of `overrides`. It prints warnings to the console, as a run does, and rejects if an option is not valid. `normalize` validates only the options that you have changed. It does not validate changed options of a project in `rawConfig.projects` that another copy of Jest loaded.
 
 Neither function changes `process.cwd()`.
 
@@ -1338,6 +1338,8 @@ export default defineConfig({
 });
 ```
 
+In a [project](#projects-arraystring--projectconfig), Jest ignores the options of the preset that only take effect in the root config.
+
 :::info
 
 If you also have specified [`rootDir`](#rootdir-string), the resolution of this file will be relative to that root directory.
@@ -1426,7 +1428,7 @@ Projects do not inherit options such as `transform`, `setupFilesAfterEnv` or `cl
 
 :::note
 
-Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. If you need to use any of these options, define them in the root config instead of a project config.
+Some options only take effect at the **root (global) config** level and are ignored when set inside a project config: `bail`, `coverageReporters`, `coverageThreshold`, `maxConcurrency`, `maxWorkers`, `notify`, `notifyMode`, `randomize`, `reporters`, `showSeed`, `testFailureExitCode`, `testResultsProcessor`, `testSequencer`, `watchPlugins`, `watchman`, `workerGracefulExitTimeout`, `workerIdleMemoryLimit` and `workerThreads`, along with the run-wide [CLI options](CLI.md) such as `ci`, `passWithNoTests`, `updateSnapshot` and `watch`. Jest warns when it finds one of them in a project config. It also ignores the ones that come from the [`preset`](#preset-string) of a project, without a warning. If you need to use any of these options, define them in the root config instead of a project config.
 
 The `jest` package exports the `ProjectConfig` and `GlobalConfig` TypeScript types if you need to distinguish between the two:
 
@@ -1605,7 +1607,7 @@ For the full list of hooks and argument types see the `Reporter` interface in [p
 
 Default: `false`
 
-Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This will lead to any mocks having their fake implementations removed but does not restore their initial implementation.
+Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This returns every mock to its initial implementation, such as the function passed to `jest.fn()` or the original method of a spy. Spies stay in place.
 
 ### `resetModules` \[boolean]
 
@@ -1719,7 +1721,7 @@ The default resolver returns the real path of a symlinked module, like Node does
 
 Default: `false`
 
-Automatically restore mock state and implementation before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This will lead to any mocks having their fake implementations removed and restores their initial implementation.
+Automatically restore spies and replaced properties before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This removes spies created with `jest.spyOn()` and puts the original methods back, and does the same for properties replaced with `jest.replaceProperty()`. It doesn't change `jest.fn()` mocks.
 
 ### `rootDir` \[string]
 

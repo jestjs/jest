@@ -237,6 +237,8 @@ export default class SummaryReporter extends BaseReporter {
     globalConfig: Config.GlobalConfig,
   ) {
     const testPathPatterns = globalConfig.testPathPatterns;
+    const runsPaths =
+      globalConfig.runTestsByPath && globalConfig.nonFlagArgs.length > 0;
 
     const getMatchingTestsInfo = () => {
       const prefix = globalConfig.findRelatedTests
@@ -248,7 +250,7 @@ export default class SummaryReporter extends BaseReporter {
 
     let testInfo = '';
 
-    if (globalConfig.runTestsByPath) {
+    if (runsPaths) {
       testInfo = chalk.dim(' within paths');
     } else if (globalConfig.onlyChanged) {
       testInfo = chalk.dim(' related to changed files');
@@ -258,7 +260,7 @@ export default class SummaryReporter extends BaseReporter {
 
     let nameInfo = '';
 
-    if (globalConfig.runTestsByPath) {
+    if (runsPaths) {
       nameInfo = ` ${globalConfig.nonFlagArgs.map(p => `"${p}"`).join(', ')}`;
     } else if (globalConfig.testNamePattern) {
       nameInfo = `${chalk.dim(' with tests matching ')}"${

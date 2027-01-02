@@ -5,10 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {tmpdir} from 'node:os';
-import * as path from 'node:path';
-import * as fs from 'graceful-fs';
 import {TestPathPatterns} from '@jest/pattern';
+import {makeProjectConfig} from '@jest/test-utils';
+import SearchSource from '../SearchSource';
 import {hasBailed} from '../TestScheduler';
 import runJest from '../runJest';
 
@@ -71,22 +70,19 @@ describe('runJest with collectTests', () => {
     }
   });
 
-  test('writes the processed JSON before calling onComplete when no tests match', async () => {
-    const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
-    const outputFile = path.join(dir, 'results.json');
-    const onComplete = jest.fn(results => {
-      expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toEqual(results);
-    });
+  test('returns the processed results without writing JSON when no tests match', async () => {
+    const stdoutWrite = jest
+      .spyOn(process.stdout, 'write')
+      .mockReturnValue(true);
 
     try {
-      await collect(onComplete, {json: true, outputFile});
-
-      expect(onComplete).toHaveBeenCalledTimes(1);
-      expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({numTotalTests: 0, processed: true}),
-      );
+      await expect(collect(undefined, {json: true})).resolves.toEqual({
+        kind: 'completed',
+        results: expect.objectContaining({numTotalTests: 0, processed: true}),
+      });
+      expect(stdoutWrite).not.toHaveBeenCalled();
     } finally {
-      fs.rmSync(dir, {force: true, recursive: true});
+      stdoutWrite.mockRestore();
     }
   });
 });
@@ -132,13 +128,14 @@ describe('runJest with changed files', () => {
 describe('runJest outcome', () => {
   const run = ({
     changedFilesPromise,
+    contexts = [],
     interrupted = false,
     onComplete,
     ...globalConfig
   }) =>
     runJest({
       changedFilesPromise,
-      contexts: [],
+      contexts,
       globalConfig: {
         passWithNoTests: true,
         reporters: [],
@@ -230,16 +227,36 @@ describe('runJest outcome', () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
-  test('is `completed` with empty results for `listTests`', async () => {
+  test('is `listed` with each test path once for `listTests`', async () => {
+    const context = {
+      config: makeProjectConfig(),
+      hasteFS: {getSize: () => 1},
+    };
     const consoleSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const getTestPaths = jest
+      .spyOn(SearchSource.prototype, 'getTestPaths')
+      .mockImplementation(async () => ({
+        tests: ['/a.test.js', '/b.test.js'].map(testPath => ({
+          context,
+          path: testPath,
+        })),
+      }));
 
     try {
-      await expect(run({listTests: true})).resolves.toEqual({
-        kind: 'completed',
-        results: expect.objectContaining({numTotalTests: 0}),
+      const outcome = await run({
+        contexts: [context, context],
+        listTests: true,
       });
+
+      expect(outcome).toEqual({
+        kind: 'listed',
+        testPaths: expect.arrayContaining(['/a.test.js', '/b.test.js']),
+      });
+      expect(outcome.testPaths).toHaveLength(2);
+      expect(consoleSpy).not.toHaveBeenCalled();
     } finally {
       consoleSpy.mockRestore();
+      getTestPaths.mockRestore();
     }
   });
 });

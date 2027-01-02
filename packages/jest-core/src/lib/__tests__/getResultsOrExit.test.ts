@@ -5,10 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
 import {Writable} from 'node:stream';
 import type {WriteStream} from 'node:tty';
 import {stripVTControlCharacters as stripAnsi} from 'node:util';
 import exit from 'exit-x';
+import * as fs from 'graceful-fs';
 import {makeEmptyAggregatedTestResult} from '@jest/test-result';
 import {makeGlobalConfig} from '@jest/test-utils';
 import type {RunOutcome} from '../../types';
@@ -83,6 +86,54 @@ describe('getResultsOrExit', () => {
       expect(processExit).not.toHaveBeenCalled();
     },
   );
+
+  describe('with a list of tests', () => {
+    const outcome: RunOutcome = {
+      kind: 'listed',
+      testPaths: ['/a.test.js', '/b.test.js'],
+    };
+
+    test.each([
+      [false, '/a.test.js\n/b.test.js'],
+      [true, '["/a.test.js","/b.test.js"]'],
+    ])(
+      'prints it to stdout and returns empty results, `json`: %s',
+      async (json, expected) => {
+        const consoleLog = jest
+          .spyOn(console, 'log')
+          .mockImplementation(() => {});
+
+        try {
+          await expect(
+            getResultsOrExit(outcome, makeGlobalConfig({json}), outputStream),
+          ).resolves.toEqual(makeEmptyAggregatedTestResult());
+          expect(consoleLog.mock.calls).toEqual([[expected]]);
+          expect(output).toBe('');
+        } finally {
+          consoleLog.mockRestore();
+        }
+      },
+    );
+
+    test('writes it to `outputFile` without a final newline', async () => {
+      const directory = fs.mkdtempSync(path.join(tmpdir(), 'jest-list-'));
+      const outputFile = path.join(directory, 'tests.txt');
+
+      try {
+        await getResultsOrExit(
+          outcome,
+          makeGlobalConfig({outputFile}),
+          outputStream,
+        );
+
+        expect(fs.readFileSync(outputFile, 'utf8')).toBe(
+          '/a.test.js\n/b.test.js',
+        );
+      } finally {
+        fs.rmSync(directory, {force: true, recursive: true});
+      }
+    });
+  });
 
   test('exits with `testFailureExitCode` after a bail', async () => {
     await expectExit(

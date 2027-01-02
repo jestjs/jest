@@ -45,6 +45,7 @@ import {
   filterInteractivePlugins,
   getSortedUsageRows,
 } from './lib/watchPluginsHelpers';
+import writeJSONResults from './lib/writeJSONResults';
 import FailedTestsInteractivePlugin from './plugins/FailedTestsInteractive';
 import QuitPlugin from './plugins/Quit';
 import TestNamePatternPlugin from './plugins/TestNamePattern';
@@ -361,6 +362,10 @@ export default async function watch(
         globalConfig,
         jestHooks: hooks.getEmitter(),
         onComplete: results => {
+          if (globalConfig.json) {
+            writeJSONResults(results, globalConfig.outputFile, outputStream);
+          }
+
           isRunning = false;
           hooks.getEmitter().onTestRunComplete(results);
 
@@ -486,7 +491,9 @@ export default async function watch(
         break;
       case 'a':
         globalConfig = updateGlobalConfig(globalConfig, {
+          findRelatedTests: false,
           mode: 'watchAll',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
@@ -494,7 +501,9 @@ export default async function watch(
         break;
       case 'c':
         updateConfigAndRun({
+          findRelatedTests: false,
           mode: 'watch',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
