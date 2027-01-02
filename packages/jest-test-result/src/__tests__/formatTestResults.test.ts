@@ -32,7 +32,11 @@ describe('formatTestResults', () => {
     );
   });
 
-  it('includes the memory usage', () => {
+  it.each([
+    ['a finished file', {}],
+    ['a file that failed to run', {testExecError: {message: 'failed'}}],
+    ['a skipped file', {skipped: true}],
+  ])('includes the memory usage of %s', (_, testResult) => {
     const results = {
       testResults: [
         {
@@ -40,6 +44,7 @@ describe('formatTestResults', () => {
           numFailingTests: 0,
           perfStats: {end: 2, runtime: 1, slow: false, start: 1},
           testResults: [],
+          ...testResult,
         },
       ],
     } as unknown as AggregatedResult;
