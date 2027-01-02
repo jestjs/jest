@@ -358,6 +358,16 @@ describe('toThrow', () => {
         }).not.toThrow(expected);
       });
 
+      test('distinguishes falsy causes from each other and from no cause', () => {
+        const throwError = () => {
+          throw new Error('outer', {cause: 0});
+        };
+
+        jestExpect(throwError).toThrow(new Error('outer', {cause: 0}));
+        jestExpect(throwError).not.toThrow(new Error('outer', {cause: false}));
+        jestExpect(throwError).not.toThrow(new Error('outer'));
+      });
+
       test('matches an error that is its own cause', () => {
         const error = new Error('outer');
         error.cause = error;
@@ -462,6 +472,14 @@ describe('toThrow', () => {
             throw error;
           }).toThrow(new Error('outer')),
         ).toThrow(/Received message and cause: .*\[Circular cause\]/);
+      });
+
+      test('prints a falsy cause in the received error', () => {
+        expect(() =>
+          jestExpect(() => {
+            throw new Error('outer', {cause: 0});
+          }).toThrow(new Error('outer')),
+        ).toThrow(/Received message and cause: .*cause.*0/);
       });
 
       test('isNot true, incorrect cause', () => {
