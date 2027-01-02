@@ -8,8 +8,8 @@
 import {tmpdir} from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
-import {cleanup} from '../Utils';
-import runJest from '../runJest';
+import {cleanup, writeFiles} from '../Utils';
+import runJest, {json as runWithJson} from '../runJest';
 
 const COUNT_KEYS = [
   'numFailedTests',
@@ -175,6 +175,37 @@ describe('jest --collect-tests', () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain('fails');
   });
+
+  test.each(['--ci', '--updateSnapshot'])(
+    'leaves obsolete snapshots alone with %s',
+    flag => {
+      const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
+      const snapshot = '__snapshots__/deleted.test.js.snap';
+      try {
+        writeFiles(dir, {
+          'active.test.js': "test('active', () => {});",
+          'package.json': '{}',
+          [snapshot]: 'keep this snapshot',
+        });
+
+        const {exitCode, json} = runWithJson(dir, ['--collect-tests', flag]);
+
+        expect(exitCode).toBe(0);
+        expect(json.numTotalTests).toBe(1);
+        expect(fs.readFileSync(path.join(dir, snapshot), 'utf8')).toBe(
+          'keep this snapshot',
+        );
+        expect(json.snapshot).toMatchObject({
+          didUpdate: false,
+          failure: false,
+          filesRemoved: 0,
+          filesRemovedList: [],
+        });
+      } finally {
+        cleanup(dir);
+      }
+    },
+  );
 
   test('exits 0 when no tests match', () => {
     const {exitCode, stdout} = runJest('each', [
