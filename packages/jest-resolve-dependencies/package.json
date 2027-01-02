@@ -1,6 +1,6 @@
 {
   "name": "jest-resolve-dependencies",
-  "version": "30.5.2",
+  "version": "31.0.0-next.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jestjs/jest.git",
