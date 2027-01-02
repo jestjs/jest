@@ -30,6 +30,8 @@ Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer 
 
 - For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
 - Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- In ESM syntax, add it also to imports of files in packages without `exports`, such as `next/jest.js` instead of `next/jest`.
+- In ESM syntax, use `import.meta.dirname` instead of `__dirname`, and `createRequire(import.meta.url)` from `node:module` instead of `require`.
 - Use `import type` for types, such as `import type {Config} from 'jest'`.
 - Replace enums and other TypeScript features that generate code.
 
@@ -508,6 +510,10 @@ Jest decides the module format of `.mts` and `.cts` files on the extension alone
 
 - The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
 - Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- jsdom now has `PointerEvent`, so libraries that check for it take another code path than before. If a click no longer opens a menu or presses a button, update `@testing-library/user-event` and the component library first. For example, React Aria can take the pointer events of older versions of `@testing-library/user-event` for those of a screen reader.
+- `window.innerWidth`, `window.innerHeight` and similar properties are now getters, so `jest.replaceProperty(window, 'innerWidth', 500)` throws. Use `jest.spyOn(window, 'innerWidth', 'get').mockReturnValue(500)` instead. A plain assignment (`window.innerWidth = 500`) still works, but turns the property back into a normal value, so `jest.spyOn` with `'get'` throws after it. Use only one of the two in a test file.
+- `getComputedStyle()` returns `inline` as the `display` of elements such as `<strong>`, where it used to return an empty string. Testing Library therefore no longer puts spaces around their text in accessible names: `<button>Continue to<strong>Acme</strong></button>` is now named "Continue toAcme", as in a browser. Add the missing space to the markup, or change the name that the test expects if it is correct without one.
+- The undocumented `window._globalProxy` is gone. Packages that use it to replace `window.location`, such as `jest-location-mock`, no longer work. To set the URL of a test file, use the [`url` option](/docs/configuration#testenvironmentoptions-object), and to change it during a test, `history.pushState()`. jsdom doesn't let you mock `location.assign()`, `replace()` and `reload()`, so call them from a module of your own and mock that module.
 - The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
 
 To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.
