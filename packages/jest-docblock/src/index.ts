@@ -13,6 +13,8 @@ export type Pragmas = Record<string, string | Array<string>>;
 const commentEndRe = /\*\/$/;
 const commentStartRe = /^\/\*\*?/;
 const docblockRe = /^\s*\/\*\*?(?:.|\r?\n)*?\*\//;
+const jsonPragmaRe = /^ *@\S+ +(?=[[{])/;
+const jsonTokenRe = /"(?:\\.|[^"\\])*"|\/\/|[[\]{}]/g;
 const lineCommentRe = /(?:^|(?<!\s)\s+)\/\/[^\n\r]*/g;
 const ltrimNewlineRe = /^(?:\r?\n)+/;
 const multilineRe =
@@ -48,6 +50,8 @@ export function parseWithComments(docblock: string): {
     .replace(commentEndRe, '')
     .replaceAll(stringStartRe, '$1');
 
+  docblock = joinJsonPragmaLines(docblock);
+
   // Normalize multi-line directives
   let prev = '';
   while (prev !== docblock) {
@@ -81,6 +85,63 @@ export function parseWithComments(docblock: string): {
     }
   }
   return {comments, pragmas: result};
+}
+
+function joinJsonPragmaLines(docblock: string): string {
+  const lines = docblock.split('\n');
+  const joinedLines: Array<string> = [];
+
+  for (let index = 0; index < lines.length; index++) {
+    const lastIndex = findLastJsonLine(lines, index);
+    if (lastIndex === index) {
+      joinedLines.push(lines[index]);
+      continue;
+    }
+    const value = lines
+      .slice(index, lastIndex + 1)
+      .map(text => text.trim())
+      .join(' ');
+    joinedLines.push(lines[lastIndex].endsWith('\r') ? `${value}\r` : value);
+    index = lastIndex;
+  }
+
+  return joinedLines.join('\n');
+}
+
+function findLastJsonLine(
+  lines: ReadonlyArray<string>,
+  firstIndex: number,
+): number {
+  const pragma = jsonPragmaRe.exec(lines[firstIndex]);
+  if (!pragma) {
+    return firstIndex;
+  }
+
+  let depth = 0;
+  for (let index = firstIndex; index < lines.length; index++) {
+    const text =
+      index === firstIndex
+        ? lines[index].slice(pragma[0].length)
+        : lines[index].trimStart();
+    if (text.startsWith('@')) {
+      return firstIndex;
+    }
+    for (const [token] of text.matchAll(jsonTokenRe)) {
+      if (token === '//') {
+        return firstIndex;
+      }
+      if (token === '{' || token === '[') {
+        depth++;
+      } else if (token === '}' || token === ']') {
+        depth--;
+      }
+      if (depth === 0) {
+        return index;
+      }
+    }
+  }
+
+  return firstIndex;
 }
 
 export function print({
