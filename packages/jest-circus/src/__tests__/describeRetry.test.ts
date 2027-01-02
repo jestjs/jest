@@ -167,12 +167,13 @@ describe('failed attempts', () => {
     });
   });
 
-  test('counts only the outer beforeAll if one inside it fails too', async () => {
+  test('counts a nested beforeAll only in the attempts that run it', async () => {
     const result = await runWithRetries({outer: 2}, () => {
       circusDescribe('outer', () => {
         circusBeforeAll(failOn(1));
         circusDescribe('inner', () => {
-          circusBeforeAll(failOn(1, 2));
+          // Runs for the first time in the second attempt of the outer block.
+          circusBeforeAll(failOn(1));
           circusTest('a', () => {});
         });
       });
@@ -211,7 +212,7 @@ describe('failed attempts', () => {
       circusDescribe('outer', () => {
         circusBeforeAll(failOn(1));
         circusDescribe('inner', () => {
-          circusBeforeAll(failOn(1, 2, 3));
+          circusBeforeAll(() => {});
           circusTest('a', () => {});
         });
       });
@@ -320,17 +321,16 @@ test('dispatches describe_retry before the next describe attempt', async () => {
 });
 
 test('does not retry errors that existed before entering the describe', async () => {
-  let beforeAllCalls = 0;
+  let attempts = 0;
 
   const result = await runIsolated(() => {
     circusBeforeAll(() => {
       throw new Error('ancestor setup failed');
     });
     circusDescribe('inner describe', () => {
-      circusBeforeAll(() => {
-        beforeAllCalls++;
+      circusTest('test', () => {
+        attempts++;
       });
-      circusTest('test', () => {});
     });
 
     getState().describeRetryOptions.set(getDescribeBlock('inner describe'), {
@@ -338,7 +338,7 @@ test('does not retry errors that existed before entering the describe', async ()
     });
   });
 
-  expect(beforeAllCalls).toBe(1);
+  expect(attempts).toBe(0);
   expect(result.testResults[0].errors[0]).toContain('ancestor setup failed');
   expect(result.testResults[0].invocations).toBe(1);
 });

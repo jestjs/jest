@@ -147,13 +147,16 @@ export class MockState {
     }
 
     moduleName = canonicalizeDataUri(moduleName);
-    const moduleID =
-      this.findRequestedPathMock(this.explicitEsmMock, from, moduleName) ??
-      (await this.resolution.getEsmModuleIdAsync(
-        this.virtualEsmMocks,
-        from,
-        moduleName,
-      ));
+    let moduleID = this.findRequestedPathMock(
+      this.explicitEsmMock,
+      from,
+      moduleName,
+    );
+    moduleID ??= await this.resolution.getEsmModuleIdAsync(
+      this.virtualEsmMocks,
+      from,
+      moduleName,
+    );
     const shouldMock = await this.decideEsmAsync(from, moduleName, moduleID);
     this.warnIfMockIsAmbiguous(this.explicitEsmMock, moduleID, moduleName);
     return {moduleID, shouldMock};

@@ -3210,6 +3210,20 @@ Expected: not <g>true</>
 
 `;
 
+exports[`.toEqual() shows the bytes of SharedArrayBuffers that differ 1`] = `
+<d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<g>- Expected  - 2</>
+<r>+ Received  + 2</>
+
+<d>  SharedArrayBuffer [</>
+<g>-   3,</>
+<g>-   4,</>
+<r>+   1,</>
+<r>+   2,</>
+<d>  ]</>
+`;
+
 exports[`.toHaveLength {pass: false} expect("").toHaveLength(1) 1`] = `
 <d>expect(</><r>received</><d>).</>toHaveLength<d>(</><g>expected</><d>)</>
 
@@ -4827,6 +4841,37 @@ exports[`toMatchObject() does not match properties up in the prototype chain 1`]
 <d>  Object {</>
 <d>    "other": "child",</>
 <g>-   "ref": [Circular],</>
+<d>  }</>
+`;
+
+exports[`toMatchObject() does not report binary data a partial expected value matches 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "body": Object {</>
+<d>      "length": 2,</>
+<d>    },</>
+<g>-   "status": 404,</>
+<r>+   "status": 200,</>
+<d>  }</>
+`;
+
+exports[`toMatchObject() does not report binary data that matches as a difference 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "body": Uint8Array [</>
+<d>      1,</>
+<d>      2,</>
+<d>    ],</>
+<g>-   "status": 404,</>
+<r>+   "status": 200,</>
 <d>  }</>
 `;
 
