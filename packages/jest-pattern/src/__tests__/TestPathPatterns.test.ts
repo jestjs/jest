@@ -202,6 +202,13 @@ describe('TestPathPatternsExecutor', () => {
       expect(testPathPatterns.isMatch('/a/b')).toBe(true);
     });
 
+    it('does not match an absolute pattern with the relative path', () => {
+      const executor = makeExecutor(['/abs/a|^src/b'], {rootDir: '/foo'});
+
+      expect(executor.isMatch('/abs/a.js')).toBe(true);
+      expect(executor.isMatch('/foo/src/b.js')).toBe(false);
+    });
+
     it('matches absolute paths for Windows', () => {
       forceWindows();
       const testPathPatterns = makeExecutor(['C:\\a\\b'], {
@@ -218,6 +225,17 @@ describe('TestPathPatternsExecutor', () => {
 
       expect(testPathPatterns.isMatch('/foo/a')).toBe(false);
       expect(testPathPatterns.isMatch('/foo/b/c')).toBe(false);
+    });
+
+    it('gives the same results when it checks many files', () => {
+      const executor = makeExecutor(['./a.test.js', '/abs/b', 'c.test'], {
+        rootDir: '/foo',
+      });
+      const paths = ['/foo/a.test.js', '/foo/d/a.test.js', '/abs/b', '/c.test'];
+      const expected = [true, false, true, true];
+
+      expect(paths.map(file => executor.isMatch(file))).toEqual(expected);
+      expect(paths.map(file => executor.isMatch(file))).toEqual(expected);
     });
 
     it('does not normalize Windows paths on POSIX', () => {
