@@ -21,6 +21,7 @@ import {
   bufferBytes,
   equalBytes,
   equals,
+  equalsInside,
   isA,
   isDetached,
   keys,
@@ -222,6 +223,8 @@ const IteratorSymbol = Symbol.iterator;
 const hasIterator = (object: any) =>
   !!(object != null && object[IteratorSymbol]);
 
+const isObject = (a: any) => a !== null && typeof a === 'object';
+
 /* eslint-disable @typescript-eslint/explicit-module-boundary-types */
 export const iterableEquality = (
   a: any,
@@ -388,9 +391,79 @@ export const iterableEquality = (
     !isImmutableOrderedSet(a) &&
     !isImmutableRecord(a)
   ) {
-    const aEntries = entries(a);
-    const bEntries = entries(b);
-    if (!equals(aEntries, bEntries)) {
+    // `equalsInside` adds to these, so they always have all the parents.
+    const aParents = [...aStack];
+    const bParents = [...bStack];
+    // `iterableEquality` only looks for circular references in `a`.
+    const propertyTester = (aValue: any, bValue: any) => {
+      let index = aParents.length;
+      while (index--) {
+        if (aParents[index] === aValue || bParents[index] === bValue) {
+          return aParents[index] === aValue && bParents[index] === bValue;
+        }
+      }
+      return iterableEquality(
+        aValue,
+        bValue,
+        customTesters,
+        [...aParents],
+        [...bParents],
+      );
+    };
+    // `toMatchObject` has a tester after `iterableEquality`, so the order matters.
+    const propertyTesters: Array<Tester> = [];
+    // `sparseArrayEquality` is only for the outermost array.
+    const arrayItemTesters: Array<Tester> = [];
+    const sparseArrayTester = (aValue: unknown, bValue: unknown) =>
+      compareSparseArrays(aValue, bValue, () =>
+        equalsInside(
+          aValue,
+          bValue,
+          aParents,
+          bParents,
+          arrayItemTesters,
+          true,
+        ),
+      );
+    let hasPropertyTester = false;
+    for (const tester of customTesters) {
+      if (tester === sparseArrayEquality) {
+        propertyTesters.push(sparseArrayTester);
+      } else if (tester === iterableEquality) {
+        propertyTesters.push(propertyTester);
+        arrayItemTesters.push(propertyTester);
+        hasPropertyTester = true;
+      } else {
+        propertyTesters.push(tester);
+        arrayItemTesters.push(tester);
+      }
+    }
+    if (!hasPropertyTester) {
+      propertyTesters.push(propertyTester);
+      arrayItemTesters.push(propertyTester);
+    }
+
+    // Own properties can be added in any order. This uses loops, because a test
+    // can mock the methods of arrays.
+    let remainingKeys = 0;
+    for (const key of keys(b)) {
+      if (key !== IteratorSymbol) {
+        remainingKeys++;
+      }
+    }
+    for (const key of keys(a)) {
+      if (key === IteratorSymbol) {
+        continue;
+      }
+      if (
+        !Object.prototype.propertyIsEnumerable.call(b, key) ||
+        !equalsInside(a[key], b[key], aParents, bParents, propertyTesters)
+      ) {
+        return false;
+      }
+      remainingKeys--;
+    }
+    if (remainingKeys !== 0) {
       return false;
     }
   }
@@ -400,18 +473,6 @@ export const iterableEquality = (
   bStack.pop();
   return true;
 };
-
-const entries = (obj: any) => {
-  if (!isObject(obj)) return [];
-
-  const symbolProperties = Object.getOwnPropertySymbols(obj)
-    .filter(key => key !== Symbol.iterator)
-    .map(key => [key, obj[key]]);
-
-  return [...symbolProperties, ...Object.entries(obj)];
-};
-
-const isObject = (a: any) => a !== null && typeof a === 'object';
 
 // The bytes of binary data are in an internal slot, so `getObjectKeys` sees
 // either nothing at all or one key per element.
@@ -618,10 +679,10 @@ function isArrayBuffer(obj: unknown): obj is ArrayBuffer {
   return Object.prototype.toString.call(obj) === '[object ArrayBuffer]';
 }
 
-export const sparseArrayEquality = (
+const compareSparseArrays = (
   a: unknown,
   b: unknown,
-  customTesters: Array<Tester> = [],
+  compareItems: () => boolean,
 ): boolean | undefined => {
   if (!Array.isArray(a) || !Array.isArray(b)) {
     return undefined;
@@ -632,14 +693,23 @@ export const sparseArrayEquality = (
   return (
     aKeys.length === keys(b).length &&
     aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
+    compareItems()
+  );
+};
+
+export const sparseArrayEquality = (
+  a: unknown,
+  b: unknown,
+  customTesters: Array<Tester> = [],
+): boolean | undefined =>
+  compareSparseArrays(a, b, () =>
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    )
+    ),
   );
-};
 
 export const partition = <T>(
   items: Array<T>,

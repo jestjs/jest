@@ -1160,6 +1160,218 @@ describe('typeEquality', () => {
   });
 });
 
+describe('iterableEquality of own properties', () => {
+  class Iterable {
+    constructor(properties: object) {
+      Object.assign(this, properties);
+    }
+
+    *[Symbol.iterator]() {
+      yield 1;
+    }
+  }
+  const symbol = Symbol('symbol');
+  const isEqual = (a: object, b: object) => [
+    iterableEquality(new Iterable(a), new Iterable(b)),
+    iterableEquality(new Iterable(b), new Iterable(a)),
+  ];
+
+  test('ignores their order', () => {
+    /* eslint-disable sort-keys */
+    expect(isEqual({a: 1, b: 2}, {b: 2, a: 1})).toEqual([true, true]);
+    expect(isEqual({a: 1, b: 2}, {b: 1, a: 2})).toEqual([false, false]);
+    /* eslint-enable */
+  });
+
+  test('compares which ones exist', () => {
+    expect(isEqual({a: 1}, {})).toEqual([false, false]);
+    expect(isEqual({a: undefined}, {b: undefined})).toEqual([false, false]);
+    expect(isEqual({a: 1}, {[symbol]: 1})).toEqual([false, false]);
+  });
+
+  test('ignores hidden ones', () => {
+    for (const key of ['hidden', symbol]) {
+      const a = new Iterable({a: 1});
+      const b = Object.defineProperty(new Iterable({a: 1}), key, {value: 1});
+
+      expect(iterableEquality(a, b)).toBe(true);
+      expect(iterableEquality(b, a)).toBe(true);
+
+      const c = new Iterable({[key]: 1});
+      const d = Object.defineProperty(new Iterable({a: 1}), key, {value: 1});
+      expect(iterableEquality(c, d)).toBe(false);
+      expect(iterableEquality(d, c)).toBe(false);
+    }
+  });
+
+  test('ignores an own iterator', () => {
+    const create = () => ({
+      a: 1,
+      *[Symbol.iterator]() {
+        yield 1;
+      },
+    });
+
+    expect(iterableEquality(create(), create())).toBe(true);
+  });
+
+  test('compares iterables in them', () => {
+    expect(isEqual({a: new Set([1])}, {a: new Set([1])})).toEqual([true, true]);
+    expect(isEqual({a: new Set([1])}, {a: new Set([2])})).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  test('uses custom testers', () => {
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+    const a = new Iterable({a: 1});
+    const b = new Iterable({a: -1});
+
+    expect(iterableEquality(a, b)).toBe(false);
+    expect(iterableEquality(a, b, [equalByMagnitude])).toBe(true);
+  });
+
+  test('supports circular references', () => {
+    const create = (value: number) => {
+      const iterable = new Iterable({}) as any;
+      iterable.child = {parent: iterable, value};
+      return iterable;
+    };
+
+    expect(iterableEquality(create(1), create(1))).toBe(true);
+    expect(iterableEquality(create(1), create(2))).toBe(false);
+  });
+
+  test('tells circular references to different objects apart', () => {
+    const a = new Iterable({}) as any;
+    a.child = new Iterable({child: a});
+    const b = new Iterable({}) as any;
+    b.child = b;
+
+    for (const testers of [[], [iterableEquality, subsetEquality]]) {
+      expect(iterableEquality(a, b, testers)).toBe(false);
+      expect(iterableEquality(b, a, testers)).toBe(false);
+    }
+  });
+
+  test('tells circular references through other objects apart', () => {
+    const create = () => new Iterable({}) as any;
+
+    const a = create();
+    a.child = a;
+    const throughObject = create();
+    throughObject.child = {child: throughObject};
+    const throughArray = create();
+    throughArray.child = [throughArray];
+
+    // The same objects, but one repeats after two steps and one after one.
+    const c = create();
+    c.child = {child: create()};
+    c.child.child.child = c.child;
+    const d = create();
+    d.child = {child: create()};
+    d.child.child.child = {child: d.child.child};
+
+    for (const testers of [[], [iterableEquality, subsetEquality]]) {
+      for (const [x, y] of [
+        [a, throughObject],
+        [throughObject, throughArray],
+      ]) {
+        expect(iterableEquality(x, x, testers)).toBe(true);
+        expect(iterableEquality(x, y, testers)).toBe(false);
+        expect(iterableEquality(y, x, testers)).toBe(false);
+      }
+    }
+
+    expect(iterableEquality(c, d)).toBe(false);
+    expect(iterableEquality(d, c)).toBe(false);
+    // `toMatchObject` also accepts these when they aren't iterable.
+    const testers = [iterableEquality, subsetEquality];
+    expect(iterableEquality(c, d, testers)).toBe(true);
+    expect(iterableEquality(d, c, testers)).toBe(true);
+  });
+
+  describe('in `toStrictEqual`', () => {
+    const testers = [
+      iterableEquality,
+      typeEquality,
+      sparseArrayEquality,
+      arrayBufferEquality,
+    ];
+
+    test('tells circular references through arrays apart', () => {
+      const create = () => new Iterable({}) as any;
+      const a = create();
+      a.child = [create()];
+      a.child[0].child = a.child;
+      const b = create();
+      b.child = [create()];
+      b.child[0].child = [b.child[0]];
+
+      for (const x of [a, b]) {
+        expect(iterableEquality(x, x, testers)).toBe(true);
+        const y = x === a ? b : a;
+        expect(iterableEquality(x, y, testers)).toBe(false);
+        expect(iterableEquality(x, y)).toBe(false);
+      }
+
+      const same = create();
+      same.child = [create()];
+      same.child[0].child = same.child;
+      expect(iterableEquality(a, same, testers)).toBe(true);
+    });
+
+    test('compares iterables in arrays without `iterableEquality` in the testers', () => {
+      const create = (value: number) =>
+        new Iterable({child: [new Set([value])]});
+
+      const sparseOnly = [sparseArrayEquality];
+      expect(iterableEquality(create(1), create(1), sparseOnly)).toBe(true);
+      expect(iterableEquality(create(1), create(2), sparseOnly)).toBe(false);
+    });
+
+    test('compares arrays strictly', () => {
+      const compare = (x: unknown, y: unknown) =>
+        iterableEquality(
+          new Iterable({child: x}),
+          new Iterable({child: y}),
+          testers,
+        );
+
+      expect(compare([1, [2, {a: 1}]], [1, [2, {a: 1}]])).toBe(true);
+      expect(compare([new Set([1])], [new Set([1])])).toBe(true);
+      expect(compare([new Set([1])], [new Set([2])])).toBe(false);
+      // eslint-disable-next-line no-sparse-arrays
+      expect(compare([1, ,], [1, undefined])).toBe(false);
+      expect(compare([{a: undefined}], [{}])).toBe(false);
+      expect(compare([1], [1, 2])).toBe(false);
+      expect(compare([1], {0: 1})).toBe(false);
+      // Different classes, which `typeEquality` tells apart.
+      expect(compare([new (class {})()], [{}])).toBe(false);
+    });
+  });
+
+  test.each(['some', 'filter', 'every'] as const)(
+    'works while a test mocks `Array.prototype.%s`',
+    method => {
+      const spy = jest
+        .spyOn(Array.prototype, method as 'some')
+        .mockReturnValue((method === 'filter' ? [] : false) as never);
+      const results = [
+        iterableEquality(new Iterable({a: 1}), new Iterable({a: 1})),
+        iterableEquality(new Iterable({a: 1}), new Iterable({a: 2})),
+      ];
+      spy.mockRestore();
+
+      expect(results).toEqual([true, false]);
+    },
+  );
+});
+
 describe('iterableEquality (cross-realm)', () => {
   test('returns true for cross-realm Sets with same values', () => {
     const context = createContext({});
