@@ -8,6 +8,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {runInNewContext} from 'node:vm';
 import * as fs from 'graceful-fs';
 import {type LoadConfigOptions, loadConfig} from '../';
 
@@ -176,10 +177,18 @@ describe('overrides', () => {
 describe('with a URL', () => {
   const configUrl = pathToFileURL(configPath);
   const directoryUrl = pathToFileURL(`${rootDir}${path.sep}`);
+  const urlOfAnotherRealm: URL = runInNewContext(
+    `new (class URL {
+      get href() { return href; }
+      get protocol() { return 'file:'; }
+    })()`,
+    {href: configUrl.href},
+  );
 
   test.each([
     ['`config` as a string', {config: configUrl.href}],
     ['`config` as an object', {config: configUrl}],
+    ['`config` as an object of another realm', {config: urlOfAnotherRealm}],
     ['`config` with a query', {config: `${configUrl.href}?update=1#a`}],
     [
       '`config` with an uppercase scheme',
@@ -199,6 +208,7 @@ describe('with a URL', () => {
   test.each([
     'https://example.com/jest.config.js',
     new URL('https://example.com/jest.config.js'),
+    'data:text/javascript,1',
     new URL('data:text/javascript,1'),
   ])('rejects another scheme: %s', async url => {
     for (const name of ['config', 'cwd']) {

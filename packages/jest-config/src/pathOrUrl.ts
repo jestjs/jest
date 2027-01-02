@@ -20,7 +20,7 @@ export const isUrlObject = (value: unknown): value is URL =>
 
 // A scheme has at least two characters here, as `C:` is a drive on Windows.
 const isUrlString = (value: string) =>
-  /^(?:file:|[a-z][\d+.a-z-]+:\/\/)/i.test(value);
+  /^(?:data:|file:|[a-z][\d+.a-z-]+:\/\/)/i.test(value);
 
 /**
  * Turns a path, a `file:` URL or a `URL` object into a path. A path is returned

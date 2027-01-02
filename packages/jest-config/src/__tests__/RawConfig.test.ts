@@ -752,6 +752,18 @@ describe('from', () => {
     );
   });
 
+  test('loads an object from a `cwd` that is a URL', async () => {
+    const rawConfig = await RawConfig.from(
+      {projects: ['packages/path']},
+      {cwd: pathToFileURL(workspace)},
+    );
+
+    expect(rawConfig.options.rootDir).toBe(workspace);
+    expect(rawConfig.projects[0].configUrl).toBe(
+      toUrl(workspace, 'packages/path/jest.config.js'),
+    );
+  });
+
   test('loads the projects of an object, and does not change the object', async () => {
     const options = {
       projects: [
