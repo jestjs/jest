@@ -32,6 +32,28 @@ describe('formatTestResults', () => {
     );
   });
 
+  it.each([
+    ['a finished file', {}],
+    ['a file that failed to run', {testExecError: {message: 'failed'}}],
+    ['a skipped file', {skipped: true}],
+  ])('includes the memory usage of %s', (_, testResult) => {
+    const results = {
+      testResults: [
+        {
+          memoryUsage: 1234,
+          numFailingTests: 0,
+          perfStats: {end: 2, runtime: 1, slow: false, start: 1},
+          testResults: [],
+          ...testResult,
+        },
+      ],
+    } as unknown as AggregatedResult;
+
+    expect(
+      formatTestResults(results, undefined, null).testResults[0].memoryUsage,
+    ).toBe(1234);
+  });
+
   it('should mark result status to skipped', () => {
     const skippedAssertion = {
       fullName: 'Pending test',
@@ -56,6 +78,29 @@ describe('formatTestResults', () => {
     expect(result.testResults[0].assertionResults[0].status).toEqual(
       skippedAssertion.status,
     );
+  });
+
+  it.each([
+    ['a passed file', undefined],
+    ['a failed file', {message: 'afterAll failed', stack: ''}],
+  ])('includes the retried setups of %s', (_, testExecError) => {
+    const retriedSetups = [
+      {failedAttempts: 1, status: 'passed' as const, titles: ['block']},
+    ];
+    const results = {
+      testResults: [
+        {
+          numPendingTests: 0,
+          perfStats: {end: 2, runtime: 1, slow: false, start: 1},
+          retriedSetups,
+          testExecError,
+          testResults: [] as Array<AssertionResult>,
+        },
+      ],
+    } as AggregatedResult;
+
+    const result = formatTestResults(results, undefined, null);
+    expect(result.testResults[0].retriedSetups).toEqual(retriedSetups);
   });
 
   it('should mark result status to focused', () => {

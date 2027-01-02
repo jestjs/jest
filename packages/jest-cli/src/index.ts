@@ -7,3 +7,6 @@
 
 export {run, buildArgv} from './run';
 export {options as yargsOptions} from './args';
+
+/** @internal */
+export {runFromBin} from './run';

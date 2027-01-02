@@ -14,7 +14,7 @@ const lazyModule = require('../lazyModule');
 test.concurrent('makes room for the last test', async () => {});
 
 test.concurrent.each([1, 2, 3, 4])('keeps mocks and modules %i', async () => {
-  const mock = jest.fn(() => 'value');
+  const mock = jest.fn().mockReturnValue('value');
   mock();
   await lastTestStarted;
   expect(mock).toHaveBeenCalledTimes(1);
@@ -26,7 +26,7 @@ test.concurrent('last test', async () => {
   release();
 });
 
-const sequentialMock = jest.fn(() => 'value');
+const sequentialMock = jest.fn().mockReturnValue('value');
 
 test('resets before a sequential test', () => {
   expect(sequentialMock()).toBeUndefined();

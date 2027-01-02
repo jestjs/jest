@@ -360,7 +360,8 @@ async function runTestInternal(
     };
     result.testFilePath = path;
     result.console = testConsole.getBuffer();
-    result.skipped = testCount === result.numPendingTests;
+    result.skipped =
+      !result.testExecError && testCount === result.numPendingTests;
     result.displayName = projectConfig.displayName;
 
     const coverage = runtime.getAllCoverageInfoCopy();

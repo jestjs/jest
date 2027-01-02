@@ -39,6 +39,7 @@
     "eslint": "^10.8.0",
     "eslint-config-prettier": "^10.1.5",
     "eslint-import-resolver-typescript": "^4.4.2",
+    "eslint-no-restricted": "^0.1.2",
     "eslint-plugin-import-x": "^4.15.0",
     "eslint-plugin-jest": "^29.0.0",
     "eslint-plugin-jsdoc": "^65.0.0",

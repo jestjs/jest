@@ -5,15 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import chalk from 'chalk';
 import type {Config} from '@jest/types';
 import {
-  type ChangedFilesPromise,
   type Repos,
   findRepos,
   getChangedFilesForRepos,
 } from 'jest-changed-files';
 import {formatExecError} from 'jest-message-util';
+import type {ChangedFilesFailure, ChangedFilesResult} from './types';
 
 // Finding the repos spawns `git`, `hg` and `sl` once per root, so watch re-runs
 // reuse the result. A repo created or removed in between is not noticed.
@@ -34,7 +33,7 @@ const findReposOnce = (roots: Array<string>): Promise<Repos> => {
 export default function getChangedFilesPromise(
   globalConfig: Config.GlobalConfig,
   configs: Array<Config.ProjectConfig>,
-): ChangedFilesPromise | undefined {
+): Promise<ChangedFilesResult> | undefined {
   if (globalConfig.onlyChanged) {
     const allRootsForAllProjects = new Set(
       configs.flatMap(config => config.roots || []),
@@ -49,15 +48,13 @@ export default function getChangedFilesPromise(
           withAncestor: globalConfig.changedFilesWithAncestor,
         }),
       )
-      .catch(error => {
+      .catch((error): ChangedFilesFailure => {
         const message = formatExecError(error, configs[0], {noStackTrace: true})
           .split('\n')
           .filter(line => !line.includes('Command failed:'))
           .join('\n');
 
-        console.error(chalk.red(`\n\n${message}`));
-
-        process.exit(1);
+        return {kind: 'changed-files-failed', message};
       });
   }
 

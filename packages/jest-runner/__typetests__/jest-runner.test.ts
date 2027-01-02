@@ -6,6 +6,8 @@
  */
 
 import {expect} from 'tstyche';
+import type {TestCaseResult} from '@jest/test-result';
+import type {Circus} from '@jest/types';
 import {
   CallbackTestRunner,
   type CallbackTestRunnerInterface,
@@ -15,8 +17,11 @@ import {
   type OnTestFailure,
   type OnTestStart,
   type OnTestSuccess,
+  type RunnerOperation,
+  type RunnerOperations,
   type Test,
   type TestEvents,
+  type TestFileOptions,
   type TestRunnerContext,
   type TestRunnerOptions,
   type TestWatcher,
@@ -140,3 +145,49 @@ class CustomEmittingRunner implements EmittingTestRunnerInterface {
 expect<EmittingTestRunnerInterface>().type.toBeAssignableFrom(
   new CustomEmittingRunner(globalConfig),
 );
+
+// TestFileOptions
+
+expect<Test['options']>().type.toBe<TestFileOptions | undefined>();
+expect<TestFileOptions['testNamePattern']>().type.toBe<string | undefined>();
+expect<TestFileOptions>().type.toBeAssignableFrom({fix: true});
+expect<TestFileOptions>().type.not.toBeAssignableFrom({testNamePattern: /a/});
+
+// TestRunnerContext
+
+expect<TestRunnerContext['runOptions']>().type.toBe<
+  Record<string, unknown> | undefined
+>();
+
+// RunnerOperations
+
+class RunnerWithOperation extends CallbackRunner {
+  override readonly operations = {
+    list: async (tests: Array<Test>) => tests.map(test => test.path),
+  };
+}
+
+expect<CallbackTestRunnerInterface>().type.toBeAssignableFrom(
+  new RunnerWithOperation(globalConfig, runnerContext),
+);
+expect<RunnerOperations>().type.not.toBeAssignableFrom({list: true});
+expect(callbackRunner.operations).type.toBe<RunnerOperations | undefined>();
+expect(emittingRunner.operations).type.toBe<RunnerOperations | undefined>();
+expect(callbackRunner.operations?.list).type.toBe<
+  RunnerOperation | undefined
+>();
+
+// TestEvents
+
+expect<TestEvents['test-case-start']>().type.toBeAssignableFrom<
+  [string, Circus.TestCaseStartInfo]
+>();
+expect<TestEvents['test-case-start']>().type.toBeAssignableFrom<
+  [string, Circus.TestCaseStartInfo, Test]
+>();
+expect<TestEvents['test-case-result']>().type.toBeAssignableFrom<
+  [string, TestCaseResult]
+>();
+expect<TestEvents['test-case-result']>().type.toBeAssignableFrom<
+  [string, TestCaseResult, Test]
+>();

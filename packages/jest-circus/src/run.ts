@@ -29,6 +29,7 @@ import {
   getEachHooksForTest,
   getTestID,
   isNestedDescribe,
+  isTestSkipped,
   makeRunResult,
 } from './utils';
 
@@ -48,8 +49,11 @@ type DescribeRetryAttempt = {
 };
 
 type RunContext = {
+  blocksWithFailedSetup: Map<Circus.TestEntry, Circus.DescribeBlock>;
   insideDescribeRetry: boolean;
   rng: RandomNumberGenerator | undefined;
+  /** Whether a `beforeAll` hook of an enclosing block failed. */
+  setupFailed: boolean;
   shuffledDescribeBlocks: WeakSet<Circus.DescribeBlock>;
 };
 
@@ -68,8 +72,10 @@ const run = async (): Promise<Circus.RunResult> => {
   const rng = randomize ? rngBuilder(seed) : undefined;
   await dispatch({name: 'run_start'});
   await _runTestsForDescribeBlock(rootDescribeBlock, {
+    blocksWithFailedSetup: new Map(),
     insideDescribeRetry: false,
     rng,
+    setupFailed: false,
     shuffledDescribeBlocks: new WeakSet(),
   });
   await dispatch({name: 'run_finish'});
@@ -224,7 +230,7 @@ const _runDescribeBlockWithRetries = async (
     }
 
     const logErrorsBeforeRetry = retryOptions.logErrorsBeforeRetry ?? false;
-    clearTestErrors(retryAttempt, logErrorsBeforeRetry);
+    clearTestErrors(retryAttempt, logErrorsBeforeRetry, runContext);
     const snapshotState = jestExpect.getState().snapshotState;
     if (snapshotState) {
       for (const test of tests) {
@@ -247,13 +253,28 @@ const _runDescribeBlockWithRetries = async (
 const clearTestErrors = (
   retryAttempt: DescribeRetryAttempt,
   logErrorsBeforeRetry: boolean,
+  {blocksWithFailedSetup}: RunContext,
 ): void => {
+  const retriedBlocks = new Set<Circus.DescribeBlock>();
   for (const [test, errorStart] of retryAttempt.errorsBeforeAttempt) {
     const errors = test.errors.slice(errorStart);
+    // With an earlier error, a block around this one failed, not this attempt.
+    if (errorStart === 0 && errors.length > 0) {
+      const describeBlock = blocksWithFailedSetup.get(test);
+      if (describeBlock) {
+        retriedBlocks.add(describeBlock);
+        blocksWithFailedSetup.delete(test);
+      } else {
+        test.failedAttempts += 1;
+      }
+    }
     if (logErrorsBeforeRetry) {
       test.retryReasons.push(...errors);
     }
     test.errors = test.errors.slice(0, errorStart);
+  }
+  for (const describeBlock of retriedBlocks) {
+    describeBlock.failedSetups += 1;
   }
 };
 
@@ -316,20 +337,44 @@ const _runTestsForDescribeBlockOnce = async (
   const {beforeAll, afterAll} = getAllHooksForDescribe(describeBlock);
 
   const isSkipped = describeBlock.mode === 'skip';
+  // After a failure none of the tests run, so there is nothing left to set up.
+  let {setupFailed} = runContext;
 
   if (!isSkipped) {
+    const tests = runContext.insideDescribeRetry
+      ? getTestsForDescribeBlock(describeBlock)
+      : [];
+    const hadErrors = tests.some(test => test.errors.length > 0);
     for (const hook of beforeAll) {
+      // An error in an `afterAll` hook ends the retries of a describe block, so
+      // while it retries, set up everything these hooks may clean up.
+      if (
+        setupFailed &&
+        (runContext.setupFailed || !runContext.insideDescribeRetry)
+      ) {
+        break;
+      }
       const trackSuppressedErrors = runContext.insideDescribeRetry;
       const suppressedErrorsBeforeHook = trackSuppressedErrors
         ? jestExpect.getState().suppressedErrors.length
         : undefined;
-      await _callCircusHookForDescribe(describeBlock, hook);
+      const passed = await _callCircusHookForDescribe(describeBlock, hook);
+      if (!passed) {
+        setupFailed = true;
+      }
       if (suppressedErrorsBeforeHook !== undefined) {
         for (const error of takeNewSuppressedErrors(
           suppressedErrorsBeforeHook,
         )) {
           addErrorToEachTestUnderDescribe(describeBlock, error);
         }
+      }
+    }
+    const hasErrors = tests.some(test => test.errors.length > 0);
+    describeBlock.setupPassed = !hasErrors;
+    if (!hadErrors && hasErrors) {
+      for (const test of tests) {
+        runContext.blocksWithFailedSetup.set(test, describeBlock);
       }
     }
   }
@@ -373,7 +418,7 @@ const _runTestsForDescribeBlockOnce = async (
         await new Promise(resolve => setTimeout(resolve, waitBeforeRetry));
       }
 
-      await _runTest(test, isSkipped);
+      await _runTest(test, isSkipped, setupFailed);
       numRetriesAvailable--;
     }
   };
@@ -398,14 +443,14 @@ const _runTestsForDescribeBlockOnce = async (
   };
   const runTestWithContext = async (child: Circus.TestEntry) => {
     const hasErrorsBeforeTestRun = child.errors.length > 0;
-    await _runTest(child, isSkipped);
+    await _runTest(child, isSkipped, setupFailed);
     await handleRetry(child, hasErrorsBeforeTestRun, hasRetryTimes);
   };
 
   for (const child of children) {
     switch (child.type) {
       case 'describeBlock': {
-        await _runTestsForDescribeBlock(child, runContext);
+        await _runTestsForDescribeBlock(child, {...runContext, setupFailed});
         break;
       }
       case 'test': {
@@ -438,7 +483,9 @@ const _runTestsForDescribeBlockOnce = async (
     await rerunTest(test);
   }
 
-  if (!isSkipped) {
+  // The block's own `afterAll` hooks still clean up what its `beforeAll` hooks
+  // did before one of them failed.
+  if (!isSkipped && !runContext.setupFailed) {
     for (const hook of afterAll) {
       const trackSuppressedErrors = runContext.insideDescribeRetry;
       const suppressedErrorsBeforeHook = trackSuppressedErrors
@@ -461,26 +508,20 @@ const _runTestsForDescribeBlockOnce = async (
 const _runTest = async (
   test: Circus.TestEntry,
   parentSkipped: boolean,
+  setupFailed: boolean,
 ): Promise<void> =>
   runInTestExecutionContext({test}, () =>
-    _runTestInContext(test, parentSkipped),
+    _runTestInContext(test, parentSkipped, setupFailed),
   );
 
 const _runTestInContext = async (
   test: Circus.TestEntry,
   parentSkipped: boolean,
+  setupFailed: boolean,
 ): Promise<void> => {
   await dispatch({name: 'test_start', test});
-  const testContext = Object.create(null);
-  const {hasFocusedTests, testNamePattern} = getState();
 
-  const isSkipped =
-    parentSkipped ||
-    test.mode === 'skip' ||
-    (hasFocusedTests && test.mode === undefined) ||
-    (testNamePattern && !testNamePattern.test(getTestID(test)));
-
-  if (isSkipped) {
+  if (isTestSkipped(test, getState(), parentSkipped)) {
     await dispatch({name: 'test_skip', test});
     return;
   }
@@ -492,6 +533,7 @@ const _runTestInContext = async (
 
   await dispatch({name: 'test_started', test});
 
+  const testContext = Object.create(null);
   const {afterEach, beforeEach} = getEachHooksForTest(test);
 
   for (const hook of beforeEach) {
@@ -505,8 +547,10 @@ const _runTestInContext = async (
 
   await _callCircusTest(test, testContext);
 
-  for (const hook of afterEach) {
-    await _callCircusHook({hook, test, testContext});
+  if (!setupFailed) {
+    for (const hook of afterEach) {
+      await _callCircusHook({hook, test, testContext});
+    }
   }
 
   // `afterAll` hooks should not affect test status (pass or fail), because if
@@ -525,7 +569,7 @@ const _callCircusHook = async ({
   describeBlock?: Circus.DescribeBlock;
   test?: Circus.TestEntry;
   testContext?: Circus.TestContext;
-}): Promise<void> => {
+}): Promise<boolean> => {
   await dispatch({hook, name: 'hook_start'});
   const dispatchFailure = (error: Circus.Exception) =>
     dispatch({describeBlock, error, hook, name: 'hook_failure', test});
@@ -541,11 +585,14 @@ const _callCircusHook = async ({
     for (const {error} of failures) {
       await dispatchFailure(error);
     }
-    if (failures.length === 0) {
-      await dispatch({describeBlock, hook, name: 'hook_success', test});
+    if (failures.length > 0) {
+      return false;
     }
+    await dispatch({describeBlock, hook, name: 'hook_success', test});
+    return true;
   } catch (error) {
     await dispatchFailure(error);
+    return false;
   }
 };
 
@@ -553,7 +600,7 @@ const _callCircusHook = async ({
 const _callCircusHookForDescribe = async (
   describeBlock: Circus.DescribeBlock,
   hook: Circus.Hook,
-): Promise<void> =>
+): Promise<boolean> =>
   runInTestExecutionContext({hook}, () =>
     _callCircusHook({describeBlock, hook}),
   );

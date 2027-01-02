@@ -112,9 +112,37 @@ For example: A mock function `f` that has been called twice, with the arguments 
 ['arg3', 'arg4'];
 ```
 
+### `mockFn.mock.invocationCallOrder`
+
+An array containing the call order indexes of the mock. Jest indexes the orders of mock calls throughout a test file (1-indexed), so while the array will be emptied when the mock is cleared, reset or restored, the count will not restart from `1`.
+
+```js
+const mockFnA = jest.fn();
+const mockFnB = jest.fn();
+const mockFnC = jest.fn();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [1, 3]
+mockFnB.mock.invocationCallOrder; // [2]
+mockFnC.mock.invocationCallOrder; // []
+
+jest.clearAllMocks();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [4, 6]
+mockFnB.mock.invocationCallOrder; // [5]
+mockFnC.mock.invocationCallOrder; // []
+```
+
 ### `mockFn.mockClear()`
 
-Clears all information stored in the [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts) and [`mockFn.mock.results`](#mockfnmockresults) arrays. Often this is useful when you want to clean up a mocks usage data between two assertions.
+Clears all information stored in [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts), [`mockFn.mock.invocationCallOrder`](#mockfnmockinvocationcallorder), [`mockFn.mock.lastCall`](#mockfnmocklastcall) and [`mockFn.mock.results`](#mockfnmockresults). Often this is useful when you want to clean up a mocks usage data between two assertions.
 
 The [`clearMocks`](configuration#clearmocks-boolean) configuration option is available to clear mocks automatically before each tests.
 

@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {EncodedSourceMap} from '@jridgewell/trace-mapping';
+import type {FileCoverageData} from 'istanbul-lib-coverage';
 import type {
   AggregatedResult,
   Test,
@@ -70,4 +72,33 @@ export type SummaryOptions = {
   width?: number;
   showSeed?: boolean;
   seed?: number;
+};
+
+/**
+ * Coverage of one script. A reporter can get several items for the same script.
+ * All paths are absolute, so another machine has to use the same directories or
+ * replace them. The format can change in any release.
+ */
+export type RawCoverage =
+  | {kind: 'istanbul'; data: FileCoverageData}
+  | {
+      kind: 'v8';
+      /**
+       * `count` is how often tests collected exactly the same coverage.
+       * `functions` stays serialized, because there can be many of them.
+       */
+      results: Array<{count: number; functions: string}>;
+      /** The code of a script that Jest did not transform. */
+      source?: string;
+      transform?: RawCoverageTransform;
+      url: string;
+    }
+  /** A tested script whose source map is broken, so it has no coverage. */
+  | {kind: 'unreadable'; url: string};
+
+export type RawCoverageTransform = {
+  code: string;
+  /** Left out if the source map has the same content, or if it equals `code`. */
+  originalCode?: string;
+  sourceMap?: EncodedSourceMap;
 };
