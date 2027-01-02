@@ -231,7 +231,6 @@ export const processInlineSnapshotsWithBabel = (
   const sourceFile = readFileSync(sourceFilePath, 'utf8');
 
   // TypeScript projects may not have a babel config; make sure they can be parsed anyway.
-  const presets = [require.resolve('babel-preset-current-node-syntax')];
   const plugins: Array<PluginItem> = [];
   if (/\.(?:[cm]?ts|tsx)$/.test(sourceFilePath)) {
     plugins.push([
@@ -252,7 +251,6 @@ export const processInlineSnapshotsWithBabel = (
     ast = parseSync(sourceFile, {
       filename: sourceFilePath,
       plugins,
-      presets,
       root: rootDir,
     });
   } catch (error: any) {
@@ -268,7 +266,6 @@ export const processInlineSnapshotsWithBabel = (
         ast = parseSync(sourceFile, {
           filename: sourceFilePath,
           plugins: [...plugins, jsxSyntaxPlugin],
-          presets,
           root: rootDir,
         });
       } catch {

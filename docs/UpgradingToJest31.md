@@ -21,6 +21,7 @@ Upgrading from an older version? You can see the upgrade guide from v29 to v30 [
 
 - The minimum TypeScript version is now 5.7. Update TypeScript if you use type definitions of Jest or any of its packages.
 - Jest 31 drops support for Node 18, 20 and 25. The supported versions are `^22.22.2 || ^24.15.0 || >=26.0.0`. Ensure your environment is using a compatible Node release before upgrading.
+- `babel-jest` and `babel-preset-jest` need `@babel/core` 7.27 or later, or Babel 8. They no longer add syntax plugins, because these Babel versions parse all the syntax that Node supports. Change `import … assert {…}` to `import … with {…}`, because `assert` now fails even with a Babel plugin for it.
 
 ## Configuration Changes
 

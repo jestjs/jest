@@ -13,12 +13,10 @@ export {
 } from '@babel/core';
 
 import {
-  loadPartialConfig,
   // @ts-expect-error -- Wrong @types/babel__core definition
-  loadPartialConfigSync,
+  loadPartialConfigSync as babelLoadPartialConfigSync,
+  type loadPartialConfig,
 } from '@babel/core';
 
-// Old babel 7 versions didn't have loadPartialConfigSync
-const _loadPartialConfigSync: typeof loadPartialConfig =
-  loadPartialConfigSync ?? loadPartialConfig;
-export {_loadPartialConfigSync as loadPartialConfigSync};
+export const loadPartialConfigSync: typeof loadPartialConfig =
+  babelLoadPartialConfigSync;

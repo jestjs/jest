@@ -13,14 +13,13 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "babel-plugin-jest-hoist": "workspace:*",
-    "babel-preset-current-node-syntax": "^1.2.0"
+    "babel-plugin-jest-hoist": "workspace:*"
   },
   "devDependencies": {
     "@babel/core": "^7.27.4"
   },
   "peerDependencies": {
-    "@babel/core": "^7.11.0 || ^8.0.0-beta.1 || ^8.0.0"
+    "@babel/core": "^7.27.0 || ^8.0.0-beta.1 || ^8.0.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

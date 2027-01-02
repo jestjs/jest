@@ -196,6 +196,29 @@ expect(a).toMatchInlineSnapshot(\`[{ foo: 'one' }, { foo: 'two' }]\`);
   },
 );
 
+test('saveInlineSnapshots() can handle import attributes and top-level await without a babel config', () => {
+  const filename = path.join(dir, 'my.test.mts');
+  const source = (snapshot: string) => `
+import data from './data.json' with {type: 'json'};
+const more: object = await import('./more.json', {with: {type: 'json'}});
+expect([data, more]).toMatchInlineSnapshot(${snapshot});
+`;
+  fs.writeFileSync(filename, source(''));
+
+  saveInlineSnapshots(
+    [
+      {
+        frame: {column: 22, file: filename, line: 4} as Frame,
+        snapshot: '[{}, {}]',
+      },
+    ],
+    dir,
+    null,
+  );
+
+  expect(fs.readFileSync(filename, 'utf8')).toBe(source('`[{}, {}]`'));
+});
+
 test('saveInlineSnapshots() can handle tsx without prettier', () => {
   const filename = path.join(dir, 'my.test.tsx');
   fs.writeFileSync(
