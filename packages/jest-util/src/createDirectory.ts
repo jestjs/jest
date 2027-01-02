@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import * as fs from 'fs';
 
 export default function createDirectory(path: string): void {
   try {

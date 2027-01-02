@@ -561,6 +561,22 @@ const config = defineConfig(
       ],
     },
   },
+  // `graceful-fs` patches `fs` and `process`, which would affect projects that
+  // use `expect` without Jest.
+  {
+    files: [
+      'packages/jest-message-util/**/*',
+      'packages/jest-snapshot/**/*',
+      'packages/jest-snapshot-utils/**/*',
+      'packages/jest-util/**/*',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {message: 'Please use `node:fs` instead.', name: 'graceful-fs'},
+      ],
+    },
+  },
   {
     // the coverage of this file is in a snapshot
     files: ['e2e/coverage-with-projects/packages/client/utils.js'],

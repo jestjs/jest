@@ -32,7 +32,6 @@
     "babel-preset-current-node-syntax": "^1.2.0",
     "chalk": "^4.1.2",
     "expect": "workspace:*",
-    "graceful-fs": "^4.2.11",
     "jest-diff": "workspace:*",
     "jest-matcher-utils": "workspace:*",
     "jest-message-util": "workspace:*",
@@ -45,7 +44,7 @@
     "@babel/preset-react": "^7.27.1",
     "@jest/test-utils": "workspace:*",
     "@types/babel__core": "^7.20.5",
-    "@types/graceful-fs": "^4.1.9",
+    "@types/node": "*",
     "ansi-regex": "^5.0.1",
     "ansi-styles": "^5.2.0",
     "prettier": "^3.0.3"

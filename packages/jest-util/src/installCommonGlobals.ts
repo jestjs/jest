@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import * as fs from 'fs';
 import type {Config} from '@jest/types';
 import createProcessObject from './createProcessObject';
 import deepCyclicCopy from './deepCyclicCopy';
@@ -52,6 +52,16 @@ export default function installCommonGlobals(
     [symbol.for('jest-native-exists-file')]: {
       enumerable: false,
       value: fs.existsSync.bind(fs),
+      writable: false,
+    },
+    [symbol.for('jest-native-make-directory')]: {
+      enumerable: false,
+      value: fs.mkdirSync.bind(fs),
+      writable: false,
+    },
+    [symbol.for('jest-native-unlink-file')]: {
+      enumerable: false,
+      value: fs.unlinkSync.bind(fs),
       writable: false,
     },
     // Getters, as the node environment protects any value defined here from

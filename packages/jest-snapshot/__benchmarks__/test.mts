@@ -56,9 +56,9 @@
  */
 
 import * as assert from 'node:assert';
+import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import fs from 'graceful-fs';
 import {saveSnapshotFile} from '@jest/snapshot-utils';
 import {reportResult} from '../../../benchmarks/reportResult.mts';
 import {sampleJestWallTimes} from '../../../benchmarks/sampleJestWallTimes.mts';

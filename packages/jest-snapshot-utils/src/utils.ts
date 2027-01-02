@@ -5,9 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import chalk from 'chalk';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'graceful-fs';
 import naturalCompare from 'natural-compare-lite';
 import type {Config} from '@jest/types';
 import type {SnapshotData} from './types';

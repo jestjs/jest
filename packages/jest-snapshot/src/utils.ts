@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {readFileSync} from 'node:fs';
 import type {ParseResult, PluginItem} from '@babel/core';
 import type {
   File,
@@ -13,7 +14,6 @@ import type {
   TemplateLiteral,
   TraversalAncestors,
 } from '@babel/types';
-import {readFileSync} from 'graceful-fs';
 import {escapeBacktickString, normalizeNewlines} from '@jest/snapshot-utils';
 import {
   type OptionsReceived as PrettyFormatOptions,

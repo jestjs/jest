@@ -13,10 +13,10 @@
  */
 
 import * as assert from 'node:assert';
+import * as fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Suite} from 'bench-node';
-import fs from 'graceful-fs';
 import {
   formatErrorStack,
   getStackTraceLines,

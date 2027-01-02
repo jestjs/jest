@@ -5,14 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-jest.mock('graceful-fs', () => ({
+jest.mock('fs', () => ({
   ...jest.createMockFromModule<typeof import('fs')>('fs'),
   existsSync: jest.fn().mockReturnValue(true),
 }));
 
 import * as path from 'path';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
+import * as fs from 'fs';
 import {
   SNAPSHOT_GUIDE_LINK,
   SNAPSHOT_VERSION,

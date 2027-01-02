@@ -7,7 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
-import * as fs from 'graceful-fs';
+import * as fs from 'fs';
 import SnapshotState from '../State';
 
 const makeErrorAt = (filename: string, line: number): Error => {

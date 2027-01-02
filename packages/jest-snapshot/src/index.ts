@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {existsSync, unlinkSync} from 'graceful-fs';
+import {existsSync, unlinkSync} from 'node:fs';
 import {isPrimitive} from '@jest/get-type';
 import {EXTENSION, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';

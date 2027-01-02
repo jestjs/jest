@@ -6,12 +6,12 @@
  *
  */
 
+import {readFileSync} from 'fs';
 import {builtinModules} from 'module';
 import * as path from 'path';
 import {stripVTControlCharacters} from 'util';
 import {codeFrameColumns} from '@babel/code-frame';
 import chalk from 'chalk';
-import {readFileSync} from 'graceful-fs';
 import slash from 'slash';
 import tempy from 'tempy';
 import {
@@ -29,7 +29,7 @@ import {
 
 const rootDir = tempy.directory();
 
-jest.mock('graceful-fs', () => ({
+jest.mock('fs', () => ({
   ...jest.requireActual<typeof import('fs')>('fs'),
   readFileSync: jest.fn(),
 }));
