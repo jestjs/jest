@@ -128,6 +128,15 @@ describe('Config', () => {
     });
   });
 
+  test('testMatch', () => {
+    expect(config).type.toBeAssignableFrom({testMatch: '**/*.test.js'});
+    expect(config).type.toBeAssignableFrom({testMatch: ['**/*.test.js']});
+    expect(config).type.toBeAssignableFrom({
+      testMatch: null,
+      testRegex: '\\.test\\.js$',
+    });
+  });
+
   test('runner accepts string', () => {
     expect(config).type.toBeAssignableFrom({
       runner: 'jest-runner',

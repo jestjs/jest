@@ -12,7 +12,6 @@ import {
   type SerializableError,
   type Test,
   type TestEvents,
-  type TestFileEvent,
   type TestResult,
   copyAssertionResult,
 } from '@jest/test-result';
@@ -172,7 +171,8 @@ export default class TestRunner extends EmittingTestRunner {
                 test.context.config,
                 test.context.resolver,
                 this._context,
-                this.#sendMessageToJest,
+                (eventName, args) =>
+                  this.#sendMessageToJest(test, eventName, args),
               ).finally(() => process.off('exit', failOnExit));
             })
             .then(
@@ -261,6 +261,15 @@ export default class TestRunner extends EmittingTestRunner {
               return this.#eventEmitter.emit(event, [
                 testPath,
                 unpackFailureDetails(result),
+                test,
+              ]);
+            }
+            if (event === 'test-case-start') {
+              const [testPath, testCaseStartInfo] = payload;
+              return this.#eventEmitter.emit(event, [
+                testPath,
+                testCaseStartInfo,
+                test,
               ]);
             }
             return this.#eventEmitter.emit(event, payload);
@@ -377,12 +386,27 @@ export default class TestRunner extends EmittingTestRunner {
     });
   }
 
-  #sendMessageToJest: TestFileEvent = async (eventName, args) => {
+  async #sendMessageToJest(
+    test: Test,
+    eventName: keyof TestEvents,
+    args: TestEvents[keyof TestEvents],
+  ): Promise<void> {
     if (eventName === 'test-case-result') {
       const [testPath, result] = args as TestEvents['test-case-result'];
       await this.#eventEmitter.emit('test-case-result', [
         testPath,
         copyAssertionResult(result),
+        test,
+      ]);
+      return;
+    }
+    if (eventName === 'test-case-start') {
+      const [testPath, testCaseStartInfo] =
+        args as TestEvents['test-case-start'];
+      await this.#eventEmitter.emit('test-case-start', [
+        testPath,
+        deepCyclicCopy(testCaseStartInfo, {keepPrototype: false}),
+        test,
       ]);
       return;
     }
@@ -393,7 +417,7 @@ export default class TestRunner extends EmittingTestRunner {
         keepPrototype: false,
       }),
     );
-  };
+  }
 }
 
 class CancelRun extends Error {

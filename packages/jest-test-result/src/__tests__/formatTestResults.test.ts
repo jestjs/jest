@@ -32,6 +32,28 @@ describe('formatTestResults', () => {
     );
   });
 
+  it.each([
+    ['a finished file', {}],
+    ['a file that failed to run', {testExecError: {message: 'failed'}}],
+    ['a skipped file', {skipped: true}],
+  ])('includes the memory usage of %s', (_, testResult) => {
+    const results = {
+      testResults: [
+        {
+          memoryUsage: 1234,
+          numFailingTests: 0,
+          perfStats: {end: 2, runtime: 1, slow: false, start: 1},
+          testResults: [],
+          ...testResult,
+        },
+      ],
+    } as unknown as AggregatedResult;
+
+    expect(
+      formatTestResults(results, undefined, null).testResults[0].memoryUsage,
+    ).toBe(1234);
+  });
+
   it('should mark result status to skipped', () => {
     const skippedAssertion = {
       fullName: 'Pending test',

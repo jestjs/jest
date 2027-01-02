@@ -1241,7 +1241,7 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
       },
       {} as Config.Argv,
     );
@@ -1258,7 +1258,7 @@ describe('testMatch', () => {
       {
         preset: presetPath,
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
       },
       {} as Config.Argv,
     );
@@ -1270,7 +1270,7 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
         testRegex: '.*',
       },
       {} as Config.Argv,
@@ -1309,6 +1309,35 @@ describe('testMatch', () => {
     );
 
     expect(options.testMatch).toEqual(['**/*.js']);
+  });
+
+  it('removes the testMatch of a preset when it is null', async () => {
+    jest.doMock(
+      '/node_modules/test-match-preset/jest-preset.js',
+      () => ({testMatch: ['**/*.js']}),
+      {virtual: true},
+    );
+    (
+      require('jest-resolve') as typeof import('jest-resolve')
+    ).default.findNodeModule = jest.fn((name: string) =>
+      name === 'test-match-preset/jest-preset'
+        ? '/node_modules/test-match-preset/jest-preset.js'
+        : name,
+    );
+
+    const {options} = await normalize(
+      {
+        preset: 'test-match-preset',
+        rootDir: '/root',
+        testMatch: null,
+        testRegex: '.*',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual([]);
+    expect(options.testRegex).toEqual(['.*']);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 });
 
@@ -2504,6 +2533,36 @@ describe('displayName', () => {
     expect(displayName!.name).toBe('project');
     expect(displayName!.color).toMatchSnapshot();
   });
+});
+
+describe('openHandlesTimeout', () => {
+  it.each([0, 1000, 2 ** 31 - 1])('accepts %p', async openHandlesTimeout => {
+    const {options} = await normalize(
+      {openHandlesTimeout, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.openHandlesTimeout).toBe(openHandlesTimeout);
+  });
+
+  // Node would run the timer after 1 ms.
+  it.each([-1, NaN, Infinity, 2 ** 31, null as unknown as number])(
+    'throws for %p',
+    async timeout => {
+      const message = 'must be a number of milliseconds from 0 to 2147483647.';
+      await expect(
+        normalize(
+          {openHandlesTimeout: timeout, rootDir: '/root/'},
+          {} as Config.Argv,
+        ),
+      ).rejects.toThrow(message);
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          openHandlesTimeout: timeout,
+        } as unknown as Config.Argv),
+      ).rejects.toThrow(message);
+    },
+  );
 });
 
 describe('testTimeout', () => {
