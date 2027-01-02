@@ -483,17 +483,9 @@ export const getTestID = (test: Circus.TestEntry): string => {
 const _getError = (
   errors?: Circus.Exception | [Circus.Exception | undefined, Circus.Exception],
 ): Error => {
-  let error;
-  let asyncError;
-
-  if (Array.isArray(errors)) {
-    error = errors[0];
-    asyncError = errors[1];
-  } else {
-    error = errors;
-    // eslint-disable-next-line unicorn/error-message
-    asyncError = new Error();
-  }
+  const [error, asyncError] = Array.isArray(errors)
+    ? errors
+    : [errors, undefined];
 
   if (error instanceof UnhandledPromiseRejection) {
     const cause = _getError([error.cause, asyncError]);
@@ -507,12 +499,13 @@ const _getError = (
     return error;
   }
 
-  if (asyncError) {
-    const message = `thrown: ${prettyFormat(error, {maxDepth: 3})}`;
-    return new Error(message, {cause: asyncError});
-  }
-
-  return new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
+  const thrown = new Error(`thrown: ${prettyFormat(error, {maxDepth: 3})}`);
+  // Point at the test or hook instead of at this function. `asyncError` can't
+  // be returned with the message added, because the attempts of a test share it.
+  const stack = typeof asyncError?.stack === 'string' ? asyncError.stack : '';
+  const firstFrame = stack.indexOf('\n    at ');
+  thrown.stack = `${thrown}${firstFrame === -1 ? '' : stack.slice(firstFrame)}`;
+  return thrown;
 };
 
 export const isNestedDescribe = (
