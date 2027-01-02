@@ -52,6 +52,18 @@ Without a transformer there is no source map, so a stack frame shows the name V8
 
 A config that already sets `transform` is unaffected, except that a `'babel-jest'` entry now resolves from your project, so `babel-jest` must be installed there.
 
+### `coverageProvider` defaults to `v8`
+
+Coverage is collected with V8's built-in coverage unless you say otherwise. V8 and Istanbul count branches and functions differently, so expect your numbers to move, and review your `coverageThreshold` values. `/* istanbul ignore next */` comments do nothing with this provider; use `/* c8 ignore next */`.
+
+To keep the Jest 30 behavior:
+
+```js title="jest.config.js"
+module.exports = {
+  coverageProvider: 'babel',
+};
+```
+
 ### TypeScript config files
 
 Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer uses `ts-node` when Node.js can't load the file, and `ts-node` and `esbuild-register` are no longer built in. If your config fails to load, first try to change it so that Node.js can run it:

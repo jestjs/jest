@@ -135,8 +135,7 @@ describe('init', () => {
           string,
           unknown
         >;
-        // should modify when the default coverageProvider will be changed to "v8"
-        expect(evaluatedConfig).toEqual({});
+        expect(evaluatedConfig).toEqual({coverageProvider: 'babel'});
       });
 
       it('should create configuration for {coverageProvider: "v8"}', async () => {
@@ -149,8 +148,7 @@ describe('init', () => {
           string,
           unknown
         >;
-        // should modify when the default coverageProvider will be changed to "v8"
-        expect(evaluatedConfig).toEqual({coverageProvider: 'v8'});
+        expect(evaluatedConfig).toEqual({});
       });
 
       it('should create configuration for {environment: "jsdom"}', async () => {

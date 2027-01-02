@@ -2804,7 +2804,7 @@ it.each(['50MB2', '-1GB', '150%', '1.5', '0.001KB', '0.000000000001%'])(
 
 describe('coverageProvider', () => {
   it.each([
-    [undefined, 'babel'],
+    [undefined, 'v8'],
     ['babel', 'babel'],
     ['v8', 'v8'],
   ] as const)('accepts %p', async (coverageProvider, expected) => {

@@ -3,7 +3,8 @@
     "collectCoverageFrom": [
       "*.js"
     ],
-    "transform": {},
-    "testEnvironment": "node"
+    "coverageProvider": "babel",
+    "testEnvironment": "node",
+    "transform": {}
   }
 }

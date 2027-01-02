@@ -11,6 +11,7 @@
     "coveragePathIgnorePatterns": [
       "ExcludedFromCoverage"
     ],
+    "coverageProvider": "babel",
     "testEnvironment": "node",
     "transform": {
       "\\.js$": [

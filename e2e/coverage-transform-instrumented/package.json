@@ -1,20 +1,21 @@
 {
   "jest": {
+    "coverageProvider": "babel",
+    "moduleFileExtensions": [
+      "js"
+    ],
     "rootDir": "./",
+    "testEnvironment": "node",
+    "testRegex": "/__tests__/.*\\.(js)$",
     "transform": {
       "\\.(js)$": "<rootDir>/preprocessor.js"
     },
-    "testRegex": "/__tests__/.*\\.(js)$",
-    "testEnvironment": "node",
     "transformIgnorePatterns": [
       "jest-circus",
       "jest-each",
       "jest-environment-node",
       "jest-jasmine2",
       "jest-runner"
-    ],
-    "moduleFileExtensions": [
-      "js"
     ]
   },
   "babel": {
