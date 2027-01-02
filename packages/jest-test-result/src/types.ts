@@ -147,6 +147,8 @@ export type FormattedTestResult = {
   startTime: number;
   endTime: number;
   coverage: unknown;
+  /** Bytes of heap in use after the test file, with `logHeapUsage`. */
+  memoryUsage?: number;
   assertionResults: Array<FormattedAssertionResult>;
   retriedSetups?: Array<RetriedSetup>;
 };
