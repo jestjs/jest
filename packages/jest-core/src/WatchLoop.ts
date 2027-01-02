@@ -161,7 +161,7 @@ export default class WatchLoop {
       return;
     }
 
-    // The user stopped the run, so do not start another one right after it.
+    // Do not start another run right after a cancelled one.
     this._hasChangesDuringRun = false;
     void this._testWatcher.setState({interrupted: true});
   }
