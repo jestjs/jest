@@ -22,24 +22,31 @@ export default function addReporterPathToError(
     return new Error(`${description}\n${details}`, {cause: error});
   }
 
+  const originalMessage: unknown = error.message;
+  const details =
+    typeof originalMessage === 'string'
+      ? originalMessage
+      : inspect(originalMessage);
   // A failed import is cached, so the next run in watch mode gets the same error.
-  if (error.message.startsWith(description)) {
+  if (details.startsWith(description)) {
     return error;
   }
 
-  const message = `${description}\n${error.message}`;
-  if (Reflect.set(error, 'message', message)) {
+  const message = `${description}\n${details}`;
+  const isMessageSet = Reflect.set(error, 'message', message);
+  const stack = typeof error.stack === 'string' ? error.stack : undefined;
+  if (isMessageSet) {
     // The stack has the old message if something read it before.
-    if (error.stack && !error.stack.includes(description)) {
-      error.stack = `Error: ${description}\n${error.stack}`;
+    if (stack && !stack.includes(description)) {
+      error.stack = `Error: ${description}\n${stack}`;
     }
     return error;
   }
 
   // The message of some errors is read-only.
   const copy = new Error(message, {cause: error});
-  if (error.stack) {
-    copy.stack = `Error: ${description}\n${error.stack}`;
+  if (stack) {
+    copy.stack = `Error: ${description}\n${stack}`;
   }
   return copy;
 }

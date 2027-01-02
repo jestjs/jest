@@ -51,6 +51,21 @@ test.each([
 });
 
 test.each([
+  [{message: 42}, '42'],
+  [{message: undefined}, 'undefined'],
+  [{message: Symbol('failed')}, 'Symbol(failed)'],
+  [{message: 'failed', stack: 42}, 'failed'],
+])('adds the path to an error with %p', (properties, details) => {
+  const error = Object.assign(new Error('original'), properties);
+
+  expect(addReporterPathToError(error, '/reporter.js')).toBe(error);
+
+  expect(stripVTControlCharacters(error.message)).toBe(
+    `${description}\n${details}`,
+  );
+});
+
+test.each([
   ['failed', 'failed'],
   [42, '42'],
   [undefined, 'undefined'],
