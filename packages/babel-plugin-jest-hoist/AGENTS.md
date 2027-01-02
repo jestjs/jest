@@ -13,6 +13,7 @@ The whole plugin is one file: `src/index.ts`. It moves calls to the functions in
 
 - `post` sees the output of the other plugins. An `import`, a `const` or a `let` can be a `var` by then. A `var` that is read above its assignment is `undefined`, where a `const` or a `let` throws and an import already has its value. Check a change with ES module output and with CommonJS output, and with `const` compiled to `var`.
 - Calls nest. A mock factory, or a statement that moves, can hold another hoisted call or a variable that another factory uses.
+- `post` visits only the nodes that hold a hoisted node. Code that adds to `hoistedJestGetters` or `hoistedVariables` also calls `recordHoistedNode` with the path, or `post` skips that node without an error.
 
 ## A pattern the plugin can't handle gets a clear error
 

@@ -42,9 +42,17 @@ export type Status = AssertionResult['status'];
 
 export type AssertionResult = TestResult.AssertionResult;
 
+export type RetriedSetup = TestResult.RetriedSetup;
+
 export type FormattedAssertionResult = Pick<
   AssertionResult,
-  'ancestorTitles' | 'fullName' | 'location' | 'status' | 'title' | 'duration'
+  | 'ancestorTitles'
+  | 'duration'
+  | 'failedAttempts'
+  | 'fullName'
+  | 'location'
+  | 'status'
+  | 'title'
 > & {
   failureMessages: AssertionResult['failureMessages'] | null;
 };
@@ -114,6 +122,7 @@ export type TestResult = {
     slow: boolean;
     start: number;
   };
+  retriedSetups?: Array<RetriedSetup>;
   skipped: boolean;
   snapshot: {
     added: number;
@@ -138,7 +147,10 @@ export type FormattedTestResult = {
   startTime: number;
   endTime: number;
   coverage: unknown;
+  /** Bytes of heap in use after the test file, with `logHeapUsage`. */
+  memoryUsage?: number;
   assertionResults: Array<FormattedAssertionResult>;
+  retriedSetups?: Array<RetriedSetup>;
 };
 
 export type FormattedTestResults = {
@@ -188,9 +200,20 @@ export type SnapshotSummary = {
   updated: number;
 };
 
+/** Options for one file, for the runner. */
+export type TestFileOptions = {
+  [option: string]: unknown;
+  /**
+   * Replaces `testNamePattern` from the global config for this file. An empty
+   * string selects every test.
+   */
+  testNamePattern?: string;
+};
+
 export type Test = {
   context: TestContext;
   duration?: number;
+  options?: TestFileOptions;
   path: string;
 };
 
@@ -206,8 +229,16 @@ export type TestEvents = {
   'test-file-start': [Test];
   'test-file-success': [Test, TestResult];
   'test-file-failure': [Test, SerializableError];
-  'test-case-start': [string, Circus.TestCaseStartInfo];
-  'test-case-result': [string, TestCaseResult];
+  /**
+   * A runner should add the test that it was asked to run. The path doesn't say
+   * which project a test case belongs to if its file is in more than one.
+   */
+  'test-case-start': [string, Circus.TestCaseStartInfo, Test?];
+  /**
+   * A runner should add the test that it was asked to run. The path doesn't say
+   * which project a test case belongs to if its file is in more than one.
+   */
+  'test-case-result': [string, TestCaseResult, Test?];
 };
 
 export type TestFileEvent<T extends keyof TestEvents = keyof TestEvents> = (

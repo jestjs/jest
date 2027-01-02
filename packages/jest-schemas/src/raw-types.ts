@@ -333,7 +333,11 @@ export const InitialOptions = Type.Partial(
     testEnvironmentOptions: Type.Record(Type.String(), Type.Unknown()),
     testFailureExitCode: Type.Integer(),
     testLocationInResults: Type.Boolean(),
-    testMatch: Type.Union([Type.String(), Type.Array(Type.String())]),
+    testMatch: Type.Union([
+      Type.String(),
+      Type.Array(Type.String()),
+      Type.Null(),
+    ]),
     testNamePattern: Type.String(),
     testPathIgnorePatterns: Type.Array(Type.String()),
     testRegex: Type.Union([Type.String(), Type.Array(Type.String())]),
