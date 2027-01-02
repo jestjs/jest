@@ -93,8 +93,9 @@ describe('stringify()', () => {
     for (let i = 0; i < 10; i += 1) {
       small.b[i] = 'test';
     }
-
-    expect(stringify(big)).toBe(prettyFormat(big, {maxDepth: 1, min: true}));
+  
+    // maxWidth now caps large objects.
+    expect(stringify(big)).toBe(prettyFormat(big, {maxDepth: 10, maxWidth: 10, min: true}));
     expect(stringify(small)).toBe(prettyFormat(small, {min: true}));
   });
 
