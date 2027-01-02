@@ -151,6 +151,7 @@ const groupOptions = (
     lastCommit: options.lastCommit,
     listTests: options.listTests,
     logHeapUsage: options.logHeapUsage,
+    logImportDurations: options.logImportDurations,
     maxConcurrency: options.maxConcurrency,
     maxWorkers: options.maxWorkers,
     noSCM: undefined,

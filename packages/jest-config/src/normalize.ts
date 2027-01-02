@@ -1174,6 +1174,7 @@ export default async function normalize(
       case 'lastCommit':
       case 'listTests':
       case 'logHeapUsage':
+      case 'logImportDurations':
       case 'maxConcurrency':
       case 'id':
       case 'noStackTrace':
@@ -1458,6 +1459,10 @@ export default async function normalize(
 
   if (!newOptions.logHeapUsage) {
     newOptions.logHeapUsage = false;
+  }
+
+  if (!newOptions.logImportDurations) {
+    newOptions.logImportDurations = false;
   }
 
   if (argv.shard) {

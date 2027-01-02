@@ -16,6 +16,7 @@ import {pluralize} from 'jest-util';
 import BaseReporter from './BaseReporter';
 import formatTestPath from './formatTestPath';
 import getResultHeader from './getResultHeader';
+import getSlowestImports from './getSlowestImports';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
 import printDisplayName from './printDisplayName';
@@ -87,6 +88,13 @@ export default class SummaryReporter extends BaseReporter {
     this._printSummary(aggregatedResults, this._globalConfig);
     this._printFlakyTests(aggregatedResults, this._globalConfig);
     this._printSnapshotSummary(aggregatedResults.snapshot, this._globalConfig);
+
+    const {importDurations} = aggregatedResults;
+    if (importDurations && Object.keys(importDurations).length > 0) {
+      this.log(
+        `${getSlowestImports(importDurations, this._globalConfig.rootDir)}\n`,
+      );
+    }
 
     let message = getSummary(aggregatedResults, {
       estimatedTime: this._estimatedTime,

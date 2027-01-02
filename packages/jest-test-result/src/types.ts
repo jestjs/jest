@@ -68,6 +68,8 @@ export type AggregatedResultWithoutCoverage = {
   numRuntimeErrorTestSuites: number;
   numTotalTests: number;
   numTotalTestSuites: number;
+  /** The sum over all test files, with `--logImportDurations`. */
+  importDurations?: ImportDurations;
   openHandles: Array<Error>;
   snapshot: SnapshotSummary;
   startTime: number;
@@ -91,6 +93,18 @@ export type Suite = {
   tests: Array<AssertionResult>;
 };
 
+/** By the path of the module, in milliseconds. */
+export type ImportDurations = Record<
+  string,
+  {
+    /** How many times the module was loaded. */
+    count: number;
+    /** Without the modules that it loaded. */
+    selfTime: number;
+    totalTime: number;
+  }
+>;
+
 export type TestCaseResult = AssertionResult & {startedAt?: number | null};
 
 export type TestResult = {
@@ -103,6 +117,8 @@ export type TestResult = {
    */
   failing?: boolean;
   failureMessage?: string | null;
+  /** With `--logImportDurations`. Reporters get it in `onTestFileResult`. */
+  importDurations?: ImportDurations;
   leaks: boolean;
   memoryUsage?: number;
   numFailingTests: number;
@@ -152,6 +168,7 @@ export type FormattedTestResult = {
 };
 
 export type FormattedTestResults = {
+  importDurations?: ImportDurations;
   coverageMap?: CoverageMap | null | undefined;
   numFailedTests: number;
   numFailedTestSuites: number;

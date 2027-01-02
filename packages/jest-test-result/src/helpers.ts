@@ -121,6 +121,18 @@ export const addResult = (
     aggregatedResults.numPassedTestSuites++;
   }
 
+  if (testResult.importDurations) {
+    const sums = (aggregatedResults.importDurations ??= {});
+    for (const [modulePath, duration] of Object.entries(
+      testResult.importDurations,
+    )) {
+      const sum = (sums[modulePath] ??= {count: 0, selfTime: 0, totalTime: 0});
+      sum.count += duration.count;
+      sum.selfTime += duration.selfTime;
+      sum.totalTime += duration.totalTime;
+    }
+  }
+
   // Snapshot data
   if (testResult.snapshot.added) {
     aggregatedResults.snapshot.filesAdded++;

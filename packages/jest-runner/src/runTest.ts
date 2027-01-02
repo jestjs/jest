@@ -379,6 +379,11 @@ async function runTestInternal(
       }
     }
 
+    const importDurations = runtime.getImportDurations();
+    if (importDurations) {
+      result.importDurations = importDurations;
+    }
+
     if (globalConfig.logHeapUsage) {
       globalThis.gc?.();
 

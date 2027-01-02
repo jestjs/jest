@@ -33,6 +33,7 @@ const DEFAULT_GLOBAL_CONFIG: Config.GlobalConfig = {
   lastCommit: false,
   listTests: false,
   logHeapUsage: false,
+  logImportDurations: false,
   maxConcurrency: 5,
   maxWorkers: 2,
   noSCM: undefined,

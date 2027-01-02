@@ -208,7 +208,13 @@ For example, the barrel of `@mui/icons-material` version 5 loads more than 10,00
 | 1 test file   | 0.5 s         | 1.4 s         |
 | 24 test files | 1 s           | 3 s           |
 
-To find out if this affects a test, log the number of modules that it loads. This works in test files that run as CommonJS, which is the default:
+To find the modules that take the longest to load, pass [`--logImportDurations`](CLI.md#--logimportdurations):
+
+```bash
+jest --logImportDurations
+```
+
+To find out how many modules a test loads, log their number. This works in test files that run as CommonJS, which is the default:
 
 ```js
 test('number of loaded modules', () => {

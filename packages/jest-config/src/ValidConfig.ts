@@ -95,6 +95,7 @@ export const initialOptions: Required<Config.InitialOptions> = {
   lastCommit: false,
   listTests: false,
   logHeapUsage: true,
+  logImportDurations: true,
   maxConcurrency: 5,
   maxWorkers: '50%',
   moduleDirectories: ['node_modules'],

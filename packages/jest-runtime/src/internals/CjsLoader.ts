@@ -7,6 +7,7 @@
 
 import * as path from 'node:path';
 import type {JestEnvironment, Module} from '@jest/environment';
+import type {ImportTimer} from './ImportTimer';
 import type {MockState} from './MockState';
 import {
   CjsParseError,
@@ -36,6 +37,8 @@ export interface CjsLoaderOptions {
   environment: JestEnvironment;
   coreModule: CoreModuleProvider;
   executor: ModuleExecutor;
+  /** Only set with `--logImportDurations`. */
+  importTimer?: ImportTimer;
   requireEsm: <T>(
     modulePath: string,
     requiredFrom: string,
@@ -55,6 +58,7 @@ export class CjsLoader {
   private readonly environment: JestEnvironment;
   private readonly coreModule: CoreModuleProvider;
   private readonly executor: ModuleExecutor;
+  private readonly importTimer: ImportTimer | undefined;
   private readonly requireEsm: <T>(
     modulePath: string,
     requiredFrom: string,
@@ -73,6 +77,7 @@ export class CjsLoader {
     this.environment = options.environment;
     this.coreModule = options.coreModule;
     this.executor = options.executor;
+    this.importTimer = options.importTimer;
     this.requireEsm = options.requireEsm;
     this.testState = options.testState;
     this.logFormattedReferenceError = options.logFormattedReferenceError;
@@ -122,7 +127,7 @@ export class CjsLoader {
     // On Node 24.9+ we can require() ESM natively. On older Node, fall
     // through to the CJS path so a configured transform can convert it.
     if (supportsSyncEvaluate && this.resolution.shouldLoadAsEsm(modulePath)) {
-      const exports = this.requireEsm<T>(
+      const exports = this.loadEsm<T>(
         modulePath,
         from,
         isRequireActual,
@@ -274,7 +279,7 @@ export class CjsLoader {
     if (supportsSyncEvaluate) {
       let exports: T;
       try {
-        exports = this.requireEsm<T>(
+        exports = this.loadEsm<T>(
           modulePath,
           from,
           isRequireActual,
@@ -300,7 +305,61 @@ export class CjsLoader {
     throw parseError;
   }
 
+  // V8 evaluates the imports of an ES module, so the time includes them.
+  private loadEsm<T>(
+    modulePath: string,
+    from: string,
+    isRequireActual: boolean,
+    moduleName: string | undefined,
+    isManualMock: boolean,
+  ): T {
+    const load = () =>
+      this.requireEsm<T>(
+        modulePath,
+        from,
+        isRequireActual,
+        moduleName,
+        isManualMock,
+      );
+
+    return this.importTimer &&
+      !this.registries.getEsmRequireCacheEntry(modulePath)
+      ? this.importTimer.time(modulePath, load)
+      : load();
+  }
+
   loadModule(
+    localModule: InitialModule,
+    from: string,
+    moduleName: string | undefined,
+    modulePath: string,
+    options: TransformOptions | undefined,
+    moduleRegistry: ModuleRegistry,
+  ): void {
+    if (this.importTimer && !options?.isInternalModule) {
+      this.importTimer.time(modulePath, () =>
+        this.executeModule(
+          localModule,
+          from,
+          moduleName,
+          modulePath,
+          options,
+          moduleRegistry,
+        ),
+      );
+      return;
+    }
+    this.executeModule(
+      localModule,
+      from,
+      moduleName,
+      modulePath,
+      options,
+      moduleRegistry,
+    );
+  }
+
+  private executeModule(
     localModule: InitialModule,
     from: string,
     moduleName: string | undefined,

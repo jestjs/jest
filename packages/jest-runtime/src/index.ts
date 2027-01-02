@@ -12,7 +12,11 @@ import slash from 'slash';
 import type {JestEnvironment} from '@jest/environment';
 import {EXTENSION as SnapshotExtension} from '@jest/snapshot-utils';
 import type {SourceMapRegistry} from '@jest/source-map';
-import type {TestContext, V8CoverageResult} from '@jest/test-result';
+import type {
+  ImportDurations,
+  TestContext,
+  V8CoverageResult,
+} from '@jest/test-result';
 import {
   type ScriptTransformer,
   type ShouldInstrumentOptions,
@@ -34,6 +38,7 @@ import {CjsExportsCache} from './internals/CjsExportsCache';
 import {CjsLoader} from './internals/CjsLoader';
 import {EsmLoader} from './internals/EsmLoader';
 import {FileCache} from './internals/FileCache';
+import {ImportTimer} from './internals/ImportTimer';
 import {JestGlobals} from './internals/JestGlobals';
 import {MockState, generateMock} from './internals/MockState';
 import {
@@ -144,6 +149,7 @@ const getModuleNameMapper = (config: Config.ProjectConfig) => {
 
 export default class Runtime {
   private readonly fileCache: FileCache;
+  private readonly importTimer: ImportTimer | undefined;
   private readonly _config: Config.ProjectConfig;
   private readonly _coverageOptions: ShouldInstrumentOptions;
   private readonly _environment: JestEnvironment;
@@ -188,6 +194,9 @@ export default class Runtime {
     );
     this._moduleMocker = this._environment.moduleMocker;
     this._testPath = testPath;
+    this.importTimer = globalConfig.logImportDurations
+      ? new ImportTimer()
+      : undefined;
     this.testState = new TestState(msg =>
       this._logFormattedReferenceError(msg),
     );
@@ -316,6 +325,7 @@ export default class Runtime {
       coreModule: this.coreModule,
       environment: this._environment,
       executor: this.executor,
+      importTimer: this.importTimer,
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       registries: this.registries,
@@ -751,6 +761,14 @@ export default class Runtime {
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
     return this.v8Coverage.getResult();
+  }
+
+  /** Undefined without `--logImportDurations`. */
+  getImportDurations(): ImportDurations | undefined {
+    const durations = this.importTimer?.getDurations();
+    // Nothing imports the test file.
+    delete durations?.[this._testPath];
+    return durations;
   }
 
   getSourceMaps(): SourceMapRegistry {

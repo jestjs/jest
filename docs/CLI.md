@@ -296,6 +296,25 @@ Lists all test files that Jest will run given the arguments, and exits.
 
 Logs the heap usage after every test. Useful to debug memory leaks. Use together with `--runInBand` and `--expose-gc` in node.
 
+### `--logImportDurations`
+
+Logs the ten modules that took the longest to load, summed over all test files. Useful to find imports that slow down the tests:
+
+```
+Slowest imports (10 of 1204 modules, summed over all test files)
+      Total       Self      Loads  Module
+    3.854 s    0.097 s          5  src/icons/index.js
+    1.657 s    0.078 s         10  node_modules/lodash-es/lodash.js
+```
+
+- `Total` includes the modules that the module loaded, and `Self` doesn't. A module that several others import counts for the one that loaded it first.
+- `Loads` is how many times the module was loaded. Each test file loads its imports again.
+- The times include transforming the modules, so the first run after clearing the cache shows longer times.
+- The sums can be longer than the run, because workers run in parallel.
+- Modules loaded with `import` in [native ES modules](ECMAScriptModules.md) are not listed. An ES module loaded with `require()` is, with the time of all its imports.
+
+With [`--json`](#--json), the output has all modules, in milliseconds: `"importDurations": {"/app/src/icons/index.js": {"count": 5, "selfTime": 97.1, "totalTime": 3854.2}}`. Custom reporters get the same for each test file in `onTestFileResult`, as `testResult.importDurations`.
+
 ### `--maxConcurrency=<num>`
 
 Prevents Jest from executing more than the specified amount of tests at the same time. Only affects tests that use `test.concurrent`.
