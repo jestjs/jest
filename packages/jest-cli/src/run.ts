@@ -80,9 +80,8 @@ export async function buildArgv(
 ): Promise<Config.Argv> {
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
   const {args: argvWithoutCount, bail, error} = takeBailCount(rawArgv);
-  const argv: Config.Argv =
-    (error ? null : parseValidArgv(argvWithoutCount)) ??
-    (await parseWithYargs(argvWithoutCount, error));
+  let argv = error ? null : parseValidArgv(argvWithoutCount);
+  argv ??= await parseWithYargs(argvWithoutCount, error);
 
   // Not after `--no-bail`.
   if (bail !== undefined && argv.bail) {

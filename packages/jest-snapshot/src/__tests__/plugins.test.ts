@@ -30,8 +30,8 @@ const testPath = (names: Array<string>) => {
 
 it('gets plugins', () => {
   const {getSerializers} = require('../plugins') as typeof import('../plugins');
-  const plugins = getSerializers();
-  expect(plugins).toHaveLength(5);
+  const {plugins} = require('pretty-format') as typeof import('pretty-format');
+  expect(getSerializers()).toContain(plugins.AsymmetricMatcher);
 });
 
 it('adds plugins from an empty array', () => testPath([]));

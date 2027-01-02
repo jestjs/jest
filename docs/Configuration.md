@@ -1894,6 +1894,16 @@ export default class MyRunner extends CallbackTestRunner {
 }
 ```
 
+A runner can also support these optional features:
+
+- `test.options` has the options for one file in `tests`. `jest-runner` supports `testNamePattern`, a string that replaces [`--testNamePattern`](CLI.md#--testnamepatternregex) for that file. An empty string selects every test in the file.
+- `context.runOptions` has options for the runner that apply to one run. `context` is the second argument to the constructor. These are not the `options` that `runTests` gets as its last argument, which has `serial`. `jest-runner` doesn't use `context.runOptions`.
+- `operations` is a property of the runner. It has the functions, by name, that do something with files other than running them. Each function gets the same `tests`, `watcher` and `options` arguments as `runTests`, and returns a promise. Use arrow functions if they need the runner, because `this` can be the `operations` object. To check if a runner supports an operation, check that `runner.operations?.[name]` is set.
+
+If a runner sends the values in `test.options` or `context.runOptions` to a worker, they have to be serializable.
+
+Jest itself doesn't set `test.options` or `context.runOptions` yet, and doesn't call any `operations`. A runner that extends or wraps another runner can use them.
+
 If you need to restrict your test-runner to only run in serial rather than being executed in parallel your class should have the property `isSerial` to be set as `true`.
 
 ### `setupFiles` \[array]
