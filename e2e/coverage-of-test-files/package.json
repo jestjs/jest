@@ -1,0 +1,14 @@
+{
+  "name": "coverage-of-test-files",
+  "private": true,
+  "jest": {
+    "collectCoverage": true,
+    "coverageReporters": [
+      "none"
+    ],
+    "reporters": [
+      "<rootDir>/reporter.js"
+    ],
+    "testEnvironment": "node"
+  }
+}

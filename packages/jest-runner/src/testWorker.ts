@@ -19,6 +19,7 @@ import {separateMessageFromStack} from 'jest-message-util';
 import {type default as Resolver, preloadResolver} from 'jest-resolve';
 import Runtime from 'jest-runtime';
 import {messageParent} from 'jest-worker';
+import {packCoverage} from './coverageMessages';
 import runTest from './runTest';
 import type {ErrorWithCode, TestRunnerSerializedContext} from './types';
 import {
@@ -67,6 +68,8 @@ const formatError = (error: string | ErrorWithCode): SerializableError => {
     type: 'Error',
   };
 };
+
+const sentCoverageIds = new Set<string>();
 
 const resolvers = new Map<string, Resolver>();
 const getResolver = (config: Config.ProjectConfig) => {
@@ -125,7 +128,7 @@ export async function worker({
       },
       sendMessageToJest,
     );
-    return packTestResult(testResult);
+    return packCoverage(packTestResult(testResult), sentCoverageIds);
   } catch (error: any) {
     throw formatError(error);
   }

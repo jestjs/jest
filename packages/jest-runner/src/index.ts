@@ -23,6 +23,7 @@ import {
   type PromiseWithCustomMessage,
   Worker,
 } from 'jest-worker';
+import {unpackCoverage} from './coverageMessages';
 import runTest from './runTest';
 import type {SerializableResolver} from './testWorker';
 import {
@@ -220,6 +221,7 @@ export default class TestRunner extends EmittingTestRunner {
     if (worker.getStderr()) worker.getStderr().pipe(process.stderr);
 
     const mutex = pLimit(this._globalConfig.maxWorkers);
+    const receivedCoverage = new Map<string, string>();
     let hasListenerFailed = false;
 
     // Send test suites to workers continuously instead of all at once to track
@@ -279,7 +281,7 @@ export default class TestRunner extends EmittingTestRunner {
       const onSuccess = (result: TestResult) =>
         this.#eventEmitter.emit('test-file-success', [
           test,
-          unpackTestResult(result),
+          unpackCoverage(unpackTestResult(result), receivedCoverage),
         ]);
       const onFailure = async (error: SerializableError) => {
         // The workers have ended, so a file that was about to start can't run.
