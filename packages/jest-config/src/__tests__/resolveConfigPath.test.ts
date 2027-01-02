@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
+import * as fs from 'graceful-fs';
 import {cleanup, writeFiles} from '../../../../e2e/Utils';
 import {JEST_CONFIG_EXT_ORDER} from '../constants';
 import resolveConfigPath from '../resolveConfigPath';
@@ -214,3 +215,55 @@ describe.each(pickPairsWithSameOrder(JEST_CONFIG_EXT_ORDER))(
     });
   },
 );
+
+describe('symbolic links', () => {
+  // A junction needs an absolute target, but no extra rights on Windows.
+  const linkDirectory = (target: string, link: string) =>
+    fs.symlinkSync(path.resolve(DIR, target), path.join(DIR, link), 'junction');
+
+  test('finds the config in a linked directory', () => {
+    writeFiles(DIR, {
+      'real/jest.config.js': '',
+      'real/main.js': '',
+      'real/package.json': JSON.stringify({main: 'main.js'}),
+    });
+    linkDirectory('real', 'link');
+
+    expect(resolveConfigPath('link', DIR)).toBe(
+      path.join(DIR, 'link', 'jest.config.js'),
+    );
+  });
+
+  test('throws for a link without a target', () => {
+    writeFiles(DIR, {'package.json': '{}'});
+    linkDirectory('missing', 'link');
+
+    expect(() => resolveConfigPath('link', DIR)).toThrow(
+      NO_ROOT_DIR_ERROR_PATTERN,
+    );
+  });
+
+  test('throws when the "jest" key is a path to a linked directory', () => {
+    writeFiles(DIR, {
+      'package.json': JSON.stringify({jest: './link'}),
+      'real/package.json': '{}',
+    });
+    linkDirectory('real', 'link');
+
+    expect(() => resolveConfigPath('.', DIR)).toThrow(
+      /Jest expects the string configuration to point to a file, but .* not\./,
+    );
+  });
+
+  (process.platform === 'win32' ? test.skip : test)(
+    'keeps the path of a linked config file',
+    () => {
+      writeFiles(DIR, {'package.json': '{}', 'real/jest.config.js': ''});
+      const link = path.join(DIR, 'jest.config.js');
+      fs.symlinkSync(path.join(DIR, 'real', 'jest.config.js'), link);
+
+      expect(resolveConfigPath('jest.config.js', DIR)).toBe(link);
+      expect(resolveConfigPath('.', DIR)).toBe(link);
+    },
+  );
+});

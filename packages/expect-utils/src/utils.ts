@@ -16,7 +16,18 @@ import {
   isImmutableUnorderedKeyed,
   isImmutableUnorderedSet,
 } from './immutableUtils';
-import {equals, isA} from './jasmineUtils';
+import {
+  blobKeys,
+  bufferBytes,
+  equalBytes,
+  equals,
+  isA,
+  isDetached,
+  keys,
+  readProperty,
+  unreadable,
+  viewBytes,
+} from './jasmineUtils';
 import type {Tester} from './types';
 
 type GetPath = {
@@ -44,18 +55,10 @@ const hasPropertyInObject = (object: object, key: string | symbol): boolean => {
   );
 };
 
-// Retrieves an object's keys for evaluation by getObjectSubset.  This evaluates
-// the prototype chain for string keys but not for non-enumerable symbols.
-// (Otherwise, it could find values such as a Set or Map's Symbol.toStringTag,
-// with unexpected results.)
-export const getObjectKeys = (object: object): Array<string | symbol> => {
-  return [
-    ...Object.keys(object),
-    ...Object.getOwnPropertySymbols(object).filter(
-      s => Object.getOwnPropertyDescriptor(object, s)?.enumerable,
-    ),
-  ];
-};
+// Retrieves an object's keys for evaluation by getObjectSubset. Leaves out
+// non-enumerable symbols, such as the `Symbol.toStringTag` of a Set or Map.
+export const getObjectKeys = (object: object): Array<string | symbol> =>
+  keys(object);
 
 export const getPath = (
   object: Record<string, any>,
@@ -141,9 +144,31 @@ export const getObjectSubset = (
           );
         }
       }
+      for (const key of getObjectKeys(subset)) {
+        if (!isIndex(key) && hasPropertyInObject(object, key)) {
+          Reflect.set(
+            trimmed,
+            key,
+            getObjectSubset(
+              Reflect.get(object, key),
+              Reflect.get(subset, key),
+              customTesters,
+              seenReferences,
+            ),
+          );
+        }
+      }
       return trimmed;
     }
+  } else if (isBinaryData(object) && isBinaryData(subset)) {
+    // Binary data is compared as a whole value, so it has no subset to print.
+    // Data that matches can still have another class - a `Buffer` and a
+    // `Uint8Array` - which prints as a difference, so report the expected
+    // value for data that matches. A subset that is not binary data picks
+    // properties instead, and is trimmed below like any other object.
+    return equals(object, subset, customTesters) ? subset : object;
   } else if (object instanceof Date) {
+    // A date is compared as a whole value, so it has no subset to print.
     return object;
   } else if (isObject(object) && isObject(subset)) {
     // The same object can be compared with several subsets, which pick different
@@ -172,9 +197,13 @@ export const getObjectSubset = (
         continue;
       }
 
+      const expected = readProperty(subset, key);
+      if (expected === unreadable) {
+        continue;
+      }
       trimmed[key] = getObjectSubset(
         object[key],
-        subset[key],
+        expected,
         customTesters,
         seenReferences,
       );
@@ -240,17 +269,11 @@ export const iterableEquality = (
   aStack.push(a);
   bStack.push(b);
 
+  // Rebuild the tester from the original list at each depth. Reusing the
+  // parent's wrapper would compare nested cycles against a stale stack.
   const iterableEqualityWithStack = (a: any, b: any) =>
-    iterableEquality(
-      a,
-      b,
-      [...filteredCustomTesters],
-      [...aStack],
-      [...bStack],
-    );
+    iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
-  // Replace any instance of iterableEquality with the new
-  // iterableEqualityWithStack so we can do circular detection
   const filteredCustomTesters: Array<Tester> = [
     ...customTesters.filter(t => t !== iterableEquality),
     iterableEqualityWithStack,
@@ -329,6 +352,12 @@ export const iterableEquality = (
   try {
     aIterator = a[IteratorSymbol]();
     bIterator = b[IteratorSymbol]();
+    // Calling next() twice on the same iterator would compare consecutive values.
+    if (a === b && aIterator === bIterator) {
+      aStack.pop();
+      bStack.pop();
+      return true;
+    }
   } catch {
     // If the iterator factory itself throws (e.g. a TypedArray method used as
     // [Symbol.iterator] on a plain object), we cannot compare as iterables.
@@ -384,28 +413,55 @@ const entries = (obj: any) => {
 
 const isObject = (a: any) => a !== null && typeof a === 'object';
 
-const isObjectWithKeys = (a: any) =>
+// The bytes of binary data are in an internal slot, so `getObjectKeys` sees
+// either nothing at all or one key per element.
+const isBinaryData = (a: object) =>
+  isA('ArrayBuffer', a) || isA('SharedArrayBuffer', a) || ArrayBuffer.isView(a);
+
+const isObjectWithKeys = (a: any): a is object =>
   isObject(a) &&
   !(a instanceof Error) &&
   !Array.isArray(a) &&
   !(a instanceof Date) &&
   !isA('RegExp', a) &&
   !(a instanceof Set) &&
-  !(a instanceof Map);
+  !(a instanceof Map) &&
+  !isBinaryData(a);
 
-// `getObjectKeys` misses the state of these types: it is in prototype getters.
-const getterKeysByClassName: Record<string, Array<string> | undefined> = {
-  '[object Blob]': ['size', 'type'],
-  '[object File]': ['name', 'size', 'type'],
-  '[object URL]': ['href'],
-};
-
+// URL, Blob and File store state in prototype getters that `getObjectKeys` misses.
 const getSubsetKeys = (subset: object): Array<string | symbol> => {
   const className = Object.prototype.toString.call(subset);
-  const getterKeys = getterKeysByClassName[className] ?? [];
+  const getterKeys =
+    className === '[object URL]' ? ['href'] : (blobKeys[className] ?? []);
 
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
 };
+
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
+
+const isIndex = (key: string | symbol) =>
+  typeof key === 'string' &&
+  /^(?:0|[1-9]\d*)$/.test(key) &&
+  Number(key) < MAX_ARRAY_LENGTH;
+
+const isArraySubset = (
+  array: Array<unknown>,
+  subset: Array<unknown>,
+  customTesters: Array<Tester>,
+): boolean =>
+  getObjectKeys(subset).every(key => {
+    const expected = Reflect.get(subset, key);
+    // `subsetEquality` matches `undefined` with `{}`, but a missing item does not match it.
+    return hasPropertyInObject(array, key)
+      ? equals(Reflect.get(array, key), expected, customTesters)
+      : equals(undefined, expected);
+  }) &&
+  getObjectKeys(array).every(
+    key =>
+      hasPropertyInObject(subset, key) ||
+      !isIndex(key) ||
+      equals(Reflect.get(array, key), undefined, customTesters),
+  );
 
 export const subsetEquality = (
   object: unknown,
@@ -418,34 +474,62 @@ export const subsetEquality = (
   // it has already visited to avoid infinite loops in case
   // there are circular references in the subset passed to it.
   const subsetEqualityWithContext =
-    (seenReferences: WeakMap<object, boolean> = new WeakMap()) =>
+    (seenReferences: WeakMap<object, unknown> = new WeakMap()) =>
     (object: any, subset: any): boolean | undefined => {
-      if (!isObjectWithKeys(subset)) {
+      const areDifferentArrays =
+        Array.isArray(object) && Array.isArray(subset) && object !== subset;
+      if (!areDifferentArrays && !isObjectWithKeys(subset)) {
         return undefined;
       }
 
-      if (seenReferences.has(subset)) return undefined;
-      seenReferences.set(subset, true);
+      if (seenReferences.has(subset)) {
+        // This pair is already being compared further up, which decides the result.
+        return seenReferences.get(subset) === object ? true : undefined;
+      }
+      seenReferences.set(subset, object);
+
+      if (areDifferentArrays) {
+        const isSubset = isArraySubset(object, subset, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
+        seenReferences.delete(subset);
+        return isSubset;
+      }
 
       const matchResult = getSubsetKeys(subset).every(key => {
-        if (isObjectWithKeys(subset[key])) {
-          if (seenReferences.has(subset[key])) {
-            return equals(object[key], subset[key], filteredCustomTesters);
-          }
+        if (object == null) {
+          return false;
         }
-        const result =
-          object != null &&
-          hasPropertyInObject(object, key) &&
-          equals(object[key], subset[key], [
-            ...filteredCustomTesters,
-            subsetEqualityWithContext(seenReferences),
-          ]);
+        const expected = readProperty(subset, key);
+        if (!hasPropertyInObject(object, key)) {
+          return false;
+        }
+
+        const received = readProperty(object, key);
+        if (expected === unreadable || received === unreadable) {
+          return received === expected;
+        }
+
+        const trackReference = isObjectWithKeys(expected);
+        if (trackReference && seenReferences.has(expected)) {
+          return (
+            seenReferences.get(expected) === received ||
+            equals(received, expected, filteredCustomTesters)
+          );
+        }
+        const result = equals(received, expected, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
         // The main goal of using seenReference is to avoid circular node on tree.
         // It will only happen within a parent and its child, not a node and nodes next to it (same level)
         // We should keep the reference for a parent and its child only
         // Thus we should delete the reference immediately so that it doesn't interfere
         // other nodes within the same level on tree.
-        seenReferences.delete(subset[key]);
+        if (trackReference) {
+          seenReferences.delete(expected);
+        }
         return result;
       });
       seenReferences.delete(subset);
@@ -500,34 +584,34 @@ export const arrayBufferEquality = (
   a: unknown,
   b: unknown,
 ): boolean | undefined => {
-  let dataViewA = a;
-  let dataViewB = b;
-
+  // The bytes of a detached buffer are gone and reading them throws, so two
+  // detached buffers hold the same nothing.
   if (isArrayBuffer(a) && isArrayBuffer(b)) {
-    dataViewA = new DataView(a);
-    dataViewB = new DataView(b);
-  } else if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
-    dataViewA = new DataView(a.buffer, a.byteOffset, a.byteLength);
-    dataViewB = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  }
-
-  if (!(dataViewA instanceof DataView && dataViewB instanceof DataView)) {
-    return undefined;
-  }
-
-  // Buffers are not equal when they do not have the same byte length
-  if (dataViewA.byteLength !== dataViewB.byteLength) {
-    return false;
-  }
-
-  // Check if every byte value is equal to each other
-  for (let i = 0; i < dataViewA.byteLength; i++) {
-    if (dataViewA.getUint8(i) !== dataViewB.getUint8(i)) {
-      return false;
+    if (isDetached(a) || isDetached(b)) {
+      return isDetached(a) && isDetached(b);
     }
+
+    const aBytes = bufferBytes(a);
+    const bBytes = bufferBytes(b);
+
+    // An object that only carries the tag holds no bytes for this tester to
+    // compare, so leave it to the key comparison.
+    return aBytes && bBytes ? equalBytes(aBytes, bBytes) : undefined;
   }
 
-  return true;
+  if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
+    if (isDetached(a.buffer) || isDetached(b.buffer)) {
+      return isDetached(a.buffer) && isDetached(b.buffer);
+    }
+
+    const aBytes = viewBytes(a);
+    const bBytes = viewBytes(b);
+
+    // A view that no longer fits its buffer has no bytes to read either.
+    return aBytes && bBytes ? equalBytes(aBytes, bBytes) : undefined;
+  }
+
+  return undefined;
 };
 
 function isArrayBuffer(obj: unknown): obj is ArrayBuffer {
@@ -543,16 +627,17 @@ export const sparseArrayEquality = (
     return undefined;
   }
 
-  // A sparse array [, , 1] will have keys ["2"] whereas [undefined, undefined, 1] will have keys ["0", "1", "2"]
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // Holes have no key, but named properties can be added in any order.
+  const aKeys = keys(a);
   return (
+    aKeys.length === keys(b).length &&
+    aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    ) && equals(aKeys, bKeys)
+    )
   );
 };
 

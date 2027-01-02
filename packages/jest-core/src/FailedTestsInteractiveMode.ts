@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import type {AggregatedResult, AssertionLocation} from '@jest/test-result';
 import {pluralize, specialChars} from 'jest-util';
@@ -13,7 +12,7 @@ import {KEYS} from 'jest-watcher';
 
 type RunnerUpdateFunction = (failure?: AssertionLocation) => void;
 
-const {ARROW, CLEAR} = specialChars;
+const {ARROW, CLEAR, ERASE_DOWN, cursorUp} = specialChars;
 
 function describeKey(key: string, description: string) {
   return `${chalk.dim(`${ARROW}Press`)} ${key} ${chalk.dim(description)}`;
@@ -97,8 +96,8 @@ export default class FailedTestsInteractiveMode {
   }
 
   private _clearTestSummary() {
-    this._pipe.write(ansiEscapes.cursorUp(6));
-    this._pipe.write(ansiEscapes.eraseDown);
+    this._pipe.write(cursorUp(6));
+    this._pipe.write(ERASE_DOWN);
   }
 
   private _drawUIDone() {

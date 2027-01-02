@@ -276,3 +276,15 @@ test('handles getters returning primitive values', () => {
   expect(copy.value).toBe('hello');
   expect(copy.upperCase).toBe('HELLO');
 });
+
+test('copies an own `__proto__` property without changing the prototype', () => {
+  const obj = JSON.parse('{"__proto__": {"a": 1}, "b": 2}');
+  const copy = deepCyclicCopyReplaceable(obj);
+  expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+  expect(Object.getOwnPropertyDescriptor(copy, '__proto__')).toEqual({
+    configurable: true,
+    enumerable: true,
+    value: {a: 1},
+    writable: true,
+  });
+});

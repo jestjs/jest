@@ -11,12 +11,14 @@ export {
   SearchSource,
   createTestScheduler,
   getVersion,
+  isPrintedError,
   runCLI,
 } from '@jest/core';
 
 export {run, buildArgv} from 'jest-cli';
 
 export {defineConfig, mergeConfig} from 'jest-config';
+export type {ConfigLoader} from 'jest-config';
 
 export type Config = ConfigTypes.InitialOptions;
 export type GlobalConfig = ConfigTypes.GlobalConfig;

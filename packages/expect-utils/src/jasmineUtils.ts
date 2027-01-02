@@ -39,7 +39,12 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
 };
 
 function isAsymmetric(obj: any) {
-  return !!obj && isA('Function', obj.asymmetricMatch);
+  if (!obj) {
+    return false;
+  }
+  // Few values have this property, and `isA` is slow to call for every value.
+  const asymmetricMatch = obj.asymmetricMatch;
+  return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
 function asymmetricMatch(a: any, b: any) {
@@ -127,15 +132,31 @@ function eq(
     // Matching Blobs and Files still need the key comparison below, which sees
     // added properties but not these prototype getters.
     case '[object Blob]':
-      if (a.size !== b.size || a.type !== b.type) {
+    case '[object File]': {
+      const metadataKeys = blobKeys[className];
+      for (const key of metadataKeys) {
+        if (readProperty(a, key) !== readProperty(b, key)) {
+          return false;
+        }
+      }
+      break;
+    }
+    // Binary data holds its bytes in an internal slot, which the key
+    // comparison below cannot see. That comparison still runs, so properties
+    // added to the buffer or the view are compared as on any other object.
+    case '[object ArrayBuffer]':
+    case '[object SharedArrayBuffer]': {
+      if (!sameBytes(bufferBytes(a), bufferBytes(b))) {
         return false;
       }
       break;
-    case '[object File]':
-      if (a.size !== b.size || a.type !== b.type || a.name !== b.name) {
+    }
+    case '[object DataView]': {
+      if (!sameBytes(viewBytes(a), viewBytes(b))) {
         return false;
       }
       break;
+    }
   }
   if (typeof a !== 'object' || typeof b !== 'object') {
     return false;
@@ -170,10 +191,10 @@ function eq(
   }
 
   // Deep compare objects.
-  const aKeys = keys(a, hasKey);
+  const aKeys = keys(a);
   let key;
 
-  const bKeys = keys(b, hasKey);
+  const bKeys = keys(b);
   // Add keys corresponding to asymmetric matchers if they miss in non strict check mode
   if (!strictCheck) {
     for (let index = 0; index !== bKeys.length; ++index) {
@@ -218,19 +239,22 @@ function eq(
   return true;
 }
 
-function keys(obj: object, hasKey: (obj: object, key: string) => boolean) {
-  const keys = [];
+// Own enumerable keys, including symbols.
+export function keys(obj: object): Array<string | symbol> {
+  const keys: Array<string | symbol> = [];
+  // Not `Object.keys`, because a test can mock it.
   for (const key in obj) {
     if (hasKey(obj, key)) {
       keys.push(key);
     }
   }
-  return [
-    ...keys,
-    ...Object.getOwnPropertySymbols(obj).filter(
-      symbol => Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable,
-    ),
-  ];
+  for (const symbol of Object.getOwnPropertySymbols(obj)) {
+    // A proxy can list a symbol that it has no descriptor for.
+    if (Object.getOwnPropertyDescriptor(obj, symbol)?.enumerable) {
+      keys.push(symbol);
+    }
+  }
+  return keys;
 }
 
 function hasKey(obj: any, key: string | symbol) {
@@ -239,6 +263,94 @@ function hasKey(obj: any, key: string | symbol) {
 
 export function isA<T>(typeName: string, value: unknown): value is T {
   return Object.prototype.toString.apply(value) === `[object ${typeName}]`;
+}
+
+// Only an `ArrayBuffer` can be detached; a `SharedArrayBuffer` cannot.
+export function isDetached(buffer: ArrayBufferLike): boolean {
+  return 'detached' in buffer && buffer.detached;
+}
+
+// A tag says what a value calls itself, not that it holds bytes: any object can
+// carry `Symbol.toStringTag`, a detached buffer has given its bytes away, and a
+// view stops fitting its buffer once that buffer shrinks below it. Reading the
+// bytes is the only way to tell, so these return `undefined` when there are
+// none to read.
+export function bufferBytes(buffer: unknown): Uint8Array | undefined {
+  try {
+    // `DataView` takes nothing but a buffer that still holds its bytes, so this
+    // throws both for an object that only carries the tag and for a buffer that
+    // has given its bytes away. `Uint8Array` would accept either as a plain
+    // array-like and read no bytes at all.
+    const view = new DataView(buffer as ArrayBufferLike);
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  } catch {
+    return undefined;
+  }
+}
+
+export function viewBytes(view: unknown): Uint8Array | undefined {
+  if (!ArrayBuffer.isView(view)) {
+    return undefined;
+  }
+
+  try {
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  } catch {
+    return undefined;
+  }
+}
+
+function sameBytes(
+  a: Uint8Array | undefined,
+  b: Uint8Array | undefined,
+): boolean {
+  if (a === undefined || b === undefined) {
+    // Two values with no bytes to read hold the same nothing, and the key
+    // comparison that follows decides the rest.
+    return a === b;
+  }
+
+  return equalBytes(a, b);
+}
+
+export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) {
+    return false;
+  }
+
+  for (let i = 0; i < a.byteLength; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export const blobKeys: Record<string, Array<string>> = {
+  '[object Blob]': ['size', 'type'],
+  '[object File]': ['size', 'type', 'name'],
+};
+
+export const unreadable = Symbol('unreadable');
+
+export function readProperty(object: object, key: string | symbol): unknown {
+  try {
+    return Reflect.get(object, key);
+  } catch (error) {
+    // A mock created with Object.create(File.prototype) inherits the getters
+    // without the internal state needed to read them.
+    if (
+      typeof key === 'string' &&
+      isError(error) &&
+      error.name === 'TypeError' &&
+      !hasKey(object, key) &&
+      blobKeys[Object.prototype.toString.call(object)]?.includes(key)
+    ) {
+      return unreadable;
+    }
+    throw error;
+  }
 }
 
 function isDomNode(obj: any): boolean {

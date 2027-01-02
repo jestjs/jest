@@ -15,6 +15,7 @@ import {
 describe('defaults', () => {
   let snapshotResolver: SnapshotResolver;
   const projectConfig = makeProjectConfig({
+    id: 'default-resolver',
     rootDir: 'default',
     // snapshotResolver: null,
   });
@@ -50,6 +51,7 @@ describe('custom resolver in project config', () => {
     'customSnapshotResolver.js',
   );
   const projectConfig = makeProjectConfig({
+    id: 'custom-resolver',
     rootDir: 'custom1',
     snapshotResolver: customSnapshotResolverFile,
   });
@@ -78,6 +80,26 @@ describe('custom resolver in project config', () => {
         path.resolve('/abc', 'cde', '__snapshots__', 'a.test.js.snap'),
       ),
     ).toBe(path.resolve('/abc/cde/__tests__/a.test.js'));
+  });
+
+  it('keeps separate caches for projects sharing a root and resolver', async () => {
+    const other = await buildSnapshotResolver({
+      ...projectConfig,
+      id: 'other-project',
+    });
+
+    expect(other).not.toBe(snapshotResolver);
+  });
+
+  it('does not reuse the resolver of another config with the same id', async () => {
+    const other = await buildSnapshotResolver({
+      ...projectConfig,
+      snapshotResolver: undefined,
+    });
+
+    expect(other.resolveSnapshotPath('/abc/__tests__/a.test.js')).toBe(
+      path.join('/abc', '__tests__', '__snapshots__', 'a.test.js.snap'),
+    );
   });
 });
 

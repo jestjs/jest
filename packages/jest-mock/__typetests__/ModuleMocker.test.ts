@@ -24,7 +24,8 @@ const exampleModule = {
     return a * b;
   },
   methodB: async function asyncSquare(a: number, b: number) {
-    const result = (await a) * b;
+    const value = await a;
+    const result = value * b;
     return result;
   },
 

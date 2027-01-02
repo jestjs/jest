@@ -7,6 +7,7 @@
 
 import type * as ProcessModule from 'node:process';
 import type * as Global from './Global';
+import type {RetriedSetup} from './TestResult';
 
 type Process = typeof ProcessModule;
 
@@ -34,10 +35,10 @@ export type Exception = any; // Since in JS anything can be thrown as an error.
 export type FormattedError = string; // String representation of error.
 export type Hook = {
   asyncError: Error;
-  fn: HookFn;
+  /** `undefined` once the describe block has finished. */
+  fn: HookFn | undefined;
   type: HookType;
   parent: DescribeBlock;
-  seenDone: boolean;
   timeout: number | undefined | null;
 };
 
@@ -222,6 +223,7 @@ export type TestResult = {
   duration?: number | null;
   errors: Array<FormattedError>;
   errorsDetailed: Array<MatcherResults | unknown>;
+  failedAttempts: number;
   /**
    * Whether [`test.failing()`](https://jestjs.io/docs/api#testfailingname-fn-timeout)
    * was used.
@@ -238,6 +240,7 @@ export type TestResult = {
 };
 
 export type RunResult = {
+  retriedSetups: Array<RetriedSetup>;
   unhandledErrors: Array<FormattedError>;
   unhandledErrorsDetailed: Array<Error>;
   testResults: TestResults;
@@ -286,12 +289,12 @@ export type State = {
 export type DescribeBlock = {
   type: 'describeBlock';
   children: Array<DescribeBlock | TestEntry>;
+  failedSetups: number; // attempts that were retried after a failed `beforeAll`
   hooks: Array<Hook>;
   mode: BlockMode;
   name: BlockName;
   parent?: DescribeBlock;
-  /** @deprecated Please get from `children` array instead */
-  tests: Array<TestEntry>;
+  setupPassed: boolean; // whether the `beforeAll` hooks passed in the last attempt
 };
 
 export type TestError =
@@ -301,8 +304,10 @@ export type TestEntry = {
   type: 'test';
   asyncError: Exception; // Used if the test failure contains no usable stack trace
   errors: Array<TestError>;
+  failedAttempts: number; // before the last one, with `jest.retryTimes()`
   retryReasons: Array<TestError>;
-  fn: TestFn;
+  /** `undefined` once the describe block has finished. */
+  fn: TestFn | undefined;
   invocations: number;
   mode: TestMode;
   concurrent: boolean;
@@ -311,7 +316,6 @@ export type TestEntry = {
   parent: DescribeBlock;
   startedAt?: number | null;
   duration?: number | null;
-  seenDone: boolean;
   status?: TestStatus | null; // whether the test has been skipped or run already
   timeout?: number;
   failing: boolean;

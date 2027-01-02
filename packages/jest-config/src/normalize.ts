@@ -23,7 +23,6 @@ import Resolver, {
   resolveWatchPlugin,
 } from 'jest-resolve';
 import {
-  clearLine,
   globsToMatcher,
   replacePathSepForGlob,
   requireOrImportModule,
@@ -37,6 +36,7 @@ import {
   logValidationWarning,
   validate,
 } from 'jest-validate';
+import {format as prettyFormat} from 'pretty-format';
 import DEFAULT_CONFIG from './Defaults';
 import DEPRECATED_CONFIG from './Deprecated';
 import {validateReporters} from './ReporterValidationErrors';
@@ -109,6 +109,42 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+// `jest-cli` checks the flags, but only the config knows its own `watchAll`.
+function verifyWatchAllConflicts(
+  options: Config.InitialOptions,
+  argv: Config.Argv,
+) {
+  // `watch` wins when both are set.
+  if (!options.watchAll || options.watch) {
+    return;
+  }
+
+  const source = argv.watchAll
+    ? ''
+    : `\n\n  ${chalk.bold('watchAll')} is set in the Jest config.`;
+
+  for (const key of [
+    'onlyChanged',
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ]) {
+    if (argv[key]) {
+      throw createConfigError(
+        `  Both --${key} and --watchAll were specified, but cannot be used ` +
+          'together. Try the --watch option which reruns only tests ' +
+          `related to changed files.${source}`,
+      );
+    }
+  }
+
+  if (argv.onlyFailures) {
+    throw createConfigError(
+      `  Both --onlyFailures and --watchAll were specified, only one is allowed.${source}`,
+    );
+  }
+}
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -145,6 +181,56 @@ function verifyDirectoryExists(path: string, key: string) {
   }
 }
 
+const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
+
+function validateCoverageThreshold(
+  coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
+) {
+  for (const [group, thresholds] of Object.entries(coverageThreshold)) {
+    const groupName = chalk.bold(`coverageThreshold["${group}"]`);
+
+    if (
+      typeof thresholds !== 'object' ||
+      thresholds === null ||
+      Array.isArray(thresholds)
+    ) {
+      const example = COVERAGE_METRICS.includes(group)
+        ? {global: {[group]: 80}}
+        : {[group]: {lines: 80}};
+      throw createConfigError(
+        `  Option ${groupName} must be an object, for example:\n\n` +
+          `    ${JSON.stringify({coverageThreshold: example})}`,
+      );
+    }
+
+    for (const [metric, threshold] of Object.entries(thresholds)) {
+      if (!COVERAGE_METRICS.includes(metric)) {
+        const didYouMean = createDidYouMeanMessage(metric, COVERAGE_METRICS);
+        throw createConfigError(
+          `  Option ${groupName} has an unknown metric ${chalk.bold(
+            `"${metric}"`,
+          )}.${didYouMean && ` ${didYouMean}`}\n` +
+            `  The metrics are ${COVERAGE_METRICS.join(', ')}.`,
+        );
+      }
+
+      // `!(threshold <= 100)` is also true for `NaN`.
+      if (
+        threshold !== undefined &&
+        (typeof threshold !== 'number' || !(threshold <= 100))
+      ) {
+        throw createConfigError(
+          `  Option ${groupName} must set ${chalk.bold(
+            metric,
+          )} to a percentage up to 100, or to a negative number for the most uncovered ${metric} to allow, but got ${chalk.bold(
+            format(threshold),
+          )}.`,
+        );
+      }
+    }
+  }
+}
+
 function omitUndefinedValues<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined),
@@ -172,6 +258,45 @@ const mergeGlobalsWithPreset = (
   if (options.globals && preset.globals) {
     options.globals = merge(preset.globals, options.globals);
   }
+};
+
+const RECURSIVE_DENYLIST = [
+  'globals',
+  'moduleNameMapper',
+  'testEnvironmentOptions',
+  'transform',
+];
+
+// These add to the preset's value instead of replacing it.
+const OPTIONS_MERGED_WITH_PRESET = new Set([
+  'globals',
+  'moduleNameMapper',
+  'modulePathIgnorePatterns',
+  'setupFiles',
+  'setupFilesAfterEnv',
+  'transform',
+]);
+
+// The options that the config replaces don't matter, and only the author of the
+// preset can do something about unknown ones.
+const validatePreset = (
+  preset: Config.InitialOptions,
+  presetPath: string,
+  options: Config.InitialOptions,
+) => {
+  const usedOptions = Object.fromEntries(
+    Object.entries(omitUndefinedValues(preset)).filter(
+      ([key]) =>
+        OPTIONS_MERGED_WITH_PRESET.has(key) ||
+        options[key as keyof Config.InitialOptions] === undefined,
+    ),
+  );
+  validate(usedOptions, {
+    comment: `  This option is set by the preset ${chalk.bold(presetPath)}.\n\n${DOCUMENTATION_NOTE}`,
+    exampleConfig: VALID_CONFIG,
+    recursiveDenylist: ['coverageThreshold', ...RECURSIVE_DENYLIST],
+    unknown: () => undefined,
+  });
 };
 
 const setupPreset = async (
@@ -243,6 +368,13 @@ const setupPreset = async (
     );
   }
 
+  if (typeof preset !== 'object' || preset === null || Array.isArray(preset)) {
+    throw createConfigError(
+      `  Preset ${chalk.bold(presetPath)} must export an object with options.`,
+    );
+  }
+  validatePreset(preset, presetPath, options);
+
   if (options.setupFiles) {
     options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
   }
@@ -266,8 +398,8 @@ const setupPreset = async (
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
-  const transform = options.transform;
-  if (transform) {
+  if (options.transform) {
+    const transform = {...options.transform};
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
       return regex.test('a.js') || regex.test('a.jsx');
@@ -285,12 +417,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
       const customTransformer = transform[pattern];
       if (Array.isArray(customTransformer)) {
         if (customTransformer[0] === 'babel-jest') {
-          customTransformer[0] = require.resolve('babel-jest');
+          transform[pattern] = [
+            require.resolve('babel-jest'),
+            customTransformer[1],
+          ];
         }
       } else if (customTransformer === 'babel-jest') {
         transform[pattern] = require.resolve('babel-jest');
       }
     }
+
+    options.transform = transform;
   } else {
     options.transform = {
       [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
@@ -463,13 +600,16 @@ const normalizeReporters = ({
             `  Module name: ${reporterPath}`,
         );
       }
-      normalizedReporterConfig[0] = reporter;
+      return [reporter, normalizedReporterConfig[1]];
     }
     return normalizedReporterConfig;
   });
 };
 
-const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
+const buildTestPathPatterns = (
+  argv: Config.Argv,
+  argsArePaths: boolean | undefined,
+): TestPathPatterns => {
   const patterns = [];
 
   if (argv._) {
@@ -482,17 +622,17 @@ const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
   const testPathPatterns = new TestPathPatterns(patterns);
 
   if (!testPathPatterns.isValid()) {
-    clearLine(process.stdout);
+    // A path such as `a[.test.js` can be an invalid pattern. Jest doesn't use
+    // the patterns when it gets paths.
+    if (argsArePaths && argv._?.length > 0) {
+      return new TestPathPatterns([]);
+    }
 
-    // eslint-disable-next-line no-console
-    console.log(
-      chalk.red(
-        `  Invalid testPattern ${testPathPatterns.toPretty()} supplied. ` +
-          'Running all tests instead.',
-      ),
+    throw createConfigError(
+      `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
+        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. It has to match the absolute path, so start it with ${chalk.bold('**/')} or ${chalk.bold('<rootDir>/')}.\n` +
+        '  To match special characters literally, add a backslash before them.',
     );
-
-    return new TestPathPatterns([]);
   }
 
   return testPathPatterns;
@@ -538,12 +678,14 @@ function validateExtensionsToTreatAsEsm(
     );
   }
 
-  if (extensionsToTreatAsEsm.includes('.cjs')) {
-    throw createConfigError(
-      `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
-        "'.cjs'",
-      )} which is always treated as CommonJS.`,
-    );
+  for (const commonjsExtension of ['.cjs', '.cts']) {
+    if (extensionsToTreatAsEsm.includes(commonjsExtension)) {
+      throw createConfigError(
+        `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
+          `'${commonjsExtension}'`,
+        )} which is always treated as CommonJS.`,
+      );
+    }
   }
 
   if (extensionsToTreatAsEsm.includes('.mjs')) {
@@ -565,10 +707,6 @@ export default async function normalize(
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
-  // TODO: This runs before `setupPreset`, so options a preset contributes are
-  // never validated - a preset used from a project config can carry global-only
-  // options without a warning. Validating after the merge needs a way to not
-  // warn twice about the options the user spelled out here.
   const {hasDeprecationWarnings} = validate(initialOptions, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
@@ -578,10 +716,7 @@ export default async function normalize(
       // level, there's currently no way we can deal with such config. Denying
       // it in a project config would swallow the global-only warning instead.
       ...(isProjectOptions ? [] : ['coverageThreshold']),
-      'globals',
-      'moduleNameMapper',
-      'testEnvironmentOptions',
-      'transform',
+      ...RECURSIVE_DENYLIST,
     ],
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });
@@ -594,6 +729,15 @@ export default async function normalize(
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
+  }
+
+  if (options.listTests || argv.collectTests) {
+    options.watch = false;
+    options.watchAll = false;
+  }
+
+  if (!isProjectOptions) {
+    verifyWatchAllConflicts(options, argv);
   }
 
   if (!options.setupFilesAfterEnv) {
@@ -664,7 +808,7 @@ export default async function normalize(
 
   optionKeys.reduce((newOptions, key: keyof Config.InitialOptions) => {
     // The resolver has been resolved separately; skip it
-    if (key === 'resolver') {
+    if (key === 'resolver' || options[key] === undefined) {
       return newOptions;
     }
 
@@ -846,6 +990,11 @@ export default async function normalize(
         }
         break;
       case 'projects':
+        // Only the global config lists projects, and expanding their globs here
+        // would repeat that work for every project.
+        if (isProjectOptions) {
+          break;
+        }
         value = (oldOptions[key] || [])
           .map(project =>
             typeof project === 'string'
@@ -877,7 +1026,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         if (option == null) {
-          value = option;
+          value = key === 'testMatch' ? DEFAULT_CONFIG.testMatch : option;
           break;
         }
         const patterns = Array.isArray(option) ? option : [option];
@@ -939,7 +1088,7 @@ export default async function normalize(
           // If Jest is invoked as `jest --bail someTestPattern` then need to
           // move the pattern from the `bail` configuration and into `argv._`
           // to be processed as an extra parameter
-          argv._.push(bail);
+          argv = {...argv, _: [...argv._, bail]};
         } else {
           value = oldOptions[key];
         }
@@ -980,6 +1129,29 @@ export default async function normalize(
         }
         break;
       }
+      case 'coverageThreshold': {
+        value = oldOptions[key];
+        if (value) {
+          validateCoverageThreshold(value);
+        }
+        break;
+      }
+      case 'openHandlesTimeout': {
+        // Node runs a timer with a longer delay after 1 ms.
+        const maxTimeout = 2 ** 31 - 1;
+        const timeout = oldOptions[key];
+        if (
+          typeof timeout !== 'number' ||
+          !(timeout >= 0 && timeout <= maxTimeout)
+        ) {
+          throw createConfigError(
+            `  Option "${chalk.bold('openHandlesTimeout')}" must be a number of milliseconds from 0 to ${maxTimeout}.`,
+          );
+        }
+
+        value = timeout;
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1004,7 +1176,6 @@ export default async function normalize(
       case 'collectCoverage':
       case 'coverageProvider':
       case 'coverageReporters':
-      case 'coverageThreshold':
       case 'detectLeaks':
       case 'detectOpenHandles':
       case 'errorOnDeprecated':
@@ -1026,7 +1197,6 @@ export default async function normalize(
       case 'notifyMode':
       case 'onlyChanged':
       case 'onlyFailures':
-      case 'openHandlesTimeout':
       case 'outputFile':
       case 'passWithNoTests':
       case 'randomize':
@@ -1036,7 +1206,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1058,7 +1227,13 @@ export default async function normalize(
         value = oldOptions[key];
         break;
       case 'workerIdleMemoryLimit':
-        value = stringToBytes(oldOptions[key], totalmem());
+        try {
+          value = stringToBytes(oldOptions[key], totalmem());
+        } catch {
+          throw createConfigError(
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, and at least ${chalk.bold('2')} bytes unless it is ${chalk.bold('0')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+          );
+        }
         break;
       case 'watchPlugins':
         value = (oldOptions[key] || []).map(watchPlugin => {
@@ -1123,14 +1298,31 @@ export default async function normalize(
   }
 
   newOptions.nonFlagArgs = argv._?.map(arg => `${arg}`);
-  const testPathPatterns = buildTestPathPatterns(argv);
+  const testPathPatterns = buildTestPathPatterns(
+    argv,
+    newOptions.runTestsByPath || newOptions.findRelatedTests,
+  );
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 
-  newOptions.testFailureExitCode = Number.parseInt(
-    newOptions.testFailureExitCode as unknown as string,
-    10,
-  );
+  // Neither provider would collect coverage, so a threshold would always pass.
+  if (
+    newOptions.coverageProvider !== 'babel' &&
+    newOptions.coverageProvider !== 'v8'
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('coverageProvider')} must be ${chalk.bold('babel')} or ${chalk.bold('v8')}, but received: ${chalk.bold(prettyFormat(newOptions.coverageProvider))}`,
+    );
+  }
+
+  // Other values can become 0, the exit code of a run that passed.
+  const testFailureExitCode = String(newOptions.testFailureExitCode);
+  if (!/^\d+$/.test(testFailureExitCode) || Number(testFailureExitCode) > 255) {
+    throw createConfigError(
+      `  Option ${chalk.bold('testFailureExitCode')} must be a whole number from 0 to 255, but received: ${chalk.bold(prettyFormat(newOptions.testFailureExitCode))}`,
+    );
+  }
+  newOptions.testFailureExitCode = Number(testFailureExitCode);
 
   if (
     newOptions.lastCommit ||
@@ -1273,10 +1465,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {

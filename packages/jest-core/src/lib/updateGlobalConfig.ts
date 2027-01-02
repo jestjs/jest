@@ -33,6 +33,15 @@ export default function updateGlobalConfig(
 
   if (options.testPathPatterns !== undefined) {
     newConfig.testPathPatterns = new TestPathPatterns(options.testPathPatterns);
+
+    // Jest ignores the patterns when it has file paths to run.
+    if (
+      options.findRelatedTests === undefined &&
+      options.nonFlagArgs === undefined
+    ) {
+      newConfig.findRelatedTests = false;
+      newConfig.nonFlagArgs = [];
+    }
   }
 
   newConfig.onlyChanged =

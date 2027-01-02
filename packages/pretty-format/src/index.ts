@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import style from 'ansi-styles';
 import {
   printIteratorEntries,
   printIteratorValues,
@@ -65,8 +64,8 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-// Read once per `format` call: reading a global is slow in a test file, and a
-// test can define `window` after this module loads.
+// Read once per `format` call: a test can define `window` after this module
+// loads, and globals are slow to read if the global object is contextified.
 let globalWindow: unknown;
 
 const readGlobalWindow = () =>
@@ -87,12 +86,16 @@ class PrettyFormatPluginError extends Error {
 const ARRAY_TYPES = new Set([
   '[object Array]',
   '[object ArrayBuffer]',
+  '[object BigInt64Array]',
+  '[object BigUint64Array]',
   '[object DataView]',
+  '[object Float16Array]',
   '[object Float32Array]',
   '[object Float64Array]',
   '[object Int8Array]',
   '[object Int16Array]',
   '[object Int32Array]',
+  '[object SharedArrayBuffer]',
   '[object Uint8Array]',
   '[object Uint8ClampedArray]',
   '[object Uint16Array]',
@@ -105,7 +108,10 @@ function isToStringedArrayType(toStringed: string): boolean {
 
 function getListItems(val: any, toStringed: string): ArrayLike<unknown> {
   try {
-    if (toStringed === '[object ArrayBuffer]') {
+    if (
+      toStringed === '[object ArrayBuffer]' ||
+      toStringed === '[object SharedArrayBuffer]'
+    ) {
       return new Int8Array(val);
     }
     if (toStringed === '[object DataView]' && ArrayBuffer.isView(val)) {
@@ -277,6 +283,135 @@ function printBasicValue(
 }
 
 /**
+ * Gets the entries of objects such as `Headers` and `URLSearchParams`. They
+ * keep them in private fields, so they would print as empty otherwise.
+ *
+ * Only if all of them are strings or files, as in these classes.
+ *
+ * Web IDL gives every class that holds key-value pairs a name, the same function
+ * for `entries` and `Symbol.iterator`, and an iterator named after the class:
+ * https://webidl.spec.whatwg.org/#js-iterator
+ * Any other iterator isn't read, because that could change the object. The name
+ * comes from the prototype with `entries`, since a subclass can have its own.
+ */
+function getPairs(
+  val: any,
+  toStringed: string,
+  hitMaxDepth: boolean,
+  maxWidth: number,
+): Array<[string, unknown]> | undefined {
+  if (toStringed === '[object Object]') {
+    return undefined;
+  }
+  try {
+    const {entries} = val;
+    if (entries === undefined || entries !== val[Symbol.iterator]) {
+      return undefined;
+    }
+    let prototype = val;
+    while (!Object.prototype.hasOwnProperty.call(prototype, 'entries')) {
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    const name = prototype[Symbol.toStringTag];
+    const iterator = entries.call(val);
+    if (
+      // Its iterator is named the same way, but it can hold any value.
+      name === 'Map' ||
+      toString.call(iterator) !== `[object ${name} Iterator]`
+    ) {
+      return undefined;
+    }
+    const pairs: Array<[string, unknown]> = [];
+    if (hitMaxDepth) {
+      // Only the name of the class is printed.
+      return pairs;
+    }
+    for (const pair of iterator) {
+      if (pairs.length >= maxWidth) {
+        // Isn't printed, but shows that there are more.
+        pairs.push(['', '']);
+        break;
+      }
+      const [key, value] = pair;
+      if (
+        typeof key !== 'string' ||
+        (typeof value !== 'string' && !BlobAndFile.test(value))
+      ) {
+        return undefined;
+      }
+      pairs.push([key, value]);
+    }
+    return pairs;
+  } catch {
+    // A mock can inherit from the class without being an instance of it, and
+    // getters and iterators can throw.
+    return undefined;
+  }
+}
+
+/**
+ * Prints only what stays the same between runs. Node.js also keeps the time when
+ * a file was created in its properties.
+ */
+function printFile(
+  {name, size, type}: any,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  return ++depth > config.maxDepth
+    ? '[File]'
+    : `File {${printObjectProperties({name, size, type}, config, indentation, depth, refs, printer)}}`;
+}
+
+function printPairs(
+  pairs: Array<[string, unknown]>,
+  val: any,
+  name: string,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  const entries = printIteratorEntries(
+    pairs.values(),
+    config,
+    indentation,
+    depth,
+    refs,
+    (value, config, indentation, depth, refs) => {
+      const plugin =
+        typeof value === 'string'
+          ? undefined
+          : findPlugin(config.plugins, value);
+      return (plugin === null || plugin === BlobAndFile ? printFile : printer)(
+        value,
+        config,
+        indentation,
+        depth,
+        refs,
+      );
+    },
+    ' => ',
+  );
+  // Without symbols, because Node.js 22 keeps the entries of `FormData` in one.
+  const properties = printObjectProperties(
+    Object.fromEntries(Object.entries(val)),
+    config,
+    indentation,
+    depth,
+    refs,
+    printer,
+  );
+  const separator = entries && properties && config.min ? ', ' : '';
+  const contents =
+    (properties ? entries.trimEnd() : entries) + separator + properties;
+
+  return `${name} {${contents}}`;
+}
+
+/**
  * Handles more complex objects (such as objects with circular references,
  * maps and sets etc.)
  */
@@ -356,6 +491,17 @@ function printComplexValue(
         )}}`;
   }
 
+  const pairs = getPairs(val, toStringed, hitMaxDepth, config.maxWidth);
+  if (pairs) {
+    const constructorName = getConstructorName(val);
+    // An anonymous subclass has no name.
+    const name =
+      constructorName === 'Object' ? toStringed.slice(8, -1) : constructorName;
+    return hitMaxDepth
+      ? `[${name}]`
+      : printPairs(pairs, val, name, config, indentation, depth, refs);
+  }
+
   // Avoid failure to serialize global window object in jsdom test environment.
   // For example, not even relevant if window is prop of React element.
   return hitMaxDepth || val === globalWindow
@@ -420,8 +566,70 @@ function printPlugin(
   return printed;
 }
 
+const BUILT_IN_PLUGINS: ReadonlySet<Plugin> = new Set<Plugin>([
+  AsymmetricMatcher,
+  BlobAndFile,
+  DOMCollection,
+  DOMElement,
+  Immutable,
+  ReactElement,
+  ReactTestComponent,
+]);
+
+// Cleared once per `format` call: a caller can change its array between calls.
+let cachedPlugins: Plugins | undefined;
+let cachedCustomPlugins: Plugins = [];
+
+function getCustomPlugins(plugins: Plugins): Plugins {
+  if (plugins !== cachedPlugins) {
+    cachedPlugins = plugins;
+    cachedCustomPlugins = plugins.filter(
+      plugin => !BUILT_IN_PLUGINS.has(plugin),
+    );
+  }
+  return cachedCustomPlugins;
+}
+
+const isPrimitive = (val: unknown) =>
+  val === null || (typeof val !== 'object' && typeof val !== 'function');
+
+// Whether an array or object lacks every property that the built-in plugins
+// look for. Their `test` functions and this one must agree.
+function isPlain(val: any): boolean {
+  try {
+    const {constructor} = val;
+    // `DOMElement` also reads these if a value has no constructor name.
+    const isPlainType =
+      constructor === undefined
+        ? val.tagName === undefined && val.hasAttribute === undefined
+        : constructor.name === 'Object' || constructor.name === 'Array';
+    return (
+      isPlainType &&
+      val.$$typeof === undefined &&
+      val.nodeType === undefined &&
+      val['@@__IMMUTABLE_ITERABLE__@@'] === undefined &&
+      val['@@__IMMUTABLE_RECORD__@@'] === undefined &&
+      val[Symbol.toStringTag] === undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
 function findPlugin(plugins: Plugins, val: unknown) {
-  for (const plugin of plugins) {
+  if (plugins.length === 0) {
+    return null;
+  }
+
+  const customPlugins = getCustomPlugins(plugins);
+  const hasBuiltInPlugins = customPlugins.length !== plugins.length;
+  // Most values, and all property names, cannot match a built-in plugin.
+  const candidates =
+    hasBuiltInPlugins && !isPrimitive(val) && !isPlain(val)
+      ? plugins
+      : customPlugins;
+
+  for (const plugin of candidates) {
     try {
       if (plugin.test(val)) {
         return plugin;
@@ -526,13 +734,17 @@ function validateOptions(options: OptionsReceived) {
   }
 }
 
+let ansiStyles: typeof import('ansi-styles') | undefined;
+
 const getColorsHighlight = (options: OptionsReceived): Colors =>
   DEFAULT_THEME_KEYS.reduce((colors, key) => {
     const value =
       options.theme && options.theme[key] !== undefined
         ? options.theme[key]
         : DEFAULT_THEME[key];
-    const color = value && (style as any)[value];
+    // `ansi-styles` builds its tables every time it is required.
+    ansiStyles ??= require('ansi-styles') as typeof import('ansi-styles');
+    const color = value && (ansiStyles as any)[value];
     if (
       color &&
       typeof color.close === 'string' &&
@@ -594,6 +806,7 @@ function createIndent(indent: number): string {
  * @param options Custom settings
  */
 export function format(val: unknown, options?: OptionsReceived): string {
+  cachedPlugins = undefined;
   if (options) {
     validateOptions(options);
     if (options.plugins) {

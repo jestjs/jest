@@ -29,6 +29,12 @@ export type AssertionResult = {
    * However, information about them will be available in the `failureMessages`.
    */
   failureDetails: Array<unknown>;
+  /**
+   * How many attempts failed before the last one, with `jest.retryTimes()`. A
+   * test that passed with failed attempts is flaky. Attempts in which a
+   * `beforeAll` hook failed are in `retriedSetups` of the test file instead.
+   */
+  failedAttempts?: number;
   failureMessages: Array<string>;
   fullName: string;
   invocations?: number;
@@ -51,8 +57,24 @@ export type AssertionResult = {
   wouldRun?: boolean;
 };
 
+/**
+ * A `describe` block whose `beforeAll` hooks failed in an attempt that
+ * `jest.retryTimes()` with `entireDescribe` retried. Its tests didn't run in
+ * that attempt.
+ */
+export type RetriedSetup = {
+  /** How many attempts failed in a `beforeAll` hook before the last attempt. */
+  failedAttempts: number;
+  /** Whether this and the outer `beforeAll` hooks passed in the last attempt. */
+  status: 'failed' | 'passed';
+  /** The names of the block and the blocks around it. Empty at the top level. */
+  titles: Array<string>;
+};
+
 export type SerializableError = {
+  cause?: unknown;
   code?: unknown;
+  errors?: Array<any>;
   message: string;
   stack: string | null | undefined;
   type?: string;

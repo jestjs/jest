@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import {existsSync, unlinkSync} from 'graceful-fs';
+import {isPrimitive} from '@jest/get-type';
 import {EXTENSION, escapeBacktickString} from '@jest/snapshot-utils';
 import type {Config} from '@jest/types';
 import type {MatcherFunctionWithContext} from 'expect';
@@ -113,7 +114,7 @@ function stripAddedIndentation(inlineSnapshot: string) {
 }
 
 const fileExists = (filePath: string, fileSystem: FileSystem): boolean =>
-  fileSystem.exists(filePath) || fs.existsSync(filePath);
+  fileSystem.exists(filePath) || existsSync(filePath);
 
 export const cleanup = (
   fileSystem: FileSystem,
@@ -141,7 +142,7 @@ export const cleanup = (
 
     if (!fileExists(testPath, fileSystem)) {
       if (update === 'all') {
-        fs.unlinkSync(snapshotFile);
+        unlinkSync(snapshotFile);
       }
       return true;
     }
@@ -196,8 +197,20 @@ export const toMatchSnapshot: MatcherFunctionWithContext<
       );
     }
 
-    // Future breaking change: Snapshot hint must be a string
-    // if (arguments.length === 3 && typeof hint !== 'string') {}
+    if (hint !== undefined && typeof hint !== 'string') {
+      throw new Error(
+        matcherErrorMessage(
+          matcherHint(matcherName, undefined, PROPERTIES_ARG, {
+            isNot: this.isNot,
+            promise: this.promise,
+            secondArgument: 'hint',
+            secondArgumentColor: BOLD_WEIGHT,
+          }),
+          `Expected ${EXPECTED_COLOR('hint')} must be a string`,
+          printWithType('Expected hint', hint, printExpected),
+        ),
+      );
+    }
 
     properties = propertiesOrHint;
   }
@@ -438,8 +451,18 @@ export const toThrowErrorMatchingSnapshot: MatcherFunctionWithContext<
 > = function (received, hint, fromPromise) {
   const matcherName = 'toThrowErrorMatchingSnapshot';
 
-  // Future breaking change: Snapshot hint must be a string
-  // if (hint !== undefined && typeof hint !== string) {}
+  if (hint !== undefined && typeof hint !== 'string') {
+    throw new Error(
+      matcherErrorMessage(
+        matcherHint(matcherName, undefined, 'hint', {
+          isNot: this.isNot,
+          promise: this.promise,
+        }),
+        `Expected ${EXPECTED_COLOR('hint')} must be a string`,
+        printWithType('Expected hint', hint, printExpected),
+      ),
+    );
+  }
 
   return _toThrowErrorMatchingSnapshot(
     {
@@ -525,29 +548,33 @@ const _toThrowErrorMatchingSnapshot = (
   }
 
   let error;
+  let didThrow = true;
 
   if (fromPromise) {
     error = received;
+    // Without `.rejects`, any object counts as thrown, even if it isn't an error.
+    didThrow = promise === 'rejects' || !isPrimitive(received);
   } else {
     try {
       received();
+      didThrow = false;
     } catch (receivedError) {
       error = receivedError;
     }
   }
 
-  if (error === undefined) {
+  if (!didThrow) {
     // Because the received value is a function, this is not a matcher error.
     throw new Error(
       `${matcherHintFromConfig(config, false)}\n\n${DID_NOT_THROW}`,
     );
   }
 
-  let message = error.message;
+  let message = isPrimitive(error) ? String(error) : error.message;
   // A `cause` chain can loop back on itself, so track what has been walked and
   // mark the repeat like `jest-message-util` does instead of never terminating.
   const seen = new Set<unknown>([error]);
-  while ('cause' in error) {
+  while (!isPrimitive(error) && 'cause' in error) {
     error = error.cause;
     if (isError(error) || error instanceof Error) {
       if (seen.has(error)) {

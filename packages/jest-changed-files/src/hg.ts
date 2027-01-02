@@ -7,7 +7,7 @@
  */
 
 import * as path from 'node:path';
-import execa from 'execa';
+import runCommand from './runCommand';
 import type {SCMAdapter} from './types';
 
 const env = {...process.env, HGPLAIN: '1'};
@@ -29,9 +29,9 @@ const adapter: SCMAdapter = {
     }
     args.push(...includePaths);
 
-    const result = await execa('hg', args, {cwd, env});
+    const stdout = await runCommand('hg', args, {cwd, env});
 
-    return result.stdout
+    return stdout
       .split('\n')
       .filter(s => s !== '')
       .map(changedPath => path.resolve(cwd, changedPath));
@@ -39,9 +39,9 @@ const adapter: SCMAdapter = {
 
   getRoot: async cwd => {
     try {
-      const result = await execa('hg', ['root'], {cwd, env});
+      const stdout = await runCommand('hg', ['root'], {cwd, env});
 
-      return result.stdout;
+      return stdout;
     } catch {
       return null;
     }
