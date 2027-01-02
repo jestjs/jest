@@ -249,7 +249,7 @@ When a `beforeAll` hook fails, Jest marks the tests it applies to as failed with
 
 `afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
 
-A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options) still runs all of its own `beforeAll` hooks, because an error in an `afterAll` hook would end the retries.
+A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options), and each block inside it, still runs all of its own `beforeAll` hooks after one of them fails, because an error in an `afterAll` hook would end the retries.
 
 ### `testTimeout` in a project config
 
