@@ -1,7 +1,10 @@
 {
   "jest": {
     "rootDir": "./",
-    "testRunner": "<rootDir>/test-runner.ts"
+    "testRunner": "<rootDir>/test-runner.ts",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   },
   "dependencies": {
     "@babel/preset-env": "^7.0.0",

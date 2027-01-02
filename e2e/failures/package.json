@@ -1,6 +1,9 @@
 {
   "jest": {
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   },
   "devDependencies": {
     "@babel/preset-flow": "^7.0.0"

@@ -4,6 +4,9 @@
     "transformIgnorePatterns": [
       "node_modules",
       "jest-runner"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

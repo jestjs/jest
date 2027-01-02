@@ -21,6 +21,9 @@
     "setupFiles": [
       "<rootDir>/setupTests.js"
     ],
-    "testEnvironment": "jsdom"
+    "testEnvironment": "jsdom",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

@@ -2,6 +2,9 @@
   "jest": {
     "moduleFileExtensions": [
       "js"
-    ]
+    ],
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }

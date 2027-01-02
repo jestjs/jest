@@ -87,6 +87,16 @@ module.exports = {
 };
 ```
 
+Then tell Jest to run your files through `babel-jest`:
+
+```javascript title="jest.config.js"
+module.exports = {
+  transform: {
+    '\\.[jt]sx?$': 'babel-jest',
+  },
+};
+```
+
 The ideal configuration for Babel will depend on your project. See [Babel's docs](https://babeljs.io/docs/en/) for more details.
 
 <details>
@@ -104,18 +114,6 @@ module.exports = api => {
   };
 };
 ```
-
-:::note
-
-`babel-jest` is automatically installed when installing Jest and will automatically transform files if a babel configuration exists in your project. To avoid this behavior, you can explicitly reset the `transform` configuration option:
-
-```javascript title="jest.config.js"
-module.exports = {
-  transform: {},
-};
-```
-
-:::
 
 </details>
 
@@ -165,15 +163,7 @@ However, there are some [caveats](https://babeljs.io/docs/en/babel-plugin-transf
 
 #### Via Node's type stripping
 
-Node erases type annotations itself, and Jest uses that whenever no transformer claims a `.ts`, `.mts` or `.cts` file. Set an empty `transform` to take the default `babel-jest` entry out of the way:
-
-```json title="package.json"
-{
-  "jest": {
-    "transform": {}
-  }
-}
-```
+Node erases type annotations itself, and Jest uses that whenever no transformer claims a `.ts`, `.mts` or `.cts` file. No transformer is configured by default, so this needs no setup.
 
 Node replaces types with whitespace, so positions line up with your source and no source map is involved.
 
@@ -181,7 +171,7 @@ Like Node, Jest treats `.mts` as an ECMAScript Module and `.cts` as CommonJS on 
 
 What Node cannot do is compile TypeScript features that emit code. `enum`, `namespace` and parameter properties throw, and so does JSX, which means `.tsx` still needs Babel or `ts-jest`. Two more things to keep in mind:
 
-- `jest.mock()` calls are no longer hoisted above the imports of the module they mock, because `babel-plugin-jest-hoist` is not running. Move them above your `require` calls yourself, or use `jest.unstable_mockModule` with dynamic `import()`.
+- `jest.mock()` calls are not hoisted above the imports of the module they mock, because `babel-plugin-jest-hoist` is not running. Move them above your `require` calls yourself, or use `jest.unstable_mockModule` with dynamic `import()`.
 - A type imported as a value (`import {SomeType} from 'pkg'`) survives the erasure and fails at link time. Write `import type` for anything that only exists in the type system.
 
 #### Via `ts-jest`

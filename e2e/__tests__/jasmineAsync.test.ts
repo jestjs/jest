@@ -24,7 +24,7 @@ describe('async jasmine', () => {
     expect(message).toMatch('timeout');
     expect(message).toMatch('done - with error thrown');
     expect(message).toMatch('done - with error called back');
-    expect(message).toMatch(/at .*beforeAll .*promiseBeforeAll\.test\.js/);
+    expect(message).toMatch(/at .*promiseBeforeAll\.test\.js:31:5/);
     // `jest-circus` also skips the `afterEach` hooks.
     expect(stderr).toMatch(
       isJestJasmineRun()

@@ -3,6 +3,9 @@
     "moduleNameMapper": {
       "^@@storage/(.*)$": "<rootDir>/src/storage/$1"
     },
-    "testEnvironment": "node"
+    "testEnvironment": "node",
+    "transform": {
+      "\\.[jt]sx?$": "babel-jest"
+    }
   }
 }
