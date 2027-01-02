@@ -28,7 +28,6 @@ const defaultOptions: Config.DefaultOptions = {
   coverageReporters: ['json', 'text', 'lcov', 'clover'],
   detectLeaks: false,
   detectOpenHandles: false,
-  errorOnDeprecated: false,
   expand: false,
   extensionsToTreatAsEsm: [],
   fakeTimers: {enableGlobally: false},

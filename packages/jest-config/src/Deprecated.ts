@@ -31,6 +31,11 @@ const deprecatedOptions: DeprecatedOptions = {
 
     Please update your configuration.`,
 
+  errorOnDeprecated: () =>
+    formatDeprecation(
+      'Option *errorOnDeprecated* was removed. It only worked with the *jest-jasmine2* test runner.',
+    ),
+
   extraGlobals: () =>
     formatDeprecation(
       'Option *extraGlobals* was removed. In *jest-environment-node* and *jest-environment-jsdom*, reading a global is no longer slow.',
