@@ -84,5 +84,18 @@ describe('addResult', () => {
     addResult(results, createEmptyTestResult());
 
     expect(results).not.toHaveProperty('importDurations');
+    expect(results).not.toHaveProperty('hasUnmeasuredImports');
+  });
+
+  test('has unmeasured imports if a test file has them', () => {
+    const results = makeEmptyAggregatedTestResult();
+
+    addResult(results, {
+      ...createEmptyTestResult(),
+      hasUnmeasuredImports: true,
+    });
+    addResult(results, createEmptyTestResult());
+
+    expect(results.hasUnmeasuredImports).toBe(true);
   });
 });

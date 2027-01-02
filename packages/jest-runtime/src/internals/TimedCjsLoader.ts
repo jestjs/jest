@@ -7,6 +7,8 @@
 
 import {CjsLoader, type CjsLoaderOptions} from './CjsLoader';
 import type {ImportTimer} from './ImportTimer';
+import type {TransformOptions} from './TransformCache';
+import type {InitialModule, ModuleRegistry} from './moduleTypes';
 
 /**
  * Measures the modules that it loads. It's a class of its own because more work
@@ -17,25 +19,31 @@ export class TimedCjsLoader extends CjsLoader {
   private readonly importTimer: ImportTimer;
 
   constructor(options: CjsLoaderOptions, importTimer: ImportTimer) {
-    super({
-      ...options,
-      requireEsm: <T>(...args: Parameters<CjsLoaderOptions['requireEsm']>) => {
-        const [modulePath] = args;
-        // Unlike `loadModule`, this is also called for loaded modules.
-        return options.registries.getEsmRequireCacheEntry(modulePath)
-          ? options.requireEsm<T>(...args)
-          : importTimer.time(modulePath, () => options.requireEsm<T>(...args));
-      },
-    });
+    super(options);
     this.importTimer = importTimer;
   }
 
-  override loadModule(...args: Parameters<CjsLoader['loadModule']>): void {
-    const modulePath = args[3];
-    if (args[4]?.isInternalModule) {
-      super.loadModule(...args);
+  override loadModule(
+    localModule: InitialModule,
+    from: string,
+    moduleName: string | undefined,
+    modulePath: string,
+    options: TransformOptions | undefined,
+    moduleRegistry: ModuleRegistry,
+  ): void {
+    const load = () =>
+      super.loadModule(
+        localModule,
+        from,
+        moduleName,
+        modulePath,
+        options,
+        moduleRegistry,
+      );
+    if (options?.isInternalModule) {
+      load();
     } else {
-      this.importTimer.time(modulePath, () => super.loadModule(...args));
+      this.importTimer.time(modulePath, load);
     }
   }
 }

@@ -89,10 +89,17 @@ export default class SummaryReporter extends BaseReporter {
     this._printFlakyTests(aggregatedResults, this._globalConfig);
     this._printSnapshotSummary(aggregatedResults.snapshot, this._globalConfig);
 
-    const {importDurations} = aggregatedResults;
+    const {hasUnmeasuredImports, importDurations} = aggregatedResults;
     if (importDurations && Object.keys(importDurations).length > 0) {
       this.log(
         `${getSlowestImports(importDurations, this._globalConfig.rootDir)}\n`,
+      );
+    }
+    if (hasUnmeasuredImports) {
+      this.log(
+        `${chalk.yellow(
+          'Some ES modules were not measured, because Jest loaded them asynchronously. It does so for modules with a top-level `await` and the modules that import them, if the resolver or transformer is async-only, and on Node 22.',
+        )}\n`,
       );
     }
 

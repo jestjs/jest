@@ -6,6 +6,6 @@
  */
 
 module.exports = milliseconds => {
-  const end = Date.now() + milliseconds;
-  while (Date.now() <= end);
+  const end = performance.now() + milliseconds;
+  while (performance.now() <= end);
 };

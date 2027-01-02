@@ -5,4 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import './first.mjs';
+import './second.mjs';
+import './common.cjs';
+import './data.json' with {type: 'json'};
+import 'node:fs';
+import wait from '../wait.js';
+
+wait(20);
+
 export {answer} from './data.mjs';

@@ -275,6 +275,9 @@ export default class Runtime {
         this.setModuleMock(from, moduleName, mockFactory, options),
       testState: this.testState,
     });
+    if (globalConfig.logImportDurations) {
+      this.importTimer = new ImportTimer();
+    }
     this.esmLoader = new EsmLoader({
       cjsExportsCache: this.cjsExportsCache,
       containsModuleSyntax: (source, filename) =>
@@ -282,6 +285,7 @@ export default class Runtime {
       coreModule: this.coreModule,
       environment: this._environment,
       fileCache: this.fileCache,
+      importTimer: this.importTimer,
       jestGlobals: this.jestGlobals,
       mockState: this.mockState,
       registries: this.registries,
@@ -344,12 +348,9 @@ export default class Runtime {
       testState: this.testState,
       transformCache: this.transformCache,
     };
-    if (globalConfig.logImportDurations) {
-      this.importTimer = new ImportTimer();
-      this.cjsLoader = new TimedCjsLoader(cjsLoaderOptions, this.importTimer);
-    } else {
-      this.cjsLoader = new CjsLoader(cjsLoaderOptions);
-    }
+    this.cjsLoader = this.importTimer
+      ? new TimedCjsLoader(cjsLoaderOptions, this.importTimer)
+      : new CjsLoader(cjsLoaderOptions);
 
     this.installGetBuiltinModule();
 
@@ -767,11 +768,15 @@ export default class Runtime {
   }
 
   /** Undefined without `--logImportDurations`. */
-  getImportDurations(): ImportDurations | undefined {
-    const durations = this.importTimer?.getDurations();
+  getImportDurations():
+    {durations: ImportDurations; isIncomplete: boolean} | undefined {
+    if (!this.importTimer) {
+      return undefined;
+    }
+    const durations = this.importTimer.getDurations();
     // Nothing imports the test file.
-    delete durations?.[this._testPath];
-    return durations;
+    delete durations[this._testPath];
+    return {durations, isIncomplete: this.importTimer.isIncomplete()};
   }
 
   getSourceMaps(): SourceMapRegistry {

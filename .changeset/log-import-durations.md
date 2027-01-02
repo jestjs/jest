@@ -10,4 +10,4 @@ jest-runner: minor
 jest-runtime: minor
 ---
 
-Add `--logImportDurations`, which lists the modules that took the longest to load
+Add `--logImportDurations`, which lists the modules that took the longest to load. All modules are in `importDurations` in the `--json` output, and in `testResult.importDurations` for custom reporters

@@ -8,9 +8,10 @@
 import {ImportTimer} from '../ImportTimer';
 
 // The timer keeps the original `performance.now`, so the tests can't mock it.
+const now = performance.now.bind(performance);
 const wait = (milliseconds: number) => {
-  const end = Date.now() + milliseconds;
-  while (Date.now() <= end);
+  const end = now() + milliseconds;
+  while (now() <= end);
 };
 
 describe('ImportTimer', () => {
@@ -72,6 +73,23 @@ describe('ImportTimer', () => {
     expect(a.totalTime).toBeGreaterThanOrEqual(9);
     expect(parent.count).toBe(1);
     expect(parent.selfTime).toBeCloseTo(parent.totalTime - a.totalTime);
+  });
+
+  test('includes a nested load of the same module once', () => {
+    const timer = new ImportTimer();
+
+    timer.time('/a.js', () => {
+      wait(5);
+      timer.time('/b.js', () => {
+        timer.time('/a.js', () => wait(10));
+      });
+    });
+    timer.time('/a.js', () => wait(5));
+
+    const {'/a.js': a, '/b.js': b} = timer.getDurations();
+    expect(a.count).toBe(3);
+    expect(a.totalTime).toBeCloseTo(a.selfTime + b.selfTime);
+    expect(b.totalTime).toBeGreaterThanOrEqual(9);
   });
 
   test('is not affected by a mocked clock', () => {

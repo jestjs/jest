@@ -5,4 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import wait from '../wait.js';
+
+wait(60);
+
 export const answer = 42;

@@ -70,6 +70,8 @@ export type AggregatedResultWithoutCoverage = {
   numTotalTestSuites: number;
   /** The sum over all test files, with `--logImportDurations`. */
   importDurations?: ImportDurations;
+  /** Modules that load asynchronously are missing from `importDurations`. */
+  hasUnmeasuredImports?: boolean;
   openHandles: Array<Error>;
   snapshot: SnapshotSummary;
   startTime: number;
@@ -119,6 +121,8 @@ export type TestResult = {
   failureMessage?: string | null;
   /** With `--logImportDurations`. Reporters get it in `onTestFileResult`. */
   importDurations?: ImportDurations;
+  /** Modules that load asynchronously are missing from `importDurations`. */
+  hasUnmeasuredImports?: boolean;
   leaks: boolean;
   memoryUsage?: number;
   numFailingTests: number;
@@ -171,6 +175,7 @@ export type FormattedTestResult = {
 
 export type FormattedTestResults = {
   importDurations?: ImportDurations;
+  hasUnmeasuredImports?: boolean;
   coverageMap?: CoverageMap | null | undefined;
   numFailedTests: number;
   numFailedTestSuites: number;

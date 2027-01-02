@@ -308,12 +308,15 @@ Slowest imports (10 of 1204 modules, summed over all test files)
 ```
 
 - `Total` includes the modules that the module loaded, and `Self` doesn't. A module that several others import counts for the one that loaded it first.
+- `Self` also includes what the module loads that is not listed: core modules and the factories of mocks.
 - `Loads` is how many times the module was loaded. Each test file loads its imports again.
+- Setup files and modules that load while a test runs are included. So is the real module behind an automatic mock, because Jest loads it to create the mock.
 - The times include transforming the modules, so the first run after clearing the cache shows longer times.
 - The sums can be longer than the run, because workers run in parallel.
-- Modules loaded with `import` in [native ES modules](ECMAScriptModules.md) are not listed. An ES module loaded with `require()` is, with the time of all its imports.
+- [Native ES modules](ECMAScriptModules.md) that import each other in a cycle run as one, and that time is in the `Self` of the one that loaded first.
+- Native ES modules that Jest has to load asynchronously are not listed, and the output says so. These are modules with a top-level `await`, modules that use an async-only resolver or transformer, and the modules that import either. On Node 22, these are all ES modules.
 
-With [`--json`](#--json), the output has all modules, in milliseconds: `"importDurations": {"/app/src/icons/index.js": {"count": 5, "selfTime": 97.1, "totalTime": 3854.2}}`. Custom reporters get the same for each test file in `onTestFileResult`, as `testResult.importDurations`.
+With [`--json`](#--json), the output has all modules, in milliseconds: `"importDurations": {"/app/src/icons/index.js": {"count": 5, "selfTime": 97.1, "totalTime": 3854.2}}`. Custom reporters get the same for each test file in `onTestFileResult`, as `testResult.importDurations`. If modules are missing because they loaded asynchronously, `hasUnmeasuredImports` is `true` in both.
 
 ### `--maxConcurrency=<num>`
 

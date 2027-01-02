@@ -132,6 +132,9 @@ export const addResult = (
       sum.totalTime += duration.totalTime;
     }
   }
+  if (testResult.hasUnmeasuredImports) {
+    aggregatedResults.hasUnmeasuredImports = true;
+  }
 
   // Snapshot data
   if (testResult.snapshot.added) {
