@@ -25,6 +25,7 @@ const formatTestResult = (
       assertionResults: testResult.testResults,
       coverage: {},
       endTime: now,
+      memoryUsage: testResult.memoryUsage,
       message: testResult.failureMessage ?? testResult.testExecError.message,
       name: testResult.testFilePath,
       retriedSetups: testResult.retriedSetups,
@@ -40,6 +41,7 @@ const formatTestResult = (
       assertionResults: testResult.testResults,
       coverage: {},
       endTime: now,
+      memoryUsage: testResult.memoryUsage,
       message: testResult.failureMessage ?? '',
       name: testResult.testFilePath,
       startTime: now,
@@ -57,6 +59,7 @@ const formatTestResult = (
         ? testResult.coverage
         : codeCoverageFormatter(testResult.coverage, reporter),
     endTime: testResult.perfStats.end,
+    memoryUsage: testResult.memoryUsage,
     message: testResult.failureMessage ?? '',
     name: testResult.testFilePath,
     retriedSetups: testResult.retriedSetups,

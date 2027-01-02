@@ -42,6 +42,7 @@ import {ErrorWithStack, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
 import TestRunnerEvents, {type TestEventSource} from './TestRunnerEvents';
+import addReporterPathToError from './lib/addReporterPathToError';
 import {shouldRunInBand} from './testSchedulerHelper';
 
 // Env vars that indicate the process is running inside an AI coding agent.
@@ -455,11 +456,8 @@ class TestScheduler {
       this.addReporter(
         new Reporter(this._globalConfig, options, this._context),
       );
-    } catch (error: any) {
-      error.message = `An error occurred while adding the reporter at path "${chalk.bold(
-        reporter,
-      )}".\n${error instanceof Error ? error.message : ''}`;
-      throw error;
+    } catch (error) {
+      throw addReporterPathToError(error, reporter);
     }
   }
 }
