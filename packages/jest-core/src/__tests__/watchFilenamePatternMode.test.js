@@ -119,6 +119,26 @@ describe('Watch mode flows', () => {
     expect(runJestMock.mock.calls[0][0].globalConfig).toMatchSnapshot();
   });
 
+  it('a pattern replaces the file paths that Jest started with', async () => {
+    contexts[0].config = {rootDir: ''};
+    watch(
+      {...globalConfig, findRelatedTests: true, nonFlagArgs: ['file1.js']},
+      contexts,
+      pipe,
+      hasteMapInstances,
+      stdin,
+    );
+    await nextTick();
+
+    for (const key of ['p', 'f', 'o', 'o', KEYS.ENTER]) stdin.emit(key);
+
+    expect(runJestMock.mock.lastCall[0].globalConfig).toMatchObject({
+      findRelatedTests: false,
+      nonFlagArgs: [],
+      testPathPatterns: new TestPathPatterns(['foo']),
+    });
+  });
+
   it('Pressing "c" clears the filters', async () => {
     contexts[0].config = {rootDir: ''};
     watch(globalConfig, contexts, pipe, hasteMapInstances, stdin);
