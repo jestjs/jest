@@ -171,9 +171,9 @@ export class RawConfig {
 
   /**
    * Resolves with the `RawConfig` of a path or a `file:` URL of a config file,
-   * or of an object with the options of one. A `RawConfig` is returned as it is. `cwd` and
-   * `setNodeEnv` are the ones of `loadConfig`. An object without a `rootDir`
-   * gets `cwd`.
+   * or of an object with the options of one. A `RawConfig` is returned as it
+   * is. `cwd` and `setNodeEnv` are the ones of `loadConfig`. An object without a
+   * `rootDir` gets `cwd`.
    */
   static async from(
     config: string | URL | Config.InitialOptions | RawConfig,
