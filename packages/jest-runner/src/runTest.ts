@@ -379,9 +379,9 @@ async function runTestInternal(
       }
     }
 
-    const importDurations = runtime.getImportDurations();
-    if (importDurations) {
-      result.importDurations = importDurations;
+    if (globalConfig.logImportDurations) {
+      // A custom runtime can be older than this method.
+      result.importDurations = runtime.getImportDurations?.();
     }
 
     if (globalConfig.logHeapUsage) {

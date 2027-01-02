@@ -6,7 +6,7 @@
  */
 
 test('requires ES modules', () => {
-  expect(require('./index.mjs').answer).toBe(42);
-  expect(require('./index.mjs').answer).toBe(42);
-  expect(require('./syntax').answer).toBe(42);
+  expect(require('../esm/index.mjs').answer).toBe(42);
+  expect(require('../esm/index.mjs').answer).toBe(42);
+  expect(require('../esm/syntax').answer).toBe(42);
 });

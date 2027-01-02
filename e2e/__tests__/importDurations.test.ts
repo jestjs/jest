@@ -33,7 +33,7 @@ test.each([['--runInBand'], ['--workerIdleMemoryLimit=2GB']])(
     const {durations} = getDurations([
       '--logImportDurations',
       mode,
-      '__tests__',
+      '/[ab].test',
     ]);
 
     // No test files, and no files of Jest.
@@ -54,7 +54,7 @@ test.each([['--runInBand'], ['--workerIdleMemoryLimit=2GB']])(
 );
 
 test('prints the slowest imports before the summary', () => {
-  const {stderr} = runJest(DIR, ['--logImportDurations', '__tests__']);
+  const {stderr} = runJest(DIR, ['--logImportDurations', '/[ab].test']);
 
   expect(stderr).toMatch(
     /\n\nSlowest imports \(4 of 4 modules, summed over all test files\)\n +Total +Self +Loads {2}Module\n( +\d+\.\d{3} s){2} +3 {2}src[/\\]index\.js\n( +\d+\.\d{3} s){2} +3 {2}src[/\\]slow\.js\n[\s\S]+\n\nTest Suites:/,
@@ -62,7 +62,7 @@ test('prints the slowest imports before the summary', () => {
 });
 
 test('measures nothing by default', () => {
-  const {json, stderr} = runWithJson(DIR, ['__tests__']);
+  const {json, stderr} = runWithJson(DIR, ['/[ab].test']);
 
   expect(json).not.toHaveProperty('importDurations');
   expect(stderr).not.toContain('Slowest imports');
@@ -70,7 +70,7 @@ test('measures nothing by default', () => {
 
 onNodeVersions('>=24.9.0', () => {
   test('measures a required ES module with its imports', () => {
-    const {durations} = getDurations(['--logImportDurations', 'esm'], {
+    const {durations} = getDurations(['--logImportDurations', 'esm.test'], {
       nodeOptions: '--experimental-vm-modules --no-warnings',
     });
 
@@ -92,3 +92,17 @@ test('prints nothing if the test files import nothing', () => {
   expect(json.importDurations).toEqual({});
   expect(stderr).not.toContain('Slowest imports');
 });
+
+test.each([[[]], [['--logImportDurations']]])(
+  'works with a custom runtime that does not measure imports and %j',
+  args => {
+    const {json, stderr} = runWithJson(DIR, [
+      '--runtime=<rootDir>/oldRuntime.js',
+      '/a.test',
+      ...args,
+    ]);
+
+    expect(json.numPassedTests).toBe(1);
+    expect(stderr).not.toContain('Slowest imports');
+  },
+);

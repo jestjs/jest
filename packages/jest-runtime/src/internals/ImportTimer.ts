@@ -28,12 +28,15 @@ export class ImportTimer {
       return result;
     } finally {
       const totalTime = now() - start;
-      const previous = this.durations.get(modulePath);
-      this.durations.set(modulePath, {
-        count: (previous?.count ?? 0) + count,
-        selfTime: (previous?.selfTime ?? 0) + totalTime - this.nestedTime,
-        totalTime: (previous?.totalTime ?? 0) + totalTime,
-      });
+      const duration = this.durations.get(modulePath) ?? {
+        count: 0,
+        selfTime: 0,
+        totalTime: 0,
+      };
+      duration.count += count;
+      duration.selfTime += totalTime - this.nestedTime;
+      duration.totalTime += totalTime;
+      this.durations.set(modulePath, duration);
       this.nestedTime = outerNestedTime + totalTime;
     }
   }

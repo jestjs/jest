@@ -35,7 +35,7 @@ import {
   findSiblingsWithFileExtension,
 } from './helpers';
 import {CjsExportsCache} from './internals/CjsExportsCache';
-import {CjsLoader} from './internals/CjsLoader';
+import {CjsLoader, type CjsLoaderOptions} from './internals/CjsLoader';
 import {EsmLoader} from './internals/EsmLoader';
 import {FileCache} from './internals/FileCache';
 import {ImportTimer} from './internals/ImportTimer';
@@ -51,6 +51,7 @@ import {ModuleRegistries} from './internals/ModuleRegistries';
 import {Resolution} from './internals/Resolution';
 import {TestMainModule} from './internals/TestMainModule';
 import {TestState} from './internals/TestState';
+import {TimedCjsLoader} from './internals/TimedCjsLoader';
 import {
   TransformCache,
   type TransformOptions,
@@ -194,9 +195,6 @@ export default class Runtime {
     );
     this._moduleMocker = this._environment.moduleMocker;
     this._testPath = testPath;
-    this.importTimer = globalConfig.logImportDurations
-      ? new ImportTimer()
-      : undefined;
     this.testState = new TestState(msg =>
       this._logFormattedReferenceError(msg),
     );
@@ -321,11 +319,10 @@ export default class Runtime {
       testPath,
       transformCache: this.transformCache,
     });
-    this.cjsLoader = new CjsLoader({
+    const cjsLoaderOptions: CjsLoaderOptions = {
       coreModule: this.coreModule,
       environment: this._environment,
       executor: this.executor,
-      importTimer: this.importTimer,
       logFormattedReferenceError: msg => this._logFormattedReferenceError(msg),
       mockState: this.mockState,
       registries: this.registries,
@@ -346,7 +343,13 @@ export default class Runtime {
       resolution: this._resolution,
       testState: this.testState,
       transformCache: this.transformCache,
-    });
+    };
+    if (globalConfig.logImportDurations) {
+      this.importTimer = new ImportTimer();
+      this.cjsLoader = new TimedCjsLoader(cjsLoaderOptions, this.importTimer);
+    } else {
+      this.cjsLoader = new CjsLoader(cjsLoaderOptions);
+    }
 
     this.installGetBuiltinModule();
 
