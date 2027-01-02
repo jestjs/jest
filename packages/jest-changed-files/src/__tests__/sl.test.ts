@@ -6,6 +6,7 @@
  */
 
 import type {ChildProcess} from 'node:child_process';
+import * as path from 'node:path';
 import {PassThrough} from 'node:stream';
 import type {SCMAdapter} from '../types';
 
@@ -64,4 +65,18 @@ test('stops the steam locomotive and does not start it again', async () => {
   await expect(sl.getRoot(__dirname)).resolves.toBeNull();
   expect(kill).toHaveBeenCalledWith('SIGKILL');
   expect(mockRunCommand).toHaveBeenCalledTimes(1);
+});
+
+test('lists removed and missing files as changed', async () => {
+  mockRunCommand.mockResolvedValue('removed.js\nmissing.js');
+
+  await expect(sl.findChangedFiles(__dirname, {})).resolves.toEqual([
+    path.join(__dirname, 'removed.js'),
+    path.join(__dirname, 'missing.js'),
+  ]);
+  expect(mockRunCommand).toHaveBeenCalledWith(
+    'sl',
+    ['status', '-amnrdu'],
+    expect.anything(),
+  );
 });

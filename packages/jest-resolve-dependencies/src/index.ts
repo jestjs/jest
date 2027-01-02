@@ -15,6 +15,23 @@ export type ResolvedModule = {
   dependencies: Array<string>;
 };
 
+// Each path an import can name, mapped to the deleted file it would find.
+const indexDeletedFiles = (files: Array<string>) => {
+  const index = new Map<string, string>();
+  for (const file of files) {
+    const withoutExtension = file.slice(
+      0,
+      file.length - path.extname(file).length,
+    );
+    index.set(file, file);
+    index.set(withoutExtension, file);
+    if (path.basename(withoutExtension) === 'index') {
+      index.set(path.dirname(file), file);
+    }
+  }
+  return index;
+};
+
 /**
  * DependencyResolver is used to resolve the direct dependencies of a module or
  * to retrieve a list of all transitive inverse dependencies.
@@ -35,6 +52,14 @@ export class DependencyResolver {
   }
 
   resolve(file: string, options?: ResolveModuleConfig): Array<string> {
+    return this._resolve(file, options);
+  }
+
+  private _resolve(
+    file: string,
+    options?: ResolveModuleConfig,
+    deletedFiles?: ReadonlyMap<string, string>,
+  ): Array<string> {
     const dependencies = this._hasteFS.getDependencies(file);
     if (!dependencies) {
       return [];
@@ -66,6 +91,18 @@ export class DependencyResolver {
       }
 
       if (resolvedDependency == null) {
+        if (deletedFiles?.size) {
+          for (const candidate of this._resolver.getPossibleModulePaths(
+            file,
+            dependency,
+          )) {
+            const deletedFile = deletedFiles.get(candidate);
+            if (deletedFile) {
+              acc.push(deletedFile);
+              break;
+            }
+          }
+        }
         return acc;
       }
 
@@ -102,6 +139,10 @@ export class DependencyResolver {
     }, []);
   }
 
+  /**
+   * Paths that the haste map doesn't have count as deleted files. A module
+   * depends on one of them if an import that can't be resolved points to it.
+   */
   resolveInverseModuleMap(
     paths: Set<string>,
     filter: (file: string) => boolean,
@@ -147,14 +188,23 @@ export class DependencyResolver {
 
     const relatedPaths = new Set<string>();
     const changed = new Set<string>();
+    const deletedModules: Array<string> = [];
     for (const path of paths) {
-      if (!this._hasteFS.exists(path)) {
-        continue;
-      }
-
-      const modulePath = isSnapshotPath(path)
+      const exists = this._hasteFS.exists(path);
+      const isSnapshot = isSnapshotPath(path);
+      const modulePath = isSnapshot
         ? this._snapshotResolver.resolveTestPath(path)
         : path;
+      if (!exists) {
+        if (!isSnapshot) {
+          deletedModules.push(path);
+          changed.add(path);
+          continue;
+        }
+        if (!this._hasteFS.exists(modulePath)) {
+          continue;
+        }
+      }
       changed.add(modulePath);
       if (filter(modulePath)) {
         relatedPaths.add(modulePath);
@@ -163,10 +213,14 @@ export class DependencyResolver {
     if (changed.size === 0) {
       return [];
     }
+    const deletedIndex =
+      deletedModules.length > 0 ? indexDeletedFiles(deletedModules) : null;
     const modules: Array<ResolvedModule> = Array.from(
       this._hasteFS.getAbsoluteFileIterator(),
       file => ({
-        dependencies: this.resolve(file, options),
+        dependencies: deletedIndex
+          ? this._resolve(file, options, deletedIndex)
+          : this.resolve(file, options),
         file,
       }),
     );

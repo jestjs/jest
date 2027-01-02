@@ -16,7 +16,8 @@ const adapter: SCMAdapter = {
   findChangedFiles: async (cwd, options) => {
     const includePaths = options.includePaths ?? [];
 
-    const args = ['status', '-amnu'];
+    // Includes files deleted with or without the command (`-r` and `-d`).
+    const args = ['status', '-amnrdu'];
     if (options.withAncestor === true) {
       args.push('--rev', 'first(min(!public() & ::.)^+.^)');
     } else if (

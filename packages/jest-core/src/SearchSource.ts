@@ -7,6 +7,7 @@
 
 import * as os from 'node:os';
 import * as path from 'node:path';
+import * as fs from 'graceful-fs';
 import type {TestPathPatternsExecutor} from '@jest/pattern';
 import type {Test, TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
@@ -14,7 +15,7 @@ import type {ChangedFiles} from 'jest-changed-files';
 import {replaceRootDirInPath} from 'jest-config';
 import {escapePathForRegex} from 'jest-regex-util';
 import {DependencyResolver} from 'jest-resolve-dependencies';
-import {buildSnapshotResolver} from 'jest-snapshot';
+import {buildSnapshotResolver, isSnapshotPath} from 'jest-snapshot';
 import {globsToMatcher} from 'jest-util';
 import type {Filter, Stats, TestPathCases} from './types';
 
@@ -176,18 +177,44 @@ export default class SearchSource {
     return this._getAllTestPaths(testPathPatternsExecutor);
   }
 
+  // Leaves out paths that the haste map wouldn't have even if they existed, so
+  // that the rest of the missing paths are those of deleted files.
+  private _filterTrackedPaths(paths: Set<string>): Set<string> {
+    const {config, hasteFS} = this._context;
+    const roots = config.roots.map(root => root + path.sep);
+    const extensions = new Set(config.moduleFileExtensions);
+    const ignorePatterns = config.modulePathIgnorePatterns.map(
+      pattern => new RegExp(pattern),
+    );
+
+    return new Set(
+      [...paths].filter(
+        file =>
+          hasteFS.exists(file) ||
+          (roots.some(root => file.startsWith(root)) &&
+            (isSnapshotPath(file) ||
+              extensions.has(path.extname(file).slice(1))) &&
+            ignorePatterns.every(pattern => !pattern.test(file)) &&
+            // The haste map leaves out some files that exist, such as those in
+            // `node_modules` or matched by `watchPathIgnorePatterns`.
+            !fs.existsSync(file)),
+      ),
+    );
+  }
+
   async findRelatedTests(
     allPaths: Set<string>,
     collectCoverage: boolean,
   ): Promise<SearchResult> {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
+    const trackedPaths = this._filterTrackedPaths(allPaths);
 
     if (!collectCoverage) {
       return {
         tests: toTests(
           this._context,
           dependencyResolver.resolveInverse(
-            allPaths,
+            trackedPaths,
             this.isTestFilePath.bind(this),
             {skipNodeResolution: this._context.config.skipNodeResolution},
           ),
@@ -196,7 +223,7 @@ export default class SearchSource {
     }
 
     const testModulesMap = dependencyResolver.resolveInverseModuleMap(
-      allPaths,
+      trackedPaths,
       this.isTestFilePath.bind(this),
       {skipNodeResolution: this._context.config.skipNodeResolution},
     );
@@ -257,7 +284,12 @@ export default class SearchSource {
       );
       return {
         ...(await this.findRelatedTests(
-          new Set(resolvedPaths),
+          // A missing path is more likely a typo than a deleted file.
+          new Set(
+            resolvedPaths.filter(
+              p => this._context.hasteFS.exists(p) || fs.existsSync(p),
+            ),
+          ),
           collectCoverage,
         )),
         skippedPaths,

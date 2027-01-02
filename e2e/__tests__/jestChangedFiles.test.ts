@@ -676,3 +676,45 @@ testIfSl('handles a bad revision for "changedSince", for sl', async () => {
   expect(stderr).toContain('Test suite failed to run');
   expect(stderr).toContain("abort: unknown revision 'blablabla'");
 });
+
+const testDeletedFiles = (command: string, init: string) => {
+  writeFiles(DIR, {
+    'missing.txt': 'missing',
+    'old-name.txt': 'a file that is long enough to count as renamed',
+    'removed.txt': 'removed',
+    'unchanged.txt': 'unchanged',
+  });
+  run(`${command} ${init}`, DIR);
+  run(`${command} add .`, DIR);
+  run(`${command} commit -m "first"`, DIR);
+
+  const getNames = (options: Parameters<typeof getChangedFilesForRoots>[1]) =>
+    [...getChangedFilesForRoots([DIR], options).changedFiles]
+      .map(file => path.basename(file))
+      .sort();
+
+  run(`${command} rm removed.txt`, DIR);
+  run(`${command} mv old-name.txt new-name.txt`, DIR);
+  expect(getNames({})).toEqual(['new-name.txt', 'old-name.txt', 'removed.txt']);
+
+  run(`${command} commit -m "second"`, DIR);
+  expect(getNames({})).toEqual([]);
+  for (const options of [{lastCommit: true}, {withAncestor: true}]) {
+    expect(getNames(options)).toEqual([
+      'new-name.txt',
+      'old-name.txt',
+      'removed.txt',
+    ]);
+  }
+
+  fs.rmSync(path.join(DIR, 'missing.txt'));
+  expect(getNames({})).toEqual(['missing.txt']);
+};
+
+testIfHg('includes deleted and renamed files for hg', () => {
+  testDeletedFiles(HG, 'init');
+});
+
+testIfSl('includes deleted and renamed files for sl', () => {
+  testDeletedFiles(SL, 'init --git');
+});
