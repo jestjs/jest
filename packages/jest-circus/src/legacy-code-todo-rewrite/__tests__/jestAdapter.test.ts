@@ -73,7 +73,9 @@ test.each([
 
   expect(perfStats).toMatchObject({
     loadTestFileEnd: 1110,
+    loadTestFileStart: 1010,
     runTestsEnd: 2110,
+    runTestsStart: 1110,
     setupAfterEnvEnd: 1010,
     setupAfterEnvStart: 1000,
   });

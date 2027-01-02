@@ -14,7 +14,9 @@ const perfStats: TestResult['perfStats'] = {
   loadTestEnvironmentEnd: 1010,
   loadTestEnvironmentStart: 1000,
   loadTestFileEnd: 1470,
+  loadTestFileStart: 1070,
   runTestsEnd: 1520,
+  runTestsStart: 1470,
   runtime: 610,
   setupAfterEnvEnd: 1070,
   setupAfterEnvStart: 1040,
@@ -50,7 +52,7 @@ test('works without the time of the `setup` method', () => {
 });
 
 // Guards against reporting the time of loading as `tests` for other runners.
-test.each(['loadTestFileEnd', 'runTestsEnd'] as const)(
+test.each(['loadTestFileStart', 'runTestsStart'] as const)(
   'returns nothing without `%s`',
   name => {
     expect(

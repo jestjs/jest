@@ -137,6 +137,8 @@ const runTestFile = async (
     }
   }
   const setupAfterEnvEnd = Date.now();
+
+  const loadTestFileStart = Date.now();
   const esm = runtime.unstable_shouldLoadAsEsm(testPath);
 
   if (esm) {
@@ -158,13 +160,13 @@ const runTestFile = async (
   }
 
   const loadTestFileEnd = Date.now();
-  let runTestsEnd: number | undefined;
-
   const setupAfterEnvPerfStats = {
     setupAfterEnvEnd,
     setupAfterEnvStart,
   };
 
+  const runTestsStart = Date.now();
+  let runTestsEnd: number | undefined;
   const results = await runAndTransformResultsToJestFormat({
     config,
     globalConfig,
@@ -176,8 +178,12 @@ const runTestFile = async (
     setupAfterEnvPerfStats,
     testPath,
   });
-  results.perfStats.loadTestFileEnd = loadTestFileEnd;
-  results.perfStats.runTestsEnd = runTestsEnd;
+  Object.assign(results.perfStats, {
+    loadTestFileEnd,
+    loadTestFileStart,
+    runTestsEnd,
+    runTestsStart,
+  });
 
   _addSnapshotData(results, snapshotState);
 

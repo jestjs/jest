@@ -513,10 +513,24 @@ describe('time breakdown', () => {
     requireReporter();
     const reporter = new SummaryReporter(globalConfig);
 
-    expect(run(reporter, {loadTestFileEnd: 300, runTestsEnd: 400})).toContain(
+    expect(
+      run(reporter, {
+        loadTestFileEnd: 300,
+        loadTestFileStart: 0,
+        runTestsEnd: 400,
+        runTestsStart: 300,
+      }),
+    ).toContain(
       'Time:        8 s (import 75%, tests 25%)\nRan all test suites.',
     );
-    expect(run(reporter, {loadTestFileEnd: 100, runTestsEnd: 400})).toContain(
+    expect(
+      run(reporter, {
+        loadTestFileEnd: 100,
+        loadTestFileStart: 0,
+        runTestsEnd: 400,
+        runTestsStart: 100,
+      }),
+    ).toContain(
       'Time:        8 s (tests 75%, import 25%)\nRan all test suites.',
     );
     expect(run(reporter, {end: 400})).toContain(

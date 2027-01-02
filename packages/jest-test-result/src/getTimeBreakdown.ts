@@ -13,15 +13,15 @@ const getDuration = (start: number | undefined, end: number | undefined) =>
 
 /**
  * Splits the time of a test file into phases. Returns `undefined` if the
- * runner did not record when loading the file and running its tests finished.
+ * runner did not record loading the file and running its tests.
  */
 export default function getTimeBreakdown({
   perfStats,
 }: TestResult): TimeBreakdown | undefined {
   // Custom runners can leave out `perfStats`.
   if (
-    perfStats?.loadTestFileEnd === undefined ||
-    perfStats.runTestsEnd === undefined
+    perfStats?.loadTestFileStart === undefined ||
+    perfStats.runTestsStart === undefined
   ) {
     return undefined;
   }
@@ -36,12 +36,12 @@ export default function getTimeBreakdown({
         perfStats.setupTestEnvironmentStart,
         perfStats.setupTestEnvironmentEnd,
       ),
-    import: getDuration(perfStats.setupAfterEnvEnd, perfStats.loadTestFileEnd),
+    import: getDuration(perfStats.loadTestFileStart, perfStats.loadTestFileEnd),
     setup:
       getDuration(perfStats.setupFilesStart, perfStats.setupFilesEnd) +
       getDuration(perfStats.setupAfterEnvStart, perfStats.setupAfterEnvEnd),
     // The sum of the durations of the tests would miss `beforeAll` and
     // `afterAll` hooks and count concurrent tests more than once.
-    tests: getDuration(perfStats.loadTestFileEnd, perfStats.runTestsEnd),
+    tests: getDuration(perfStats.runTestsStart, perfStats.runTestsEnd),
   };
 }

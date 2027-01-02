@@ -114,19 +114,18 @@ export type TestResult = {
     end: number;
     loadTestEnvironmentEnd: number;
     loadTestEnvironmentStart: number;
-    /**
-     * When loading the test file and its imports finished. Loading starts at
-     * `setupAfterEnvEnd`. Only `jest-circus` sets it.
-     */
+    /** Loading the test file and its imports. Only `jest-circus` sets it. */
     loadTestFileEnd?: number;
-    /** When the last test and hook finished. Only `jest-circus` sets it. */
+    loadTestFileStart?: number;
+    /** Running the tests and their hooks. Only `jest-circus` sets it. */
     runTestsEnd?: number;
+    runTestsStart?: number;
     runtime: number;
     setupAfterEnvEnd: number;
     setupAfterEnvStart: number;
     setupFilesEnd: number;
     setupFilesStart: number;
-    /** When the `setup` method of the test environment finished. */
+    /** The `setup` method of the test environment. */
     setupTestEnvironmentEnd?: number;
     setupTestEnvironmentStart?: number;
     slow: boolean;
@@ -162,7 +161,10 @@ export type FormattedTestResult = {
   timeBreakdown?: TimeBreakdown;
 };
 
-/** Milliseconds that a test file spent in each phase. */
+/**
+ * Milliseconds that a test file spent in each phase. Phases don't overlap, and
+ * new ones can be added.
+ */
 export type TimeBreakdown = {
   environment: number;
   import: number;

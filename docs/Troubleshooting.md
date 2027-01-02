@@ -207,12 +207,12 @@ Time:        12.408 s (import 71%, tests 15%, setup 10%, environment 4%)
 
 - `environment`: creating the [test environment](Configuration.md#testenvironment-node--jsdom--string), for example `jsdom`, and running its `setup` method.
 - `setup`: loading and running [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array).
-- `import`: loading the test file and the modules it imports, including transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, see [Tests are slow to start](#tests-are-slow-to-start).
+- `import`: loading the test file and the modules it imports, including transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, run the same tests again. If it drops a lot, most of it was transforming files, so keep Jest's [cache](Configuration.md#cachedirectory-string) between CI runs or use a faster transformer. Otherwise, see [Tests are slow to start](#tests-are-slow-to-start).
 - `tests`: running the tests and their hooks, including `beforeAll`, `afterAll` and retries.
 
 The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as starting workers, loading the test framework itself, collecting V8 coverage and the `teardown` method of the environment.
 
-To see the milliseconds of each test file, run Jest with [`--json`](CLI.md#--json) and read `timeBreakdown` in each entry of `testResults`. Custom reporters and [`testResultsProcessor`](Configuration.md#testresultsprocessor-string) get the timestamps in `perfStats`.
+To see the milliseconds of each test file, run Jest with [`--json`](CLI.md#--json) and read `timeBreakdown` in each entry of `testResults`. Later versions can add phases, so look them up by name. Custom reporters and [`testResultsProcessor`](Configuration.md#testresultsprocessor-string) get the timestamps in `perfStats`.
 
 Only the default test runner, `jest-circus`, records when loading a test file finished. The breakdown leaves out files that failed to load, files run by a [`testRunner`](Configuration.md#testrunner-string) that doesn't use `jest-circus`, such as `jest-jasmine2`, and runs with [`--collectTests`](CLI.md#--collecttests).
 
