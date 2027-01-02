@@ -159,9 +159,52 @@ test('makeSingleTestResult keeps primitive retry errors independent', () => {
   expect(result.retryReasons[0]).not.toContain('second primitive');
   expect(result.errors[0]).toContain('second primitive');
   expect(result.errors[0]).not.toContain('first primitive');
-  expect(result.retryReasonsDetailed[0]).toMatchObject({cause: asyncError});
-  expect(result.errorsDetailed[0]).toMatchObject({cause: asyncError});
   expect(asyncError.message).toBe('hook location');
+});
+
+describe('a thrown value that is not an error', () => {
+  const location =
+    '\n    at Object.test (/a.test.js:3:1)\n    at run (/b.js:1:1)';
+
+  const makeErrors = (...errors: Array<Circus.TestError>) => {
+    const test = makeTest(
+      () => {},
+      undefined,
+      false,
+      'throws a value',
+      makeDescribe(ROOT_DESCRIBE_BLOCK_NAME),
+      undefined,
+      new Error('unused'),
+      false,
+    );
+    test.errors.push(...errors);
+    test.status = 'done';
+    return makeSingleTestResult(test);
+  };
+
+  test.each(['Error', 'Error: ', 'Error: thrown: "value"'])(
+    'is reported once, at the test or hook (saved stack starts with `%s`)',
+    header => {
+      const asyncError = new Error('thrown: "value"');
+      asyncError.stack = `${header}${location}`;
+
+      const {errors, errorsDetailed} = makeErrors(['value', asyncError]);
+
+      expect(errors).toEqual([`Error: thrown: "value"${location}`]);
+      expect(errorsDetailed[0]).not.toHaveProperty('cause');
+    },
+  );
+
+  test.each([
+    ['there is no saved stack', 'value'],
+    ['the saved stack has no frames', ['value', {stack: 'Error'}]],
+    ['the saved stack is not a string', ['value', {stack: {}}]],
+  ] as Array<[string, Circus.TestError]>)(
+    'has no location when %s',
+    (_, error) => {
+      expect(makeErrors(error).errors).toEqual(['Error: thrown: "value"']);
+    },
+  );
 });
 
 test('makeRunResult keeps the unserialized unhandled errors', () => {
