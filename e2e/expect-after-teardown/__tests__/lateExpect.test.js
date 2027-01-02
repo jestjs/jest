@@ -6,8 +6,9 @@
  */
 'use strict';
 
-test('does not await an assertion', () => {
-  const promise = new Promise(resolve => setTimeout(resolve, 500, 1));
-  // eslint-disable-next-line jest/valid-expect
-  expect(promise).resolves.toBe(1);
-});
+// Not part of a test, so no test waits for it or fails because of it.
+const promise = new Promise(resolve => setTimeout(resolve, 500, 1));
+// eslint-disable-next-line jest/valid-expect
+expect(promise).resolves.toBe(1);
+
+test('passes', () => {});

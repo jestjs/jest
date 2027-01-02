@@ -241,7 +241,7 @@ A library can add such a hook too. If it registers an `afterEach` when you impor
 
 ### Hooks after a failed `beforeAll`
 
-When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes an unfinished async assertion and a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
 
 - the `beforeAll` hooks after it, in the same block
 - the `beforeAll` and `afterAll` hooks of nested blocks
@@ -395,6 +395,12 @@ await expect(Promise.reject('apple')).rejects.not.toThrow();
 ```
 
 If a test now fails, check whether the promise should reject with that value.
+
+### Unfinished async assertions fail the test
+
+A test or hook fails if it ends while an assertion with `.resolves`, `.rejects` or an async custom matcher still waits for its promise. Jest 30 let it pass, although the assertion had not checked anything. If the promise settles right around the end of the test, the test can pass in one run and fail in the next.
+
+To fix it, add `await` before `expect`, or return the promise. This is only checked with the default test runner, `jest-circus`.
 
 ### `Blob` and `File` objects are compared by their metadata
 

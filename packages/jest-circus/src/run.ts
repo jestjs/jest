@@ -10,6 +10,10 @@ import {jestExpect} from '@jest/expect';
 import type {Circus, Global} from '@jest/types';
 import {invariant} from 'jest-util';
 import {formatShortStacks, formatStacks} from './definitionStacks';
+import {
+  ignorePendingAssertions,
+  takeAssertionErrors,
+} from './pendingAssertions';
 import shuffleArray, {
   type RandomNumberGenerator,
   rngBuilder,
@@ -65,6 +69,8 @@ const run = async (): Promise<Circus.RunResult> => {
       return test ? getTestID(test) : undefined;
     },
     currentConcurrentTestState: () => getTestExecutionContext()?.matcherState,
+    currentPendingAssertions: () =>
+      getTestExecutionContext()?.pendingAssertions,
     currentTestIdentity: () => {
       return getTestExecutionContext()?.test;
     },
@@ -321,11 +327,8 @@ const takeNewSuppressedErrors = (
   const newSuppressedErrors = suppressedErrors.slice(
     suppressedErrorsBeforeHook,
   );
-  if (newSuppressedErrors.length > 0) {
-    jestExpect.setState({
-      suppressedErrors: suppressedErrors.slice(0, suppressedErrorsBeforeHook),
-    });
-  }
+  // Not a new list, since code that outlives its test keeps using this one.
+  suppressedErrors.length = suppressedErrorsBeforeHook;
   return newSuppressedErrors;
 };
 
@@ -510,7 +513,7 @@ const _runTest = async (
   parentSkipped: boolean,
   setupFailed: boolean,
 ): Promise<void> =>
-  runInTestExecutionContext({test}, () =>
+  runInTestExecutionContext({pendingAssertions: [], test}, () =>
     _runTestInContext(test, parentSkipped, setupFailed),
   );
 
@@ -571,29 +574,39 @@ const _callCircusHook = async ({
   testContext?: Circus.TestContext;
 }): Promise<boolean> => {
   await dispatch({hook, name: 'hook_start'});
-  const dispatchFailure = (error: Circus.Exception) =>
-    dispatch({describeBlock, error, hook, name: 'hook_failure', test});
 
   if (!test) {
     // Assertions made before the hook don't count for it.
     jestExpect.extractExpectedAssertionsErrors();
   }
 
+  const errors: Array<Circus.Exception> = [];
   try {
     await callAsyncCircusFn(hook, testContext, {isHook: true});
-    const failures = test ? [] : jestExpect.extractExpectedAssertionsErrors();
-    for (const {error} of failures) {
-      await dispatchFailure(error);
-    }
-    if (failures.length > 0) {
-      return false;
-    }
-    await dispatch({describeBlock, hook, name: 'hook_success', test});
-    return true;
   } catch (error) {
-    await dispatchFailure(error);
-    return false;
+    errors.push(error);
   }
+  if (!test) {
+    // Assertions of a `beforeEach` or `afterEach` belong to the test.
+    const hasThrown = errors.length > 0;
+    const assertionErrors = takeAssertionErrors('hook', hasThrown);
+    if (!hasThrown) {
+      errors.push(...assertionErrors);
+    }
+  }
+
+  if (errors.length === 0) {
+    try {
+      await dispatch({describeBlock, hook, name: 'hook_success', test});
+    } catch (error) {
+      // An event handler of the environment can throw.
+      errors.push(error);
+    }
+  }
+  for (const error of errors) {
+    await dispatch({describeBlock, error, hook, name: 'hook_failure', test});
+  }
+  return errors.length === 0;
 };
 
 // A `beforeEach` or `afterEach` hook needs no context: it runs in its test's.
@@ -601,7 +614,7 @@ const _callCircusHookForDescribe = async (
   describeBlock: Circus.DescribeBlock,
   hook: Circus.Hook,
 ): Promise<boolean> =>
-  runInTestExecutionContext({hook}, () =>
+  runInTestExecutionContext({hook, pendingAssertions: []}, () =>
     _callCircusHook({describeBlock, hook}),
   );
 
@@ -616,6 +629,8 @@ const _callCircusTest = async (
     return; // We don't run the test if there's already an error in before hooks.
   }
 
+  const firstPendingIndex =
+    getTestExecutionContext()?.pendingAssertions?.length ?? 0;
   try {
     await callAsyncCircusFn(test, testContext, {isHook: false});
     if (test.failing) {
@@ -631,6 +646,7 @@ const _callCircusTest = async (
     }
   } catch (error) {
     if (test.failing) {
+      ignorePendingAssertions(firstPendingIndex);
       await dispatch({name: 'test_fn_success', test});
     } else {
       await dispatch({error, name: 'test_fn_failure', test});

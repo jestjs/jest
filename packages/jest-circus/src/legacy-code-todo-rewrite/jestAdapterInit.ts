@@ -30,6 +30,7 @@ import {
 } from 'jest-snapshot';
 import globals from '..';
 import {type StackFormatter, setStackFormatter} from '../definitionStacks';
+import {takeAssertionErrors} from '../pendingAssertions';
 import run from '../run';
 import {addEventHandler, dispatch, getState as getRunnerState} from '../state';
 import testCaseReportHandler from '../testCaseReportHandler';
@@ -427,9 +428,11 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
     case 'test_started': {
       const context = event.test.concurrent && getTestExecutionContext();
       if (context) {
+        const state = jestExpect.getState();
         const matcherState = {
-          ...jestExpect.getState(),
+          ...state,
           currentTestName: getTestID(event.test),
+          suppressedErrors: [...state.suppressedErrors],
           testFailing: event.test.failing,
         };
         jestExpect.setState({
@@ -439,27 +442,20 @@ export const eventHandler = async (event: Circus.Event): Promise<void> => {
           isExpectingAssertions: false,
           isExpectingAssertionsError: undefined,
           numPassingAsserts: 0,
-          suppressedErrors: [],
         });
+        // Not a new list, since code that outlives its test keeps using this one.
+        state.suppressedErrors.length = 0;
         context.matcherState = matcherState;
       }
       break;
     }
     case 'test_done': {
       event.test.numPassingAsserts = jestExpect.getState().numPassingAsserts;
+      const hasFailed = event.test.errors.length > 0;
       _addSuppressedErrors(event.test);
-      _addExpectedAssertionErrors(event.test);
+      event.test.errors.push(...takeAssertionErrors('test', hasFailed));
       break;
     }
-  }
-};
-
-const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
-  const {isExpectingAssertions} = jestExpect.getState();
-  const failures = jestExpect.extractExpectedAssertionsErrors();
-  // Only show errors from `expect.hasAssertions()` when no other failure has happened.
-  if (!isExpectingAssertions || test.errors.length === 0) {
-    test.errors.push(...failures.map(failure => failure.error));
   }
 };
 
@@ -468,8 +464,11 @@ const _addExpectedAssertionErrors = (test: Circus.TestEntry) => {
 // a passing test.
 const _addSuppressedErrors = (test: Circus.TestEntry) => {
   const {suppressedErrors} = jestExpect.getState();
-  jestExpect.setState({suppressedErrors: []});
-  if (suppressedErrors.length > 0) {
-    test.errors.push(...suppressedErrors);
+  if (suppressedErrors.length === 0) {
+    return;
   }
+
+  test.errors.push(...suppressedErrors);
+  // Not a new list, since code that outlives its test keeps using this one.
+  suppressedErrors.length = 0;
 };

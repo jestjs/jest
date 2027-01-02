@@ -51,6 +51,7 @@ import type {
   MatcherState,
   MatcherUtils,
   MatchersObject,
+  PendingAssertion,
   PromiseMatcherFn,
   RawMatcherFn,
   SyncExpectationResult,
@@ -261,6 +262,77 @@ const getMessage = (message?: () => string) =>
 const isErrorLike = (value: unknown): value is Error =>
   isError(value) || value instanceof Error;
 
+// How many assertions have waited for a promise so far.
+let numWaitingAssertions = 0;
+
+// Runs an assertion that waits for a promise. A test runner can report it if
+// its test ends first.
+const waitForPromise = (
+  promise: Promise<any>,
+  error: JestAssertionError,
+  onResolved: (value: any) => unknown,
+  onRejected: (error: any) => unknown,
+  firstNestedId = numWaitingAssertions,
+) => {
+  const pendingAssertions = getState().currentPendingAssertions?.();
+  if (!pendingAssertions) {
+    return promise.then(onResolved, onRejected);
+  }
+
+  const pending: PendingAssertion = {
+    error,
+    firstNestedId,
+    id: numWaitingAssertions++,
+  };
+  const index = pendingAssertions.length;
+  const finish = () => {
+    pendingAssertions[index] = undefined;
+  };
+  const fail = (thrown: unknown): never => {
+    finish();
+    if (!pending.error) {
+      // The stack was read for a report, before the error had this message.
+      const {message, stack} = error;
+      error.stack = stack?.replace(
+        /^Error:?\s*\n/,
+        () => `Error: ${message}\n`,
+      );
+    }
+    throw thrown;
+  };
+  const finishAfter = (handler: (value: any) => unknown) => (value: any) => {
+    let result: unknown;
+    try {
+      result = handler(value);
+    } catch (error_) {
+      return fail(error_);
+    }
+    if (!isPromise(result)) {
+      finish();
+      return result;
+    }
+    // An async matcher after `.resolves` or `.rejects` is still running.
+    return result.then(value => {
+      finish();
+      return value;
+    }, fail);
+  };
+
+  // Not `push`, since a test can mock the methods of built-ins.
+  pendingAssertions[index] = pending;
+  try {
+    pending.promise = promise.then(
+      finishAfter(onResolved),
+      finishAfter(onRejected),
+    );
+  } catch (error_) {
+    // Only an unusual promise throws here.
+    finish();
+    throw error_;
+  }
+  return pending.promise;
+};
+
 const makeResolveMatcher =
   (
     matcherName: string,
@@ -296,7 +368,9 @@ const makeResolveMatcher =
 
     const innerErr = new JestAssertionError();
 
-    return actualWrapper.then(
+    return waitForPromise(
+      actualWrapper,
+      outerErr,
       result =>
         makeThrowingMatcher(matcher, isNot, 'resolves', result, innerErr).apply(
           null,
@@ -355,7 +429,9 @@ const makeRejectMatcher =
 
     const innerErr = new JestAssertionError();
 
-    return actualWrapper.then(
+    return waitForPromise(
+      actualWrapper,
+      outerErr,
       result => {
         outerErr.message =
           `${matcherUtils.matcherHint(
@@ -478,6 +554,7 @@ const makeThrowingMatcher = (
     };
 
     try {
+      const firstNestedId = numWaitingAssertions;
       const potentialResult: ExpectationResult =
         matcher[INTERNAL_MATCHER_FLAG] === true
           ? matcher.call(matcherContext, actual, ...args)
@@ -494,13 +571,25 @@ const makeThrowingMatcher = (
           Error.captureStackTrace(asyncError, throwingMatcher);
         }
 
-        return potentialResult
-          .then(aResult => {
+        const onResult = (aResult: SyncExpectationResult) => {
+          try {
             // After `.resolves` or `.rejects`, only `err` has the user's code.
             throwIfTornDown(err ?? asyncError);
             return processResult(aResult, asyncError);
-          })
-          .catch(handleError);
+          } catch (error: any) {
+            return handleError(error);
+          }
+        };
+        // With `err`, this is part of a `.resolves` or `.rejects` assertion.
+        return err
+          ? potentialResult.then(onResult, handleError)
+          : waitForPromise(
+              potentialResult,
+              asyncError,
+              onResult,
+              handleError,
+              firstNestedId,
+            );
       }
       return processResult(potentialResult);
     } catch (error: any) {
