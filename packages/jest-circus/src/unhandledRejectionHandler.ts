@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as timersPromises from 'node:timers/promises';
 import type {Circus} from '@jest/types';
 import type Runtime from 'jest-runtime';
 import {invariant} from 'jest-util';
@@ -14,6 +15,7 @@ import {addErrorToEachTestUnderDescribe} from './utils';
 // Global values can be overwritten by mocks or tests. We'll capture
 // the original values in the variables before we require any files.
 const {setTimeout} = globalThis;
+const {setImmediate} = timersPromises;
 
 const untilNextEventLoopTurn = async () => {
   return new Promise(resolve => {
@@ -185,7 +187,21 @@ export const unhandledRejectionHandler = (
 
       addPendingHookRejectionsUnderDescribe(state, event.describeBlock);
       addPendingTestRejectionsUnderDescribe(state, event.describeBlock);
-    } else if (event.name === 'run_finish' || event.name === 'teardown') {
+    } else if (event.name === 'run_finish') {
+      // Node reports rejections after the microtask queue is empty, and a whole
+      // file can run before that. Without a listener, they would crash the
+      // process.
+      await setImmediate();
+
+      addPendingHookRejectionsUnderDescribe(state, state.rootDescribeBlock);
+      addPendingTestRejectionsUnderDescribe(state, state.rootDescribeBlock);
+      state.unhandledErrors.push(
+        ...takeUnhandledRejectionErrors(
+          state,
+          state.unhandledRejectionErrorByPromise,
+        ),
+      );
+    } else if (event.name === 'teardown') {
       if (waitForUnhandledRejections) {
         // We need to give event loop the time to actually execute `rejectionHandled`, `uncaughtException` or `unhandledRejection` events
         await untilNextEventLoopTurn();
