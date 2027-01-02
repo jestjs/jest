@@ -36,10 +36,14 @@ test.each([
       },
     }),
     runAndTransformResultsToJestFormat: async ({
+      onRunEnd,
       setupAfterEnvPerfStats,
     }: {
+      onRunEnd: () => void;
       setupAfterEnvPerfStats: object;
     }) => {
+      now += 1000;
+      onRunEnd();
       now += 1000;
       const result = createEmptyTestResult();
       return {
@@ -69,6 +73,7 @@ test.each([
 
   expect(perfStats).toMatchObject({
     loadTestFileEnd: 1110,
+    runTestsEnd: 2110,
     setupAfterEnvEnd: 1010,
     setupAfterEnvStart: 1000,
   });

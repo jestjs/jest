@@ -119,6 +119,8 @@ export type TestResult = {
      * `setupAfterEnvEnd`. Only `jest-circus` sets it.
      */
     loadTestFileEnd?: number;
+    /** When the last test and hook finished. Only `jest-circus` sets it. */
+    runTestsEnd?: number;
     runtime: number;
     setupAfterEnvEnd: number;
     setupAfterEnvStart: number;

@@ -6,12 +6,18 @@
  */
 
 const {TestEnvironment} = require('jest-environment-node');
-const wait = require('./wait');
+const advanceClock = require('./clock');
 
 module.exports = class extends TestEnvironment {
   async setup() {
     await super.setup();
-    // Longer than loading the environment takes.
-    wait(500);
+    advanceClock(1_000_000);
+  }
+
+  handleTestEvent({name}) {
+    // After the last test and hook.
+    if (name === 'teardown') {
+      advanceClock(1_000_000);
+    }
   }
 };

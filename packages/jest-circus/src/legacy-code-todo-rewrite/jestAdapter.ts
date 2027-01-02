@@ -158,6 +158,7 @@ const runTestFile = async (
   }
 
   const loadTestFileEnd = Date.now();
+  let runTestsEnd: number | undefined;
 
   const setupAfterEnvPerfStats = {
     setupAfterEnvEnd,
@@ -167,10 +168,16 @@ const runTestFile = async (
   const results = await runAndTransformResultsToJestFormat({
     config,
     globalConfig,
+    // `jestAdapterInit` runs in the test environment, where tests can mock the
+    // clock.
+    onRunEnd: () => {
+      runTestsEnd = Date.now();
+    },
     setupAfterEnvPerfStats,
     testPath,
   });
   results.perfStats.loadTestFileEnd = loadTestFileEnd;
+  results.perfStats.runTestsEnd = runTestsEnd;
 
   _addSnapshotData(results, snapshotState);
 

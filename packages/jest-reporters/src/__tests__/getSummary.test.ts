@@ -62,10 +62,10 @@ describe('time breakdown in getSummary', () => {
       ...createEmptyTestResult(),
       perfStats: {
         ...createEmptyTestResult().perfStats,
-        end: loadTestFileEnd + tests,
         loadTestEnvironmentEnd: 1000 + environment,
         loadTestEnvironmentStart: 1000,
         loadTestFileEnd,
+        runTestsEnd: loadTestFileEnd + tests,
         setupAfterEnvEnd: 1000 + setup,
         setupAfterEnvStart: 1000,
       },

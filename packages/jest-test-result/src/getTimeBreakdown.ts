@@ -7,34 +7,41 @@
 
 import type {TestResult, TimeBreakdown} from './types';
 
+// Custom runners can leave out a time, and the clock can be set back.
+const getDuration = (start: number | undefined, end: number | undefined) =>
+  start === undefined || end === undefined ? 0 : Math.max(0, end - start);
+
 /**
  * Splits the time of a test file into phases. Returns `undefined` if the
- * runner did not record when loading the file finished.
+ * runner did not record when loading the file and running its tests finished.
  */
 export default function getTimeBreakdown({
   perfStats,
 }: TestResult): TimeBreakdown | undefined {
   // Custom runners can leave out `perfStats`.
-  const loadTestFileEnd = perfStats?.loadTestFileEnd;
-  if (loadTestFileEnd === undefined) {
+  if (
+    perfStats?.loadTestFileEnd === undefined ||
+    perfStats.runTestsEnd === undefined
+  ) {
     return undefined;
   }
 
-  const {setupTestEnvironmentEnd = 0, setupTestEnvironmentStart = 0} =
-    perfStats;
-
   return {
     environment:
-      perfStats.loadTestEnvironmentEnd -
-      perfStats.loadTestEnvironmentStart +
-      (setupTestEnvironmentEnd - setupTestEnvironmentStart),
-    import: loadTestFileEnd - perfStats.setupAfterEnvEnd,
+      getDuration(
+        perfStats.loadTestEnvironmentStart,
+        perfStats.loadTestEnvironmentEnd,
+      ) +
+      getDuration(
+        perfStats.setupTestEnvironmentStart,
+        perfStats.setupTestEnvironmentEnd,
+      ),
+    import: getDuration(perfStats.setupAfterEnvEnd, perfStats.loadTestFileEnd),
     setup:
-      perfStats.setupFilesEnd -
-      perfStats.setupFilesStart +
-      (perfStats.setupAfterEnvEnd - perfStats.setupAfterEnvStart),
+      getDuration(perfStats.setupFilesStart, perfStats.setupFilesEnd) +
+      getDuration(perfStats.setupAfterEnvStart, perfStats.setupAfterEnvEnd),
     // The sum of the durations of the tests would miss `beforeAll` and
     // `afterAll` hooks and count concurrent tests more than once.
-    tests: perfStats.end - loadTestFileEnd,
+    tests: getDuration(perfStats.loadTestFileEnd, perfStats.runTestsEnd),
   };
 }

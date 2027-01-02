@@ -10,11 +10,12 @@ import {createEmptyTestResult} from '../helpers';
 import type {TestResult} from '../types';
 
 const perfStats: TestResult['perfStats'] = {
-  end: 1520,
+  end: 1620,
   loadTestEnvironmentEnd: 1010,
   loadTestEnvironmentStart: 1000,
   loadTestFileEnd: 1470,
-  runtime: 510,
+  runTestsEnd: 1520,
+  runtime: 610,
   setupAfterEnvEnd: 1070,
   setupAfterEnvStart: 1040,
   setupFilesEnd: 1031,
@@ -49,13 +50,26 @@ test('works without the time of the `setup` method', () => {
 });
 
 // Guards against reporting the time of loading as `tests` for other runners.
-test('returns nothing without the time that loading took', () => {
+test.each(['loadTestFileEnd', 'runTestsEnd'] as const)(
+  'returns nothing without `%s`',
+  name => {
+    expect(
+      getTimeBreakdown({
+        ...createEmptyTestResult(),
+        perfStats: {...perfStats, [name]: undefined},
+      }),
+    ).toBeUndefined();
+  },
+);
+
+// Guards against a share below zero or above 100%.
+test('counts a phase as zero when the clock was set back', () => {
   expect(
     getTimeBreakdown({
       ...createEmptyTestResult(),
-      perfStats: {...perfStats, loadTestFileEnd: undefined},
-    }),
-  ).toBeUndefined();
+      perfStats: {...perfStats, runTestsEnd: 1400},
+    })?.tests,
+  ).toBe(0);
 });
 
 // Guards against failing the run when a custom runner leaves out `perfStats`.

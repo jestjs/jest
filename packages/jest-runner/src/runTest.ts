@@ -91,7 +91,6 @@ async function runTestInternal(
   const docblockPragmas = docblock.parse(docblock.extract(testSource));
   const customEnvironment = docblockPragmas['jest-environment'];
 
-  const loadTestEnvironmentStart = Date.now();
   let testEnvironment = projectConfig.testEnvironment;
 
   if (customEnvironment) {
@@ -113,8 +112,6 @@ async function runTestInternal(
   const cacheFS = new Map<string, string>();
   const transformer = await createScriptTransformer(projectConfig, cacheFS);
 
-  const TestEnvironment: typeof JestEnvironment =
-    await transformer.requireAndTranspileModule(testEnvironment);
   const testFramework: TestFramework =
     await transformer.requireAndTranspileModule(
       process.env.JEST_JASMINE === '1'
@@ -124,6 +121,10 @@ async function runTestInternal(
   const Runtime: typeof RuntimeClass = interopRequireDefault(
     require(projectConfig.runtime || 'jest-runtime'),
   ).default;
+
+  const loadTestEnvironmentStart = Date.now();
+  const TestEnvironment: typeof JestEnvironment =
+    await transformer.requireAndTranspileModule(testEnvironment);
 
   const consoleOut = globalConfig.useStderr ? process.stderr : process.stdout;
   const consoleFormatter = (type: LogType, message: LogMessage) =>

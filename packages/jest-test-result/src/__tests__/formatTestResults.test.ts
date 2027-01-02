@@ -116,8 +116,8 @@ describe('formatTestResults', () => {
             ...createEmptyTestResult(),
             perfStats: {
               ...createEmptyTestResult().perfStats,
-              end: 30,
               loadTestFileEnd: 20,
+              runTestsEnd: 30,
             },
             ...result,
           },

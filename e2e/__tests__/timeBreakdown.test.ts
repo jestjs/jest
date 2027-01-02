@@ -29,9 +29,13 @@ testOnCircus.each([
       setup: expect.any(Number),
       tests: expect.any(Number),
     });
-    // The `setup` method of the environment waits 500 ms, and each of the other
-    // phases 20 ms. The margins allow for a clock adjustment.
-    expect(timeBreakdown!.environment).toBeGreaterThanOrEqual(450);
+    // The `setup` method of the environment takes 1000 s, and loading the test
+    // framework 10,000 s, which no phase includes.
+    expect(timeBreakdown!.environment).toBeGreaterThanOrEqual(1_000_000);
+    expect(timeBreakdown!.environment).toBeLessThan(2_000_000);
+    // After the tests, the environment takes another 1000 s to finish.
+    expect(timeBreakdown!.tests).toBeLessThan(1_000_000);
+    // Each of these phases waits 20 ms. The margin allows for a clock adjustment.
     expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(15);
