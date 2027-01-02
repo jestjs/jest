@@ -736,4 +736,19 @@ describe('whenCalledWith', () => {
     expect(instance.greet('match')).toBe('matched');
     expect(instance.greet('other')).toBe('from-proto');
   });
+
+  it('falls back to the initial implementation after a reset', () => {
+    const fn = moduleMocker.fn((_: number) => 'initial');
+    fn.whenCalledWith(1).mockReturnValue('one');
+    fn.mockReturnValue('later');
+
+    fn.mockReset();
+
+    expect(fn(1)).toBe('initial');
+
+    fn.whenCalledWith(2).mockReturnValue('two');
+
+    expect(fn(1)).toBe('initial');
+    expect(fn(2)).toBe('two');
+  });
 });

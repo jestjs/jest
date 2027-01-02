@@ -64,10 +64,17 @@ type ResultTree = {
   performanceInfo: PerformanceInfo;
 };
 
+type FailedTestFile = {
+  consoleOutput: string | undefined;
+  failureMessage: string;
+  name: string;
+};
+
 export default class GitHubActionsReporter extends BaseReporter {
   static readonly filename = __filename;
   private readonly options: {silent: boolean};
   private readonly globalConfig: Config.GlobalConfig;
+  private failedTestFiles: Array<FailedTestFile> = [];
 
   constructor(
     globalConfig: Config.GlobalConfig,
@@ -92,8 +99,19 @@ export default class GitHubActionsReporter extends BaseReporter {
     if (!this.options.silent) {
       this.printFullResult(test.context, testResult);
     }
+    if (testResult.failureMessage) {
+      this.failedTestFiles.push({
+        // Jest drops `testResult.console` when the reporters have handled the file.
+        consoleOutput: this.formatConsole(
+          testResult.console,
+          test.context.config,
+        ),
+        failureMessage: testResult.failureMessage,
+        name: this.getTestFileName(test.context.config, testResult),
+      });
+    }
     if (this.isLastTestSuite(aggregatedResults)) {
-      this.printFailedTestLogs(test, testResult.console, aggregatedResults);
+      this.printFailedTestLogs();
     }
   }
 
@@ -174,15 +192,33 @@ export default class GitHubActionsReporter extends BaseReporter {
   }
 
   private printFullResult(context: TestContext, results: TestResult): void {
-    const rootDir = context.config.rootDir;
-    let testDir = results.testFilePath.replace(rootDir, '');
-    testDir = testDir.slice(1);
     const resultTree = this.getResultTree(
       results.testResults,
-      testDir,
+      this.getTestFileName(context.config, results),
       results.perfStats,
     );
     this.printResultTree(resultTree, context.config, results.console);
+  }
+
+  private getTestFileName(
+    {rootDir}: Config.ProjectConfig,
+    {testFilePath}: TestResult,
+  ): string {
+    return testFilePath.replace(rootDir, '').slice(1);
+  }
+
+  private formatConsole(
+    consoleLog: ConsoleBuffer | undefined,
+    config: Config.ProjectConfig,
+  ): string | undefined {
+    if (
+      !consoleLog ||
+      this.options.silent ||
+      (config.verbose ?? this.globalConfig.verbose)
+    ) {
+      return undefined;
+    }
+    return getConsoleOutput(consoleLog, config, this.globalConfig);
   }
 
   private arrayEqual(a1: Array<any>, a2: Array<any>): boolean {
@@ -331,12 +367,9 @@ export default class GitHubActionsReporter extends BaseReporter {
       this.startGroup(
         `${chalk.bold.green.inverse('PASS')} ${resultTree.name}${perfMs}`,
       );
-      if (
-        consoleLog &&
-        !this.options.silent &&
-        !(config.verbose ?? this.globalConfig.verbose)
-      ) {
-        this.log(getConsoleOutput(consoleLog, config, this.globalConfig));
+      const consoleOutput = this.formatConsole(consoleLog, config);
+      if (consoleOutput !== undefined) {
+        this.log(consoleOutput);
       }
       for (const child of resultTree.children) {
         this.recursivePrintResultTree(child, true, 1);
@@ -413,44 +446,21 @@ export default class GitHubActionsReporter extends BaseReporter {
     }
   }
 
-  private printFailedTestLogs(
-    context: Test,
-    consoleLog: ConsoleBuffer | undefined,
-    testResults: AggregatedResult,
-  ): boolean {
-    const rootDir = context.context.config.rootDir;
-    const results = testResults.testResults;
-    let written = false;
-    for (const result of results) {
-      let testDir = result.testFilePath;
-      testDir = testDir.replace(rootDir, '');
-      testDir = testDir.slice(1);
-      if (!result.failureMessage) {
-        continue;
-      }
+  private printFailedTestLogs(): void {
+    if (this.failedTestFiles.length === 0) {
+      return;
+    }
 
-      if (!written) {
-        this.log('');
-        written = true;
+    this.log('');
+    for (const {consoleOutput, failureMessage, name} of this.failedTestFiles) {
+      this.startGroup(`Errors thrown in ${name}`);
+      if (consoleOutput !== undefined) {
+        this.log(consoleOutput);
       }
-      this.startGroup(`Errors thrown in ${testDir}`);
-      if (
-        consoleLog &&
-        !this.options.silent &&
-        !(context.context.config.verbose ?? this.globalConfig.verbose)
-      ) {
-        this.log(
-          getConsoleOutput(
-            consoleLog,
-            context.context.config,
-            this.globalConfig,
-          ),
-        );
-      }
-      this.log(result.failureMessage);
+      this.log(failureMessage);
       this.endGroup();
     }
-    return written;
+    this.failedTestFiles = [];
   }
 
   private startGroup(title: string): void {
