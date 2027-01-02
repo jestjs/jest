@@ -250,7 +250,7 @@ export function keys(obj: object): Array<string | symbol> {
   return keys;
 }
 
-function hasKey(obj: any, key: string | symbol) {
+export function hasKey(obj: object, key: string | symbol): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
 }
 

@@ -9,9 +9,9 @@
 import {
   equals,
   getObjectKeys,
+  hasBlobMetadata,
   isA,
   iterableEquality,
-  subsetEquality,
 } from '@jest/expect-utils';
 import {pluralize} from 'jest-util';
 import {getCustomEqualityTesters, getState} from './jestMatchersObject';
@@ -315,10 +315,7 @@ class ObjectContaining extends AsymmetricMatcher<
       }
     }
 
-    if (result && (isA('Blob', this.sample) || isA('File', this.sample))) {
-      // Its name, size and type aren't own properties.
-      result = subsetEquality(other, this.sample, testers) === true;
-    }
+    result &&= hasBlobMetadata(other, this.sample, testers);
 
     return this.inverse ? !result : result;
   }

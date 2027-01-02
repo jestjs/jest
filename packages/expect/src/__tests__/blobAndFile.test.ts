@@ -83,6 +83,31 @@ describe('Blob and File', () => {
     }
   });
 
+  test('`objectContaining` reads each property once', () => {
+    for (const key of ['reads', 'name']) {
+      let reads = 0;
+      const withProperty = (attributes: PropertyDescriptor) =>
+        Object.defineProperty(create(1), key, {
+          enumerable: true,
+          ...attributes,
+        });
+
+      jestExpect(withProperty({get: () => ++reads})).toEqual(
+        jestExpect.objectContaining(withProperty({value: 1})),
+      );
+      jestExpect(reads).toBe(1);
+    }
+  });
+
+  test('`objectContaining` accepts files without a name, size and type', () => {
+    const {objectContaining} = jestExpect;
+    const mock = Object.create(File.prototype);
+
+    jestExpect(Object.create(File.prototype)).toEqual(objectContaining(mock));
+    jestExpect(create(1)).not.toEqual(objectContaining(mock));
+    jestExpect(mock).not.toEqual(objectContaining(create(1)));
+  });
+
   test('symbols are ignored', () => {
     const state = Symbol('state');
     const withState = <T extends Blob>(blob: T, value: number) =>
