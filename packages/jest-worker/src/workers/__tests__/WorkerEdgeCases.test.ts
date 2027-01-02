@@ -378,20 +378,22 @@ describe.each([
     });
 
     test('processes restart', async () => {
-      const onStart = jest.fn();
-      const onEnd = jest.fn();
-      const onCustom = jest.fn();
+      const call = (method: string) =>
+        new Promise<[Error | null, unknown]>(resolve => {
+          worker.send(
+            [CHILD_MESSAGE_CALL, true, method, []],
+            jest.fn(),
+            (error, result) => resolve([error, result]),
+            jest.fn(),
+          );
+        });
 
-      worker.send(
-        [CHILD_MESSAGE_CALL, true, 'fatalExitCode', []],
-        onStart,
-        onEnd,
-        onCustom,
-      );
+      const [error] = await call('fatalExitCode');
+      expect(error?.message).toMatch(/retry limit|retries were exceeded/);
+      expect(startedWorkers).toBe(6);
 
-      // Give it some time to restart some workers
-      await new Promise(resolve => setTimeout(resolve, 4000));
-
+      // The last worker stays and takes the next call.
+      await expect(call('safeFunction')).resolves.toEqual([null, undefined]);
       expect(startedWorkers).toBe(6);
 
       expect(worker.isWorkerRunning()).toBeTruthy();
