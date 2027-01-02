@@ -6,6 +6,8 @@
  */
 
 import {expect} from 'tstyche';
+import type {TestCaseResult} from '@jest/test-result';
+import type {Circus} from '@jest/types';
 import {
   CallbackTestRunner,
   type CallbackTestRunnerInterface,
@@ -173,4 +175,19 @@ expect(callbackRunner.operations).type.toBe<RunnerOperations | undefined>();
 expect(emittingRunner.operations).type.toBe<RunnerOperations | undefined>();
 expect(callbackRunner.operations?.list).type.toBe<
   RunnerOperation | undefined
+>();
+
+// TestEvents
+
+expect<TestEvents['test-case-start']>().type.toBeAssignableFrom<
+  [string, Circus.TestCaseStartInfo]
+>();
+expect<TestEvents['test-case-start']>().type.toBeAssignableFrom<
+  [string, Circus.TestCaseStartInfo, Test]
+>();
+expect<TestEvents['test-case-result']>().type.toBeAssignableFrom<
+  [string, TestCaseResult]
+>();
+expect<TestEvents['test-case-result']>().type.toBeAssignableFrom<
+  [string, TestCaseResult, Test]
 >();

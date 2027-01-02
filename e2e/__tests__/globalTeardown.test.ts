@@ -145,6 +145,20 @@ test('globalTeardown works with ESM modules', () => {
   expect(exitCode).toBe(0);
 });
 
+test('exits with code 1 if the process ends while Jest waits for globalTeardown', () => {
+  writeFiles(DIR, {
+    '__tests__/test.test.js': "test('test', () => {});",
+    'package.json': JSON.stringify({
+      jest: {globalTeardown: '<rootDir>/teardown.js'},
+    }),
+    'teardown.js': 'module.exports = () => new Promise(() => {});',
+  });
+
+  const {stderr, exitCode} = runJest(DIR);
+  expect(stderr).toContain('The process ended before the test run finished.');
+  expect(exitCode).toBe(1);
+});
+
 describe('after an error', () => {
   // Without this, Jest runs a few fast test files in band.
   const useWorkers = ['--workerIdleMemoryLimit=1GB'];

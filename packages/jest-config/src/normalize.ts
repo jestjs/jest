@@ -1136,6 +1136,22 @@ export default async function normalize(
         }
         break;
       }
+      case 'openHandlesTimeout': {
+        // Node runs a timer with a longer delay after 1 ms.
+        const maxTimeout = 2 ** 31 - 1;
+        const timeout = oldOptions[key];
+        if (
+          typeof timeout !== 'number' ||
+          !(timeout >= 0 && timeout <= maxTimeout)
+        ) {
+          throw createConfigError(
+            `  Option "${chalk.bold('openHandlesTimeout')}" must be a number of milliseconds from 0 to ${maxTimeout}.`,
+          );
+        }
+
+        value = timeout;
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1181,7 +1197,6 @@ export default async function normalize(
       case 'notifyMode':
       case 'onlyChanged':
       case 'onlyFailures':
-      case 'openHandlesTimeout':
       case 'outputFile':
       case 'passWithNoTests':
       case 'randomize':

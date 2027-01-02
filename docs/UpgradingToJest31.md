@@ -30,6 +30,8 @@ Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer 
 
 - For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
 - Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- In ESM syntax, add it also to imports of files in packages without `exports`, such as `next/jest.js` instead of `next/jest`.
+- In ESM syntax, use `import.meta.dirname` instead of `__dirname`, and `createRequire(import.meta.url)` from `node:module` instead of `require`.
 - Use `import type` for types, such as `import type {Config} from 'jest'`.
 - Replace enums and other TypeScript features that generate code.
 
@@ -148,6 +150,19 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
 
+### A `"jest"` key that points to a linked directory
+
+A `"jest"` key in `package.json` that is a path has to point to a config file. Jest 30 already failed for a directory, but not for a symbolic link to one: it loaded the `main` file of the package there. Jest 31 fails with a validation error for both. This can break a shared config package that your package manager links into `node_modules`. Add the name of the file to the path, for example `"./node_modules/@org/jest-config/index.js"`. If that config has a relative `rootDir`, add one `../` to it, because it now resolves from the directory of the file.
+
+### Linked directories in `projects`
+
+[`projects`](/docs/configuration#projects-arraystring--projectconfig) now accepts a directory that is a symbolic link. Jest 30 left it out without a message, or failed if it was the only project. A glob such as `<rootDir>/packages/*` now matches these directories too, so more tests can run:
+
+- If the glob also matches the target of the link, the tests in that directory run twice.
+- If there is no config and no `package.json` in the linked directory, Jest looks in the parent directories of the link, as it does for any other directory. The root of your repository can then become a project, or Jest fails because two projects have the same config.
+
+To leave out a link, exclude it from the glob, for example with `<rootDir>/packages/!(docs)` for a link named `docs`, or list the projects one by one.
+
 ### `sandboxInjectedGlobals` was removed
 
 Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
@@ -239,6 +254,18 @@ The hooks of tests that run at the same time overlap. If a concurrent test now f
 
 A library can add such a hook too. If it registers an `afterEach` when you import it, for example to clean up automatically, that hook now runs while other concurrent tests are still running, and it can remove what they use.
 
+### Hooks after a failed `beforeAll`
+
+When a `beforeAll` hook fails, Jest marks the tests it applies to as failed without running them. With `jest-circus`, this includes a wrong number of assertions after `expect.assertions()` or `expect.hasAssertions()`, and Jest no longer runs the hooks that would only have prepared or cleaned up after those tests:
+
+- the `beforeAll` hooks after it, in the same block
+- the `beforeAll` and `afterAll` hooks of nested blocks
+- the `afterEach` hooks
+
+`afterAll` hooks of the same block and of the blocks around it still run. If one of them uses something that a later `beforeAll` hook creates, check that it exists first.
+
+A block that retries with [`jest.retryTimes(n, {entireDescribe: true})`](/docs/jest-object#jestretrytimesnumretries-options), and each block inside it, still runs all of its own `beforeAll` hooks after one of them fails, because an error in an `afterAll` hook would end the retries.
+
 ### `testTimeout` in a project config
 
 Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a project config. Jest 30 accepted the option there but used the root value, or 5000 ms.
@@ -287,6 +314,10 @@ With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/d
 
 Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
 
+### Runs that end too early
+
+If the process ends while Jest still waits for a promise, for example from `globalTeardown` or a custom reporter, Jest now prints an error and exits with code 1. Jest 30 exited with code 0, even if a test had failed. Make sure that the promise settles.
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
@@ -312,6 +343,16 @@ These options each choose which changes to test, and passing more than one of th
 ### `--onlyChanged` without a repository
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
+
+### Jest exits when open handles keep it running
+
+When the `jest` command is still running 10 seconds after it warned that Jest did not exit, it now exits with the exit code of the test run. By default that is 11 seconds after the tests completed. Jest 30 waited forever. This mostly affects tests that run in the main process, for example a single test file or `--runInBand`, because Jest already stopped worker processes that did not exit.
+
+Close servers, connections and timers in `afterAll` or `globalTeardown`. `--detectOpenHandles` shows where they were opened. If something needs more time after the run, such as a custom reporter that writes in the background, await it in `onRunComplete` or increase [`openHandlesTimeout`](/docs/configuration#openhandlestimeout-number). Set `openHandlesTimeout` to `0` to keep waiting as before. This also turns off the warning. The option must be a number from 0 to 2147483647, because Node would run a longer timer after 1 ms. Jest now rejects everything else, including `null` and strings such as `"5000"`.
+
+Jest does not stop processes that your tests or `globalSetup` started. A dev server that kept Jest running before now keeps running after Jest exits, and holds on to its port. Stop it in `afterAll` or `globalTeardown`.
+
+`--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
 
 ## Matcher Changes
 
@@ -344,6 +385,28 @@ If a test now fails, check that it expects the right value.
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
 
 If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
+
+### Binary data is compared by its bytes
+
+Every matcher that compares values deeply - among them `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, `toHaveBeenCalledWith` and snapshot property matchers - compares an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. Jest 30 read those bytes in `toStrictEqual` alone, and never for a `SharedArrayBuffer`. Everywhere else any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect(Uint8Array.from([1, 2]).buffer).toEqual(Uint8Array.from([3, 4]).buffer);
+```
+
+For the same reason `toMatchObject` now compares a typed array by its elements instead of treating a shorter one as a subset of a longer one, as it already did for arrays:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect({body: Uint8Array.from([1, 2, 3])}).toMatchObject({
+  body: Uint8Array.from([1, 2]),
+});
+```
+
+It also no longer accepts a plain object where a typed array is expected.
+
+A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 
@@ -447,6 +510,10 @@ Jest decides the module format of `.mts` and `.cts` files on the extension alone
 
 - The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
 - Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- jsdom now has `PointerEvent`, so libraries that check for it take another code path than before. If a click no longer opens a menu or presses a button, update `@testing-library/user-event` and the component library first. For example, React Aria can take the pointer events of older versions of `@testing-library/user-event` for those of a screen reader.
+- `window.innerWidth`, `window.innerHeight` and similar properties are now getters, so `jest.replaceProperty(window, 'innerWidth', 500)` throws. Use `jest.spyOn(window, 'innerWidth', 'get').mockReturnValue(500)` instead. A plain assignment (`window.innerWidth = 500`) still works, but turns the property back into a normal value, so `jest.spyOn` with `'get'` throws after it. Use only one of the two in a test file.
+- `getComputedStyle()` returns `inline` as the `display` of elements such as `<strong>`, where it used to return an empty string. Testing Library therefore no longer puts spaces around their text in accessible names: `<button>Continue to<strong>Acme</strong></button>` is now named "Continue toAcme", as in a browser. Add the missing space to the markup, or change the name that the test expects if it is correct without one.
+- The undocumented `window._globalProxy` is gone. Packages that use it to replace `window.location`, such as `jest-location-mock`, no longer work. To set the URL of a test file, use the [`url` option](/docs/configuration#testenvironmentoptions-object), and to change it during a test, `history.pushState()`. jsdom doesn't let you mock `location.assign()`, `replace()` and `reload()`, so call them from a module of your own and mock that module.
 - The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
 
 To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.

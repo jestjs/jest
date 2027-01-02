@@ -14,6 +14,7 @@ import eslintMarkdown from '@eslint/markdown';
 import eslintPluginEslintCommentsConfigs from '@eslint-community/eslint-plugin-eslint-comments/configs';
 import {defineConfig, globalIgnores} from 'eslint/config';
 import {createTypeScriptImportResolver} from 'eslint-import-resolver-typescript';
+import createNoRestrictedSyntax from 'eslint-no-restricted/syntax';
 import eslintPluginImportX from 'eslint-plugin-import-x';
 import eslintPluginJest from 'eslint-plugin-jest';
 import eslintPluginJsdoc from 'eslint-plugin-jsdoc';
@@ -38,6 +39,27 @@ function getPackages() {
     return pkg.name;
   });
 }
+
+const noRestrictedSyntax = createNoRestrictedSyntax(
+  {
+    message: 'Assign the awaited value to a variable first.',
+    name: 'no-await-in-expression',
+    selector:
+      ':matches(UnaryExpression, BinaryExpression, LogicalExpression) > AwaitExpression',
+  },
+  {
+    message:
+      'Use the bare module name (e.g. "path") instead of the "node:" protocol — this package must be browser-bundle compatible.',
+    name: 'no-node-protocol',
+    selector: 'ImportDeclaration[source.value=/^node:/]',
+  },
+  {
+    message:
+      'This module is platform-neutral — reach Node through the `SourceMapFileReader` implemented in nodeFileReader.ts.',
+    name: 'no-node-imports',
+    selector: 'ImportDeclaration[source.value=/^node:|^graceful-fs$/]',
+  },
+);
 
 const codeFiles = ['**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'];
 
@@ -150,7 +172,11 @@ const config = defineConfig(
   {
     files: codeFiles,
     languageOptions: {globals: {...globals.builtins, console: 'readonly'}},
-    plugins: {jsdoc: eslintPluginJsdoc, local: eslintPluginLocal},
+    plugins: {
+      jsdoc: eslintPluginJsdoc,
+      local: eslintPluginLocal,
+      'no-restricted-syntax': noRestrictedSyntax,
+    },
     settings: {
       'import-x/ignore': ['react-native'],
       // using `new RegExp` makes sure to escape `/`
@@ -317,6 +343,7 @@ const config = defineConfig(
       ],
       'no-restricted-modules': 'off',
       'no-restricted-syntax': 'off',
+      'no-restricted-syntax/no-await-in-expression': 'error',
       'no-return-assign': 'off',
       'no-script-url': 'error',
       'no-self-compare': 'warn',
@@ -773,14 +800,7 @@ const config = defineConfig(
       // Don't require the node: prefix (would break browser bundling).
       'unicorn/prefer-node-protocol': 'off',
       // Actively ban node: protocol imports in case a contributor adds one.
-      'no-restricted-syntax': [
-        'error',
-        {
-          message:
-            'Use the bare module name (e.g. "path") instead of the "node:" protocol — this package must be browser-bundle compatible.',
-          selector: 'ImportDeclaration[source.value=/^node:/]',
-        },
-      ],
+      'no-restricted-syntax/no-node-protocol': 'error',
     },
   },
   {
@@ -792,14 +812,7 @@ const config = defineConfig(
       'packages/jest-source-map/src/SourceMapSupport.ts',
     ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          message:
-            'This module is platform-neutral — reach Node through the `SourceMapFileReader` implemented in nodeFileReader.ts.',
-          selector: 'ImportDeclaration[source.value=/^node:|^graceful-fs$/]',
-        },
-      ],
+      'no-restricted-syntax/no-node-imports': 'error',
     },
   },
   {
