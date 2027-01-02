@@ -120,6 +120,26 @@ const ensureOptionsCanBeSent = (
   }
 };
 
+// A worker that dies can't say which test it was running.
+const addRunningTests = (error: unknown, tests: Map<string, number>) => {
+  if (tests.size > 0 && error instanceof Error) {
+    // Node creates the stack, with the message, when it's first read.
+    const {message, stack} = error;
+    error.message = `${message}\n\nRunning when this happened:\n${tests
+      .keys()
+      .map(test => `  ${test}`)
+      .toArray()
+      .join('\n')}`;
+    // `Error.prepareStackTrace` can return any value. Without a stack, Jest
+    // prints the message.
+    error.stack =
+      typeof stack === 'string'
+        ? stack.replace(message, () => error.message)
+        : '';
+  }
+  return error;
+};
+
 // `process.exit()` in a test that runs in band ends the whole run, before the
 // remaining tests and the reporters, so it must not look like a passing run.
 const failOnExit = (code: number) => {
@@ -235,6 +255,8 @@ export default class TestRunner extends EmittingTestRunner {
           throw new CancelRun();
         }
 
+        // How many tests with each name are running, since names can repeat.
+        const runningTests = new Map<string, number>();
         const promise = worker.worker({
           config: test.context.config,
           context: {
@@ -253,8 +275,22 @@ export default class TestRunner extends EmittingTestRunner {
         if (promise.UNSTABLE_onCustomMessage) {
           // TODO: Get appropriate type for `onCustomMessage`
           promise.UNSTABLE_onCustomMessage(([event, payload]: any) => {
-            if (event === 'test-case-result') {
+            if (event === 'worker-start') {
+              // After a crash, another worker runs the file from the start.
+              runningTests.clear();
+              return;
+            }
+            if (event === 'test-case-start') {
+              const {fullName} = payload[1];
+              runningTests.set(fullName, (runningTests.get(fullName) ?? 0) + 1);
+            } else if (event === 'test-case-result') {
               const [testPath, result] = payload;
+              const count = runningTests.get(result.fullName) ?? 0;
+              if (count > 1) {
+                runningTests.set(result.fullName, count - 1);
+              } else {
+                runningTests.delete(result.fullName);
+              }
               return this.#eventEmitter.emit(event, [
                 testPath,
                 unpackFailureDetails(result),
@@ -273,7 +309,9 @@ export default class TestRunner extends EmittingTestRunner {
           });
         }
 
-        return promise;
+        return promise.catch(error => {
+          throw addRunningTests(error, runningTests);
+        });
       };
 
       const onSuccess = (result: TestResult) =>

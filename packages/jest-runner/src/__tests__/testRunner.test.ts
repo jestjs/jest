@@ -7,7 +7,11 @@
  */
 
 import {setImmediate} from 'node:timers/promises';
-import {type TestContext, createEmptyTestResult} from '@jest/test-result';
+import {
+  type TestContext,
+  type TestResult,
+  createEmptyTestResult,
+} from '@jest/test-result';
 import {makeGlobalConfig, makeProjectConfig} from '@jest/test-utils';
 import {TestWatcher} from 'jest-watcher';
 import {Worker} from 'jest-worker';
@@ -402,6 +406,106 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
   );
 
   expect(process.env.JEST_WORKER_ID).toBe('1');
+});
+
+describe('a worker that dies', () => {
+  const start = (fullName: string) => ['test-case-start', ['a', {fullName}]];
+  const finish = (fullName: string) => ['test-case-result', ['a', {fullName}]];
+
+  const runUntilCrash = async (messages: Array<unknown>, crash: unknown) => {
+    const {promise, reject} = Promise.withResolvers<TestResult>();
+    mockWorkerFarm.worker.mockReturnValueOnce(
+      Object.assign(promise, {
+        UNSTABLE_onCustomMessage(listener: (message: unknown) => void) {
+          for (const message of messages) listener(message);
+          reject(crash);
+        },
+      }),
+    );
+    const runner = new TestRunner(makeGlobalConfig({maxWorkers: 2}), {});
+    const onFailure = jest.fn<(error: unknown) => void>();
+    runner.on('test-file-failure', ([, error]) => onFailure(error));
+    const context = {
+      config: makeProjectConfig({rootDir: '/path/'}),
+      moduleMap: {toJSON: jest.fn()},
+    } as unknown as TestContext;
+    await runner.runTests(
+      [{context, path: 'a'}],
+      new TestWatcher({isWatchMode: false}),
+      {serial: false},
+    );
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    return onFailure.mock.calls[0][0] as Error;
+  };
+
+  test('names the tests that were running', async () => {
+    const error = await runUntilCrash(
+      [start('first'), finish('first'), start('second $&'), start('third')],
+      new Error('out of memory'),
+    );
+
+    const message =
+      'out of memory\n\nRunning when this happened:\n  second $&\n  third';
+    expect(error.message).toBe(message);
+    expect(error.stack).toMatch(/^Error: out of memory\n\n.*\n.*\n.*\n +at /);
+    expect(error.stack).toContain(message);
+  });
+
+  test('keeps the message if the stack is not a string', async () => {
+    const crash = new Error('out of memory');
+    for (const stack of [[{}], undefined]) {
+      Object.assign(crash, {message: 'out of memory', stack});
+      const error = await runUntilCrash([start('first')], crash);
+
+      expect(error.message).toBe(
+        'out of memory\n\nRunning when this happened:\n  first',
+      );
+      expect(error.stack).toBe('');
+    }
+  });
+
+  test('names only the tests of the last attempt when the file ran again', async () => {
+    const error = await runUntilCrash(
+      [['worker-start'], start('first'), ['worker-start'], start('second')],
+      new Error('retries exceeded'),
+    );
+
+    expect(error.message).toBe(
+      'retries exceeded\n\nRunning when this happened:\n  second',
+    );
+  });
+
+  test('names a test once while others with its name end', async () => {
+    const same = 'same name';
+    const message = 'out of memory\n\nRunning when this happened:\n  same name';
+    const starts = [start(same), start(same), start(same)];
+
+    for (const finished of [0, 1, 2]) {
+      const error = await runUntilCrash(
+        [...starts, ...Array.from({length: finished}, () => finish(same))],
+        new Error('out of memory'),
+      );
+      expect(error.message).toBe(message);
+    }
+    const error = await runUntilCrash(
+      [...starts, finish(same), finish(same), finish(same)],
+      new Error('out of memory'),
+    );
+    expect(error.message).toBe('out of memory');
+  });
+
+  test('keeps the error when no test was running', async () => {
+    const error = await runUntilCrash(
+      [start('first'), finish('first')],
+      new Error('out of memory'),
+    );
+
+    expect(error.message).toBe('out of memory');
+  });
+
+  test('keeps a thrown value that is not an error', async () => {
+    expect(await runUntilCrash([start('first')], 'a string')).toBe('a string');
+  });
 });
 
 describe('`testNamePattern` in the options of a test', () => {

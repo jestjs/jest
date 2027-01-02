@@ -110,6 +110,7 @@ export async function worker({
   path,
   context,
 }: WorkerData): Promise<TestResult> {
+  messageParent(['worker-start']);
   try {
     const testResult = await runTest(
       path,
