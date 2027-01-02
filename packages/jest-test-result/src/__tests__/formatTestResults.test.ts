@@ -135,6 +135,7 @@ describe('formatTestResults', () => {
       });
     });
 
+    // Guards against made-up times for runners that don't record them.
     it('is left out without the time that loading took', () => {
       expect(
         format({perfStats: createEmptyTestResult().perfStats}).timeBreakdown,

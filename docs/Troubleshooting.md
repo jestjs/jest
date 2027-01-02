@@ -210,11 +210,11 @@ Time:        12.408 s (import 71%, tests 15%, setup 10%, environment 4%)
 - `import`: loading the test file and the modules it imports, including transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, see [Tests are slow to start](#tests-are-slow-to-start).
 - `tests`: running the tests and their hooks, including `beforeAll`, `afterAll` and retries.
 
-The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as `globalSetup` and loading the test framework itself.
+The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as starting workers and loading the test framework itself.
 
 To see the milliseconds of each test file, run Jest with [`--json`](CLI.md#--json) and read `timeBreakdown` in each entry of `testResults`. Custom reporters and [`testResultsProcessor`](Configuration.md#testresultsprocessor-string) get the timestamps in `perfStats`.
 
-Only the default test runner, `jest-circus`, records these times. The breakdown leaves out files that failed to load, files run by another [`testRunner`](Configuration.md#testrunner-string) such as `jest-jasmine2`, and runs with [`--collectTests`](CLI.md#--collecttests).
+Only the default test runner, `jest-circus`, records when loading a test file finished. The breakdown leaves out files that failed to load, files run by a [`testRunner`](Configuration.md#testrunner-string) that doesn't use `jest-circus`, such as `jest-jasmine2`, and runs with [`--collectTests`](CLI.md#--collecttests).
 
 ## Tests are slow to start
 

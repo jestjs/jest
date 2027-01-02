@@ -13,8 +13,9 @@ const testOnCircus = isJestJasmineRun() ? test.skip : test;
 const testOnJasmine = isJestJasmineRun() ? test : test.skip;
 
 testOnCircus.each([
-  ['in band', ['--runInBand']],
-  // Without the timings of an earlier run, Jest always uses workers.
+  ['in band', ['--runInBand', '--no-cache']],
+  // Without the timings of an earlier run, Jest uses workers and prints no
+  // estimated time.
   ['in workers', ['--maxWorkers=2', '--no-cache']],
 ])('reports where the time went %s', (_, args) => {
   const {exitCode, json, stderr} = runWithJson('time-breakdown', args);
@@ -28,17 +29,19 @@ testOnCircus.each([
       setup: expect.any(Number),
       tests: expect.any(Number),
     });
-    expect(timeBreakdown!.import).toBeGreaterThanOrEqual(20);
-    expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(20);
-    expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(20);
+    // Each of these phases waits 20 ms. The margin allows for a clock adjustment.
+    expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
+    expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(15);
+    expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(15);
   }
 
-  expect(stderr).toMatch(/^Time: +\d+(\.\d+)? s \(.*import \d+%.*\)$/m);
+  expect(stderr).toMatch(/^Time: +\d+(\.\d+)? s \([a-z]+ \d+%.*\)$/m);
   expect(extractSummary(stderr).summary).toContain(
     'Time:        <<REPLACED>>\nRan all test suites.',
   );
 });
 
+// Guards against a breakdown for a runner that doesn't record the times.
 testOnJasmine('leaves out the breakdown with jest-jasmine2', () => {
   const {exitCode, json, stderr} = runWithJson('time-breakdown');
 

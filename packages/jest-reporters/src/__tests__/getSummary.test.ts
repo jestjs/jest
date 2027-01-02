@@ -127,10 +127,12 @@ describe('time breakdown in getSummary', () => {
     ).toBe('Time:        10 s (setup 100%)');
   });
 
+  // Guards against empty parentheses for runners that don't record the times.
   test('is left out when no file has the time that loading took', () => {
     expect(getTimeLine([createEmptyTestResult()])).toBe('Time:        10 s');
   });
 
+  // Guards against printing `NaN%` when dividing by a total of zero.
   test('is left out when the phases took no time', () => {
     expect(getTimeLine([makeResult({})])).toBe('Time:        10 s');
   });
@@ -144,6 +146,7 @@ describe('time breakdown in getSummary', () => {
     );
   });
 
+  // Guards against changing the progress display and other callers.
   test('is left out unless requested', () => {
     expect(getTimeLine([makeResult({tests: 100})], 10_000, {})).toBe(
       'Time:        10 s',

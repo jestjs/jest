@@ -32,6 +32,7 @@ test('splits the time of a test file into phases', () => {
   });
 });
 
+// Guards against reporting the time of loading as `tests` for other runners.
 test('returns nothing without the time that loading took', () => {
   expect(
     getTimeBreakdown({
@@ -41,6 +42,7 @@ test('returns nothing without the time that loading took', () => {
   ).toBeUndefined();
 });
 
+// Guards against failing the run when a custom runner leaves out `perfStats`.
 test('returns nothing for a result without `perfStats`', () => {
   expect(getTimeBreakdown({} as TestResult)).toBeUndefined();
 });
