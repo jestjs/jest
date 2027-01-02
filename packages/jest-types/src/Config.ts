@@ -284,6 +284,7 @@ export type GlobalConfig = {
   globalTeardown?: string;
   lastCommit: boolean;
   logHeapUsage: boolean;
+  logImportDurations: boolean;
   listTests: boolean;
   maxConcurrency: number;
   maxWorkers: number;
@@ -443,6 +444,7 @@ export type Argv = Arguments<
     json: boolean;
     lastCommit: boolean;
     logHeapUsage: boolean;
+    logImportDurations: boolean;
     maxWorkers: number | string;
     moduleDirectories: Array<string>;
     moduleFileExtensions: Array<string>;

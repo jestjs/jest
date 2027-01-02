@@ -18,7 +18,9 @@ import type {JestEnvironment, JestImportMeta} from '@jest/environment';
 import {invariant, isError, isPromise} from 'jest-util';
 import {noop} from '../helpers';
 import type {CjsExportsCache} from './CjsExportsCache';
+import {EsmGraphTimer} from './EsmGraphTimer';
 import type {FileCache} from './FileCache';
+import type {ImportTimer} from './ImportTimer';
 import type {JestGlobals} from './JestGlobals';
 import type {MockDecision, MockState} from './MockState';
 import {CjsParseError} from './ModuleExecutor';
@@ -326,6 +328,7 @@ export interface EsmLoaderOptions {
   requireModuleOrMock: (from: string, moduleName: string) => unknown;
   testState: TestState;
   testPath: string;
+  importTimer?: ImportTimer;
 }
 
 export class EsmLoader {
@@ -350,6 +353,7 @@ export class EsmLoader {
   ) => unknown;
   private readonly testState: TestState;
   private readonly testPath: string;
+  private readonly importTimer: ImportTimer | undefined;
   private readonly requireFacades = new WeakMap<ESModule, ESModule>();
   private readonly importAttributeValidator = new ImportAttributeValidator();
   // Depth of automock-metadata loads in progress. Generation loads the real
@@ -393,6 +397,7 @@ export class EsmLoader {
     this.requireModuleOrMock = options.requireModuleOrMock;
     this.testState = options.testState;
     this.testPath = options.testPath;
+    this.importTimer = options.importTimer;
   }
 
   // `'load-async'` means the sync graph could not be completed — a concurrent
@@ -698,10 +703,19 @@ export class EsmLoader {
       rootKey,
       scratch,
     });
+    // Only a graph that loads at once can be measured.
+    const graphTimer =
+      target === 'evaluated' &&
+      this.importTimer &&
+      path.isAbsolute(canonicalRootPath)
+        ? new EsmGraphTimer(this.importTimer, rootKey, canonicalRootPath)
+        : undefined;
+    let loaded: ESModule | LoadAsync | undefined;
     try {
       const root = this.walkGraphSync({
         activeWalk,
         context,
+        graphTimer,
         mode,
         registry,
         rootKey,
@@ -713,11 +727,21 @@ export class EsmLoader {
         root === LOAD_ASYNC ||
         root.status === 'evaluated'
       ) {
-        return root;
+        loaded = root;
+      } else {
+        if (!moduleHasAsyncGraph(root)) {
+          graphTimer?.evaluateImports(scratch);
+        }
+        loaded = this.evaluateLinkedModule(root, mode);
       }
-      return this.evaluateLinkedModule(root, mode);
+      return loaded;
     } finally {
       this.activeSyncWalks.pop();
+      if (loaded === LOAD_ASYNC) {
+        graphTimer?.discard();
+      } else {
+        graphTimer?.end(loaded ? 1 : 0);
+      }
     }
   }
 
@@ -870,6 +894,7 @@ export class EsmLoader {
     scratch,
     registry,
     context,
+    graphTimer,
     mode,
   }: {
     rootKey: string;
@@ -878,6 +903,7 @@ export class EsmLoader {
     scratch: Map<string, ScratchEntry>;
     registry: Map<string, JestModule>;
     context: VMContext;
+    graphTimer: EsmGraphTimer | undefined;
     mode: SyncEsmMode;
   }): ESModule | LoadAsync {
     // CJS deps build only once the worklist has drained, so every resolution
@@ -910,6 +936,7 @@ export class EsmLoader {
         // build would; explicitly-CJS parse failures defer to the build so
         // the canonical compile error surfaces.
         const pending = pendingBuilds.cjs.shift()!;
+        graphTimer?.startStep(pending.cacheKey, pending.modulePath);
         if (this.isUnmarkedEsm(pending.modulePath)) {
           worklist.push({
             cacheKey: pending.cacheKey,
@@ -929,6 +956,7 @@ export class EsmLoader {
         // would need a resolve-only walker mode; documented as a divergence
         // instead.
         const pending = pendingBuilds.mocks.shift()!;
+        graphTimer?.startStep(pending.moduleID);
         const mocked = this.importMockSync(
           pending.from,
           pending.specifierPath,
@@ -949,6 +977,7 @@ export class EsmLoader {
           confirmedCjsBuildsAreSorted = true;
         }
         const pending = confirmedCjsBuilds.shift()!;
+        graphTimer?.startStep(pending.cacheKey, pending.modulePath);
         const currentWalk = this.activeSyncWalks.at(-1)!;
         currentWalk.activeCjsKey = pending.cacheKey;
         try {
@@ -1010,6 +1039,7 @@ export class EsmLoader {
       }
       if (this.transformCache.hasMutex(cacheKey)) return LOAD_ASYNC;
 
+      graphTimer?.startEsmStep(cacheKey, modulePath);
       if (this.resolution.isCoreModule(modulePath)) {
         scratch.set(cacheKey, {
           cacheKey,
@@ -1113,6 +1143,7 @@ export class EsmLoader {
 
       scratch.set(cacheKey, entry);
     }
+    graphTimer?.endStep();
 
     this.adoptCommittedScratchEntries(scratch, registry);
 
@@ -2100,6 +2131,9 @@ export class EsmLoader {
         target,
       );
       if (loaded !== LOAD_ASYNC) return loaded;
+    }
+    if (!this.resolution.isCoreModule(modulePath)) {
+      this.importTimer?.markIncomplete();
     }
 
     const {cacheKey} = this.canonicalizeRoot(modulePath, suffix);

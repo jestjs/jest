@@ -269,6 +269,7 @@ export const InitialOptions = Type.Partial(
       ]),
     ),
     logHeapUsage: Type.Boolean(),
+    logImportDurations: Type.Boolean(),
     lastCommit: Type.Boolean(),
     listTests: Type.Boolean(),
     maxConcurrency: Type.Integer(),

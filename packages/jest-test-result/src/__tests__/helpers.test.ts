@@ -5,7 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {makeCollectedTestResult} from '../helpers';
+import {
+  addResult,
+  createEmptyTestResult,
+  makeCollectedTestResult,
+  makeEmptyAggregatedTestResult,
+} from '../helpers';
 import type {AssertionResult} from '../types';
 
 const makeAssertion = (status: AssertionResult['status']): AssertionResult =>
@@ -47,5 +52,50 @@ describe('makeCollectedTestResult', () => {
     expect(result.numPendingTests).toBe(0);
     expect(result.numTodoTests).toBe(0);
     expect(result.numFailingTests).toBe(0);
+  });
+});
+
+describe('addResult', () => {
+  test('sums the import durations of the test files', () => {
+    const results = makeEmptyAggregatedTestResult();
+    const a = {count: 1, selfTime: 1, totalTime: 2};
+
+    addResult(results, {
+      ...createEmptyTestResult(),
+      importDurations: {'/a.js': a, '/b.js': {...a}},
+    });
+    addResult(results, {
+      ...createEmptyTestResult(),
+      importDurations: {'/a.js': {count: 2, selfTime: 10, totalTime: 20}},
+    });
+    addResult(results, createEmptyTestResult());
+
+    expect(results.importDurations).toEqual({
+      '/a.js': {count: 3, selfTime: 11, totalTime: 22},
+      '/b.js': {count: 1, selfTime: 1, totalTime: 2},
+    });
+    // The result of the test file is not changed.
+    expect(a).toEqual({count: 1, selfTime: 1, totalTime: 2});
+  });
+
+  test('has no import durations if no test file has them', () => {
+    const results = makeEmptyAggregatedTestResult();
+
+    addResult(results, createEmptyTestResult());
+
+    expect(results).not.toHaveProperty('importDurations');
+    expect(results).not.toHaveProperty('hasUnmeasuredImports');
+  });
+
+  test('has unmeasured imports if a test file has them', () => {
+    const results = makeEmptyAggregatedTestResult();
+
+    addResult(results, {
+      ...createEmptyTestResult(),
+      hasUnmeasuredImports: true,
+    });
+    addResult(results, createEmptyTestResult());
+
+    expect(results.hasUnmeasuredImports).toBe(true);
   });
 });

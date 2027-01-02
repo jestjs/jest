@@ -34,11 +34,12 @@ test('runs the reporters ahead of the coverage reporter when building the covera
   expect(onRunComplete).toHaveBeenCalledTimes(1);
 });
 
-test('clears coverage, console and v8Coverage from the test result', async () => {
+test('clears coverage, console, import durations and v8Coverage from the test result', async () => {
   const dispatcher = new ReporterDispatcher();
   const testResult = {
     console: [{message: 'log', origin: '', type: 'log'}],
     coverage: {},
+    importDurations: {},
     v8Coverage: [
       {
         codeTransformResult: undefined,
@@ -55,6 +56,7 @@ test('clears coverage, console and v8Coverage from the test result', async () =>
 
   expect(testResult.coverage).toBeUndefined();
   expect(testResult.console).toBeUndefined();
+  expect(testResult.importDurations).toBeUndefined();
   expect(testResult.v8Coverage).toBeUndefined();
 });
 

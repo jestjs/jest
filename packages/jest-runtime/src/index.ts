@@ -12,7 +12,11 @@ import slash from 'slash';
 import type {JestEnvironment} from '@jest/environment';
 import {EXTENSION as SnapshotExtension} from '@jest/snapshot-utils';
 import type {SourceMapRegistry} from '@jest/source-map';
-import type {TestContext, V8CoverageResult} from '@jest/test-result';
+import type {
+  ImportDurations,
+  TestContext,
+  V8CoverageResult,
+} from '@jest/test-result';
 import {
   type ScriptTransformer,
   type ShouldInstrumentOptions,
@@ -31,9 +35,10 @@ import {
   findSiblingsWithFileExtension,
 } from './helpers';
 import {CjsExportsCache} from './internals/CjsExportsCache';
-import {CjsLoader} from './internals/CjsLoader';
+import {CjsLoader, type CjsLoaderOptions} from './internals/CjsLoader';
 import {EsmLoader} from './internals/EsmLoader';
 import {FileCache} from './internals/FileCache';
+import {ImportTimer} from './internals/ImportTimer';
 import {JestGlobals} from './internals/JestGlobals';
 import {MockState, generateMock} from './internals/MockState';
 import {
@@ -46,6 +51,7 @@ import {ModuleRegistries} from './internals/ModuleRegistries';
 import {Resolution} from './internals/Resolution';
 import {TestMainModule} from './internals/TestMainModule';
 import {TestState} from './internals/TestState';
+import {TimedCjsLoader} from './internals/TimedCjsLoader';
 import {
   TransformCache,
   type TransformOptions,
@@ -144,6 +150,7 @@ const getModuleNameMapper = (config: Config.ProjectConfig) => {
 
 export default class Runtime {
   private readonly fileCache: FileCache;
+  private readonly importTimer: ImportTimer | undefined;
   private readonly _config: Config.ProjectConfig;
   private readonly _coverageOptions: ShouldInstrumentOptions;
   private readonly _environment: JestEnvironment;
@@ -268,6 +275,9 @@ export default class Runtime {
         this.setModuleMock(from, moduleName, mockFactory, options),
       testState: this.testState,
     });
+    if (globalConfig.logImportDurations) {
+      this.importTimer = new ImportTimer();
+    }
     this.esmLoader = new EsmLoader({
       cjsExportsCache: this.cjsExportsCache,
       containsModuleSyntax: (source, filename) =>
@@ -275,6 +285,7 @@ export default class Runtime {
       coreModule: this.coreModule,
       environment: this._environment,
       fileCache: this.fileCache,
+      importTimer: this.importTimer,
       jestGlobals: this.jestGlobals,
       mockState: this.mockState,
       registries: this.registries,
@@ -312,7 +323,7 @@ export default class Runtime {
       testPath,
       transformCache: this.transformCache,
     });
-    this.cjsLoader = new CjsLoader({
+    const cjsLoaderOptions: CjsLoaderOptions = {
       coreModule: this.coreModule,
       environment: this._environment,
       executor: this.executor,
@@ -336,7 +347,10 @@ export default class Runtime {
       resolution: this._resolution,
       testState: this.testState,
       transformCache: this.transformCache,
-    });
+    };
+    this.cjsLoader = this.importTimer
+      ? new TimedCjsLoader(cjsLoaderOptions, this.importTimer)
+      : new CjsLoader(cjsLoaderOptions);
 
     this.installGetBuiltinModule();
 
@@ -751,6 +765,18 @@ export default class Runtime {
 
   getAllV8CoverageInfoCopy(): V8CoverageResult {
     return this.v8Coverage.getResult();
+  }
+
+  /** Undefined without `--logImportDurations`. */
+  getImportDurations():
+    {durations: ImportDurations; isIncomplete: boolean} | undefined {
+    if (!this.importTimer) {
+      return undefined;
+    }
+    const durations = this.importTimer.getDurations();
+    // Nothing imports the test file.
+    delete durations[this._testPath];
+    return {durations, isIncomplete: this.importTimer.isIncomplete()};
   }
 
   getSourceMaps(): SourceMapRegistry {

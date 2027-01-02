@@ -296,6 +296,28 @@ Lists all test files that Jest will run given the arguments, and exits.
 
 Logs the heap usage after every test. Useful to debug memory leaks. Use together with `--runInBand` and `--expose-gc` in node. With [`--json`](#--json), each test file has its heap usage in bytes as `memoryUsage`, unless it could not start, for example because of a syntax error.
 
+### `--logImportDurations`
+
+Logs the ten modules that took the longest to load, summed over all test files. Useful to find imports that slow down the tests:
+
+```
+Slowest imports (10 of 1204 modules, summed over all test files)
+      Total       Self      Loads  Module
+    3.854 s    0.097 s          5  src/icons/index.js
+    1.657 s    0.078 s         10  node_modules/lodash-es/lodash.js
+```
+
+- `Total` includes the modules that the module loaded, and `Self` doesn't. A module that several others import counts for the one that loaded it first.
+- `Self` also includes what the module loads that is not listed: core modules and the factories of mocks.
+- `Loads` is how many times the module was loaded. Each test file loads its imports again.
+- Setup files and modules that load while a test runs are included. So is the real module behind an automatic mock, because Jest loads it to create the mock.
+- The times include transforming the modules, so the first run after clearing the cache shows longer times.
+- The sums can be longer than the run, because workers run in parallel.
+- [Native ES modules](ECMAScriptModules.md) that import each other in a cycle run as one, and that time is in the `Self` of the one that loaded first.
+- Native ES modules that Jest has to load asynchronously are not listed, and the output says so. These are modules with a top-level `await`, modules that use an async-only resolver or transformer, and the modules that import either. On Node 22, these are all ES modules.
+
+With [`--json`](#--json), the output has all modules, in milliseconds: `"importDurations": {"/app/src/icons/index.js": {"count": 5, "selfTime": 97.1, "totalTime": 3854.2}}`. Custom reporters get the same for each test file in `onTestFileResult`, as `testResult.importDurations`. If modules are missing because they loaded asynchronously, `hasUnmeasuredImports` is `true` in both.
+
 ### `--maxConcurrency=<num>`
 
 Prevents Jest from executing more than the specified amount of tests at the same time. Only affects tests that use `test.concurrent`.

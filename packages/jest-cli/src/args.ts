@@ -425,6 +425,12 @@ export const options: {[key: string]: Options} = {
       'node.',
     type: 'boolean',
   },
+  logImportDurations: {
+    description:
+      'Logs the modules that took the longest to load, summed over all ' +
+      'test files. Useful to find imports that slow down the tests.',
+    type: 'boolean',
+  },
   maxConcurrency: {
     description:
       'Specifies the maximum number of tests that are allowed to run ' +

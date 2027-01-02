@@ -54,6 +54,7 @@ export default class ReporterDispatcher {
     // Release memory if unused later.
     testResult.coverage = undefined;
     testResult.console = undefined;
+    testResult.importDurations = undefined;
     testResult.v8Coverage = undefined;
   }
 

@@ -93,6 +93,7 @@ exports[`prints the config object 1`] = `
     "lastCommit": false,
     "listTests": false,
     "logHeapUsage": false,
+    "logImportDurations": false,
     "maxConcurrency": 5,
     "maxWorkers": 2,
     "noStackTrace": false,

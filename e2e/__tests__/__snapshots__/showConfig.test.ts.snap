@@ -122,6 +122,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
     "lastCommit": false,
     "listTests": false,
     "logHeapUsage": false,
+    "logImportDurations": false,
     "maxConcurrency": 5,
     "maxWorkers": "[maxWorkers]",
     "noStackTrace": false,
