@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {answer} from './data.mjs';
 import wait from '../wait.js';
+import {answer} from './data.mjs';
 
 wait(answer);

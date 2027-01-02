@@ -9,7 +9,7 @@ import './first.mjs';
 import './second.mjs';
 import './common.cjs';
 import './data.json' with {type: 'json'};
-import 'node:fs';
+import 'node:path';
 import wait from '../wait.js';
 
 wait(20);
