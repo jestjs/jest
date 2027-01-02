@@ -291,7 +291,7 @@ describe('transform-reporter', () => {
     ]);
     expect(stderr).toMatch(/PASS/);
     expect(exitCode).toBe(0);
-    expect(stdout).toBe('Custom reporter ran');
+    expect(stdout).toBe('Custom reporter ran with a transformed dependency');
   });
 
   it('should transform a custom reporter when no tests run', () => {
@@ -300,7 +300,7 @@ describe('transform-reporter', () => {
       '--passWithNoTests',
       'no-such-test',
     ]);
-    expect(stdout).toMatch('Custom reporter ran');
+    expect(stdout).toMatch('Custom reporter ran with a transformed dependency');
     expect(exitCode).toBe(0);
   });
 });

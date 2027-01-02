@@ -408,14 +408,26 @@ class TestScheduler {
     ];
     let summaryOptions: SummaryReporterOptions | null = null;
     let transformer: ReturnType<typeof createScriptTransformer> | undefined;
+    let ignorePatternsRegExp: RegExp | undefined;
     const projectConfig =
       this._projectConfigs.find(
         ({rootDir}) => rootDir === this._globalConfig.rootDir,
       ) ?? this._projectConfigs.at(0);
-    const getTransformer = () =>
-      projectConfig && projectConfig.transform.length > 0
-        ? (transformer ??= createScriptTransformer(projectConfig))
-        : undefined;
+    const getTransformer = (reporter: string) => {
+      if (!projectConfig || projectConfig.transform.length === 0) {
+        return;
+      }
+
+      const {transformIgnorePatterns} = projectConfig;
+      if (transformIgnorePatterns?.length) {
+        ignorePatternsRegExp ??= new RegExp(transformIgnorePatterns.join('|'));
+        if (ignorePatternsRegExp.test(reporter)) {
+          return;
+        }
+      }
+
+      return (transformer ??= createScriptTransformer(projectConfig));
+    };
 
     for (const [reporter, options] of reporters) {
       switch (reporter) {
@@ -462,11 +474,12 @@ class TestScheduler {
   private async _addCustomReporter(
     reporter: string,
     options: Record<string, unknown>,
-    getTransformer: () =>
-      ReturnType<typeof createScriptTransformer> | undefined,
+    getTransformer: (
+      reporter: string,
+    ) => ReturnType<typeof createScriptTransformer> | undefined,
   ) {
     try {
-      const transformer = await getTransformer();
+      const transformer = await getTransformer(reporter);
       const Reporter = transformer
         ? await transformer.requireAndTranspileModule<ReporterConstructor>(
             reporter,

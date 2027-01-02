@@ -37,6 +37,7 @@ jest
       })),
     {virtual: true},
   )
+  .mock('/node_modules/ignored-reporter.js', () => jest.fn(), {virtual: true})
   .mock('@jest/transform', () => {
     return {
       __esModule: true,
@@ -87,6 +88,7 @@ const AGENT_ENV_VARS = [
 
 describe('reporters', () => {
   const CustomReporter = require('/custom-reporter.js');
+  const IgnoredReporter = require('/node_modules/ignored-reporter.js');
   const savedAgentEnv = {};
   let spyCreateScriptTransformer;
   const mockWatcher = {
@@ -292,11 +294,15 @@ describe('reporters', () => {
     ['matching the global rootDir', '/second', 1],
     ['of the first project when no rootDir matches', '/other', 0],
   ])(
-    'uses the project config %s for all reporters',
+    'uses the project config %s for reporters that are not ignored',
     async (_name, rootDir, index) => {
       const transform = [['\\.js$', '/transformer.js', {}]];
       const configs = ['/first', '/second'].map(rootDir =>
-        makeProjectConfig({rootDir, transform}),
+        makeProjectConfig({
+          rootDir,
+          transform,
+          transformIgnorePatterns: ['\\.pnp\\.', '/node_modules/'],
+        }),
       );
       const requireAndTranspileModule = jest
         .fn()
@@ -306,6 +312,7 @@ describe('reporters', () => {
         makeGlobalConfig({
           reporters: [
             ['/custom-reporter.js', {}],
+            ['/node_modules/ignored-reporter.js', {}],
             ['/another-reporter.js', {}],
           ],
           rootDir,
@@ -318,12 +325,33 @@ describe('reporters', () => {
 
       expect(spyCreateScriptTransformer).toHaveBeenCalledTimes(1);
       expect(spyCreateScriptTransformer).toHaveBeenCalledWith(configs[index]);
+      expect(IgnoredReporter).toHaveBeenCalledTimes(1);
       expect(requireAndTranspileModule.mock.calls).toEqual([
         ['/custom-reporter.js'],
         ['/another-reporter.js'],
       ]);
     },
   );
+
+  test('does not create a transformer for an ignored reporter', async () => {
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({
+        reporters: [['/node_modules/ignored-reporter.js', {}]],
+      }),
+      {},
+      [
+        makeProjectConfig({
+          transform: [['\\.js$', '/transformer.js', {}]],
+          transformIgnorePatterns: ['/node_modules/'],
+        }),
+      ],
+    );
+
+    await scheduler._setupReporters([]);
+
+    expect(IgnoredReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
 
   test('does not create a transformer when the project has no transforms', async () => {
     const scheduler = await createTestScheduler(

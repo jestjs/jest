@@ -1358,7 +1358,7 @@ export default defineConfig({
 });
 ```
 
-The [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) rules and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) of your config also apply to custom reporters and the files they load with `require`. An `.mjs` file, or a reporter that is an `.mts` file, is not transformed. With several [`projects`](#projects-arraystring--projectconfig), Jest uses the config of the selected project whose `rootDir` is the root one, or else of the first selected project.
+The [`transform`](#transform-objectstring-pathtotransformer--pathtotransformer-object) rules and [`transformIgnorePatterns`](#transformignorepatterns-arraystring) of your config apply to custom reporters and the files they load with `require` while the reporter module is loading. If the reporter's resolved path matches `transformIgnorePatterns`, Jest loads the reporter and its dependencies without applying transforms. A `require` in the constructor or in a hook such as `onRunComplete` runs after the transform hook is removed. An `.mjs` file, or a reporter that is an `.mts` file, is not transformed. With several [`projects`](#projects-arraystring--projectconfig), Jest uses the config of the selected project whose `rootDir` is the root one, or else of the first selected project.
 
 #### Default Reporter
 

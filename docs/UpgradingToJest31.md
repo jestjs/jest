@@ -267,7 +267,7 @@ Coverage for untested files is collected in that step, so `onRunComplete` of eve
 
 ### Custom reporters are transformed
 
-Jest now applies [`transform`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to custom [`reporters`](/docs/configuration#reporters-arraymodulename--modulename-options), as it does to `globalSetup`, `runner` and `testEnvironment`. Reporters in `node_modules` are not transformed by default.
+Jest now applies [`transform`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to custom [`reporters`](/docs/configuration#reporters-arraymodulename--modulename-options), as it does to `globalSetup`, `runner` and `testEnvironment`. Reporters in `node_modules` are not transformed by default. A reporter in a linked package, such as a workspace, can be transformed, because Jest normally uses its real path, which is outside `node_modules`.
 
 A reporter that Node could load by itself can now fail, for example:
 
@@ -275,7 +275,9 @@ A reporter that Node could load by itself can now fail, for example:
 - an ES module in a `.js` file that uses `import.meta` or top-level `await`, if your transformer turns it into CommonJS
 - a reporter, or a file it loads with `require`, that matches a transformer with only `processAsync`
 
-To leave a reporter untransformed, add its path, and the paths of any files it loads that should stay as they are, to [`transformIgnorePatterns`](/docs/configuration#transformignorepatterns-arraystring).
+Line numbers in a reporter's stack traces can now be those of the transformed code.
+
+To leave a reporter and the files it loads untransformed, add the reporter's resolved path to [`transformIgnorePatterns`](/docs/configuration#transformignorepatterns-arraystring). Keep `/node_modules/` in the list, because your value replaces the default.
 
 ### More files in `babel` coverage
 

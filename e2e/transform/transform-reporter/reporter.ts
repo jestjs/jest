@@ -5,12 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {Detail} from './detail';
+
 enum Message {
   RunComplete = 'Custom reporter ran',
 }
 
 export default class CustomReporter {
   onRunComplete(): void {
-    process.stdout.write(Message.RunComplete + '\n');
+    process.stdout.write(`${Message.RunComplete} ${Detail.Transformed}\n`);
   }
 }
