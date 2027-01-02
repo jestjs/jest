@@ -167,6 +167,9 @@ For stability and safety reasons, only part of the global configuration keys can
 - [`collectCoverageFrom`](configuration#collectcoveragefrom-array)
 - [`coverageDirectory`](configuration#coveragedirectory-string)
 - [`coverageReporters`](configuration#coveragereporters-arraystring--string-options)
+- [`findRelatedTests`](cli#--findrelatedtests-spaceseparatedlistofsourcefiles): Takes effect with `mode: 'watchAll'`, or when a test name or path pattern is set
+- `mode`: [`'watch'`](cli#--watch) or [`'watchAll'`](cli#--watchall)
+- `nonFlagArgs`: An array of file paths, used with `findRelatedTests` and [`runTestsByPath`](cli#--runtestsbypath)
 - [`notify`](configuration#notify-boolean)
 - [`notifyMode`](configuration#notifymode-string)
 - [`onlyFailures`](cli#--onlyfailures)
@@ -175,6 +178,8 @@ For stability and safety reasons, only part of the global configuration keys can
 - [`testPathPatterns`](cli#--testpathpatternsregex)
 - [`updateSnapshot`](cli#--updatesnapshot)
 - [`verbose`](configuration#verbose-boolean)
+
+Jest ignores `testPathPatterns` when it has file paths to run. If you pass `testPathPatterns`, also an empty array, without `findRelatedTests` and `nonFlagArgs`, Jest therefore clears the file paths from the command line or from an earlier call. To keep file paths, pass them in the same call.
 
 ## Customization
 

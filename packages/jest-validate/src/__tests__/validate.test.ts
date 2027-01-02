@@ -163,6 +163,12 @@ test('throws for maxWorkers of the wrong type', () => {
   expect(() =>
     validate({maxWorkers: {}}, {exampleConfig: {maxWorkers: '50%'}}),
   ).toThrow('maxWorkers has to be of type string or number');
+  expect(() =>
+    validate(
+      {maxWorkers: {}},
+      {comment: 'My comment', exampleConfig: {maxWorkers: '50%'}},
+    ),
+  ).toThrow('My comment');
 });
 
 test('displays warning for deprecated config options', () => {

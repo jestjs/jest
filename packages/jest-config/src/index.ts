@@ -24,6 +24,7 @@ export {replaceRootDirInPath} from './utils';
 export {default as defaults} from './Defaults';
 export {default as descriptions} from './Descriptions';
 export {constants};
+export type {ConfigLoader} from './readConfigFileAndSetRootDir';
 
 type ReadConfig = {
   configPath: string | null | undefined;
@@ -235,7 +236,6 @@ const groupOptions = (
     runner: options.runner,
     runnerOptions: options.runnerOptions,
     runtime: options.runtime,
-    sandboxInjectedGlobals: options.sandboxInjectedGlobals,
     setupFiles: options.setupFiles,
     setupFilesAfterEnv: options.setupFilesAfterEnv,
     silent: options.silent,
@@ -338,11 +338,10 @@ export async function readInitialOptions(
 ): Promise<{config: Config.InitialOptions; configPath: string | null}> {
   if (typeof packageRootOrConfig !== 'string') {
     if (parentConfigDirname) {
-      const rawOptions = packageRootOrConfig;
-      rawOptions.rootDir = rawOptions.rootDir
-        ? replaceRootDirInPath(parentConfigDirname, rawOptions.rootDir)
+      const rootDir = packageRootOrConfig.rootDir
+        ? replaceRootDirInPath(parentConfigDirname, packageRootOrConfig.rootDir)
         : parentConfigDirname;
-      return {config: rawOptions, configPath: null};
+      return {config: {...packageRootOrConfig, rootDir}, configPath: null};
     }
     throw new Error(
       'Jest: Cannot use configuration as an object without a file path.',
@@ -381,6 +380,12 @@ export async function readInitialOptions(
   return {config: await readConfigFileAndSetRootDir(configPath), configPath};
 }
 
+// A glob in `projects` can match files that are not configs. They are ignored.
+const canBeProject = (root: string) =>
+  !fs.existsSync(root) ||
+  fs.statSync(root).isDirectory() ||
+  constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext));
+
 // Possible scenarios:
 //  1. jest --config config.json
 //  2. jest --projects p1 p2
@@ -402,10 +407,26 @@ export async function readConfigs(
   let hasDeprecationWarnings;
   let configs: Array<Config.ProjectConfig> = [];
   let projects = projectPaths;
+  let isAlreadyRead = false;
   let configPath: string | null | undefined;
 
+  const cwd =
+    process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
+
   if (projectPaths.length === 1) {
-    const parsedConfig = await readConfig(argv, projects[0]);
+    const projectPath = projects[0];
+    const skipArgvConfigOption = false;
+    const parentConfigDirname = null;
+    // Becomes part of the project's `id`, so it has to be the index that the
+    // project would get below.
+    const projectIndex = 0;
+    const parsedConfig = await readConfig(
+      argv,
+      projectPath,
+      skipArgvConfigOption,
+      parentConfigDirname,
+      projectIndex,
+    );
     configPath = parsedConfig.configPath;
 
     hasDeprecationWarnings = parsedConfig.hasDeprecationWarnings;
@@ -418,6 +439,18 @@ export async function readConfigs(
       // and its config has `projects` settings, use that value instead.
       projects = globalConfig.projects;
     }
+    // `--projects` ends up in the config too, so the only project listed there
+    // can be the one that was just read. If there is a `--config`, a project in
+    // another directory can have a config of its own, which was not read. JSON
+    // in `--config` has no path, and is used instead of the project's config.
+    isAlreadyRead =
+      projects.length === 1 &&
+      typeof projects[0] === 'string' &&
+      canBeProject(projects[0]) &&
+      path.resolve(projects[0]) === path.resolve(projectPath) &&
+      (projects[0] === cwd ||
+        configPath === null ||
+        resolveConfigPath(projects[0], cwd) === configPath);
   } else if (projectPaths.length > 1 && argv.config) {
     // Every per-project read below sets `skipArgvConfigOption`, so this is the
     // only place `--config` is read for the global scope.
@@ -427,22 +460,12 @@ export async function readConfigs(
     globalConfig = parsedConfig.globalConfig;
   }
 
-  if (projects.length > 0) {
-    const cwd =
-      process.platform === 'win32' ? tryRealpath(process.cwd()) : process.cwd();
+  if (!isAlreadyRead && projects.length > 0) {
     const projectIsCwd = projects[0] === cwd;
 
     const parsedConfigs = await Promise.all(
       projects
-        .filter(root => {
-          // Ignore globbed files that cannot be `require`d.
-          return !(
-            typeof root === 'string' &&
-            fs.existsSync(root) &&
-            !fs.lstatSync(root).isDirectory() &&
-            constants.JEST_CONFIG_EXT_ORDER.every(ext => !root.endsWith(ext))
-          );
-        })
+        .filter(root => typeof root !== 'string' || canBeProject(root))
         .map((root, projectIndex) => {
           const projectIsTheOnlyProject =
             projectIndex === 0 && projects.length === 1;

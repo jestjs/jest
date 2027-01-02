@@ -38,6 +38,20 @@ it('throw matcher can take func', () => {
   );
 });
 
+it('throws when the hint is not a string', () => {
+  expect(() =>
+    toThrowErrorMatchingSnapshot.call(
+      mockedContext,
+      () => {
+        throw new Error('coconut');
+      },
+      7 as unknown as string,
+      false,
+    ),
+  ).toThrow(/must be a string/);
+  expect(mockedMatch).not.toHaveBeenCalled();
+});
+
 describe('throw matcher from promise', () => {
   it('can take error', () => {
     toThrowErrorMatchingSnapshot.call(
@@ -67,6 +81,95 @@ describe('throw matcher from promise', () => {
     expect(mockedMatch).toHaveBeenCalledWith(
       expect.objectContaining({received: 'nut', testName: ''}),
     );
+  });
+});
+
+describe('throw matcher with a value that is not an error', () => {
+  const primitives: Array<[name: string, value: unknown, received: string]> = [
+    ['a string', 'boom', 'boom'],
+    ['an empty string', '', ''],
+    ['a number', 42, '42'],
+    ['null', null, 'null'],
+    ['undefined', undefined, 'undefined'],
+    ['a symbol', Symbol('boom'), 'Symbol(boom)'],
+  ];
+
+  it.each(primitives)(
+    'can take %s thrown by a function',
+    (_name, thrown, received) => {
+      toThrowErrorMatchingSnapshot.call(
+        mockedContext,
+        () => {
+          throw thrown;
+        },
+        undefined,
+        false,
+      );
+
+      expect(mockedMatch).toHaveBeenCalledTimes(1);
+      expect(mockedMatch).toHaveBeenCalledWith(
+        expect.objectContaining({received}),
+      );
+    },
+  );
+
+  it.each(primitives)(
+    'can take %s that a promise rejected with',
+    (_name, rejection, received) => {
+      toThrowErrorMatchingSnapshot.call(
+        {...mockedContext, promise: 'rejects'},
+        rejection,
+        undefined,
+        true,
+      );
+
+      expect(mockedMatch).toHaveBeenCalledTimes(1);
+      expect(mockedMatch).toHaveBeenCalledWith(
+        expect.objectContaining({received}),
+      );
+    },
+  );
+
+  it('keeps the snapshot of an object without a message', () => {
+    toThrowErrorMatchingSnapshot.call(
+      mockedContext,
+      () => {
+        // eslint-disable-next-line no-throw-literal
+        throw {code: 'coconut'};
+      },
+      undefined,
+      false,
+    );
+
+    expect(mockedMatch).toHaveBeenCalledTimes(1);
+    expect(mockedMatch).toHaveBeenCalledWith(
+      expect.objectContaining({received: undefined}),
+    );
+  });
+
+  it.each([
+    ['a string', 'boom'],
+    ['undefined', undefined],
+  ])('does not take %s that a promise resolved to', (_name, value) => {
+    expect(() =>
+      toThrowErrorMatchingSnapshot.call(
+        {...mockedContext, promise: 'resolves'},
+        value,
+        undefined,
+        true,
+      ),
+    ).toThrow(/did not throw/);
+    expect(mockedMatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a string', 'boom'],
+    ['undefined', undefined],
+  ])('does not take %s from a custom matcher', (_name, value) => {
+    expect(() =>
+      toThrowErrorMatchingSnapshot.call(mockedContext, value, undefined, true),
+    ).toThrow(/did not throw/);
+    expect(mockedMatch).not.toHaveBeenCalled();
   });
 });
 

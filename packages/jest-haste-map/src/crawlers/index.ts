@@ -12,10 +12,11 @@ import {watchmanCrawl} from './watchman';
 export async function crawl(
   crawlerOptions: CrawlerOptions,
   useWatchman: boolean,
+  onWatchmanFailure?: () => Promise<void>,
 ): ReturnType<typeof nodeCrawl> {
   const crawlFn = useWatchman ? watchmanCrawl : nodeCrawl;
 
-  const retry = (retryError: Error) => {
+  const retry = async (retryError: Error) => {
     if (crawlFn === watchmanCrawl) {
       crawlerOptions.console.warn(
         'jest-haste-map: Watchman crawl failed. Retrying once with node ' +
@@ -28,6 +29,7 @@ export async function crawl(
       // The node crawler does not advance the clocks, so the ones read from
       // the cache no longer describe the files it returns.
       crawlerOptions.data.clocks = new Map();
+      await onWatchmanFailure?.();
       return nodeCrawl(crawlerOptions).catch(error => {
         throw new Error(
           'Crawler retry failed:\n' +

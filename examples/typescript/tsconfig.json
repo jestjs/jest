@@ -2,8 +2,9 @@
   "compilerOptions": {
     "target": "ESNext",
     "noEmit": true,
-    "module": "commonjs",
-    "jsx": "react-jsx"
+    "module": "preserve",
+    "jsx": "react-jsx",
+    "types": ["node"]
   },
   "include": ["./**/*"]
 }

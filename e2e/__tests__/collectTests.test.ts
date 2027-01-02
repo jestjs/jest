@@ -5,6 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {tmpdir} from 'node:os';
+import * as path from 'node:path';
+import * as fs from 'graceful-fs';
+import {cleanup} from '../Utils';
 import runJest from '../runJest';
 
 const COUNT_KEYS = [
@@ -88,6 +92,80 @@ describe('jest --collect-tests', () => {
     expect(stdout).toContain('this one collects fine'); // healthy file still listed
   });
 
+  // `jest-jasmine2` accepts a hook in a describe block without tests.
+  testOnCircus('reports the same unhandled errors as a real run', () => {
+    const args = ['--json', '--testPathPatterns=hookWithoutTests'];
+    const real = runJest('collect-tests-unhandled-error', args);
+    const collected = runJest('collect-tests-unhandled-error', [
+      '--collect-tests',
+      ...args,
+    ]);
+    const realJson = JSON.parse(real.stdout);
+    const collectedJson = JSON.parse(collected.stdout);
+
+    expect(collected.exitCode).toBe(1);
+    expect(real.exitCode).toBe(1);
+    expect(collectedJson.testResults[0].message).toContain(
+      'Invalid: beforeEach() may not be used in a describe block containing no tests.',
+    );
+    expect(collectedJson.testResults[0].message).toBe(
+      realJson.testResults[0].message,
+    );
+    expect(counts(collectedJson)).toEqual(counts(realJson));
+  });
+
+  testOnCircus.each(['--runInBand', '--maxWorkers=2'])(
+    'collects a file with a rejected promise that a test handles with %s',
+    flag => {
+      const args = ['--json', '--testPathPatterns=handledRejection', flag];
+      const real = runJest('collect-tests-unhandled-error', args);
+      const collected = runJest('collect-tests-unhandled-error', [
+        '--collect-tests',
+        ...args,
+      ]);
+
+      expect(real.exitCode).toBe(0);
+      expect(collected.exitCode).toBe(0);
+      expect(counts(JSON.parse(collected.stdout))).toEqual(
+        counts(JSON.parse(real.stdout)),
+      );
+    },
+  );
+
+  const esmOptions = {nodeOptions: '--experimental-vm-modules --no-warnings'};
+
+  testOnCircus(
+    'collects an ES module with a rejected promise that a test handles',
+    () => {
+      const args = ['--testPathPatterns=lateRejection'];
+      const real = runJest(
+        'collect-tests-unhandled-error',
+        [...args, '--waitForUnhandledRejections'],
+        esmOptions,
+      );
+      const collected = runJest(
+        'collect-tests-unhandled-error',
+        ['--collect-tests', ...args],
+        esmOptions,
+      );
+
+      expect(real.exitCode).toBe(0);
+      expect(collected.exitCode).toBe(0);
+      expect(collected.stdout).toContain('handles the rejection');
+    },
+  );
+
+  testOnCircus('reports an uncaught error while an ES module loads', () => {
+    const {exitCode, stdout} = runJest(
+      'collect-tests-unhandled-error',
+      ['--collect-tests', '--testPathPatterns=uncaughtError'],
+      esmOptions,
+    );
+
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain('thrown while loading');
+  });
+
   test('does not execute test bodies (failing tests still exit 0)', () => {
     const {exitCode, stdout} = runJest('each', [
       '--collect-tests',
@@ -106,6 +184,55 @@ describe('jest --collect-tests', () => {
 
     expect(exitCode).toBe(0);
     expect(stdout).toContain('No tests found');
+  });
+
+  const noMatchArgs = [
+    '--collect-tests',
+    '--json',
+    '--testPathPatterns=nonexistent',
+  ];
+  const emptyResults = {
+    numTotalTestSuites: 0,
+    numTotalTests: 0,
+    success: true,
+    testResults: [],
+  };
+
+  test('prints empty JSON results when no test files match', () => {
+    const beforeRun = Date.now();
+    const {exitCode, stdout} = runJest('each', noMatchArgs);
+
+    expect(exitCode).toBe(0);
+    const results = JSON.parse(stdout);
+    expect(results).toMatchObject(emptyResults);
+    expect(results.startTime).toBeGreaterThanOrEqual(beforeRun);
+    expect(results.startTime).toBeLessThanOrEqual(Date.now());
+  });
+
+  test('replaces stale JSON in --outputFile when no test files match', () => {
+    const dir = fs.mkdtempSync(path.join(tmpdir(), 'jest-collect-'));
+    try {
+      const outputFile = path.join(dir, 'results.json');
+      fs.writeFileSync(outputFile, '{"numTotalTests":1}');
+      const processor = path.resolve(
+        __dirname,
+        '../test-results-processor/processorAsync.js',
+      );
+      const {exitCode, stdout} = runJest('each', [
+        ...noMatchArgs,
+        `--outputFile=${outputFile}`,
+        `--testResultsProcessor=${processor}`,
+      ]);
+
+      expect(exitCode).toBe(0);
+      expect(JSON.parse(fs.readFileSync(outputFile, 'utf8'))).toMatchObject({
+        ...emptyResults,
+        processed: true,
+      });
+      expect(stdout).toBe('');
+    } finally {
+      cleanup(dir);
+    }
   });
 
   // The fixture's runnable tests all pass, so the per-status breakdown collected

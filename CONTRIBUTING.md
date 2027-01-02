@@ -150,7 +150,13 @@ $ node --allow-natives-syntax packages/jest-resolve/__benchmarks__/test.mts
 
 The comment at the top of each file shows the exact command and any arguments.
 
-If your change is meant to improve performance, include numbers from before and after it in the pull request. Run `yarn build:js` each time you switch between the two versions, and alternate between them a few times, since the results vary from run to run. Do not run anything else at the same time.
+If your change is meant to improve performance, include numbers from before and after it in the pull request. This command compares your checkout with a base revision and prints a table for the description:
+
+```bash
+$ yarn compare-benchmark --base upstream/main jest-circus 10000 flat
+```
+
+See [`benchmarks/README.md`](benchmarks/README.md) for how to use it and how to read the table.
 
 Run `yarn typecheck:benchmarks` after you change a benchmark. It needs the type declarations from `yarn build`.
 
@@ -165,6 +171,8 @@ Constraints can be checked with `yarn constraints`, and fixed with `yarn constra
 - A dependency doesn't appear in both `dependencies` and `devDependencies` of the same workspace.
 
 - Workspaces must point our repository through the `repository` field.
+
+- Packages must provide the required peer dependencies of their dependencies. If a published package has the dependency in `dependencies`, the peer must be in `dependencies` or `peerDependencies`.
 
 ##### Using jest-jasmine2
 
@@ -182,7 +190,7 @@ If you are making changes to the website or documentation, test the website fold
     ```sh-session
     $ cd website       # Only needed if you are not already in the website directory
     $ yarn
-    $ node fetchSupporters.js
+    $ node fetchSupporters.mjs
     $ yarn start
     ```
 1.  You can run a development server to check if the changes you made are being displayed accurately by running `yarn start` in the website directory.

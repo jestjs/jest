@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as fs from 'graceful-fs';
+import {existsSync, unlinkSync} from 'graceful-fs';
 import {
   type SnapshotData,
   getSnapshotData,
@@ -263,20 +263,11 @@ export default class SnapshotState {
     return count;
   }
 
-  clear(testIdentity?: object): void {
+  clear(testIdentity: object): void {
     if (testIdentity === undefined) {
-      this._counters = new Map();
-      // TODO(jest next major): require `testIdentity` and drop this branch.
-      // Unlike the per-test path below it rolls back neither file snapshot
-      // data nor unchecked keys, so a snapshot added before the reset is
-      // reported as matched and one it checked is never reported obsolete.
-      this._inlineSnapshots = [];
-      this._attemptRecordsByTest = new WeakMap();
-      this.added = 0;
-      this.matched = 0;
-      this.unmatched = 0;
-      this.updated = 0;
-      return;
+      throw new TypeError(
+        '`clear` needs the `testIdentity` that the test passed to `match`',
+      );
     }
 
     const record = this._attemptRecordsByTest.get(testIdentity);
@@ -357,9 +348,9 @@ export default class SnapshotState {
         );
       }
       status.saved = true;
-    } else if (!hasExternalSnapshots && fs.existsSync(this._snapshotPath)) {
+    } else if (!hasExternalSnapshots && existsSync(this._snapshotPath)) {
       if (this._updateSnapshot === 'all') {
-        fs.unlinkSync(this._snapshotPath);
+        unlinkSync(this._snapshotPath);
       }
       status.deleted = true;
     }
@@ -414,7 +405,7 @@ export default class SnapshotState {
     const expected = isInline ? inlineSnapshot : this._snapshotData[key];
     const pass = expected === receivedSerialized;
     const hasSnapshot = expected !== undefined;
-    const snapshotIsPersisted = isInline || fs.existsSync(this._snapshotPath);
+    const snapshotIsPersisted = isInline || existsSync(this._snapshotPath);
 
     if (pass && !isInline) {
       // Executing a snapshot file as JavaScript and writing the strings back

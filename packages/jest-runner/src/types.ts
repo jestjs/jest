@@ -49,19 +49,38 @@ export type TestRunnerOptions = {
 
 export type TestRunnerContext = {
   changedFiles?: Set<string>;
+  /** Options for the runner that apply to one run. */
+  runOptions?: Record<string, unknown>;
   sourcesRelatedToTestsInChangedFiles?: Set<string>;
 };
 
 type SerializeSet<T> = T extends Set<infer U> ? Array<U> : T;
 
 export type TestRunnerSerializedContext = {
-  [K in keyof TestRunnerContext]: SerializeSet<TestRunnerContext[K]>;
+  [K in keyof TestRunnerContext as Exclude<K, 'runOptions'>]: SerializeSet<
+    TestRunnerContext[K]
+  >;
 };
 
 export type UnsubscribeFn = () => void;
 
+export type RunnerOperation = (
+  tests: Array<Test>,
+  watcher: TestWatcher,
+  options: TestRunnerOptions,
+) => Promise<unknown>;
+
+/**
+ * What a runner can do with files besides `runTests`, by name. A runner doesn't
+ * support an operation that is missing here.
+ */
+export type RunnerOperations = {
+  readonly [name: string]: RunnerOperation | undefined;
+};
+
 export interface CallbackTestRunnerInterface {
   readonly isSerial?: boolean;
+  readonly operations?: RunnerOperations;
   readonly supportsEventEmitters?: boolean;
 
   runTests(
@@ -76,6 +95,7 @@ export interface CallbackTestRunnerInterface {
 
 export interface EmittingTestRunnerInterface {
   readonly isSerial?: boolean;
+  readonly operations?: RunnerOperations;
   readonly supportsEventEmitters: true;
 
   runTests(
@@ -92,6 +112,8 @@ export interface EmittingTestRunnerInterface {
 
 abstract class BaseTestRunner {
   readonly isSerial?: boolean;
+  // Without `declare`, the field would hide a getter or method of a subclass.
+  declare readonly operations?: RunnerOperations;
   abstract readonly supportsEventEmitters: boolean;
 
   constructor(

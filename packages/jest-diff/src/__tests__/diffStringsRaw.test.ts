@@ -19,6 +19,27 @@ describe('diffStringsRaw', () => {
     expect(received).toEqual(expected);
   });
 
+  test('keeps overlapping text in both directions', () => {
+    expect(diffStringsRaw('file.txt', 'new-file', true)).toEqual([
+      new Diff(DIFF_INSERT, 'new-'),
+      new Diff(DIFF_EQUAL, 'file'),
+      new Diff(DIFF_DELETE, '.txt'),
+    ]);
+    expect(diffStringsRaw('new-file', 'file.txt', true)).toEqual([
+      new Diff(DIFF_DELETE, 'new-'),
+      new Diff(DIFF_EQUAL, 'file'),
+      new Diff(DIFF_INSERT, '.txt'),
+    ]);
+  });
+
+  test('aligns an inserted sentence with the end of the previous one', () => {
+    expect(diffStringsRaw('Ready. Go.', 'Ready. Set. Go.', true)).toEqual([
+      new Diff(DIFF_EQUAL, 'Ready.'),
+      new Diff(DIFF_INSERT, ' Set.'),
+      new Diff(DIFF_EQUAL, ' Go.'),
+    ]);
+  });
+
   test('one-line without cleanup', () => {
     const expected: Array<Diff> = [
       new Diff(DIFF_EQUAL, 'change '),

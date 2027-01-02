@@ -2,4 +2,4 @@
 '@jest/expect-utils': patch
 ---
 
-Compare large objects faster in `toEqual`, `toStrictEqual` and `toMatchObject`
+Compare large nested objects faster in `toEqual`, `toStrictEqual` and `toMatchObject`

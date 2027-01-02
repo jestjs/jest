@@ -3,7 +3,8 @@ name: Full CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    # A run for `closed` skips every job and only cancels the PR's run in progress
+    types: [opened, synchronize, reopened, labeled, closed]
 
 concurrency:
   # Adding an unrelated label must not cancel a run in progress
@@ -16,13 +17,13 @@ permissions:
 jobs:
   prepare-yarn-cache-macos:
     if: >-
-      contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
+      github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     uses: $/.github/workflows/prepare-cache.yml
     with:
       os: macos-latest
   prepare-yarn-cache-windows:
     if: >-
-      contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
+      github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     uses: $/.github/workflows/prepare-cache.yml
     with:
       os: windows-latest

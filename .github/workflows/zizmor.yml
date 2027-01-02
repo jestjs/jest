@@ -5,10 +5,12 @@ on:
     branches:
       - main
   pull_request:
+    # A run for `closed` skips every job and only cancels the PR's run in progress
+    types: [opened, synchronize, reopened, closed]
   merge_group:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -17,13 +19,14 @@ permissions:
 jobs:
   zizmor:
     name: zizmor
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+      - uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
         with:
           advanced-security: false
           annotations: true

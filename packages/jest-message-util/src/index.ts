@@ -5,11 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'path';
+import {basename, isAbsolute, relative, resolve, sep} from 'path';
 import {fileURLToPath} from 'url';
 import {codeFrameColumns} from '@babel/code-frame';
 import chalk from 'chalk';
-import * as fs from 'graceful-fs';
+import {readFileSync} from 'graceful-fs';
 import picomatch from 'picomatch';
 import slash from 'slash';
 import StackUtils from 'stack-utils';
@@ -37,6 +37,11 @@ try {
   // node internals in the browser though, so no issue.
 }
 
+// Every pattern in `nodeInternals` needs one of these, and most lines of a stack
+// have neither: a location that is not an absolute path, or `node-spawn-wrap`.
+const MAYBE_NODE_INTERNALS =
+  /(?:\(|at )(?:node:)*(?:internal\/|\w[\w./-]*:\d)|\/\.node-spawn-wrap-/;
+
 export type StackTraceConfig = Pick<
   Config.ProjectConfig,
   'rootDir' | 'testMatch'
@@ -47,16 +52,14 @@ export type StackTraceOptions = {
   noCodeFrame?: boolean;
 };
 
-const PATH_NODE_MODULES = `${path.sep}node_modules${path.sep}`;
+const PATH_NODE_MODULES = `${sep}node_modules${sep}`;
 // In a checkout of this repo the packages sit next to each other, and frames
 // from any of them — not just the `jest-` prefixed ones — are internal. Derive
 // that directory rather than matching its name, so it holds whatever the
 // checkout is called. An install resolves to `node_modules`, covered above.
-const maybePackagesDir = path.resolve(__dirname, '..', '..');
+const maybePackagesDir = resolve(__dirname, '..', '..');
 const PATH_JEST_PACKAGES =
-  path.basename(maybePackagesDir) === 'packages'
-    ? maybePackagesDir + path.sep
-    : null;
+  basename(maybePackagesDir) === 'packages' ? maybePackagesDir + sep : null;
 
 // filter for noisy stack trace lines
 const JASMINE_IGNORE = /^\s+at(?:.jasmine-|\s+jasmine\.buildExpectationResult)/;
@@ -90,6 +93,11 @@ const colorStackLines = (stack: string): string =>
     .map(line => (line === '' ? line : STACK_TRACE_COLOR(line)))
     .join('\n');
 
+const isNodeInternalFrame = (line: string) =>
+  nodeInternals !== null &&
+  MAYBE_NODE_INTERNALS.test(line) &&
+  nodeInternals.test(line);
+
 const isJestInternalFrame = (line: string) =>
   JEST_INTERNALS_IGNORE.test(line) ||
   (PATH_JEST_PACKAGES !== null && line.includes(PATH_JEST_PACKAGES));
@@ -103,15 +111,36 @@ const trim = (string: string) => (string || '').trim();
 const trimPaths = (string: string) =>
   STACK_PATH_REGEXP.test(string) ? trim(string) : string;
 
+const CODE_FRAME_LINES_BELOW = 3;
+
+// Highlighting takes most of the time to render a code frame. The next line that
+// is not blank stays, as it decides whether a line that ends with `/` ends with a
+// regular expression.
+const removeLinesBelowCodeFrame = (
+  fileContent: string,
+  line: number,
+): string => {
+  const newlineRegExp = /\r\n|[\n\r\u2028\u2029]/g;
+  for (let i = 0; i < line + CODE_FRAME_LINES_BELOW; i += 1) {
+    if (!newlineRegExp.test(fileContent)) {
+      return fileContent;
+    }
+  }
+  const nextLineRegExp = /\s*.*/y;
+  nextLineRegExp.lastIndex = newlineRegExp.lastIndex;
+  nextLineRegExp.test(fileContent);
+  return fileContent.slice(0, nextLineRegExp.lastIndex);
+};
+
 const getRenderedCallsite = (
   fileContent: string,
   line: number,
   column?: number,
 ) => {
   let renderedCallsite = codeFrameColumns(
-    fileContent,
+    removeLinesBelowCodeFrame(fileContent, line),
     {start: {column, line}},
-    {highlightCode: true},
+    {highlightCode: true, linesBelow: CODE_FRAME_LINES_BELOW},
   );
 
   renderedCallsite = indentAllLines(renderedCallsite);
@@ -299,7 +328,7 @@ const removeInternalStackEntries = (
       ANONYMOUS_PROMISE_IGNORE.test(line) ||
       ANONYMOUS_GENERATOR_IGNORE.test(line) ||
       NATIVE_NEXT_IGNORE.test(line) ||
-      nodeInternals?.test(line)
+      isNodeInternalFrame(line)
     ) {
       return false;
     }
@@ -320,6 +349,29 @@ const removeInternalStackEntries = (
   });
 };
 
+type TestMatcher = {
+  isMatch: (filePath: string) => boolean;
+  testMatch: StackTraceConfig['testMatch'];
+};
+
+let cachedTestMatcher: TestMatcher | undefined;
+
+const matchesTestMatch = (
+  testMatch: StackTraceConfig['testMatch'],
+  filePath: string,
+): boolean => {
+  if (
+    cachedTestMatcher?.testMatch.length !== testMatch.length ||
+    cachedTestMatcher.testMatch.some((glob, i) => glob !== testMatch[i])
+  ) {
+    cachedTestMatcher = {
+      isMatch: picomatch(testMatch),
+      testMatch: [...testMatch],
+    };
+  }
+  return cachedTestMatcher.isMatch(filePath);
+};
+
 export const formatPath = (
   line: string,
   config: StackTraceConfig,
@@ -331,13 +383,13 @@ export const formatPath = (
     return line;
   }
 
-  let filePath = slash(path.relative(config.rootDir, match[2]));
+  let filePath = slash(relative(config.rootDir, match[2]));
   // highlight paths from the current test file
   if (
     filePath === relativeTestPath ||
     (config.testMatch &&
       config.testMatch.length > 0 &&
-      picomatch(config.testMatch)(filePath))
+      matchesTestMatch(config.testMatch, filePath))
   ) {
     filePath = chalk.reset.cyan(filePath);
   }
@@ -387,7 +439,7 @@ export function formatStackTrace(
   const lines = getStackTraceLines(stack, options);
   let renderedCallsite = '';
   const relativeTestPath = testPath
-    ? slash(path.relative(config.rootDir, testPath))
+    ? slash(relative(config.rootDir, testPath))
     : null;
 
   if (!options.noStackTrace && !options.noCodeFrame) {
@@ -395,11 +447,11 @@ export function formatStackTrace(
     if (topFrame) {
       const {column, file: filename, line} = topFrame;
 
-      if (line && filename && path.isAbsolute(filename)) {
+      if (line && filename && isAbsolute(filename)) {
         try {
           // TODO: check & read HasteFS instead of reading the filesystem:
           // see: https://github.com/jestjs/jest/pull/5405#discussion_r164281696
-          const fileContent = fs.readFileSync(filename, 'utf8');
+          const fileContent = readFileSync(filename, 'utf8');
           renderedCallsite = getRenderedCallsite(fileContent, line, column);
         } catch {
           // the file does not exist or is inaccessible, we ignore

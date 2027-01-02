@@ -5,10 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {inspect} from 'node:util';
 import chalk from 'chalk';
 import {GITHUB_ACTIONS} from 'ci-info';
-import exit from 'exit-x';
-import stableStringify from 'fast-json-stable-stringify';
 import {
   AgentReporter,
   CoverageReporter,
@@ -36,15 +35,16 @@ import {
 import {createScriptTransformer} from '@jest/transform';
 import type {Config} from '@jest/types';
 import {formatExecError, separateMessageFromStack} from 'jest-message-util';
-import type {JestTestRunner, TestRunnerContext} from 'jest-runner';
+import type {TestRunnerContext} from 'jest-runner';
 import {
   buildSnapshotResolver,
   cleanup as cleanupSnapshots,
 } from 'jest-snapshot';
-import {ErrorWithStack, invariant, requireOrImportModule} from 'jest-util';
+import {ErrorWithStack, requireOrImportModule} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import ReporterDispatcher from './ReporterDispatcher';
-import runGlobalHook from './runGlobalHook';
+import TestRunnerEvents, {type TestEventSource} from './TestRunnerEvents';
+import addReporterPathToError from './lib/addReporterPathToError';
 import {shouldRunInBand} from './testSchedulerHelper';
 
 // Env vars that indicate the process is running inside an AI coding agent.
@@ -75,33 +75,48 @@ export type ReporterConstructor = new (
   reporterContext: ReporterContext,
 ) => JestReporter;
 
-type TestRunnerConstructor = new (
-  globalConfig: Config.GlobalConfig,
-  testRunnerContext: TestRunnerContext,
-  options?: Record<string, unknown>,
-) => JestTestRunner;
+const bailedSchedulers = new WeakSet<TestScheduler>();
+
+/**
+ * Whether `bail` stopped the run outside watch mode. `wasInterrupted` can't
+ * tell, because a custom runner can also interrupt a run.
+ */
+export const hasBailed = (scheduler: TestScheduler): boolean =>
+  bailedSchedulers.has(scheduler);
 
 export type TestSchedulerContext = ReporterContext & TestRunnerContext;
 
 export async function createTestScheduler(
   globalConfig: Config.GlobalConfig,
   context: TestSchedulerContext,
+  projectConfigs: ReadonlyArray<Config.ProjectConfig> = [],
 ): Promise<TestScheduler> {
-  return new TestScheduler(globalConfig, context);
+  return new TestScheduler(
+    globalConfig,
+    context,
+    new TestRunnerEvents(globalConfig, context),
+    projectConfigs,
+  );
 }
 
 class TestScheduler {
   private readonly _context: TestSchedulerContext;
   private readonly _dispatcher: ReporterDispatcher;
+  private readonly _eventSource: TestEventSource;
   private readonly _globalConfig: Config.GlobalConfig;
+  private readonly _projectConfigs: ReadonlyArray<Config.ProjectConfig>;
 
   constructor(
     globalConfig: Config.GlobalConfig,
     context: TestSchedulerContext,
+    eventSource: TestEventSource,
+    projectConfigs: ReadonlyArray<Config.ProjectConfig>,
   ) {
     this._context = context;
     this._dispatcher = new ReporterDispatcher();
+    this._eventSource = eventSource;
     this._globalConfig = globalConfig;
+    this._projectConfigs = projectConfigs;
   }
 
   addReporter(reporter: Reporter): void {
@@ -116,11 +131,21 @@ class TestScheduler {
     tests: Array<Test>,
     watcher: TestWatcher,
   ): Promise<AggregatedResult> {
+    try {
+      return await this._runTests(tests, watcher);
+    } catch (error) {
+      this._dispatcher.releaseOutput();
+      throw error;
+    }
+  }
+
+  private async _runTests(
+    tests: Array<Test>,
+    watcher: TestWatcher,
+  ): Promise<AggregatedResult> {
+    bailedSchedulers.delete(this);
     await this._setupReporters(tests);
 
-    const onTestFileStart = this._dispatcher.onTestFileStart.bind(
-      this._dispatcher,
-    );
     const timings: Array<number> = [];
     const testContexts = new Set<TestContext>();
     for (const test of tests) {
@@ -137,12 +162,78 @@ class TestScheduler {
 
     const runInBand = shouldRunInBand(tests, timings, this._globalConfig);
 
+    const {bail} = this._globalConfig;
+    let bailRun: Promise<void> | undefined;
+    let isBailReported = false;
+    const bailed = Promise.withResolvers<void>();
+    const pendingReports = new Set<Promise<void>>();
+    const trackReport = async (report: Promise<void>) => {
+      if (!bail) {
+        return report;
+      }
+
+      pendingReports.add(report);
+      try {
+        await report;
+      } catch (error) {
+        if (!bailRun) {
+          throw error;
+        }
+        aggregatedResults.runExecError = buildExecError(error);
+        console.error(error);
+      } finally {
+        pendingReports.delete(report);
+      }
+    };
+
+    // Custom runners can ignore the watcher and await only the file callbacks.
+    // Bail here so they can't move on to the next file.
+    const stopAfterFailure = async () => {
+      try {
+        await watcher.setState({interrupted: true});
+        await Promise.allSettled(pendingReports);
+        if (!watcher.isWatchMode()) {
+          isBailReported = true;
+          bailedSchedulers.add(this);
+          await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
+        }
+      } finally {
+        // In watch mode, the runner finishes first.
+        if (!watcher.isWatchMode()) {
+          bailed.resolve();
+        }
+      }
+    };
+
+    const onTestFileStart = async (test: Test) => {
+      if (!bailRun) {
+        await trackReport(this._dispatcher.onTestFileStart(test));
+      }
+      // A runner can be waiting on a start reporter when another file fails.
+      if (bailRun) {
+        throw new Error('Test run interrupted by --bail.');
+      }
+    };
+
+    const reportResult = (test: Test, testResult: TestResult) => {
+      addResult(aggregatedResults, testResult);
+      return trackReport(
+        this._dispatcher.onTestFileResult(test, testResult, aggregatedResults),
+      );
+    };
+
+    const formatTestError = ({context, path}: Test, error: SerializableError) =>
+      formatExecError(error, context.config, this._globalConfig, path);
+
     const onResult = async (test: Test, testResult: TestResult) => {
       if (watcher.isInterrupted()) {
         return;
       }
 
-      if (testResult.testResults.length === 0) {
+      const {testExecError} = testResult;
+      if (testExecError) {
+        testResult.failureMessage ||= formatTestError(test, testExecError);
+      } else if (testResult.testResults.length === 0) {
         const message = 'Your test suite must contain at least one test.';
 
         return onFailure(test, {
@@ -169,31 +260,28 @@ class TestScheduler {
         });
       }
 
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
-      return this._bailIfNeeded(
-        testContexts,
-        aggregatedResults,
-        watcher,
-        tests,
-      );
+      const report = reportResult(test, testResult);
+      if (bail && aggregatedResults.numFailedTests >= bail) {
+        bailRun ??= stopAfterFailure();
+        await bailRun;
+        // The runner might not wait for the start of the next file.
+        if (!watcher.isWatchMode()) {
+          throw new Error('Test run interrupted by --bail.');
+        }
+      }
+      return report;
     };
 
     const onFailure = async (test: Test, error: SerializableError) => {
+      // The runner can report the rejection of another callback as a failure.
+      if (isBailReported) {
+        throw new Error('Test run interrupted by --bail.');
+      }
       if (watcher.isInterrupted()) {
         return;
       }
       const testResult = buildFailureTestResult(test.path, error);
-      testResult.failureMessage = formatExecError(
-        testResult.testExecError,
-        test.context.config,
-        this._globalConfig,
-        test.path,
-      );
+      testResult.failureMessage = formatTestError(test, error);
       // In band the error comes from the test file's vm context, and keeping it
       // in the results would keep that context alive for the rest of the run.
       if (typeof error === 'object' && error !== null) {
@@ -210,12 +298,7 @@ class TestScheduler {
           type: 'Error',
         };
       }
-      addResult(aggregatedResults, testResult);
-      await this._dispatcher.onTestFileResult(
-        test,
-        testResult,
-        aggregatedResults,
-      );
+      return reportResult(test, testResult);
     };
 
     const updateSnapshotState = async () => {
@@ -255,101 +338,48 @@ class TestScheduler {
       showStatus: !runInBand,
     });
 
-    const testRunners: Record<string, JestTestRunner> = Object.create(null);
-    const contextsByTestRunner = new WeakMap<JestTestRunner, TestContext>();
-
     try {
-      await Promise.all(
-        [...testContexts].map(async context => {
-          const {config} = context;
-          const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
-          if (testRunners[runnerKey]) {
-            return;
-          }
-
-          const transformer = await createScriptTransformer(config);
-          const Runner: TestRunnerConstructor =
-            await transformer.requireAndTranspileModule(config.runner);
-          const runner = new Runner(
-            this._globalConfig,
-            {
-              changedFiles: this._context.changedFiles,
-              sourcesRelatedToTestsInChangedFiles:
-                this._context.sourcesRelatedToTestsInChangedFiles,
-            },
-            config.runnerOptions,
-          );
-          testRunners[runnerKey] = runner;
-          contextsByTestRunner.set(runner, context);
-        }),
-      );
-
-      const testsByRunner = this._partitionTests(testRunners, tests);
-
-      if (testsByRunner) {
-        try {
-          for (const [runner, testRunner] of Object.entries(testRunners)) {
-            const context = contextsByTestRunner.get(testRunner);
-
-            invariant(context);
-
-            const tests = testsByRunner[runner];
-
-            const testRunnerOptions = {
-              serial: runInBand || Boolean(testRunner.isSerial),
-            };
-
-            if (testRunner.supportsEventEmitters) {
-              const unsubscribes = [
-                testRunner.on('test-file-start', ([test]) =>
-                  onTestFileStart(test),
-                ),
-                testRunner.on('test-file-success', ([test, testResult]) =>
-                  onResult(test, testResult),
-                ),
-                testRunner.on('test-file-failure', ([test, error]) =>
-                  onFailure(test, error),
-                ),
-                testRunner.on(
-                  'test-case-start',
-                  ([testPath, testCaseStartInfo]) => {
-                    const test: Test = {context, path: testPath};
-                    this._dispatcher.onTestCaseStart(test, testCaseStartInfo);
-                  },
-                ),
-                testRunner.on(
-                  'test-case-result',
-                  ([testPath, testCaseResult]) => {
-                    const test: Test = {context, path: testPath};
-                    this._dispatcher.onTestCaseResult(test, testCaseResult);
-                  },
-                ),
-              ];
-
-              await testRunner.runTests(tests, watcher, testRunnerOptions);
-
-              for (const sub of unsubscribes) sub();
-            } else {
-              await testRunner.runTests(
-                tests,
-                watcher,
-                onTestFileStart,
-                onResult,
-                onFailure,
-                testRunnerOptions,
-              );
+      await this._eventSource.run(
+        tests,
+        {
+          onTestCaseResult: (test, testCaseResult) => {
+            if (!isBailReported) {
+              this._dispatcher.onTestCaseResult(test, testCaseResult);
             }
-          }
-        } catch (error) {
-          if (!watcher.isInterrupted()) {
-            throw error;
-          }
-        }
-      }
+          },
+          onTestCaseStart: (test, testCaseStartInfo) => {
+            if (!isBailReported) {
+              this._dispatcher.onTestCaseStart(test, testCaseStartInfo);
+            }
+          },
+          onTestFileFailure: onFailure,
+          onTestFileResult: onResult,
+          onTestFileStart,
+        },
+        {
+          bail: {
+            isRequested: () => bailRun !== undefined,
+            reported: bailed.promise,
+          },
+          serial: runInBand,
+          watcher,
+        },
+      );
     } catch (error) {
       aggregatedResults.runExecError = buildExecError(error);
       await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
       throw error;
+    }
+
+    if (bailRun) {
+      // The runner can finish shutting down before the file reporters finish.
+      await bailRun;
+      if (!watcher.isWatchMode()) {
+        // Set after `onRunComplete`, because the summary of a bailed run
+        // doesn't say that the run was interrupted.
+        aggregatedResults.wasInterrupted = true;
+        return aggregatedResults;
+      }
     }
 
     await updateSnapshotState();
@@ -371,32 +401,6 @@ class TestScheduler {
     return aggregatedResults;
   }
 
-  private _partitionTests(
-    testRunners: Record<string, JestTestRunner>,
-    tests: Array<Test>,
-  ): Record<string, Array<Test>> | null {
-    if (Object.keys(testRunners).length > 1) {
-      return tests.reduce((testRuns, test) => {
-        const {config} = test.context;
-        const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
-        if (!testRuns[runnerKey]) {
-          testRuns[runnerKey] = [];
-        }
-        testRuns[runnerKey].push(test);
-        return testRuns;
-      }, Object.create(null));
-    }
-    if (tests.length > 0 && tests[0] != null) {
-      // If there is only one runner, don't partition the tests.
-      const {config} = tests[0].context;
-      const runnerKey = `${config.runner}\0${stableRunnerOptionsKey(config.runnerOptions)}`;
-      return Object.assign(Object.create(null), {
-        [runnerKey]: tests,
-      });
-    }
-    return null;
-  }
-
   async _setupReporters(tests: Array<Test>) {
     const {collectCoverage: coverage, notify} = this._globalConfig;
     const verbose =
@@ -405,6 +409,27 @@ class TestScheduler {
       [detectAgent() ? 'agent' : 'default', {}],
     ];
     let summaryOptions: SummaryReporterOptions | null = null;
+    let transformer: ReturnType<typeof createScriptTransformer> | undefined;
+    let ignorePatternsRegExp: RegExp | undefined;
+    const projectConfig =
+      this._projectConfigs.find(
+        ({rootDir}) => rootDir === this._globalConfig.rootDir,
+      ) ?? this._projectConfigs.at(0);
+    const getTransformer = (reporter: string) => {
+      if (!projectConfig || projectConfig.transform.length === 0) {
+        return;
+      }
+
+      const {transformIgnorePatterns} = projectConfig;
+      if (transformIgnorePatterns.length > 0) {
+        ignorePatternsRegExp ??= new RegExp(transformIgnorePatterns.join('|'));
+        if (ignorePatternsRegExp.test(reporter)) {
+          return;
+        }
+      }
+
+      return (transformer ??= createScriptTransformer(projectConfig));
+    };
 
     for (const [reporter, options] of reporters) {
       switch (reporter) {
@@ -431,7 +456,7 @@ class TestScheduler {
           summaryOptions = options;
           break;
         default:
-          await this._addCustomReporter(reporter, options);
+          await this._addCustomReporter(reporter, options, getTransformer);
       }
     }
 
@@ -451,54 +476,23 @@ class TestScheduler {
   private async _addCustomReporter(
     reporter: string,
     options: Record<string, unknown>,
+    getTransformer: (
+      reporter: string,
+    ) => ReturnType<typeof createScriptTransformer> | undefined,
   ) {
     try {
-      const Reporter =
-        await requireOrImportModule<ReporterConstructor>(reporter);
+      const transformer = await getTransformer(reporter);
+      const Reporter = transformer
+        ? await transformer.requireAndTranspileModule<ReporterConstructor>(
+            reporter,
+          )
+        : await requireOrImportModule<ReporterConstructor>(reporter);
 
       this.addReporter(
         new Reporter(this._globalConfig, options, this._context),
       );
-    } catch (error: any) {
-      error.message = `An error occurred while adding the reporter at path "${chalk.bold(
-        reporter,
-      )}".\n${error instanceof Error ? error.message : ''}`;
-      throw error;
-    }
-  }
-
-  private async _bailIfNeeded(
-    testContexts: Set<TestContext>,
-    aggregatedResults: AggregatedResult,
-    watcher: TestWatcher,
-    allTests: Array<Test>,
-  ): Promise<void> {
-    if (
-      !this._globalConfig.bail ||
-      aggregatedResults.numFailedTests < this._globalConfig.bail
-    ) {
-      return;
-    }
-
-    if (watcher.isWatchMode()) {
-      await watcher.setState({interrupted: true});
-      return;
-    }
-
-    try {
-      await this._dispatcher.onRunComplete(testContexts, aggregatedResults);
-    } finally {
-      // Perform global teardown if client configures `bail`
-      if (allTests.length > 0) {
-        performance.mark('jest/globalTeardown:start');
-        await runGlobalHook({
-          allTests,
-          globalConfig: this._globalConfig,
-          moduleName: 'globalTeardown',
-        });
-        performance.mark('jest/globalTeardown:end');
-        exit(this._globalConfig.testFailureExitCode);
-      }
+    } catch (error) {
+      throw addReporterPathToError(error, reporter);
     }
   }
 }
@@ -539,6 +533,17 @@ const strToError = (errString: string): SerializableError => {
   return {message, stack: error.stack || ''};
 };
 
+const stringify = (value: unknown): string => {
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    // For example a circular object or a `BigInt`.
+  }
+  // On one line, because `strToError` only keeps the first line.
+  return json ?? inspect(value, {breakLength: Infinity, compact: true});
+};
+
 const buildExecError = (err: unknown): SerializableError => {
   if (typeof err === 'string' || err == null) {
     return strToError(err || 'Error');
@@ -550,12 +555,5 @@ const buildExecError = (err: unknown): SerializableError => {
     }
     return strToError(anyErr.message);
   }
-  return strToError(JSON.stringify(err));
+  return strToError(stringify(err));
 };
-
-function stableRunnerOptionsKey(
-  options: Record<string, unknown> | undefined,
-): string {
-  if (options == null || Object.keys(options).length === 0) return '{}';
-  return stableStringify(options);
-}

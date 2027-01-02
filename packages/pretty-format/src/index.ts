@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import style from 'ansi-styles';
 import {
   printIteratorEntries,
   printIteratorValues,
@@ -65,8 +64,8 @@ const getConstructorName = (val: new (...args: Array<any>) => unknown) =>
   (typeof val.constructor === 'function' && val.constructor.name) || 'Object';
 
 /* global window */
-// Read once per `format` call: reading a global is slow in a test file, and a
-// test can define `window` after this module loads.
+// Read once per `format` call: a test can define `window` after this module
+// loads, and globals are slow to read if the global object is contextified.
 let globalWindow: unknown;
 
 const readGlobalWindow = () =>
@@ -284,6 +283,135 @@ function printBasicValue(
 }
 
 /**
+ * Gets the entries of objects such as `Headers` and `URLSearchParams`. They
+ * keep them in private fields, so they would print as empty otherwise.
+ *
+ * Only if all of them are strings or files, as in these classes.
+ *
+ * Web IDL gives every class that holds key-value pairs a name, the same function
+ * for `entries` and `Symbol.iterator`, and an iterator named after the class:
+ * https://webidl.spec.whatwg.org/#js-iterator
+ * Any other iterator isn't read, because that could change the object. The name
+ * comes from the prototype with `entries`, since a subclass can have its own.
+ */
+function getPairs(
+  val: any,
+  toStringed: string,
+  hitMaxDepth: boolean,
+  maxWidth: number,
+): Array<[string, unknown]> | undefined {
+  if (toStringed === '[object Object]') {
+    return undefined;
+  }
+  try {
+    const {entries} = val;
+    if (entries === undefined || entries !== val[Symbol.iterator]) {
+      return undefined;
+    }
+    let prototype = val;
+    while (!Object.prototype.hasOwnProperty.call(prototype, 'entries')) {
+      prototype = Object.getPrototypeOf(prototype);
+    }
+    const name = prototype[Symbol.toStringTag];
+    const iterator = entries.call(val);
+    if (
+      // Its iterator is named the same way, but it can hold any value.
+      name === 'Map' ||
+      toString.call(iterator) !== `[object ${name} Iterator]`
+    ) {
+      return undefined;
+    }
+    const pairs: Array<[string, unknown]> = [];
+    if (hitMaxDepth) {
+      // Only the name of the class is printed.
+      return pairs;
+    }
+    for (const pair of iterator) {
+      if (pairs.length >= maxWidth) {
+        // Isn't printed, but shows that there are more.
+        pairs.push(['', '']);
+        break;
+      }
+      const [key, value] = pair;
+      if (
+        typeof key !== 'string' ||
+        (typeof value !== 'string' && !BlobAndFile.test(value))
+      ) {
+        return undefined;
+      }
+      pairs.push([key, value]);
+    }
+    return pairs;
+  } catch {
+    // A mock can inherit from the class without being an instance of it, and
+    // getters and iterators can throw.
+    return undefined;
+  }
+}
+
+/**
+ * Prints only what stays the same between runs. Node.js also keeps the time when
+ * a file was created in its properties.
+ */
+function printFile(
+  {name, size, type}: any,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  return ++depth > config.maxDepth
+    ? '[File]'
+    : `File {${printObjectProperties({name, size, type}, config, indentation, depth, refs, printer)}}`;
+}
+
+function printPairs(
+  pairs: Array<[string, unknown]>,
+  val: any,
+  name: string,
+  config: Config,
+  indentation: string,
+  depth: number,
+  refs: Refs,
+): string {
+  const entries = printIteratorEntries(
+    pairs.values(),
+    config,
+    indentation,
+    depth,
+    refs,
+    (value, config, indentation, depth, refs) => {
+      const plugin =
+        typeof value === 'string'
+          ? undefined
+          : findPlugin(config.plugins, value);
+      return (plugin === null || plugin === BlobAndFile ? printFile : printer)(
+        value,
+        config,
+        indentation,
+        depth,
+        refs,
+      );
+    },
+    ' => ',
+  );
+  // Without symbols, because Node.js 22 keeps the entries of `FormData` in one.
+  const properties = printObjectProperties(
+    Object.fromEntries(Object.entries(val)),
+    config,
+    indentation,
+    depth,
+    refs,
+    printer,
+  );
+  const separator = entries && properties && config.min ? ', ' : '';
+  const contents =
+    (properties ? entries.trimEnd() : entries) + separator + properties;
+
+  return `${name} {${contents}}`;
+}
+
+/**
  * Handles more complex objects (such as objects with circular references,
  * maps and sets etc.)
  */
@@ -361,6 +489,17 @@ function printComplexValue(
           refs,
           printer,
         )}}`;
+  }
+
+  const pairs = getPairs(val, toStringed, hitMaxDepth, config.maxWidth);
+  if (pairs) {
+    const constructorName = getConstructorName(val);
+    // An anonymous subclass has no name.
+    const name =
+      constructorName === 'Object' ? toStringed.slice(8, -1) : constructorName;
+    return hitMaxDepth
+      ? `[${name}]`
+      : printPairs(pairs, val, name, config, indentation, depth, refs);
   }
 
   // Avoid failure to serialize global window object in jsdom test environment.
@@ -595,13 +734,17 @@ function validateOptions(options: OptionsReceived) {
   }
 }
 
+let ansiStyles: typeof import('ansi-styles') | undefined;
+
 const getColorsHighlight = (options: OptionsReceived): Colors =>
   DEFAULT_THEME_KEYS.reduce((colors, key) => {
     const value =
       options.theme && options.theme[key] !== undefined
         ? options.theme[key]
         : DEFAULT_THEME[key];
-    const color = value && (style as any)[value];
+    // `ansi-styles` builds its tables every time it is required.
+    ansiStyles ??= require('ansi-styles') as typeof import('ansi-styles');
+    const color = value && (ansiStyles as any)[value];
     if (
       color &&
       typeof color.close === 'string' &&

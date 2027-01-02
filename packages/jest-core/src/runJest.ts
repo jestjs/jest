@@ -5,12 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import * as path from 'node:path';
 import {performance} from 'node:perf_hooks';
 import type {WriteStream} from 'node:tty';
 import chalk from 'chalk';
-import exit from 'exit-x';
-import * as fs from 'graceful-fs';
 import {CustomConsole} from '@jest/console';
 import {VerboseReporter} from '@jest/reporters';
 import {
@@ -20,25 +17,33 @@ import {
   type Test,
   type TestContext,
   type TestResultsProcessor,
-  formatTestResults,
   makeEmptyAggregatedTestResult,
 } from '@jest/test-result';
 import type TestSequencer from '@jest/test-sequencer';
 import type {Config} from '@jest/types';
-import type {ChangedFiles, ChangedFilesPromise} from 'jest-changed-files';
+import type {ChangedFiles} from 'jest-changed-files';
 import Resolver from 'jest-resolve';
-import {requireOrImportModule, tryRealpath} from 'jest-util';
+import {requireOrImportModule} from 'jest-util';
 import {JestHook, type JestHookEmitter, type TestWatcher} from 'jest-watcher';
 import type FailedTestsCache from './FailedTestsCache';
 import SearchSource from './SearchSource';
-import {type TestSchedulerContext, createTestScheduler} from './TestScheduler';
+import {
+  type TestSchedulerContext,
+  createTestScheduler,
+  hasBailed,
+} from './TestScheduler';
 import collectNodeHandles, {
   type HandleCollectionResult,
 } from './collectHandles';
 import getNoTestsFoundMessage from './getNoTestsFoundMessage';
-import serializeToJSON from './lib/serializeToJSON';
+import {RunErrors, printRunError} from './lib/runErrors';
 import runGlobalHook from './runGlobalHook';
-import type {Filter, TestRunData} from './types';
+import type {
+  ChangedFilesResult,
+  Filter,
+  RunOutcome,
+  TestRunData,
+} from './types';
 
 export const printCollectedTestTree = (
   testResults: Array<AssertionResult>,
@@ -164,25 +169,17 @@ const getTestPaths = async (
 
 type ProcessResultOptions = Pick<
   Config.GlobalConfig,
-  'json' | 'outputFile' | 'testResultsProcessor'
+  'testResultsProcessor'
 > & {
   collectHandles?: HandleCollectionResult;
   onComplete?: (result: AggregatedResult) => void;
-  outputStream: WriteStream;
 };
 
 const processResults = async (
   runResults: AggregatedResult,
   options: ProcessResultOptions,
-) => {
-  const {
-    outputFile,
-    json: isJSON,
-    onComplete,
-    outputStream,
-    testResultsProcessor,
-    collectHandles,
-  } = options;
+): Promise<AggregatedResult> => {
+  const {onComplete, testResultsProcessor, collectHandles} = options;
 
   if (collectHandles) {
     runResults.openHandles = await collectHandles();
@@ -195,22 +192,9 @@ const processResults = async (
       await requireOrImportModule<TestResultsProcessor>(testResultsProcessor);
     runResults = await processor(runResults);
   }
-  if (isJSON) {
-    const jsonString = serializeToJSON(formatTestResults(runResults));
-    if (outputFile) {
-      const cwd = tryRealpath(process.cwd());
-      const filePath = path.resolve(cwd, outputFile);
-
-      fs.writeFileSync(filePath, `${jsonString}\n`);
-      outputStream.write(
-        `Test results written to: ${path.relative(cwd, filePath)}\n`,
-      );
-    } else {
-      process.stdout.write(`${jsonString}\n`);
-    }
-  }
 
   onComplete?.(runResults);
+  return runResults;
 };
 
 const testSchedulerContext: TestSchedulerContext = {
@@ -229,6 +213,7 @@ export default async function runJest({
   onComplete,
   failedTestsCache,
   filter,
+  printError = printRunError,
 }: {
   globalConfig: Config.GlobalConfig;
   contexts: Array<TestContext>;
@@ -236,11 +221,14 @@ export default async function runJest({
   testWatcher: TestWatcher;
   jestHooks?: JestHookEmitter;
   startRun: (globalConfig: Config.GlobalConfig) => void;
-  changedFilesPromise?: ChangedFilesPromise;
-  onComplete: (testResults: AggregatedResult) => void;
+  changedFilesPromise?: Promise<ChangedFilesResult>;
+  onComplete?: (testResults: AggregatedResult) => void;
   failedTestsCache?: FailedTestsCache;
   filter?: Filter;
-}): Promise<void> {
+  printError?: (error: unknown) => void;
+}): Promise<RunOutcome> {
+  const errors = new RunErrors(printError);
+
   // Clear cache for required modules - there might be different resolutions
   // from Jest's config loading to running the tests
   Resolver.clearDefaultResolverCache();
@@ -251,24 +239,22 @@ export default async function runJest({
   const sequencer = new Sequencer({contexts, globalConfig});
   let allTests: Array<Test> = [];
 
+  const changedFilesInfo = await changedFilesPromise;
+  if (changedFilesInfo && 'kind' in changedFilesInfo) {
+    return changedFilesInfo;
+  }
+
   if (
-    changedFilesPromise &&
+    changedFilesInfo &&
     (globalConfig.watch || !globalConfig.passWithNoTests)
   ) {
-    const {repos} = await changedFilesPromise;
+    const {repos} = changedFilesInfo;
 
     const noSCM = (
       Object.keys(repos) as Array<keyof ChangedFiles['repos']>
     ).every(scm => repos[scm].size === 0);
     if (noSCM) {
-      process.stderr.write(
-        globalConfig.watch
-          ? `\n${chalk.bold(
-              '--watch',
-            )} is not supported without git/hg, please use --watchAll\n`
-          : `${NO_REPOSITORY_MESSAGE}\nRun with \`--passWithNoTests\` to exit with code 0\n`,
-      );
-      exit(1);
+      return {kind: 'no-repository', message: NO_REPOSITORY_MESSAGE};
     }
   }
 
@@ -282,7 +268,7 @@ export default async function runJest({
         globalConfig,
         context.config,
         searchSource,
-        changedFilesPromise && (await changedFilesPromise),
+        changedFilesInfo,
         jestHooks,
         filter,
       );
@@ -313,35 +299,32 @@ export default async function runJest({
   }
 
   if (globalConfig.listTests) {
-    const testsPaths = [...new Set(allTests.map(test => test.path))];
-    let testsListOutput;
-
-    if (globalConfig.json) {
-      testsListOutput = JSON.stringify(testsPaths);
-    } else {
-      testsListOutput = testsPaths.join('\n');
-    }
-
-    if (globalConfig.outputFile) {
-      const outputFile = path.resolve(process.cwd(), globalConfig.outputFile);
-      fs.writeFileSync(outputFile, testsListOutput, 'utf8');
-    } else {
-      // eslint-disable-next-line no-console
-      console.log(testsListOutput);
-    }
-
-    onComplete?.(makeEmptyAggregatedTestResult());
-    return;
+    return {
+      kind: 'listed',
+      testPaths: [...new Set(allTests.map(test => test.path))],
+    };
   }
 
   const hasTests = allTests.length > 0;
 
   if (globalConfig.collectTests) {
+    const resultOptions = {
+      onComplete,
+      testResultsProcessor: globalConfig.testResultsProcessor,
+    };
     if (!hasTests) {
-      // eslint-disable-next-line no-console
-      console.log('No tests found.');
-      onComplete?.(makeEmptyAggregatedTestResult());
-      return;
+      const results = makeEmptyAggregatedTestResult();
+      results.startTime = Date.now();
+
+      if (!globalConfig.json) {
+        // eslint-disable-next-line no-console
+        console.log('No tests found.');
+      }
+
+      return {
+        kind: 'completed',
+        results: await processResults(results, resultOptions),
+      };
     }
 
     // Suppress reporters; circus collects tests without executing.
@@ -361,14 +344,10 @@ export default async function runJest({
       printCollectedResults(results, outputStream);
     }
 
-    await processResults(results, {
-      json: globalConfig.json,
-      onComplete,
-      outputFile: globalConfig.outputFile,
-      outputStream,
-      testResultsProcessor: globalConfig.testResultsProcessor,
-    });
-    return;
+    return {
+      kind: 'completed',
+      results: await processResults(results, resultOptions),
+    };
   }
 
   if (!hasTests) {
@@ -377,13 +356,11 @@ export default async function runJest({
       globalConfig,
     );
 
-    if (exitWith0) {
-      new CustomConsole(outputStream, outputStream).log(noTestsFoundMessage);
-    } else {
-      new CustomConsole(outputStream, outputStream).error(noTestsFoundMessage);
-
-      exit(1);
+    if (!exitWith0) {
+      return {kind: 'no-tests', message: noTestsFoundMessage};
     }
+
+    new CustomConsole(outputStream, outputStream).log(noTestsFoundMessage);
   } else if (
     allTests.length === 1 &&
     globalConfig.silent !== true &&
@@ -401,59 +378,110 @@ export default async function runJest({
 
   if (hasTests) {
     performance.mark('jest/globalSetup:start');
-    await runGlobalHook({allTests, globalConfig, moduleName: 'globalSetup'});
+    await runGlobalHook({
+      allTests,
+      globalConfig,
+      moduleName: 'globalSetup',
+      onError: error => {
+        throw error;
+      },
+    });
     performance.mark('jest/globalSetup:end');
   }
 
-  if (changedFilesPromise) {
-    const changedFilesInfo = await changedFilesPromise;
-    if (changedFilesInfo.changedFiles) {
-      testSchedulerContext.changedFiles = changedFilesInfo.changedFiles;
-      const relatedFiles = await Promise.all(
-        contexts.map(async (_, index) => {
-          const searchSource = searchSources[index];
+  let changedFiles: TestSchedulerContext['changedFiles'];
+  let sourcesRelatedToTestsInChangedFiles: TestSchedulerContext['sourcesRelatedToTestsInChangedFiles'];
+  let results!: AggregatedResult;
+  let bailed = false;
+  try {
+    if (changedFilesInfo) {
+      if (changedFilesInfo.changedFiles) {
+        changedFiles = changedFilesInfo.changedFiles;
+        const relatedFiles = await Promise.all(
+          contexts.map(async (_, index) => {
+            const searchSource = searchSources[index];
 
-          return searchSource.findRelatedSourcesFromTestsInChangedFiles(
-            changedFilesInfo,
-          );
-        }),
-      );
-      const sourcesRelatedToTestsInChangedFilesArray = relatedFiles.flat();
-      testSchedulerContext.sourcesRelatedToTestsInChangedFiles = new Set(
-        sourcesRelatedToTestsInChangedFilesArray,
-      );
+            return searchSource.findRelatedSourcesFromTestsInChangedFiles(
+              changedFilesInfo,
+            );
+          }),
+        );
+        const sourcesRelatedToTestsInChangedFilesArray = relatedFiles.flat();
+        sourcesRelatedToTestsInChangedFiles = new Set(
+          sourcesRelatedToTestsInChangedFilesArray,
+        );
+      }
     }
+
+    const scheduler = await createTestScheduler(
+      globalConfig,
+      {
+        startRun,
+        ...testSchedulerContext,
+        changedFiles,
+        sourcesRelatedToTestsInChangedFiles,
+      },
+      contexts.map(({config}) => config),
+    );
+
+    performance.mark('jest/scheduleAndRun:start', {
+      detail: {numTests: allTests.length},
+    });
+    results = await scheduler.scheduleTests(allTests, testWatcher);
+    performance.mark('jest/scheduleAndRun:end');
+
+    bailed = hasBailed(scheduler);
+    if (!bailed) {
+      performance.mark('jest/cacheResults:start');
+      sequencer.cacheResults(allTests, results);
+      performance.mark('jest/cacheResults:end');
+    }
+  } catch (error) {
+    // For example, a reporter threw. What `globalSetup` started still has to be
+    // stopped.
+    errors.add(error);
   }
-
-  const scheduler = await createTestScheduler(globalConfig, {
-    startRun,
-    ...testSchedulerContext,
-  });
-
-  performance.mark('jest/scheduleAndRun:start', {
-    detail: {numTests: allTests.length},
-  });
-  const results = await scheduler.scheduleTests(allTests, testWatcher);
-  performance.mark('jest/scheduleAndRun:end');
-
-  performance.mark('jest/cacheResults:start');
-  sequencer.cacheResults(allTests, results);
-  performance.mark('jest/cacheResults:end');
 
   if (hasTests) {
     performance.mark('jest/globalTeardown:start');
-    await runGlobalHook({allTests, globalConfig, moduleName: 'globalTeardown'});
+    // A teardown that calls `process.exit(0)` must not hide an error.
+    const failOnExit = () => {
+      if (errors.hasErrors) {
+        process.exitCode ||= 1;
+      }
+    };
+    process.on('exit', failOnExit);
+    await runGlobalHook({
+      allTests,
+      globalConfig,
+      moduleName: 'globalTeardown',
+      onError: error => errors.add(error),
+      // This teardown can hang or exit, so print what went wrong before it.
+      onStart: () => errors.print(),
+    });
+    process.off('exit', failOnExit);
     performance.mark('jest/globalTeardown:end');
   }
 
+  errors.throwFirst();
+
+  if (bailed) {
+    return {kind: 'bailed', results};
+  }
+
+  // A `testResultsProcessor` can replace the results.
+  const {wasInterrupted} = results;
+
   performance.mark('jest/processResults:start');
-  await processResults(results, {
+  const processedResults = await processResults(results, {
     collectHandles,
-    json: globalConfig.json,
     onComplete,
-    outputFile: globalConfig.outputFile,
-    outputStream,
     testResultsProcessor: globalConfig.testResultsProcessor,
   });
   performance.mark('jest/processResults:end');
+
+  return {
+    kind: wasInterrupted ? 'interrupted' : 'completed',
+    results: processedResults,
+  };
 }

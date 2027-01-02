@@ -2018,6 +2018,42 @@ Received has type:  string
 Received has value: <r>"false"</>
 `;
 
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 1`] = `
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
+
+<b>Matcher error</>: <r>received</> value must be a string or an iterable
+
+Received has type:  object
+Received has value: <r>{"a": 1}</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 2`] = `
+<d>expect(</><r>received</><d>).</>not<d>.</>toContain<d>(</><g>expected</><d>) // indexOf</>
+
+<b>Matcher error</>: <r>received</> value must be a string or an iterable
+
+Received has type:  number
+Received has value: <r>1</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 3`] = `
+<d>expect(</><r>received</><d>).</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<b>Matcher error</>: <r>received</> value must be an iterable
+
+Received has type:  object
+Received has value: <r>{"a": 1}</>
+`;
+
+exports[`.toContain(), .toContainEqual() error cases for a received value that is not iterable 4`] = `
+<d>expect(</><r>received</><d>).</>not<d>.</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<b>Matcher error</>: <r>received</> value must be an iterable
+
+Received has type:  boolean
+Received has value: <r>true</>
+`;
+
 exports[`.toContain(), .toContainEqual() error cases for toContainEqual 1`] = `
 <d>expect(</><r>received</><d>).</>toContainEqual<d>(</><g>expected</><d>) // deep equality</>
 
@@ -2105,15 +2141,25 @@ exports[`.toEqual() {pass: false} expect([, , 1, ]).toEqual([, , 2, ]) 1`] = `
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 1`] = `
 <d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
 
-Expected: <g>[]</>
-Received: serializes to the same string
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Array [</>
+<g>-   "4294967295": 2,</>
+<r>+   "4294967295": 1,</>
+<d>  ]</>
 `;
 
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 2`] = `
 <d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
 
-Expected: <g>[]</>
-Received: serializes to the same string
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Array [</>
+<g>-   "b": 1,</>
+<r>+   "a": 1,</>
+<d>  ]</>
 `;
 
 exports[`.toEqual() {pass: false} expect([]).toEqual([]) 3`] = `
@@ -3162,6 +3208,20 @@ exports[`.toEqual() {pass: true} expect(true).not.toEqual(true) 1`] = `
 
 Expected: not <g>true</>
 
+`;
+
+exports[`.toEqual() shows the bytes of SharedArrayBuffers that differ 1`] = `
+<d>expect(</><r>received</><d>).</>toEqual<d>(</><g>expected</><d>) // deep equality</>
+
+<g>- Expected  - 2</>
+<r>+ Received  + 2</>
+
+<d>  SharedArrayBuffer [</>
+<g>-   3,</>
+<g>-   4,</>
+<r>+   1,</>
+<r>+   2,</>
+<d>  ]</>
 `;
 
 exports[`.toHaveLength {pass: false} expect("").toHaveLength(1) 1`] = `
@@ -4781,6 +4841,37 @@ exports[`toMatchObject() does not match properties up in the prototype chain 1`]
 <d>  Object {</>
 <d>    "other": "child",</>
 <g>-   "ref": [Circular],</>
+<d>  }</>
+`;
+
+exports[`toMatchObject() does not report binary data a partial expected value matches 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "body": Object {</>
+<d>      "length": 2,</>
+<d>    },</>
+<g>-   "status": 404,</>
+<r>+   "status": 200,</>
+<d>  }</>
+`;
+
+exports[`toMatchObject() does not report binary data that matches as a difference 1`] = `
+<d>expect(</><r>received</><d>).</>toMatchObject<d>(</><g>expected</><d>)</>
+
+<g>- Expected  - 1</>
+<r>+ Received  + 1</>
+
+<d>  Object {</>
+<d>    "body": Uint8Array [</>
+<d>      1,</>
+<d>      2,</>
+<d>    ],</>
+<g>-   "status": 404,</>
+<r>+   "status": 200,</>
 <d>  }</>
 `;
 
