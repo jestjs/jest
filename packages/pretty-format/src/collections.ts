@@ -208,6 +208,11 @@ export function printObjectProperties(
     const indentationNext = indentation + config.indent;
 
     for (let i = 0; i < keys.length; i++) {
+      if (i === config.maxWidth) {
+        result += `${indentationNext}…`;
+        break;
+      }
+
       const key = keys[i];
       const name = printer(key, config, indentationNext, depth, refs);
       const value = printer(val[key], config, indentationNext, depth, refs);

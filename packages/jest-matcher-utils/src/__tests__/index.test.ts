@@ -94,8 +94,22 @@ describe('stringify()', () => {
       small.b[i] = 'test';
     }
 
-    expect(stringify(big)).toBe(prettyFormat(big, {maxDepth: 1, min: true}));
+    // Only truncate when the message would be too long.
+    expect(stringify(big)).toBe(
+      prettyFormat(big, {maxDepth: 10, maxWidth: 320, min: true}),
+    );
     expect(stringify(small)).toBe(prettyFormat(small, {min: true}));
+  });
+
+  test('does not truncate short objects or arrays with more than 10 items', () => {
+    const object: Record<string, number> = {};
+    for (let i = 0; i < 11; i += 1) {
+      object[`key${i}`] = i;
+    }
+    const array = Array.from({length: 11}, (_, i) => i);
+
+    expect(stringify(object)).toBe(prettyFormat(object, {min: true}));
+    expect(stringify(array)).toBe(prettyFormat(array, {min: true}));
   });
 
   test('reduces maxWidth if stringifying very large arrays', () => {

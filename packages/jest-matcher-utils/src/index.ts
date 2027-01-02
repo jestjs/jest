@@ -102,24 +102,27 @@ export const stringify = (
   maxWidth = 10,
 ): string => {
   const MAX_LENGTH = 10_000;
-  let result;
 
-  try {
-    result = prettyFormat(object, {
-      maxDepth,
-      maxWidth,
-      min: true,
-      plugins: PLUGINS,
-    });
-  } catch {
-    result = prettyFormat(object, {
-      callToJSON: false,
-      maxDepth,
-      maxWidth,
-      min: true,
-      plugins: PLUGINS,
-    });
-  }
+  const format = (width: number): string => {
+    try {
+      return prettyFormat(object, {
+        maxDepth,
+        maxWidth: width,
+        min: true,
+        plugins: PLUGINS,
+      });
+    } catch {
+      return prettyFormat(object, {
+        callToJSON: false,
+        maxDepth,
+        maxWidth: width,
+        min: true,
+        plugins: PLUGINS,
+      });
+    }
+  };
+
+  let result = format(maxWidth);
 
   if (result.length >= MAX_LENGTH && maxDepth > 1) {
     return stringify(object, Math.floor(maxDepth / 2), maxWidth);
@@ -127,6 +130,19 @@ export const stringify = (
   if (result.length >= MAX_LENGTH && maxWidth > 1) {
     return stringify(object, maxDepth, Math.floor(maxWidth / 2));
   }
+
+  // The initial width keeps huge values bounded. Widen while the message
+  // is still short, so truncation only happens when it would be too long.
+  let width = maxWidth;
+  while (result.includes('…') && result.length < MAX_LENGTH) {
+    const wider = format(width * 2);
+    if (wider.length >= MAX_LENGTH || wider === result) {
+      break;
+    }
+    width *= 2;
+    result = wider;
+  }
+
   return result;
 };
 
