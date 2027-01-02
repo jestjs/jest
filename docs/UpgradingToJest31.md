@@ -318,6 +318,14 @@ Files that were missing can now add uncovered lines to the report, so a [`covera
 
 If the process ends while Jest still waits for a promise, for example from `globalTeardown` or a custom reporter, Jest now prints an error and exits with code 1. Jest 30 exited with code 0, even if a test had failed. Make sure that the promise settles.
 
+### Child processes and worker threads in `v8` coverage
+
+With `coverageProvider: 'v8'`, coverage now includes code that tests run in Node.js child processes and worker threads. Jest 30 only covered code that ran in the test itself.
+
+To collect it, Jest sets `NODE_V8_COVERAGE` while a test file runs. Child processes get the variable even if a test passes its own `env`, such as `{}`, and they take longer because Node.js records their coverage. A test that compares the whole environment of a child process, or has a tight timeout, can fail.
+
+Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.

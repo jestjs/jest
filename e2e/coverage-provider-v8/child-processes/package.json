@@ -1,0 +1,10 @@
+{
+  "name": "child-processes",
+  "version": "1.0.0",
+  "jest": {
+    "testEnvironment": "node",
+    "coveragePathIgnorePatterns": [
+      "register.js"
+    ]
+  }
+}

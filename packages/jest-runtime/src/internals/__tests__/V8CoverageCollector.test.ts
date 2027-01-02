@@ -12,6 +12,7 @@ import type {CoverageInstrumenter} from 'collect-v8-coverage';
 import {makeProjectConfig} from '@jest/test-utils';
 import type {ShouldInstrumentOptions, TransformResult} from '@jest/transform';
 import type {TransformCache} from '../TransformCache';
+import {ChildProcessCoverage} from '../ChildProcessCoverage';
 import {V8CoverageCollector} from '../V8CoverageCollector';
 
 function makeTransformCache(): {
@@ -420,5 +421,59 @@ describe('V8CoverageCollector', () => {
     expect(() => collector.getResult()).toThrow(
       'You need to call `stopCollectingV8Coverage` first.',
     );
+  });
+
+  describe('child processes', () => {
+    const mockStop = jest.spyOn(ChildProcessCoverage.prototype, 'stop');
+    jest.spyOn(ChildProcessCoverage.prototype, 'start').mockReturnValue();
+
+    afterAll(() => {
+      jest.restoreAllMocks();
+    });
+
+    const getFilter = async (collectCoverageFrom: Array<string>) => {
+      mockStop.mockReset().mockReturnValue([]);
+      mockStopInstrumenting.mockResolvedValue([]);
+      const {cache} = makeTransformCache();
+      const collector = new V8CoverageCollector(
+        {...v8Options, collectCoverageFrom},
+        config,
+        cache,
+      );
+      await collector.start();
+      await collector.stop();
+      return mockStop.mock.calls[0][0];
+    };
+
+    test('covers every file of the project without globs', async () => {
+      const filter = await getFilter([]);
+      expect(filter(insidePath)).toBe(true);
+      expect(filter(outsidePath)).toBe(false);
+    });
+
+    test('covers files that match the globs, and others only if included', async () => {
+      const excludesOnly = await getFilter(['!**/b.js']);
+      expect(excludesOnly(insidePath)).toBe(true);
+      expect(excludesOnly(path.join(rootDir, 'b.js'))).toBe(false);
+      expect(excludesOnly(outsidePath)).toBe(false);
+
+      const includesExternal = await getFilter(['../elsewhere/**']);
+      expect(includesExternal(outsidePath)).toBe(true);
+      expect(includesExternal(insidePath)).toBe(false);
+    });
+
+    test('getResult() adds their coverage', async () => {
+      const childCoverage = {
+        codeTransformResult: undefined,
+        result: {functions: [], scriptId: '9', url: insidePath},
+      };
+      mockStop.mockReset().mockReturnValue([childCoverage]);
+      mockStopInstrumenting.mockResolvedValue([]);
+      const {cache} = makeTransformCache();
+      const collector = new V8CoverageCollector(v8Options, config, cache);
+      await collector.start();
+      await collector.stop();
+      expect(collector.getResult()).toEqual([childCoverage]);
+    });
   });
 });

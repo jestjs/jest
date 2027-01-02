@@ -745,6 +745,10 @@ export default class Runtime {
     return this.v8Coverage.stop();
   }
 
+  removeChildProcessCoverage(): void {
+    this.v8Coverage.removeChildProcessCoverage();
+  }
+
   getAllCoverageInfoCopy(): JestEnvironment['global']['__coverage__'] {
     return copyCoverage(this._environment.global.__coverage__);
   }
