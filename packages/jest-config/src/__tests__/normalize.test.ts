@@ -1241,7 +1241,7 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
       },
       {} as Config.Argv,
     );
@@ -1258,7 +1258,7 @@ describe('testMatch', () => {
       {
         preset: presetPath,
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
       },
       {} as Config.Argv,
     );
@@ -1270,7 +1270,7 @@ describe('testMatch', () => {
     const {options} = await normalize(
       {
         rootDir: '/root',
-        testMatch: null as unknown as undefined,
+        testMatch: null,
         testRegex: '.*',
       },
       {} as Config.Argv,
@@ -1309,6 +1309,35 @@ describe('testMatch', () => {
     );
 
     expect(options.testMatch).toEqual(['**/*.js']);
+  });
+
+  it('removes the testMatch of a preset when it is null', async () => {
+    jest.doMock(
+      '/node_modules/test-match-preset/jest-preset.js',
+      () => ({testMatch: ['**/*.js']}),
+      {virtual: true},
+    );
+    (
+      require('jest-resolve') as typeof import('jest-resolve')
+    ).default.findNodeModule = jest.fn((name: string) =>
+      name === 'test-match-preset/jest-preset'
+        ? '/node_modules/test-match-preset/jest-preset.js'
+        : name,
+    );
+
+    const {options} = await normalize(
+      {
+        preset: 'test-match-preset',
+        rootDir: '/root',
+        testMatch: null,
+        testRegex: '.*',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual([]);
+    expect(options.testRegex).toEqual(['.*']);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 });
 

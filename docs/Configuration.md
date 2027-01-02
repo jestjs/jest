@@ -2275,7 +2275,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[string | array&lt;string&gt;] {#testmatch-arraystring}
+### `testMatch` \[string | array&lt;string&gt; | null] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2284,6 +2284,8 @@ The glob patterns Jest uses to detect test files. By default it looks for `.js`,
 See the [micromatch](https://github.com/micromatch/micromatch) package for details of the patterns you can specify.
 
 See also [`testRegex` [string | array&lt;string&gt;]](#testregex-string--arraystring), but note that you cannot specify both options.
+
+If a preset sets `testMatch` and you want to use `testRegex`, set `testMatch` to `null` to remove the value of the preset. Without `testRegex`, Jest then uses the default patterns.
 
 :::tip
 
