@@ -89,7 +89,8 @@ Full lint (`yarn lint` and `yarn lint-ts-files`) before pushing. ESLint 10.x fla
 
 - **`graceful-fs`, never `fs`/`node:fs`** — both are banned by `no-restricted-imports`.
 - **`globalThis`, never `global`** — banned by `no-restricted-globals`.
-- **`node:` protocol** for Node built-ins in source files (`import * as path from 'node:path'`). **Exception**: `expect`, `expect-utils`, `jest-matcher-utils`, `jest-message-util`, `jest-pattern`, `jest-regex-util`, `jest-util` are consumed by webpack/browser bundles — they must NOT use `node:`. ESLint enforces this with `no-restricted-syntax` (see CHANGELOG #16167).
+- **`node:` protocol** for Node built-ins in source files (`import * as path from 'node:path'`). **Exception**: `expect`, `expect-utils`, `jest-matcher-utils`, `jest-message-util`, `jest-pattern`, `jest-regex-util`, `jest-util` are consumed by webpack/browser bundles — they must NOT use `node:`. ESLint enforces this with `no-restricted-syntax/no-node-protocol` (see CHANGELOG #16167).
+- **No `await` directly inside a unary, binary or logical expression**, such as `a || (await b())` — assign the awaited value to a variable first. ESLint enforces this with `no-restricted-syntax/no-await-in-expression`.
 - **`sort-keys`** alphabetical in source. Off in tests.
 - **`import-x/order`** alphabetical within groups (`builtin → external → internal → parent → sibling → index`, `newlines-between: never`). Auto-fix handles it.
 - **No `Function` type, no `Boolean`/`Number`/`Object`/`String`/`Symbol` wrappers** — primitives only. `yarn lint` rejects the wrappers, but only `yarn lint-ts-files` rejects `Function`.
@@ -129,7 +130,7 @@ jest.fn().mockReturnValue(x); // widens to UnknownFunction
 
 `beforeEach(() => jest.clearAllMocks())` fails `typecheck:tests` (return type widens). Use a block body: `beforeEach(() => { jest.clearAllMocks(); })`.
 
-`mockClear()` resets call records only. `mockReset()` also clears implementations/return values. `mockRestore()` additionally restores the original (only meaningful for `spyOn`). The config options `clearMocks`/`resetMocks`/`restoreMocks` apply the corresponding operation before each test automatically.
+`mockClear()` resets call records only. `mockReset()` also returns the mock to its initial implementation, such as the one passed to `jest.fn(impl)`. `mockRestore()` additionally restores the original (only meaningful for `spyOn`). The config options `clearMocks`/`resetMocks`/`restoreMocks` apply the corresponding operation before each test automatically.
 
 Reference patterns live in `packages/jest-mock/__typetests__/mock-functions.test.ts` and `packages/jest-runtime/src/internals/__tests__/*.test.ts`.
 

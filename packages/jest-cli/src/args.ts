@@ -34,6 +34,19 @@ export function check(argv: Config.Argv): true {
     }
   }
 
+  const changedFilesOptions = [
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ].filter(key => argv[key]);
+  if (changedFilesOptions.length > 1) {
+    throw new Error(
+      `${new Intl.ListFormat('en').format(
+        changedFilesOptions.map(key => `--${key}`),
+      )} were specified, only one is allowed.`,
+    );
+  }
+
   if (argv.onlyFailures && argv.watchAll) {
     throw new Error(
       'Both --onlyFailures and --watchAll were specified, only one is allowed.',

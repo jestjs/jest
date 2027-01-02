@@ -16,6 +16,7 @@ import {
   type TestResult,
   copyAssertionResult,
 } from '@jest/test-result';
+import type {Config} from '@jest/types';
 import {deepCyclicCopy} from 'jest-util';
 import type {TestWatcher} from 'jest-watcher';
 import {
@@ -36,7 +37,7 @@ import {
   unpackTestResult,
 } from './workerMessages';
 
-export type {Test, TestEvents} from '@jest/test-result';
+export type {Test, TestEvents, TestFileOptions} from '@jest/test-result';
 export type {Config} from '@jest/types';
 export type {TestWatcher} from 'jest-watcher';
 export {CallbackTestRunner, EmittingTestRunner} from './types';
@@ -46,6 +47,8 @@ export type {
   OnTestFailure,
   OnTestStart,
   OnTestSuccess,
+  RunnerOperation,
+  RunnerOperations,
   TestRunnerContext,
   TestRunnerOptions,
   JestTestRunner,
@@ -154,6 +157,8 @@ export default class TestRunner extends EmittingTestRunner {
 
               await this.#eventEmitter.emit('test-file-start', [test]);
 
+              const globalConfig = this.#globalConfigFor(test);
+
               // In watch mode, the user can quit while tests are running.
               if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
                 process.on('exit', failOnExit);
@@ -163,7 +168,7 @@ export default class TestRunner extends EmittingTestRunner {
               // process after it with the configured exit code.
               return runTest(
                 test.path,
-                this._globalConfig,
+                globalConfig,
                 test.context.config,
                 test.context.resolver,
                 this._context,
@@ -236,7 +241,6 @@ export default class TestRunner extends EmittingTestRunner {
         const promise = worker.worker({
           config: test.context.config,
           context: {
-            ...this._context,
             changedFiles: this._context.changedFiles && [
               ...this._context.changedFiles,
             ],
@@ -245,7 +249,7 @@ export default class TestRunner extends EmittingTestRunner {
               ...this._context.sourcesRelatedToTestsInChangedFiles,
             ],
           },
-          globalConfig: this._globalConfig,
+          globalConfig: this.#globalConfigFor(test),
           path: test.path,
         }) as PromiseWithCustomMessage<TestResult>;
 
@@ -355,6 +359,22 @@ export default class TestRunner extends EmittingTestRunner {
     listener: (eventData: TestEvents[Name]) => void | Promise<void>,
   ): UnsubscribeFn {
     return this.#eventEmitter.on(eventName, listener);
+  }
+
+  #globalConfigFor({options}: Test): Config.GlobalConfig {
+    if (options?.testNamePattern === undefined) {
+      return this._globalConfig;
+    }
+    // A child process would get a regular expression as an empty object.
+    if (typeof options.testNamePattern !== 'string') {
+      throw new TypeError(
+        'The `testNamePattern` in the `options` of a test must be a string.',
+      );
+    }
+    return Object.freeze({
+      ...this._globalConfig,
+      testNamePattern: options.testNamePattern,
+    });
   }
 
   #sendMessageToJest: TestFileEvent = async (eventName, args) => {
