@@ -102,7 +102,7 @@ When you run `jest` with an argument, that argument is treated as a regular expr
 
 ### `--bail[=<n>]`
 
-Alias: `-b`. Exit the test suite immediately upon `n` number of failing test suite. Defaults to `1`.
+Alias: `-b`. Stop the run once `n` tests have failed. Defaults to `1`. Jest checks this after each test file, so all tests of a file still run.
 
 ### `--cache`
 
@@ -118,11 +118,11 @@ If you want to inspect the cache, use `--showConfig` and look at the `cacheDirec
 
 ### `--changedFilesWithAncestor`
 
-Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`.
+Runs tests related to the current changes and the changes made in the last commit. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedSince` or `--lastCommit`.
 
 ### `--changedSince`
 
-Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`.
+Runs tests related to the changes since the provided branch or commit hash. If the current branch has diverged from the given branch, then only changes made locally will be tested. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--lastCommit`.
 
 ### `--ci`
 
@@ -152,7 +152,7 @@ A glob pattern relative to `rootDir` matching the files that coverage info needs
 
 Discover and print all test suites and test names without executing them. Jest loads each test file, evaluates the top-level `describe` blocks to register tests, then exits before running any test code or lifecycle hooks.
 
-Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated, and any file that throws while loading is reported with its error (and the exit code is non-zero):
+Output is a tree of file paths with their nested describe and test names, followed by a summary of the total counts. Skipped and todo tests are annotated, and any file that throws while loading, or has an error outside of its tests, is reported with its error (and the exit code is non-zero):
 
 ```
 path/to/my.test.ts
@@ -286,7 +286,7 @@ Prints the test results in JSON. This mode will send all other test output and u
 
 ### `--lastCommit`
 
-Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`.
+Run all tests affected by file changes in the last commit made. Behaves similarly to `--onlyChanged`. Can't be combined with `--changedFilesWithAncestor` or `--changedSince`.
 
 ### `--listTests`
 
@@ -368,11 +368,11 @@ Run tests with specified reporters. [Reporter options](configuration#reporters-a
 
 ### `--resetMocks`
 
-Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This will lead to any mocks having their fake implementations removed but does not restore their initial implementation.
+Automatically reset mock state before every test. Equivalent to calling [`jest.resetAllMocks()`](JestObjectAPI.md#jestresetallmocks) before each test. This returns every mock to its initial implementation, such as the function passed to `jest.fn()` or the original method of a spy. Spies stay in place.
 
 ### `--restoreMocks`
 
-Automatically restore mock state and implementation before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This will lead to any mocks having their fake implementations removed and restores their initial implementation.
+Automatically restore spies and replaced properties before every test. Equivalent to calling [`jest.restoreAllMocks()`](JestObjectAPI.md#jestrestoreallmocks) before each test. This removes spies created with `jest.spyOn()` and puts the original methods back, and does the same for properties replaced with `jest.replaceProperty()`. It doesn't change `jest.fn()` mocks.
 
 ### `--roots`
 
@@ -567,7 +567,7 @@ Watch files for changes and rerun tests related to changed files. If you want to
 
 :::tip
 
-Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch`. In most CI environments, this is automatically handled for you.
+Use `--no-watch` (or `--watch=false`) to explicitly disable the watch mode if it was enabled using `--watch` or `watch: true` in the config file. Jest does not turn off watch mode in CI environments.
 
 :::
 
@@ -577,7 +577,7 @@ Watch files for changes and rerun all tests when something changes. If you want 
 
 :::tip
 
-Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll`. In most CI environments, this is automatically handled for you.
+Use `--no-watchAll` (or `--watchAll=false`) to explicitly disable the watch mode if it was enabled using `--watchAll` or `watchAll: true` in the config file. Jest does not turn off watch mode in CI environments.
 
 :::
 

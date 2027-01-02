@@ -70,7 +70,11 @@ exports[`Concurrent Test Retries with flag retryImmediately retry immediately af
 PASS __tests__/retryImmediatelyConcurrent.test.js
   ✓ retryable test 1
   ✓ retryable test 2
-  ✓ truthy test"
+  ✓ truthy test
+
+Flaky tests that passed on a retry
+  __tests__/retryImmediatelyConcurrent.test.js › retryable test 1 (failed 2 times)
+  __tests__/retryImmediatelyConcurrent.test.js › retryable test 2 (failed 2 times)"
 `;
 
 exports[`Test Retries logs error(s) before retry 1`] = `
@@ -108,7 +112,10 @@ exports[`Test Retries logs error(s) before retry 1`] = `
       at Object.toBeFalsy (__tests__/logErrorsBeforeRetries.test.js:16:18)
 
 PASS __tests__/logErrorsBeforeRetries.test.js
-  ✓ retryTimes set"
+  ✓ retryTimes set
+
+Flaky tests that passed on a retry
+  __tests__/logErrorsBeforeRetries.test.js › retryTimes set (failed 2 times)"
 `;
 
 exports[`Test Retries logs the inner errors of an AggregateError before retry 1`] = `
@@ -176,7 +183,10 @@ exports[`Test Retries logs the inner errors of an AggregateError before retry 1`
           at Object.connectToReplica (__tests__/logAggregateErrorsBeforeRetries.test.js:22:44)
 
 PASS __tests__/logAggregateErrorsBeforeRetries.test.js
-  ✓ retryTimes set"
+  ✓ retryTimes set
+
+Flaky tests that passed on a retry
+  __tests__/logAggregateErrorsBeforeRetries.test.js › retryTimes set (failed 2 times)"
 `;
 
 exports[`Test Retries wait before retry 1`] = `
@@ -214,7 +224,10 @@ exports[`Test Retries wait before retry 1`] = `
       at Object.toBeFalsy (__tests__/waitBeforeRetry.test.js:17:18)
 
 PASS __tests__/waitBeforeRetry.test.js
-  ✓ retryTimes set"
+  ✓ retryTimes set
+
+Flaky tests that passed on a retry
+  __tests__/waitBeforeRetry.test.js › retryTimes set (failed 2 times)"
 `;
 
 exports[`Test Retries wait before retry with fake timers 1`] = `
@@ -252,7 +265,10 @@ exports[`Test Retries wait before retry with fake timers 1`] = `
       at Object.toBeFalsy (__tests__/waitBeforeRetryFakeTimers.test.js:18:18)
 
 PASS __tests__/waitBeforeRetryFakeTimers.test.js
-  ✓ retryTimes set with fake timers"
+  ✓ retryTimes set with fake timers
+
+Flaky tests that passed on a retry
+  __tests__/waitBeforeRetryFakeTimers.test.js › retryTimes set with fake timers (failed 2 times)"
 `;
 
 exports[`Test Retries with flag retryImmediately retry immediately after failed test 1`] = `
@@ -291,5 +307,8 @@ exports[`Test Retries with flag retryImmediately retry immediately after failed 
 
 PASS __tests__/retryImmediately.test.js
   ✓ retryTimes set
-  ✓ truthy test"
+  ✓ truthy test
+
+Flaky tests that passed on a retry
+  __tests__/retryImmediately.test.js › retryTimes set (failed 2 times)"
 `;

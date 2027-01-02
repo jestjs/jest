@@ -24,6 +24,9 @@
  *    files in a new reporter.
  *  - convert: `CoverageReporter#getCoverageMap` merges what one reporter stored,
  *    and converts it to Istanbul's format through the source maps.
+ *  - save: `CoverageReporter#unstable_getRawCoverage`, serialized as JSON.
+ *  - load: parses that and adds it to a new reporter with
+ *    `CoverageReporter#unstable_addRawCoverage`.
  *
  * With both providers:
  *  - untested files: `CoverageReporter#getCoverageMap` looks for files without
@@ -33,9 +36,9 @@
  *    checks all files against one glob in `coverageThreshold`, and adds up the
  *    total for `global`.
  *
- * The reporter stores equal V8 coverage of a module once, so `collect` and
- * `convert` run with coverage that is equal in all test files, and with coverage
- * that differs in each of them. Real runs are between the two.
+ * The reporter stores equal V8 coverage of a module once, so `collect`,
+ * `convert`, `save` and `load` run with coverage that is equal in all test files,
+ * and with coverage that differs in each of them. Real runs are between the two.
  *
  * Don't compare the providers with each other. No case includes the counting while
  * the tests run, or getting the results from V8, and only `convert` applies source
@@ -263,6 +266,19 @@ function collectV8Coverage(testResults: Array<TestResult>) {
   );
   for (const testResult of testResults) {
     reporter.onTestResult({} as Test, testResult);
+  }
+  return reporter;
+}
+
+const saveRawCoverage = (reporter: ReturnType<typeof collectV8Coverage>) =>
+  Array.from(reporter.unstable_getRawCoverage(), coverage =>
+    JSON.stringify(coverage),
+  );
+
+function loadRawCoverage(lines: Array<string>) {
+  const reporter = collectV8Coverage([]);
+  for (const line of lines) {
+    reporter.unstable_addRawCoverage(JSON.parse(line));
   }
   return reporter;
 }
@@ -498,6 +514,21 @@ try {
       ['equal', equalResults],
       ['different', differentResults],
     ] as const) {
+      const collected = collectV8Coverage(testResults);
+      const saved = saveRawCoverage(collected);
+      assert.strictEqual(saved.length, moduleCount);
+      const loaded = await loadRawCoverage(saved).getCoverageMap(new Set());
+      const expected = await collectV8Coverage(testResults).getCoverageMap(
+        new Set(),
+      );
+      assert.deepStrictEqual(loaded.toJSON(), expected.toJSON());
+
+      suite.add(`v8: save, ${coverage} coverage, ${size}`, () => {
+        saveRawCoverage(collected);
+      });
+      suite.add(`v8: load, ${coverage} coverage, ${size}`, () => {
+        loadRawCoverage(saved);
+      });
       suite.add(`v8: collect, ${coverage} coverage, ${size}`, () => {
         collectV8Coverage(testResults);
       });

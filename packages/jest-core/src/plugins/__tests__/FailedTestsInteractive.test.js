@@ -5,6 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import * as path from 'node:path';
+import {TestPathPatterns} from '@jest/pattern';
+import {escapePathForRegex} from 'jest-regex-util';
+import {JestHook} from 'jest-watcher';
 import FailedTestsInteractivePlugin from '../FailedTestsInteractive';
 
 describe('FailedTestsInteractive', () => {
@@ -40,7 +44,48 @@ describe('FailedTestsInteractive', () => {
     expect(mockUpdate).toHaveBeenCalledWith({
       mode: 'watch',
       testNamePattern: `^${testAggregate.testResults[0].testResults[0].fullName}$`,
-      testPathPatterns: [testAggregate.testResults[0].testFilePath],
+      testPathPatterns: [
+        escapePathForRegex(testAggregate.testResults[0].testFilePath),
+      ],
+    });
+  });
+
+  describe('special characters', () => {
+    const getConfigForFailure = (testFilePath, fullName) => {
+      const updateConfigAndRun = jest.fn();
+      const plugin = new FailedTestsInteractivePlugin({});
+      const hooks = new JestHook();
+      plugin.apply(hooks.getSubscriber());
+      hooks.getEmitter().onTestRunComplete({
+        snapshot: {},
+        testResults: [
+          {testFilePath, testResults: [{fullName, status: 'failed'}]},
+        ],
+      });
+      plugin.run(null, updateConfigAndRun);
+
+      return updateConfigAndRun.mock.lastCall[0];
+    };
+
+    it('selects a file with special characters in its path', () => {
+      const testFilePath = path.resolve('/project/[id].test.js');
+
+      const {testPathPatterns} = getConfigForFailure(testFilePath, 'fails');
+
+      expect(
+        new TestPathPatterns(testPathPatterns)
+          .toExecutor({rootDir: path.resolve('/project')})
+          .isMatch(testFilePath),
+      ).toBe(true);
+    });
+
+    it('selects a test with special characters in its name', () => {
+      const {testNamePattern} = getConfigForFailure(
+        path.resolve('/project/a.test.js'),
+        'adds (1)',
+      );
+
+      expect('adds (1)').toMatch(new RegExp(testNamePattern, 'i'));
     });
   });
 });

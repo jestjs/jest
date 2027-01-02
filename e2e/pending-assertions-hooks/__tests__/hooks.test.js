@@ -27,6 +27,11 @@ describe('beforeAll', () => {
     expect(Promise.resolve(1)).resolves.toBe(1);
   });
 
+  // An unfinished assertion skips the rest of the setup, like other errors.
+  beforeAll(() => {
+    throw new Error('ran after a failed hook');
+  });
+
   test('needs the hook', () => {});
 });
 
