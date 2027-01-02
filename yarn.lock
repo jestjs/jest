@@ -14572,14 +14572,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"jest-phabricator@workspace:packages/jest-phabricator":
-  version: 0.0.0-use.local
-  resolution: "jest-phabricator@workspace:packages/jest-phabricator"
-  dependencies:
-    "@jest/test-result": "workspace:*"
-  languageName: unknown
-  linkType: soft
-
 "jest-preset-angular@npm:^16.0.0":
   version: 16.2.0
   resolution: "jest-preset-angular@npm:16.2.0"
