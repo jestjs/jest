@@ -30,10 +30,9 @@ export default function array(
   if (isTemplates(title, arrayTable)) {
     return arrayTable.map((template, index) => ({
       arguments: [template],
-      title: interpolateVariables(title, template, index).replaceAll(
-        ESCAPED_PLACEHOLDER_PREFIX,
-        PLACEHOLDER_PREFIX,
-      ),
+      title: interpolateVariables(title, template, index, {
+        unescapePercent: true,
+      }),
     }));
   }
   return normaliseTable(arrayTable).map((row, index) => ({
