@@ -1728,7 +1728,7 @@ describe('HasteMap', () => {
         try {
           await fn(hm);
         } finally {
-          hm.end();
+          await hm.end();
         }
       });
     }

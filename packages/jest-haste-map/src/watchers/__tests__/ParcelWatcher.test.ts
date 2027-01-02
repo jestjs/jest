@@ -245,6 +245,283 @@ describe('ParcelWatcher', () => {
     expect(onError).toHaveBeenCalledWith(resubscribeError);
   });
 
+  describe('while it re-subscribes', () => {
+    async function isSettled(promise: Promise<void>): Promise<boolean> {
+      let settled = false;
+      void promise.then(() => {
+        settled = true;
+      });
+      await flush();
+      return settled;
+    }
+
+    function mockSubscriptions(
+      ...results: Array<
+        | parcelWatcherType.AsyncSubscription
+        | Promise<parcelWatcherType.AsyncSubscription>
+      >
+    ) {
+      const subscribe = jest.mocked(parcelWatcher.subscribe);
+      for (const result of results) {
+        subscribe.mockImplementationOnce(async (_dir, fn) => {
+          subscribeCallback = fn;
+          return result;
+        });
+      }
+    }
+
+    it('subscribes only after the old subscription is closed', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(1);
+
+      unsubscribed.resolve();
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('subscribes again when the old subscription fails to close', async () => {
+      mockSubscriptions({
+        unsubscribe: () => Promise.reject(new Error('cannot unsubscribe')),
+      });
+      await waitReady(makeWatcher());
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes on with the next watcher when an error listener throws', async () => {
+      const subscribe = jest.mocked(parcelWatcher.subscribe);
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+      const reportError = subscribeCallback;
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+      const onError = jest.fn(() => {
+        throw new Error('listener failed');
+      });
+      watcher.on('error', onError);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        subscribe.mockRejectedValueOnce(new Error('backend gone'));
+      }
+
+      jest.useFakeTimers({doNotFake: ['setImmediate']});
+      reportError(new Error('events were dropped'), []);
+      reportOtherError(new Error('events were dropped'), []);
+      await flush();
+      await jest.advanceTimersByTimeAsync(2000);
+      await flush();
+      jest.useRealTimers();
+
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(subscribe).toHaveBeenLastCalledWith(
+        path.resolve('/other'),
+        expect.any(Function),
+        expect.anything(),
+      );
+      expect(subscribe).toHaveBeenCalledTimes(6);
+    });
+
+    it('keeps the other subscriptions until the new one is ready', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const other = makeSubscription();
+      mockSubscriptions(makeSubscription());
+      await waitReady(makeWatcher());
+      const reportError = subscribeCallback;
+      mockSubscriptions(other);
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+      mockSubscriptions(subscribed.promise);
+
+      reportError(new Error('events were dropped'), []);
+      reportOtherError(new Error('events were dropped'), []);
+      await flush();
+      expect(other.unsubscribe).not.toHaveBeenCalled();
+
+      subscribed.resolve(makeSubscription());
+      await flush();
+      expect(other.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds back a watcher that starts', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      await waitReady(makeWatcher());
+
+      subscribeCallback(new Error('events were dropped'), []);
+      const ready = waitReady(makeWatcher(path.resolve('/other')));
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(1);
+
+      unsubscribed.resolve();
+      await ready;
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(3);
+    });
+
+    it('waits for a watcher that is starting', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const old = makeSubscription();
+      mockSubscriptions(old, subscribed.promise);
+      await waitReady(makeWatcher());
+      const reportError = subscribeCallback;
+      const ready = waitReady(makeWatcher(path.resolve('/other')));
+      await flush();
+
+      reportError(new Error('events were dropped'), []);
+      await flush();
+      expect(old.unsubscribe).not.toHaveBeenCalled();
+
+      subscribed.resolve(makeSubscription());
+      await ready;
+      await flush();
+      expect(old.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not hang on a watcher that never finishes starting', async () => {
+      const old = makeSubscription();
+      mockSubscriptions(old);
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+      const reportError = subscribeCallback;
+      const other = makeSubscription();
+      mockSubscriptions(other);
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+      mockSubscriptions(new Promise(() => {}));
+      const hungWatcher = makeWatcher(path.resolve('/hung'));
+      await flush();
+
+      reportError(new Error('events were dropped'), []);
+      reportOtherError(new Error('events were dropped'), []);
+      await flush();
+      expect(await isSettled(watcher.close())).toBe(true);
+      expect(old.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(other.unsubscribe).not.toHaveBeenCalled();
+
+      await hungWatcher.close();
+      await flush();
+      expect(other.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(4);
+    });
+
+    it('holds back a watcher that starts until the whole queue is done', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      const otherUnsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      await waitReady(makeWatcher());
+      const reportError = subscribeCallback;
+      mockSubscriptions({unsubscribe: () => otherUnsubscribed.promise});
+      await waitReady(makeWatcher(path.resolve('/other')));
+      const reportOtherError = subscribeCallback;
+
+      reportError(new Error('events were dropped'), []);
+      const ready = waitReady(makeWatcher(path.resolve('/new')));
+      await flush();
+      reportOtherError(new Error('events were dropped'), []);
+      unsubscribed.resolve();
+      await flush();
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(3);
+
+      otherUnsubscribed.resolve();
+      await ready;
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(5);
+    });
+
+    it('does not start a watcher that is closed while it is held back', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      await waitReady(makeWatcher());
+
+      subscribeCallback(new Error('events were dropped'), []);
+      const watcher = makeWatcher(path.resolve('/other'));
+      await flush();
+      await watcher.close();
+      unsubscribed.resolve();
+      await flush();
+
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+      expect(parcelWatcher.subscribe).not.toHaveBeenCalledWith(
+        path.resolve('/other'),
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it('closes the first subscription when it reports an error while starting', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const first = makeSubscription();
+      mockSubscriptions(subscribed.promise);
+      const ready = waitReady(makeWatcher());
+      await flush();
+
+      subscribeCallback(new Error('events were dropped'), []);
+      subscribed.resolve(first);
+      await ready;
+      await flush();
+
+      expect(first.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not subscribe again when it is closed first', async () => {
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions({unsubscribe: () => unsubscribed.promise});
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      const closed = watcher.close();
+      expect(await isSettled(closed)).toBe(false);
+
+      unsubscribed.resolve();
+      await closed;
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('close() waits until the new subscription is closed', async () => {
+      const subscribed =
+        Promise.withResolvers<parcelWatcherType.AsyncSubscription>();
+      const unsubscribed = Promise.withResolvers<void>();
+      mockSubscriptions(makeSubscription(), subscribed.promise);
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+      const closed = watcher.close();
+      subscribed.resolve({unsubscribe: () => unsubscribed.promise});
+      expect(await isSettled(closed)).toBe(false);
+
+      unsubscribed.resolve();
+      await closed;
+    });
+
+    it('close() does not wait for the next attempt', async () => {
+      const watcher = makeWatcher();
+      await waitReady(watcher);
+      jest
+        .mocked(parcelWatcher.subscribe)
+        .mockRejectedValue(new Error('backend gone'));
+
+      subscribeCallback(new Error('events were dropped'), []);
+      await flush();
+
+      expect(await isSettled(watcher.close())).toBe(true);
+      expect(parcelWatcher.subscribe).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('close() calls unsubscribe', async () => {
     const subscription = makeSubscription();
     (
