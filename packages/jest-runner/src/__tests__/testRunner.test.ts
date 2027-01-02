@@ -102,8 +102,8 @@ test.each([
   },
 );
 
-function setupBailRun({maxWorkers = 2, watch = false} = {}) {
-  const globalConfig = makeGlobalConfig({bail: 1, maxWorkers, watch});
+function setupBailRun({bail = 1, maxWorkers = 2, watch = false} = {}) {
+  const globalConfig = makeGlobalConfig({bail, maxWorkers, watch});
   const context = {
     config: makeProjectConfig({rootDir: '/path/'}),
     moduleMap: {toJSON: jest.fn()},
@@ -227,6 +227,169 @@ test.each([
   },
 );
 
+describe.each([{bail: 0}, {bail: 1}])(
+  'when a listener throws in workers with bail=$bail',
+  ({bail}) => {
+    const listenerError = new Error('listener failed');
+
+    test('rejects with the error, and ends the workers', async () => {
+      const {run, runner} = setupBailRun({bail});
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+
+      await expect(run('first', 'second')).rejects.toBe(listenerError);
+
+      expect(mockWorkerFarm.end).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not print the force-exit warning', async () => {
+      const {run, runner} = setupBailRun({bail});
+      mockWorkerFarm.end.mockResolvedValueOnce({forceExited: true});
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await expect(run('first')).rejects.toBe(listenerError);
+        expect(log).not.toHaveBeenCalled();
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    test('does not report or start other files', async () => {
+      const {run, runner} = setupBailRun({bail});
+      const ended = Promise.withResolvers<void>();
+      const started: Array<string> = [];
+      const failures: Array<string> = [];
+      mockWorkerFarm.end.mockImplementationOnce(async () => {
+        mockWorkerFarm.worker.mockRejectedValue(new Error('Farm is ended'));
+        ended.resolve();
+        await setImmediate();
+        return {forceExited: false};
+      });
+      runner.on('test-file-start', async ([test]) => {
+        started.push(test.path);
+        if (test.path !== 'first') {
+          await ended.promise;
+        }
+      });
+      runner.on('test-file-success', () => {
+        throw listenerError;
+      });
+      runner.on('test-file-failure', ([test]) => {
+        failures.push(test.path);
+      });
+
+      try {
+        await expect(run('first', 'second', 'third', 'queued')).rejects.toBe(
+          listenerError,
+        );
+      } finally {
+        mockWorkerFarm.worker.mockResolvedValue(createEmptyTestResult());
+      }
+
+      expect(started).toContain('second');
+      expect(started).not.toContain('queued');
+      expect(failures).toEqual([]);
+    });
+  },
+);
+
+test('an interruption on bail resolves after a listener threw', async () => {
+  const {run, runner, watcher} = setupBailRun();
+  const listenerError = new Error('listener failed');
+  let interruption: Promise<void> | undefined;
+  mockWorkerFarm.end.mockImplementationOnce(async () => {
+    interruption = watcher.setState({interrupted: true});
+    return {forceExited: false};
+  });
+  runner.on('test-file-success', () => {
+    throw listenerError;
+  });
+
+  await expect(run('first')).rejects.toBe(listenerError);
+  await expect(interruption).resolves.toBeUndefined();
+});
+
+test.each([{serial: true}, {serial: false}])(
+  'emits test case events with their own test if a file is in two projects, serial=$serial',
+  async ({serial}) => {
+    const tests = ['first', 'second'].map(id => ({
+      context: {
+        config: makeProjectConfig({id}),
+        moduleMap: {toJSON: jest.fn()},
+      } as unknown as TestContext,
+      path: './shared.test.js',
+    }));
+    const start = {
+      ancestorTitles: [],
+      fullName: 'a',
+      mode: undefined,
+      title: 'a',
+    };
+    const result = {
+      ancestorTitles: [],
+      failureDetails: [],
+      failureMessages: [],
+      fullName: 'a',
+      numPassingAsserts: 0,
+      status: 'passed' as const,
+      title: 'a',
+    };
+    for (const {path} of tests) {
+      if (serial) {
+        jest
+          .mocked(runTest)
+          .mockImplementationOnce(
+            async (
+              _path,
+              _globalConfig,
+              _config,
+              _resolver,
+              _context,
+              send,
+            ) => {
+              await send!('test-case-start', [path, start]);
+              await send!('test-case-result', [path, result]);
+              return createEmptyTestResult();
+            },
+          );
+      } else {
+        mockWorkerFarm.worker.mockImplementationOnce(() =>
+          Object.assign(Promise.resolve(createEmptyTestResult()), {
+            UNSTABLE_onCustomMessage(listener: (message: unknown) => void) {
+              listener(['test-case-start', [path, start]]);
+              listener(['test-case-result', [path, result]]);
+            },
+          }),
+        );
+      }
+    }
+    const runner = new TestRunner(makeGlobalConfig({maxWorkers: 2}), {});
+    const started: Array<unknown> = [];
+    const finished: Array<unknown> = [];
+    runner.on('test-case-start', event => {
+      started.push(event[2]);
+    });
+    runner.on('test-case-result', event => {
+      finished.push(event[2]);
+    });
+
+    await runner.runTests(tests, new TestWatcher({isWatchMode: false}), {
+      serial,
+    });
+
+    for (const emitted of [started, finished]) {
+      expect(emitted).toHaveLength(2);
+      expect(emitted[0]).toBe(tests[0]);
+      expect(emitted[1]).toBe(tests[1]);
+    }
+  },
+);
+
 test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () => {
   const globalConfig = makeGlobalConfig({maxWorkers: 1, watch: false});
   const config = makeProjectConfig({rootDir: '/path/'});
@@ -239,6 +402,96 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
   );
 
   expect(process.env.JEST_WORKER_ID).toBe('1');
+});
+
+describe('`testNamePattern` in the options of a test', () => {
+  const globalConfig = makeGlobalConfig({
+    maxWorkers: 2,
+    testNamePattern: 'global',
+  });
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+  const runTests = (serial: boolean) =>
+    new TestRunner(globalConfig, {}).runTests(
+      [
+        {context, options: {testNamePattern: 'own'}, path: 'own'},
+        {context, options: {testNamePattern: ''}, path: 'empty'},
+        {context, options: {}, path: 'noPattern'},
+        {context, path: 'noOptions'},
+      ],
+      new TestWatcher({isWatchMode: false}),
+      {serial},
+    );
+  const expected = [
+    ['own', {...globalConfig, testNamePattern: 'own'}],
+    ['empty', {...globalConfig, testNamePattern: ''}],
+    ['noPattern', globalConfig],
+    ['noOptions', globalConfig],
+  ];
+
+  test('replaces the global pattern for that file in a worker', async () => {
+    await runTests(false);
+
+    expect(
+      mockWorkerFarm.worker.mock.calls.map(([data]) => [
+        data.path,
+        data.globalConfig,
+      ]),
+    ).toEqual(expected);
+  });
+
+  test('replaces the global pattern for that file in band', async () => {
+    await runTests(true);
+
+    expect(
+      jest.mocked(runTest).mock.calls.map(([path, config]) => [path, config]),
+    ).toEqual(expected);
+  });
+
+  test.each([true, false])(
+    'fails the file if the pattern is not a string, serial=%s',
+    async serial => {
+      const runner = new TestRunner(globalConfig, {});
+      const onFailure = jest.fn();
+      runner.on('test-file-failure', ([, error]) => {
+        onFailure(error.message);
+      });
+      const exitListeners = process.listeners('exit');
+
+      await runner.runTests(
+        // @ts-expect-error: a JavaScript runner can pass a regular expression
+        [{context, options: {testNamePattern: /own/}, path: 'own'}],
+        new TestWatcher({isWatchMode: false}),
+        {serial},
+      );
+
+      expect(onFailure).toHaveBeenCalledWith(
+        'The `testNamePattern` in the `options` of a test must be a string.',
+      );
+      expect(process.listeners('exit')).toEqual(exitListeners);
+    },
+  );
+});
+
+test('does not send `runOptions` to the workers', async () => {
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+
+  await new TestRunner(makeGlobalConfig({maxWorkers: 2}), {
+    runOptions: {callback() {}},
+  }).runTests(
+    [{context, path: './file.test.js'}],
+    new TestWatcher({isWatchMode: false}),
+    {serial: false},
+  );
+
+  expect(mockWorkerFarm.worker.mock.calls[0][0].context).not.toHaveProperty(
+    'runOptions',
+  );
 });
 
 describe('functions in `testEnvironmentOptions`', () => {

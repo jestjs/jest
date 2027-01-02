@@ -236,7 +236,6 @@ const groupOptions = (
     runner: options.runner,
     runnerOptions: options.runnerOptions,
     runtime: options.runtime,
-    sandboxInjectedGlobals: options.sandboxInjectedGlobals,
     setupFiles: options.setupFiles,
     setupFilesAfterEnv: options.setupFilesAfterEnv,
     silent: options.silent,
@@ -339,11 +338,10 @@ export async function readInitialOptions(
 ): Promise<{config: Config.InitialOptions; configPath: string | null}> {
   if (typeof packageRootOrConfig !== 'string') {
     if (parentConfigDirname) {
-      const rawOptions = packageRootOrConfig;
-      rawOptions.rootDir = rawOptions.rootDir
-        ? replaceRootDirInPath(parentConfigDirname, rawOptions.rootDir)
+      const rootDir = packageRootOrConfig.rootDir
+        ? replaceRootDirInPath(parentConfigDirname, packageRootOrConfig.rootDir)
         : parentConfigDirname;
-      return {config: rawOptions, configPath: null};
+      return {config: {...packageRootOrConfig, rootDir}, configPath: null};
     }
     throw new Error(
       'Jest: Cannot use configuration as an object without a file path.',
@@ -385,7 +383,7 @@ export async function readInitialOptions(
 // A glob in `projects` can match files that are not configs. They are ignored.
 const canBeProject = (root: string) =>
   !fs.existsSync(root) ||
-  fs.lstatSync(root).isDirectory() ||
+  fs.statSync(root).isDirectory() ||
   constants.JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext));
 
 // Possible scenarios:

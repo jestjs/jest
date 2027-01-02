@@ -186,17 +186,6 @@ const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
 function validateCoverageThreshold(
   coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
 ) {
-  // A preset is not checked with the other options.
-  if (
-    typeof coverageThreshold !== 'object' ||
-    Array.isArray(coverageThreshold)
-  ) {
-    throw createConfigError(
-      `  Option ${chalk.bold('coverageThreshold')} must be an object, for example:\n\n` +
-        `    ${JSON.stringify({coverageThreshold: {global: {lines: 80}}})}`,
-    );
-  }
-
   for (const [group, thresholds] of Object.entries(coverageThreshold)) {
     const groupName = chalk.bold(`coverageThreshold["${group}"]`);
 
@@ -271,6 +260,45 @@ const mergeGlobalsWithPreset = (
   }
 };
 
+const RECURSIVE_DENYLIST = [
+  'globals',
+  'moduleNameMapper',
+  'testEnvironmentOptions',
+  'transform',
+];
+
+// These add to the preset's value instead of replacing it.
+const OPTIONS_MERGED_WITH_PRESET = new Set([
+  'globals',
+  'moduleNameMapper',
+  'modulePathIgnorePatterns',
+  'setupFiles',
+  'setupFilesAfterEnv',
+  'transform',
+]);
+
+// The options that the config replaces don't matter, and only the author of the
+// preset can do something about unknown ones.
+const validatePreset = (
+  preset: Config.InitialOptions,
+  presetPath: string,
+  options: Config.InitialOptions,
+) => {
+  const usedOptions = Object.fromEntries(
+    Object.entries(omitUndefinedValues(preset)).filter(
+      ([key]) =>
+        OPTIONS_MERGED_WITH_PRESET.has(key) ||
+        options[key as keyof Config.InitialOptions] === undefined,
+    ),
+  );
+  validate(usedOptions, {
+    comment: `  This option is set by the preset ${chalk.bold(presetPath)}.\n\n${DOCUMENTATION_NOTE}`,
+    exampleConfig: VALID_CONFIG,
+    recursiveDenylist: ['coverageThreshold', ...RECURSIVE_DENYLIST],
+    unknown: () => undefined,
+  });
+};
+
 const setupPreset = async (
   options: Config.InitialOptionsWithRootDir,
   optionsPreset: string,
@@ -340,6 +368,13 @@ const setupPreset = async (
     );
   }
 
+  if (typeof preset !== 'object' || preset === null || Array.isArray(preset)) {
+    throw createConfigError(
+      `  Preset ${chalk.bold(presetPath)} must export an object with options.`,
+    );
+  }
+  validatePreset(preset, presetPath, options);
+
   if (options.setupFiles) {
     options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
   }
@@ -363,8 +398,8 @@ const setupPreset = async (
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
-  const transform = options.transform;
-  if (transform) {
+  if (options.transform) {
+    const transform = {...options.transform};
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
       return regex.test('a.js') || regex.test('a.jsx');
@@ -382,12 +417,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
       const customTransformer = transform[pattern];
       if (Array.isArray(customTransformer)) {
         if (customTransformer[0] === 'babel-jest') {
-          customTransformer[0] = require.resolve('babel-jest');
+          transform[pattern] = [
+            require.resolve('babel-jest'),
+            customTransformer[1],
+          ];
         }
       } else if (customTransformer === 'babel-jest') {
         transform[pattern] = require.resolve('babel-jest');
       }
     }
+
+    options.transform = transform;
   } else {
     options.transform = {
       [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
@@ -560,7 +600,7 @@ const normalizeReporters = ({
             `  Module name: ${reporterPath}`,
         );
       }
-      normalizedReporterConfig[0] = reporter;
+      return [reporter, normalizedReporterConfig[1]];
     }
     return normalizedReporterConfig;
   });
@@ -667,10 +707,6 @@ export default async function normalize(
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
-  // TODO: This runs before `setupPreset`, so options a preset contributes are
-  // never validated - a preset used from a project config can carry global-only
-  // options without a warning. Validating after the merge needs a way to not
-  // warn twice about the options the user spelled out here.
   const {hasDeprecationWarnings} = validate(initialOptions, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
@@ -680,10 +716,7 @@ export default async function normalize(
       // level, there's currently no way we can deal with such config. Denying
       // it in a project config would swallow the global-only warning instead.
       ...(isProjectOptions ? [] : ['coverageThreshold']),
-      'globals',
-      'moduleNameMapper',
-      'testEnvironmentOptions',
-      'transform',
+      ...RECURSIVE_DENYLIST,
     ],
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });
@@ -993,7 +1026,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         if (option == null) {
-          value = option;
+          value = key === 'testMatch' ? DEFAULT_CONFIG.testMatch : option;
           break;
         }
         const patterns = Array.isArray(option) ? option : [option];
@@ -1055,7 +1088,7 @@ export default async function normalize(
           // If Jest is invoked as `jest --bail someTestPattern` then need to
           // move the pattern from the `bail` configuration and into `argv._`
           // to be processed as an extra parameter
-          argv._.push(bail);
+          argv = {...argv, _: [...argv._, bail]};
         } else {
           value = oldOptions[key];
         }
@@ -1103,6 +1136,22 @@ export default async function normalize(
         }
         break;
       }
+      case 'openHandlesTimeout': {
+        // Node runs a timer with a longer delay after 1 ms.
+        const maxTimeout = 2 ** 31 - 1;
+        const timeout = oldOptions[key];
+        if (
+          typeof timeout !== 'number' ||
+          !(timeout >= 0 && timeout <= maxTimeout)
+        ) {
+          throw createConfigError(
+            `  Option "${chalk.bold('openHandlesTimeout')}" must be a number of milliseconds from 0 to ${maxTimeout}.`,
+          );
+        }
+
+        value = timeout;
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1148,7 +1197,6 @@ export default async function normalize(
       case 'notifyMode':
       case 'onlyChanged':
       case 'onlyFailures':
-      case 'openHandlesTimeout':
       case 'outputFile':
       case 'passWithNoTests':
       case 'randomize':
@@ -1158,7 +1206,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1418,10 +1465,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {

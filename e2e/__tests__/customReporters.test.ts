@@ -7,6 +7,7 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
+import execa from 'execa';
 import {cleanup, extractSummary, writeFiles} from '../Utils';
 import runJest from '../runJest';
 
@@ -158,6 +159,62 @@ describe('Custom Reporters Integration', () => {
     expect(exitCode).toBe(1);
   });
 
+  test.each([
+    ['in band', '--runInBand'],
+    ['in workers', '--maxWorkers=2'],
+  ])('fails the run if `onTestResult` throws %s', (_, arg) => {
+    writeFiles(DIR, {
+      '__tests__/a.test.js': "test('a', () => {});",
+      '__tests__/b.test.js': "test('b', () => {});",
+      '__tests__/c.test.js': "test('c', () => {});",
+      'package.json': JSON.stringify({
+        jest: {reporters: ['<rootDir>/reporter.js']},
+      }),
+      'reporter.js': `
+        'use strict';
+        module.exports = class Reporter {
+          onTestResult() {
+            throw new Error('ON_TEST_RESULT_ERROR');
+          }
+        };
+      `,
+    });
+
+    const {stderr, exitCode} = runJest(DIR, [arg]);
+    expect(stderr).toMatch(/ON_TEST_RESULT_ERROR/);
+    expect(exitCode).toBe(1);
+  });
+
+  test.each([
+    ['exits with code 1', '', 1],
+    ['keeps an exit code that is already set', 'process.exitCode = 7;', 7],
+  ])(
+    '%s if the process ends while Jest waits for a reporter',
+    (_, setExitCode, expectedExitCode) => {
+      writeFiles(DIR, {
+        '__tests__/test.test.js': "test('test', () => {});",
+        'package.json': JSON.stringify({
+          jest: {reporters: ['<rootDir>/reporter.js']},
+        }),
+        'reporter.js': `
+          'use strict';
+          module.exports = class Reporter {
+            onTestResult() {
+              ${setExitCode}
+              return new Promise(() => {});
+            }
+          };
+        `,
+      });
+
+      const {stderr, exitCode} = runJest(DIR, ['--runInBand']);
+      expect(stderr).toContain(
+        'The process ended before the test run finished.',
+      );
+      expect(exitCode).toBe(expectedExitCode);
+    },
+  );
+
   test('supports reporter written in ESM', () => {
     writeFiles(DIR, {
       '__tests__/test.test.js': "test('test', () => {});",
@@ -179,4 +236,56 @@ describe('Custom Reporters Integration', () => {
     expect(stderr).toMatch(/ON_RUN_START_ERROR/);
     expect(exitCode).toBe(1);
   });
+
+  test.each`
+    method             | reporters                       | bail
+    ${'constructor'}   | ${['default', './reporter.js']} | ${0}
+    ${'onRunStart'}    | ${['default', './reporter.js']} | ${0}
+    ${'onRunComplete'} | ${['./reporter.js', 'default']} | ${0}
+    ${'onRunComplete'} | ${['./reporter.js', 'default']} | ${1}
+  `(
+    'releases stdout and the process when `$method` throws with reporters $reporters and bail $bail',
+    ({method, reporters, bail}) => {
+      writeFiles(DIR, {
+        '__tests__/test.test.js': `test('test', () => {
+          expect(${bail}).toBe(0);
+        });`,
+        'package.json': JSON.stringify({jest: {bail, reporters}}),
+        'reporter.js': `module.exports = class Reporter {
+          ${method}() {
+            throw new Error('REPORTER_ERROR');
+          }
+        };`,
+        'run.js': `
+          const {runCLI} = require(${JSON.stringify(
+            require.resolve('@jest/core'),
+          )});
+          let stdout = '';
+          process.stdout.write = chunk => {
+            stdout += chunk;
+            return true;
+          };
+          runCLI({verbose: false}, [__dirname]).catch(error => {
+            stdout = '';
+            process.stdout.write('written after the run');
+            console.error(JSON.stringify({message: error.message, stdout}));
+          });
+        `,
+      });
+
+      const {exitCode, stderr, timedOut} = execa.sync(
+        process.execPath,
+        ['run.js'],
+        {cwd: DIR, reject: false, timeout: 20_000},
+      );
+
+      const result = JSON.parse(stderr.trim().split('\n').at(-1)!);
+      expect({...result, exitCode, timedOut}).toEqual({
+        exitCode: 0,
+        message: expect.stringContaining('REPORTER_ERROR'),
+        stdout: 'written after the run',
+        timedOut: false,
+      });
+    },
+  );
 });

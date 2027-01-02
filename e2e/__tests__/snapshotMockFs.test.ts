@@ -13,8 +13,23 @@ const DIR = path.resolve(__dirname, '../snapshot-mock-fs');
 const snapshotDir = path.resolve(DIR, '__tests__/__snapshots__');
 const snapshotFile = path.resolve(snapshotDir, 'snapshot.test.js.snap');
 
-beforeEach(() => cleanup(snapshotDir));
-afterAll(() => cleanup(snapshotDir));
+const SETUP_FILE_DIR = path.resolve(
+  __dirname,
+  '../snapshot-mock-fs-setup-file',
+);
+const setupFileSnapshotDir = path.resolve(
+  SETUP_FILE_DIR,
+  '__tests__/__snapshots__',
+);
+
+beforeEach(() => {
+  cleanup(snapshotDir);
+  cleanup(setupFileSnapshotDir);
+});
+afterAll(() => {
+  cleanup(snapshotDir);
+  cleanup(setupFileSnapshotDir);
+});
 
 test('store snapshot even if fs is mocked', () => {
   const {json, exitCode, stderr} = runJestJson(DIR, ['--ci=false']);
@@ -32,4 +47,18 @@ test('store snapshot even if fs is mocked', () => {
   "foo": "bar",
 }
 `);
+});
+
+test('matches a stored snapshot if a setup file mocks fs.existsSync', () => {
+  const firstRun = runJestJson(SETUP_FILE_DIR, ['--ci=false']);
+  expect(firstRun.exitCode).toBe(0);
+  expect(firstRun.json.snapshot.added).toBe(1);
+
+  const secondRun = runJestJson(SETUP_FILE_DIR, ['--ci=false']);
+  expect(secondRun.exitCode).toBe(0);
+  expect(secondRun.json.snapshot).toMatchObject({
+    added: 0,
+    matched: 1,
+    updated: 0,
+  });
 });

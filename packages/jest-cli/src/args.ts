@@ -34,6 +34,19 @@ export function check(argv: Config.Argv): true {
     }
   }
 
+  const changedFilesOptions = [
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ].filter(key => argv[key]);
+  if (changedFilesOptions.length > 1) {
+    throw new Error(
+      `${new Intl.ListFormat('en').format(
+        changedFilesOptions.map(key => `--${key}`),
+      )} were specified, only one is allowed.`,
+    );
+  }
+
   if (argv.onlyFailures && argv.watchAll) {
     throw new Error(
       'Both --onlyFailures and --watchAll were specified, only one is allowed.',
@@ -175,7 +188,8 @@ export const options: {[key: string]: Options} = {
   bail: {
     alias: 'b',
     description:
-      'Exit the test suite immediately after `n` number of failing tests.',
+      'Stop the run once `n` tests have failed. Jest checks this after ' +
+      'each test file, so all tests of a file still run.',
     type: 'boolean',
   },
   cache: {
@@ -507,7 +521,8 @@ export const options: {[key: string]: Options} = {
   openHandlesTimeout: {
     description:
       'Print a warning about probable open handles if Jest does not exit ' +
-      'cleanly after this number of milliseconds. `0` to disable.',
+      'cleanly after this number of milliseconds, and exit if it is still ' +
+      'running 10 seconds later. `0` to disable.',
     requiresArg: true,
     type: 'number',
   },

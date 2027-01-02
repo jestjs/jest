@@ -8,7 +8,7 @@
 import {tmpdir} from 'os';
 import * as path from 'path';
 import {cleanup, writeFiles} from '../Utils';
-import runJest from '../runJest';
+import runJest, {json as runWithJson} from '../runJest';
 
 const DIR = path.resolve(tmpdir(), 'log_heap_usage_test');
 
@@ -23,4 +23,17 @@ test('logs memory usage', () => {
 
   const {stderr} = runJest(DIR, ['--logHeapUsage']);
   expect(stderr).toMatch(/PASS\s__tests__\/a-banana.js.*\d MB heap size/);
+});
+
+test('adds memory usage to the JSON output', () => {
+  writeFiles(DIR, {
+    '__tests__/a-banana.js': "test('banana', () => expect(1).toBe(1));",
+    'package.json': JSON.stringify({jest: {testEnvironment: 'node'}}),
+  });
+
+  const {json} = runWithJson(DIR, ['--logHeapUsage']);
+  expect(json.testResults[0].memoryUsage).toBeGreaterThan(1_000_000);
+
+  const {json: jsonWithoutHeap} = runWithJson(DIR);
+  expect(jsonWithoutHeap.testResults[0]).not.toHaveProperty('memoryUsage');
 });

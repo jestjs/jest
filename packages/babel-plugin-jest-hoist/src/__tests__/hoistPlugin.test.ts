@@ -87,6 +87,52 @@ function addTemporaryVariable({types: t}: typeof babelCore): PluginObj {
   };
 }
 
+// Imports `jest` from `@jest/globals` under another name, for a file that
+// uses the global.
+function importJestObject({types: t}: typeof babelCore): PluginObj {
+  return {
+    visitor: {
+      Program(program) {
+        program.unshiftContainer(
+          'body',
+          t.importDeclaration(
+            [t.importSpecifier(t.identifier('_jest'), t.identifier('jest'))],
+            t.stringLiteral('@jest/globals'),
+          ),
+        );
+        program.traverse({
+          ReferencedIdentifier(id) {
+            if (id.node.name === 'jest') {
+              id.replaceWith(t.identifier('_jest'));
+            }
+          },
+        });
+        program.scope.crawl();
+      },
+    },
+  };
+}
+
+// Replaces a function with a copy that has the same body, after the hoist
+// plugin has seen the statements in it.
+function replaceFunctionWithCopy({types: t}: typeof babelCore): PluginObj {
+  const copies = new WeakSet<babelCore.types.Node>();
+  return {
+    visitor: {
+      FunctionDeclaration: {
+        exit(path) {
+          if (copies.has(path.node)) {
+            return;
+          }
+          const copy = t.cloneNode(path.node, false);
+          copies.add(copy);
+          path.replaceWith(copy);
+        },
+      },
+    },
+  };
+}
+
 // Declares the variable of a `for...of` loop in the loop body, as the
 // transform of `for...of` does for old targets.
 function declareLoopVariableInBody({types: t}: typeof babelCore): PluginObj {
@@ -209,6 +255,235 @@ function defineTests({
         snapshot: true,
       },
 
+      'call that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.file = 'c';
+              jest.mock(this.file, () => 1);
+            }
+          }
+        `),
+        error:
+          /`jest.mock` in a class static block is hoisted to the top of its own block. This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads `super` in a class static block': {
+        code: formatResult(`
+          class Setup extends Base {
+            static {
+              require('c');
+              jest.mock(super.file, () => 1);
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `super`/,
+      },
+      'conditional statement in a class static block that reads `this` in a function of another call':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                if (names.some(name => this.prefix === name)) jest.mock('c');
+              }
+            }
+          `),
+          error: /This statement cannot be hoisted: it uses `this`/,
+        },
+      'call that reads `this` in a block within a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              if (process.env.MOCK) {
+                this.file = 'c';
+                jest.mock(this.file, () => 1);
+              }
+            }
+          }
+        `),
+        error: /This call cannot be hoisted: it uses `this`/,
+      },
+      'call that reads a global in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock(require.resolve('c'), () => 1);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a switch case': {
+        code: formatResult(`
+          require('x');
+
+          switch (process.env.MOCK) {
+            case 'a':
+              jest.mock('a');
+              break;
+            default:
+              jest.mock('b', () => value);
+              const value = 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable used by a mock factory in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('x');
+              const value = 1;
+              jest.mock('a', () => value);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable in a switch case named as one outside of it': {
+        code: formatResult(`
+          const value = 1;
+          jest.mock('a', () => value);
+
+          switch (process.env.MOCK) {
+            default:
+              const value = 2;
+              jest.mock('b', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of a switch case read by a constant below the switch': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              var base = 1;
+          }
+
+          const value = {base};
+          jest.mock('a', () => value);
+        `),
+        error:
+          /reads `base`, which is declared in a `switch` case.\nThe constant is hoisted above the `switch`/,
+      },
+      'variable of a switch case read by a constant of the next case': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const base = 1;
+            case 'b':
+              jest.mock('a', () => value);
+              const value = base + 1;
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'variable of another switch case used by a mock factory': {
+        code: formatResult(`
+          switch (process.env.MOCK) {
+            case 'a':
+              const value = 1;
+              jest.mock('a', () => value);
+              break;
+            case 'b':
+              jest.mock('b', () => value);
+          }
+        `),
+        error: /Invalid variable access: value/,
+      },
+      'call that reads `this` in a function that it calls in a class static block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                require('c');
+                this.file = 'c';
+                jest.mock((() => this.file)(), () => 1);
+              }
+            }
+          `),
+          error: /This call cannot be hoisted: it uses `this`/,
+        },
+      'factory that reads `this` in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              jest.mock('c', () => this.mockValue);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional mock after a conditional mock that sets the value it reads':
+        {
+          code: formatResult(`
+          require('./c');
+
+          if ((process.env.MOCK = load())) jest.mock('./a', () => 1);
+          if (process.env.MOCK) jest.mock('./b', () => 2);
+        `),
+          formatResult,
+          snapshot: true,
+        },
+      'conditional statement in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              if (process.env.MOCK) jest.mock('c');
+              jest.mock('d');
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'conditional statement in a class static block that reads `this`': {
+        code: formatResult(`
+          class Setup {
+            static {
+              require('c');
+              this.useMock = true;
+              if (this.useMock) jest.mock('c');
+            }
+          }
+        `),
+        error: /This statement cannot be hoisted: it uses `this`/,
+      },
+      'conditional statement in a class static block that reads a variable of the block':
+        {
+          code: formatResult(`
+            class Setup {
+              static {
+                const useMock = load();
+                if (useMock) jest.mock('c');
+              }
+            }
+          `),
+          error: /it uses `useMock`, which is declared in the same block/,
+        },
+      'switch statement with other code in a class static block': {
+        code: formatResult(`
+          class Setup {
+            static {
+              switch (process.env.MOCK) {
+                case 'a':
+                  setup();
+                  jest.mock('a');
+              }
+            }
+          }
+        `),
+        error: /it holds other code than hoisted calls/,
+      },
       'required `jest` within `jest`': {
         code: formatResult(`
           const {jest} = require('@jest/globals');
@@ -216,6 +491,17 @@ function defineTests({
           jest.mock('some-module', () => {
             jest.requireActual('some-module');
           });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'constant of a factory when no call in the file is hoisted': {
+        code: formatResult(`
+          jest.mock('a', () => value).useFakeTimers();
+
+          const a = require('a');
+
+          const value = 1;
         `),
         formatResult,
         snapshot: true,
@@ -801,6 +1087,555 @@ function defineTests({
         formatResult,
         snapshot: true,
       },
+      'module name from a constant that reads a constant': {
+        code: formatResult(`
+          require('x');
+
+          const base = 'a';
+          const name = base + '.js';
+
+          jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a constant that reads a value without a constant': {
+        code: formatResult(`
+          const base = load();
+          const name = base;
+
+          jest.mock(name, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a constant that a factory uses and that reads a value without a constant':
+        {
+          code: formatResult(`
+            const base = load();
+            const name = base;
+
+            jest.mock('a', () => name);
+            jest.mock(name, () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+        },
+      'module name from a variable that is declared below the call': {
+        code: formatResult(`
+          function loop() {
+            jest.mock(mockName, () => mockName);
+            var mockName = step.value;
+          }
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `mockName`, which has no/,
+      },
+      'module name from a constant of its scope': {
+        code: formatResult(`
+          require('x');
+
+          const file = './a';
+          jest.mock(file, () => 1);
+          jest.mock((() => file)(), () => 2);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a parameter, a global and a function declaration': {
+        code: formatResult(`
+          function getName() {
+            return './a';
+          }
+
+          function setup(name) {
+            require('x');
+
+            jest.mock(name, () => 1);
+            jest.mock(process.env.MODULE, () => 2);
+            jest.mock(getName(), () => 3);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a loop variable and a `catch` parameter': {
+        code: formatResult(`
+          require('x');
+
+          for (const name of ['a', 'b']) jest.mock(name, () => 1);
+          for (let index = 0; index < 2; index++) {
+            jest.mock(String(index), () => 2);
+          }
+          try {
+            load();
+          } catch (error) {
+            jest.mock(error.file, () => 3);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a variable without a pure value': {
+        code: formatResult(`
+          require('x');
+
+          const file = load();
+          jest.mock(file, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `file`/,
+      },
+      'module name from an object that the code above the call fills': {
+        code: formatResult(`
+          const paths = {};
+          paths.a = './a';
+
+          jest.mock(paths.a, () => 1);
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `paths`, which the code above the call also uses/,
+      },
+      'module name from an array that the code above the call fills': {
+        code: formatResult(`
+          const list = [];
+          list.push('./a');
+
+          jest.mock(list[0], () => 1);
+        `),
+        error: /uses `list`, which the code above the call also uses/,
+      },
+      'module name from an object that only hoisted calls use above the call': {
+        code: formatResult(`
+          const paths = {a: './a', b: './b'};
+          jest.mock(paths.a, () => 1);
+
+          jest.mock(paths.b, () => 2);
+          paths.c = './c';
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name that reads a value that the code above the call sets': {
+        code: formatResult(`
+          process.env.FILE = './a';
+
+          jest.mock(process.env.FILE, () => 1);
+        `),
+        error:
+          /`jest.mock` is hoisted to the top of its block. This call cannot be hoisted: it uses `process.env.FILE`, which the code above it sets/,
+      },
+      'module name that reads a value that the code above the call sets in a block':
+        {
+          code: formatResult(`
+            const config = {};
+
+            describe('a', () => {
+              config.file = './a';
+              jest.mock(config.file, () => 1);
+            });
+          `),
+          error: /it uses `config.file`, which the code above it sets/,
+        },
+      'module name that reads an array that the code above the call fills with a method':
+        {
+          code: formatResult(`
+            const list = [];
+
+            describe('a', () => {
+              list.push('./a');
+              jest.mock(list[0], () => 1);
+            });
+          `),
+          error:
+            /it uses `list`, and the code above it calls a method of `list`/,
+        },
+      'module name that calls a method of an object that the code above the call uses':
+        {
+          code: formatResult(`
+            describe('a', () => {
+              fs.mkdirSync(path.resolve('b'));
+              jest.mock(path.join(__dirname, 'a'), () => 1);
+            });
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name that reads an object after a method call that does not change it':
+        {
+          code: formatResult(`
+            process.on('exit', handler);
+
+            jest.mock(process.platform === 'win32' ? './a' : './b', () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name from an object that a function declaration fills': {
+        code: formatResult(`
+          const paths = {};
+          fill();
+
+          jest.mock(paths.a, () => 1);
+
+          function fill() {
+            paths.a = './a';
+          }
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `paths`, which a function of the file changes/,
+      },
+      'module name that reads a value that a destructuring assignment above the call sets':
+        {
+          code: formatResult(`
+            ({file: process.env.FILE} = values);
+
+            jest.mock(process.env.FILE, () => 1);
+          `),
+          error: /it uses `process.env.FILE`, which the code above it sets/,
+        },
+      'module name that reads another value than the code above the call sets':
+        {
+          code: formatResult(`
+            process.env.OTHER = './b';
+
+            jest.mock(process.env.FILE, () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name from a function that reads a constant': {
+        code: formatResult(`
+          const base = './a';
+          function getName() {
+            return base;
+          }
+          require('./b');
+
+          jest.mock(getName(), () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a function in a constant that reads a constant': {
+        code: formatResult(`
+          const base = './a';
+          const getName = () => base;
+          require('./b');
+
+          jest.mock(getName(), () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a function that reads a value without a constant': {
+        code: formatResult(`
+          const base = load();
+          function getName() {
+            return base;
+          }
+
+          jest.mock(getName(), () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
+      },
+      'module name from a `var` of a block at the top of the file': {
+        code: formatResult(`
+          require('./b');
+          {
+            var name = './a';
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` of a statement at the top of the file': {
+        code: formatResult(`
+          if (condition) var name = './b';
+          jest.mock(name ?? './a', () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a parameter after a method call on it': {
+        code: formatResult(`
+          names.forEach(name => {
+            const mockName = name.split('/').pop();
+            jest.mock(name, () => mockName);
+          });
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an object that a function declaration fills with `Object.assign`':
+        {
+          code: formatResult(`
+            const paths = {};
+            fill();
+
+            jest.mock(paths.a, () => 1);
+
+            function fill() {
+              Object.assign(paths, {a: './a'});
+            }
+          `),
+          error: /uses `paths`, which a function of the file changes/,
+        },
+      'module name from an object that a callback in a function declaration fills':
+        {
+          code: formatResult(`
+            const paths = {};
+            fill();
+
+            jest.mock(paths.a, () => 1);
+
+            function fill() {
+              names.forEach(name => {
+                [paths.a] = [name];
+              });
+            }
+          `),
+          error: /uses `paths`, which a function of the file changes/,
+        },
+      'module name from a function in an object that reads a value without a constant':
+        {
+          code: formatResult(`
+            const base = load();
+            const helpers = {name: () => base};
+
+            jest.mock(helpers.name(), () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `base`, which has no/,
+        },
+      'module name from an array above a loop that holds other code': {
+        code: formatResult(`
+          const names = ['./a', './b'];
+
+          for (let index = 0; index < names.length; index++) {
+            log(index);
+            jest.mock(names[index], () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an object above an `if` that holds other code': {
+        code: formatResult(`
+          const paths = {};
+          paths.a = './a';
+
+          if (condition) {
+            log(paths.a);
+            jest.mock(paths.a, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an object that the code above fills, in a conditional statement without other code':
+        {
+          code: formatResult(`
+            const paths = {};
+            paths.a = './a';
+
+            if (condition) {
+              jest.mock(paths.a, () => 1);
+            }
+          `),
+          error: /it uses `paths`, which is declared in the same block/,
+        },
+      'module name from a constant above a conditional statement with braces': {
+        code: formatResult(`
+          require('./b');
+          const name = './a';
+
+          if (process.env.CI) {
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` that its block declares': {
+        code: formatResult(`
+          try {
+            require('./b');
+            var name = './a';
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` that its block assigns again': {
+        code: formatResult(`
+          try {
+            var name = './a';
+            name = './b';
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a `var` that reads a `const` of its block': {
+        code: formatResult(`
+          try {
+            const base = './a';
+            var name = base;
+            jest.mock(name, () => 1);
+          } catch {}
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a loop variable after its loop': {
+        code: formatResult(`
+          for (var name of names) {
+          }
+          jest.mock(name, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a `var` of a loop without braces': {
+        code: formatResult(`
+          for (var name of names) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a `var` that another block declares': {
+        code: formatResult(`
+          if (condition) {
+            var name = './a';
+          }
+          jest.mock(name, () => 1);
+        `),
+        error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+      },
+      'module name from a constant that reads a `var` that another block declares':
+        {
+          code: formatResult(`
+            if (condition) {
+              var base = './a';
+            }
+            const name = base;
+            jest.mock(name, () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+        },
+      'module name from a `var` of a block that holds the block of the call': {
+        code: formatResult(`
+          if (condition) {
+            var name = './a';
+            if (other) {
+              require('./b');
+              jest.mock(name, () => 1);
+            }
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a destructured constant whose default reads a value without a constant':
+        {
+          code: formatResult(`
+            const base = load();
+            const {name = base} = {};
+
+            jest.mock(name, () => 1);
+          `),
+          error: /The module name of `jest.mock\(\)` uses `name`, which has no/,
+        },
+      'module name from a destructured constant whose default reads a constant':
+        {
+          code: formatResult(`
+            require('./a');
+
+            const base = './a';
+            const {name = base} = {};
+
+            jest.mock(name, () => 1);
+          `),
+          formatResult,
+          snapshot: true,
+        },
+      'module name from a constant in a conditional statement': {
+        code: formatResult(`
+          require('./a');
+
+          const name = './a';
+          if (process.env.CI) jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from a constant of the block of a conditional statement': {
+        code: formatResult(`
+          require('./a');
+
+          if (process.env.CI) {
+            const name = './a';
+            jest.mock(name, () => 1);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an import': {
+        code: formatResult(`
+          import {name} from './names';
+
+          jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name from an import with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          import {name} from './names';
+
+          jest.mock(name, () => 1);
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `name`, which is imported/,
+      },
+      'module name from a lazy import with a type assertion': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          filename: path.resolve(__dirname, '../file.ts'),
+          plugins: [[pluginTransformCommonjs, {lazy: true}]],
+          presets: [presetTypescript],
+        },
+        code: formatResult(`
+          import {name} from 'names';
+
+          jest.mock(name as string, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'module name that calls an import with the CommonJS transform': {
+        babelOptions: commonjsOptions,
+        code: formatResult(`
+          import {join} from 'path';
+
+          jest.mock(join(__dirname, 'a'), () => 1);
+        `),
+        error:
+          /The module name of `jest.mock\(\)` uses `join`, which is imported/,
+      },
+      'module name from an import that the CommonJS transform loads lazily': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [[pluginTransformCommonjs, {lazy: true}]],
+        },
+        code: formatResult(`
+          import {name} from 'names';
+
+          jest.mock(name, () => 1);
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'variable of a `for` statement used by a mock factory': {
         code: formatResult(`
           for (var value = 1; ; ) break;
@@ -1265,6 +2100,48 @@ function defineTests({
         `),
         error: /it holds other code than hoisted calls/,
       },
+      'call on an import of `@jest/globals` that another plugin adds': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [importJestObject],
+        },
+        code: formatResult(`
+          require('x');
+
+          jest.mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call on the `jest` object of a namespace import behind `?.`': {
+        code: formatResult(`
+          import * as JestGlobals from '@jest/globals';
+          import a from 'a';
+
+          (JestGlobals?.jest).mock('a');
+        `),
+        formatResult,
+        snapshot: true,
+      },
+      'call and constant in a function that another plugin replaces': {
+        babelOptions: {
+          babelrc: false,
+          configFile: false,
+          plugins: [replaceFunctionWithCopy],
+        },
+        code: formatResult(`
+          function setup() {
+            require('x');
+
+            const value = 1;
+
+            jest.mock('a', () => value);
+          }
+        `),
+        formatResult,
+        snapshot: true,
+      },
       'conditional statement with a variable that another plugin adds for its test':
         {
           babelOptions: {
@@ -1319,7 +2196,7 @@ function defineTests({
               jest.mock(file, () => 1);
             }
           `),
-          error: /This call cannot be hoisted: it uses `file`/,
+          error: /The module name of `jest.mock\(\)` uses `file`/,
         },
       'conditional statement with a call that uses a variable of its own block in its factory':
         {
