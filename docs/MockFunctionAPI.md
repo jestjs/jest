@@ -138,9 +138,37 @@ For example: A mock function `f` that has been called twice, with the arguments 
 ['arg3', 'arg4'];
 ```
 
+### `mockFn.mock.invocationCallOrder`
+
+An array containing the call order indexes of the mock. Jest indexes the orders of mock calls throughout a test file (1-indexed), so while the array will be emptied when the mock is cleared, reset or restored, the count will not restart from `1`.
+
+```js
+const mockFnA = jest.fn();
+const mockFnB = jest.fn();
+const mockFnC = jest.fn();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [1, 3]
+mockFnB.mock.invocationCallOrder; // [2]
+mockFnC.mock.invocationCallOrder; // []
+
+jest.clearAllMocks();
+
+mockFnA();
+mockFnB();
+mockFnA();
+
+mockFnA.mock.invocationCallOrder; // [4, 6]
+mockFnB.mock.invocationCallOrder; // [5]
+mockFnC.mock.invocationCallOrder; // []
+```
+
 ### `mockFn.mockClear()`
 
-Clears all information stored in the [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts) and [`mockFn.mock.results`](#mockfnmockresults) arrays. Often this is useful when you want to clean up a mocks usage data between two assertions.
+Clears all information stored in [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts), [`mockFn.mock.invocationCallOrder`](#mockfnmockinvocationcallorder), [`mockFn.mock.lastCall`](#mockfnmocklastcall) and [`mockFn.mock.results`](#mockfnmockresults). Often this is useful when you want to clean up a mocks usage data between two assertions.
 
 The [`clearMocks`](configuration#clearmocks-boolean) configuration option is available to clear mocks automatically before each tests.
 
@@ -152,13 +180,29 @@ Beware that `mockFn.mockClear()` will replace `mockFn.mock`, not just reset the 
 
 ### `mockFn.mockReset()`
 
-Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also replaces the mock implementation with an empty function, returning `undefined`.
+Does everything that [`mockFn.mockClear()`](#mockfnmockclear) does, and also returns the mock to its initial implementation:
+
+- `jest.fn(implementation)` calls `implementation` again.
+- `jest.fn()` returns `undefined`, even if it got an implementation later, as in `jest.fn().mockReturnValue('value')`.
+- A mock created with `jest.spyOn()` calls the original method again. It still records its calls, unlike after [`mockFn.mockRestore()`](#mockfnmockrestore).
+
+This also removes values that were queued with methods like `mockReturnValueOnce` and not used.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+
+mockFn.mockReturnValue('changed');
+mockFn(); // 'changed'
+
+mockFn.mockReset();
+mockFn(); // 'initial'
+```
 
 The [`resetMocks`](configuration#resetmocks-boolean) configuration option is available to reset mocks automatically before each test.
 
 ### `mockFn.mockRestore()`
 
-Does everything that [`mockFn.mockReset()`](#mockfnmockreset) does, and also restores the original (non-mocked) implementation.
+Does everything that [`mockFn.mockReset()`](#mockfnmockreset) does, and also puts the original method back in place of a mock created with `jest.spyOn()`.
 
 This is useful when you want to mock functions in certain test cases and restore the original implementation in others.
 
@@ -176,7 +220,7 @@ Accepts a function that should be used as the implementation of the mock. The mo
 
 :::tip
 
-`jest.fn(implementation)` is a shorthand for `jest.fn().mockImplementation(implementation)`.
+`jest.fn(implementation)` is a shorthand for `jest.fn().mockImplementation(implementation)`, except that [`mockFn.mockReset()`](#mockfnmockreset) keeps an implementation passed to `jest.fn()`.
 
 :::
 

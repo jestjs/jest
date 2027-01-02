@@ -8,16 +8,29 @@
 import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
-import type {AggregatedResult} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import {deprecationEntries} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
 import parseValidArgv from './parseValidArgv';
+import readResultsAndExit from './readResultsAndExit';
 import takeBailCount from './takeBailCount';
 
 export async function run(
+  maybeArgv?: Array<string>,
+  project?: string,
+): Promise<void> {
+  return runAndExit(false, maybeArgv, project);
+}
+
+/** @internal */
+export async function runFromBin(): Promise<void> {
+  return runAndExit(true);
+}
+
+async function runAndExit(
+  ownsProcess: boolean,
   maybeArgv?: Array<string>,
   project?: string,
 ): Promise<void> {
@@ -28,7 +41,7 @@ export async function run(
 
     core = require('@jest/core') as typeof import('@jest/core');
     const {results, globalConfig} = await core.runCLI(argv, projects);
-    readResultsAndExit(results, globalConfig);
+    readResultsAndExit(results, globalConfig, ownsProcess);
   } catch (error: any) {
     if (!core?.isPrintedError(error)) {
       clearLine(process.stderr);
@@ -80,9 +93,8 @@ export async function buildArgv(
 ): Promise<Config.Argv> {
   const rawArgv: Array<string> = maybeArgv || process.argv.slice(2);
   const {args: argvWithoutCount, bail, error} = takeBailCount(rawArgv);
-  const argv: Config.Argv =
-    (error ? null : parseValidArgv(argvWithoutCount)) ??
-    (await parseWithYargs(argvWithoutCount, error));
+  let argv = error ? null : parseValidArgv(argvWithoutCount);
+  argv ??= await parseWithYargs(argvWithoutCount, error);
 
   // Not after `--no-bail`.
   if (bail !== undefined && argv.bail) {
@@ -137,50 +149,4 @@ const getProjectListFromCLIArgs = (argv: Config.Argv, project?: string) => {
   }
 
   return projects;
-};
-
-const readResultsAndExit = (
-  result: AggregatedResult | null,
-  globalConfig: Config.GlobalConfig,
-) => {
-  const code = !result || result.success ? 0 : globalConfig.testFailureExitCode;
-
-  // Only exit if needed
-  process.on('exit', () => {
-    if (typeof code === 'number' && code !== 0) {
-      process.exitCode = code;
-    }
-  });
-
-  if (globalConfig.forceExit) {
-    if (!globalConfig.detectOpenHandles) {
-      console.warn(
-        `${chalk.bold(
-          'Force exiting Jest: ',
-        )}Have you considered using \`--detectOpenHandles\` to detect ` +
-          'async operations that kept running after all tests finished?',
-      );
-    }
-
-    exit(code);
-  } else if (
-    !globalConfig.detectOpenHandles &&
-    globalConfig.openHandlesTimeout !== 0
-  ) {
-    const timeout = globalConfig.openHandlesTimeout;
-    setTimeout(() => {
-      console.warn(
-        chalk.yellow.bold(
-          `Jest did not exit ${
-            timeout === 1000 ? 'one second' : `${timeout / 1000} seconds`
-          } after the test run has completed.\n\n'`,
-        ) +
-          chalk.yellow(
-            'This usually means that there are asynchronous operations that ' +
-              "weren't stopped in your tests. Consider running Jest with " +
-              '`--detectOpenHandles` to troubleshoot this issue.',
-          ),
-      );
-    }, timeout).unref();
-  }
 };

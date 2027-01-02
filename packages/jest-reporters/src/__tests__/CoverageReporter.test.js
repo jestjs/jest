@@ -1280,6 +1280,21 @@ describe('onRunComplete', () => {
     expect(testReporter.getLastError()).toBeUndefined();
   });
 
+  test('falls back to `text-summary` without changing the config', async () => {
+    istanbulReports.create.mockClear();
+    const globalConfig = {coverageReporters: []};
+    const testReporter = new CoverageReporter(globalConfig);
+
+    await testReporter.onRunComplete(new Set(), mockAggResults);
+
+    expect(istanbulReports.create).toHaveBeenCalledTimes(1);
+    expect(istanbulReports.create).toHaveBeenCalledWith(
+      'text-summary',
+      expect.anything(),
+    );
+    expect(globalConfig).toEqual({coverageReporters: []});
+  });
+
   test('collects untested files from project-level collectCoverageFrom', async () => {
     const testReporter = new CoverageReporter(
       {
