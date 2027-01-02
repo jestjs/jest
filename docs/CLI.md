@@ -324,7 +324,9 @@ Alias: `-f`. Run tests that failed in the previous execution.
 
 ### `--openHandlesTimeout=<milliseconds>`
 
-When `--detectOpenHandles` and `--forceExit` are _disabled_, Jest will print a warning if the process has not exited cleanly after this number of milliseconds. A value of `0` disables the warning. Defaults to `1000`.
+When `--detectOpenHandles` and `--forceExit` are _disabled_, Jest will print a warning if the process has not exited cleanly after this number of milliseconds. If the process is still running 10 seconds after the warning, Jest exits with the exit code of the test run. A value of `0` disables both the warning and the exit, and the maximum is `2147483647`. Defaults to `1000`.
+
+Jest only exits this way when it was started with the `jest` command. If a script calls `run()` from `jest` or `jest-cli`, Jest prints the warning and leaves the process to that script.
 
 ### `--outputFile=<filename>`
 
