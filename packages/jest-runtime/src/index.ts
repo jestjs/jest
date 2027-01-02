@@ -142,6 +142,8 @@ const getModuleNameMapper = (config: Config.ProjectConfig) => {
   return null;
 };
 
+export {copyCoverage};
+
 export default class Runtime {
   private readonly fileCache: FileCache;
   private readonly _config: Config.ProjectConfig;
