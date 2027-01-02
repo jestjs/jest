@@ -1086,6 +1086,28 @@ describe('prettyFormat()', () => {
         ].join('\n'),
       );
     });
+
+    it('applies to objects', () => {
+      const val = {a: 1, b: 2, c: 3, d: 4, e: 5, f: 6};
+      expect(prettyFormat(val, {maxWidth: 5})).toEqual(
+        [
+          'Object {',
+          '  "a": 1,',
+          '  "b": 2,',
+          '  "c": 3,',
+          '  "d": 4,',
+          '  "e": 5,',
+          '  …',
+          '}',
+        ].join('\n'),
+      );
+      expect(prettyFormat(val, {maxWidth: 0})).toEqual(
+        ['Object {', '  …', '}'].join('\n'),
+      );
+      expect(prettyFormat({a: 1}, {maxWidth: 1})).toEqual(
+        ['Object {', '  "a": 1,', '}'].join('\n'),
+      );
+    });
   });
 
   it('can customize the max depth', () => {
