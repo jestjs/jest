@@ -97,6 +97,7 @@ export const initialOptions: Required<Config.InitialOptions> = {
   logHeapUsage: true,
   maxConcurrency: 5,
   maxWorkers: '50%',
+  mockResolver: '<rootDir>/mockResolver.js',
   moduleDirectories: ['node_modules'],
   moduleFileExtensions: [
     'js',
@@ -271,6 +272,7 @@ export const initialProjectOptions: Required<Config.InitialProjectOptions> = {
   },
   id: 'string',
   injectGlobals: true,
+  mockResolver: '<rootDir>/mockResolver.js',
   moduleDirectories: ['node_modules'],
   moduleFileExtensions: [
     'js',

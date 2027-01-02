@@ -310,6 +310,35 @@ describe('HasteMap', () => {
     expect(hasteMap1.getCacheFilePath()).not.toBe(hasteMap2.getCacheFilePath());
   });
 
+  it('creates different cache file paths when the mock resolver changes', async () => {
+    jest.resetModules();
+    const HasteMap = require('../').default;
+    const mockResolver = require.resolve('./__fixtures__/mockResolver.js');
+    const config = {...defaultConfig, mockResolver};
+    mockFs[mockResolver] = '// version 1';
+    const hasteMap1 = await HasteMap.create(config);
+    mockFs[mockResolver] = '// version 2';
+    const hasteMap2 = await HasteMap.create(config);
+    expect(hasteMap1.getCacheFilePath()).not.toBe(hasteMap2.getCacheFilePath());
+  });
+
+  it('creates different cache file paths when the mock resolver moves', async () => {
+    jest.resetModules();
+    const HasteMap = require('../').default;
+    const createHasteMap = mockResolver => {
+      jest.doMock(
+        mockResolver,
+        () => jest.requireActual('./__fixtures__/mockResolver.js'),
+        {virtual: true},
+      );
+      mockFs[mockResolver] = '// same source';
+      return HasteMap.create({...defaultConfig, mockResolver});
+    };
+    const hasteMap1 = await createHasteMap('/project/mockResolver.js');
+    const hasteMap2 = await createHasteMap('/project/config/mockResolver.js');
+    expect(hasteMap1.getCacheFilePath()).not.toBe(hasteMap2.getCacheFilePath());
+  });
+
   it('creates different cache file paths for different projects', async () => {
     jest.resetModules();
     const HasteMap = require('../').default;
@@ -981,6 +1010,31 @@ describe('HasteMap', () => {
 
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('duplicate manual mock found: subdir/x'),
+    );
+  });
+
+  it('takes the names of mocks from the mock resolver', async () => {
+    const mockResolver = require.resolve('./__fixtures__/mockResolver.js');
+    mockFs[mockResolver] = '// resolver';
+    mockFs[path.join('/', 'project', 'fruits', 'Pear.mock.js')] = '// Pear';
+    mockFs[path.join('/', 'project', 'fruits', 'packages', 'react.js')] =
+      '// React';
+    mockFs[path.join('/', 'project', 'vegetables', 'packages', 'react.js')] =
+      '// React too';
+
+    const {__hasteMapForTest: data} = await (
+      await HasteMap.create({
+        ...defaultConfig,
+        hasteImplModulePath: undefined,
+        mockResolver,
+        mocksPattern: '__mocks__',
+      })
+    ).build();
+
+    expect(data.mocks.keys().toArray()).toEqual(['react']);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('duplicate manual mock found: react'),
     );
   });
 

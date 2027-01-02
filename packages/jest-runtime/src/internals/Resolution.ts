@@ -230,7 +230,8 @@ export class Resolution {
   }
 
   // Resolves the manual mock module path from a (potentially aliased) module
-  // name. Covers three shapes:
+  // name. The locations below are the defaults, a `mockResolver` can choose
+  // others. Covers three shapes:
   //
   // A. Core module specifier i.e. ['fs', 'node:fs']:
   //    Normalize then check for a root manual mock '<rootDir>/__mocks__/'.
@@ -308,12 +309,8 @@ export class Resolution {
       (mode === 'cjs'
         ? this.resolveCjs(from, moduleName)
         : this.resolveEsm(from, moduleName));
-    const sibling = path.join(
-      path.dirname(modulePath),
-      '__mocks__',
-      path.basename(modulePath),
-    );
-    return fs.existsSync(sibling) ? sibling : null;
+    const mockPath = this.resolver.resolveMockPath(modulePath);
+    return mockPath !== null && fs.existsSync(mockPath) ? mockPath : null;
   }
 
   resolveCjsStub(

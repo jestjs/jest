@@ -6,9 +6,10 @@
  */
 
 import * as path from 'node:path';
+import type {MockResolver} from 'jest-util';
 import type {JestWorkerFarm} from 'jest-worker';
 import H from '../constants';
-import getMockName, {getAdjacentModulePath} from '../getMockName';
+import {getAdjacentModulePath, resolveMockName} from '../getMockName';
 import type {
   FileData,
   InternalHasteMap,
@@ -48,6 +49,7 @@ type FileProcessorOptions = {
   computeSha1: boolean;
   dependencyExtractor: string | null;
   hasteImplModulePath?: string;
+  mockResolver?: MockResolver;
   mocksPattern: RegExp | null;
   platforms: Array<string>;
   retainAllFiles: boolean;
@@ -223,11 +225,8 @@ export class FileProcessor {
       return null;
     }
 
-    if (
-      this._options.mocksPattern &&
-      this._options.mocksPattern.test(filePath)
-    ) {
-      const mockPath = getMockName(filePath);
+    const mockPath = resolveMockName(filePath, this._options);
+    if (mockPath !== null) {
       const existingMockPath = mocks.get(mockPath);
 
       if (existingMockPath) {
@@ -236,6 +235,7 @@ export class FileProcessor {
           // A path-based require finds each mock through the module it sits next
           // to. A bare name gets only one of them.
           const bothMocksAreAdjacent =
+            !this._options.mockResolver &&
             this._isAdjacentMock(hasteMap, existingMockPath) &&
             this._isAdjacentMock(hasteMap, secondMockPath);
 

@@ -552,6 +552,30 @@ describe('ChangeQueue', () => {
     });
   });
 
+  it('drops a deleted mock that a mock resolver named', async () => {
+    const mockPath = path.join('mocks', 'react.js');
+    const hasteMap = createEmptyMap();
+    hasteMap.files.set(mockPath, ['', 1000, 42, 1, '', null]);
+    hasteMap.mocks.set('react', mockPath);
+    const callbacks = makeCallbacks({
+      mockResolver: {
+        modulePathForConsistencyCheck: '',
+        resolveMockPath: () => null,
+        resolveModulePath: () => 'react',
+      },
+    });
+
+    const queue = new ChangeQueue(hasteMap, ['js'], callbacks);
+    queue.start();
+    queue.onChange('delete', mockPath, ROOT, undefined);
+    await Promise.resolve();
+    jest.advanceTimersByTime(INTERVAL);
+    queue.stop();
+
+    const [event] = jest.mocked(callbacks.emit).mock.calls[0];
+    expect(event.moduleMap.getMockModule('react')).toBeUndefined();
+  });
+
   it('stop() clears the interval so no further emissions occur', async () => {
     const hasteMap = createEmptyMap();
     const callbacks = makeCallbacks();

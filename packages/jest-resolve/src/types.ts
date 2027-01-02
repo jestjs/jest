@@ -9,6 +9,7 @@ export type ResolverConfig = {
   defaultPlatform?: string | null;
   extensions: Array<string>;
   hasCoreModules: boolean;
+  mockResolver?: string | null;
   moduleDirectories: Array<string>;
   moduleNameMapper?: Array<ModuleNameMapperConfig> | null;
   modulePaths?: Array<string>;

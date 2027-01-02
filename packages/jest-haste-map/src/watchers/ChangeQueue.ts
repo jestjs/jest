@@ -8,11 +8,11 @@
 import * as path from 'node:path';
 import * as fs from 'graceful-fs';
 import type {Stats} from 'graceful-fs';
-import {invariant} from 'jest-util';
+import {type MockResolver, invariant} from 'jest-util';
 import HasteFS from '../HasteFS';
 import HasteModuleMap from '../ModuleMap';
 import H from '../constants';
-import getMockName from '../getMockName';
+import {resolveMockName} from '../getMockName';
 import * as fastPath from '../lib/fast_path';
 import getPlatformExtension from '../lib/getPlatformExtension';
 import normalizePathSep from '../lib/normalizePathSep';
@@ -32,6 +32,7 @@ export type Callbacks = {
   hasListeners: () => boolean;
   ignore: (filePath: string) => boolean;
   ignoreInCrawl: (filePath: string) => boolean;
+  mockResolver?: MockResolver;
   mocksPattern: RegExp | null;
   onError: (error: Error) => void;
   platforms: Array<string>;
@@ -260,11 +261,9 @@ export class ChangeQueue {
       }
     }
 
-    if (
-      this._callbacks.mocksPattern &&
-      this._callbacks.mocksPattern.test(filePath)
-    ) {
-      this._removeMock(getMockName(filePath), relativeFilePath);
+    const mockName = resolveMockName(filePath, this._callbacks);
+    if (mockName !== null) {
+      this._removeMock(mockName, relativeFilePath);
     }
 
     this._callbacks.recoverDuplicates(

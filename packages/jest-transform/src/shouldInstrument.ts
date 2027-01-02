@@ -8,7 +8,11 @@
 import * as path from 'node:path';
 import type {Config} from '@jest/types';
 import {escapePathForRegex} from 'jest-regex-util';
-import {globsToMatcher, replacePathSepForGlob} from 'jest-util';
+import {
+  globsToMatcher,
+  loadMockResolver,
+  replacePathSepForGlob,
+} from 'jest-util';
 import type {ShouldInstrumentOptions} from './types';
 
 const MOCKS_PATTERN = new RegExp(
@@ -28,6 +32,11 @@ const getRegex = (regexStr: string) => {
 
   return regex;
 };
+
+const isManualMock = (filename: string, config: Config.ProjectConfig) =>
+  config.mockResolver
+    ? loadMockResolver(config.mockResolver).resolveModulePath(filename) !== null
+    : MOCKS_PATTERN.test(filename);
 
 export default function shouldInstrument(
   filename: string,
@@ -87,7 +96,7 @@ export default function shouldInstrument(
     config.globalTeardown === filename ||
     config.setupFiles.includes(filename) ||
     config.setupFilesAfterEnv.includes(filename) ||
-    MOCKS_PATTERN.test(filename)
+    isManualMock(filename, config)
   ) {
     return false;
   }

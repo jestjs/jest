@@ -1,0 +1,12 @@
+{
+  "jest": {
+    "mockResolver": "<rootDir>/mockResolver.js",
+    "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/src/$1"
+    },
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/__tests__/*.js"
+    ]
+  }
+}

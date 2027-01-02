@@ -220,6 +220,7 @@ const groupOptions = (
     haste: options.haste,
     id: options.id,
     injectGlobals: options.injectGlobals,
+    mockResolver: options.mockResolver,
     moduleDirectories: options.moduleDirectories,
     moduleFileExtensions: options.moduleFileExtensions,
     moduleNameMapper: options.moduleNameMapper,
