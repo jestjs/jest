@@ -222,6 +222,15 @@ jest --testMatch '<rootDir>/src/**/*.test.js'
 
 `column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
 
+### `jest-jasmine2` is deprecated
+
+Jest now warns when a config sets `testRunner` to `jasmine2` or `jest-jasmine2`, and Jest 32 will remove that runner. Remove the option to use `jest-circus`, which has been the default since Jest 27, and replace what only `jest-jasmine2` has:
+
+- Use `jest.fn()` and `jest.spyOn()` instead of `jasmine.createSpy()` and `spyOn()`.
+- Use `expect.any()`, `expect.objectContaining()` and so on instead of their `jasmine` versions.
+- Throw an error instead of calling `fail()`.
+- `after*` hooks run in the order they are defined, not in reverse.
+
 ### `expect.assertions` in concurrent tests
 
 With `jest-circus`, every `test.concurrent` test has its own assertion count for `expect.assertions()` and `expect.hasAssertions()`. In Jest 30, tests that ran at the same time shared one count, so a concurrent test that calls `expect.hasAssertions()` but makes no assertion could pass. It now fails.

@@ -109,6 +109,14 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+const logDeprecation = (message: string) => {
+  logValidationWarning(
+    `${BULLET}Deprecation Warning`,
+    message,
+    DOCUMENTATION_NOTE,
+  );
+};
+
 // `jest-cli` checks the flags, but only the config knows its own `watchAll`.
 function verifyWatchAllConflicts(
   options: Config.InitialOptions,
@@ -763,17 +771,27 @@ export default async function normalize(
     options.testRunner === 'jest-circus/runner'
   ) {
     options.testRunner = require.resolve('jest-circus/runner');
-  } else if (options.testRunner === 'jasmine2') {
-    try {
-      options.testRunner = require.resolve('jest-jasmine2');
-    } catch (error: any) {
-      if (error.code === 'MODULE_NOT_FOUND') {
-        throw createConfigError(
-          'jest-jasmine is no longer shipped by default with Jest, you need to install it explicitly or provide an absolute path to Jest',
-        );
-      }
+  } else if (
+    options.testRunner === 'jasmine2' ||
+    options.testRunner === 'jest-jasmine2'
+  ) {
+    logDeprecation(
+      `  Test runner ${chalk.bold('"jest-jasmine2"')} is deprecated and will be removed in Jest 32.\n` +
+        `  Remove the ${chalk.bold('"testRunner"')} option to use the default runner, ${chalk.bold('"jest-circus"')}.`,
+    );
+    // The package name is resolved from the project, like any other runner.
+    if (options.testRunner === 'jasmine2') {
+      try {
+        options.testRunner = require.resolve('jest-jasmine2');
+      } catch (error: any) {
+        if (error.code === 'MODULE_NOT_FOUND') {
+          throw createConfigError(
+            'jest-jasmine is no longer shipped by default with Jest, you need to install it explicitly or provide an absolute path to Jest',
+          );
+        }
 
-      throw error;
+        throw error;
+      }
     }
   }
 
