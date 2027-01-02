@@ -371,6 +371,23 @@ describe('toThrow', () => {
         );
       });
 
+      test('compares a shared boxed value like its primitive', () => {
+        class HttpStatus extends Number {}
+        const status = new HttpStatus(503);
+        const fail = () => {
+          throw new Error('request failed', {
+            cause: {initial: status, retry: status},
+          });
+        };
+
+        jestExpect(fail).toThrow(
+          new Error('request failed', {cause: {initial: 503, retry: 503}}),
+        );
+        jestExpect(fail).not.toThrow(
+          new Error('request failed', {cause: {initial: 503}}),
+        );
+      });
+
       test('does not match a missing cause field that shares its value', () => {
         const timeout = {code: 'TIMEOUT'};
         jestExpect(() => {
@@ -560,6 +577,21 @@ describe('toThrow', () => {
           /Received message and cause: .*initial.*TIMEOUT.*retry.*\[Same as initial\]/,
         );
         expect(reads).toBe(1);
+      });
+
+      test('prints an error whose toJSON returns null', () => {
+        const error = Object.assign(
+          new Error('request failed', {cause: errorA}),
+          {
+            toJSON: () => null,
+          },
+        );
+
+        expect(() =>
+          jestExpect(() => {
+            throw error;
+          }).toThrow(new Error('request failed')),
+        ).toThrow(/Received message and cause: .*null/);
       });
 
       test('prints the circular cause in the received error', () => {

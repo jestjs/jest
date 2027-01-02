@@ -588,7 +588,7 @@ function createMessageAndCause(error: Error, values: Map<string, number>) {
   }
 
   const causes: SerializedCauses = new Map();
-  const seen = new Map<object, number | undefined>();
+  const seen = new Map<object, unknown>();
 
   // Compare by value even when only one side shares an object. A node's key
   // contains its children's IDs, so it never expands an entire subtree.
@@ -607,15 +607,17 @@ function createMessageAndCause(error: Error, values: Map<string, number>) {
       if (isObject(value)) {
         // A field can point back to an object copied by buildSerializeError.
         const child = causes.get(value)?.copy ?? value;
-        const id = seen.has(child) ? seen.get(child) : visit(child);
-        // Arrays also get their own ID, so a tuple cannot be a literal field.
-        return id === undefined ? undefined : [id];
+        if (!seen.has(child)) visit(child);
+        return seen.get(child);
       }
       return value;
     });
     const id = values.get(key) ?? values.size;
     values.set(key, id);
-    seen.set(node, id);
+    // Inline boxed primitives so they compare like their literal values.
+    // Arrays get their own ID, so a tuple cannot be a literal field.
+    const primitive = key && key[0] !== '{' && key[0] !== '[';
+    seen.set(node, primitive ? JSON.parse(key) : [id]);
     return id;
   }
 
