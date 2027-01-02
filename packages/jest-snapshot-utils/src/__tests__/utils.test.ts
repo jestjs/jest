@@ -96,6 +96,37 @@ test('saveSnapshotFile() works with \r', () => {
   );
 });
 
+test('saveSnapshotFile() sorts numbers in keys by their value', () => {
+  const filename = path.join(__dirname, 'sorted.snap');
+  const writeFileSync = jest.mocked(fs.writeFileSync);
+  const keys = [
+    'handles 10 items 1',
+    'renders 10',
+    'renders 2',
+    'handles 2 items 1',
+    'renders 1',
+  ];
+
+  writeFileSync.mockReset();
+  saveSnapshotFile(
+    Object.fromEntries(keys.map(key => [key, 'value'])),
+    filename,
+  );
+
+  const written = String(writeFileSync.mock.calls[0][1]);
+  const writtenKeys = written
+    .matchAll(/exports\[`(.+)`\]/g)
+    .map(match => match[1])
+    .toArray();
+  expect(writtenKeys).toEqual([
+    'handles 2 items 1',
+    'handles 10 items 1',
+    'renders 1',
+    'renders 2',
+    'renders 10',
+  ]);
+});
+
 test('getSnapshotData() throws when no snapshot version', () => {
   const filename = path.join(__dirname, 'old-snapshot.snap');
   jest
@@ -193,6 +224,69 @@ test('getSnapshotData() does not throw for when updating', () => {
   const update = 'all';
 
   expect(() => getSnapshotData(filename, update)).not.toThrow();
+});
+
+describe('getSnapshotData() with a broken file', () => {
+  const filename = path.join(__dirname, 'broken.snap');
+  const mockContents = (header: string) =>
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(`${header}\n\nexports[\`myKey\`] = \`<div>`);
+
+  test.each(['new', 'none'] as const)('throws for %s', update => {
+    mockContents(
+      `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`,
+    );
+
+    expect(() => getSnapshotData(filename, update)).toThrow(
+      expect.objectContaining({
+        cause: expect.objectContaining({name: 'SyntaxError'}),
+        message: expect.stringContaining(
+          `Cannot read the snapshot file ${filename}: `,
+        ),
+      }),
+    );
+  });
+
+  test.each([null, undefined, 'text'])('throws if it throws %p', value => {
+    jest
+      .mocked(fs.readFileSync)
+      .mockReturnValue(
+        `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}\n\nthrow ${JSON.stringify(value)}`,
+      );
+
+    expect(() => getSnapshotData(filename, 'new')).toThrow(
+      `Cannot read the snapshot file ${filename}: ${value}\n`,
+    );
+  });
+
+  test('replaces it when updating', () => {
+    mockContents(
+      `// Jest Snapshot v${SNAPSHOT_VERSION}, ${SNAPSHOT_GUIDE_LINK}`,
+    );
+
+    expect(getSnapshotData(filename, 'all').data).toEqual({});
+  });
+
+  test.each(['all', 'new', 'none'] as const)(
+    'throws for %s if the file cannot be read',
+    update => {
+      const error = new Error('EACCES: permission denied');
+      jest.mocked(fs.readFileSync).mockImplementationOnce(() => {
+        throw error;
+      });
+
+      expect(() => getSnapshotData(filename, update)).toThrow(error);
+    },
+  );
+
+  test('reports a newer version first', () => {
+    mockContents(`// Jest Snapshot v2, ${SNAPSHOT_GUIDE_LINK}`);
+
+    expect(() => getSnapshotData(filename, 'none')).toThrow(
+      'Outdated Jest version',
+    );
+  });
 });
 
 test('getSnapshotData() marks invalid snapshot dirty when updating', () => {

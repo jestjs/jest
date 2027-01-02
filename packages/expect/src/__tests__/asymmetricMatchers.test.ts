@@ -113,6 +113,24 @@ test('Any throws when called with empty constructor', () => {
   );
 });
 
+test('Any throws a clear error for a function without a prototype', () => {
+  const message =
+    'any() expects to be passed a constructor function. Please pass one or use anything() to match any object.';
+  const arrow = () => {};
+  const method = {method() {}}.method;
+  for (const sample of [arrow, method, arrow.bind(null), 42]) {
+    jestExpect(() => any(sample).asymmetricMatch({})).toThrow(message);
+    jestExpect(() => jestExpect({}).toEqual(any(sample))).toThrow(message);
+  }
+});
+
+test('Any still matches instances of a bound class', () => {
+  class Foo {}
+  const BoundFoo = Foo.bind(null);
+  jestExpect(any(BoundFoo).asymmetricMatch(new Foo())).toBe(true);
+  jestExpect(any(BoundFoo).asymmetricMatch({})).toBe(false);
+});
+
 test('Anything matches any type', () => {
   for (const test of [
     anything().asymmetricMatch('jest'),
@@ -248,6 +266,34 @@ test('ObjectContaining throws for non-objects', () => {
   );
 });
 
+test('ObjectContaining throws for null', () => {
+  // Like any other non-object sample, null throws whatever is received; before,
+  // a received non-object such as 'x' returned false without an error.
+  for (const received of [{}, 'x', 1, null, undefined]) {
+    // @ts-expect-error: Testing runtime error
+    jestExpect(() => objectContaining(null).asymmetricMatch(received)).toThrow(
+      "You must provide an object to ObjectContaining, not 'null'.",
+    );
+    jestExpect(() =>
+      // @ts-expect-error: Testing runtime error
+      objectNotContaining(null).asymmetricMatch(received),
+    ).toThrow("You must provide an object to ObjectNotContaining, not 'null'.");
+  }
+});
+
+test('ObjectContaining and ObjectNotContaining compare the properties of functions', () => {
+  const fn = Object.assign(() => {}, {foo: 'foo'});
+  const Class = Object.assign(class {}, {foo: 'foo'});
+
+  for (const value of [fn, Class]) {
+    jestExpect(value).toEqual(objectContaining({foo: 'foo'}));
+    jestExpect(value).not.toEqual(objectContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectContaining({bar: 'foo'}));
+    jestExpect(value).toEqual(objectNotContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectNotContaining({foo: 'foo'}));
+  }
+});
+
 test('ObjectContaining does not match when non-objects are passed to the expect function as arguments', () => {
   for (const test of [
     objectContaining({}).asymmetricMatch('jest'),
@@ -340,6 +386,13 @@ test('ObjectNotContaining throws for non-objects', () => {
   }).toThrow(
     "You must provide an object to ObjectNotContaining, not 'number'.",
   );
+});
+
+test('ObjectNotContaining throws for null', () => {
+  jestExpect(() => {
+    // @ts-expect-error: Testing runtime error
+    objectNotContaining(null).asymmetricMatch({});
+  }).toThrow("You must provide an object to ObjectNotContaining, not 'null'.");
 });
 
 test('StringContaining matches string against string', () => {

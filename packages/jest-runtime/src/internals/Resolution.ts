@@ -27,13 +27,14 @@ export class Resolution {
   private readonly internalResolveOptions: ResolveModuleConfig;
   private readonly extensionsToTreatAsEsm: ReadonlyArray<string>;
   private readonly manualMockCache = new Map<string, string | null>();
+  private readonly pathsResolvedForCjs = new Map<string, Set<string>>();
   private cjsLookups: ModuleLookups;
   private esmLookups: ModuleLookups;
   private internalLookups: ModuleLookups;
 
   constructor(
     resolver: Resolver,
-    envExportConditions: ReadonlyArray<string>,
+    envExportConditions: ReadonlyArray<string> | undefined,
     extensionsToTreatAsEsm: ReadonlyArray<string>,
   ) {
     this.resolver = resolver;
@@ -44,13 +45,20 @@ export class Resolution {
         // that way. Claiming it otherwise resolves dual packages to their ESM
         // entry point, which we then cannot execute.
         ...(supportsSyncEvaluate ? ['module-sync'] : []),
-        'node',
+        // Environments that declare their own export conditions decide whether
+        // `node` applies (jest-environment-node does, jsdom does not).
+        ...(envExportConditions === undefined ? ['node'] : []),
         'default',
-        ...envExportConditions,
+        ...(envExportConditions ?? []),
       ]),
     ];
     this.esmConditions = [
-      ...new Set(['import', 'module-sync', 'default', ...envExportConditions]),
+      ...new Set([
+        'import',
+        'module-sync',
+        'default',
+        ...(envExportConditions ?? []),
+      ]),
     ];
     this.cjsResolveOptions = Object.freeze({conditions: this.cjsConditions});
     this.esmResolveOptions = Object.freeze({conditions: this.esmConditions});
@@ -78,11 +86,11 @@ export class Resolution {
 
   // Package `type` governs only files whose extension leaves the format
   // open - `.mjs` and configured ESM extensions are ESM regardless.
-  // The .cjs extension is explicitly CommonJS on its own; the package `type`
-  // field governs only .js files.
+  // The .cjs and .cts extensions are explicitly CommonJS on their own; the
+  // package `type` field governs only .js files.
   isExplicitlyCommonjs(modulePath: string): boolean {
     const extension = path.extname(modulePath);
-    if (extension === '.cjs') {
+    if (extension === '.cjs' || extension === '.cts') {
       return true;
     }
     return (
@@ -92,12 +100,29 @@ export class Resolution {
 
   resolveCjs(from: string, to: string | undefined): string {
     if (!to) return from;
+    if (this.isResolvedForCjs(from, to)) return to;
     return this.resolveCached(
       from,
       to,
       this.cjsLookups,
       this.cjsResolveOptions,
     );
+  }
+
+  // `modulePath` is what an import from `from` resolved to. `require` gets
+  // that path as its request, and would resolve it and look for its mocks with
+  // `moduleNameMapper` applied a second time.
+  markResolvedForCjs(from: string, modulePath: string): void {
+    let paths = this.pathsResolvedForCjs.get(from);
+    if (paths === undefined) {
+      paths = new Set();
+      this.pathsResolvedForCjs.set(from, paths);
+    }
+    paths.add(modulePath);
+  }
+
+  isResolvedForCjs(from: string, moduleName: string): boolean {
+    return this.pathsResolvedForCjs.get(from)?.has(moduleName) === true;
   }
 
   // For what Jest's own modules load: the user's `resolver` is written for
@@ -132,6 +157,14 @@ export class Resolution {
     from: string,
     moduleName?: string,
   ): string {
+    if (moduleName && this.isResolvedForCjs(from, moduleName)) {
+      return this.resolver.getModuleID(
+        virtualMocks,
+        moduleName,
+        undefined,
+        this.cjsResolveOptions,
+      );
+    }
     return this.resolver.getModuleID(
       virtualMocks,
       from,
@@ -167,6 +200,7 @@ export class Resolution {
   }
 
   getCjsMockModule(from: string, moduleName: string): string | null {
+    if (this.isResolvedForCjs(from, moduleName)) return null;
     return this.getMockModuleCached(
       from,
       moduleName,
@@ -350,6 +384,7 @@ export class Resolution {
       this.internalResolveOptions,
     );
     this.manualMockCache.clear();
+    this.pathsResolvedForCjs.clear();
   }
 
   // The resolver tries every `moduleNameMapper` pattern on each call, and

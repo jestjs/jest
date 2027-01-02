@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type {Debugger, InspectorNotification, Session} from 'node:inspector';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CoverageInstrumenter, type V8Coverage} from 'collect-v8-coverage';
@@ -19,11 +20,17 @@ import {globsToMatcher} from 'jest-util';
 import {isWasm} from './Resolution';
 import type {TransformCache} from './TransformCache';
 
+// `collect-v8-coverage` leaves its session out of its types.
+type InstrumenterWithSession = CoverageInstrumenter & {
+  readonly session: Session;
+};
+
 export class V8CoverageCollector {
   private readonly coverageOptions: ShouldInstrumentOptions;
   private readonly config: Config.ProjectConfig;
   private readonly transformCache: TransformCache;
-  private instrumenter: CoverageInstrumenter | undefined;
+  private instrumenter: InstrumenterWithSession | undefined;
+  private readonly outerScriptIds = new Set<string>();
   private result: V8Coverage | undefined;
   private sources: Map<string, TransformResult> | undefined;
 
@@ -38,15 +45,38 @@ export class V8CoverageCollector {
   }
 
   async start(): Promise<void> {
-    this.instrumenter = new CoverageInstrumenter();
+    this.instrumenter = new CoverageInstrumenter() as InstrumenterWithSession;
     this.sources = new Map();
+    this.outerScriptIds.clear();
+
+    // Enabling the debugger announces every script that is already loaded, and
+    // later ones as they load, e.g. from the `setup` of a custom environment.
+    this.instrumenter.session.on(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     await this.instrumenter.startInstrumenting();
   }
+
+  private readonly recordOuterScript = ({
+    params,
+  }: InspectorNotification<Debugger.ScriptParsedEventDataType>): void => {
+    const contextData = params.executionContextAuxData as
+      {isDefault?: boolean} | undefined;
+    // Tests run in a context of their own, never in the default one.
+    if (contextData?.isDefault) {
+      this.outerScriptIds.add(params.scriptId);
+    }
+  };
 
   async stop(): Promise<void> {
     if (!this.instrumenter || !this.sources) {
       throw new Error('You need to call `collectV8Coverage` first.');
     }
+    this.instrumenter.session.off(
+      'Debugger.scriptParsed',
+      this.recordOuterScript,
+    );
     this.result = await this.instrumenter.stopInstrumenting();
     this.addTransforms(this.sources);
   }
@@ -90,7 +120,11 @@ export class V8CoverageCollector {
     ].map(root => path.join(root, path.sep));
     return (
       this.result
-        .filter(res => res.url.startsWith('file://'))
+        .filter(
+          res =>
+            res.url.startsWith('file://') &&
+            !this.outerScriptIds.has(res.scriptId),
+        )
         .map(res => ({...res, url: fileURLToPath(res.url)}))
         // A wasm file runs as generated glue code that has no source to map to.
         .filter(res => !isWasm(res.url))
@@ -119,6 +153,7 @@ export class V8CoverageCollector {
 
   reset(): void {
     this.sources?.clear();
+    this.outerScriptIds.clear();
     this.result = undefined;
     this.instrumenter = undefined;
   }

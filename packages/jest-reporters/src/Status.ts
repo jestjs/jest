@@ -48,9 +48,12 @@ class CurrentTestList {
     }
   }
 
-  delete(testPath: string) {
+  delete(testPath: string, config: Config.ProjectConfig) {
     const record = this._array.find(
-      record => record !== null && record.testPath === testPath,
+      record =>
+        record !== null &&
+        record.testPath === testPath &&
+        record.config === config,
     );
     this._array[this._array.indexOf(record || null)] = null;
   }
@@ -79,7 +82,7 @@ export default class Status {
     testCaseResult: TestCaseResult;
   }>;
   private _done: boolean;
-  private _emitScheduled: boolean;
+  private _emitTimeout?: NodeJS.Timeout;
   private _estimatedTime: number;
   private _interval?: NodeJS.Timeout;
   private _aggregatedResults?: AggregatedResult;
@@ -89,7 +92,6 @@ export default class Status {
     this._currentTests = new CurrentTestList();
     this._currentTestCases = [];
     this._done = false;
-    this._emitScheduled = false;
     this._estimatedTime = 0;
     this._showStatus = false;
   }
@@ -112,6 +114,8 @@ export default class Status {
   runFinished(): void {
     this._done = true;
     if (this._interval) clearInterval(this._interval);
+    // A pending timer would keep the process from exiting.
+    clearTimeout(this._emitTimeout);
     this._emit();
   }
 
@@ -140,7 +144,7 @@ export default class Status {
   ): void {
     const {testFilePath} = testResult;
     this._aggregatedResults = aggregatedResults;
-    this._currentTests.delete(testFilePath);
+    this._currentTests.delete(testFilePath, _config);
     this._currentTestCases = this._currentTestCases.filter(({test}) => {
       if (_config !== test.context.config) {
         return true;
@@ -209,16 +213,15 @@ export default class Status {
   }
 
   private _debouncedEmit() {
-    if (this._emitScheduled) {
+    if (this._emitTimeout) {
       return;
     }
 
     // Perf optimization to avoid two separate renders When
     // one test finishes and another test starts executing.
-    this._emitScheduled = true;
-    setTimeout(() => {
+    this._emitTimeout = setTimeout(() => {
       this._emit();
-      this._emitScheduled = false;
+      this._emitTimeout = undefined;
     }, 100);
   }
 

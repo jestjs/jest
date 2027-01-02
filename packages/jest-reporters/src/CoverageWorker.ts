@@ -31,15 +31,19 @@ export type CoverageWorkerData = {
   path: string;
 };
 
-// Make sure uncaught errors are logged before we exit.
-process.on('uncaughtException', err => {
-  if (err.stack) {
-    console.error(err.stack);
-  } else {
-    console.error(err);
-  }
-  exit(1);
-});
+// `jest-worker` calls this in a worker. Without workers, this file runs in the
+// main process, which must keep its own way of handling uncaught errors.
+export function setup(): void {
+  // Make sure uncaught errors are logged before we exit.
+  process.on('uncaughtException', err => {
+    if (err.stack) {
+      console.error(err.stack);
+    } else {
+      console.error(err);
+    }
+    exit(1);
+  });
+}
 
 export function worker({
   config,

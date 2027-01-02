@@ -330,8 +330,7 @@ export type GlobalConfig = {
   }> | null;
   workerGracefulExitTimeout?: number;
   workerIdleMemoryLimit?: number;
-  // TODO: make non-optional in Jest 30
-  workerThreads?: boolean;
+  workerThreads: boolean;
 };
 
 export type ProjectConfig = {
@@ -377,7 +376,6 @@ export type ProjectConfig = {
   runner: string;
   runnerOptions: Record<string, unknown>;
   runtime?: string;
-  sandboxInjectedGlobals: Array<keyof typeof globalThis>;
   setupFiles: Array<string>;
   setupFilesAfterEnv: Array<string>;
   silent?: boolean;

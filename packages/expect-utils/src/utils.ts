@@ -22,6 +22,7 @@ import {
   equals,
   isA,
   isDetached,
+  keys,
   readProperty,
   unreadable,
 } from './jasmineUtils';
@@ -52,18 +53,10 @@ const hasPropertyInObject = (object: object, key: string | symbol): boolean => {
   );
 };
 
-// Retrieves an object's keys for evaluation by getObjectSubset.  This evaluates
-// the prototype chain for string keys but not for non-enumerable symbols.
-// (Otherwise, it could find values such as a Set or Map's Symbol.toStringTag,
-// with unexpected results.)
-export const getObjectKeys = (object: object): Array<string | symbol> => {
-  return [
-    ...Object.keys(object),
-    ...Object.getOwnPropertySymbols(object).filter(
-      s => Object.getOwnPropertyDescriptor(object, s)?.enumerable,
-    ),
-  ];
-};
+// Retrieves an object's keys for evaluation by getObjectSubset. Leaves out
+// non-enumerable symbols, such as the `Symbol.toStringTag` of a Set or Map.
+export const getObjectKeys = (object: object): Array<string | symbol> =>
+  keys(object);
 
 export const getPath = (
   object: Record<string, any>,
@@ -146,6 +139,20 @@ export const getObjectSubset = (
             item,
             customTesters,
             seenReferences,
+          );
+        }
+      }
+      for (const key of getObjectKeys(subset)) {
+        if (!isIndex(key) && hasPropertyInObject(object, key)) {
+          Reflect.set(
+            trimmed,
+            key,
+            getObjectSubset(
+              Reflect.get(object, key),
+              Reflect.get(subset, key),
+              customTesters,
+              seenReferences,
+            ),
           );
         }
       }
@@ -259,17 +266,11 @@ export const iterableEquality = (
   aStack.push(a);
   bStack.push(b);
 
+  // Rebuild the tester from the original list at each depth. Reusing the
+  // parent's wrapper would compare nested cycles against a stale stack.
   const iterableEqualityWithStack = (a: any, b: any) =>
-    iterableEquality(
-      a,
-      b,
-      [...filteredCustomTesters],
-      [...aStack],
-      [...bStack],
-    );
+    iterableEquality(a, b, customTesters, [...aStack], [...bStack]);
 
-  // Replace any instance of iterableEquality with the new
-  // iterableEqualityWithStack so we can do circular detection
   const filteredCustomTesters: Array<Tester> = [
     ...customTesters.filter(t => t !== iterableEquality),
     iterableEqualityWithStack,
@@ -348,6 +349,12 @@ export const iterableEquality = (
   try {
     aIterator = a[IteratorSymbol]();
     bIterator = b[IteratorSymbol]();
+    // Calling next() twice on the same iterator would compare consecutive values.
+    if (a === b && aIterator === bIterator) {
+      aStack.pop();
+      bStack.pop();
+      return true;
+    }
   } catch {
     // If the iterator factory itself throws (e.g. a TypedArray method used as
     // [Symbol.iterator] on a plain object), we cannot compare as iterables.
@@ -427,6 +434,32 @@ const getSubsetKeys = (subset: object): Array<string | symbol> => {
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
 };
 
+const MAX_ARRAY_LENGTH = 2 ** 32 - 1;
+
+const isIndex = (key: string | symbol) =>
+  typeof key === 'string' &&
+  /^(?:0|[1-9]\d*)$/.test(key) &&
+  Number(key) < MAX_ARRAY_LENGTH;
+
+const isArraySubset = (
+  array: Array<unknown>,
+  subset: Array<unknown>,
+  customTesters: Array<Tester>,
+): boolean =>
+  getObjectKeys(subset).every(key => {
+    const expected = Reflect.get(subset, key);
+    // `subsetEquality` matches `undefined` with `{}`, but a missing item does not match it.
+    return hasPropertyInObject(array, key)
+      ? equals(Reflect.get(array, key), expected, customTesters)
+      : equals(undefined, expected);
+  }) &&
+  getObjectKeys(array).every(
+    key =>
+      hasPropertyInObject(subset, key) ||
+      !isIndex(key) ||
+      equals(Reflect.get(array, key), undefined, customTesters),
+  );
+
 export const subsetEquality = (
   object: unknown,
   subset: unknown,
@@ -438,14 +471,28 @@ export const subsetEquality = (
   // it has already visited to avoid infinite loops in case
   // there are circular references in the subset passed to it.
   const subsetEqualityWithContext =
-    (seenReferences: WeakMap<object, boolean> = new WeakMap()) =>
+    (seenReferences: WeakMap<object, unknown> = new WeakMap()) =>
     (object: any, subset: any): boolean | undefined => {
-      if (!isObjectWithKeys(subset)) {
+      const areDifferentArrays =
+        Array.isArray(object) && Array.isArray(subset) && object !== subset;
+      if (!areDifferentArrays && !isObjectWithKeys(subset)) {
         return undefined;
       }
 
-      if (seenReferences.has(subset)) return undefined;
-      seenReferences.set(subset, true);
+      if (seenReferences.has(subset)) {
+        // This pair is already being compared further up, which decides the result.
+        return seenReferences.get(subset) === object ? true : undefined;
+      }
+      seenReferences.set(subset, object);
+
+      if (areDifferentArrays) {
+        const isSubset = isArraySubset(object, subset, [
+          ...filteredCustomTesters,
+          subsetEqualityWithContext(seenReferences),
+        ]);
+        seenReferences.delete(subset);
+        return isSubset;
+      }
 
       const matchResult = getSubsetKeys(subset).every(key => {
         if (object == null) {
@@ -463,7 +510,10 @@ export const subsetEquality = (
 
         const trackReference = isObjectWithKeys(expected);
         if (trackReference && seenReferences.has(expected)) {
-          return equals(received, expected, filteredCustomTesters);
+          return (
+            seenReferences.get(expected) === received ||
+            equals(received, expected, filteredCustomTesters)
+          );
         }
         const result = equals(received, expected, [
           ...filteredCustomTesters,
@@ -568,16 +618,17 @@ export const sparseArrayEquality = (
     return undefined;
   }
 
-  // A sparse array [, , 1] will have keys ["2"] whereas [undefined, undefined, 1] will have keys ["0", "1", "2"]
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
+  // Holes have no key, but named properties can be added in any order.
+  const aKeys = keys(a);
   return (
+    aKeys.length === keys(b).length &&
+    aKeys.every(key => Object.prototype.propertyIsEnumerable.call(b, key)) &&
     equals(
       a,
       b,
       customTesters.filter(t => t !== sparseArrayEquality),
       true,
-    ) && equals(aKeys, bKeys)
+    )
   );
 };
 

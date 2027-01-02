@@ -7,6 +7,7 @@
 
 import type {AggregatedResult, AssertionLocation} from '@jest/test-result';
 import type {Config} from '@jest/types';
+import {escapePathForRegex, escapeStrForRegex} from 'jest-regex-util';
 import {
   BaseWatchPlugin,
   type JestHookSubscriber,
@@ -57,8 +58,10 @@ export default class FailedTestsInteractivePlugin extends BaseWatchPlugin {
       this._manager.run(this._failedTestAssertions, failure => {
         updateConfigAndRun({
           mode: 'watch',
-          testNamePattern: failure ? `^${failure.fullName}$` : '',
-          testPathPatterns: failure ? [failure.path] : [],
+          testNamePattern: failure
+            ? `^${escapeStrForRegex(failure.fullName)}$`
+            : '',
+          testPathPatterns: failure ? [escapePathForRegex(failure.path)] : [],
         });
 
         if (!this._manager.isActive()) {

@@ -8,6 +8,7 @@
 
 import {createHash} from 'crypto';
 import * as path from 'path';
+import {stripVTControlCharacters} from 'util';
 import type {Config} from '@jest/types';
 import {escapeStrForRegex} from 'jest-regex-util';
 import Defaults from '../Defaults';
@@ -304,6 +305,119 @@ it('keeps text coverage reporter when argv.json and outputFile are set', async (
   );
 
   expect(options.coverageReporters).toEqual(['json', 'text', 'lcov', 'clover']);
+});
+
+describe('maxWorkers', () => {
+  let availableParallelism: jest.Spied<
+    typeof import('os').availableParallelism
+  >;
+
+  beforeEach(() => {
+    availableParallelism = jest
+      .spyOn(require('os') as typeof import('os'), 'availableParallelism')
+      .mockReturnValue(8);
+  });
+
+  afterEach(() => {
+    availableParallelism.mockRestore();
+  });
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores when the config sets `%s`',
+    async option => {
+      const {options} = await normalize(
+        {[option]: true, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      );
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+
+  it.each(['watch', 'watchAll'])(
+    'uses half of the cores with the `--%s` flag',
+    async option => {
+      const {options} = await normalize({rootDir: '/root/path/foo'}, {
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.maxWorkers).toBe(4);
+    },
+  );
+});
+
+describe('watch mode', () => {
+  const rootDir = '/root/path/foo';
+
+  describe.each(['listTests', 'collectTests'])('with `--%s`', command => {
+    it.each(['watch', 'watchAll'])(
+      'is off when the config sets `%s`',
+      async option => {
+        const {options} = await normalize({[option]: true, rootDir}, {
+          [command]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+
+    it.each(['watch', 'watchAll'])(
+      'is off with the `--%s` flag',
+      async option => {
+        const {options} = await normalize({rootDir}, {
+          [command]: true,
+          [option]: true,
+        } as Config.Argv);
+
+        expect(options).toMatchObject({watch: false, watchAll: false});
+      },
+    );
+  });
+
+  it.each([
+    ['onlyChanged', true],
+    ['lastCommit', true],
+    ['changedFilesWithAncestor', true],
+    ['changedSince', 'main'],
+    ['onlyFailures', true],
+  ])(
+    'rejects `--%s` when the config sets `watchAll`',
+    async (option, value) => {
+      await expect(
+        normalize({rootDir, watchAll: true}, {
+          [option]: value,
+        } as Config.Argv),
+      ).rejects.toThrow(
+        new RegExp(
+          `Both --${option} and --watchAll were specified.*is set in the Jest config`,
+          's',
+        ),
+      );
+    },
+  );
+
+  it('accepts `--onlyChanged` when `--watch` overrides `watchAll` from the config', async () => {
+    const {options} = await normalize({rootDir, watchAll: true}, {
+      onlyChanged: true,
+      watch: true,
+    } as Config.Argv);
+
+    expect(options.watch).toBe(true);
+  });
+
+  it('accepts `--onlyChanged` when only a project config sets `watchAll`', async () => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+
+    const {options} = await normalize(
+      {rootDir, watchAll: true},
+      {onlyChanged: true} as Config.Argv,
+      rootDir,
+      1,
+      true, // isProjectOptions
+    );
+
+    expect(options.onlyChanged).toBe(true);
+  });
 });
 
 describe('rootDir', () => {
@@ -698,6 +812,20 @@ describe('coveragePathIgnorePatterns', () => {
       'hasNoToken',
       joinForPattern('', 'root', 'path', 'foo', 'hasAToken'),
     ]);
+  });
+
+  it('falls back to defaults when explicitly undefined', async () => {
+    const {options} = await normalize(
+      {
+        coveragePathIgnorePatterns: undefined,
+        rootDir: '/root/path/foo',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.coveragePathIgnorePatterns).toEqual(
+      Defaults.coveragePathIgnorePatterns,
+    );
   });
 });
 
@@ -1109,6 +1237,48 @@ describe('testMatch', () => {
     ).rejects.toThrowErrorMatchingSnapshot();
   });
 
+  it('uses the default testMatch when it is null', async () => {
+    const {options} = await normalize(
+      {
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(Defaults.testMatch);
+  });
+
+  it('uses the default testMatch when it is null and the preset sets one', async () => {
+    const presetPath = '/root/test-match-preset.js';
+    jest.doMock(presetPath, () => ({testMatch: ['**/*.js']}), {virtual: true});
+    virtualModuleRegexes.push(/test-match-preset/);
+
+    const {options} = await normalize(
+      {
+        preset: presetPath,
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual(Defaults.testMatch);
+  });
+
+  it('does not use the default testMatch when it is null and testRegex is set', async () => {
+    const {options} = await normalize(
+      {
+        rootDir: '/root',
+        testMatch: null as unknown as undefined,
+        testRegex: '.*',
+      },
+      {} as Config.Argv,
+    );
+
+    expect(options.testMatch).toEqual([]);
+  });
+
   it('normalizes testMatch root directory', async () => {
     const {options} = await normalize(
       {
@@ -1277,6 +1447,159 @@ describe('preset', () => {
     jest.dontMock('/node_modules/react-native-js-preset/jest-preset.js');
     jest.dontMock('/node_modules/cjs-preset/jest-preset.cjs');
     jest.dontMock('/node_modules/mjs-preset/jest-preset.mjs');
+  });
+
+  test.each([
+    ['number', 100],
+    ['string', 'lines'],
+    ['array', []],
+  ])(
+    'throws when `coverageThreshold` of a preset is of type %s',
+    async (name, coverageThreshold) => {
+      jest.doMock(
+        `/node_modules/threshold-${name}/jest-preset`,
+        () => ({coverageThreshold}),
+        {virtual: true},
+      );
+
+      const error = await normalize(
+        {preset: `threshold-${name}`, rootDir: '/root/path/foo'},
+        {} as Config.Argv,
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        'Option "coverageThreshold" must be of type',
+      );
+    },
+  );
+
+  describe('with invalid options', () => {
+    const normalizeWithPreset = (
+      name: string,
+      preset: unknown,
+      options: Config.InitialOptions = {},
+      isProjectOptions = false,
+    ) => {
+      jest.doMock(`/node_modules/${name}/jest-preset`, () => preset, {
+        virtual: true,
+      });
+      return normalize(
+        {preset: name, rootDir: '/root/path/foo', ...options},
+        {} as Config.Argv,
+        undefined,
+        undefined,
+        isProjectOptions,
+      );
+    };
+
+    test('throws and names the preset', async () => {
+      const error = await normalizeWithPreset('invalid-type', {
+        clearMocks: 'false',
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "clearMocks" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-type.',
+      );
+    });
+
+    test('accepts one that the config replaces', async () => {
+      const {options} = await normalizeWithPreset(
+        'replaced-type',
+        {clearMocks: 'false'},
+        {clearMocks: true},
+      );
+
+      expect(options.clearMocks).toBe(true);
+    });
+
+    test('names the preset for an invalid `maxWorkers`', async () => {
+      const error = await normalizeWithPreset('invalid-workers', {
+        maxWorkers: true,
+      }).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('maxWorkers has to be of type');
+      expect(message).toContain(
+        'This option is set by the preset invalid-workers.',
+      );
+    });
+
+    test('checks options that a project ignores', async () => {
+      const error = await normalizeWithPreset(
+        'project-type',
+        {reporters: 'default'},
+        {},
+        true,
+      ).catch(error => error);
+
+      const message = stripVTControlCharacters(error.message);
+      expect(message).toContain('Option "reporters" must be of type');
+      expect(message).toContain(
+        'This option is set by the preset project-type.',
+      );
+    });
+
+    test('does not warn about valid options that a project ignores', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await normalizeWithPreset(
+        'project-ignored',
+        {reporters: ['default']},
+        {},
+        true,
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['globals', {a: 1}],
+      ['moduleNameMapper', {'^a$': '/a.js'}],
+      ['modulePathIgnorePatterns', ['/ignored/']],
+      ['setupFiles', ['/setup.js']],
+      ['setupFilesAfterEnv', ['/setup.js']],
+      ['transform', {'\\.js$': '/transform.js'}],
+    ])('throws for `%s`, which the config adds to', async (key, value) => {
+      const error = await normalizeWithPreset(
+        `merged-${key}`,
+        {[key]: 'invalid'},
+        {[key]: value},
+      ).catch(error => error);
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Option "${key}" must be of type`,
+      );
+    });
+
+    test.each([
+      ['null', null],
+      ['undefined', undefined],
+      ['function', () => ({clearMocks: true})],
+      ['array', [{clearMocks: true}]],
+    ])('throws if the preset exports %s', async (type, preset) => {
+      const error = await normalizeWithPreset(`exports-${type}`, preset).catch(
+        error => error,
+      );
+
+      expect(stripVTControlCharacters(error.message)).toContain(
+        `Preset exports-${type} must export an object with options.`,
+      );
+    });
+
+    test('ignores unknown and undefined options', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const {options} = await normalizeWithPreset('unknown-option', {
+        clearMocks: undefined,
+        resetMocks: true,
+        unknownOption: true,
+      });
+
+      expect(options.resetMocks).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   test('throws when preset not found', async () => {
@@ -1959,12 +2282,20 @@ describe('testPathPatterns', () => {
         expect(options.testPathPatterns.patterns).toEqual(['a/b']);
       });
 
-      it('ignores invalid regular expressions and logs a warning', async () => {
-        const argv = {[opt.property]: ['a(']} as Config.Argv;
-        const {options} = await normalize(initialOptions, argv);
+      it('throws for invalid regular expressions', async () => {
+        const argv = {[opt.property]: ['a', 'b(']} as Config.Argv;
 
-        expect(options.testPathPatterns.patterns).toEqual([]);
-        expect(jest.mocked(console.log).mock.calls[0][0]).toMatchSnapshot();
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /must be valid regular expressions, but received: .*a\|b\(/,
+        );
+      });
+
+      it('suggests --testMatch for globs', async () => {
+        const argv = {[opt.property]: ['**/*.test.js']} as Config.Argv;
+
+        await expect(normalize(initialOptions, argv)).rejects.toThrow(
+          /To use a glob, pass it to .*--testMatch.* start it with .*\*\*\/.* or .*<rootDir>\//,
+        );
       });
 
       it(`joins multiple ${opt.name} if set`, async () => {
@@ -1975,6 +2306,28 @@ describe('testPathPatterns', () => {
       });
     });
   }
+
+  it.each(['runTestsByPath', 'findRelatedTests'])(
+    'accepts any path with --%s',
+    async option => {
+      const {options} = await normalize(initialOptions, {
+        _: ['b(.test.js'],
+        [option]: true,
+      } as Config.Argv);
+
+      expect(options.nonFlagArgs).toEqual(['b(.test.js']);
+      expect(options.testPathPatterns.patterns).toEqual([]);
+
+      // Without paths, Jest uses the patterns.
+      await expect(
+        normalize(initialOptions, {
+          _: [],
+          [option]: true,
+          testPathPatterns: ['b('],
+        } as unknown as Config.Argv),
+      ).rejects.toThrow('must be valid regular expressions');
+    },
+  );
 
   it('coerces <regexForTestFiles> patterns to strings', async () => {
     const argv = {_: [1]} as Config.Argv;
@@ -2201,13 +2554,22 @@ describe('extensionsToTreatAsEsm', () => {
     );
   });
 
-  it.each(['.js', '.mjs', '.cjs'])('throws on %s', async ext => {
+  it.each(['.js', '.mjs', '.cjs', '.cts'])('throws on %s', async ext => {
     await matchErrorSnapshot(async () =>
       normalize(
         {extensionsToTreatAsEsm: [ext], rootDir: '/root/'},
         {} as Config.Argv,
       ),
     );
+  });
+
+  it('accepts .mts, which is an ECMAScript Module either way', async () => {
+    const {options} = await normalize(
+      {extensionsToTreatAsEsm: ['.mts'], rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.extensionsToTreatAsEsm).toEqual(['.mts']);
   });
 });
 
@@ -2345,6 +2707,19 @@ describe('logs a deprecation warning', () => {
     expect(console.warn).toMatchSnapshot();
   });
 
+  test("when 'sandboxInjectedGlobals' option is passed", async () => {
+    await normalize(
+      {
+        rootDir: '/root/',
+        // @ts-expect-error: Testing deprecated option
+        sandboxInjectedGlobals: ['Math'],
+      },
+      {} as Config.Argv,
+    );
+
+    expect(console.warn).toMatchSnapshot();
+  });
+
   test("when 'moduleLoader' option is passed", async () => {
     await normalize(
       {
@@ -2449,6 +2824,70 @@ it('parses workerIdleMemoryLimit', async () => {
   expect(options.workerIdleMemoryLimit).toBe(47_185_920);
 });
 
+it.each(['50MB2', '-1GB', '150%', '1.5', '0.001KB', '0.000000000001%'])(
+  'throws if workerIdleMemoryLimit is %p',
+  async workerIdleMemoryLimit => {
+    await expect(
+      normalize({rootDir: '/root/', workerIdleMemoryLimit}, {} as Config.Argv),
+    ).rejects.toThrow(
+      new RegExp(
+        `workerIdleMemoryLimit.*at least .*2.*"${workerIdleMemoryLimit}"`,
+      ),
+    );
+  },
+);
+
+describe('coverageProvider', () => {
+  it.each([
+    [undefined, 'babel'],
+    ['babel', 'babel'],
+    ['v8', 'v8'],
+  ] as const)('accepts %p', async (coverageProvider, expected) => {
+    const {options} = await normalize(
+      {coverageProvider, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.coverageProvider).toBe(expected);
+  });
+
+  it('throws for any other value', async () => {
+    await expect(
+      normalize(
+        // @ts-expect-error: Testing runtime errors
+        {coverageProvider: 'V8', rootDir: '/root/'},
+        {} as Config.Argv,
+      ),
+    ).rejects.toThrow(/coverageProvider.*must be .*v8.*received: .*"V8"/);
+  });
+});
+
+describe('testFailureExitCode', () => {
+  it.each([
+    [undefined, 1],
+    [0, 0],
+    ['77', 77],
+    [255, 255],
+  ])('accepts %p', async (value, expected) => {
+    const {options} = await normalize({rootDir: '/root/'}, {
+      testFailureExitCode: value,
+    } as Config.Argv);
+
+    expect(options.testFailureExitCode).toBe(expected);
+  });
+
+  it.each(['', '256', '-256', '1.5', 'abc', 256])(
+    'throws for %p',
+    async value => {
+      await expect(
+        normalize({rootDir: '/root/'}, {
+          testFailureExitCode: value,
+        } as Config.Argv),
+      ).rejects.toThrow('must be a whole number from 0 to 255');
+    },
+  );
+});
+
 describe('seed', () => {
   it('generates seed when not specified', async () => {
     const {options} = await normalize({rootDir: '/root/'}, {} as Config.Argv);
@@ -2543,5 +2982,116 @@ describe('runInBand', () => {
       runInBand: true,
     } as Config.Argv);
     expect(options.runInBand).toBe(true);
+  });
+});
+
+describe('coverageThreshold', () => {
+  const normalizeThreshold = (coverageThreshold: unknown) =>
+    normalize(
+      {
+        coverageThreshold:
+          coverageThreshold as Config.InitialOptions['coverageThreshold'],
+        rootDir: '/root/',
+      },
+      {} as Config.Argv,
+    );
+
+  beforeEach(() => {
+    jest.mocked(console.warn).mockImplementation(() => {});
+  });
+
+  test.each([
+    [undefined],
+    [null],
+    [{}],
+    [{global: {}}],
+    [{global: {branches: 0, functions: 100, lines: 79.5, statements: -10}}],
+    [{global: {lines: undefined}}],
+    [{'./src/': {lines: 80}, global: {lines: 50}}],
+  ])('accepts %j', async coverageThreshold => {
+    const {options} = await normalizeThreshold(coverageThreshold);
+
+    expect(options.coverageThreshold).toEqual(coverageThreshold);
+  });
+
+  test.each([
+    [{global: {line: 80}}, 'unknown metric "line". Did you mean "lines"?'],
+    [{global: {foo: 80}}, 'unknown metric "foo".\n'],
+    [{global: {lines: '80'}}, 'percentage up to 100'],
+    [{global: {lines: 101}}, 'but got 101'],
+    [{global: {lines: NaN}}, 'but got NaN'],
+    [{global: {lines: null}}, 'but got null'],
+    [{global: null}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{'./src/': 80}, '{"coverageThreshold":{"./src/":{"lines":80}}}'],
+    [{lines: 80}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+    [{global: [80]}, '{"coverageThreshold":{"global":{"lines":80}}}'],
+  ])('rejects %j', async (coverageThreshold, message) => {
+    const error = await normalizeThreshold(coverageThreshold).catch(
+      error => error,
+    );
+
+    expect(stripVTControlCharacters(error.message)).toContain(message);
+  });
+});
+
+describe('input', () => {
+  const createOptions = (): Config.InitialOptions => ({
+    coverageThreshold: {global: {lines: 80}},
+    globals: {nested: {list: [1]}},
+    haste: {hasteImplModulePath: '<rootDir>/haste_impl.js'},
+    moduleNameMapper: {'^a$': '<rootDir>/a', '^b$': ['<rootDir>/b', 'b']},
+    modulePathIgnorePatterns: ['<rootDir>/ignored'],
+    projects: [
+      '<rootDir>/project',
+      {rootDir: '<rootDir>/other', transform: {'\\.js$': 'babel-jest'}},
+    ],
+    reporters: ['default', ['<rootDir>/reporter.js', {nested: {a: 1}}]],
+    roots: ['<rootDir>/src'],
+    runner: ['<rootDir>/runner.js', {nested: {a: 1}}],
+    setupFiles: ['<rootDir>/setup.js'],
+    setupFilesAfterEnv: ['<rootDir>/setup-after-env.js'],
+    snapshotFormat: {escapeString: true},
+    testEnvironmentOptions: {nested: {url: 'https://jestjs.io'}},
+    testMatch: ['<rootDir>/**/*.test.js'],
+    transform: {
+      '\\.js$': 'babel-jest',
+      '\\.ts$': ['babel-jest', {rootMode: 'upward'}],
+    },
+    watchPlugins: ['<rootDir>/plugin.js', ['<rootDir>/plugin.js', {a: 1}]],
+  });
+
+  beforeEach(() => {
+    const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
+      .default;
+    Resolver.findNodeModule = jest.fn((name: string) => name);
+  });
+
+  test('does not change the config', async () => {
+    const config = {...createOptions(), rootDir: '/root/'};
+
+    await normalize(config, {} as Config.Argv);
+
+    expect(config).toEqual({...createOptions(), rootDir: '/root/'});
+  });
+
+  test('does not change the preset', async () => {
+    const preset = createOptions();
+    jest.doMock('/root/input-preset.js', () => preset, {virtual: true});
+
+    await normalize(
+      {preset: '/root/input-preset.js', rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(preset).toEqual(createOptions());
+  });
+
+  test('does not change `argv`', async () => {
+    const argv = {_: ['a'], bail: 'b'} as unknown as Config.Argv;
+
+    const {options} = await normalize({rootDir: '/root/'}, argv);
+
+    expect(options.nonFlagArgs).toEqual(['a', 'b']);
+    expect(argv._).toEqual(['a']);
   });
 });

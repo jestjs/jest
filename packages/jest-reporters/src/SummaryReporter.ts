@@ -12,38 +12,14 @@ import type {
   TestContext,
 } from '@jest/test-result';
 import type {Config} from '@jest/types';
+import {pluralize} from 'jest-util';
 import BaseReporter from './BaseReporter';
+import formatTestPath from './formatTestPath';
 import getResultHeader from './getResultHeader';
 import getSnapshotSummary from './getSnapshotSummary';
 import getSummary from './getSummary';
+import printDisplayName from './printDisplayName';
 import type {ReporterOnStartOptions} from './types';
-
-const NPM_EVENTS = new Set([
-  'prepublish',
-  'publish',
-  'postpublish',
-  'preinstall',
-  'install',
-  'postinstall',
-  'preuninstall',
-  'uninstall',
-  'postuninstall',
-  'preversion',
-  'version',
-  'postversion',
-  'pretest',
-  'test',
-  'posttest',
-  'prestop',
-  'stop',
-  'poststop',
-  'prestart',
-  'start',
-  'poststart',
-  'prerestart',
-  'restart',
-  'postrestart',
-]);
 
 const {npm_config_user_agent, npm_lifecycle_event, npm_lifecycle_script} =
   process.env;
@@ -109,6 +85,7 @@ export default class SummaryReporter extends BaseReporter {
     }
 
     this._printSummary(aggregatedResults, this._globalConfig);
+    this._printFlakyTests(aggregatedResults, this._globalConfig);
     this._printSnapshotSummary(aggregatedResults.snapshot, this._globalConfig);
 
     let message = getSummary(aggregatedResults, {
@@ -143,11 +120,9 @@ export default class SummaryReporter extends BaseReporter {
 
     let updateCommand;
     const event = npm_lifecycle_event || '';
-    const prefix = NPM_EVENTS.has(event) ? '' : 'run ';
     const isYarn =
       typeof npm_config_user_agent === 'string' &&
       npm_config_user_agent.includes('yarn');
-    const client = isYarn ? 'yarn' : 'npm';
     const scriptUsesJest =
       typeof npm_lifecycle_script === 'string' &&
       npm_lifecycle_script.includes('jest');
@@ -157,9 +132,9 @@ export default class SummaryReporter extends BaseReporter {
     } else if (event && event !== 'npx' && scriptUsesJest) {
       // npx sets the lifecycle event to "npx". That is not a package script,
       // so `npm run npx -- -u` can never update the snapshots.
-      updateCommand = `run \`${`${client} ${prefix}${event}${
-        isYarn ? '' : ' --'
-      }`} -u\``;
+      updateCommand = isYarn
+        ? `run \`yarn run ${event} -u\``
+        : `run \`npm run ${event} -- -u\``;
     } else {
       updateCommand = 're-run jest with `-u`';
     }
@@ -201,11 +176,69 @@ export default class SummaryReporter extends BaseReporter {
     this.log(''); // print empty line
   }
 
+  private _printFlakyTests(
+    aggregatedResults: AggregatedResult,
+    globalConfig: Config.GlobalConfig,
+  ) {
+    const flakyTests = aggregatedResults.testResults
+      .flatMap(({displayName, retriedSetups = [], testFilePath, testResults}) =>
+        [
+          ...retriedSetups.map(({titles, ...setup}) => ({
+            ...setup,
+            titles: [...titles, 'beforeAll'],
+          })),
+          ...testResults.map(
+            ({ancestorTitles, failedAttempts, status, title}) => ({
+              failedAttempts,
+              status,
+              titles: [...ancestorTitles, title],
+            }),
+          ),
+        ]
+          .filter(
+            ({failedAttempts, status}) => failedAttempts && status === 'passed',
+          )
+          .map(({failedAttempts = 0, titles}) => ({
+            displayName,
+            failedAttempts,
+            testFilePath,
+            titles,
+          })),
+      )
+      // The results are in the order in which the test files finished.
+      .sort(
+        (a, b) =>
+          a.testFilePath.localeCompare(b.testFilePath) ||
+          (a.displayName?.name ?? '').localeCompare(b.displayName?.name ?? ''),
+      );
+
+    if (flakyTests.length === 0) {
+      return;
+    }
+
+    this.log(chalk.bold.yellow('Flaky tests that passed on a retry'));
+    for (const {
+      displayName,
+      failedAttempts,
+      testFilePath,
+      titles,
+    } of flakyTests) {
+      // The same file can run in several projects.
+      const project = displayName ? `${printDisplayName({displayName})} ` : '';
+      this.log(
+        `  ${project}${formatTestPath(globalConfig, testFilePath)} \u203A ${titles.join(' \u203A ')} (failed ${pluralize('time', failedAttempts)})`,
+      );
+    }
+    this.log(''); // print empty line
+  }
+
   private _getTestSummary(
     testContexts: Set<TestContext>,
     globalConfig: Config.GlobalConfig,
   ) {
     const testPathPatterns = globalConfig.testPathPatterns;
+    const runsPaths =
+      globalConfig.runTestsByPath && globalConfig.nonFlagArgs.length > 0;
 
     const getMatchingTestsInfo = () => {
       const prefix = globalConfig.findRelatedTests
@@ -217,7 +250,7 @@ export default class SummaryReporter extends BaseReporter {
 
     let testInfo = '';
 
-    if (globalConfig.runTestsByPath) {
+    if (runsPaths) {
       testInfo = chalk.dim(' within paths');
     } else if (globalConfig.onlyChanged) {
       testInfo = chalk.dim(' related to changed files');
@@ -227,7 +260,7 @@ export default class SummaryReporter extends BaseReporter {
 
     let nameInfo = '';
 
-    if (globalConfig.runTestsByPath) {
+    if (runsPaths) {
       nameInfo = ` ${globalConfig.nonFlagArgs.map(p => `"${p}"`).join(', ')}`;
     } else if (globalConfig.testNamePattern) {
       nameInfo = `${chalk.dim(' with tests matching ')}"${

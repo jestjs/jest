@@ -42,10 +42,10 @@ describe('Watch mode flows with changed files', () => {
     fs.mkdirSync(cacheDirectory);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     jest.resetModules();
     if (hasteMapInstance) {
-      hasteMapInstance.end();
+      await hasteMapInstance.end();
     }
     fs.rmSync(cacheDirectory, {force: true, recursive: true});
     fs.rmSync(testDirectory, {force: true, recursive: true});

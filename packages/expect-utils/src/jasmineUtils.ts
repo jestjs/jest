@@ -39,8 +39,11 @@ export const equals: EqualsFunction = (a, b, customTesters, strictCheck) => {
 };
 
 function isAsymmetric(obj: any) {
+  if (!obj) {
+    return false;
+  }
   // Few values have this property, and `isA` is slow to call for every value.
-  const asymmetricMatch = obj?.asymmetricMatch;
+  const asymmetricMatch = obj.asymmetricMatch;
   return asymmetricMatch != null && isA('Function', asymmetricMatch);
 }
 
@@ -252,10 +255,18 @@ function eq(
   return true;
 }
 
-function keys(obj: object) {
-  const keys: Array<string | symbol> = Object.keys(obj);
+// Own enumerable keys, including symbols.
+export function keys(obj: object): Array<string | symbol> {
+  const keys: Array<string | symbol> = [];
+  // Not `Object.keys`, because a test can mock it.
+  for (const key in obj) {
+    if (hasKey(obj, key)) {
+      keys.push(key);
+    }
+  }
   for (const symbol of Object.getOwnPropertySymbols(obj)) {
-    if (Object.getOwnPropertyDescriptor(obj, symbol)!.enumerable) {
+    // A proxy can list a symbol that it has no descriptor for.
+    if (Object.getOwnPropertyDescriptor(obj, symbol)?.enumerable) {
       keys.push(symbol);
     }
   }

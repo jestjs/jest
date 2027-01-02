@@ -17,11 +17,20 @@ import {syntheticFromExports} from './syntheticBuilders';
 import type {EnvironmentGlobals, JestGlobalsWithJest} from './types';
 
 const testTimeoutSymbol = Symbol.for('TEST_TIMEOUT_SYMBOL');
+const testTimeoutSetterSymbol = Symbol.for('TEST_TIMEOUT_SETTER');
 const retryTimesSetterSymbol = Symbol.for('RETRY_TIMES_SETTER');
 const retryTimesSymbol = Symbol.for('RETRY_TIMES');
 const waitBeforeRetrySymbol = Symbol.for('WAIT_BEFORE_RETRY');
 const retryImmediatelySymbol = Symbol.for('RETRY_IMMEDIATELY');
 const logErrorsBeforeRetrySymbol = Symbol.for('LOG_ERRORS_BEFORE_RETRY');
+
+const FAKE_TIMERS_OPTIONS = new Set([
+  'advanceTimers',
+  'doNotFake',
+  'legacyFakeTimers',
+  'now',
+  'timerLimit',
+]);
 
 export interface JestGlobalsOptions {
   config: Config.ProjectConfig;
@@ -83,7 +92,6 @@ export class JestGlobals {
   private readonly cache = new Map<string, Jest>();
   private fakeTimersImpl: LegacyFakeTimers<unknown> | ModernFakeTimers | null;
   private envGlobalsOverride?: EnvironmentGlobals;
-  private cachedEnvGlobals?: EnvironmentGlobals;
   private cachedModuleIndependentMembers?: ModuleIndependentMembers;
 
   constructor(options: JestGlobalsOptions) {
@@ -122,26 +130,21 @@ export class JestGlobals {
     if (this.envGlobalsOverride) {
       return {...this.envGlobalsOverride};
     }
-    let cached = this.cachedEnvGlobals;
-    if (cached === undefined) {
-      cached = {
-        afterAll: this.environment.global.afterAll,
-        afterEach: this.environment.global.afterEach,
-        beforeAll: this.environment.global.beforeAll,
-        beforeEach: this.environment.global.beforeEach,
-        describe: this.environment.global.describe,
-        expect: this.environment.global.expect as typeof expect,
-        fdescribe: this.environment.global.fdescribe,
-        fit: this.environment.global.fit,
-        it: this.environment.global.it,
-        test: this.environment.global.test,
-        xdescribe: this.environment.global.xdescribe,
-        xit: this.environment.global.xit,
-        xtest: this.environment.global.xtest,
-      };
-      this.cachedEnvGlobals = cached;
-    }
-    return {...cached};
+    return {
+      afterAll: this.environment.global.afterAll,
+      afterEach: this.environment.global.afterEach,
+      beforeAll: this.environment.global.beforeAll,
+      beforeEach: this.environment.global.beforeEach,
+      describe: this.environment.global.describe,
+      expect: this.environment.global.expect as typeof expect,
+      fdescribe: this.environment.global.fdescribe,
+      fit: this.environment.global.fit,
+      it: this.environment.global.it,
+      test: this.environment.global.test,
+      xdescribe: this.environment.global.xdescribe,
+      xit: this.environment.global.xit,
+      xtest: this.environment.global.xtest,
+    };
   }
 
   cjsGlobals(from: string): JestGlobalsWithJest {
@@ -370,16 +373,26 @@ export class JestGlobals {
       return jestObject;
     };
     const useFakeTimers: Jest['useFakeTimers'] = fakeTimersConfig => {
+      const unknownOption = Object.keys(fakeTimersConfig ?? {}).find(
+        option => !FAKE_TIMERS_OPTIONS.has(option),
+      );
+      if (unknownOption !== undefined) {
+        throw new TypeError(
+          `\`jest.useFakeTimers()\` got an unknown option "${unknownOption}". The options are ${[
+            ...FAKE_TIMERS_OPTIONS,
+          ].join(', ')}.`,
+        );
+      }
+
       fakeTimersConfig = {
         ...this.config.fakeTimers,
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      if (fakeTimersConfig?.legacyFakeTimers) {
-        this.fakeTimersImpl = this.environment.fakeTimers;
-      } else {
-        this.fakeTimersImpl = this.environment.fakeTimersModern;
-      }
-      this.fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+        ? this.environment.fakeTimers
+        : this.environment.fakeTimersModern;
+      fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
     const useRealTimers = () => {
@@ -396,6 +409,10 @@ export class JestGlobals {
     };
     const setTimeout: Jest['setTimeout'] = timeout => {
       this.environment.global[testTimeoutSymbol] = timeout;
+      const testTimeoutSetter = this.environment.global[
+        testTimeoutSetterSymbol
+      ] as ((testTimeout: number) => void) | undefined;
+      testTimeoutSetter?.(timeout);
       return jestObject;
     };
 
