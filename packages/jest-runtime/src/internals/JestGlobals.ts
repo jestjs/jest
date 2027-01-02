@@ -11,6 +11,7 @@ import type {LegacyFakeTimers, ModernFakeTimers} from '@jest/fake-timers';
 import type {expect} from '@jest/globals';
 import type {Circus, Config} from '@jest/types';
 import type {ModuleMocker} from 'jest-mock';
+import {ErrorWithStack, getTimeoutError} from 'jest-util';
 import type {MockState} from './MockState';
 import type {TestState} from './TestState';
 import {syntheticFromExports} from './syntheticBuilders';
@@ -408,6 +409,11 @@ export class JestGlobals {
       return jestObject;
     };
     const setTimeout: Jest['setTimeout'] = timeout => {
+      const timeoutError = getTimeoutError(timeout);
+      if (timeoutError !== undefined) {
+        throw new ErrorWithStack(timeoutError, setTimeout);
+      }
+
       this.environment.global[testTimeoutSymbol] = timeout;
       const testTimeoutSetter = this.environment.global[
         testTimeoutSetterSymbol

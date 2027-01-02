@@ -46,29 +46,11 @@ export default function bind<EachCallback extends Global.TestCallback>(
       timeout?: number,
     ): void {
       title = convertDescriptorToString(title);
+      let tests: EachTests;
       try {
-        const tests = isArrayTable(taggedTemplateData)
+        tests = isArrayTable(taggedTemplateData)
           ? buildArrayTests(title, table)
           : buildTemplateTests(title, table, taggedTemplateData);
-
-        for (const row of tests) {
-          if (needsEachError) {
-            cb(
-              row.title,
-              applyArguments(supportsDone, row.arguments, test),
-              timeout,
-              errorWithStack,
-            );
-          } else {
-            cb(
-              row.title,
-              applyArguments(supportsDone, row.arguments, test),
-              timeout,
-            );
-          }
-        }
-
-        return;
       } catch (error: any) {
         const err = new Error(error.message);
         err.stack = errorWithStack.stack?.replace(
@@ -79,6 +61,25 @@ export default function bind<EachCallback extends Global.TestCallback>(
         return cb(title, () => {
           throw err;
         });
+      }
+
+      // Not in the `try`, because a test that throws the error of an invalid
+      // argument would pass with `test.failing`.
+      for (const row of tests) {
+        if (needsEachError) {
+          cb(
+            row.title,
+            applyArguments(supportsDone, row.arguments, test),
+            timeout,
+            errorWithStack,
+          );
+        } else {
+          cb(
+            row.title,
+            applyArguments(supportsDone, row.arguments, test),
+            timeout,
+          );
+        }
       }
     };
   };

@@ -38,3 +38,4 @@ export {
   deleteProperties,
 } from './garbage-collection-utils';
 export {isError} from './isError';
+export {default as getTimeoutError} from './getTimeoutError';

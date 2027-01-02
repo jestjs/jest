@@ -245,11 +245,15 @@ Jest applies [`testTimeout`](/docs/configuration#testtimeout-number) from a proj
 
 If tests now time out, raise the project's `testTimeout` or remove it.
 
+### Invalid timeouts
+
+`jest.setTimeout()`, the [`testTimeout`](/docs/configuration#testtimeout-number) option and, with `jest-circus`, the timeout of a test or hook now fail if the value is not a number of milliseconds from 0 to 2147483647. In Jest 30, values such as `'5s'`, `{timeout: 5000}` and `Infinity` became a timeout of 1 ms.
+
 ### `jest.setTimeout` inside tests and hooks
 
 With `jest-circus`, [`jest.setTimeout()`](/docs/jest-object#jestsettimeouttimeout) now works while the tests run. In a test, `beforeEach` or `afterEach` it applies to the current test, and in `beforeAll` or `afterAll` to the rest of the file. Since Jest 27 these calls did nothing.
 
-If tests now time out, look for a call with a low value, or with `Infinity`, which Node.js turns into 1 ms. Raise the value or remove the call.
+If tests now time out, look for a call with a low value. Raise the value or remove the call.
 
 ### Test and hook functions in `handleTestEvent`
 

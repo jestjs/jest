@@ -2523,6 +2523,12 @@ describe('testTimeout', () => {
       normalize({rootDir: '/root/', testTimeout: -1}, {} as Config.Argv),
     ).rejects.toThrowErrorMatchingSnapshot();
   });
+
+  it.each([Infinity, NaN, 2 ** 31])('throws for %p', async testTimeout => {
+    await expect(
+      normalize({rootDir: '/root/'}, {testTimeout} as Config.Argv),
+    ).rejects.toThrow(`Invalid timeout, ${testTimeout}.`);
+  });
 });
 
 describe('extensionsToTreatAsEsm', () => {

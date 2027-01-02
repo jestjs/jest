@@ -23,6 +23,7 @@ import Resolver, {
   resolveWatchPlugin,
 } from 'jest-resolve';
 import {
+  getTimeoutError,
   globsToMatcher,
   replacePathSepForGlob,
   requireOrImportModule,
@@ -1137,9 +1138,10 @@ export default async function normalize(
         break;
       }
       case 'testTimeout': {
-        if (oldOptions[key] < 0) {
+        const timeoutError = getTimeoutError(oldOptions[key]);
+        if (timeoutError !== undefined) {
           throw createConfigError(
-            `  Option "${chalk.bold('testTimeout')}" must be a natural number.`,
+            `  Option "${chalk.bold('testTimeout')}": ${timeoutError}`,
           );
         }
 
