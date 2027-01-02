@@ -368,6 +368,12 @@ Jest does not stop processes that your tests or `globalSetup` started. A dev ser
 
 `--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
 
+### Related tests include setup files
+
+`--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor`, `--findRelatedTests` and `--watch` now treat the files in `setupFiles` and `setupFilesAfterEnv` as dependencies of every test in the project. A change to one of them, or to a file they import, runs all tests of that project. In Jest 30 such a change ran no tests, unless a test depended on the file through its own imports.
+
+If a setup file imports a large part of your application, these options now run all tests more often. Import only what the setup needs, or move that code into the tests that use it.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions

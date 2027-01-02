@@ -488,3 +488,70 @@ test('path on Windows is case-insensitive', () => {
   expect(stderr).toMatch(/PASS __tests__(\/|\\)file2.test.js/);
   expect(stderr).toMatch(/PASS __tests__(\/|\\)file3.test.js/);
 });
+
+const listTests = (...args: Array<string>) =>
+  runJest(DIR, ['--listTests', ...args])
+    .stdout.split('\n')
+    .filter(Boolean)
+    .map(file => path.basename(file))
+    .sort();
+
+describe('setup files', () => {
+  beforeEach(() => {
+    writeFiles(DIR, {
+      'a.test.js': "test('a', () => {});",
+      'b.test.js': "test('b', () => {});",
+      'helper.js': 'module.exports = 1;',
+      'package.json': JSON.stringify({
+        jest: {setupFilesAfterEnv: ['<rootDir>/setup.js']},
+      }),
+      'setup.js': "require('./helper');",
+      'unrelated.js': 'module.exports = 2;',
+    });
+    gitInit(DIR);
+    run(`${GIT} add .`, DIR);
+    run(`${GIT} commit --no-gpg-sign -m "first"`, DIR);
+  });
+
+  test('a change to an import of a setup file runs every test', () => {
+    writeFiles(DIR, {'unrelated.js': 'module.exports = 3;'});
+    expect(listTests('-o')).toEqual([]);
+
+    writeFiles(DIR, {'helper.js': 'module.exports = 4;'});
+    expect(listTests('-o')).toEqual(['a.test.js', 'b.test.js']);
+  });
+
+  test('a change to a setup file runs only the tests of its project', () => {
+    writeFiles(DIR, {
+      'package.json': JSON.stringify({
+        jest: {
+          projects: ['first', 'second'].map(name => ({
+            displayName: name,
+            rootDir: `<rootDir>/${name}`,
+            setupFilesAfterEnv: ['<rootDir>/setup.js'],
+          })),
+        },
+      }),
+      ...Object.fromEntries(
+        ['first', 'second'].flatMap(name => [
+          [`${name}/${name}-a.test.js`, "test('a', () => {});"],
+          [`${name}/${name}-b.test.js`, "test('b', () => {});"],
+          [`${name}/setup.js`, ''],
+        ]),
+      ),
+    });
+    run(`${GIT} add .`, DIR);
+    run(`${GIT} commit --no-gpg-sign -m "projects"`, DIR);
+    expect(listTests('-o')).toEqual([]);
+
+    writeFiles(DIR, {'second/setup.js': 'globalThis.changed = true;'});
+    expect(listTests('-o')).toEqual(['second-a.test.js', 'second-b.test.js']);
+  });
+
+  test('`--findRelatedTests` finds every test for a setup file', () => {
+    expect(listTests('--findRelatedTests', 'setup.js')).toEqual([
+      'a.test.js',
+      'b.test.js',
+    ]);
+  });
+});
