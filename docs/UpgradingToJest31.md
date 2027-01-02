@@ -325,6 +325,16 @@ These options each choose which changes to test, and passing more than one of th
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
 
+### Jest exits when open handles keep it running
+
+When the `jest` command is still running 10 seconds after it warned that Jest did not exit, it now exits with the exit code of the test run. By default that is 11 seconds after the tests completed. Jest 30 waited forever. This mostly affects tests that run in the main process, for example a single test file or `--runInBand`, because Jest already stopped worker processes that did not exit.
+
+Close servers, connections and timers in `afterAll` or `globalTeardown`. `--detectOpenHandles` shows where they were opened. If something needs more time after the run, such as a custom reporter that writes in the background, await it in `onRunComplete` or increase [`openHandlesTimeout`](/docs/configuration#openhandlestimeout-number). Set `openHandlesTimeout` to `0` to keep waiting as before. This also turns off the warning. The option must be a number from 0 to 2147483647, because Node would run a longer timer after 1 ms. Jest now rejects everything else, including `null` and strings such as `"5000"`.
+
+Jest does not stop processes that your tests or `globalSetup` started. A dev server that kept Jest running before now keeps running after Jest exits, and holds on to its port. Stop it in `afterAll` or `globalTeardown`.
+
+`--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
+
 ### Related tests include deleted files
 
 `--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor` and `--watch` now run the tests that import a deleted file, and the test whose snapshot file was deleted. This includes tests that still import the old path of a renamed file. In Jest 30 deleted files were ignored, so a change that only deleted an imported file ran no tests and passed.
