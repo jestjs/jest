@@ -296,7 +296,6 @@ describe('getObjectSubset', () => {
     test('Uint8Array', () => {
       const object = new Uint8Array(3);
 
-      expect(getObjectSubset(object, {'0': 0, '1': 0, '2': 0})).toBe(object);
       expect(getObjectSubset(object, new Uint8Array(2))).toBe(object);
     });
 
@@ -322,6 +321,18 @@ describe('getObjectSubset', () => {
       const subset = Uint8Array.from([1, 2]);
 
       expect(getObjectSubset(Buffer.from([1, 2]), subset)).toBe(subset);
+    });
+
+    test('a subset that is not binary data picks properties', () => {
+      // `toMatchObject` still matches binary data against a description of its
+      // properties, which has a subset to print like any other object.
+      expect(getObjectSubset(new Uint8Array(3), {'0': 0, '2': 0})).toEqual({
+        '0': 0,
+        '2': 0,
+      });
+      expect(getObjectSubset(Uint8Array.from([1, 2]), {length: 2})).toEqual({
+        length: 2,
+      });
     });
   });
 

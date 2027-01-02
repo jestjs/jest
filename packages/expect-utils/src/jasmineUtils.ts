@@ -146,29 +146,13 @@ function eq(
     // added to the buffer or the view are compared as on any other object.
     case '[object ArrayBuffer]':
     case '[object SharedArrayBuffer]': {
-      const aDetached = isDetached(a);
-      if (aDetached !== isDetached(b)) {
-        return false;
-      }
-      // The bytes of a detached buffer are gone and reading them throws, so
-      // two detached buffers hold the same nothing.
-      if (!aDetached && !equalBytes(new Uint8Array(a), new Uint8Array(b))) {
+      if (!sameBytes(bufferBytes(a), bufferBytes(b))) {
         return false;
       }
       break;
     }
     case '[object DataView]': {
-      const aDetached = isDetached(a.buffer);
-      if (aDetached !== isDetached(b.buffer)) {
-        return false;
-      }
-      if (
-        !aDetached &&
-        !equalBytes(
-          new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
-          new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
-        )
-      ) {
+      if (!sameBytes(viewBytes(a), viewBytes(b))) {
         return false;
       }
       break;
@@ -284,6 +268,49 @@ export function isA<T>(typeName: string, value: unknown): value is T {
 // Only an `ArrayBuffer` can be detached; a `SharedArrayBuffer` cannot.
 export function isDetached(buffer: ArrayBufferLike): boolean {
   return 'detached' in buffer && buffer.detached;
+}
+
+// A tag says what a value calls itself, not that it holds bytes: any object can
+// carry `Symbol.toStringTag`, a detached buffer has given its bytes away, and a
+// view stops fitting its buffer once that buffer shrinks below it. Reading the
+// bytes is the only way to tell, so these return `undefined` when there are
+// none to read.
+export function bufferBytes(buffer: unknown): Uint8Array | undefined {
+  try {
+    // `DataView` takes nothing but a buffer that still holds its bytes, so this
+    // throws both for an object that only carries the tag and for a buffer that
+    // has given its bytes away. `Uint8Array` would accept either as a plain
+    // array-like and read no bytes at all.
+    const view = new DataView(buffer as ArrayBufferLike);
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  } catch {
+    return undefined;
+  }
+}
+
+export function viewBytes(view: unknown): Uint8Array | undefined {
+  if (!ArrayBuffer.isView(view)) {
+    return undefined;
+  }
+
+  try {
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+  } catch {
+    return undefined;
+  }
+}
+
+function sameBytes(
+  a: Uint8Array | undefined,
+  b: Uint8Array | undefined,
+): boolean {
+  if (a === undefined || b === undefined) {
+    // Two values with no bytes to read hold the same nothing, and the key
+    // comparison that follows decides the rest.
+    return a === b;
+  }
+
+  return equalBytes(a, b);
 }
 
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {

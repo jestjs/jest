@@ -347,7 +347,7 @@ If a test now fails, check that it expects the right contents. Two different gen
 
 ### Binary data is compared by its bytes
 
-`toEqual`, `toMatchObject` and snapshot property matchers compare an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. In Jest 30 any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
+Every matcher that compares values deeply - among them `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, `toHaveBeenCalledWith` and snapshot property matchers - compares an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. Jest 30 read those bytes in `toStrictEqual` alone, and never for a `SharedArrayBuffer`. Everywhere else any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
 
 ```js
 // Passed in Jest 30, fails in Jest 31
@@ -363,7 +363,9 @@ expect({body: Uint8Array.from([1, 2, 3])}).toMatchObject({
 });
 ```
 
-A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, as on any other object.
+It also no longer accepts a plain object where a typed array is expected.
+
+A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 

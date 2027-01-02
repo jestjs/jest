@@ -18,6 +18,7 @@ import {
 } from './immutableUtils';
 import {
   blobKeys,
+  bufferBytes,
   equalBytes,
   equals,
   isA,
@@ -25,6 +26,7 @@ import {
   keys,
   readProperty,
   unreadable,
+  viewBytes,
 } from './jasmineUtils';
 import type {Tester} from './types';
 
@@ -158,11 +160,12 @@ export const getObjectSubset = (
       }
       return trimmed;
     }
-  } else if (isBinaryData(object)) {
+  } else if (isBinaryData(object) && isBinaryData(subset)) {
     // Binary data is compared as a whole value, so it has no subset to print.
     // Data that matches can still have another class - a `Buffer` and a
     // `Uint8Array` - which prints as a difference, so report the expected
-    // value for data that matches.
+    // value for data that matches. A subset that is not binary data picks
+    // properties instead, and is trimmed below like any other object.
     return equals(object, subset, customTesters) ? subset : object;
   } else if (object instanceof Date) {
     // A date is compared as a whole value, so it has no subset to print.
@@ -588,7 +591,12 @@ export const arrayBufferEquality = (
       return isDetached(a) && isDetached(b);
     }
 
-    return equalBytes(new Uint8Array(a), new Uint8Array(b));
+    const aBytes = bufferBytes(a);
+    const bBytes = bufferBytes(b);
+
+    // An object that only carries the tag holds no bytes for this tester to
+    // compare, so leave it to the key comparison.
+    return aBytes && bBytes ? equalBytes(aBytes, bBytes) : undefined;
   }
 
   if (ArrayBuffer.isView(a) && ArrayBuffer.isView(b)) {
@@ -596,10 +604,11 @@ export const arrayBufferEquality = (
       return isDetached(a.buffer) && isDetached(b.buffer);
     }
 
-    return equalBytes(
-      new Uint8Array(a.buffer, a.byteOffset, a.byteLength),
-      new Uint8Array(b.buffer, b.byteOffset, b.byteLength),
-    );
+    const aBytes = viewBytes(a);
+    const bBytes = viewBytes(b);
+
+    // A view that no longer fits its buffer has no bytes to read either.
+    return aBytes && bBytes ? equalBytes(aBytes, bBytes) : undefined;
   }
 
   return undefined;
