@@ -240,11 +240,14 @@ export class DependencyResolver {
     if (changed.size === 0) {
       return [];
     }
-    const deletedIndex = indexDeletedFiles(deletedModules);
+    const deletedIndex =
+      deletedModules.length > 0 ? indexDeletedFiles(deletedModules) : null;
     const modules: Array<ResolvedModule> = Array.from(
       this._hasteFS.getAbsoluteFileIterator(),
       file => ({
-        dependencies: this._resolve(file, options, deletedIndex),
+        dependencies: deletedIndex
+          ? this._resolve(file, options, deletedIndex)
+          : this.resolve(file, options),
         file,
       }),
     );

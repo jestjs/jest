@@ -85,10 +85,18 @@ test('finds the test of a deleted snapshot', async () => {
   ]);
 });
 
-test('still finds tests of changed files that exist', async () => {
-  expect(await find('src/kept.js')).toEqual(['kept.test.js']);
+// Guards subclasses that override `findRelatedTests`.
+test('uses `findRelatedTests` if no file was deleted', async () => {
+  const findRelatedTests = jest.spyOn(searchSource, 'findRelatedTests');
+  try {
+    expect(await find('src/kept.js')).toEqual(['kept.test.js']);
+    expect(findRelatedTests).toHaveBeenCalledTimes(1);
+  } finally {
+    findRelatedTests.mockRestore();
+  }
 });
 
+// Guards against treating these paths as deleted modules.
 test.each([
   ['has another extension', 'src/gone.css'],
   ['is ignored', 'src/ignored/gone.js'],
@@ -98,6 +106,7 @@ test.each([
   expect(await find(name)).toEqual([]);
 });
 
+// Guards the message about skipped `--findRelatedTests` paths.
 test('does not treat missing `--findRelatedTests` paths as deleted', async () => {
   const {tests} = await searchSource.findRelatedTestsFromPattern(
     [file('src/gone.js')],

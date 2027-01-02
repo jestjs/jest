@@ -13,9 +13,8 @@ import {buildSnapshotResolver} from 'jest-snapshot';
 import {DependencyResolver, type InverseDependenciesOptions} from '../index';
 
 const rootDir = path.resolve('/jest-deleted-files');
-const file = (name: string) => path.join(rootDir, name);
+const file = (name: string) => path.resolve(rootDir, name);
 const existing = path.join(__dirname, '__fixtures__', 'shared', 'helper.js');
-let hasteFS: IHasteFS;
 const isTest = (name: string) => name.endsWith('.test.js');
 
 async function createResolver(
@@ -25,7 +24,7 @@ async function createResolver(
   const files = new Map(
     Object.entries(graph).map(([name, imports]) => [file(name), imports]),
   );
-  hasteFS = {
+  const hasteFS: IHasteFS = {
     exists: name => files.has(name),
     getAbsoluteFileIterator: () => files.keys(),
     getAllFiles: () => Array.from(files.keys()),
@@ -43,6 +42,7 @@ async function createResolver(
       moduleDirectories: ['node_modules'],
       moduleNameMapper: [
         {moduleName: file('mapped/$1'), regex: /^@\/(.*)$/},
+        {moduleName: '$1', regex: /^(\.\/typed)\.js$/},
         {
           moduleName: [file('first'), file('second')],
           regex: /^both$/,
@@ -79,6 +79,7 @@ test.each([
   ['./gone', 'gone/index.ts'],
   ['./gone/', 'gone/index.js'],
   ['@/gone', 'mapped/gone.js'],
+  ['./typed.js', 'typed.ts'],
   ['gone', 'shared/gone.js'],
   ['both', 'second.js'],
 ])('an unresolved import of %s depends on deleted %s', async (name, gone) => {
@@ -97,6 +98,7 @@ test('follows dependents of the importing module', async () => {
   ).toEqual(['a.test.js']);
 });
 
+// Guards against treating every unresolved import as one of a deleted file.
 test('ignores unresolved imports of other files', async () => {
   expect(
     await find(
@@ -109,6 +111,7 @@ test('ignores unresolved imports of other files', async () => {
   ).toEqual([]);
 });
 
+// Guards against matching an import that found another file.
 test('ignores imports that still resolve', async () => {
   expect(
     await find({'a.test.js': [existing]}, [
@@ -144,6 +147,7 @@ test('still selects a changed test next to a deleted file', async () => {
   ).toEqual([file('a.test.js')]);
 });
 
+// Guards against running a test that no longer exists.
 test('does not select a deleted test', async () => {
   expect(await find({'a.test.js': []}, ['b.test.js'])).toEqual([]);
 });
@@ -157,16 +161,25 @@ test('a deleted import of a shared dependency affects every test', async () => {
 });
 
 test('a deleted snapshot selects its test', async () => {
+  const dependencyResolver = await createResolver({
+    'a.test.js': [],
+    'b.test.js': [],
+  });
+  const resolve = jest.spyOn(dependencyResolver, 'resolve');
+  const deletedFiles = new Set([file('__snapshots__/a.test.js.snap')]);
   expect(
-    await find({'a.test.js': [], 'b.test.js': []}, [
-      '__snapshots__/a.test.js.snap',
-    ]),
-  ).toEqual(['a.test.js']);
+    dependencyResolver.resolveInverse(deletedFiles, isTest, undefined, {
+      deletedFiles,
+    }),
+  ).toEqual([file('a.test.js')]);
+  // Subclasses can override `resolve`.
+  expect(resolve).toHaveBeenCalled();
 });
 
+// Guards against building the graph for a test that no longer exists.
 test('a snapshot deleted with its test needs no search', async () => {
   const dependencyResolver = await createResolver({'a.test.js': []});
-  const resolve = jest.spyOn(hasteFS, 'getAbsoluteFileIterator');
+  const resolve = jest.spyOn(dependencyResolver, 'resolve');
   const deletedFiles = new Set([file('__snapshots__/b.test.js.snap')]);
   expect(
     dependencyResolver.resolveInverse(deletedFiles, isTest, undefined, {
@@ -176,6 +189,7 @@ test('a snapshot deleted with its test needs no search', async () => {
   expect(resolve).not.toHaveBeenCalled();
 });
 
+// Guards the behavior of callers that pass no deleted files.
 test('ignores missing paths that are not marked as deleted', async () => {
   const dependencyResolver = await createResolver({'a.test.js': ['./gone']});
   expect(

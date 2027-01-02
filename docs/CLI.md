@@ -318,9 +318,9 @@ Activates native OS notifications for test results. Good for when you don't want
 
 Alias: `-o`. Attempts to identify which tests to run based on which files have changed in the current repository. Only works if you're running tests in a git/hg repository at the moment and requires a static dependency graph (ie. no dynamic requires).
 
-Every test of a project depends on its [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array). If one of these files, or a file they import, changed, Jest runs all tests of that project.
+Every test of a project depends on its [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array). If one of these files, or a file they import, changed, Jest runs all tests of that project. Like other changed files, a setup file has to be inside [`roots`](Configuration.md#roots-arraystring).
 
-In a git repository, deleted files count as changed too. Jest runs the tests that import a deleted file, and the test whose snapshot file was deleted. For a renamed file, this includes the tests that still import its old path. Jest finds these imports by the path they point to, following Node's resolution rules and [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring). It can't find imports that only a custom [`resolver`](Configuration.md#resolver-string) or a haste module name would have resolved.
+In a git repository, deleted files count as changed too. Jest runs the tests that import a deleted file, and the test whose snapshot file was deleted. For a renamed file, this includes the tests that still import its old path. Jest finds these imports by the path they point to, following Node's resolution rules and [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring). It can't find imports that only a custom [`resolver`](Configuration.md#resolver-string), a haste module name or the `main` field of a `package.json` would have resolved. For example, `./lib.js` for a deleted `lib.ts` is found if `moduleNameMapper` maps it, but not if only a custom resolver does.
 
 ### `--onlyFailures`
 

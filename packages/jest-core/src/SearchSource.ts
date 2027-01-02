@@ -318,11 +318,10 @@ export default class SearchSource {
       return {noSCM: true, tests: []};
     }
     const {changedFiles} = changedFilesInfo;
-    return this._findRelatedTests(
-      changedFiles,
-      collectCoverage,
-      this._findDeletedFiles(changedFiles),
-    );
+    const deletedFiles = this._findDeletedFiles(changedFiles);
+    return deletedFiles.size > 0
+      ? this._findRelatedTests(changedFiles, collectCoverage, deletedFiles)
+      : this.findRelatedTests(changedFiles, collectCoverage);
   }
 
   private async _getTestPaths(

@@ -315,7 +315,7 @@ These options each choose which changes to test, and passing more than one of th
 
 ### Related tests include setup files
 
-`--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor`, `--findRelatedTests` and `--watch` now treat the files in `setupFiles` and `setupFilesAfterEnv` as dependencies of every test in the project. A change to one of them, or to a file they import, runs all tests of that project. In Jest 30 such a change ran no tests, unless a test imported the file itself.
+`--onlyChanged`, `--changedSince`, `--lastCommit`, `--changedFilesWithAncestor`, `--findRelatedTests` and `--watch` now treat the files in `setupFiles` and `setupFilesAfterEnv` as dependencies of every test in the project. A change to one of them, or to a file they import, runs all tests of that project. In Jest 30 such a change ran no tests, unless a test depended on the file through its own imports.
 
 If a setup file imports a large part of your application, these options now run all tests more often. Import only what the setup needs, or move that code into the tests that use it.
 

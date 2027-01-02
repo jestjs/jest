@@ -529,6 +529,7 @@ describe('SearchSource', () => {
       ).toEqual(['a.test.js', 'b.test.js']);
     });
 
+    // Guards against selecting every test when there are no setup files.
     it('finds only dependents without setup files', async () => {
       expect(await find({}, 'helper.js')).toEqual(['a.test.js']);
     });
