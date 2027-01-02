@@ -354,6 +354,14 @@ Jest does not stop processes that your tests or `globalSetup` started. A dev ser
 
 `--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
 
+### Legacy fake timers are deprecated
+
+Jest now warns when a config or a test sets `legacyFakeTimers: true`, and Jest 32 will remove the option. Remove it to use the default fake timers. These are the differences you may notice:
+
+- `Date`, `performance`, `queueMicrotask` and a few other APIs are mocked too. List the ones to keep in [`doNotFake`](Configuration.md#faketimers-object).
+- Timer functions are no longer mock functions. To check that code called one, use `jest.spyOn(globalThis, 'setTimeout')` after `jest.useFakeTimers()`.
+- `jest.runAllImmediates()` is not available. Use `jest.runAllTimers()`.
+
 ## Matcher Changes
 
 ### `toMatchObject` compares regular expressions

@@ -98,7 +98,7 @@ function makeJestGlobals(overrides: Partial<Stubs> = {}) {
     testState: new TestState(logFormattedReferenceError),
     ...overrides,
   };
-  const jestGlobals = new JestGlobals({
+  const options: ConstructorParameters<typeof JestGlobals>[0] = {
     clearAllMocks: stubs.clearAllMocks,
     config: makeProjectConfig(),
     environment: stubs.environment,
@@ -117,8 +117,9 @@ function makeJestGlobals(overrides: Partial<Stubs> = {}) {
     setMock: stubs.setMock,
     setModuleMock: stubs.setModuleMock,
     testState: stubs.testState,
-  });
-  return {fakeTimersModern, jestGlobals, stubs};
+  };
+  const jestGlobals = new JestGlobals(options);
+  return {fakeTimersModern, jestGlobals, options, stubs};
 }
 
 describe('JestGlobals.jestObjectFor', () => {
@@ -256,6 +257,49 @@ describe('JestGlobals - fake-timers state', () => {
     const jestObj = jestGlobals.jestObjectFor('/file.js');
     jestObj.useFakeTimers();
     expect(fakeTimersModern.useFakeTimers).toHaveBeenCalled();
+  });
+
+  test('useFakeTimers warns once per process about legacy fake timers', () => {
+    const emitWarning = jest
+      .spyOn(process, 'emitWarning')
+      .mockImplementation(() => {});
+    try {
+      jest.isolateModules(() => {
+        const {JestGlobals: FreshJestGlobals} =
+          require('../JestGlobals') as typeof import('../JestGlobals');
+        const {options, stubs} = makeJestGlobals();
+        stubs.environment.fakeTimers =
+          makeFakeTimers() as unknown as LegacyFakeTimers<unknown>;
+        const jestObj = new FreshJestGlobals(options).jestObjectFor('/file.js');
+
+        jestObj.useFakeTimers();
+        jestObj.useFakeTimers({legacyFakeTimers: false});
+        expect(emitWarning).not.toHaveBeenCalled();
+
+        // The config already warned about this one.
+        options.config.fakeTimers = {legacyFakeTimers: true};
+        jestObj.useFakeTimers();
+        expect(emitWarning).not.toHaveBeenCalled();
+        options.config.fakeTimers = {};
+
+        let reads = 0;
+        jestObj.useFakeTimers({
+          get legacyFakeTimers() {
+            reads++;
+            return true as const;
+          },
+        });
+        expect(reads).toBe(1);
+        jestObj.useFakeTimers({legacyFakeTimers: true});
+        expect(emitWarning).toHaveBeenCalledTimes(1);
+        expect(emitWarning).toHaveBeenCalledWith(
+          expect.stringContaining('legacyFakeTimers: true'),
+          {code: 'JEST-02', type: 'DeprecationWarning'},
+        );
+      });
+    } finally {
+      emitWarning.mockRestore();
+    }
   });
 
   test('jest.now() throws when testState reports betweenTests', () => {

@@ -109,6 +109,14 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+const logDeprecation = (message: string) => {
+  logValidationWarning(
+    `${BULLET}Deprecation Warning`,
+    message,
+    DOCUMENTATION_NOTE,
+  );
+};
+
 // `jest-cli` checks the flags, but only the config knows its own `watchAll`.
 function verifyWatchAllConflicts(
   options: Config.InitialOptions,
@@ -729,6 +737,13 @@ export default async function normalize(
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
+  }
+
+  if (options.fakeTimers?.legacyFakeTimers) {
+    logDeprecation(
+      `  Option ${chalk.bold('"fakeTimers.legacyFakeTimers"')} is deprecated and will be removed in Jest 32.\n` +
+        '  Remove it to use the default fake timers.',
+    );
   }
 
   if (options.listTests || argv.collectTests) {

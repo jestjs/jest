@@ -985,7 +985,9 @@ test('uninstall fake timers for the rest of tests in the file', () => {
 });
 ```
 
-:::info Legacy Fake Timers
+:::warning Legacy Fake Timers
+
+Legacy fake timers are deprecated and will be removed in Jest 32.
 
 For some reason you might have to use legacy implementation of fake timers. It can be enabled like this (additional options are not supported):
 
