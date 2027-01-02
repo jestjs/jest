@@ -9,7 +9,7 @@
 import {equals, iterableEquality, subsetEquality} from '@jest/expect-utils';
 import {alignedAnsiStyleSerializer} from '@jest/test-utils';
 import * as matcherUtils from 'jest-matcher-utils';
-import jestExpect from '../';
+import jestExpect, {AsymmetricMatcher} from '../';
 import matchers from '../matchers';
 
 expect.addSnapshotSerializer(alignedAnsiStyleSerializer);
@@ -57,6 +57,14 @@ declare module '../types' {
     toBeDivisibleBy(expected: number): void;
     toBeSymbol(expected: symbol): void;
     toBeWithinRange(floor: number, ceiling: number): void;
+    toBeMultiLine(): void;
+    toHaveAMessageThatThrows(): void;
+    toHaveAnEmptyMessage(): void;
+    toBeResolvedLater(): void;
+    toBeMoreThan(expected: unknown): void;
+    toBeRich(): void;
+    toCountAsyncCalls(): void;
+    toCountCalls(): void;
   }
   interface Matchers<R> {
     toBeDivisibleBy(expected: number): R;
@@ -193,6 +201,202 @@ it('defines asymmetric variadic matchers that can be prefixed by not', () => {
       value: jestExpect.not.toBeWithinRange(5, 7),
     }),
   ).not.toThrow();
+});
+
+it('prints the message of each field of a reused asymmetric matcher', () => {
+  const range = jestExpect.toBeWithinRange(1, 10);
+
+  expect(() =>
+    jestExpect({a: 15, b: 20, c: 5}).toEqual({a: range, b: range, c: range}),
+  ).toThrowErrorMatchingSnapshot();
+});
+
+it('prints the message of an asymmetric matcher on one line', () => {
+  jestExpect.extend({
+    toBeMultiLine(actual: unknown) {
+      return {
+        message: () =>
+          `${this.utils.matcherHint('toBeMultiLine')}\n\nReceived: ${this.utils.printReceived(actual)}`,
+        pass: false,
+      };
+    },
+  });
+
+  expect(() =>
+    jestExpect({value: 1}).toEqual({value: jestExpect.toBeMultiLine()}),
+  ).toThrowErrorMatchingSnapshot();
+});
+
+it('prints an asymmetric matcher without a message as before', () => {
+  jestExpect.extend({
+    toHaveAMessageThatThrows() {
+      return {
+        message: () => {
+          throw new Error('broken message');
+        },
+        pass: false,
+      };
+    },
+    toHaveAnEmptyMessage() {
+      return {message: () => '', pass: false};
+    },
+  });
+
+  expect(() =>
+    jestExpect({a: 1, b: 2}).toEqual({
+      a: jestExpect.toHaveAnEmptyMessage(),
+      b: jestExpect.toHaveAMessageThatThrows(),
+    }),
+  ).toThrowErrorMatchingSnapshot();
+});
+
+it('prints an async asymmetric matcher as before', () => {
+  jestExpect.extend({
+    async toBeResolvedLater() {
+      return {message: () => 'resolved later', pass: false};
+    },
+  });
+
+  expect(() =>
+    jestExpect({value: 1}).toEqual({value: jestExpect.toBeResolvedLater()}),
+  ).toThrowErrorMatchingSnapshot();
+});
+
+describe('message of a failed asymmetric matcher', () => {
+  class Account {
+    #balance: number;
+
+    constructor(balance: number) {
+      this.#balance = balance;
+    }
+
+    readBalance() {
+      return this.#balance;
+    }
+  }
+
+  it('runs the matcher on the original value, not on a copy', () => {
+    jestExpect.extend({
+      toBeRich(account: Account) {
+        try {
+          const balance = account.readBalance();
+          return {message: () => `balance is ${balance}`, pass: balance > 100};
+        } catch {
+          return {message: () => 'not an account', pass: false};
+        }
+      },
+    });
+    const matcher = jestExpect.toBeRich();
+    const account = new Account(5);
+
+    expect(() => jestExpect({a: account}).toEqual({a: matcher})).toThrow(
+      'toBeRich<> (balance is 5)',
+    );
+    expect(() => jestExpect({a: matcher}).toEqual({a: account})).toThrow(
+      'toBeRich<> (balance is 5)',
+    );
+  });
+
+  it('runs the original matcher, not a copy', () => {
+    jestExpect.extend({
+      toBeMoreThan(actual: number, account: Account) {
+        const balance = account.readBalance();
+        return {
+          message: () => `${actual} is not more than ${balance}`,
+          pass: actual > balance,
+        };
+      },
+    });
+
+    expect(() =>
+      jestExpect({a: 1}).toEqual({a: jestExpect.toBeMoreThan(new Account(5))}),
+    ).toThrow('(1 is not more than 5)');
+  });
+
+  it('does not run the matcher again to get the message', () => {
+    let calls = 0;
+    jestExpect.extend({
+      toCountCalls() {
+        const call = ++calls;
+        return {message: () => `call ${call}`, pass: false};
+      },
+    });
+
+    // One call for the comparison and one call for the diff
+    expect(() =>
+      jestExpect({a: 1}).toEqual({a: jestExpect.toCountCalls()}),
+    ).toThrow('(call 2)');
+    expect(calls).toBe(2);
+  });
+
+  it.each([
+    ['in the parent', (shared: unknown) => shared],
+    ['in a nested object', (shared: unknown) => ({nested: shared})],
+  ])('shows no message for an object used twice: %s', (_, wrap) => {
+    const shared = wrap({a: jestExpect.toBeWithinRange(1, 10)});
+
+    expect(() =>
+      jestExpect({x: wrap({a: 15}), y: wrap({a: 20})}).toEqual({
+        x: shared,
+        y: shared,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining('to be within range'),
+      }),
+    );
+  });
+
+  it('shows the message when only the received object is circular', () => {
+    const received: Record<string, unknown> = {a: 15};
+    received.self = received;
+
+    expect(() =>
+      jestExpect(received).toEqual({
+        a: jestExpect.toBeWithinRange(1, 10),
+        self: jestExpect.anything(),
+      }),
+    ).toThrow('to be within range');
+  });
+
+  it('shows no message for a matcher on both sides', () => {
+    const matcher = jestExpect.toBeWithinRange(1, 10);
+
+    expect(() =>
+      jestExpect({a: matcher, b: 1}).toEqual({a: matcher, b: 2}),
+    ).toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining('to be within range'),
+      }),
+    );
+  });
+
+  it('gets the message of a value that was not matched before', () => {
+    const matcher: unknown = jestExpect.toBeWithinRange(1, 10);
+    if (!(matcher instanceof AsymmetricMatcher)) {
+      throw new TypeError('expected an asymmetric matcher');
+    }
+
+    expect(matcher.getMismatchMessage?.(15)).toContain('15');
+    expect(matcher.asymmetricMatch(20)).toBe(false);
+    expect(matcher.getMismatchMessage?.(15)).toContain('15');
+    expect(matcher.getMismatchMessage?.(5)).toBeUndefined();
+  });
+});
+
+it('runs an async asymmetric matcher only for the comparison and the diff', () => {
+  let calls = 0;
+  jestExpect.extend({
+    async toCountAsyncCalls() {
+      calls++;
+      return {message: () => 'async', pass: false};
+    },
+  });
+
+  expect(() =>
+    jestExpect({a: 1}).toEqual({a: jestExpect.toCountAsyncCalls()}),
+  ).toThrow('toCountAsyncCalls<>,');
+  expect(calls).toBe(2);
 });
 
 it('prints the Symbol into the error message', () => {

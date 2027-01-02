@@ -1541,6 +1541,14 @@ expect.extend({
 
 :::
 
+:::note
+
+When a custom asymmetric matcher fails as an object property or an array item, for example `{count: expect.toBeWithinRange(1, 10)}` in `toEqual`, the diff shows its message on one line, cut at 120 characters. The message is not shown at the top level, in `toHaveBeenCalledWith` and `toHaveReturnedWith`, or inside `objectContaining`, `arrayContaining` and a `Set`.
+
+Classes that extend `AsymmetricMatcher` from `expect` can also show a message: return it from `getMismatchMessage(other)`, and return the name to print from `toAsymmetricMatcher()`.
+
+:::
+
 #### Async Matchers
 
 `expect.extend` also supports async matchers. Async matchers return a Promise so you will need to await the returned value. Let's use an example matcher to illustrate the usage of them. We are going to implement a matcher called `toBeDivisibleByExternalValue`, where the divisible number is going to be pulled from an external source.

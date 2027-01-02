@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import ansiRegex from 'ansi-regex';
 import chalk, {type Chalk} from 'chalk';
 import {getType, isPrimitive} from '@jest/get-type';
 import {
@@ -27,6 +28,7 @@ import Replaceable from './Replaceable';
 import deepCyclicCopyReplaceable, {
   SERIALIZABLE_PROPERTIES,
   isKeptByReference,
+  sharedCopies,
 } from './deepCyclicCopyReplaceable';
 
 export {SERIALIZABLE_PROPERTIES};
@@ -478,16 +480,23 @@ export function replaceMatchedToAsymmetricMatcher(
   );
 }
 
+function getOriginalMatcher(
+  matcher: AsymmetricMatcher,
+  originals: Map<unknown, unknown>,
+): AsymmetricMatcher {
+  const original = originals.get(matcher);
+  return isAsymmetricMatcher(original) ? original : matcher;
+}
+
 // Copies have no private fields, so a matcher that reads one would throw.
 function matchOriginals(
   matcher: AsymmetricMatcher,
   value: unknown,
   originals: Map<unknown, unknown>,
 ): boolean {
-  const originalMatcher = (originals.get(matcher) ??
-    matcher) as AsymmetricMatcher;
-
-  return originalMatcher.asymmetricMatch(originals.get(value) ?? value);
+  return getOriginalMatcher(matcher, originals).asymmetricMatch(
+    originals.get(value) ?? value,
+  );
 }
 
 function _replaceMatchedToAsymmetricMatcher(
@@ -496,6 +505,8 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles: Set<unknown>,
   receivedCycles: Set<unknown>,
   originals: Map<unknown, unknown>,
+  isInSharedExpected = false,
+  isInSharedReceived = false,
 ) {
   if (!Replaceable.isReplaceable(replacedExpected, replacedReceived)) {
     return {replacedExpected, replacedReceived};
@@ -519,6 +530,12 @@ function _replaceMatchedToAsymmetricMatcher(
   expectedCycles.add(replacedExpected);
   receivedCycles.add(replacedReceived);
 
+  // A shared object is printed in more than one place, but it can hold only one message
+  const isExpectedShared =
+    isInSharedExpected || sharedCopies.has(replacedExpected);
+  const isReceivedShared =
+    isInSharedReceived || sharedCopies.has(replacedReceived);
+
   const expectedReplaceable = new Replaceable(replacedExpected);
   const receivedReplaceable = new Replaceable(replacedReceived);
 
@@ -527,10 +544,20 @@ function _replaceMatchedToAsymmetricMatcher(
     if (isAsymmetricMatcher(expectedValue)) {
       if (matchOriginals(expectedValue, receivedValue, originals)) {
         receivedReplaceable.set(key, expectedValue);
+      } else if (!isExpectedShared && !isAsymmetricMatcher(receivedValue)) {
+        expectedReplaceable.set(
+          key,
+          withMismatchMessage(expectedValue, receivedValue, originals),
+        );
       }
     } else if (isAsymmetricMatcher(receivedValue)) {
       if (matchOriginals(receivedValue, expectedValue, originals)) {
         expectedReplaceable.set(key, receivedValue);
+      } else if (!isReceivedShared) {
+        receivedReplaceable.set(
+          key,
+          withMismatchMessage(receivedValue, expectedValue, originals),
+        );
       }
     } else if (Replaceable.isReplaceable(expectedValue, receivedValue)) {
       const replaced = _replaceMatchedToAsymmetricMatcher(
@@ -539,6 +566,8 @@ function _replaceMatchedToAsymmetricMatcher(
         expectedCycles,
         receivedCycles,
         originals,
+        isExpectedShared,
+        isReceivedShared,
       );
       expectedReplaceable.set(key, replaced.replacedExpected);
       receivedReplaceable.set(key, replaced.replacedReceived);
@@ -552,8 +581,65 @@ function _replaceMatchedToAsymmetricMatcher(
 }
 
 type AsymmetricMatcher = {
+  $$typeof?: symbol;
   asymmetricMatch: Function;
+  getMismatchMessage?: (other: unknown) => unknown;
+  toAsymmetricMatcher?: () => string;
 };
+
+const ANSI_REGEX = ansiRegex();
+const ASYMMETRIC_MATCHER = Symbol.for('jest.asymmetricMatcher');
+const LINE_BREAK_REGEX = /[\n\r\u2028\u2029]/;
+const MAX_MISMATCH_MESSAGE_LENGTH = 120;
+
+const truncateMismatchMessage = (message: string): string =>
+  message.length <= MAX_MISMATCH_MESSAGE_LENGTH
+    ? message
+    : `${message
+        .slice(0, MAX_MISMATCH_MESSAGE_LENGTH)
+        // The cut can split a surrogate pair
+        .replace(/[\uD800-\uDBFF]$/, '')
+        .trimEnd()}…`;
+
+// One object for each failed field: a reused matcher has a different message on each field
+function withMismatchMessage(
+  matcher: AsymmetricMatcher,
+  other: unknown,
+  originals: Map<unknown, unknown>,
+): AsymmetricMatcher {
+  // pretty-format prints an object without this type as a plain object, from its own properties
+  if (matcher.$$typeof !== ASYMMETRIC_MATCHER) {
+    return matcher;
+  }
+
+  let message: unknown;
+  try {
+    message = getOriginalMatcher(matcher, originals).getMismatchMessage?.(
+      originals.get(other) ?? other,
+    );
+  } catch {
+    return matcher;
+  }
+  if (typeof message !== 'string') {
+    return matcher;
+  }
+
+  const oneLine = message
+    .replaceAll(ANSI_REGEX, '')
+    .split(LINE_BREAK_REGEX)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join(' ');
+  const name = matcher.toAsymmetricMatcher?.();
+  if (oneLine === '' || name === undefined) {
+    return matcher;
+  }
+
+  const printed = `${name} (${truncateMismatchMessage(oneLine)})`;
+  return Object.create(matcher, {
+    toAsymmetricMatcher: {value: () => printed},
+  });
+}
 
 function isAsymmetricMatcher(data: any): data is AsymmetricMatcher {
   const type = getType(data);

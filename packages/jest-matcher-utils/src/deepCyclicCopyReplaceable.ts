@@ -109,6 +109,9 @@ export const isKeptByReference = (value: unknown): boolean => {
   return isBuiltInObject(value) && !Array.isArray(value) && !isMap(value);
 };
 
+// A copy used in several places can't hold a mismatch message: each place needs its own
+export const sharedCopies = new WeakSet<any>();
+
 export default function deepCyclicCopyReplaceable<T>(
   value: T,
   cycles = new WeakMap<any, any>(),
@@ -117,7 +120,9 @@ export default function deepCyclicCopyReplaceable<T>(
     return value;
   }
   if (cycles.has(value)) {
-    return cycles.get(value);
+    const copy = cycles.get(value);
+    sharedCopies.add(copy);
+    return copy;
   }
   if (Array.isArray(value)) {
     return deepCyclicCopyArray(value, cycles);
