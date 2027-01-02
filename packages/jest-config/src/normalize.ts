@@ -537,6 +537,18 @@ const normalizeMissingOptions = (
   return options;
 };
 
+function validateFakeTimers(fakeTimers: Config.InitialOptions['fakeTimers']) {
+  if (
+    fakeTimers?.legacyFakeTimers &&
+    (fakeTimers as Config.FakeTimersConfig).toFake !== undefined
+  ) {
+    throw createConfigError(
+      `  Option ${chalk.bold('fakeTimers.toFake')} does not work with legacy fake timers.\n\n` +
+        `  Remove ${chalk.bold('toFake')} or ${chalk.bold('legacyFakeTimers')}.`,
+    );
+  }
+}
+
 const normalizeRootDir = (
   options: Config.InitialOptions,
 ): Config.InitialOptionsWithRootDir => {
@@ -1136,6 +1148,11 @@ export default async function normalize(
         }
         break;
       }
+      case 'fakeTimers': {
+        validateFakeTimers(oldOptions[key]);
+        value = oldOptions[key];
+        break;
+      }
       case 'openHandlesTimeout': {
         // Node runs a timer with a longer delay after 1 ms.
         const maxTimeout = 2 ** 31 - 1;
@@ -1182,7 +1199,6 @@ export default async function normalize(
       case 'expand':
       case 'extensionsToTreatAsEsm':
       case 'globals':
-      case 'fakeTimers':
       case 'findRelatedTests':
       case 'forceCoverageMatch':
       case 'forceExit':

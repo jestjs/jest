@@ -209,3 +209,15 @@ test('allows mocking `performance.mark()`', () => {
   expect(window.performance.mark).toBe(mockPerformanceMark);
 });
 ```
+
+If only a few APIs have to be faked, list them in `toFake` instead. All others are left alone. For example, you can set the current date for code that also talks to a server or a database, which needs real timers:
+
+```js
+test('creates a report for the current day', async () => {
+  jest.useFakeTimers({now: new Date('2020-01-01'), toFake: ['Date']});
+
+  const report = await createReport();
+
+  expect(report.day).toBe('2020-01-01');
+});
+```

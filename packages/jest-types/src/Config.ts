@@ -18,6 +18,7 @@ type CoverageProvider = 'babel' | 'v8';
 export type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'
@@ -55,10 +56,11 @@ export type FakeTimersConfig = {
   advanceTimers?: boolean | number;
   /**
    * List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`,
-   * `setTimeout()`) that should not be faked.
+   * `setTimeout()`) that should not be faked. `nextTick()` and
+   * `queueMicrotask()` are only faked if `toFake` lists them.
    *
    * @defaultValue
-   * The default is `[]`, meaning all APIs are faked.
+   * The default is `[]`.
    */
   doNotFake?: Array<FakeableAPI>;
   /**
@@ -77,6 +79,12 @@ export type FakeTimersConfig = {
    * The default is `100_000` timers.
    */
   timerLimit?: number;
+  /**
+   * List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`,
+   * `setTimeout()`) that should be faked. All others are left alone. Cannot be
+   * used together with `doNotFake`.
+   */
+  toFake?: Array<FakeableAPI>;
   /**
    * Use the old fake timers implementation instead of one backed by
    * [`@sinonjs/fake-timers`](https://github.com/sinonjs/fake-timers).

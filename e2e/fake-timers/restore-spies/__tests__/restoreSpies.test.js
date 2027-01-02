@@ -16,7 +16,7 @@ const expectRealTimers = async () => {
 };
 
 test('spies on fake timers', async () => {
-  jest.useFakeTimers();
+  jest.useFakeTimers({toFake: ['nextTick', 'setTimeout']});
   const setTimeoutSpy = jest.spyOn(globalThis, 'setTimeout');
   jest.spyOn(process, 'nextTick');
   setTimeout(() => {}, 1000);

@@ -21,6 +21,7 @@ import {formatStackTrace} from 'jest-message-util';
 // current one is not a mistake.
 const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'Date',
+  'Intl',
   'Temporal',
   'cancelAnimationFrame',
   'cancelIdleCallback',
@@ -38,11 +39,38 @@ const FAKEABLE_APIS: ReadonlySet<string> = new Set<Config.FakeableAPI>([
   'setTimeout',
 ]);
 
-function assertFakeableNames({doNotFake = []}: Config.FakeTimersConfig): void {
-  for (const name of doNotFake) {
+// Packages such as `undici` and `readable-stream` need these to make progress,
+// so a test that awaits them would hang.
+const REAL_UNLESS_LISTED: ReadonlySet<string> = new Set<Config.FakeableAPI>([
+  'nextTick',
+  'queueMicrotask',
+]);
+
+function assertFakeableNames({
+  doNotFake,
+  toFake,
+}: Config.FakeTimersConfig): void {
+  if (doNotFake !== undefined && toFake !== undefined) {
+    throw new TypeError(
+      'The `doNotFake` and `toFake` options of fake timers cannot be used together.',
+    );
+  }
+
+  const option = toFake === undefined ? 'doNotFake' : 'toFake';
+  const names = toFake === undefined ? doNotFake : toFake;
+  if (names === undefined) {
+    return;
+  }
+  if (!Array.isArray(names)) {
+    throw new TypeError(
+      `The \`${option}\` option of fake timers must be an array of names.`,
+    );
+  }
+
+  for (const name of names) {
     if (!FAKEABLE_APIS.has(name)) {
       throw new TypeError(
-        `The \`doNotFake\` option of fake timers has an unknown name "${name}". The names are ${[
+        `The \`${option}\` option of fake timers has an unknown name "${name}". The names are ${[
           ...FAKEABLE_APIS,
         ].join(', ')}.`,
       );
@@ -179,18 +207,17 @@ export default class FakeTimers {
   }
 
   useFakeTimers(fakeTimersConfig?: Config.FakeTimersConfig): void {
+    const options = this._mergeWithProjectConfig(fakeTimersConfig);
+
     // Checked first, so an error doesn't remove the current clock.
-    assertFakeableNames({
-      ...this._config.fakeTimers,
-      ...fakeTimersConfig,
-    } as Config.FakeTimersConfig);
+    assertFakeableNames(options);
 
     if (this._fakingTime) {
       this._clock.uninstall();
     }
 
     this._clock = this._fakeTimers.install(
-      this._toSinonFakeTimersConfig(fakeTimersConfig),
+      this._toSinonFakeTimersConfig(options),
     );
 
     this._fakingTime = true;
@@ -258,27 +285,44 @@ export default class FakeTimers {
     return this._fakingTime;
   }
 
-  private _toSinonFakeTimersConfig(
+  private _mergeWithProjectConfig(
     fakeTimersConfig: Config.FakeTimersConfig = {},
-  ): SinonFakeTimersConfig {
-    fakeTimersConfig = {
+  ): Config.FakeTimersConfig {
+    const options = {
       ...this._config.fakeTimers,
       ...fakeTimersConfig,
     } as Config.FakeTimersConfig;
 
+    // Either list replaces the one from the project config.
+    if (
+      fakeTimersConfig.doNotFake !== undefined ||
+      fakeTimersConfig.toFake !== undefined
+    ) {
+      options.doNotFake = fakeTimersConfig.doNotFake;
+      options.toFake = fakeTimersConfig.toFake;
+    }
+
+    return options;
+  }
+
+  private _toSinonFakeTimersConfig(
+    fakeTimersConfig: Config.FakeTimersConfig,
+  ): SinonFakeTimersConfig {
     const advanceTimeDelta =
       typeof fakeTimersConfig.advanceTimers === 'number'
         ? fakeTimersConfig.advanceTimers
         : undefined;
 
-    const toFake = new Set(
-      Object.keys(this._fakeTimers.timers) as Array<FakeableAPI>,
-    );
+    const {doNotFake, toFake} = fakeTimersConfig;
+    // Not `includes`, since a test can mock the methods of its arrays.
+    const names = new Set<FakeableAPI>(toFake ?? doNotFake);
+    const isFaked = (name: FakeableAPI) => {
+      // `Intl` formats the current time by default, so it follows `Date`.
+      const isListed =
+        names.has(name) || (name === 'Intl' && names.has('Date'));
 
-    if (fakeTimersConfig.doNotFake)
-      for (const nameOfFakeableAPI of fakeTimersConfig.doNotFake) {
-        toFake.delete(nameOfFakeableAPI);
-      }
+      return toFake ? isListed : !isListed && !REAL_UNLESS_LISTED.has(name);
+    };
 
     return {
       advanceTimeDelta,
@@ -286,7 +330,10 @@ export default class FakeTimers {
       now: fakeTimersConfig.now ?? Date.now(),
       shouldAdvanceTime: Boolean(fakeTimersConfig.advanceTimers),
       shouldClearNativeTimers: true,
-      toFake: [...toFake],
+      // An empty `toFake` list would fake every API.
+      toNotFake: (
+        Object.keys(this._fakeTimers.timers) as Array<FakeableAPI>
+      ).filter(name => !isFaked(name)),
     };
   }
 }

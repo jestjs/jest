@@ -2535,6 +2535,33 @@ describe('displayName', () => {
   });
 });
 
+describe('fakeTimers', () => {
+  const normalizeFakeTimers = async (fakeTimers: unknown) => {
+    const {options} = await normalize(
+      {fakeTimers, rootDir: '/root/'} as Config.InitialOptions,
+      {} as Config.Argv,
+    );
+    return options.fakeTimers;
+  };
+
+  it.each([
+    {enableGlobally: true, legacyFakeTimers: true},
+    {enableGlobally: true, legacyFakeTimers: false, toFake: ['Date']},
+    {toFake: ['Date']},
+  ])('accepts %j', async fakeTimers => {
+    await expect(normalizeFakeTimers(fakeTimers)).resolves.toEqual(fakeTimers);
+  });
+
+  it.each([[['Date']], [[]]])(
+    'rejects `toFake: %j` with legacy fake timers',
+    async toFake => {
+      await expect(
+        normalizeFakeTimers({legacyFakeTimers: true, toFake}),
+      ).rejects.toThrow(/fakeTimers\.toFake.* does not work with legacy/);
+    },
+  );
+});
+
 describe('openHandlesTimeout', () => {
   it.each([0, 1000, 2 ** 31 - 1])('accepts %p', async openHandlesTimeout => {
     const {options} = await normalize(

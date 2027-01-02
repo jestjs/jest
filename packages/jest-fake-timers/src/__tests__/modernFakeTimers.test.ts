@@ -7,6 +7,7 @@
  */
 
 import {makeProjectConfig} from '@jest/test-utils';
+import type {Config} from '@jest/types';
 import type {TemporalDuration} from '@sinonjs/fake-timers';
 import FakeTimers from '../modernFakeTimers';
 
@@ -68,7 +69,7 @@ describe('FakeTimers', () => {
       expect(global.clearInterval).toBeDefined();
     });
 
-    it('mocks process.nextTick if it exists on global', () => {
+    it('mocks process.nextTick if `toFake` lists it', () => {
       const origNextTick = () => {};
       const global = {
         Date,
@@ -79,7 +80,7 @@ describe('FakeTimers', () => {
         setTimeout,
       } as unknown as typeof globalThis;
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
       expect(global.process.nextTick).not.toBe(origNextTick);
     });
 
@@ -158,7 +159,7 @@ describe('FakeTimers', () => {
       } as unknown as typeof globalThis;
 
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
 
       const runOrder: Array<string> = [];
       const mock1 = jest.fn(() => runOrder.push('mock1'));
@@ -189,7 +190,7 @@ describe('FakeTimers', () => {
       } as unknown as typeof globalThis;
 
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
       timers.runAllTicks();
 
       expect(nextTick).toHaveBeenCalledTimes(0);
@@ -206,7 +207,7 @@ describe('FakeTimers', () => {
       } as unknown as typeof globalThis;
 
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
 
       const mock1 = jest.fn();
       global.process.nextTick(mock1);
@@ -234,7 +235,7 @@ describe('FakeTimers', () => {
         global,
       });
 
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
 
       global.process.nextTick(function infinitelyRecursingCallback() {
         global.process.nextTick(infinitelyRecursingCallback);
@@ -426,16 +427,16 @@ describe('FakeTimers', () => {
         Date,
         clearInterval,
         clearTimeout,
-        process,
+        process: {nextTick: () => {}},
         setInterval,
         setTimeout,
       } as unknown as typeof globalThis;
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick', 'setTimeout']});
 
       const fn = jest.fn();
       global.setTimeout(() => {
-        process.nextTick(fn);
+        global.process.nextTick(fn);
       }, 0);
       expect(fn).toHaveBeenCalledTimes(0);
 
@@ -899,7 +900,7 @@ describe('FakeTimers', () => {
         setTimeout,
       } as unknown as typeof globalThis;
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick', 'setImmediate']});
 
       const mock1 = jest.fn();
       global.process.nextTick(mock1);
@@ -1095,7 +1096,7 @@ describe('FakeTimers', () => {
         setTimeout,
       } as unknown as typeof globalThis;
       const timers = new FakeTimers({config: makeProjectConfig(), global});
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
 
       // Ensure that timers has overridden the native timer APIs
       // (because if it didn't, this test might pass when it shouldn't)
@@ -1186,7 +1187,7 @@ describe('FakeTimers', () => {
       // (because if they aren't, this test might pass when it shouldn't)
       expect(global.process.nextTick).toBe(nativeProcessNextTick);
 
-      timers.useFakeTimers();
+      timers.useFakeTimers({toFake: ['nextTick']});
 
       expect(global.process.nextTick).not.toBe(nativeProcessNextTick);
     });
@@ -1238,7 +1239,9 @@ describe('FakeTimers', () => {
         global: fakedGlobal,
       });
 
-      timers.useFakeTimers();
+      timers.useFakeTimers({
+        toFake: ['nextTick', 'setImmediate', 'setInterval', 'setTimeout'],
+      });
     });
 
     afterEach(() => {
@@ -1600,7 +1603,9 @@ describe('doNotFake', () => {
       timers.useFakeTimers({
         doNotFake: ['Date', 'setTimout' as 'setTimeout'],
       }),
-    ).toThrow('has an unknown name "setTimout". The names are Date, Temporal,');
+    ).toThrow(
+      'has an unknown name "setTimout". The names are Date, Intl, Temporal,',
+    );
   });
 
   it('rejects `undefined`', () => {
@@ -1640,5 +1645,177 @@ describe('doNotFake', () => {
 
     timers.useFakeTimers({doNotFake: ['requestAnimationFrame']});
     timers.useRealTimers();
+  });
+});
+
+describe('toFake', () => {
+  const {Date: realDate, setTimeout: realSetTimeout} = globalThis;
+  let timers: FakeTimers;
+
+  const createTimers = (fakeTimers?: Config.FakeTimersConfig) => {
+    timers = new FakeTimers({
+      config: makeProjectConfig(
+        fakeTimers && {
+          fakeTimers: fakeTimers as Config.ProjectConfig['fakeTimers'],
+        },
+      ),
+      global: globalThis,
+    });
+    return timers;
+  };
+
+  afterEach(() => {
+    timers.useRealTimers();
+  });
+
+  it('fakes only the listed APIs', () => {
+    createTimers().useFakeTimers({now: 1, toFake: ['Date']});
+
+    expect(Date.now()).toBe(1);
+    expect(globalThis.setTimeout).toBe(realSetTimeout);
+  });
+
+  it('formats the fake time when `Date` is listed', () => {
+    createTimers().useFakeTimers({now: 0, toFake: ['Date']});
+
+    const format = new Intl.DateTimeFormat('en', {
+      timeZone: 'UTC',
+      year: 'numeric',
+    });
+
+    expect(format.format()).toBe('1970');
+  });
+
+  it('formats the real time when `Date` is not faked', () => {
+    const realYear = String(new Date().getUTCFullYear());
+    createTimers().useFakeTimers({doNotFake: ['Date'], now: 0});
+
+    const format = new Intl.DateTimeFormat('en', {
+      timeZone: 'UTC',
+      year: 'numeric',
+    });
+
+    expect(format.format()).toBe(realYear);
+  });
+
+  it.each([
+    [{doNotFake: ['Intl' as const]}, {Date: true, Intl: false}],
+    [{toFake: ['Intl' as const]}, {Date: false, Intl: true}],
+  ])('fakes `Intl` on its own with %j', (options, faked) => {
+    const realIntl = globalThis.Intl;
+    createTimers().useFakeTimers(options);
+
+    expect({
+      Date: globalThis.Date !== realDate,
+      Intl: globalThis.Intl !== realIntl,
+    }).toEqual(faked);
+  });
+
+  it.each([
+    ['the list is empty', []],
+    ['the environment has none of the APIs', ['requestIdleCallback' as const]],
+  ])('fakes nothing when %s', (_, toFake) => {
+    createTimers().useFakeTimers({toFake});
+
+    expect(globalThis.Date).toBe(realDate);
+    expect(globalThis.setTimeout).toBe(realSetTimeout);
+  });
+
+  it('is read from the project config', () => {
+    createTimers({toFake: ['Date']}).useFakeTimers();
+
+    expect(globalThis.Date).not.toBe(realDate);
+    expect(globalThis.setTimeout).toBe(realSetTimeout);
+  });
+
+  it('replaces `doNotFake` from the project config', () => {
+    createTimers({doNotFake: ['Date']}).useFakeTimers({toFake: ['Date']});
+
+    expect(globalThis.Date).not.toBe(realDate);
+    expect(globalThis.setTimeout).toBe(realSetTimeout);
+  });
+
+  it('is replaced by `doNotFake` from the call', () => {
+    createTimers({toFake: ['Date']}).useFakeTimers({doNotFake: ['Date']});
+
+    expect(globalThis.Date).toBe(realDate);
+    expect(globalThis.setTimeout).not.toBe(realSetTimeout);
+  });
+
+  it('cannot be used together with `doNotFake`', () => {
+    expect(() =>
+      createTimers().useFakeTimers({
+        doNotFake: ['Date'],
+        toFake: ['setTimeout'],
+      }),
+    ).toThrow(
+      'The `doNotFake` and `toFake` options of fake timers cannot be used together.',
+    );
+  });
+
+  it('rejects a name that does not exist', () => {
+    expect(() =>
+      createTimers().useFakeTimers({toFake: ['setTimout' as 'setTimeout']}),
+    ).toThrow(
+      'The `toFake` option of fake timers has an unknown name "setTimout"',
+    );
+  });
+
+  it.each(['doNotFake', 'toFake'])(
+    'keeps the current clock when `%s` is not an array',
+    option => {
+      createTimers().useFakeTimers({now: 42});
+
+      expect(() => timers.useFakeTimers({[option]: null})).toThrow(
+        `The \`${option}\` option of fake timers must be an array of names.`,
+      );
+      expect(Date.now()).toBe(42);
+    },
+  );
+});
+
+describe('microtasks', () => {
+  const {queueMicrotask: realQueueMicrotask} = globalThis;
+  const {nextTick: realNextTick} = process;
+  let timers: FakeTimers;
+
+  beforeEach(() => {
+    timers = new FakeTimers({
+      config: makeProjectConfig(),
+      global: globalThis,
+    });
+  });
+
+  afterEach(() => {
+    timers.useRealTimers();
+  });
+
+  it.each([
+    ['by default', undefined],
+    ['when `doNotFake` lists other APIs', {doNotFake: ['Date' as const]}],
+    ['when `doNotFake` is empty', {doNotFake: []}],
+  ])('are real %s', async (_, options) => {
+    timers.useFakeTimers(options);
+
+    expect(process.nextTick).toBe(realNextTick);
+    expect(globalThis.queueMicrotask).toBe(realQueueMicrotask);
+
+    await new Promise<void>(resolve => {
+      process.nextTick(() => {
+        queueMicrotask(resolve);
+      });
+    });
+  });
+
+  it('are fake when `toFake` lists them', () => {
+    timers.useFakeTimers({toFake: ['nextTick', 'queueMicrotask']});
+    const callback = jest.fn();
+
+    process.nextTick(callback);
+    queueMicrotask(callback);
+    expect(callback).not.toHaveBeenCalled();
+
+    timers.runAllTicks();
+    expect(callback).toHaveBeenCalledTimes(2);
   });
 });

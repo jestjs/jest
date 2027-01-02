@@ -11,7 +11,7 @@ Both are instantiated in the environment constructor. `jest-runtime` routes `jes
 
 **`withGlobal(global)`** is called with the test environment's VM global, not `globalThis`. This scopes the sinon clock to that context so timer IDs don't bleed across environments.
 
-**`useFakeTimers(config?)`** uninstalls any previous clock before installing a new one. Calling it with no args preserves the current `now` timestamp. Config options: `now` (initial time), `doNotFake` (array of API names to leave real, e.g. `['nextTick']`), `advanceTimers` (auto-advance), `legacyFakeTimers: false`.
+**`useFakeTimers(config?)`** uninstalls any previous clock before installing a new one. Calling it with no args preserves the current `now` timestamp. Config options: `now` (initial time), `doNotFake` (array of API names to leave real, e.g. `['nextTick']`), `toFake` (array of the only API names to fake; not together with `doNotFake`), `advanceTimers` (auto-advance), `legacyFakeTimers: false`. `nextTick` and `queueMicrotask` stay real unless `toFake` lists them, because packages such as `undici` hang without them.
 
 **`runAllTimers()`** drains recursively — an infinite `setInterval` will hang. Use `runOnlyPendingTimers()` for intervals.
 

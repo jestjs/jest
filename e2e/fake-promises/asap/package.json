@@ -1,7 +1,11 @@
 {
   "jest": {
     "fakeTimers": {
-      "enableGlobally": true
+      "enableGlobally": true,
+      "toFake": [
+        "nextTick",
+        "queueMicrotask"
+      ]
     },
     "setupFiles": [
       "<rootDir>/fake-promises"
