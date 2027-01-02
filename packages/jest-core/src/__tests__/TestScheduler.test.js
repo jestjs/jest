@@ -556,6 +556,45 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 
     spyCreateScriptTransformer.mockRestore();
   });
+
+  const circular = {code: 42};
+  circular.self = circular;
+  const files = Array.from({length: 50}, (_, index) => `file-${index}.js`);
+  const longCircular = {files};
+  longCircular.self = longCircular;
+
+  test.each([
+    ['a bigint', 1n, '1n'],
+    ['a symbol', Symbol('failed'), 'Symbol(failed)'],
+    ['a function', function failed() {}, '[Function: failed]'],
+    [
+      'a circular object',
+      circular,
+      '<ref *1> { code: 42, self: [Circular *1] }',
+    ],
+    [
+      'a long circular object',
+      longCircular,
+      `<ref *1> { files: [ '${files.join("', '")}' ], self: [Circular *1] }`,
+    ],
+  ])(
+    'ends the run if the runner throws %s',
+    async (_description, error, message) => {
+      mockSerialRunner.runTests.mockImplementationOnce(() => {
+        throw error;
+      });
+
+      await expect(
+        scheduler.scheduleTests([t], new TestWatcher({isWatchMode: false})),
+      ).rejects.toBe(error);
+
+      expect(mockReporter.onRunComplete).toHaveBeenCalledTimes(1);
+      const [, {runExecError}] = mockReporter.onRunComplete.mock.calls[0];
+      expect(runExecError.message).toBe(message);
+      expect(runExecError.stack).toContain(message);
+    },
+  );
+
   test.each`
     watchMode | isInterrupted | hasExecError
     ${false}  | ${false}      | ${true}

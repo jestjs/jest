@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {inspect} from 'node:util';
 import chalk from 'chalk';
 import {GITHUB_ACTIONS} from 'ci-info';
 import {
@@ -498,6 +499,17 @@ const strToError = (errString: string): SerializableError => {
   return {message, stack: error.stack || ''};
 };
 
+const stringify = (value: unknown): string => {
+  let json: string | undefined;
+  try {
+    json = JSON.stringify(value);
+  } catch {
+    // For example a circular object or a `BigInt`.
+  }
+  // On one line, because `strToError` only keeps the first line.
+  return json ?? inspect(value, {breakLength: Infinity, compact: true});
+};
+
 const buildExecError = (err: unknown): SerializableError => {
   if (typeof err === 'string' || err == null) {
     return strToError(err || 'Error');
@@ -509,5 +521,5 @@ const buildExecError = (err: unknown): SerializableError => {
     }
     return strToError(anyErr.message);
   }
-  return strToError(JSON.stringify(err));
+  return strToError(stringify(err));
 };
