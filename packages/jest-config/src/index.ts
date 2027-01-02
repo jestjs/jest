@@ -526,6 +526,21 @@ export async function readConfigs(
     throw new Error('jest: No configuration found for any project.');
   }
 
+  if (argv.outputFile === '') {
+    throw new Error(
+      'The --outputFile option needs the name of a file.\n' +
+        'Example usage: jest --json --outputFile=results.json',
+    );
+  }
+
+  // `listTests` can also come from the config.
+  if (argv.outputFile && !globalConfig.json && !globalConfig.listTests) {
+    throw new Error(
+      'The --outputFile option only works together with --json or --listTests.\n' +
+        'Example usage: jest --json --outputFile=results.json',
+    );
+  }
+
   return {
     configs,
     globalConfig,

@@ -330,7 +330,7 @@ Jest only exits this way when it was started with the `jest` command. If a scrip
 
 ### `--outputFile=<filename>`
 
-Write test results to a file when the `--json` option is also specified. The returned JSON structure is documented in [testResultsProcessor](Configuration.md#testresultsprocessor-string).
+Write test results to a file. Needs `--json`, or `--listTests` to write the list of test files. The returned JSON structure is documented in [testResultsProcessor](Configuration.md#testresultsprocessor-string).
 
 ### `--passWithNoTests`
 

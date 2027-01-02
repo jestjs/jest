@@ -240,6 +240,10 @@ In the same way, `expect.assertions()` and `expect.hasAssertions()` in a `before
 
 [`maxWorkers`](/docs/configuration#maxworkers-number--string) must be a whole number or a percentage up to 100%. Jest 30 read `2foo` as 2, `125%` as 125 workers and `-1` or `foo` as 1. These values now stop the run with an error.
 
+### `--outputFile` without `--json`
+
+`--outputFile` now fails unless `--json` or `--listTests` is also set. In Jest 30 the run passed without writing the file. Add `--json`, or remove `--outputFile`. An empty name, for example from a variable that isn't set, is an error too.
+
 ### Unknown names in `--selectProjects`
 
 Jest stops with an error if [`--selectProjects`](/docs/cli#--selectprojects-project1--projectn) has a name that no project has. Jest 30 ran the projects that did match and ignored the other names, so a typo could leave tests out of a run that passed.
