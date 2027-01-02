@@ -226,7 +226,10 @@ export async function normalizeConfigs(
 }> {
   // The index becomes part of the `id`. If the root is also a project, it is
   // the first one.
-  const rootConfig = root && (await normalizeSingleConfig(root, argv, 0));
+  let rootConfig: ReadConfig | undefined;
+  if (root) {
+    rootConfig = await normalizeSingleConfig(root, argv, 0);
+  }
   const projectConfigs = await Promise.all(
     projects.map((project, projectIndex) =>
       rootConfig && project === root
