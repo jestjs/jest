@@ -69,12 +69,24 @@ const runTestFile = async (
     runAndTransformResultsToJestFormat,
   } = frameworkInitializer;
 
+  // A custom runtime can be older than this method.
+  const getTransformTime = () => runtime.getTransformTime?.() ?? 0;
+  const transformTimeBeforeSerializers = getTransformTime();
+  let loadSnapshotSerializersStart: number | undefined;
+  let loadSnapshotSerializersEnd: number | undefined;
+
   const {globals, snapshotState} = await initialize({
     config,
     environment,
     formatStack: Error.prepareStackTrace,
     globalConfig,
-    localRequire: runtime.requireModule.bind(runtime),
+    // Only used for `snapshotSerializers`.
+    localRequire: <T>(path: string) => {
+      loadSnapshotSerializersStart ??= Date.now();
+      const serializer = runtime.requireModule<T>(path);
+      loadSnapshotSerializersEnd = Date.now();
+      return serializer;
+    },
     parentProcess: process,
     runtime,
     sendMessageToJest,
@@ -123,8 +135,6 @@ const runTestFile = async (
     }
   });
 
-  // A custom runtime can be older than this method.
-  const getTransformTime = () => runtime.getTransformTime?.() ?? 0;
   const transformTimeBeforeSetup = getTransformTime();
   const setupAfterEnvStart = Date.now();
   for (const path of config.setupFilesAfterEnv) {
@@ -186,6 +196,10 @@ const runTestFile = async (
     testPath,
   });
   Object.assign(results.perfStats, {
+    loadSnapshotSerializersEnd,
+    loadSnapshotSerializersStart,
+    loadSnapshotSerializersTransformTime:
+      transformTimeBeforeSetup - transformTimeBeforeSerializers,
     loadTestFileEnd,
     loadTestFileStart,
     loadTestFileTransformTime: transformTimeBeforeRun - transformTimeBeforeLoad,

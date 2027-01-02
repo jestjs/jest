@@ -10,6 +10,9 @@
     "setupFilesAfterEnv": [
       "<rootDir>/setup.js"
     ],
+    "snapshotSerializers": [
+      "<rootDir>/serializer.js"
+    ],
     "testEnvironment": "<rootDir>/environment.js",
     "testRunner": "<rootDir>/runner.js",
     "transform": {

@@ -23,20 +23,35 @@ test.each([
   let now = 1000;
   let transformTime = 7;
   jest.spyOn(Date, 'now').mockImplementation(() => now);
+  const files: Record<string, [time: number, transformTime: number]> = {
+    '/file.test.js': [100, 20],
+    '/serializer.js': [5, 2],
+    '/setup.js': [10, 1],
+  };
   const load = (path: string) => {
-    now += path === '/setup.js' ? 10 : 100;
-    transformTime += path === '/setup.js' ? 1 : 20;
+    now += files[path][0];
+    transformTime += files[path][1];
   };
 
   const initializer = {
-    initialize: async () => ({
-      globals: {beforeEach: () => {}},
-      snapshotState: {
-        getUncheckedCount: () => 0,
-        getUncheckedKeys: () => [],
-        save: () => ({deleted: false}),
-      },
-    }),
+    initialize: async ({
+      localRequire,
+    }: {
+      localRequire: (path: string) => unknown;
+    }) => {
+      now += 50;
+      localRequire('/serializer.js');
+      localRequire('/serializer.js');
+      now += 50;
+      return {
+        globals: {beforeEach: () => {}},
+        snapshotState: {
+          getUncheckedCount: () => 0,
+          getUncheckedKeys: () => [],
+          save: () => ({deleted: false}),
+        },
+      };
+    },
     runAndTransformResultsToJestFormat: async ({
       onRunEnd,
       setupAfterEnvPerfStats,
@@ -77,14 +92,17 @@ test.each([
   );
 
   expect(perfStats).toMatchObject({
-    loadTestFileEnd: 1110,
-    loadTestFileStart: 1010,
+    loadSnapshotSerializersEnd: 1060,
+    loadSnapshotSerializersStart: 1050,
+    loadSnapshotSerializersTransformTime: 4,
+    loadTestFileEnd: 1220,
+    loadTestFileStart: 1120,
     loadTestFileTransformTime: 20,
-    runTestsEnd: 2110,
-    runTestsStart: 1110,
+    runTestsEnd: 2220,
+    runTestsStart: 1220,
     runTestsTransformTime: 300,
-    setupAfterEnvEnd: 1010,
-    setupAfterEnvStart: 1000,
+    setupAfterEnvEnd: 1120,
+    setupAfterEnvStart: 1110,
     setupAfterEnvTransformTime: 1,
   });
 });

@@ -30,18 +30,33 @@ testOnCircus.each([
       tests: expect.any(Number),
       transform: expect.any(Number),
     });
-    // The `setup` method of the environment takes 1000 s, and loading the test
-    // framework 10,000 s, which no phase includes.
-    expect(timeBreakdown!.environment).toBeGreaterThanOrEqual(1_000_000);
-    expect(timeBreakdown!.environment).toBeLessThan(2_000_000);
+    // The constructor of the environment takes 100 s and its `setup` 1000 s.
+    expect(timeBreakdown!.environment).toBeGreaterThanOrEqual(1_100_000);
     // After the tests, the environment takes another 1000 s to finish.
     expect(timeBreakdown!.tests).toBeLessThan(1_000_000);
-    // Each of these phases waits 20 ms. The margin allows for a clock adjustment.
+    // Each of these phases waits 20 ms, and `setup` waits 20 ms each for a setup
+    // file and a serializer. The margin allows for a clock adjustment.
     expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
-    expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(15);
+    expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(35);
     expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.transform).toBeGreaterThanOrEqual(15);
   }
+  // Loading the test framework takes 10,000 s, once per process.
+  const environments = json.testResults.map(
+    ({timeBreakdown}) => timeBreakdown!.environment,
+  );
+  expect(Math.max(...environments)).toBeGreaterThanOrEqual(11_100_000);
+  // The time of the environment itself is only that of its constructor.
+  const created = stderr
+    .matchAll(/Created the environment in (\d+) ms/g)
+    .map(match => Number(match[1]))
+    .toArray();
+  expect(created).toHaveLength(2);
+  for (const time of created) {
+    expect(time).toBeGreaterThanOrEqual(100_000);
+    expect(time).toBeLessThan(1_000_000);
+  }
+
   // Each transform waits 20 ms. The first test file also has to transform the
   // setup file and a module that it imports.
   expect(

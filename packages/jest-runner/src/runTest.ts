@@ -91,6 +91,7 @@ async function runTestInternal(
   const docblockPragmas = docblock.parse(docblock.extract(testSource));
   const customEnvironment = docblockPragmas['jest-environment'];
 
+  const loadTestEnvironmentStart = Date.now();
   let testEnvironment = projectConfig.testEnvironment;
 
   if (customEnvironment) {
@@ -122,7 +123,7 @@ async function runTestInternal(
     require(projectConfig.runtime || 'jest-runtime'),
   ).default;
 
-  const loadTestEnvironmentStart = Date.now();
+  const createTestEnvironmentStart = Date.now();
   const TestEnvironment: typeof JestEnvironment =
     await transformer.requireAndTranspileModule(testEnvironment);
 
@@ -181,6 +182,7 @@ async function runTestInternal(
   }
 
   const loadTestEnvironmentEnd = Date.now();
+  const createTestEnvironmentEnd = loadTestEnvironmentEnd;
 
   const leakDetector = projectConfig.detectLeaks
     ? new LeakDetector(environment)
@@ -355,6 +357,8 @@ async function runTestInternal(
     const testRuntime = end - start;
     result.perfStats = {
       ...result.perfStats,
+      createTestEnvironmentEnd,
+      createTestEnvironmentStart,
       end,
       loadTestEnvironmentEnd,
       loadTestEnvironmentStart,

@@ -10,7 +10,11 @@ import {createEmptyTestResult} from '../helpers';
 import type {TestResult} from '../types';
 
 const perfStats: TestResult['perfStats'] = {
+  createTestEnvironmentEnd: 1010,
+  createTestEnvironmentStart: 1008,
   end: 1620,
+  loadSnapshotSerializersEnd: 1040,
+  loadSnapshotSerializersStart: 1038,
   loadTestEnvironmentEnd: 1010,
   loadTestEnvironmentStart: 1000,
   loadTestFileEnd: 1470,
@@ -32,7 +36,7 @@ test('splits the time of a test file into phases', () => {
   expect(getTimeBreakdown({...createEmptyTestResult(), perfStats})).toEqual({
     environment: 16,
     import: 400,
-    setup: 50,
+    setup: 52,
     tests: 50,
     transform: 0,
   });
@@ -44,6 +48,7 @@ test('takes the transforms out of the phases that ran them', () => {
       ...createEmptyTestResult(),
       perfStats: {
         ...perfStats,
+        loadSnapshotSerializersTransformTime: 1.2,
         loadTestFileTransformTime: 300.4,
         runTestsTransformTime: 20.2,
         setupAfterEnvTransformTime: 10.3,
@@ -53,9 +58,9 @@ test('takes the transforms out of the phases that ran them', () => {
   ).toEqual({
     environment: 16,
     import: 100,
-    setup: 35,
+    setup: 36,
     tests: 30,
-    transform: 336,
+    transform: 337,
   });
 });
 

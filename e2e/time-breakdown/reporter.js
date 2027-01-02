@@ -7,6 +7,12 @@
 
 // Makes the run look long enough for the summary to show the breakdown.
 module.exports = class {
+  onTestResult(_test, {perfStats}) {
+    const time =
+      perfStats.createTestEnvironmentEnd - perfStats.createTestEnvironmentStart;
+    process.stderr.write(`Created the environment in ${time} ms\n`);
+  }
+
   onRunComplete(_contexts, results) {
     results.startTime -= 10_000;
   }

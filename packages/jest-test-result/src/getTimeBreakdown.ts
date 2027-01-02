@@ -54,6 +54,11 @@ export default function getTimeBreakdown({
         perfStats.setupFilesTransformTime,
       ) +
       getDuration(
+        perfStats.loadSnapshotSerializersStart,
+        perfStats.loadSnapshotSerializersEnd,
+        perfStats.loadSnapshotSerializersTransformTime,
+      ) +
+      getDuration(
         perfStats.setupAfterEnvStart,
         perfStats.setupAfterEnvEnd,
         perfStats.setupAfterEnvTransformTime,
@@ -67,6 +72,7 @@ export default function getTimeBreakdown({
     ),
     transform: Math.round(
       (perfStats.setupFilesTransformTime ?? 0) +
+        (perfStats.loadSnapshotSerializersTransformTime ?? 0) +
         (perfStats.setupAfterEnvTransformTime ?? 0) +
         (perfStats.loadTestFileTransformTime ?? 0) +
         (perfStats.runTestsTransformTime ?? 0),

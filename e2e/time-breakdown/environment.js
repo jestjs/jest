@@ -9,6 +9,11 @@ const {TestEnvironment} = require('jest-environment-node');
 const advanceClock = require('./clock');
 
 module.exports = class extends TestEnvironment {
+  constructor(...args) {
+    super(...args);
+    advanceClock(100_000);
+  }
+
   async setup() {
     await super.setup();
     advanceClock(1_000_000);

@@ -2365,7 +2365,12 @@ This option allows the use of a custom results processor. This processor must be
     ...
     ],
     "perfStats": {
+      "createTestEnvironmentEnd": epoch,
+      "createTestEnvironmentStart": epoch,
       "end": epoch,
+      "loadSnapshotSerializersEnd": epoch (exists with `jest-circus` and `snapshotSerializers`),
+      "loadSnapshotSerializersStart": epoch (exists with `jest-circus` and `snapshotSerializers`),
+      "loadSnapshotSerializersTransformTime": number (exists with `jest-circus`),
       "loadTestEnvironmentEnd": epoch,
       "loadTestEnvironmentStart": epoch,
       "loadTestFileEnd": epoch (exists with `jest-circus`),

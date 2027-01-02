@@ -111,7 +111,22 @@ export type TestResult = {
   numTodoTests: number;
   openHandles: Array<Error>;
   perfStats: {
+    /**
+     * The part of `loadTestEnvironment` for the test environment itself: loading
+     * its file, with the transform of that file, and running its constructor.
+     */
+    createTestEnvironmentEnd?: number;
+    createTestEnvironmentStart?: number;
     end: number;
+    /** Loading `snapshotSerializers`. Only `jest-circus` sets it. */
+    loadSnapshotSerializersEnd?: number;
+    loadSnapshotSerializersStart?: number;
+    loadSnapshotSerializersTransformTime?: number;
+    /**
+     * Everything that a test file runs in: loading the transformers, the test
+     * framework, the runtime and the test environment, with the transforms of
+     * those files, and creating the environment.
+     */
     loadTestEnvironmentEnd: number;
     loadTestEnvironmentStart: number;
     /** Loading the test file and its imports. Only `jest-circus` sets it. */
