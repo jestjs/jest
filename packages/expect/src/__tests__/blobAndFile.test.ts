@@ -65,6 +65,24 @@ describe('Blob and File', () => {
     );
   });
 
+  test('`objectContaining` compares own properties of a file or blob exactly', () => {
+    const {objectContaining} = jestExpect;
+
+    for (const createBlob of [() => create(1), () => new Blob(['a'])]) {
+      const withMeta = (meta: object) => Object.assign(createBlob(), {meta});
+
+      jestExpect(withMeta({id: 1})).toEqual(
+        objectContaining(withMeta({id: 1})),
+      );
+      jestExpect(withMeta({extra: 2, id: 1})).not.toEqual(
+        objectContaining(withMeta({id: 1})),
+      );
+      jestExpect(withMeta({extra: 2, id: 1})).toEqual(
+        jestExpect.not.objectContaining(withMeta({id: 1})),
+      );
+    }
+  });
+
   test('symbols are ignored', () => {
     const state = Symbol('state');
     const withState = <T extends Blob>(blob: T, value: number) =>

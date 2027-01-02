@@ -301,12 +301,6 @@ class ObjectContaining extends AsymmetricMatcher<
     const matcherContext = this.getMatcherContext();
     const testers = [...matcherContext.customTesters, iterableEquality];
 
-    if (isA('Blob', this.sample) || isA('File', this.sample)) {
-      // Its name, size and type aren't own properties.
-      const result = subsetEquality(other, this.sample, testers) === true;
-      return this.inverse ? !result : result;
-    }
-
     let result = true;
 
     const objectKeys = getObjectKeys(this.sample);
@@ -319,6 +313,11 @@ class ObjectContaining extends AsymmetricMatcher<
         result = false;
         break;
       }
+    }
+
+    if (result && (isA('Blob', this.sample) || isA('File', this.sample))) {
+      // Its name, size and type aren't own properties.
+      result = subsetEquality(other, this.sample, testers) === true;
     }
 
     return this.inverse ? !result : result;
