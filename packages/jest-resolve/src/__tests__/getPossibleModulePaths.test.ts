@@ -71,6 +71,35 @@ test.each(['pkg', '@scope/pkg'])(
   },
 );
 
+test('skips module directories whose links cannot be followed', () => {
+  const root = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(tmpdir(), 'jest-possible-paths-')),
+  );
+  try {
+    fs.writeFileSync(path.join(root, 'file'), '');
+    const circular = path.join(root, 'circular', 'pkg');
+    fs.mkdirSync(path.dirname(circular));
+    fs.symlinkSync(circular, circular, 'junction');
+    const resolver = new Resolver(ModuleMap.create(root), {
+      extensions: ['.js'],
+      hasCoreModules: true,
+      moduleDirectories: ['file', 'circular'],
+      rootDir: root,
+    });
+
+    expect(
+      resolver
+        .getPossibleModulePaths(path.join(root, 'a.test.js'), 'pkg/a')
+        .slice(0, 2),
+    ).toEqual([
+      path.join(root, 'file', 'pkg', 'a'),
+      path.join(root, 'circular', 'pkg', 'a'),
+    ]);
+  } finally {
+    fs.rmSync(root, {force: true, recursive: true});
+  }
+});
+
 describe('with moduleNameMapper', () => {
   const moduleNameMapper = [
     {moduleName: file('mapped', '$1'), regex: /^@\/(.*)$/},

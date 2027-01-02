@@ -20,7 +20,7 @@ import defaultResolver, {
   baseResolver,
   defaultAsyncResolver,
 } from './defaultResolver';
-import {clearFsCache} from './fileWalkers';
+import {clearFsCache, realpathSync} from './fileWalkers';
 import nodeModulesPaths, {GlobalPaths} from './nodeModulesPaths';
 import shouldLoadAsEsm, {
   clearCachedLookups,
@@ -63,6 +63,16 @@ const nodePaths = NODE_PATH
 // files may move in between.
 let mappedModuleNameCaches = new WeakMap<Resolver, Map<string, string>>();
 let moduleLookups = new WeakMap<Resolver, Map<string, ModuleLookups>>();
+
+// Package managers link the packages of a workspace into `node_modules`.
+const resolveLink = (packagePath: string) => {
+  try {
+    return realpathSync(packagePath);
+  } catch {
+    // For example, a module directory can be a file, or a link can be circular.
+    return packagePath;
+  }
+};
 
 export default class Resolver {
   private readonly _options: ResolverConfig;
@@ -723,8 +733,7 @@ export default class Resolver {
         ...(this._options.modulePaths ?? []),
       ].map(directory =>
         path.join(
-          // Package managers link the packages of a workspace.
-          tryRealpath(path.join(directory, packageName)),
+          resolveLink(path.join(directory, packageName)),
           name.slice(packageName.length),
         ),
       );
