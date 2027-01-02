@@ -226,6 +226,35 @@ test('still saves when another test wrote between the rolled-back writes', () =>
   expect(snapshotFile).not.toContain('written on retry');
 });
 
+test('removes the snapshot file when the last external snapshot became inline', () => {
+  const filename = path.join(rootDir, 'example.test.js');
+  fs.writeFileSync(filename, 'expect(1).toMatchInlineSnapshot();\n');
+  const snapshotPath = path.join(rootDir, 'example.test.js.snap');
+  fs.writeFileSync(
+    snapshotPath,
+    '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`moved 1`] = `1`;\n',
+  );
+  const snapshotState = new SnapshotState(snapshotPath, {
+    rootDir,
+    snapshotFormat: {},
+    updateSnapshot: 'all',
+  });
+
+  snapshotState.match({
+    error: makeErrorAt(filename, 1),
+    isInline: true,
+    received: 1,
+    testName: 'moved',
+  });
+  snapshotState.removeUncheckedKeys();
+
+  expect(snapshotState.save()).toEqual({deleted: true, saved: true});
+  expect(fs.existsSync(snapshotPath)).toBe(false);
+  expect(fs.readFileSync(filename, 'utf8')).toBe(
+    'expect(1).toMatchInlineSnapshot(`1`);\n',
+  );
+});
+
 test('clear throws without a test identity', () => {
   const snapshotState = makeSnapshotState(rootDir, 'new');
 
