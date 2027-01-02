@@ -6,11 +6,7 @@
  */
 
 import {createEmptyTestResult} from '@jest/test-result';
-import {
-  type FileCoverage,
-  packCoverage,
-  unpackCoverage,
-} from '../coverageMessages';
+import {packCoverage, unpackCoverage} from '../coverageMessages';
 
 const range = {end: {column: 9, line: 1}, start: {column: 0, line: 1}};
 
@@ -41,7 +37,7 @@ const createWorker = () => {
 };
 
 const createParent = () => {
-  const received = new Map<string, FileCoverage>();
+  const received = new Map<string, string>();
   return (message: Result) => unpackCoverage(message, received);
 };
 
@@ -108,6 +104,19 @@ test('keeps apart files that projects compile to different code', () => {
     createResult(createFile('/a.js', 3)),
     createResult(createFile('/a.js', 4, other)),
   ];
+
+  expect(results.map(send).map(receive)).toStrictEqual(results);
+});
+
+test('keeps apart files with the same hash', () => {
+  const send = createWorker();
+  const receive = createParent();
+  const results = [1, 2].map(hits =>
+    createResult(
+      createFile('/a.js', hits, {hash: 'same'}),
+      createFile('/b.js', hits, {hash: 'same', statementMap: {}}),
+    ),
+  );
 
   expect(results.map(send).map(receive)).toStrictEqual(results);
 });

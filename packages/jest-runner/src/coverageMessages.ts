@@ -6,7 +6,6 @@
  */
 
 import type {TestResult} from '@jest/test-result';
-import {copyCoverage} from 'jest-runtime';
 
 // Nearly all of the coverage of a file, and the same for each test file that
 // loads it. Istanbul's `hash` is made from these.
@@ -18,19 +17,17 @@ const LOCATION_KEYS = [
 ] as const;
 
 type Locations = Partial<Record<(typeof LOCATION_KEYS)[number], unknown>>;
-export type FileCoverage = Locations & {hash?: string; path: string};
+type FileCoverage = Locations & {hash?: string; path: string};
 type Coverage = Record<string, FileCoverage>;
 
 const getId = ({hash, path}: FileCoverage) => `${hash} ${path}`;
 
-function replaceLocations(
-  file: FileCoverage,
-  getValue: (key: keyof Locations) => unknown,
-): FileCoverage {
+// Overwrites properties instead of leaving them out, to keep their order.
+function replaceLocations(file: FileCoverage, locations: Locations) {
   const copy = {...file};
   for (const key of LOCATION_KEYS) {
     if (key in file) {
-      copy[key] = getValue(key);
+      copy[key] = locations[key] ?? null;
     }
   }
   return copy;
@@ -51,7 +48,7 @@ export function packCoverage(
   const coverage: Coverage = {};
   for (const [key, file] of Object.entries(testResult.coverage as Coverage)) {
     const id = getId(file);
-    coverage[key] = sentIds.has(id) ? replaceLocations(file, () => null) : file;
+    coverage[key] = sentIds.has(id) ? replaceLocations(file, {}) : file;
     // Other instrumenters can leave the hash out.
     if (file.hash) {
       sentIds.add(id);
@@ -61,12 +58,13 @@ export function packCoverage(
 }
 
 /**
- * Adds the locations back. `received` has those of all workers. Each result gets
- * its own copy, because reporters can change them.
+ * Adds the locations back. `received` has those of all workers, as JSON: it
+ * takes much less memory than objects, and each result needs its own objects
+ * because reporters can change them.
  */
 export function unpackCoverage(
   testResult: TestResult,
-  received: Map<string, FileCoverage>,
+  received: Map<string, string>,
 ): TestResult {
   if (!testResult.coverage) {
     return testResult;
@@ -78,11 +76,15 @@ export function unpackCoverage(
     const known = received.get(id);
     if (file.statementMap !== null) {
       coverage[key] = file;
-      if (!known && file.hash) {
-        received.set(id, copyCoverage(file));
+      if (known === undefined && file.hash) {
+        const {statementMap, fnMap, branchMap, inputSourceMap} = file;
+        received.set(
+          id,
+          JSON.stringify({branchMap, fnMap, inputSourceMap, statementMap}),
+        );
       }
-    } else if (known) {
-      coverage[key] = replaceLocations(file, name => copyCoverage(known[name]));
+    } else if (known !== undefined) {
+      coverage[key] = replaceLocations(file, JSON.parse(known));
     }
     // Otherwise, sending the locations failed, and so did that test file.
   }
