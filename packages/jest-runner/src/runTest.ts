@@ -270,6 +270,8 @@ async function runTestInternal(
     throw error;
   }
   const setupFilesEnd = Date.now();
+  // A custom runtime can be older than this method.
+  const setupFilesTransformTime = runtime.getTransformTime?.();
 
   sourceMapSupport.install(runtime.getSourceMaps());
 
@@ -359,6 +361,7 @@ async function runTestInternal(
       runtime: testRuntime,
       setupFilesEnd,
       setupFilesStart,
+      setupFilesTransformTime,
       setupTestEnvironmentEnd,
       setupTestEnvironmentStart,
       slow: testRuntime / 1000 > projectConfig.slowTestThreshold,

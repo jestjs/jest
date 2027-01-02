@@ -56,8 +56,9 @@ describe('time breakdown in getSummary', () => {
     import: load = 0,
     setup = 0,
     tests = 0,
+    transform = 0,
   }: Partial<TimeBreakdown>): TestResult => {
-    const loadTestFileEnd = 1000 + setup + load;
+    const loadTestFileEnd = 1000 + setup + load + transform;
     return {
       ...createEmptyTestResult(),
       perfStats: {
@@ -66,6 +67,7 @@ describe('time breakdown in getSummary', () => {
         loadTestEnvironmentStart: 1000,
         loadTestFileEnd,
         loadTestFileStart: 1000 + setup,
+        loadTestFileTransformTime: transform,
         runTestsEnd: loadTestFileEnd + tests,
         runTestsStart: loadTestFileEnd,
         setupAfterEnvEnd: 1000 + setup,
@@ -96,10 +98,10 @@ describe('time breakdown in getSummary', () => {
     expect(
       getTimeLine([
         makeResult({environment: 100, import: 200, setup: 300, tests: 400}),
-        makeResult({import: 1000}),
+        makeResult({import: 400, transform: 600}),
       ]),
     ).toBe(
-      'Time:        10 s (import 60%, tests 20%, setup 15%, environment 5%)',
+      'Time:        10 s (import 30%, transform 30%, tests 20%, setup 15%, environment 5%)',
     );
   });
 

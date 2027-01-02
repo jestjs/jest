@@ -28,6 +28,7 @@ testOnCircus.each([
       import: expect.any(Number),
       setup: expect.any(Number),
       tests: expect.any(Number),
+      transform: expect.any(Number),
     });
     // The `setup` method of the environment takes 1000 s, and loading the test
     // framework 10,000 s, which no phase includes.
@@ -39,13 +40,37 @@ testOnCircus.each([
     expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(15);
+    expect(timeBreakdown!.transform).toBeGreaterThanOrEqual(15);
   }
+  // Each transform waits 20 ms. The first test file also has to transform the
+  // setup file and a module that it imports.
+  expect(
+    Math.max(
+      ...json.testResults.map(({timeBreakdown}) => timeBreakdown!.transform),
+    ),
+  ).toBeGreaterThanOrEqual(50);
 
   expect(stderr).toMatch(/^Time: +\d+(\.\d+)? s \([a-z]+ \d+%.*\)$/m);
   expect(extractSummary(stderr).summary).toContain(
     'Time:        <<REPLACED>>\nRan all test suites.',
   );
 });
+
+testOnCircus(
+  'works with a custom runtime that does not measure transforms',
+  () => {
+    const {exitCode, json} = runWithJson('time-breakdown', [
+      '--no-cache',
+      '--runtime=<rootDir>/oldRuntime.js',
+    ]);
+
+    expect(exitCode).toBe(0);
+    for (const {timeBreakdown} of json.testResults) {
+      expect(timeBreakdown!.transform).toBe(0);
+      expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
+    }
+  },
+);
 
 // Guards against a breakdown for a runner that doesn't record the times.
 testOnJasmine('leaves out the breakdown with jest-jasmine2', () => {

@@ -4,10 +4,16 @@
       "<rootDir>/reporter.js",
       "summary"
     ],
+    "setupFiles": [
+      "<rootDir>/setup.js"
+    ],
     "setupFilesAfterEnv": [
       "<rootDir>/setup.js"
     ],
     "testEnvironment": "<rootDir>/environment.js",
-    "testRunner": "<rootDir>/runner.js"
+    "testRunner": "<rootDir>/runner.js",
+    "transform": {
+      "\\.js$": "<rootDir>/transform.js"
+    }
   }
 }

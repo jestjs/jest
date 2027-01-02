@@ -15,6 +15,9 @@ import type {
 } from '@jest/transform';
 import type {FileCache} from './FileCache';
 
+// Bound before a test can mock it, as tests can share this object.
+const now = performance.now.bind(performance);
+
 export interface TransformOptions extends Required<CallerTransformOptions> {
   isInternalModule: boolean;
 }
@@ -28,6 +31,9 @@ export class TransformCache {
   private readonly transforms = new Map<string, TransformResult>();
   private readonly mutex = new Map<string, Promise<void>>();
   private readonly sourceMaps = new Map<string, string>();
+  private runningTransforms = 0;
+  private transformStart = 0;
+  private transformTime = 0;
 
   constructor(
     scriptTransformer: ScriptTransformer,
@@ -48,9 +54,11 @@ export class TransformCache {
       return this.fileCache.readInternalFile(filename);
     }
 
-    const transformedFile = this.scriptTransformer.transform(
-      filename,
-      this.getFullTransformationOptions(options),
+    const transformedFile = this.measure(() =>
+      this.scriptTransformer.transform(
+        filename,
+        this.getFullTransformationOptions(options),
+      ),
     );
     this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {
@@ -67,10 +75,16 @@ export class TransformCache {
       return this.fileCache.readInternalFile(filename);
     }
 
-    const transformedFile = await this.scriptTransformer.transformAsync(
-      filename,
-      this.getFullTransformationOptions(options),
-    );
+    this.startMeasuring();
+    let transformedFile: TransformResult;
+    try {
+      transformedFile = await this.scriptTransformer.transformAsync(
+        filename,
+        this.getFullTransformationOptions(options),
+      );
+    } finally {
+      this.stopMeasuring();
+    }
     this.transforms.set(filename, transformedFile);
     if (transformedFile.sourceMapPath) {
       this.sourceMaps.set(filename, transformedFile.sourceMapPath);
@@ -91,11 +105,40 @@ export class TransformCache {
   // appropriate realm.
   transformJson(filename: string, options?: TransformOptions): string {
     const source = stripBOM(this.fileCache.readFile(filename));
-    return this.scriptTransformer.transformJson(
-      filename,
-      this.getFullTransformationOptions(options),
-      source,
+    return this.measure(() =>
+      this.scriptTransformer.transformJson(
+        filename,
+        this.getFullTransformationOptions(options),
+        source,
+      ),
     );
+  }
+
+  /** The milliseconds spent on transforms so far, including cached ones. */
+  getTransformTime(): number {
+    return this.transformTime;
+  }
+
+  private measure<T>(transform: () => T): T {
+    this.startMeasuring();
+    try {
+      return transform();
+    } finally {
+      this.stopMeasuring();
+    }
+  }
+
+  // Async transforms can overlap, and that time counts only once.
+  private startMeasuring(): void {
+    if (this.runningTransforms++ === 0) {
+      this.transformStart = now();
+    }
+  }
+
+  private stopMeasuring(): void {
+    if (--this.runningTransforms === 0) {
+      this.transformTime += now() - this.transformStart;
+    }
   }
 
   getEntries(): ReadonlyMap<string, TransformResult> {

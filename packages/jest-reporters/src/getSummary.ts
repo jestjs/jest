@@ -23,7 +23,13 @@ export const PROGRESS_BAR_WIDTH = 40;
 const TIME_BREAKDOWN_THRESHOLD = 5;
 
 function renderTimeBreakdown(testResults: Array<TestResult>): string {
-  const sums: TimeBreakdown = {environment: 0, import: 0, setup: 0, tests: 0};
+  const sums: TimeBreakdown = {
+    environment: 0,
+    import: 0,
+    setup: 0,
+    tests: 0,
+    transform: 0,
+  };
   const phases = Object.keys(sums) as Array<keyof TimeBreakdown>;
   let total = 0;
 

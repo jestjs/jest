@@ -117,14 +117,19 @@ export type TestResult = {
     /** Loading the test file and its imports. Only `jest-circus` sets it. */
     loadTestFileEnd?: number;
     loadTestFileStart?: number;
+    /** The milliseconds of this phase that transforms took. */
+    loadTestFileTransformTime?: number;
     /** Running the tests and their hooks. Only `jest-circus` sets it. */
     runTestsEnd?: number;
     runTestsStart?: number;
+    runTestsTransformTime?: number;
     runtime: number;
     setupAfterEnvEnd: number;
     setupAfterEnvStart: number;
+    setupAfterEnvTransformTime?: number;
     setupFilesEnd: number;
     setupFilesStart: number;
+    setupFilesTransformTime?: number;
     /** The `setup` method of the test environment. */
     setupTestEnvironmentEnd?: number;
     setupTestEnvironmentStart?: number;
@@ -170,6 +175,7 @@ export type TimeBreakdown = {
   import: number;
   setup: number;
   tests: number;
+  transform: number;
 };
 
 export type FormattedTestResults = {

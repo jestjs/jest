@@ -8,8 +8,14 @@
 import type {TestResult, TimeBreakdown} from './types';
 
 // Custom runners can leave out a time, and the clock can be set back.
-const getDuration = (start: number | undefined, end: number | undefined) =>
-  start === undefined || end === undefined ? 0 : Math.max(0, end - start);
+const getDuration = (
+  start: number | undefined,
+  end: number | undefined,
+  transformTime = 0,
+) =>
+  start === undefined || end === undefined
+    ? 0
+    : Math.max(0, Math.round(end - start - transformTime));
 
 /**
  * Splits the time of a test file into phases. Returns `undefined` if the
@@ -36,12 +42,34 @@ export default function getTimeBreakdown({
         perfStats.setupTestEnvironmentStart,
         perfStats.setupTestEnvironmentEnd,
       ),
-    import: getDuration(perfStats.loadTestFileStart, perfStats.loadTestFileEnd),
+    import: getDuration(
+      perfStats.loadTestFileStart,
+      perfStats.loadTestFileEnd,
+      perfStats.loadTestFileTransformTime,
+    ),
     setup:
-      getDuration(perfStats.setupFilesStart, perfStats.setupFilesEnd) +
-      getDuration(perfStats.setupAfterEnvStart, perfStats.setupAfterEnvEnd),
+      getDuration(
+        perfStats.setupFilesStart,
+        perfStats.setupFilesEnd,
+        perfStats.setupFilesTransformTime,
+      ) +
+      getDuration(
+        perfStats.setupAfterEnvStart,
+        perfStats.setupAfterEnvEnd,
+        perfStats.setupAfterEnvTransformTime,
+      ),
     // The sum of the durations of the tests would miss `beforeAll` and
     // `afterAll` hooks and count concurrent tests more than once.
-    tests: getDuration(perfStats.runTestsStart, perfStats.runTestsEnd),
+    tests: getDuration(
+      perfStats.runTestsStart,
+      perfStats.runTestsEnd,
+      perfStats.runTestsTransformTime,
+    ),
+    transform: Math.round(
+      (perfStats.setupFilesTransformTime ?? 0) +
+        (perfStats.setupAfterEnvTransformTime ?? 0) +
+        (perfStats.loadTestFileTransformTime ?? 0) +
+        (perfStats.runTestsTransformTime ?? 0),
+    ),
   };
 }

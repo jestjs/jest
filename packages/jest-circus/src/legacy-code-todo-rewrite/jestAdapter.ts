@@ -123,6 +123,9 @@ const runTestFile = async (
     }
   });
 
+  // A custom runtime can be older than this method.
+  const getTransformTime = () => runtime.getTransformTime?.() ?? 0;
+  const transformTimeBeforeSetup = getTransformTime();
   const setupAfterEnvStart = Date.now();
   for (const path of config.setupFilesAfterEnv) {
     const esm = runtime.unstable_shouldLoadAsEsm(path);
@@ -138,6 +141,7 @@ const runTestFile = async (
   }
   const setupAfterEnvEnd = Date.now();
 
+  const transformTimeBeforeLoad = getTransformTime();
   const loadTestFileStart = Date.now();
   const esm = runtime.unstable_shouldLoadAsEsm(testPath);
 
@@ -160,6 +164,7 @@ const runTestFile = async (
   }
 
   const loadTestFileEnd = Date.now();
+  const transformTimeBeforeRun = getTransformTime();
   const setupAfterEnvPerfStats = {
     setupAfterEnvEnd,
     setupAfterEnvStart,
@@ -167,6 +172,7 @@ const runTestFile = async (
 
   const runTestsStart = Date.now();
   let runTestsEnd: number | undefined;
+  let runTestsTransformTime: number | undefined;
   const results = await runAndTransformResultsToJestFormat({
     config,
     globalConfig,
@@ -174,6 +180,7 @@ const runTestFile = async (
     // clock.
     onRunEnd: () => {
       runTestsEnd = Date.now();
+      runTestsTransformTime = getTransformTime() - transformTimeBeforeRun;
     },
     setupAfterEnvPerfStats,
     testPath,
@@ -181,8 +188,12 @@ const runTestFile = async (
   Object.assign(results.perfStats, {
     loadTestFileEnd,
     loadTestFileStart,
+    loadTestFileTransformTime: transformTimeBeforeRun - transformTimeBeforeLoad,
     runTestsEnd,
     runTestsStart,
+    runTestsTransformTime,
+    setupAfterEnvTransformTime:
+      transformTimeBeforeLoad - transformTimeBeforeSetup,
   });
 
   _addSnapshotData(results, snapshotState);

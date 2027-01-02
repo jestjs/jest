@@ -34,6 +34,28 @@ test('splits the time of a test file into phases', () => {
     import: 400,
     setup: 50,
     tests: 50,
+    transform: 0,
+  });
+});
+
+test('takes the transforms out of the phases that ran them', () => {
+  expect(
+    getTimeBreakdown({
+      ...createEmptyTestResult(),
+      perfStats: {
+        ...perfStats,
+        loadTestFileTransformTime: 300.4,
+        runTestsTransformTime: 20.2,
+        setupAfterEnvTransformTime: 10.3,
+        setupFilesTransformTime: 5.1,
+      },
+    }),
+  ).toEqual({
+    environment: 16,
+    import: 100,
+    setup: 35,
+    tests: 30,
+    transform: 336,
   });
 });
 
@@ -71,6 +93,16 @@ test('counts a phase as zero when the clock was set back', () => {
       ...createEmptyTestResult(),
       perfStats: {...perfStats, runTestsEnd: 1400},
     })?.tests,
+  ).toBe(0);
+});
+
+// Guards against a share below zero: the two times come from different clocks.
+test('counts a phase as zero when its transforms took longer', () => {
+  expect(
+    getTimeBreakdown({
+      ...createEmptyTestResult(),
+      perfStats: {...perfStats, loadTestFileTransformTime: 400.6},
+    })?.import,
   ).toBe(0);
 });
 

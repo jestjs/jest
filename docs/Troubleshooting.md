@@ -202,12 +202,13 @@ Another thing you can do is use the [`shard`](CLI.md#--shard) flag to paralleliz
 When a run takes 5 seconds or more, the summary shows how the test files spent their time:
 
 ```text
-Time:        12.408 s (import 71%, tests 15%, setup 10%, environment 4%)
+Time:        12.408 s (import 52%, transform 23%, tests 15%, setup 6%, environment 4%)
 ```
 
 - `environment`: creating the [test environment](Configuration.md#testenvironment-node--jsdom--string), for example `jsdom`, and running its `setup` method.
 - `setup`: loading and running [`setupFiles`](Configuration.md#setupfiles-array) and [`setupFilesAfterEnv`](Configuration.md#setupfilesafterenv-array).
-- `import`: loading the test file and the modules it imports, including transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, run the same tests again. If it drops a lot, most of it was transforming files, so keep Jest's [cache](Configuration.md#cachedirectory-string) between CI runs or use a faster transformer. Otherwise, see [Tests are slow to start](#tests-are-slow-to-start).
+- `transform`: [transforming](CodeTransformation.md) the files that the other phases load, or reading them from Jest's [cache](Configuration.md#cachedirectory-string). If this share is high, keep the cache between CI runs or use a faster transformer.
+- `import`: loading the test file and the modules it imports, without transforming them, and running the code in `describe` blocks. Modules that a test or hook loads count as `tests`. If this share is high, see [Tests are slow to start](#tests-are-slow-to-start).
 - `tests`: running the tests and their hooks, including `beforeAll`, `afterAll` and retries.
 
 The percentages are shares of the time that all test files spent in these phases. Workers run test files in parallel, so this sum can be larger than the time of the run. The breakdown leaves out other work, such as starting workers, loading the test framework itself, collecting V8 coverage and the `teardown` method of the environment.

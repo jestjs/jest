@@ -49,9 +49,12 @@ function makeFixture(
   const transformAsync: jest.MockedFunction<
     ScriptTransformer['transformAsync']
   > = jest.fn(async () => result);
+  const transformJson: jest.MockedFunction<ScriptTransformer['transformJson']> =
+    jest.fn(() => '{}');
   const scriptTransformer = {
     transform,
     transformAsync,
+    transformJson,
   } as unknown as ScriptTransformer;
 
   const getOptions: jest.MockedFunction<
@@ -70,6 +73,7 @@ function makeFixture(
     scriptTransformer,
     transform,
     transformAsync,
+    transformJson,
   };
 }
 
@@ -140,6 +144,83 @@ describe('TransformCache', () => {
       expect(readFile).not.toHaveBeenCalled();
       expect(transformAsync).toHaveBeenCalledTimes(1);
       expect(transformAsync.mock.calls[0][2]).toBeUndefined();
+    });
+  });
+
+  describe('getTransformTime', () => {
+    // The cache keeps the original `performance.now`, so this can't mock it.
+    const block = (milliseconds: number) => {
+      const end = performance.now() + milliseconds;
+      while (performance.now() < end);
+    };
+    const error = new Error('failed');
+
+    test('adds up the transforms of source and JSON files', () => {
+      const {cache, transform, transformJson} = makeFixture();
+      expect(cache.getTransformTime()).toBe(0);
+
+      transform.mockImplementation(() => {
+        block(10);
+        return transformResult('');
+      });
+      cache.transform('/file.js', userOptions);
+      const afterSource = cache.getTransformTime();
+      expect(afterSource).toBeGreaterThanOrEqual(10);
+
+      block(50);
+      expect(cache.getTransformTime()).toBe(afterSource);
+
+      transformJson.mockImplementation(() => {
+        block(10);
+        return '{}';
+      });
+      cache.transformJson('/file.json', userOptions);
+      expect(cache.getTransformTime()).toBeGreaterThanOrEqual(afterSource + 10);
+    });
+
+    test('counts the time of overlapping transforms once', async () => {
+      const {cache, transformAsync} = makeFixture();
+      const first = Promise.withResolvers<TransformResult>();
+      const second = Promise.withResolvers<TransformResult>();
+      transformAsync
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+
+      const start = performance.now();
+      const firstTransform = cache.transformAsync('/a.js', userOptions);
+      block(10);
+      const secondTransform = cache.transformAsync('/b.js', userOptions);
+      block(10);
+      first.resolve(transformResult(''));
+      await firstTransform;
+      expect(cache.getTransformTime()).toBe(0);
+      block(10);
+      second.resolve(transformResult(''));
+      await secondTransform;
+
+      expect(cache.getTransformTime()).toBeGreaterThanOrEqual(30);
+      expect(cache.getTransformTime()).toBeLessThanOrEqual(
+        performance.now() - start,
+      );
+    });
+
+    test('keeps measuring after a transform fails', async () => {
+      const {cache, transform, transformAsync} = makeFixture();
+      transform.mockImplementationOnce(() => {
+        throw error;
+      });
+      transformAsync.mockRejectedValueOnce(error);
+
+      expect(() => cache.transform('/a.js', userOptions)).toThrow(error);
+      await expect(cache.transformAsync('/a.js', userOptions)).rejects.toThrow(
+        error,
+      );
+      const afterErrors = cache.getTransformTime();
+      block(50);
+      cache.transform('/b.js', userOptions);
+
+      expect(cache.getTransformTime()).toBeGreaterThan(afterErrors);
+      expect(cache.getTransformTime()).toBeLessThan(afterErrors + 50);
     });
   });
 

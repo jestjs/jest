@@ -21,9 +21,11 @@ test.each([
   ['ESM', true],
 ])('records when loading a %s test file finished', async (_, esm) => {
   let now = 1000;
+  let transformTime = 7;
   jest.spyOn(Date, 'now').mockImplementation(() => now);
   const load = (path: string) => {
     now += path === '/setup.js' ? 10 : 100;
+    transformTime += path === '/setup.js' ? 1 : 20;
   };
 
   const initializer = {
@@ -43,8 +45,10 @@ test.each([
       setupAfterEnvPerfStats: object;
     }) => {
       now += 1000;
+      transformTime += 300;
       onRunEnd();
       now += 1000;
+      transformTime += 4000;
       const result = createEmptyTestResult();
       return {
         ...result,
@@ -53,6 +57,7 @@ test.each([
     },
   };
   const runtime = {
+    getTransformTime: () => transformTime,
     requireInternalModule: () => initializer,
     requireModule: load,
     setGlobalsForRuntime: () => {},
@@ -74,9 +79,12 @@ test.each([
   expect(perfStats).toMatchObject({
     loadTestFileEnd: 1110,
     loadTestFileStart: 1010,
+    loadTestFileTransformTime: 20,
     runTestsEnd: 2110,
     runTestsStart: 1110,
+    runTestsTransformTime: 300,
     setupAfterEnvEnd: 1010,
     setupAfterEnvStart: 1000,
+    setupAfterEnvTransformTime: 1,
   });
 });

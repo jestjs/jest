@@ -133,7 +133,13 @@ describe('formatTestResults', () => {
     ])('is included for a %s file', (status, result) => {
       expect(format(result)).toMatchObject({
         status,
-        timeBreakdown: {environment: 0, import: 20, setup: 0, tests: 10},
+        timeBreakdown: {
+          environment: 0,
+          import: 20,
+          setup: 0,
+          tests: 10,
+          transform: 0,
+        },
       });
     });
 
