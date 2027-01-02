@@ -64,8 +64,11 @@ async function resolveAvailability(
 
   const cacheFilePath = socknameCacheFilePath(cacheDirectory);
   const cachedSockname = readCachedSockname(cacheFilePath);
-  if (cachedSockname !== undefined && (await canConnect(cachedSockname))) {
-    return {installed: true, sockname: cachedSockname};
+  if (cachedSockname !== undefined) {
+    const isConnectable = await canConnect(cachedSockname);
+    if (isConnectable) {
+      return {installed: true, sockname: cachedSockname};
+    }
   }
 
   const availability = await runGetSockname();
