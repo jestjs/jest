@@ -58,7 +58,12 @@ export type TestPathPatternsExecutorOptions = {
   rootDir: string;
 };
 
+type Matcher = {isAbsolute: boolean; regex: RegExp};
+
 export class TestPathPatternsExecutor {
+  // Built once, since `isMatch` is called for every file in the project.
+  #matchers?: Array<Matcher>;
+
   constructor(
     readonly patterns: TestPathPatterns,
     private readonly options: TestPathPatternsExecutorOptions,
@@ -101,25 +106,25 @@ export class TestPathPatternsExecutor {
 
     const relPath = path.relative(this.options.rootDir || '/', absPath);
 
-    for (const p of this.patterns.patterns) {
-      const pathToTest = path.isAbsolute(p) ? absPath : relPath;
+    this.#matchers ??= this.patterns.patterns.map(p => this.#createMatcher(p));
+    return this.#matchers.some(
+      ({isAbsolute, regex}) =>
+        (!isAbsolute && regex.test(relPath)) || regex.test(absPath),
+    );
+  }
 
-      // special case: ./foo.spec.js (and .\foo.spec.js on Windows) should
-      // match /^foo.spec.js/ after stripping root dir
-      let regexStr = p.replace(/^\.\//, '^');
-      if (path.sep === '\\') {
-        regexStr = regexStr.replace(/^\.\\/, '^');
-      }
-
-      regexStr = replacePathSepForRegex(regexStr);
-      if (
-        this.toRegex(regexStr).test(pathToTest) ||
-        this.toRegex(regexStr).test(absPath)
-      ) {
-        return true;
-      }
+  #createMatcher(pattern: string): Matcher {
+    // special case: ./foo.spec.js (and .\foo.spec.js on Windows) should
+    // match /^foo.spec.js/ after stripping root dir
+    let regexStr = pattern.replace(/^\.\//, '^');
+    if (path.sep === '\\') {
+      regexStr = regexStr.replace(/^\.\\/, '^');
     }
-    return false;
+
+    return {
+      isAbsolute: path.isAbsolute(pattern),
+      regex: this.toRegex(replacePathSepForRegex(regexStr)),
+    };
   }
 
   /**
