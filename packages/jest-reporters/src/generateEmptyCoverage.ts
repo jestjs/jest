@@ -26,7 +26,7 @@ export type CoverageWorkerResult =
     };
 
 export default async function generateEmptyCoverage(
-  source: string,
+  readSource: () => string,
   filename: string,
   globalConfig: Config.GlobalConfig,
   config: Config.ProjectConfig,
@@ -43,6 +43,7 @@ export default async function generateEmptyCoverage(
   };
   let coverageWorkerResult: CoverageWorkerResult | null = null;
   if (shouldInstrument(filename, coverageOptions, config)) {
+    const source = readSource();
     const scriptTransformer = await createScriptTransformer(config);
     const transformOptions = {
       supportsDynamicImport: true,

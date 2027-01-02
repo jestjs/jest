@@ -52,7 +52,7 @@ export function worker({
   context,
 }: CoverageWorkerData): Promise<CoverageWorkerResult | null> {
   return generateEmptyCoverage(
-    fs.readFileSync(path, 'utf8'),
+    () => fs.readFileSync(path, 'utf8'),
     path,
     globalConfig,
     config,

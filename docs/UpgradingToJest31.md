@@ -292,6 +292,12 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+### Files that coverage cannot be collected from
+
+The run fails if Jest cannot collect coverage from a file, for example because no test loads it and it has a syntax error, or because a transformer returned a source map that is not valid JSON. Jest 30 printed `Failed to collect coverage from` and left the file out, and the run could still pass.
+
+Fix the file, or leave it out with [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring) or [`collectCoverageFrom`](/docs/configuration#collectcoveragefrom-array).
+
 ### Custom reporters are transformed
 
 Jest now applies [`transform`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to custom [`reporters`](/docs/configuration#reporters-arraymodulename--modulename-options), as it does to `globalSetup`, `runner` and `testEnvironment`. Reporters in `node_modules` are not transformed by default. A reporter in a linked package, such as a workspace, can be transformed, because Jest normally uses its real path, which is outside `node_modules`.

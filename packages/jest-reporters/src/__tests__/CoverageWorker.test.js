@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 test('resolves to the result of generateEmptyCoverage upon success', async () => {
-  expect.assertions(2);
+  expect.assertions(3);
 
   const validJS = 'function(){}';
 
@@ -37,7 +37,7 @@ test('resolves to the result of generateEmptyCoverage upon success', async () =>
   const result = await worker(workerOptions);
 
   expect(generateEmptyCoverage).toHaveBeenCalledWith(
-    validJS,
+    expect.any(Function),
     'banana.js',
     globalConfig,
     config,
@@ -45,6 +45,7 @@ test('resolves to the result of generateEmptyCoverage upon success', async () =>
     undefined,
   );
 
+  expect(generateEmptyCoverage.mock.calls[0][0]()).toBe(validJS);
   expect(result).toBe(42);
 });
 

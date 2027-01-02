@@ -43,7 +43,7 @@ describe('generateEmptyCoverage', () => {
     shouldInstrument.mockReturnValueOnce(true);
 
     const emptyCoverage = await generateEmptyCoverage(
-      src,
+      () => src,
       filepath,
       makeGlobalConfig(),
       makeProjectConfig({
@@ -87,7 +87,7 @@ describe('generateEmptyCoverage', () => {
     shouldInstrument.mockReturnValueOnce(true);
 
     const nullCoverage = await generateEmptyCoverage(
-      src,
+      () => src,
       filepath,
       makeGlobalConfig(),
       makeProjectConfig({
@@ -102,21 +102,12 @@ describe('generateEmptyCoverage', () => {
   });
 
   it('generates a null coverage result when collectCoverage global config is false', async () => {
-    const src = `
-    const a = (b, c) => {
-      if (b) {
-        return c;
-      } else {
-        return b;
-      }
-    };
-    module.exports = { a };
-    `;
+    const readSource = jest.fn();
 
     shouldInstrument.mockReturnValueOnce(false);
 
     const nullCoverage = await generateEmptyCoverage(
-      src,
+      readSource,
       filepath,
       makeGlobalConfig(),
       makeProjectConfig({
@@ -128,6 +119,8 @@ describe('generateEmptyCoverage', () => {
     );
 
     expect(nullCoverage).toBeNull();
+    // The file may not exist anymore.
+    expect(readSource).not.toHaveBeenCalled();
   });
 
   describe('with the `v8` provider', () => {
@@ -135,7 +128,7 @@ describe('generateEmptyCoverage', () => {
       shouldInstrument.mockReturnValueOnce(true);
 
       return generateEmptyCoverage(
-        source,
+        () => source,
         path.join(rootDir, filename),
         makeGlobalConfig({coverageProvider: 'v8'}),
         makeProjectConfig({
