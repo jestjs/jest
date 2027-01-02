@@ -462,6 +462,46 @@ describe('toThrow', () => {
         }).toThrow(error);
       });
 
+      test('distinguishes a self-reference in the cause from a missing field', () => {
+        const cause: Record<string, unknown> = {code: 'TIMEOUT'};
+        cause.self = cause;
+        const withSelf = new Error('request failed', {cause});
+        const withoutSelf = new Error('request failed', {
+          cause: {code: 'TIMEOUT'},
+        });
+        const fail = () => {
+          throw withSelf;
+        };
+
+        jestExpect(fail).not.toThrow(withoutSelf);
+        jestExpect(() => {
+          throw withoutSelf;
+        }).not.toThrow(withSelf);
+        expect(() => jestExpect(fail).toThrow(withoutSelf)).toThrow(
+          /Received message and cause: .*self/,
+        );
+      });
+
+      test('compares the target of a cause field that closes a cycle', () => {
+        const makeError = (self: boolean) => {
+          const cause: Record<string, unknown> = {code: 'TIMEOUT'};
+          const error = new Error('request failed', {cause});
+          cause.link = self ? cause : error;
+          return error;
+        };
+        const fail = () => {
+          throw makeError(true);
+        };
+
+        jestExpect(fail).toThrow(makeError(true));
+        jestExpect(fail).not.toThrow(makeError(false));
+        jestExpect(fail).not.toThrow(
+          new Error('request failed', {
+            cause: {code: 'TIMEOUT', link: ['[Circular cause]', 1]},
+          }),
+        );
+      });
+
       test('matches an error that is its own cause', () => {
         const error = new Error('outer');
         error.cause = error;

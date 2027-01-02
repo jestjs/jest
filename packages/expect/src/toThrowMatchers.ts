@@ -582,6 +582,10 @@ const formatStack = (thrown: Thrown | null) => {
 
 type SerializedCauses = Map<object, {copy: object; index: number}>;
 
+function circularCause(index: number) {
+  return ['[Circular cause]', index];
+}
+
 function createMessageAndCause(error: Error, values: Map<string, number>) {
   if (!error.cause) {
     return {id: error.message, print: () => error.message};
@@ -605,10 +609,13 @@ function createMessageAndCause(error: Error, values: Map<string, number>) {
         return value;
       }
       if (isObject(value)) {
-        // A field can point back to an object copied by buildSerializeError.
-        const child = causes.get(value)?.copy ?? value;
+        const cause = causes.get(value);
+        const child = cause?.copy ?? value;
         if (!seen.has(child)) visit(child);
-        return seen.get(child);
+        const ref = seen.get(child);
+        // Keep fields that point back to an active cause. Returning undefined
+        // here would make them indistinguishable from missing fields.
+        return cause && ref === undefined ? circularCause(cause.index) : ref;
       }
       return value;
     });
@@ -635,8 +642,10 @@ function createMessageAndCause(error: Error, values: Map<string, number>) {
         const node: Record<string, unknown> = JSON.parse(nodes[index]);
         if (!isObject(node)) return node;
         for (const key of Object.keys(node)) {
-          if (Array.isArray(node[key])) {
-            node[key] = expand(node[key][0], key);
+          const ref = node[key];
+          // Only single-element tuples are IDs. Leave circular causes intact.
+          if (Array.isArray(ref) && ref.length === 1) {
+            node[key] = expand(ref[0], key);
           }
         }
         return node;
@@ -658,7 +667,7 @@ function buildSerializeError(
   if (previous !== undefined) {
     // Even array causes are copied into plain objects below, so a tuple
     // distinguishes a back reference from a literal cause.
-    return ['[Circular cause]', previous.index];
+    return circularCause(previous.index);
   }
 
   const result: {[key: string]: any} = {};
