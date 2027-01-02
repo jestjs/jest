@@ -7,7 +7,6 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {
   cleanup,
   createEmptyPackage,
@@ -18,8 +17,6 @@ import {json as runJest} from '../runJest';
 
 const DIR = path.resolve(tmpdir(), 'injectGlobalVariables.test');
 const TEST_DIR = path.resolve(DIR, '__tests__');
-
-skipSuiteOnJasmine();
 
 beforeEach(() => {
   cleanup(DIR);

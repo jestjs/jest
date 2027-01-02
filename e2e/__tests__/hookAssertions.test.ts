@@ -6,10 +6,7 @@
  */
 
 import {stripVTControlCharacters} from 'node:util';
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {json as runWithJson} from '../runJest';
-
-skipSuiteOnJasmine();
 
 test('assertions in `beforeAll` and `afterAll` do not count for a test', () => {
   const {json} = runWithJson('hook-assertions', ['hookAssertions.test.js']);

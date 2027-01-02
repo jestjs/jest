@@ -113,8 +113,6 @@ const fixturePath = (name: Case, fileCount: number) =>
 
 const createEnv = (fileCount: number) => ({
   BENCHMARK_TESTS: String(fileCount * TESTS_PER_FILE),
-  // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-  JEST_JASMINE: '',
 });
 
 function timeFiles(name: Case, fileCount: number) {

@@ -7,7 +7,7 @@
 'use strict';
 
 describe('setupFile', () => {
-  it('patches jasmine in setup file', () => {
+  it('has the test globals in the setup file', () => {
     expect(globalThis.describeDefined).toBe(true);
   });
 });

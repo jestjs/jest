@@ -1010,21 +1010,18 @@ describe('testRunner', () => {
     expect(options.testRunner).toMatch('jest-circus');
   });
 
-  it('resolves jasmine', async () => {
-    const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))
-      .default;
-    Resolver.findNodeModule = jest.fn((name: string) => name);
-    const {options} = await normalize(
-      {
-        rootDir: '/root/path/foo',
-      },
-      {
-        testRunner: 'jasmine2',
-      } as Config.Argv,
-    );
+  test.each(['jasmine2', 'jest-jasmine2'])(
+    'throws for `testRunner: %j`, which Jest no longer includes',
+    async testRunner => {
+      const error: Error = await normalize(
+        {rootDir: '/root/path/foo', testRunner},
+        {} as Config.Argv,
+      ).catch(error => error);
 
-    expect(options.testRunner).toMatch('jest-jasmine2');
-  });
+      expect(error.message).toContain('"jest-jasmine2"');
+      expect(error.message).toContain('"jest-circus"');
+    },
+  );
 
   it('is overwritten by argv', async () => {
     const Resolver = (require('jest-resolve') as typeof import('jest-resolve'))

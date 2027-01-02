@@ -44,8 +44,7 @@
   },
   "devDependencies": {
     "@jest/test-utils": "workspace:*",
-    "@types/graceful-fs": "^4.1.9",
-    "jest-jasmine2": "workspace:*"
+    "@types/graceful-fs": "^4.1.9"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

@@ -5,10 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 test('removes its process error listeners when a test file throws while loading', () => {
   const {exitCode, stdout} = runJest('circus-load-failure', [

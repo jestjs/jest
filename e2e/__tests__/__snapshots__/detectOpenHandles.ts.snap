@@ -60,7 +60,7 @@ exports[`prints out info about open handlers from lifecycle functions with a \`d
       11 | });
       12 |
 
-      at setTimeout (__tests__/in-done-lifecycle.js:9:3)"
+      at Object.setTimeout (__tests__/in-done-lifecycle.js:9:3)"
 `;
 
 exports[`prints out info about open handlers from tests with a \`done\` callback 1`] = `

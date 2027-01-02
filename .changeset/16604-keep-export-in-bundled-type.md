@@ -27,7 +27,6 @@ jest-each: none
 jest-environment-jsdom: none
 jest-environment-node: none
 jest-haste-map: none
-jest-jasmine2: none
 jest-leak-detector: none
 jest-matcher-utils: major
 jest-message-util: none

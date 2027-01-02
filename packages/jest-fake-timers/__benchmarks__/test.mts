@@ -189,8 +189,6 @@ function writeFixture(name: string, testSource: string) {
 function timeTests(cwd: string, testCount: number) {
   return sampleJestWallTimes(cwd, {
     BENCHMARK_TESTS: String(testCount),
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
   });
 }
 
@@ -199,7 +197,6 @@ function timeTimers(cwd: string, pendingTimers: number, timersPerRun: number) {
     BENCHMARK_PENDING_TIMERS: String(pendingTimers),
     BENCHMARK_TESTS: '1',
     BENCHMARK_TIMERS: String(timersPerRun),
-    JEST_JASMINE: '',
   });
 }
 

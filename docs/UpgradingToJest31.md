@@ -203,9 +203,14 @@ To use a glob, pass it to `--testMatch`. It has to match the absolute path, so s
 jest --testMatch '<rootDir>/src/**/*.test.js'
 ```
 
-### `--testLocationInResults` columns
+### `jest-jasmine2` is gone
 
-`column` is 1-indexed with every test runner. With `jest-jasmine2` it was 0-indexed in Jest 30.
+Jest no longer includes the `jest-jasmine2` test runner, and a config that sets `testRunner` to `jasmine2` or `jest-jasmine2` now fails. Remove the option to use `jest-circus`, which has been the default since Jest 27, and replace what only `jest-jasmine2` has:
+
+- Use `jest.fn()` and `jest.spyOn()` instead of `jasmine.createSpy()` and `spyOn()`.
+- Use `expect.any()`, `expect.objectContaining()` and so on instead of their `jasmine` versions.
+- Throw an error instead of calling `fail()`.
+- `after*` hooks run in the order they are defined, not in reverse.
 
 ### `expect.assertions` in concurrent tests
 

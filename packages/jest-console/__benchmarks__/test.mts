@@ -83,8 +83,6 @@ function timeCalls(name: Case, callCount: number) {
     {
       BENCHMARK_CALLS: String(callCount),
       FORCE_COLOR: '0',
-      // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-      JEST_JASMINE: '',
     },
     {
       args: [CASES[name]],

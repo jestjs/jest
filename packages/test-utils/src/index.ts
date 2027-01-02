@@ -9,11 +9,8 @@ export {alignedAnsiStyleSerializer} from './alignedAnsiStyleSerializer';
 
 export {
   hasSyncEsm,
-  isJestJasmineRun,
   isWatchmanAvailable,
   onNodeVersions,
-  skipSuiteOnJasmine,
-  skipSuiteOnJestCircus,
   skipSuiteOnWindows,
   skipSuiteWithoutWatchman,
   testWithSyncEsm,

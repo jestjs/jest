@@ -9,16 +9,10 @@ import {extractSummary} from '../Utils';
 import runJest from '../runJest';
 
 const extractMessage = (str: string) =>
-  extractSummary(str)
-    .rest.replaceAll(
-      // circus-jasmine normalization
-      /.+addSpecsToSuite .+:\d+:\d.+\n/g,
-      '',
-    )
-    .match(
-      // all lines from the first to the last mentioned "describe" after the "●" line
-      /●(.|\n)*?\n(?<lines>.*describe((.|\n)*describe)?.*)(\n|$)/imu,
-    )?.groups?.lines ?? '';
+  extractSummary(str).rest.match(
+    // all lines from the first to the last mentioned "describe" after the "●" line
+    /●(.|\n)*?\n(?<lines>.*describe((.|\n)*describe)?.*)(\n|$)/imu,
+  )?.groups?.lines ?? '';
 
 it('errors if describe returns a Promise', () => {
   const result = runJest('declaration-errors', [

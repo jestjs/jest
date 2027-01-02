@@ -375,8 +375,6 @@ function writeFixture(root: string, mode: Mode) {
 function timeRounds(cwd: string, mode: Mode, rounds: number) {
   return sampleJestWallTimes(cwd, {
     BENCHMARK_ROUNDS: String(rounds),
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
     ...(VM_MODULES_MODES.has(mode) && {
       NODE_OPTIONS: '--experimental-vm-modules',
     }),

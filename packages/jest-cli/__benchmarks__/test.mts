@@ -140,8 +140,6 @@ function takeSample(name: string, benchmarkCase: Case): Sample {
     ],
     {
       FORCE_COLOR: '0',
-      // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-      JEST_JASMINE: '',
       // With a cache of compiled code, loading a module costs less.
       NODE_COMPILE_CACHE: '',
     },

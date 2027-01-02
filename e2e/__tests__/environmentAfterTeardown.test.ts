@@ -5,10 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 test('prints useful error for environment methods after test is done w/o `waitForUnhandledRejections`', () => {
   const {stderr} = runJest('environment-after-teardown');

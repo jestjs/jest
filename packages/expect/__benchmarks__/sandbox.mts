@@ -162,8 +162,6 @@ function timeCalls(cwd: string, count: number) {
   return sampleJestWallTimes(cwd, {
     BENCHMARK_CALLS: String(count),
     BENCHMARK_TESTS: '1',
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
   });
 }
 

@@ -172,8 +172,8 @@ const runTestFile = async (
   _addSnapshotData(results, snapshotState);
 
   // We need to copy the results object to ensure we don't leaks the prototypes
-  // from the VM. Jasmine creates the result objects in the parent process, we
-  // should consider doing that for circus as well.
+  // from the VM. We should consider creating the result objects in the parent
+  // process instead.
   return copyTestResult(results);
 };
 

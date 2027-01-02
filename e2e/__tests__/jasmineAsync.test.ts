@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {isJestJasmineRun} from '@jest/test-utils';
 import runJest, {json as runWithJson} from '../runJest';
 
 describe('async jasmine', () => {
@@ -41,25 +40,21 @@ describe('async jasmine', () => {
     expect(message).toMatch('done - with error called back');
   });
 
-  it.each(['jest-circus', 'jest-jasmine2'])(
-    'skips the test and later setup after a failing beforeEach in %s',
-    testRunner => {
-      const {json, stderr} = runWithJson('jasmine-async', [
-        'failingBeforeEach.test.js',
-        `--testRunner=${testRunner}`,
-      ]);
+  it('skips the test and later setup after a failing beforeEach', () => {
+    const {json, stderr} = runWithJson('jasmine-async', [
+      'failingBeforeEach.test.js',
+    ]);
 
-      expect(json.numTotalTests).toBe(5);
-      expect(json.numFailedTests).toBe(5);
-      expect(stderr.match(/\[\[\w.+\]\]/g)).toEqual([
-        '[[throws: afterEach]]',
-        '[[rejects: afterEach]]',
-        '[[times out: afterEach]]',
-        '[[calls done with an error: afterEach]]',
-        '[[fails an expectation: afterEach]]',
-      ]);
-    },
-  );
+    expect(json.numTotalTests).toBe(5);
+    expect(json.numFailedTests).toBe(5);
+    expect(stderr.match(/\[\[\w.+\]\]/g)).toEqual([
+      '[[throws: afterEach]]',
+      '[[rejects: afterEach]]',
+      '[[times out: afterEach]]',
+      '[[calls done with an error: afterEach]]',
+      '[[fails an expectation: afterEach]]',
+    ]);
+  });
 
   it('works with afterAll', () => {
     const result = runWithJson('jasmine-async', ['promiseAfterAll.test.js']);
@@ -138,21 +133,19 @@ describe('async jasmine', () => {
     expect(json.numFailedTests).toBe(1);
     expect(json.numPendingTests).toBe(1);
     expect(json.testResults[0].message).toMatch(/concurrent test fails/);
-    if (!isJestJasmineRun()) {
-      expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
-        '[[beforeAll]]',
-        '[[beforeEach]]',
-        '[[beforeEach]]',
-        '[[beforeEach]]',
-        '[[test]]',
-        '[[test]]',
-        '[[test]]',
-        '[[afterEach]]',
-        '[[afterEach]]',
-        '[[afterEach]]',
-        '[[afterAll]]',
-      ]);
-    }
+    expect(stderr.match(/\[\[\w+\]\]/g)).toEqual([
+      '[[beforeAll]]',
+      '[[beforeEach]]',
+      '[[beforeEach]]',
+      '[[beforeEach]]',
+      '[[test]]',
+      '[[test]]',
+      '[[test]]',
+      '[[afterEach]]',
+      '[[afterEach]]',
+      '[[afterEach]]',
+      '[[afterAll]]',
+    ]);
   });
 
   it('leaves no concurrent test running after a failed beforeAll', () => {

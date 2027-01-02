@@ -26,12 +26,6 @@ const counts = (result: Counts): Counts =>
   Object.fromEntries(COUNT_KEYS.map(key => [key, result[key]])) as Counts;
 
 describe('jest --collect-tests', () => {
-  // `test.failing` (xfail) collection parity is only implemented for the
-  // default circus runner, so tests that rely on the kitchenSink fixture (which
-  // uses `test.failing`) run on circus only. Focus parity is supported on both
-  // runners and is exercised by a dedicated test below.
-  const testOnCircus = process.env.JEST_JASMINE ? test.skip : test;
-
   test('prints a tree and summary without executing tests', () => {
     const {exitCode, stdout} = runJest('each', [
       '--collect-tests',
@@ -67,7 +61,7 @@ describe('jest --collect-tests', () => {
     }
   });
 
-  testOnCircus('annotates skipped and todo tests in the tree', () => {
+  test('annotates skipped and todo tests in the tree', () => {
     const {exitCode, stdout} = runJest('collect-tests', [
       '--collect-tests',
       '--testPathPatterns=kitchenSink',
@@ -238,7 +232,7 @@ describe('jest --collect-tests', () => {
   // The fixture's runnable tests all pass, so the per-status breakdown collected
   // without execution matches a real run exactly — including `.each` expansion,
   // skips, todos, xfail, focus, and `--testNamePattern` deselection.
-  testOnCircus.each([
+  test.each([
     ['unfiltered', [] as Array<string>],
     ['--testNamePattern', ['--testNamePattern=passes']],
   ])('reports the same counts as a real run (%s)', (_label, args) => {
@@ -255,9 +249,8 @@ describe('jest --collect-tests', () => {
     expect(collected.numPendingTests).toBeGreaterThan(0);
   });
 
-  // Focus (`test.only`/`fdescribe`) deselects the other tests in the file. Both
-  // runners must collect the same per-status counts a real run produces; the
-  // focused fixture has no `test.failing`, so jasmine parity holds here too.
+  // Focus (`test.only`/`fdescribe`) deselects the other tests in the file.
+  // Collecting must give the same per-status counts a real run produces.
   test('reports the same counts as a real run with focused tests', () => {
     const real = JSON.parse(
       runJest('collect-tests', ['--json', '--testPathPatterns=focused']).stdout,
@@ -276,7 +269,7 @@ describe('jest --collect-tests', () => {
     expect(counts(collected)).toEqual(counts(real));
   });
 
-  testOnCircus('marks xfail (test.failing) entries as failing', () => {
+  test('marks xfail (test.failing) entries as failing', () => {
     const {stdout} = runJest('collect-tests', [
       '--collect-tests',
       '--json',

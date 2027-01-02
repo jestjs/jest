@@ -168,8 +168,6 @@ function writeFixture(cwd: string, name: string, testSource: string) {
 
 const createEnv = (count: number) => ({
   BENCHMARK_TESTS: String(count),
-  // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-  JEST_JASMINE: '',
 });
 
 const timeTests = (cwd: string, count: number) =>

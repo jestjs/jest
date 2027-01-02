@@ -13,27 +13,9 @@ const dir = path.resolve(__dirname, '../failures');
 
 const normalizeDots = (text: string) => text.replaceAll(/\.+$/gm, '.');
 
-// These snapshots run with both Circus and Jasmine, which format the wrapper
-// around non-Error failures differently. Keep the user-facing stack comparable.
-function normalizeCircusErrorCauses(text: string) {
-  return text.replaceAll(
-    /\n {10}at Array\.map \(<anonymous>\)\n\n {4}Cause:\n([\s\S]*?)(?=\n {2}● |$)/g,
-    (match, cause: string) => {
-      const stackStart = cause.search(/\n {10}(?:\d+ \||at )/);
-      return stackStart === -1
-        ? match
-        : `\n${cause.slice(stackStart + 1).replaceAll(/^ {4}/gm, '')}`;
-    },
-  );
-}
-
 function cleanStderr(stderr: string) {
   const {rest} = extractSummary(stderr);
-  return normalizeCircusErrorCauses(
-    rest
-      .replaceAll(/.*(jest-jasmine2|jest-circus).*\n/g, '')
-      .replaceAll('Failed: Object {', 'thrown: Object {'),
-  );
+  return rest.replaceAll(/.*jest-circus.*\n/g, '');
 }
 
 beforeAll(() => {
@@ -96,14 +78,7 @@ test('works with async failures', () => {
     .filter(line => !line.includes('packages/expect/build/index.js'))
     .join('\n');
 
-  // Remove replacements when jasmine is gone
-  const result = normalizeDots(rest)
-    .replace(/.*thrown:.*\n/, '')
-    .replace(
-      /.*Add a timeout value to this test to increase the timeout, if this is a long-running test. See https:\/\/jestjs.io\/docs\/api#testname-fn-timeout.+/,
-      '<REPLACED>',
-    )
-    .replace(/.*Timeout - Async callback was not.*/, '<REPLACED>');
+  const result = normalizeDots(rest);
 
   expect(result).toMatchSnapshot();
 });
@@ -142,17 +117,7 @@ test('works with error with cause thrown outside tests', () => {
   const {stderr} = runJest(dir, ['errorWithCauseInDescribe.test.js']);
   const summary = normalizeDots(cleanStderr(stderr));
 
-  const sanitizedSummary = summary
-    .replaceAll(' Suite.f ', ' f ') // added by jasmine runner
-    .split('\n')
-    .map(line => line.trim()) // jasmine runner does not come with the same indentation
-    .join('\n');
-
-  expect(
-    // jasmine runner differ from circus one in this case, we just start
-    // the comparison when the stack starts to be reported
-    sanitizedSummary.slice(sanitizedSummary.indexOf('error during f')),
-  ).toMatchSnapshot();
+  expect(summary).toMatchSnapshot();
 });
 
 test('includes error causes in JSON failureMessages', () => {

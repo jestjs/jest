@@ -42,7 +42,6 @@ const packagesNotToTest = [
   'jest-fake-timers',
   'jest-get-type',
   'jest-haste-map',
-  'jest-jasmine2',
   'jest-leak-detector',
   'jest-matcher-utils',
   'jest-message-util',

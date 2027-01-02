@@ -5,11 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 test('errors when a test both returns a promise and takes a callback', () => {
   const result = runJest('promise-and-callback');

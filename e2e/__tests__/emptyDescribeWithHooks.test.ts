@@ -6,13 +6,10 @@
  */
 
 import * as path from 'path';
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary} from '../Utils';
 import runJest, {json as runWithJson} from '../runJest';
 
 const dir = path.resolve(__dirname, '../empty-describe-with-hooks');
-
-skipSuiteOnJasmine();
 
 test('hook in empty describe', () => {
   const result = runJest(dir, ['hookInEmptyDescribe.test.js']);

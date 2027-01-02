@@ -367,8 +367,6 @@ function timeCase(cwd: string, benchmarkCase: BenchmarkCase, shape: Shape) {
     BENCHMARK_WRITTEN_PATH: writtenPath,
     // On CI, Jest does not write new snapshots.
     CI: String(ci),
-    // `JEST_JASMINE=1` in the shell makes Jest run `jest-jasmine2`.
-    JEST_JASMINE: '',
   });
 
   const baselineSamples = sampleJestWallTimes(cwd, getEnv(false));

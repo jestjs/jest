@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import runJest from '../runJest';
 import {
   extractSummary,
@@ -13,8 +12,6 @@ import {
   replaceNodeInfo,
   replaceRepoRoot,
 } from '../Utils';
-
-skipSuiteOnJasmine();
 
 test('prints useful error for requires after test is done w/o `waitForUnhandledRejections`', () => {
   const {exitCode, stderr} = runJest('require-after-teardown');

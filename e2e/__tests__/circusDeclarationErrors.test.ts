@@ -5,11 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {skipSuiteOnJasmine} from '@jest/test-utils';
 import {extractSummary, replaceJestBuildLineNumbers} from '../Utils';
 import runJest from '../runJest';
-
-skipSuiteOnJasmine();
 
 it('defining tests and hooks asynchronously throws', () => {
   const result = runJest('circus-declaration-errors', [

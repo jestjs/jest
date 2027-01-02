@@ -212,7 +212,7 @@ await Promise.all(
           try {
             await fs.promises.rmdir(dirToDelete);
           } catch (error) {
-            // e.g. `jest-jasmine2/build/jasmine` is not empty - ignore those errors
+            // a directory that is not empty stays
             if (error.code !== 'ENOTEMPTY') {
               throw error;
             }
