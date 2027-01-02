@@ -460,6 +460,7 @@ function makeGenerateMockOptions(
 ): GenerateMockOptionStubs {
   return {
     mockState: {
+      deleteMockMetadata: jest.fn(),
       getMockMetadata: jest.fn(() => ({})),
       hasMockMetadata: jest.fn(() => false),
       notifyMockGenerated: jest.fn(<T>(_path: string, mock: T): T => mock),
@@ -528,7 +529,7 @@ describe('generateMock', () => {
     expect(stubs.registries.withScratchRegistries).not.toHaveBeenCalled();
   });
 
-  test('throws when getMetadata returns null on the loaded exports', () => {
+  test('clears the placeholder when getMetadata returns null on the loaded exports', () => {
     const stubs = makeGenerateMockOptions();
     // First call (seed) returns metadata; second (on real exports) returns null.
     let count = 0;
@@ -537,6 +538,9 @@ describe('generateMock', () => {
     );
     expect(() => generateMock('/from.js', 'foo', stubs)).toThrow(
       /Failed to get mock metadata/,
+    );
+    expect(stubs.mockState.deleteMockMetadata).toHaveBeenCalledWith(
+      '/resolved/cjs/foo',
     );
   });
 
