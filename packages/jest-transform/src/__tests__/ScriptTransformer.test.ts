@@ -1256,7 +1256,7 @@ describe('ScriptTransformer', () => {
         sources: [pathToFileURL(path.resolve('/fruits/banana.ts')).href],
       };
 
-      beforeEach(() => {
+      const openDebugger = () => {
         jest
           .mocked(
             jest.requireMock<typeof import('../mayHaveDebugger')>(
@@ -1264,7 +1264,18 @@ describe('ScriptTransformer', () => {
             ).default,
           )
           .mockReturnValue(true);
-      });
+      };
+
+      beforeEach(openDebugger);
+
+      // Keeps the cache folder, but nothing that is in memory.
+      const createAnotherScriptTransformer = () => {
+        const previous = {config, mockFs};
+        reset();
+        ({config, mockFs} = previous);
+        openDebugger();
+        return createScriptTransformer(config);
+      };
 
       const getInlineMap = (code: string) =>
         JSON.parse(
@@ -1285,9 +1296,24 @@ describe('ScriptTransformer', () => {
         );
       });
 
+      it('keeps the cached code if the saved map is missing', async () => {
+        const {sourceMapPath} = await transform({code, map});
+        delete mockFs[sourceMapPath!];
+
+        const scriptTransformer = await createAnotherScriptTransformer();
+        const result = scriptTransformer.transform(
+          '/fruits/banana.js',
+          getCoverageOptions(),
+        );
+
+        expect(result.code).toBe(
+          `var x = 1;${getSourceMapComment(sourceMapPath!)}`,
+        );
+      });
+
       it('returns the saved map inline for asynchronous transforms', async () => {
         await transform({code, map});
-        const scriptTransformer = await createScriptTransformer(config);
+        const scriptTransformer = await createAnotherScriptTransformer();
         const result = await scriptTransformer.transformAsync(
           '/fruits/banana.js',
           getCoverageOptions(),

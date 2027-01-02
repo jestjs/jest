@@ -1142,7 +1142,13 @@ function inlineSourceMapForDebugger(
   if (!code.endsWith(comment)) {
     return code;
   }
-  const map = Buffer.from(fs.readFileSync(sourceMapPath, 'utf8'));
+  let map: Buffer;
+  try {
+    map = Buffer.from(fs.readFileSync(sourceMapPath, 'utf8'));
+  } catch {
+    // Something else removed the saved map. The code still runs without it.
+    return code;
+  }
   return `${code.slice(0, -comment.length)}${INLINE_SOURCE_MAP}base64,${map.toString('base64')}`;
 }
 
