@@ -387,10 +387,7 @@ async function runTestInternal(
 
     await tearDownEnv();
 
-    // Delay the resolution to allow log messages to be output.
-    return await new Promise(resolve => {
-      setImmediate(() => resolve({leakDetector, result}));
-    });
+    return {leakDetector, result};
   } finally {
     await tearDownEnv();
   }
