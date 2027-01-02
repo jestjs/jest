@@ -215,19 +215,97 @@ class ArrayContaining extends AsymmetricMatcher<Array<unknown>> {
     }
 
     const matcherContext = this.getMatcherContext();
+    // Holes are ignored, as they were by `every`/`some` before.
+    const sample: Array<unknown> = [];
+    for (let index = 0; index < this.sample.length; index++) {
+      if (index in this.sample) {
+        sample.push(this.sample[index]);
+      }
+    }
     const result =
-      this.sample.length === 0 ||
+      sample.length === 0 ||
       (Array.isArray(other) &&
-        this.sample.every(item =>
-          other.some(another =>
-            equals(item, another, [
-              ...matcherContext.customTesters,
-              iterableEquality,
-            ]),
-          ),
-        ));
+        this.#matchesEachReceivedItemOnce(sample, other, matcherContext));
 
     return this.inverse ? !result : result;
+  }
+
+  // Each expected item must match a distinct received item, so that
+  // `arrayContaining([any(Number), any(Number)])` needs two numbers.
+  #matchesEachReceivedItemOnce(
+    sample: Array<unknown>,
+    other: Array<unknown>,
+    matcherContext: MatcherContext,
+  ): boolean {
+    const received: Array<unknown> = [];
+    for (let index = 0; index < other.length; index++) {
+      if (index in other) {
+        received.push(other[index]);
+      }
+    }
+    if (sample.length > received.length) {
+      return false;
+    }
+
+    const testers = [...matcherContext.customTesters, iterableEquality];
+    // Comparisons are computed lazily and cached, so items after a match
+    // are not compared (a throwing getter or an iterator there is left
+    // alone) and no pair is ever compared twice.
+    const matches = sample.map(() => new Map<number, boolean>());
+    const isMatch = (itemIndex: number, otherIndex: number): boolean => {
+      let match = matches[itemIndex].get(otherIndex);
+      if (match === undefined) {
+        match = equals(sample[itemIndex], received[otherIndex], testers);
+        matches[itemIndex].set(otherIndex, match);
+      }
+      return match;
+    };
+
+    // Greedy pass first: in the common case each expected item stops at
+    // its first unused match, instead of comparing every pair.
+    const matchedItemForOther: Array<number> = received.map(() => -1);
+    const freeOtherIndexes = new Set(received.map((_, index) => index));
+    const unmatchedItemIndexes: Array<number> = [];
+    for (let itemIndex = 0; itemIndex < sample.length; itemIndex++) {
+      let matchedOtherIndex = -1;
+      for (const otherIndex of freeOtherIndexes) {
+        if (isMatch(itemIndex, otherIndex)) {
+          matchedOtherIndex = otherIndex;
+          break;
+        }
+      }
+      if (matchedOtherIndex === -1) {
+        unmatchedItemIndexes.push(itemIndex);
+      } else {
+        freeOtherIndexes.delete(matchedOtherIndex);
+        matchedItemForOther[matchedOtherIndex] = itemIndex;
+      }
+    }
+    if (unmatchedItemIndexes.length === 0) {
+      return true;
+    }
+
+    // Greedy matching can take the only received item another expected
+    // item can match, so try to reassign earlier matches (augmenting
+    // paths) for the items it left unmatched before giving up.
+    const assign = (itemIndex: number, seen: Set<number>): boolean => {
+      for (let otherIndex = 0; otherIndex < received.length; otherIndex++) {
+        if (seen.has(otherIndex) || !isMatch(itemIndex, otherIndex)) {
+          continue;
+        }
+        seen.add(otherIndex);
+        const matchedItem = matchedItemForOther[otherIndex];
+        if (matchedItem === -1 || assign(matchedItem, seen)) {
+          matchedItemForOther[otherIndex] = itemIndex;
+          return true;
+        }
+      }
+      return false;
+    };
+
+    return unmatchedItemIndexes.every(itemIndex =>
+      assign(itemIndex, new Set()),
+    );
   }
 
   toString() {

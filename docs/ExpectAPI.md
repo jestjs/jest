@@ -905,7 +905,9 @@ test('randocall calls its callback with a number', () => {
 
 ### `expect.arrayContaining(array)`
 
-`expect.arrayContaining(array)` matches a received array which contains all of the elements in the expected array. That is, the expected array is a **subset** of the received array. Therefore, it matches a received array which contains elements that are **not** in the expected array.
+`expect.arrayContaining(array)` matches a received array which contains all of the elements in the expected array. Each element of the expected array must match a **distinct** element of the received array: a received element is only used once, so duplicate expected elements (or two matchers that both match the same received element) need as many matching received elements. Therefore, it matches a received array which contains elements that are **not** in the expected array.
+
+For example, `expect(['foo bar']).toEqual(expect.arrayContaining([expect.stringContaining('foo'), expect.stringContaining('bar')]))` does not match, because both matchers would have to use the single received element `'foo bar'`. It matches `['foo', 'bar']` and `['foo bar', 'foo bar']`.
 
 You can use it instead of a literal value:
 
@@ -942,7 +944,7 @@ describe('Beware of a misunderstanding! A sequence of dice rolls', () => {
 
 ### `expect.not.arrayContaining(array)`
 
-`expect.not.arrayContaining(array)` matches a received array which does not contain all of the elements in the expected array. That is, the expected array **is not a subset** of the received array.
+`expect.not.arrayContaining(array)` matches a received array which does not contain all of the elements in the expected array, with each expected element matched against a distinct received element as described for `expect.arrayContaining` above.
 
 It is the inverse of `expect.arrayContaining`.
 
