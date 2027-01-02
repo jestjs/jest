@@ -198,6 +198,41 @@ test('removes obsolete external snapshots', () => {
   }
 });
 
+test('removes the external snapshot file in the run that writes the inline snapshots', () => {
+  const filename = 'removes-external-snapshot-file-in-one-run.test.js';
+  const snapshotPath = path.join(
+    TESTS_DIR,
+    '__snapshots__',
+    `${filename}.snap`,
+  );
+  const template = makeTemplate(`
+    test('removes the external snapshot file', () => {
+      expect('1').$1();
+    });
+  `);
+
+  {
+    writeFiles(TESTS_DIR, {[filename]: template(['toMatchSnapshot'])});
+    const {stderr, exitCode} = runJest(DIR, ['-w=1', '--ci=false', filename]);
+    expect(stderr).toMatch('1 snapshot written from 1 test suite.');
+    expect(exitCode).toBe(0);
+    expect(fs.existsSync(snapshotPath)).toBe(true);
+  }
+
+  {
+    writeFiles(TESTS_DIR, {[filename]: template(['toMatchInlineSnapshot'])});
+    const {stderr, exitCode} = runJest(DIR, [
+      '-w=1',
+      '--ci=false',
+      filename,
+      '-u',
+    ]);
+    expect(stderr).toMatch('Snapshots:   1 file removed, 1 written, 1 total');
+    expect(exitCode).toBe(0);
+    expect(fs.existsSync(snapshotPath)).toBe(false);
+  }
+});
+
 test('supports async matchers', () => {
   const filename = 'async-matchers.test.js';
   const test = `

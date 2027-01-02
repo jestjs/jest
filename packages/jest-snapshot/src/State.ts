@@ -348,7 +348,9 @@ export default class SnapshotState {
         );
       }
       status.saved = true;
-    } else if (!hasExternalSnapshots && existsSync(this._snapshotPath)) {
+    }
+
+    if (!hasExternalSnapshots && existsSync(this._snapshotPath)) {
       if (this._updateSnapshot === 'all') {
         unlinkSync(this._snapshotPath);
       }
