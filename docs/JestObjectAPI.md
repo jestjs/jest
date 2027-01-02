@@ -912,12 +912,15 @@ Fake timers will swap out `Date`, `performance.now()`, `queueMicrotask()`, `setI
 
 In Node environment `process.hrtime`, `process.nextTick()` and in JSDOM environment `requestAnimationFrame()`, `cancelAnimationFrame()`, `requestIdleCallback()`, `cancelIdleCallback()` will be replaced as well.
 
+`Intl` is replaced whenever `Date` is, so that `Intl.DateTimeFormat` formats the fake time by default. List `'Intl'` in `doNotFake` to keep the real one.
+
 Configuration options:
 
 ```ts
 type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'
@@ -961,6 +964,11 @@ type FakeTimersConfig = {
    * The default is `100_000` timers.
    */
   timerLimit?: number;
+  /**
+   * List of names of APIs that should be faked. All others are left alone.
+   * Cannot be used together with `doNotFake`.
+   */
+  toFake?: Array<FakeableAPI>;
 };
 ```
 
@@ -976,6 +984,11 @@ test('advance the timers automatically', () => {
 
 test('do not advance the timers and do not fake `performance`', () => {
   jest.useFakeTimers({doNotFake: ['performance']});
+  // ...
+});
+
+test('fake only the current date, and leave all timers alone', () => {
+  jest.useFakeTimers({now: new Date('2020-01-01'), toFake: ['Date']});
   // ...
 });
 

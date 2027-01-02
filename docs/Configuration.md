@@ -725,6 +725,7 @@ Configuration options:
 type FakeableAPI =
   | 'Date'
   | 'hrtime'
+  | 'Intl'
   | 'nextTick'
   | 'performance'
   | 'queueMicrotask'
@@ -762,6 +763,11 @@ type ModernFakeTimersConfig = {
   now?: number;
   /** Maximum number of recursive timers that will be run. The default is `100_000` timers. */
   timerLimit?: number;
+  /**
+   * List of names of APIs that should be faked. All others are left alone.
+   * Cannot be used together with `doNotFake`.
+   */
+  toFake?: Array<FakeableAPI>;
 };
 ```
 

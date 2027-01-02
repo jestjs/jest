@@ -73,6 +73,12 @@ describe('Config', () => {
       },
     });
 
+    expect(config).type.toBeAssignableFrom({
+      fakeTimers: {
+        toFake: ['Date' as const],
+      },
+    });
+
     expect(config).type.not.toBeAssignableFrom({
       fakeTimers: {
         now: new Date(),

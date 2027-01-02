@@ -125,6 +125,7 @@ const GlobalFakeTimersConfig = Type.Partial(
 const FakeableAPI = Type.Union([
   Type.Literal('Date'),
   Type.Literal('hrtime'),
+  Type.Literal('Intl'),
   Type.Literal('nextTick'),
   Type.Literal('performance'),
   Type.Literal('queueMicrotask'),
@@ -165,6 +166,11 @@ const FakeTimersConfig = Type.Partial(
         'The maximum number of recursive timers that will be run when calling `jest.runAllTimers()`.',
       default: 100_000,
       minimum: 0,
+    }),
+    toFake: Type.Array(FakeableAPI, {
+      description:
+        'List of names of APIs (e.g. `Date`, `nextTick()`, `setImmediate()`, `setTimeout()`) that should be faked.' +
+        '\n\nAll others are left alone. Cannot be used together with `doNotFake`.',
     }),
     legacyFakeTimers: Type.Literal(false, {
       description:

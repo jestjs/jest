@@ -334,7 +334,7 @@ Coverage percentages can change. The total can also go down, because a well-cove
 
 ### Unknown `jest.useFakeTimers` options
 
-`jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
+`jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, a misspelled name in `doNotFake` left that API faked.
 
 ### More than one of `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor`
 

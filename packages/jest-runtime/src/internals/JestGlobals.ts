@@ -30,6 +30,7 @@ const FAKE_TIMERS_OPTIONS = new Set([
   'legacyFakeTimers',
   'now',
   'timerLimit',
+  'toFake',
 ]);
 
 export interface JestGlobalsOptions {
@@ -384,14 +385,24 @@ export class JestGlobals {
         );
       }
 
-      fakeTimersConfig = {
+      const {doNotFake, toFake} = (fakeTimersConfig ??
+        {}) as Config.FakeTimersConfig;
+      const hasList = doNotFake !== undefined || toFake !== undefined;
+      const options = {
         ...this.config.fakeTimers,
+        // Either list replaces the one from the project config.
+        ...(hasList && {doNotFake: undefined, toFake: undefined}),
         ...fakeTimersConfig,
       } as Config.FakeTimersConfig;
-      const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
+      if (toFake !== undefined && options.legacyFakeTimers) {
+        throw new TypeError(
+          'The `toFake` option of fake timers does not work with legacy fake timers. Add `legacyFakeTimers: false` to use modern ones.',
+        );
+      }
+      const fakeTimersImpl = options.legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;
-      fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
+      fakeTimersImpl!.useFakeTimers(options);
       this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
     };
