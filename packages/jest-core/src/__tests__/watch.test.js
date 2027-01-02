@@ -940,7 +940,7 @@ describe('Watch mode flows', () => {
     });
   });
 
-  it.each(['a', 'c'])(
+  it.each(['a', 'c', 'o'])(
     'Pressing "%s" clears the related files that a WatchPlugin set',
     async key => {
       const pluginPath = `${__dirname}/__fixtures__/plugin_path_related_${key}`;

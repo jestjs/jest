@@ -37,6 +37,7 @@ jest
       })),
     {virtual: true},
   )
+  .mock('/node_modules/ignored-reporter.js', () => jest.fn(), {virtual: true})
   .mock('@jest/transform', () => {
     return {
       __esModule: true,
@@ -87,7 +88,9 @@ const AGENT_ENV_VARS = [
 
 describe('reporters', () => {
   const CustomReporter = require('/custom-reporter.js');
+  const IgnoredReporter = require('/node_modules/ignored-reporter.js');
   const savedAgentEnv = {};
+  let spyCreateScriptTransformer;
   const mockWatcher = {
     isInterrupted: jest.fn(() => false),
     isWatchMode: jest.fn(() => false),
@@ -102,6 +105,10 @@ describe('reporters', () => {
   };
 
   beforeEach(() => {
+    spyCreateScriptTransformer = jest.spyOn(
+      transform,
+      'createScriptTransformer',
+    );
     for (const key of AGENT_ENV_VARS) {
       savedAgentEnv[key] = process.env[key];
       delete process.env[key];
@@ -109,6 +116,7 @@ describe('reporters', () => {
   });
 
   afterEach(() => {
+    spyCreateScriptTransformer.mockRestore();
     jest.clearAllMocks();
     for (const key of AGENT_ENV_VARS) {
       if (savedAgentEnv[key] === undefined) {
@@ -279,6 +287,98 @@ describe('reporters', () => {
     expect(CoverageReporter).toHaveBeenCalledTimes(0);
     expect(SummaryReporter).toHaveBeenCalledTimes(1);
     expect(CustomReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['matching the global rootDir', '/second', 1],
+    ['of the first project when no rootDir matches', '/other', 0],
+  ])(
+    'uses the project config %s for reporters that are not ignored',
+    async (_name, rootDir, index) => {
+      const transform = [['\\.js$', '/transformer.js', {}]];
+      const configs = ['/first', '/second'].map(rootDir =>
+        makeProjectConfig({
+          rootDir,
+          transform,
+          transformIgnorePatterns: ['\\.pnp\\.', '/node_modules/'],
+        }),
+      );
+      const requireAndTranspileModule = jest
+        .fn()
+        .mockResolvedValue(CustomReporter);
+      spyCreateScriptTransformer.mockResolvedValue({requireAndTranspileModule});
+      const scheduler = await createTestScheduler(
+        makeGlobalConfig({
+          reporters: [
+            ['/custom-reporter.js', {}],
+            ['/node_modules/ignored-reporter.js', {}],
+            ['/another-reporter.js', {}],
+          ],
+          rootDir,
+        }),
+        {},
+        configs,
+      );
+
+      await scheduler._setupReporters([]);
+
+      expect(spyCreateScriptTransformer).toHaveBeenCalledTimes(1);
+      expect(spyCreateScriptTransformer).toHaveBeenCalledWith(configs[index]);
+      expect(IgnoredReporter).toHaveBeenCalledTimes(1);
+      expect(requireAndTranspileModule.mock.calls).toEqual([
+        ['/custom-reporter.js'],
+        ['/another-reporter.js'],
+      ]);
+    },
+  );
+
+  test('does not create a transformer for an ignored reporter', async () => {
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({
+        reporters: [['/node_modules/ignored-reporter.js', {}]],
+      }),
+      {},
+      [
+        makeProjectConfig({
+          transform: [['\\.js$', '/transformer.js', {}]],
+          transformIgnorePatterns: ['/node_modules/'],
+        }),
+      ],
+    );
+
+    await scheduler._setupReporters([]);
+
+    expect(IgnoredReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
+
+  test('does not create a transformer when the project has no transforms', async () => {
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({reporters: [['/custom-reporter.js', {}]]}),
+      {},
+      [makeProjectConfig({transform: []})],
+    );
+
+    await scheduler._setupReporters([]);
+
+    expect(CustomReporter).toHaveBeenCalledTimes(1);
+    expect(spyCreateScriptTransformer).not.toHaveBeenCalled();
+  });
+
+  test('includes the reporter path when creating the transformer fails', async () => {
+    spyCreateScriptTransformer.mockRejectedValue(
+      new Error('Broken transformer'),
+    );
+    const scheduler = await createTestScheduler(
+      makeGlobalConfig({reporters: [['/custom-reporter.js', {}]]}),
+      {},
+      [makeProjectConfig({transform: [['\\.js$', '/transformer.js', {}]]})],
+    );
+
+    await expect(scheduler._setupReporters([])).rejects.toThrow(
+      /adding the reporter at path "[^"]*\/custom-reporter\.js[^"]*"\.\nBroken transformer/,
+    );
   });
 });
 
@@ -556,6 +656,45 @@ describe('scheduleTests should always dispatch runStart and runComplete events',
 
     spyCreateScriptTransformer.mockRestore();
   });
+
+  const circular = {code: 42};
+  circular.self = circular;
+  const files = Array.from({length: 50}, (_, index) => `file-${index}.js`);
+  const longCircular = {files};
+  longCircular.self = longCircular;
+
+  test.each([
+    ['a bigint', 1n, '1n'],
+    ['a symbol', Symbol('failed'), 'Symbol(failed)'],
+    ['a function', function failed() {}, '[Function: failed]'],
+    [
+      'a circular object',
+      circular,
+      '<ref *1> { code: 42, self: [Circular *1] }',
+    ],
+    [
+      'a long circular object',
+      longCircular,
+      `<ref *1> { files: [ '${files.join("', '")}' ], self: [Circular *1] }`,
+    ],
+  ])(
+    'ends the run if the runner throws %s',
+    async (_description, error, message) => {
+      mockSerialRunner.runTests.mockImplementationOnce(() => {
+        throw error;
+      });
+
+      await expect(
+        scheduler.scheduleTests([t], new TestWatcher({isWatchMode: false})),
+      ).rejects.toBe(error);
+
+      expect(mockReporter.onRunComplete).toHaveBeenCalledTimes(1);
+      const [, {runExecError}] = mockReporter.onRunComplete.mock.calls[0];
+      expect(runExecError.message).toBe(message);
+      expect(runExecError.stack).toContain(message);
+    },
+  );
+
   test.each`
     watchMode | isInterrupted | hasExecError
     ${false}  | ${false}      | ${true}

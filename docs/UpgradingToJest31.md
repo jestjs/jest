@@ -30,6 +30,8 @@ Node.js now loads `jest.config.ts` and `jest.config.cts` itself. Jest no longer 
 
 - For ESM syntax in a package with `"type": "commonjs"`, rename the file to `jest.config.mts`. In `jest.config.cts`, use `module.exports` instead of `export default`.
 - Add the file extension to relative imports, such as `./jest.base.config.ts`.
+- In ESM syntax, add it also to imports of files in packages without `exports`, such as `next/jest.js` instead of `next/jest`.
+- In ESM syntax, use `import.meta.dirname` instead of `__dirname`, and `createRequire(import.meta.url)` from `node:module` instead of `require`.
 - Use `import type` for types, such as `import type {Config} from 'jest'`.
 - Replace enums and other TypeScript features that generate code.
 
@@ -147,6 +149,19 @@ These values now stop the run with an error:
 - `--shard` values with extra parts, such as `2//2` or `1/x/2`. Jest 30 ignored those parts.
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
+
+### A `"jest"` key that points to a linked directory
+
+A `"jest"` key in `package.json` that is a path has to point to a config file. Jest 30 already failed for a directory, but not for a symbolic link to one: it loaded the `main` file of the package there. Jest 31 fails with a validation error for both. This can break a shared config package that your package manager links into `node_modules`. Add the name of the file to the path, for example `"./node_modules/@org/jest-config/index.js"`. If that config has a relative `rootDir`, add one `../` to it, because it now resolves from the directory of the file.
+
+### Linked directories in `projects`
+
+[`projects`](/docs/configuration#projects-arraystring--projectconfig) now accepts a directory that is a symbolic link. Jest 30 left it out without a message, or failed if it was the only project. A glob such as `<rootDir>/packages/*` now matches these directories too, so more tests can run:
+
+- If the glob also matches the target of the link, the tests in that directory run twice.
+- If there is no config and no `package.json` in the linked directory, Jest looks in the parent directories of the link, as it does for any other directory. The root of your repository can then become a project, or Jest fails because two projects have the same config.
+
+To leave out a link, exclude it from the glob, for example with `<rootDir>/packages/!(docs)` for a link named `docs`, or list the projects one by one.
 
 ### `sandboxInjectedGlobals` was removed
 
@@ -277,6 +292,20 @@ With `--coverage`, Jest builds the coverage map before it calls any reporter's `
 
 Coverage for untested files is collected in that step, so `onRunComplete` of every reporter now starts after it.
 
+### Custom reporters are transformed
+
+Jest now applies [`transform`](/docs/configuration#transform-objectstring-pathtotransformer--pathtotransformer-object) to custom [`reporters`](/docs/configuration#reporters-arraymodulename--modulename-options), as it does to `globalSetup`, `runner` and `testEnvironment`. Reporters in `node_modules` are not transformed by default. A reporter in a linked package, such as a workspace, can be transformed, because Jest normally uses its real path, which is outside `node_modules`.
+
+A reporter that Node could load by itself can now fail, for example:
+
+- a TypeScript reporter, if `babel-jest` has no TypeScript preset
+- an ES module in a `.js` file that uses `import.meta` or top-level `await`, if your transformer turns it into CommonJS
+- a reporter, or a file it loads with `require`, that matches a transformer with only `processAsync`
+
+Line numbers in a reporter's stack traces can now be those of the transformed code.
+
+To leave a reporter and the files it loads untransformed, add the reporter's resolved path to [`transformIgnorePatterns`](/docs/configuration#transformignorepatterns-arraystring). Keep `/node_modules/` in the list, because your value replaces the default.
+
 ### More files in `babel` coverage
 
 With `coverageProvider: 'babel'`, coverage includes every file your config selects. Jest 30 left out these files:
@@ -298,6 +327,10 @@ Totals can go down in a project whose tests load such files, so a [`coverageThre
 With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/docs/configuration#setupfiles-array) run. Jest 30 started to collect coverage after the setup files, so it left out calls they made, and files that only they loaded.
 
 Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
+
+### Runs that end too early
+
+If the process ends while Jest still waits for a promise, for example from `globalTeardown` or a custom reporter, Jest now prints an error and exits with code 1. Jest 30 exited with code 0, even if a test had failed. Make sure that the promise settles.
 
 ### `process.exit()` in a test
 
@@ -497,6 +530,10 @@ Jest decides the module format of `.mts` and `.cts` files on the extension alone
 
 - The optional canvas backend is `@napi-rs/canvas`. Install it instead of `canvas`.
 - Jest no longer empties `document.body` when a test file ends, so custom elements get no `disconnectedCallback` at that point. If your tests depend on that cleanup, call `document.body.replaceChildren()` in an `afterEach` or `afterAll` hook.
+- jsdom now has `PointerEvent`, so libraries that check for it take another code path than before. If a click no longer opens a menu or presses a button, update `@testing-library/user-event` and the component library first. For example, React Aria can take the pointer events of older versions of `@testing-library/user-event` for those of a screen reader.
+- `window.innerWidth`, `window.innerHeight` and similar properties are now getters, so `jest.replaceProperty(window, 'innerWidth', 500)` throws. Use `jest.spyOn(window, 'innerWidth', 'get').mockReturnValue(500)` instead. A plain assignment (`window.innerWidth = 500`) still works, but turns the property back into a normal value, so `jest.spyOn` with `'get'` throws after it. Use only one of the two in a test file.
+- `getComputedStyle()` returns `inline` as the `display` of elements such as `<strong>`, where it used to return an empty string. Testing Library therefore no longer puts spaces around their text in accessible names: `<button>Continue to<strong>Acme</strong></button>` is now named "Continue toAcme", as in a browser. Add the missing space to the markup, or change the name that the test expects if it is correct without one.
+- The undocumented `window._globalProxy` is gone. Packages that use it to replace `window.location`, such as `jest-location-mock`, no longer work. To set the URL of a test file, use the [`url` option](/docs/configuration#testenvironmentoptions-object), and to change it during a test, `history.pushState()`. jsdom doesn't let you mock `location.assign()`, `replace()` and `reload()`, so call them from a module of your own and mock that module.
 - The types of jsdom no longer compile with the TypeScript option `moduleResolution: 'node10'` (or `'node'`), which is also the default for `module: 'commonjs'`. Use `'bundler'`, `'node16'` or `'nodenext'`, or set `skipLibCheck: true`.
 
 To keep an older jsdom version, [build your own environment](/docs/test-environment) with `@jest/environment-jsdom-abstract`.

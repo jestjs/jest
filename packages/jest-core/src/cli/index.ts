@@ -27,6 +27,7 @@ import getResultsOrExit, {
 } from '../lib/getResultsOrExit';
 import handleDeprecationWarnings from '../lib/handleDeprecationWarnings';
 import logDebugMessages from '../lib/logDebugMessages';
+import reportUnfinishedRun from '../lib/reportUnfinishedRun';
 import writeJSONResults from '../lib/writeJSONResults';
 import runJest from '../runJest';
 import setUpFilter from '../setUpFilter';
@@ -35,13 +36,27 @@ import watch from '../watch';
 
 const {print: preRunMessagePrint} = preRunMessage;
 
+type RunCLIResult = {
+  results: AggregatedResult;
+  globalConfig: Config.GlobalConfig;
+};
+
 export async function runCLI(
   argv: Config.Argv,
   projects: Array<string>,
-): Promise<{
-  results: AggregatedResult;
-  globalConfig: Config.GlobalConfig;
-}> {
+): Promise<RunCLIResult> {
+  process.once('beforeExit', reportUnfinishedRun);
+  try {
+    return await runProjects(argv, projects);
+  } finally {
+    process.off('beforeExit', reportUnfinishedRun);
+  }
+}
+
+async function runProjects(
+  argv: Config.Argv,
+  projects: Array<string>,
+): Promise<RunCLIResult> {
   performance.mark('jest/runCLI:start');
 
   // If we output a JSON object, we can't write anything to stdout, since
@@ -53,6 +68,11 @@ export async function runCLI(
     argv,
     projects,
   );
+
+  if (globalConfig.watch || globalConfig.watchAll) {
+    // `runCLI` never settles in watch mode.
+    process.off('beforeExit', reportUnfinishedRun);
+  }
 
   if (argv.debug) {
     logDebugMessages(globalConfig, configs, outputStream);

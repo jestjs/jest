@@ -144,46 +144,43 @@ export default class TestRunner extends EmittingTestRunner {
   async #createInBandTestRun(tests: Array<Test>, watcher: TestWatcher) {
     process.env.JEST_WORKER_ID = '1';
 
+    // `p-limit` ends async stack traces. Without it, the stack of an error in a
+    // test file includes the callers of this method, unlike in a worker.
     const mutex = pLimit(1);
-    return tests.reduce(
-      (promise, test) =>
-        mutex(() =>
-          promise
-            .then(async () => {
-              if (watcher.isInterrupted()) {
-                throw new CancelRun();
-              }
+    for (const test of tests) {
+      let result: TestResult;
+      try {
+        if (watcher.isInterrupted()) {
+          throw new CancelRun();
+        }
 
-              await this.#eventEmitter.emit('test-file-start', [test]);
+        await this.#eventEmitter.emit('test-file-start', [test]);
 
-              const globalConfig = this.#globalConfigFor(test);
+        const globalConfig = this.#globalConfigFor(test);
 
-              // In watch mode, the user can quit while tests are running.
-              if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
-                process.on('exit', failOnExit);
-              }
+        // In watch mode, the user can quit while tests are running.
+        if (!this._globalConfig.watch && !this._globalConfig.watchAll) {
+          process.on('exit', failOnExit);
+        }
 
-              // Not longer than the test file, because `--bail` ends the
-              // process after it with the configured exit code.
-              return runTest(
-                test.path,
-                globalConfig,
-                test.context.config,
-                test.context.resolver,
-                this._context,
-                (eventName, args) =>
-                  this.#sendMessageToJest(test, eventName, args),
-              ).finally(() => process.off('exit', failOnExit));
-            })
-            .then(
-              result =>
-                this.#eventEmitter.emit('test-file-success', [test, result]),
-              error =>
-                this.#eventEmitter.emit('test-file-failure', [test, error]),
-            ),
-        ),
-      Promise.resolve(),
-    );
+        // Not longer than the test file, because `--bail` ends the
+        // process after it with the configured exit code.
+        result = await mutex(() =>
+          runTest(
+            test.path,
+            globalConfig,
+            test.context.config,
+            test.context.resolver,
+            this._context,
+            (eventName, args) => this.#sendMessageToJest(test, eventName, args),
+          ).finally(() => process.off('exit', failOnExit)),
+        );
+      } catch (error: any) {
+        await this.#eventEmitter.emit('test-file-failure', [test, error]);
+        continue;
+      }
+      await this.#eventEmitter.emit('test-file-success', [test, result]);
+    }
   }
 
   async #createParallelTestRun(tests: Array<Test>, watcher: TestWatcher) {
