@@ -34,6 +34,38 @@ describe('Test Retries', () => {
     expect(result.stderr).not.toContain(logErrorsBeforeRetryErrorMessage);
   });
 
+  it('retries tests with the options of their describe block', () => {
+    const result = runJest('test-retries', [
+      '--json',
+      'retryPerDescribe.test.js',
+    ]);
+
+    expect(result.exitCode).toBe(1);
+    const {assertionResults} = JSON.parse(result.stdout).testResults[0];
+    expect(
+      assertionResults.map(
+        (test: {
+          ancestorTitles: Array<string>;
+          invocations: number;
+          retryReasons: Array<string>;
+          status: string;
+        }) => [
+          test.ancestorTitles.join(' '),
+          test.status,
+          test.invocations,
+          test.retryReasons.length,
+        ],
+      ),
+    ).toEqual([
+      ['', 'passed', 2, 0],
+      ['more retries', 'passed', 4, 3],
+      ['more retries nested', 'passed', 4, 3],
+      ['no retries', 'failed', 1, 0],
+      ['called again', 'failed', 1, 0],
+      ['no call', 'passed', 2, 0],
+    ]);
+  });
+
   it('lists the tests that passed on a retry', () => {
     const {stderr} = runJest('test-retries', [
       '--runInBand',
@@ -423,6 +455,18 @@ describe('Test Retries', () => {
     expect(result.failed).toBe(false);
     expect(result.stderr).toContain(logErrorsBeforeRetryErrorMessage);
     expect(extractSummary(result.stderr).rest).toMatchSnapshot();
+  });
+
+  it('does not retry if a test mocks the global `String`', () => {
+    const result = runJest('test-retries', ['mockedString.test.js']);
+    expect(result.exitCode).toBe(1);
+    expect(extractSummary(result.stderr).rest).not.toContain('RETRY');
+  });
+
+  it('keeps the options if a test mocks the global `Boolean`', () => {
+    const result = runJest('test-retries', ['mockedBoolean.test.js']);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(logErrorsBeforeRetryErrorMessage);
   });
 
   it('logs the inner errors of an AggregateError before retry', () => {

@@ -30,6 +30,9 @@ export type DescribeRetryOptions = {
   numRetries: number;
   waitBeforeRetry?: number;
 };
+export type TestRetryOptions = DescribeRetryOptions & {
+  retryImmediately?: boolean;
+};
 export type TestContext = Global.TestContext;
 export type Exception = any; // Since in JS anything can be thrown as an error.
 export type FormattedError = string; // String representation of error.
@@ -268,6 +271,7 @@ export type State = {
   parentProcess: Process | null; // process object from the outer scope
   processErrorGeneration: number;
   randomize?: boolean;
+  testRetryOptions: WeakMap<DescribeBlock, TestRetryOptions>;
   rootDescribeBlock: DescribeBlock;
   seed: number;
   testNamePattern?: RegExp | null;

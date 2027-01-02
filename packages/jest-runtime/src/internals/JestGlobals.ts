@@ -417,16 +417,22 @@ export class JestGlobals {
     };
 
     const retryTimes: Jest['retryTimes'] = (numTestRetries, options) => {
-      if (options?.entireDescribe) {
-        const retryTimesSetter = this.environment.global[
-          retryTimesSetterSymbol
-        ] as ((retryOptions: Circus.DescribeRetryOptions) => void) | undefined;
-        retryTimesSetter?.({
-          logErrorsBeforeRetry: options.logErrorsBeforeRetry,
+      const retryTimesSetter = this.environment.global[
+        retryTimesSetterSymbol
+      ] as
+        | ((
+            retryOptions: Circus.TestRetryOptions & {entireDescribe?: boolean},
+          ) => void)
+        | undefined;
+      if (retryTimesSetter) {
+        retryTimesSetter({
+          entireDescribe: options?.entireDescribe,
+          logErrorsBeforeRetry: options?.logErrorsBeforeRetry,
           numRetries: numTestRetries,
-          waitBeforeRetry: options.waitBeforeRetry,
+          retryImmediately: options?.retryImmediately,
+          waitBeforeRetry: options?.waitBeforeRetry,
         });
-      } else {
+      } else if (!options?.entireDescribe) {
         this.environment.global[retryTimesSymbol] = numTestRetries;
         this.environment.global[logErrorsBeforeRetrySymbol] =
           options?.logErrorsBeforeRetry;

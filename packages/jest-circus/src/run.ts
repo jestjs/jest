@@ -7,7 +7,7 @@
 
 import pLimit from 'p-limit';
 import {jestExpect} from '@jest/expect';
-import type {Circus, Global} from '@jest/types';
+import type {Circus} from '@jest/types';
 import {invariant} from 'jest-util';
 import {formatShortStacks, formatStacks} from './definitionStacks';
 import shuffleArray, {
@@ -21,7 +21,7 @@ import {
   runInTestExecutionContext,
   startDescribeRetryAttempt,
 } from './testExecutionContext';
-import {RETRY_IMMEDIATELY, RETRY_TIMES, WAIT_BEFORE_RETRY} from './types';
+import {getTestRetryOptions} from './testRetryOptions';
 import {
   addErrorToEachTestUnderDescribe,
   callAsyncCircusFn,
@@ -364,19 +364,9 @@ const _runTestsForDescribeBlockOnce = async (
   }
 
   // Tests that fail and are retried we run after other tests
-  const retryTimes =
-    Number.parseInt((globalThis as Global.Global)[RETRY_TIMES] as string, 10) ||
-    0;
-  const hasRetryTimes = retryTimes > 0 && !runContext.insideDescribeRetry;
-
-  const waitBeforeRetry =
-    Number.parseInt(
-      (globalThis as Global.Global)[WAIT_BEFORE_RETRY] as string,
-      10,
-    ) || 0;
-
-  const retryImmediately: boolean =
-    ((globalThis as Global.Global)[RETRY_IMMEDIATELY] as any) || false;
+  const {numRetries, retryImmediately, waitBeforeRetry} =
+    getTestRetryOptions(describeBlock);
+  const hasRetryTimes = numRetries > 0 && !runContext.insideDescribeRetry;
 
   const deferredRetryTests: Array<Circus.TestEntry> = [];
 
@@ -392,7 +382,7 @@ const _runTestsForDescribeBlockOnce = async (
   const children = regroupConcurrentChildren(describeBlock.children);
 
   const rerunTest = async (test: Circus.TestEntry) => {
-    let numRetriesAvailable = retryTimes;
+    let numRetriesAvailable = numRetries;
 
     while (numRetriesAvailable > 0 && test.errors.length > 0) {
       // Clear errors so retries occur

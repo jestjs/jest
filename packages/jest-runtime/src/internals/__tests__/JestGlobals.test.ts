@@ -158,6 +158,7 @@ describe('JestGlobals.retryTimes', () => {
     });
 
     expect(retryTimesSetter).toHaveBeenCalledWith({
+      entireDescribe: true,
       logErrorsBeforeRetry: true,
       numRetries: 2,
       waitBeforeRetry: 100,
@@ -165,14 +166,29 @@ describe('JestGlobals.retryTimes', () => {
     expect(stubs.environment.global[retryTimesSymbol]).toBeUndefined();
   });
 
-  test('uses the existing global path for per-test retries', () => {
+  test('delegates per-test retries to the test framework', () => {
     const {jestGlobals, stubs} = makeJestGlobals();
     const retryTimesSetter = jest.fn();
     stubs.environment.global[retryTimesSetterSymbol] = retryTimesSetter;
 
-    jestGlobals.jestObjectFor('/file.js').retryTimes(2);
+    jestGlobals.jestObjectFor('/file.js').retryTimes(2, {
+      retryImmediately: true,
+    });
 
-    expect(retryTimesSetter).not.toHaveBeenCalled();
+    expect(retryTimesSetter).toHaveBeenCalledWith({
+      numRetries: 2,
+      retryImmediately: true,
+    });
+    expect(stubs.environment.global[retryTimesSymbol]).toBeUndefined();
+  });
+
+  test('sets a global for per-test retries when the framework has no setter', () => {
+    const {jestGlobals, stubs} = makeJestGlobals();
+
+    jestGlobals.jestObjectFor('/a.js').retryTimes(1, {entireDescribe: true});
+    expect(stubs.environment.global[retryTimesSymbol]).toBeUndefined();
+
+    jestGlobals.jestObjectFor('/a.js').retryTimes(2);
     expect(stubs.environment.global[retryTimesSymbol]).toBe(2);
   });
 });

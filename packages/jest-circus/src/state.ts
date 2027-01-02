@@ -35,6 +35,7 @@ const createState = (): Circus.State => {
     rootDescribeBlock: ROOT_DESCRIBE_BLOCK,
     seed: 0,
     testNamePattern: null,
+    testRetryOptions: new WeakMap(),
     testTimeout: 5000,
     unhandledErrors: [],
     unhandledRejectionErrorByPromise: new Map(),
@@ -46,6 +47,7 @@ const createState = (): Circus.State => {
 const initializeState = (state: Circus.State): Circus.State => {
   state.describeRetryOptions ??= new WeakMap();
   state.processErrorGeneration ??= 0;
+  state.testRetryOptions ??= new WeakMap();
   state.unhandledRejectionErrorByPromiseByHook ??= new WeakMap();
   state.unhandledRejectionErrorByPromiseTarget ??= new WeakMap();
   return state;
@@ -69,6 +71,7 @@ export const setState = (state: Circus.State): Circus.State => {
     'processErrorGeneration',
     'seed',
     'testNamePattern',
+    'testRetryOptions',
     'testTimeout',
     'unhandledErrors',
     'unhandledRejectionErrorByPromise',
