@@ -1169,6 +1169,7 @@ export default async function normalize(
       case 'fakeTimers':
       case 'findRelatedTests':
       case 'forceCoverageMatch':
+      case 'forbidOnly':
       case 'forceExit':
       case 'injectGlobals':
       case 'lastCommit':
@@ -1373,6 +1374,8 @@ export default async function normalize(
   if (argv.ci != null) {
     newOptions.ci = argv.ci;
   }
+
+  newOptions.forbidOnly ??= newOptions.ci;
 
   newOptions.updateSnapshot =
     newOptions.ci && !argv.updateSnapshot

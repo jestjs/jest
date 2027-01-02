@@ -126,7 +126,7 @@ Runs tests related to the changes since the provided branch or commit hash. If t
 
 ### `--ci`
 
-When this option is provided, Jest will assume it is running in a CI environment. This changes the behavior when a new snapshot is encountered. Instead of the regular behavior of storing a new snapshot automatically, it will fail the test and require Jest to be run with `--updateSnapshot`.
+When this option is provided, Jest will assume it is running in a CI environment. This changes the behavior when a new snapshot is encountered. Instead of the regular behavior of storing a new snapshot automatically, it will fail the test and require Jest to be run with `--updateSnapshot`. It also turns on [`--forbidOnly`](#--forbidonly), so a file with `.only` fails.
 
 This option is on by default when Jest detects that it is running in a CI environment. Use `--ci=false` to turn it off.
 
@@ -241,6 +241,10 @@ module.exports = testPaths => {
 ### `--findRelatedTests <spaceSeparatedListOfSourceFiles>`
 
 Find and run the tests that cover a space separated list of source files that were passed in as arguments. Useful for pre-commit hook integration to run the minimal amount of tests necessary. Can be used together with `--coverage` to include a test coverage for the source files, no duplicate `--collectCoverageFrom` arguments needed.
+
+### `--forbidOnly`
+
+Fail test files that use `.only`, `fit` or `fdescribe`. On by default with [`--ci`](#--ci). Use `--forbidOnly=false` to allow them. See the [`forbidOnly`](Configuration.md#forbidonly-boolean) option.
 
 ### `--forceExit`
 

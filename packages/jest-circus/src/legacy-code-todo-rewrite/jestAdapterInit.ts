@@ -105,6 +105,7 @@ export const initialize = async ({
   }
   getRunnerState().maxConcurrency = globalConfig.maxConcurrency;
   getRunnerState().expand = globalConfig.expand;
+  getRunnerState().forbidOnly = globalConfig.forbidOnly;
 
   getRunnerState().randomize = globalConfig.randomize;
   getRunnerState().seed = globalConfig.seed;

@@ -1,0 +1,57 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`fails a file with \`.only\` in CI: describeOnly 1`] = `
+"FAIL __tests__/describeOnly.test.js
+
+
+  ● Test suite failed to run
+
+    \`.only\` is not allowed in this run, because it skips the other tests of this file. Remove it, or run Jest with \`--forbidOnly=false\`.
+
+       8 | /* eslint-disable jest/no-focused-tests */
+       9 |
+    > 10 | describe.only('focused', () => {
+         |          ^
+      11 |   test('one', () => {});
+      12 |   test('two', () => {});
+      13 | });
+
+      at Object.only (__tests__/describeOnly.test.js:10:10)"
+`;
+
+exports[`fails a file with \`.only\` in CI: eachOnly 1`] = `
+"FAIL __tests__/eachOnly.test.js
+
+
+  ● Test suite failed to run
+
+    \`.only\` is not allowed in this run, because it skips the other tests of this file. Remove it, or run Jest with \`--forbidOnly=false\`.
+
+       8 | /* eslint-disable jest/no-focused-tests */
+       9 |
+    > 10 | test.only.each([1, 2, 3])('focused %d', () => {});
+         |                          ^
+      11 |
+
+      at eachBind (../../packages/jest-each/build/index.js:54:13)
+      at Object.<anonymous> (__tests__/eachOnly.test.js:10:26)"
+`;
+
+exports[`fails a file with \`.only\` in CI: testOnly 1`] = `
+"FAIL __tests__/testOnly.test.js
+
+
+  ● Test suite failed to run
+
+    \`.only\` is not allowed in this run, because it skips the other tests of this file. Remove it, or run Jest with \`--forbidOnly=false\`.
+
+       8 | /* eslint-disable jest/no-focused-tests */
+       9 |
+    > 10 | test.only('focused', () => {});
+         |      ^
+      11 |
+      12 | test('not focused', () => {});
+      13 |
+
+      at Object.only (__tests__/testOnly.test.js:10:6)"
+`;

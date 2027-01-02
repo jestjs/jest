@@ -29,6 +29,8 @@ export default {
     '!**/vendor/**',
     '!e2e/**',
   ],
+  // `skipSuiteOnJasmine()` and similar helpers skip a file with `test.only`
+  forbidOnly: false,
   modulePathIgnorePatterns: [
     '<rootDir>/\\.claude/',
     'examples/.*',

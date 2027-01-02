@@ -25,7 +25,8 @@ function cleanStderr(stderr: string) {
 
 beforeEach(() => {
   cleanup(DIR);
-  createEmptyPackage(DIR);
+  // Some of the tests use `.only`, which fails in CI by default.
+  createEmptyPackage(DIR, {jest: {forbidOnly: false}});
 });
 
 afterAll(() => cleanup(DIR));

@@ -117,6 +117,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
     "errorOnDeprecated": false,
     "expand": false,
     "findRelatedTests": false,
+    "forbidOnly": true,
     "forceExit": false,
     "json": false,
     "lastCommit": false,

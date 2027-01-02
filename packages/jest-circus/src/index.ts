@@ -8,7 +8,7 @@
 import type {Circus, Global} from '@jest/types';
 import {bind as bindEach} from 'jest-each';
 import {ErrorWithStack, convertDescriptorToString, isPromise} from 'jest-util';
-import {dispatchSync} from './state';
+import {dispatchSync, getState} from './state';
 
 export {
   setState,
@@ -24,6 +24,24 @@ type DescribeFn = (
   blockName: Circus.BlockNameLike,
   blockFn: Circus.BlockFn,
 ) => void;
+
+const _checkForbiddenOnly = (
+  mode: Circus.BlockMode | Circus.TestMode,
+  callsite: (...args: Array<any>) => void,
+) => {
+  const state = getState();
+  if (mode !== 'only' || !state.forbidOnly) {
+    return;
+  }
+  // One error is enough, and `.only.each` defines a test for every row.
+  state.forbidOnly = false;
+  state.unhandledErrors.push(
+    new ErrorWithStack(
+      '`.only` is not allowed in this run, because it skips the other tests of this file. Remove it, or run Jest with `--forbidOnly=false`.',
+      callsite,
+    ),
+  );
+};
 
 const describe = (() => {
   const describe = (blockName: Circus.BlockNameLike, blockFn: Circus.BlockFn) =>
@@ -67,6 +85,7 @@ const _dispatchDescribe = (
     throw asyncError;
   }
 
+  _checkForbiddenOnly(mode, describeFn);
   dispatchSync({
     asyncError,
     blockName,
@@ -214,6 +233,7 @@ const test: Global.It = (() => {
       throw asyncError;
     }
 
+    _checkForbiddenOnly(mode, testFn);
     return dispatchSync({
       asyncError,
       concurrent,

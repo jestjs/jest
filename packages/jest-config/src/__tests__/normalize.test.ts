@@ -2450,6 +2450,34 @@ describe('Defaults', () => {
   });
 });
 
+describe('forbidOnly', () => {
+  it.each([true, false])('is on with ci: %s', async ci => {
+    const {options} = await normalize(
+      {ci, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.forbidOnly).toBe(ci);
+  });
+
+  it('follows --ci', async () => {
+    const {options} = await normalize({ci: false, rootDir: '/root/'}, {
+      ci: true,
+    } as Config.Argv);
+
+    expect(options.forbidOnly).toBe(true);
+  });
+
+  it.each([true, false])('keeps %s from the config', async forbidOnly => {
+    const {options} = await normalize(
+      {ci: !forbidOnly, forbidOnly, rootDir: '/root/'},
+      {} as Config.Argv,
+    );
+
+    expect(options.forbidOnly).toBe(forbidOnly);
+  });
+});
+
 describe('ci', () => {
   it.each([true, false])('reads %s from the config', async ci => {
     const {options} = await normalize(

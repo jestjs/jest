@@ -253,6 +253,7 @@ export const InitialOptions = Type.Partial(
     fakeTimers: FakeTimers,
     filter: Type.String(),
     findRelatedTests: Type.Boolean(),
+    forbidOnly: Type.Boolean(),
     forceCoverageMatch: Type.Array(Type.String()),
     forceExit: Type.Boolean(),
     json: Type.Boolean(),
