@@ -328,6 +328,96 @@ test('assign process.env.JEST_WORKER_ID = 1 when in runInBand mode', async () =>
   expect(process.env.JEST_WORKER_ID).toBe('1');
 });
 
+describe('`testNamePattern` in the options of a test', () => {
+  const globalConfig = makeGlobalConfig({
+    maxWorkers: 2,
+    testNamePattern: 'global',
+  });
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+  const runTests = (serial: boolean) =>
+    new TestRunner(globalConfig, {}).runTests(
+      [
+        {context, options: {testNamePattern: 'own'}, path: 'own'},
+        {context, options: {testNamePattern: ''}, path: 'empty'},
+        {context, options: {}, path: 'noPattern'},
+        {context, path: 'noOptions'},
+      ],
+      new TestWatcher({isWatchMode: false}),
+      {serial},
+    );
+  const expected = [
+    ['own', {...globalConfig, testNamePattern: 'own'}],
+    ['empty', {...globalConfig, testNamePattern: ''}],
+    ['noPattern', globalConfig],
+    ['noOptions', globalConfig],
+  ];
+
+  test('replaces the global pattern for that file in a worker', async () => {
+    await runTests(false);
+
+    expect(
+      mockWorkerFarm.worker.mock.calls.map(([data]) => [
+        data.path,
+        data.globalConfig,
+      ]),
+    ).toEqual(expected);
+  });
+
+  test('replaces the global pattern for that file in band', async () => {
+    await runTests(true);
+
+    expect(
+      jest.mocked(runTest).mock.calls.map(([path, config]) => [path, config]),
+    ).toEqual(expected);
+  });
+
+  test.each([true, false])(
+    'fails the file if the pattern is not a string, serial=%s',
+    async serial => {
+      const runner = new TestRunner(globalConfig, {});
+      const onFailure = jest.fn();
+      runner.on('test-file-failure', ([, error]) => {
+        onFailure(error.message);
+      });
+      const exitListeners = process.listeners('exit');
+
+      await runner.runTests(
+        // @ts-expect-error: a JavaScript runner can pass a regular expression
+        [{context, options: {testNamePattern: /own/}, path: 'own'}],
+        new TestWatcher({isWatchMode: false}),
+        {serial},
+      );
+
+      expect(onFailure).toHaveBeenCalledWith(
+        'The `testNamePattern` in the `options` of a test must be a string.',
+      );
+      expect(process.listeners('exit')).toEqual(exitListeners);
+    },
+  );
+});
+
+test('does not send `runOptions` to the workers', async () => {
+  const context = {
+    config: makeProjectConfig({rootDir: '/path/'}),
+    moduleMap: {toJSON: jest.fn()},
+  } as unknown as TestContext;
+
+  await new TestRunner(makeGlobalConfig({maxWorkers: 2}), {
+    runOptions: {callback() {}},
+  }).runTests(
+    [{context, path: './file.test.js'}],
+    new TestWatcher({isWatchMode: false}),
+    {serial: false},
+  );
+
+  expect(mockWorkerFarm.worker.mock.calls[0][0].context).not.toHaveProperty(
+    'runOptions',
+  );
+});
+
 describe('functions in `testEnvironmentOptions`', () => {
   const runWith = (
     testEnvironmentOptions: Record<string, unknown>,

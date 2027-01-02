@@ -131,6 +131,14 @@ Boolean options such as `--ci` and `--coverage` now fail for a value other than 
 
 Jest now fails if `coverageThreshold` has something it cannot check: a metric that does not exist (`line` instead of `lines`), a value that is not a number or is above 100, or a number where an object of metrics belongs. Jest 30 ignored most of these, so the run passed without checking the threshold.
 
+### Invalid options in a preset
+
+Jest stops with an error if an option from a [`preset`](/docs/configuration#preset-string) has the wrong type, as it does for your own config. Jest 30 used the value anyway, so `clearMocks: 'false'` in a preset turned `clearMocks` on.
+
+The error names the preset. If you can't change it, set the option in your config: Jest doesn't check options that your config replaces. It still checks options that your config adds to: `globals`, `moduleNameMapper`, `modulePathIgnorePatterns`, `setupFiles`, `setupFilesAfterEnv` and `transform`.
+
+A preset that exports a function or an array is now an error too. Jest 30 ignored what it exported. Export an object with the options instead.
+
 ### Invalid `coverageProvider`, `shard`, `testFailureExitCode` and `workerIdleMemoryLimit` values
 
 These values now stop the run with an error:
@@ -309,6 +317,10 @@ Coverage percentages can change. The total can also go down, because a well-cove
 
 `jest.useFakeTimers()` now throws for an option that does not exist, and for a name in `doNotFake` that is not an API Jest can fake. Jest 30 ignored them. For example, `toFake`, which Sinon and Vitest have, faked every API. Use `doNotFake` to list the APIs to leave alone.
 
+### More than one of `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor`
+
+These options each choose which changes to test, and passing more than one of them now fails. In Jest 30 all but one were ignored. For example, in a git repository `--changedSince=main --lastCommit` could skip tests that `--changedSince=main` runs. Keep the one you need.
+
 ### `--onlyChanged` without a repository
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
@@ -344,6 +356,28 @@ If a test now fails, check that it expects the right value.
 `expect.arrayContaining`, `expect.arrayOf`, `expect.objectContaining` and their `expect.not` versions compare the contents of `Set`, `Map` and other iterable objects, as `toEqual` does. In Jest 30 two such objects of the same type matched whatever they contained.
 
 If a test now fails, check that it expects the right contents. Two different generators or other iterators are compared by their values, which consumes them. Use `expect.any(Object)` for that property if the test reads the iterator afterwards. An iterator always equals itself, and comparing it with itself does not consume it.
+
+### Binary data is compared by its bytes
+
+Every matcher that compares values deeply - among them `toEqual`, `toStrictEqual`, `toMatchObject`, `toContainEqual`, `toHaveBeenCalledWith` and snapshot property matchers - compares an `ArrayBuffer`, a `SharedArrayBuffer` and a `DataView` by the bytes it holds. Jest 30 read those bytes in `toStrictEqual` alone, and never for a `SharedArrayBuffer`. Everywhere else any two of them were equal, because their bytes are in an internal slot and there was nothing else to compare:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect(Uint8Array.from([1, 2]).buffer).toEqual(Uint8Array.from([3, 4]).buffer);
+```
+
+For the same reason `toMatchObject` now compares a typed array by its elements instead of treating a shorter one as a subset of a longer one, as it already did for arrays:
+
+```js
+// Passed in Jest 30, fails in Jest 31
+expect({body: Uint8Array.from([1, 2, 3])}).toMatchObject({
+  body: Uint8Array.from([1, 2]),
+});
+```
+
+It also no longer accepts a plain object where a typed array is expected.
+
+A buffer whose bytes have been transferred away is equal to another detached buffer and to nothing else, since there are no bytes left to compare. Properties added to a buffer or a view are still compared, except by `toStrictEqual`, which ignores them on an `ArrayBuffer`, a typed array and a `DataView`.
 
 ### `.resolves` and `.rejects` failures have a `cause`
 
@@ -391,6 +425,21 @@ In Jest 30, `expect.assertions(undefined)` in a test also cancelled a count from
 A test file now fails if its snapshot file cannot be read, for example because of a merge conflict. Without `--ci`, Jest 30 wrote the file again, so the tests passed without comparing anything, and the snapshots of skipped tests were lost.
 
 Fix the file, or run Jest with `--updateSnapshot` to write it again.
+
+### `FormData`, `Headers` and `URLSearchParams` snapshots contain the entries
+
+Snapshots now show what these objects contain, and so do other web API classes that hold key-value pairs. Failure messages show it too, except when an assertion compares objects with such a value and another property also differs. The diff then lists the methods of the value and only marks the other property. With current versions of Node, Jest 30 printed them as empty, so a snapshot passed whatever they contained.
+
+```diff
+-URLSearchParams {}
++URLSearchParams {
++  "page" => "2",
++}
+```
+
+A file in a `FormData` prints with its `name`, `size` and `type`, but not its contents.
+
+Run `jest -u` to update your snapshots. `Headers` can contain secrets such as `Authorization`, so check the new snapshots before you commit them.
 
 ### Boxed primitives in `pretty-format`
 
@@ -576,6 +625,32 @@ Under native ESM, Jest decodes percent-encoding in a relative or absolute specif
 - To import a file with a literal `%` in its name, write `%25`: `./100%25.mjs` loads `100%.mjs`.
 - To import an absolute path that can contain `%`, such as one built from `import.meta.dirname`, convert it with `pathToFileURL(file).href`.
 - A `moduleNameMapper` pattern now matches the decoded specifier.
+
+### `mockReset` returns to the initial implementation
+
+[`mockFn.mockReset()`](/docs/mock-function-api#mockfnmockreset), [`jest.resetAllMocks()`](/docs/jest-object#jestresetallmocks) and [`resetMocks`](/docs/configuration#resetmocks-boolean) now return a mock to the function passed to `jest.fn()`, or to the original method of a spy. In Jest 30 the mock returned `undefined` after a reset, including spies that were never changed.
+
+```js
+const mockFn = jest.fn(() => 'initial');
+mockFn.mockReturnValue('changed');
+
+mockFn.mockReset();
+mockFn(); // 'initial', and undefined in Jest 30
+```
+
+You can remove code that passes the same implementation to a `jest.fn(implementation)` mock again after a reset. Keep it for mocks that get their implementation later, as in `jest.fn().mockReturnValue('value')` or `jest.fn().mockImplementation(implementation)`, because those still return `undefined` after a reset. If a test needs a mock that returns `undefined`, call `mockFn.mockReset().mockReturnValue(undefined)`. Do the same for a spy whose original method must not run.
+
+With `resetMocks`, check spies that a file changes only once, at the top level or in `beforeAll`. The reset before each test removes that change, so from now on **the original method runs**, for example one that sends a request. Change the spy in `beforeEach`, which runs after the reset:
+
+```js
+const send = jest.spyOn(client, 'send');
+
+beforeEach(() => {
+  send.mockReturnValue(undefined);
+});
+```
+
+[`mockFn.mockRestore()`](/docs/mock-function-api#mockfnmockrestore) resets the mock in the same way. After it, a `jest.fn(implementation)` mock calls `implementation`, and a variable that still holds the spy calls the original method. Both returned `undefined` in Jest 30.
 
 ### Mocks of paths that `moduleNameMapper` sends to one file
 
