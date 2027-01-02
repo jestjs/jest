@@ -374,20 +374,13 @@ export const runAndTransformResultsToJestFormat = async ({
   };
 };
 
-type FakeTimers = NonNullable<
-  JestEnvironment['fakeTimers'] | JestEnvironment['fakeTimersModern']
->;
-
 // Fake timers that a test or its `beforeEach` hooks turn on end with the test,
 // so a test that fails before `jest.useRealTimers()` doesn't break the next ones.
 const makeFakeTimersHandler = (environment: JestEnvironment) => {
-  // The modern ones come first. If a test uses both, they put back the legacy
-  // functions, which always put back the real ones.
-  const getActiveTimers = () =>
-    [environment.fakeTimersModern, environment.fakeTimers].filter(
-      // An environment can have an older version of `@jest/fake-timers`.
-      (timers): timers is FakeTimers => timers?.isFaking?.() === true,
-    );
+  // An environment can have an older version of `@jest/fake-timers`. No array
+  // methods here, because the test can mock them.
+  const areModernOn = () => environment.fakeTimersModern?.isFaking?.() === true;
+  const areLegacyOn = () => environment.fakeTimers?.isFaking?.() === true;
   let wereActive = false;
 
   return (event: Circus.Event) => {
@@ -397,13 +390,18 @@ const makeFakeTimersHandler = (environment: JestEnvironment) => {
     }
     switch (event.name) {
       case 'test_start': {
-        wereActive = getActiveTimers().length > 0;
+        wereActive = areModernOn() || areLegacyOn();
         break;
       }
       case 'test_done': {
         if (!wereActive) {
-          for (const timers of getActiveTimers()) {
-            timers.useRealTimers();
+          // The modern ones come first. If a test uses both, they put back the
+          // legacy functions, which always put back the real ones.
+          if (areModernOn()) {
+            environment.fakeTimersModern!.useRealTimers();
+          }
+          if (areLegacyOn()) {
+            environment.fakeTimers!.useRealTimers();
           }
           // The modern ones start with a new clock when they are turned on. The
           // legacy ones keep theirs, also if the test turned them off itself.

@@ -103,6 +103,39 @@ describe.each([false, true])(
   },
 );
 
+describe('both kinds of fake timers, turned off in the test', () => {
+  const realDate = Date;
+
+  test.each([
+    ['legacy, modern, legacy', [true, false, true]],
+    ['modern, legacy', [false, true]],
+  ])('%s', (_, kinds) => {
+    for (const legacyFakeTimers of kinds) {
+      jest.useFakeTimers({legacyFakeTimers});
+    }
+    jest.useRealTimers();
+    expect(setTimeout).toBe(realSetTimeout);
+    expect(Date).toBe(realDate);
+  });
+
+  test('stay off in the next test', () => {
+    expect(setTimeout).toBe(realSetTimeout);
+    expect(Date).toBe(realDate);
+  });
+});
+
+describe('a test that mocks array methods', () => {
+  test('mocks `filter`', () => {
+    jest.useFakeTimers();
+    jest.spyOn(Array.prototype, 'filter').mockReturnValue([42]);
+  });
+
+  test('has real timers in the next test', () => {
+    jest.restoreAllMocks();
+    expect(setTimeout).toBe(realSetTimeout);
+  });
+});
+
 describe('legacy fake timers from beforeAll', () => {
   beforeAll(() => {
     jest.useFakeTimers({legacyFakeTimers: true});

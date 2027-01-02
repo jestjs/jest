@@ -391,6 +391,10 @@ export class JestGlobals {
       const fakeTimersImpl = fakeTimersConfig?.legacyFakeTimers
         ? this.environment.fakeTimers
         : this.environment.fakeTimersModern;
+      if (fakeTimersConfig.legacyFakeTimers) {
+        // `useRealTimers()` only turns off the ones that were turned on last.
+        this.environment.fakeTimersModern?.useRealTimers();
+      }
       fakeTimersImpl!.useFakeTimers(fakeTimersConfig);
       this.fakeTimersImpl = fakeTimersImpl;
       return jestObject;
