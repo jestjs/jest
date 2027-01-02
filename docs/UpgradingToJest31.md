@@ -171,6 +171,10 @@ Reads of globals are still slow in an environment with a [contextified](https://
 
 The option also gave each module the value that a global had when the module was loaded. If a test replaces a global that was in the list, such as `globalThis.Math`, modules that are already loaded now see the replacement.
 
+### `--runTestsByPath` without paths
+
+[`--runTestsByPath`](/docs/cli#--runtestsbypath) now fails if no path follows it. Jest 30 ran every test. If a script builds the list of paths, don't run Jest when that list is empty.
+
 ## Test Runner Behavior Changes
 
 ### The global object in `jest-environment-node`

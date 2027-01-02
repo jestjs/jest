@@ -61,6 +61,14 @@ export function check(argv: Config.Argv): true {
     );
   }
 
+  if (argv.runTestsByPath && argv._.length === 0) {
+    throw new Error(
+      'The --runTestsByPath option requires file paths to be specified.\n' +
+        'Example usage: jest --runTestsByPath ./src/source.test.js ' +
+        './src/index.test.js.',
+    );
+  }
+
   if (
     Object.prototype.hasOwnProperty.call(argv, 'maxWorkers') &&
     argv.maxWorkers === undefined

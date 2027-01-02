@@ -86,6 +86,15 @@ describe('check', () => {
     );
   });
 
+  it('raises an exception if runTestsByPath is specified with no file paths', () => {
+    expect(() => check(argv({_: [], runTestsByPath: true}))).toThrow(
+      'The --runTestsByPath option requires file paths to be specified',
+    );
+    expect(() =>
+      check(argv({_: ['a.test.js'], runTestsByPath: true})),
+    ).not.toThrow();
+  });
+
   it('raises an exception if maxWorkers is specified with no number', () => {
     expect(() => check(argv({maxWorkers: undefined}))).toThrow(
       'The --maxWorkers (-w) option requires a number or string to be specified',
