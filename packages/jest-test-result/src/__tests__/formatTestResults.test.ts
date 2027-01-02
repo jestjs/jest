@@ -58,6 +58,29 @@ describe('formatTestResults', () => {
     );
   });
 
+  it.each([
+    ['a passed file', undefined],
+    ['a failed file', {message: 'afterAll failed', stack: ''}],
+  ])('includes the retried setups of %s', (_, testExecError) => {
+    const retriedSetups = [
+      {failedAttempts: 1, status: 'passed' as const, titles: ['block']},
+    ];
+    const results = {
+      testResults: [
+        {
+          numPendingTests: 0,
+          perfStats: {end: 2, runtime: 1, slow: false, start: 1},
+          retriedSetups,
+          testExecError,
+          testResults: [] as Array<AssertionResult>,
+        },
+      ],
+    } as AggregatedResult;
+
+    const result = formatTestResults(results, undefined, null);
+    expect(result.testResults[0].retriedSetups).toEqual(retriedSetups);
+  });
+
   it('should mark result status to focused', () => {
     const focusedAssertion = {
       fullName: 'Focused test',

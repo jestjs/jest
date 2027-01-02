@@ -1,5 +1,19 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`flaky tests lists the tests that passed on a retry 1`] = `
+"
+<bold><yellow>Flaky tests that passed on a retry</color></intensity>
+  <dim>dir/</intensity><bold>flaky.test.js</intensity> › outer › inner › once (failed 1 time)
+  <dim>dir/</intensity><bold>flaky.test.js</intensity> › twice (failed 2 times)
+
+<bold>Test Suites: </intensity><bold><green>1 passed</color></intensity>, 1 total
+<bold>Tests:       </intensity><bold><green>1 passed</color></intensity>, 1 total
+<bold>Snapshots:   </intensity>0 total
+<bold>Time:</intensity>        0.01 s
+<dim>Ran all test suites</intensity><dim>.</intensity>
+"
+`;
+
 exports[`snapshots all have results (after update) 1`] = `
 "<bold>Snapshot Summary</intensity>
 <bold><green> › 1 snapshot written </color></intensity>from 1 test suite.

@@ -281,6 +281,19 @@ test('ObjectContaining throws for null', () => {
   }
 });
 
+test('ObjectContaining and ObjectNotContaining compare the properties of functions', () => {
+  const fn = Object.assign(() => {}, {foo: 'foo'});
+  const Class = Object.assign(class {}, {foo: 'foo'});
+
+  for (const value of [fn, Class]) {
+    jestExpect(value).toEqual(objectContaining({foo: 'foo'}));
+    jestExpect(value).not.toEqual(objectContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectContaining({bar: 'foo'}));
+    jestExpect(value).toEqual(objectNotContaining({foo: 'bar'}));
+    jestExpect(value).not.toEqual(objectNotContaining({foo: 'foo'}));
+  }
+});
+
 test('ObjectContaining does not match when non-objects are passed to the expect function as arguments', () => {
   for (const test of [
     objectContaining({}).asymmetricMatch('jest'),

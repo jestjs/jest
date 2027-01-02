@@ -35,6 +35,9 @@ import SearchSource from './SearchSource';
 import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
 import createContext from './lib/createContext';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from './lib/getResultsOrExit';
 import isValidPath from './lib/isValidPath';
 import {isPrintedError} from './lib/runErrors';
 import updateGlobalConfig from './lib/updateGlobalConfig';
@@ -42,6 +45,7 @@ import {
   filterInteractivePlugins,
   getSortedUsageRows,
 } from './lib/watchPluginsHelpers';
+import writeJSONResults from './lib/writeJSONResults';
 import FailedTestsInteractivePlugin from './plugins/FailedTestsInteractive';
 import QuitPlugin from './plugins/Quit';
 import TestNamePatternPlugin from './plugins/TestNamePattern';
@@ -347,9 +351,10 @@ export default async function watch(
     hasChangesDuringRun = false;
     const configs = contexts.map(context => context.config);
     const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+    void exitIfChangedFilesFailed(changedFilesPromise);
 
     try {
-      await runJest({
+      const outcome = await runJest({
         changedFilesPromise,
         contexts,
         failedTestsCache,
@@ -357,13 +362,12 @@ export default async function watch(
         globalConfig,
         jestHooks: hooks.getEmitter(),
         onComplete: results => {
+          if (globalConfig.json) {
+            writeJSONResults(results, globalConfig.outputFile, outputStream);
+          }
+
           isRunning = false;
           hooks.getEmitter().onTestRunComplete(results);
-
-          // Create a new testWatcher instance so that re-runs won't be blocked.
-          // The old instance that was passed to Jest will still be interrupted
-          // and prevent test runs from the previous run.
-          testWatcher = new TestWatcher({isWatchMode: true});
 
           // Do not show any Watch Usage related stuff when running in a
           // non-interactive environment
@@ -387,6 +391,7 @@ export default async function watch(
         startRun,
         testWatcher,
       });
+      await getResultsOrExit(outcome, globalConfig, outputStream);
     } catch (error) {
       // `onComplete` is not called when `runJest` throws before the end.
       isRunning = false;
@@ -486,7 +491,9 @@ export default async function watch(
         break;
       case 'a':
         globalConfig = updateGlobalConfig(globalConfig, {
+          findRelatedTests: false,
           mode: 'watchAll',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });
@@ -494,7 +501,9 @@ export default async function watch(
         break;
       case 'c':
         updateConfigAndRun({
+          findRelatedTests: false,
           mode: 'watch',
+          nonFlagArgs: [],
           testNamePattern: '',
           testPathPatterns: [],
         });

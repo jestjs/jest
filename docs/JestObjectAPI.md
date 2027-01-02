@@ -887,13 +887,13 @@ See [TypeScript Usage](MockFunctionAPI.md#jestspiedsource) chapter of Mock Funct
 
 ### `jest.clearAllMocks()`
 
-Clears the `mock.calls`, `mock.instances`, `mock.contexts` and `mock.results` properties of all mocks. Equivalent to calling [`.mockClear()`](MockFunctionAPI.md#mockfnmockclear) on every mocked function.
+Clears the `mock.calls`, `mock.instances`, `mock.contexts`, `mock.invocationCallOrder`, `mock.lastCall` and `mock.results` properties of all mocks. Equivalent to calling [`.mockClear()`](MockFunctionAPI.md#mockfnmockclear) on every mocked function.
 
 Returns the `jest` object for chaining.
 
 ### `jest.resetAllMocks()`
 
-Resets the state of all mocks. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function.
+Resets the state of all mocks and returns them to their initial implementation. Equivalent to calling [`.mockReset()`](MockFunctionAPI.md#mockfnmockreset) on every mocked function.
 
 Returns the `jest` object for chaining.
 
@@ -1190,7 +1190,7 @@ Returns `true` if test environment has been torn down.
 
 ### `jest.retryTimes(numRetries, options?)`
 
-Runs failed tests n-times until they pass or until the max number of retries is exhausted.
+Runs failed tests n-times until they pass or until the max number of retries is exhausted. The summary at the end of the run lists the tests that passed on a retry. In the `--json` output and for custom reporters, `failedAttempts` of a test result has the number of failed attempts before the last one. If a `beforeAll` hook fails with `entireDescribe`, none of the tests in the block ran, so the summary has one line for the hook, and `retriedSetups` of the test file's result has the number of failed attempts.
 
 ```js
 jest.retryTimes(3);
