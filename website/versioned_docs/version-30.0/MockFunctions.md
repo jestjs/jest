@@ -61,9 +61,13 @@ console.log(myMock2.mock.contexts);
 // > [ <b> ]
 ```
 
-These mock members are very useful in tests to assert how these functions get called, instantiated, or what they returned:
+You can use these properties to check the arguments, return value, and `this` context of a call:
 
 ```javascript
+const someMockFunction = jest.fn(() => 'return value');
+const element = {};
+someMockFunction.call(element, 'first arg', 'second arg');
+
 // The function was called exactly once
 expect(someMockFunction.mock.calls).toHaveLength(1);
 
@@ -78,16 +82,19 @@ expect(someMockFunction.mock.results[0].value).toBe('return value');
 
 // The function was called with a certain `this` context: the `element` object.
 expect(someMockFunction.mock.contexts[0]).toBe(element);
+```
 
-// This function was instantiated exactly twice
-expect(someMockFunction.mock.instances.length).toBe(2);
+Calling a mock constructor with `new` records the arguments in `mock.calls` and the new instance in `mock.instances`:
 
-// The object returned by the first instantiation of this function
-// had a `name` property whose value was set to 'test'
-expect(someMockFunction.mock.instances[0].name).toBe('test');
+```javascript
+const MockUser = jest.fn();
+const alice = new MockUser('Alice');
+const bob = new MockUser('Bob');
 
-// The first argument of the last call to the function was 'test'
-expect(someMockFunction.mock.lastCall[0]).toBe('test');
+expect(MockUser.mock.calls).toHaveLength(2);
+expect(MockUser.mock.instances[0]).toBe(alice);
+expect(MockUser.mock.instances[1]).toBe(bob);
+expect(MockUser.mock.lastCall[0]).toBe('Bob');
 ```
 
 ## Mock Return Values
