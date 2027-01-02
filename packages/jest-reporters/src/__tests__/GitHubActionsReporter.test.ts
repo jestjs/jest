@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {stripVTControlCharacters} from 'node:util';
 import type {
   AggregatedResult,
   AssertionResult,
@@ -627,6 +628,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 1,
         numPassedTestSuites: 1,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 3,
       };
       const gha = new GitHubActionsReporter(makeGlobalConfig(), {
@@ -670,6 +672,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 1,
         numPassedTestSuites: 2,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 3,
         testResults: [mockTestResult],
       };
@@ -722,6 +725,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 1,
         numPassedTestSuites: 2,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 3,
         testResults: [mockTestResult],
       };
@@ -774,6 +778,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 1,
         numPassedTestSuites: 2,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 3,
         testResults: [mockTestResult],
       };
@@ -826,6 +831,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 0,
         numPassedTestSuites: 1,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 1,
         testResults: [mockTestResult],
       };
@@ -878,6 +884,7 @@ describe('logs', () => {
       const mockResults = {
         numFailedTestSuites: 0,
         numPassedTestSuites: 1,
+        numPendingTestSuites: 0,
         numTotalTestSuites: 1,
         testResults: [mockTestResult],
       };
@@ -893,6 +900,35 @@ describe('logs', () => {
       );
 
       expect(mockedStderrWrite.mock.calls).toMatchSnapshot();
+    });
+
+    test('prints a file that fails to load as failed', () => {
+      const gha = new GitHubActionsReporter(makeGlobalConfig(), {
+        silent: false,
+      });
+
+      gha.onTestResult(
+        {context: {config: {rootDir: '/project'}}} as Test,
+        {
+          failureMessage: 'Failure message',
+          perfStats: {runtime: 0, slow: false},
+          testExecError: {message: 'Cannot find module', stack: ''},
+          testFilePath: '/project/a.test.js',
+          testResults: [] as Array<AssertionResult>,
+        } as TestResult,
+        {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 0,
+          numPendingTestSuites: 0,
+          numTotalTestSuites: 2,
+        } as AggregatedResult,
+      );
+
+      expect(
+        mockedStderrWrite.mock.calls.map(([chunk]) =>
+          stripVTControlCharacters(String(chunk)),
+        ),
+      ).toEqual(['  FAIL a.test.js (0 ms)\n']);
     });
 
     describe('with several files', () => {
@@ -911,6 +947,7 @@ describe('logs', () => {
         const results = {
           numFailedTestSuites: 0,
           numPassedTestSuites: 0,
+          numPendingTestSuites: 0,
           numTotalTestSuites: files.length,
           testResults: [] as Array<TestResult>,
         } as AggregatedResult;
@@ -1039,6 +1076,108 @@ describe('logs', () => {
         expect(groups.map(group => group.split('\n', 1)[0])).toEqual([
           'Errors thrown in a.test.js',
           'Errors thrown in b.test.js',
+        ]);
+      });
+
+      test('prints the errors when another file has only skipped tests', () => {
+        const gha = new GitHubActionsReporter(makeGlobalConfig());
+        const testMeta = {context: {config: {rootDir: '/project'}}} as Test;
+        const failedFile = {
+          failureMessage: 'Failure message',
+          testFilePath: '/project/a.test.js',
+          testResults: [] as Array<AssertionResult>,
+        } as TestResult;
+        const skippedFile = {
+          skipped: true,
+          testFilePath: '/project/b.test.js',
+          testResults: [] as Array<AssertionResult>,
+        } as TestResult;
+
+        gha.onTestResult(testMeta, failedFile, {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 0,
+          numPendingTestSuites: 0,
+          numTotalTestSuites: 2,
+        } as AggregatedResult);
+        gha.onTestResult(testMeta, skippedFile, {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 0,
+          numPendingTestSuites: 1,
+          numTotalTestSuites: 2,
+        } as AggregatedResult);
+
+        expect(mockedStderrWrite.mock.calls.flat()).toEqual([
+          '\n',
+          '::group::Errors thrown in a.test.js\n',
+          'Failure message\n',
+          '::endgroup::\n',
+        ]);
+      });
+
+      test.each([
+        {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 0,
+          numPendingTestSuites: 1,
+        },
+        {
+          numFailedTestSuites: 1,
+          numPassedTestSuites: 1,
+          numPendingTestSuites: 0,
+        },
+      ])(
+        'accepts more results than there are files: %j',
+        ({numFailedTestSuites, numPassedTestSuites, numPendingTestSuites}) => {
+          const gha = new GitHubActionsReporter(makeGlobalConfig());
+
+          gha.onTestResult(
+            {context: {config: {rootDir: '/project'}}} as Test,
+            {
+              failureMessage: 'Failure message',
+              testFilePath: '/project/a.test.js',
+              testResults: [] as Array<AssertionResult>,
+            } as TestResult,
+            {
+              numFailedTestSuites,
+              numPassedTestSuites,
+              numPendingTestSuites,
+              numTotalTestSuites: 1,
+            } as AggregatedResult,
+          );
+
+          expect(mockedStderrWrite.mock.calls.flat()).toContain(
+            '::group::Errors thrown in a.test.js\n',
+          );
+        },
+      );
+
+      test('prints the errors once when the run stops before the last file', () => {
+        const gha = new GitHubActionsReporter(makeGlobalConfig());
+
+        gha.onTestResult(
+          {context: {config: {rootDir: '/project'}}} as Test,
+          {
+            failureMessage: 'Failure message',
+            testFilePath: '/project/a.test.js',
+            testResults: [] as Array<AssertionResult>,
+          } as TestResult,
+          {
+            numFailedTestSuites: 1,
+            numPassedTestSuites: 0,
+            numPendingTestSuites: 0,
+            numTotalTestSuites: 2,
+          } as AggregatedResult,
+        );
+        expect(mockedStderrWrite).not.toHaveBeenCalled();
+
+        gha.onRunComplete();
+        gha.onRunComplete();
+
+        expect(mockedStderrWrite.mock.calls.flat()).toEqual([
+          '\n',
+          '::group::Errors thrown in a.test.js\n',
+          'Failure message\n',
+          '::endgroup::\n',
         ]);
       });
     });
