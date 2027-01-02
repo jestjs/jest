@@ -121,6 +121,7 @@ afterEach(() => {
   jest.clearAllMocks().resetModules();
 
   process.removeAllListeners('message');
+  process.removeAllListeners('disconnect');
 });
 
 it('lazily requires the file', () => {
@@ -545,4 +546,38 @@ it('throws if child is not forked', () => {
       undefined,
     );
   }).toThrow('Child can only be used on a forked process');
+});
+
+describe('when the parent disconnects', () => {
+  let spyProcessExit: jest.SpiedFunction<typeof process.exit>;
+
+  beforeEach(() => {
+    spyProcessExit = jest
+      .spyOn(process, 'exit')
+      .mockImplementation(() => undefined as never);
+
+    process.emit(
+      'message',
+      [CHILD_MESSAGE_INITIALIZE, true, './my-fancy-worker'],
+      undefined,
+    );
+  });
+
+  afterEach(() => {
+    spyProcessExit.mockRestore();
+  });
+
+  it('exits', () => {
+    process.emit('disconnect');
+
+    expect(spyProcessExit).toHaveBeenCalledWith(1);
+  });
+
+  // Guards `teardown` when the parent exits without awaiting `end()`.
+  it('lets a worker that was asked to end finish', () => {
+    process.emit('message', [CHILD_MESSAGE_END, true], undefined);
+    process.emit('disconnect');
+
+    expect(spyProcessExit).not.toHaveBeenCalled();
+  });
 });

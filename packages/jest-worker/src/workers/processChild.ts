@@ -93,6 +93,10 @@ const messageListener: NodeJS.MessageListener = (request: any) => {
 };
 process.on('message', messageListener);
 
+// Without a parent nobody reads the result or stops a worker that stays alive.
+const disconnectListener = () => process.exit(1);
+process.once('disconnect', disconnectListener);
+
 function reportSuccess(result: unknown) {
   if (!process || !process.send) {
     throw new Error('Child can only be used on a forked process');
@@ -181,6 +185,9 @@ function reportError(error: Error, type: PARENT_MESSAGE_ERROR) {
 }
 
 function end(): void {
+  // A parent that doesn't await `end()` may exit before `teardown` is done.
+  process.removeListener('disconnect', disconnectListener);
+
   const main = require(file!);
 
   if (!main.teardown) {
