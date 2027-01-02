@@ -223,7 +223,9 @@ function eq(
   return true;
 }
 
-// Own enumerable keys, including symbols.
+// Own enumerable keys, including symbols. Without the symbols of a `Blob` or
+// `File`, since Node keeps its internal state there, such as the time when a
+// file was created.
 export function keys(obj: object): Array<string | symbol> {
   const keys: Array<string | symbol> = [];
   // Not `Object.keys`, because a test can mock it.
@@ -232,7 +234,14 @@ export function keys(obj: object): Array<string | symbol> {
       keys.push(key);
     }
   }
-  for (const symbol of Object.getOwnPropertySymbols(obj)) {
+  const symbols = Object.getOwnPropertySymbols(obj);
+  if (
+    symbols.length > 0 &&
+    blobKeys[Object.prototype.toString.call(obj)] !== undefined
+  ) {
+    return keys;
+  }
+  for (const symbol of symbols) {
     // A proxy can list a symbol that it has no descriptor for.
     if (Object.getOwnPropertyDescriptor(obj, symbol)?.enumerable) {
       keys.push(symbol);
@@ -241,7 +250,7 @@ export function keys(obj: object): Array<string | symbol> {
   return keys;
 }
 
-function hasKey(obj: any, key: string | symbol) {
+export function hasKey(obj: object, key: string | symbol): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key);
 }
 

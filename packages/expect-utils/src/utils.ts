@@ -19,6 +19,7 @@ import {
 import {
   blobKeys,
   equals,
+  hasKey,
   isA,
   keys,
   readProperty,
@@ -417,6 +418,32 @@ const getSubsetKeys = (subset: object): Array<string | symbol> => {
     className === '[object URL]' ? ['href'] : (blobKeys[className] ?? []);
 
   return [...getterKeys.filter(key => key in subset), ...getObjectKeys(subset)];
+};
+
+/**
+ * Compares the size, type and name of a `Blob` or `File`, which `getObjectKeys`
+ * misses. Returns `true` for other objects.
+ */
+export const hasBlobMetadata = (
+  object: object,
+  blob: object,
+  customTesters: Array<Tester>,
+): boolean => {
+  const metadataKeys = blobKeys[Object.prototype.toString.call(blob)] ?? [];
+  for (const key of metadataKeys) {
+    if (
+      !hasKey(blob, key) &&
+      (!hasPropertyInObject(object, key) ||
+        !equals(
+          readProperty(object, key),
+          readProperty(blob, key),
+          customTesters,
+        ))
+    ) {
+      return false;
+    }
+  }
+  return true;
 };
 
 const MAX_ARRAY_LENGTH = 2 ** 32 - 1;

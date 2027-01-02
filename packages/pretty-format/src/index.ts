@@ -349,22 +349,6 @@ function getPairs(
   }
 }
 
-/**
- * Prints only what stays the same between runs. Node.js also keeps the time when
- * a file was created in its properties.
- */
-function printFile(
-  {name, size, type}: any,
-  config: Config,
-  indentation: string,
-  depth: number,
-  refs: Refs,
-): string {
-  return ++depth > config.maxDepth
-    ? '[File]'
-    : `File {${printObjectProperties({name, size, type}, config, indentation, depth, refs, printer)}}`;
-}
-
 function printPairs(
   pairs: Array<[string, unknown]>,
   val: any,
@@ -381,17 +365,20 @@ function printPairs(
     depth,
     refs,
     (value, config, indentation, depth, refs) => {
-      const plugin =
-        typeof value === 'string'
-          ? undefined
-          : findPlugin(config.plugins, value);
-      return (plugin === null || plugin === BlobAndFile ? printFile : printer)(
-        value,
-        config,
-        indentation,
-        depth,
-        refs,
-      );
+      if (
+        typeof value !== 'string' &&
+        findPlugin(config.plugins, value) === null
+      ) {
+        return BlobAndFile.serialize(
+          value,
+          config,
+          indentation,
+          depth,
+          refs,
+          printer,
+        );
+      }
+      return printer(value, config, indentation, depth, refs);
     },
     ' => ',
   );
