@@ -358,7 +358,8 @@ const _runTestsForDescribeBlockOnce = async (
       const suppressedErrorsBeforeHook = trackSuppressedErrors
         ? jestExpect.getState().suppressedErrors.length
         : undefined;
-      if (!(await _callCircusHookForDescribe(describeBlock, hook))) {
+      const passed = await _callCircusHookForDescribe(describeBlock, hook);
+      if (!passed) {
         setupFailed = true;
       }
       if (suppressedErrorsBeforeHook !== undefined) {
