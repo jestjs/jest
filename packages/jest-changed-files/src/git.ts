@@ -22,8 +22,6 @@ const findChangedFilesUsingCommand = async (
     .map(changedPath => path.resolve(cwd, changedPath));
 };
 
-// `--no-renames` keeps the old path of a renamed file, which imports may
-// still point to.
 const adapter: SCMAdapter = {
   findChangedFiles: async (cwd, options) => {
     const changedSince =
@@ -38,7 +36,6 @@ const adapter: SCMAdapter = {
         [
           'show',
           '--name-only',
-          '--no-renames',
           '--pretty=format:',
           'HEAD',
           '--',
@@ -53,7 +50,6 @@ const adapter: SCMAdapter = {
           [
             'diff',
             '--name-only',
-            '--no-renames',
             `${changedSince}...HEAD`,
             '--',
             ...includePaths,
@@ -61,14 +57,7 @@ const adapter: SCMAdapter = {
           cwd,
         ),
         findChangedFilesUsingCommand(
-          [
-            'diff',
-            '--cached',
-            '--name-only',
-            '--no-renames',
-            '--',
-            ...includePaths,
-          ],
+          ['diff', '--cached', '--name-only', '--', ...includePaths],
           cwd,
         ),
         findChangedFilesUsingCommand(
@@ -87,14 +76,7 @@ const adapter: SCMAdapter = {
     }
     const [staged, unstaged] = await Promise.all([
       findChangedFilesUsingCommand(
-        [
-          'diff',
-          '--cached',
-          '--name-only',
-          '--no-renames',
-          '--',
-          ...includePaths,
-        ],
+        ['diff', '--cached', '--name-only', '--', ...includePaths],
         cwd,
       ),
       findChangedFilesUsingCommand(

@@ -7,10 +7,9 @@
 
 import {tmpdir} from 'os';
 import * as path from 'path';
-import * as fs from 'graceful-fs';
 import * as semver from 'semver';
 import {cleanup, run, testIfHg, testIfSl, writeFiles} from '../Utils';
-import runJest, {runContinuous} from '../runJest';
+import runJest from '../runJest';
 
 const DIR = path.resolve(tmpdir(), 'jest_only_changed');
 const GIT = 'git -c user.name=jest_test -c user.email=jest_test@test.com';
@@ -527,69 +526,5 @@ describe('setup files', () => {
       'a.test.js',
       'b.test.js',
     ]);
-  });
-});
-
-describe('deleted files', () => {
-  beforeEach(() => {
-    writeFiles(DIR, {
-      '__snapshots__/b.test.js.snap': 'exports[`b 1`] = `1`;',
-      'a.test.js': "require('./lib'); test('a', () => {});",
-      'b.test.js': `
-        try { require('./optional'); } catch {}
-        test('b', () => { expect(1).toMatchSnapshot(); });
-      `,
-      'lib.js': "module.exports = 'lib';",
-      'package.json': '{}',
-      'unused.js': "module.exports = 'unused';",
-    });
-    gitInit(DIR);
-    run(`${GIT} add .`, DIR);
-    run(`${GIT} commit --no-gpg-sign -m "first"`, DIR);
-  });
-
-  test('runs the tests that import a deleted file', () => {
-    fs.rmSync(path.join(DIR, 'unused.js'));
-    expect(listTests('-o')).toEqual([]);
-
-    fs.rmSync(path.join(DIR, 'lib.js'));
-    const {exitCode, stderr} = runJest(DIR, ['-o']);
-    expect(stderr).toContain("Cannot find module './lib'");
-    expect(stderr).toContain('Test Suites: 1 failed, 1 total');
-    expect(exitCode).toBe(1);
-  });
-
-  test('runs the tests that import the old path of a renamed file', () => {
-    run(`${GIT} mv lib.js renamed.js`, DIR);
-    expect(listTests('-o')).toEqual(['a.test.js']);
-    expect(listTests('--changedSince=HEAD')).toEqual(['a.test.js']);
-
-    run(`${GIT} commit --no-gpg-sign -m "second"`, DIR);
-    expect(listTests('--lastCommit')).toEqual(['a.test.js']);
-    expect(listTests('--changedSince=HEAD~1')).toEqual(['a.test.js']);
-  });
-
-  test('runs the test of a deleted snapshot', () => {
-    fs.rmSync(path.join(DIR, '__snapshots__', 'b.test.js.snap'));
-    expect(listTests('-o')).toEqual(['b.test.js']);
-  });
-
-  test('`--watch` reruns the tests that import a deleted file', async () => {
-    writeFiles(DIR, {'lib.js': "module.exports = 'changed';"});
-    const testRun = runContinuous(DIR, ['--watch', '--no-watchman']);
-    try {
-      await testRun.waitUntil(({stderr}) =>
-        stderr.includes('Test Suites: 1 passed, 1 total'),
-      );
-      fs.rmSync(path.join(DIR, 'lib.js'));
-      await testRun.waitUntil(({stderr}) =>
-        stderr.includes('Test Suites: 1 failed, 1 total'),
-      );
-      expect(testRun.getCurrentOutput().stderr).toContain(
-        "Cannot find module './lib'",
-      );
-    } finally {
-      await testRun.end();
-    }
   });
 });
