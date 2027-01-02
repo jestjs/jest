@@ -113,6 +113,14 @@ With these loaders, a config that exports a function can't read another config t
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
 
+### `clearMocks` is on by default
+
+Jest now clears the calls and results of all mocks before each test, as if you called [`jest.clearAllMocks()`](/docs/jest-object#jestclearallmocks) in a `beforeEach`. In Jest 30 a mock kept the calls from earlier tests, so an assertion could pass or fail because of the tests that ran before it. Mock implementations stay as they are.
+
+A test fails after the upgrade if it checks calls that were made outside it, for example in `beforeAll`, while the file loads, or in an earlier test. Make the call in the test or in `beforeEach`, or set [`clearMocks`](/docs/configuration#clearmocks-boolean) to `false` to keep the old behavior.
+
+Also look for assertions like `expect(mockFn).not.toHaveBeenCalled()` that are meant to check a call made outside the test. They pass now, because that call is cleared. Nothing changes for `test.concurrent`, where Jest does not clear mocks.
+
 ### Options set to `undefined`
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.

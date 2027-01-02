@@ -170,7 +170,7 @@ mockFnC.mock.invocationCallOrder; // []
 
 Clears all information stored in [`mockFn.mock.calls`](#mockfnmockcalls), [`mockFn.mock.instances`](#mockfnmockinstances), [`mockFn.mock.contexts`](#mockfnmockcontexts), [`mockFn.mock.invocationCallOrder`](#mockfnmockinvocationcallorder), [`mockFn.mock.lastCall`](#mockfnmocklastcall) and [`mockFn.mock.results`](#mockfnmockresults). Often this is useful when you want to clean up a mocks usage data between two assertions.
 
-The [`clearMocks`](configuration#clearmocks-boolean) configuration option is available to clear mocks automatically before each tests.
+The [`clearMocks`](configuration#clearmocks-boolean) configuration option, which is on by default, clears mocks automatically before each test.
 
 :::caution
 

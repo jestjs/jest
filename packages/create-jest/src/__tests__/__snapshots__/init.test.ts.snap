@@ -124,12 +124,6 @@ Array [
     "name": "coverageProvider",
     "type": "select",
   },
-  Object {
-    "initial": false,
-    "message": "Automatically clear mock calls, instances, contexts and results before every test?",
-    "name": "clearMocks",
-    "type": "confirm",
-  },
 ]
 `;
 
@@ -152,7 +146,7 @@ const config: Config = {
   // cacheDirectory: "/tmp/jest",
 
   // Automatically clear mock calls, instances, contexts and results before every test
-  // clearMocks: false,
+  // clearMocks: true,
 
   // Indicates whether the coverage information should be collected while executing the test
   // collectCoverage: false,
@@ -356,7 +350,7 @@ const config = {
   // cacheDirectory: "/tmp/jest",
 
   // Automatically clear mock calls, instances, contexts and results before every test
-  // clearMocks: false,
+  // clearMocks: true,
 
   // Indicates whether the coverage information should be collected while executing the test
   // collectCoverage: false,
@@ -560,7 +554,7 @@ const config = {
   // cacheDirectory: "/tmp/jest",
 
   // Automatically clear mock calls, instances, contexts and results before every test
-  // clearMocks: false,
+  // clearMocks: true,
 
   // Indicates whether the coverage information should be collected while executing the test
   // collectCoverage: false,

@@ -7,7 +7,7 @@ exports[`--showConfig outputs config info and exits 1`] = `
       "automock": false,
       "cache": false,
       "cacheDirectory": "/tmp/jest",
-      "clearMocks": false,
+      "clearMocks": true,
       "collectCoverage": false,
       "collectCoverageFrom": [],
       "coverageDirectory": "<<REPLACED_ROOT_DIR>>/coverage",

@@ -1,6 +1,5 @@
 {
   "jest": {
-    "testEnvironment": "node",
-    "clearMocks": true
+    "testEnvironment": "node"
   }
 }

@@ -15,7 +15,6 @@ export type ProjectPackageJson = {
 
 export type PromptsResults = {
   useTypescript: boolean;
-  clearMocks: boolean;
   coverage: boolean;
   coverageProvider: string;
   environment: string;
