@@ -7,24 +7,21 @@
 The non-obvious files:
 
 - `State.ts` — `SnapshotState`: one instance per test file. `match()` is called per assertion; `save()` is called at teardown and triggers all on-disk writes.
-- `InlineSnapshots.ts` — `saveInlineSnapshots(snapshots, rootDir, prettierPath)`. **Synchronous from the caller's perspective** even though it can call into prettier via a `synckit` worker.
+- `InlineSnapshots.ts` — `saveInlineSnapshots(snapshots, rootDir, prettierPath)`. Async, because prettier is.
 - `utils.ts` — `processInlineSnapshotsWithBabel` is the AST traversal that finds ``toMatchInlineSnapshot(`...`)`` template literals and patches them. The hairiest code in the package.
-- `worker.ts` — `synckit`-worker entry. Runs `formatWithPrettier.ts` in a worker thread.
+- `formatWithPrettier.ts` — formats the patched file and indents its snapshots, with prettier's private AST API.
 - `SnapshotResolver.ts` — maps test path → snapshot file path. Supports user-supplied `snapshotResolver` via `createTranspilingRequire`.
 
 Snapshot file I/O (`getSnapshotData`, `saveSnapshotFile`, `keyToTestName`, `testNameToKey`, `escapeBacktickString`, `normalizeNewlines`) lives in the sibling `@jest/snapshot-utils`.
 
 ## Hard rules
 
-### Inline snapshot patching is synchronous — but prettier is async
+### Matchers are synchronous, saving is not
 
-`saveInlineSnapshots` is called synchronously at test teardown. Babel parsing and AST patching are sync. But prettier (user-supplied via `prettierPath`) is async, so the worker proxy uses `synckit` to call into a worker thread and block until it returns. The blocking sync wrapper is `createSyncFn(require.resolve('./worker'))`.
+`toMatchInlineSnapshot` only records what to write. `SnapshotState#save` writes it when the test file is done, and is async because prettier 3 is.
 
-Three implications:
-
-1. **Don't `await` inside `saveInlineSnapshots`**. The whole function must complete before the test runner exits the file.
-2. **The worker is per-prettier-path-cached** (`cachedWorkers` map). Don't re-instantiate it per call.
-3. **Prettier 3 or later only**: an older version throws when inline snapshots are written.
+1. **Await `save()`** in a test runner, before it tears down the environment.
+2. **Load prettier outside the VM** (`loadPrettier`). It loads its own code with `import()`, which doesn't work in the sandbox without `--experimental-vm-modules`.
 
 ### Snapshot file format invariants
 

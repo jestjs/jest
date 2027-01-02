@@ -326,7 +326,7 @@ export default class SnapshotState {
     }
   }
 
-  save(): SaveStatus {
+  async save(): Promise<SaveStatus> {
     const hasExternalSnapshots = Object.keys(this._snapshotData).length;
     const hasInlineSnapshots = this._inlineSnapshots.length;
     const isEmpty = !hasExternalSnapshots && !hasInlineSnapshots;
@@ -341,7 +341,7 @@ export default class SnapshotState {
         saveSnapshotFile(this._snapshotData, this._snapshotPath);
       }
       if (hasInlineSnapshots) {
-        saveInlineSnapshots(
+        await saveInlineSnapshots(
           this._inlineSnapshots,
           this._rootDir,
           this._prettierPath,

@@ -376,13 +376,16 @@ export default async function jasmine2(
 
   const results = await reporter.getResults();
 
-  addSnapshotData(results, snapshotState);
+  await addSnapshotData(results, snapshotState);
 
   // The errors in the results would otherwise keep the test file in memory.
   return copyTestResult(results);
 }
 
-const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {
+const addSnapshotData = async (
+  results: TestResult,
+  snapshotState: SnapshotState,
+) => {
   for (const {fullName, status} of results.testResults) {
     if (status === 'pending' || status === 'failed') {
       // if test is skipped or failed, we don't want to mark
@@ -398,7 +401,7 @@ const addSnapshotData = (results: TestResult, snapshotState: SnapshotState) => {
     snapshotState.removeUncheckedKeys();
   }
 
-  const status = snapshotState.save();
+  const status = await snapshotState.save();
   results.snapshot.fileDeleted = status.deleted;
   results.snapshot.added = snapshotState.added;
   results.snapshot.matched = snapshotState.matched;

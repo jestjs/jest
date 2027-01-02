@@ -14737,7 +14737,6 @@ __metadata:
     jest-util: "workspace:*"
     prettier: "npm:^3.0.3"
     pretty-format: "workspace:*"
-    synckit: "npm:^0.12.3"
   languageName: unknown
   linkType: soft
 
