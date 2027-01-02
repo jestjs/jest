@@ -148,6 +148,19 @@ These values now stop the run with an error:
 - A [`testFailureExitCode`](/docs/configuration#testfailureexitcode-number) that isn't a whole number from 0 to 255. On Linux and macOS, 256 becomes 0, so a failed run looked like it passed.
 - A [`workerIdleMemoryLimit`](/docs/configuration#workeridlememorylimit-numberstring) that is negative, more than 100%, comes to less than 2 bytes (except `0`) or has extra characters. Jest 30 read `50MB2` as 50 bytes, and both `150%` and `1.5` as all of the memory.
 
+### A `"jest"` key that points to a linked directory
+
+A `"jest"` key in `package.json` that is a path has to point to a config file. Jest 30 already failed for a directory, but not for a symbolic link to one: it loaded the `main` file of the package there. Jest 31 fails with a validation error for both. This can break a shared config package that your package manager links into `node_modules`. Add the name of the file to the path, for example `"./node_modules/@org/jest-config/index.js"`. If that config has a relative `rootDir`, add one `../` to it, because it now resolves from the directory of the file.
+
+### Linked directories in `projects`
+
+[`projects`](/docs/configuration#projects-arraystring--projectconfig) now accepts a directory that is a symbolic link. Jest 30 left it out without a message, or failed if it was the only project. A glob such as `<rootDir>/packages/*` now matches these directories too, so more tests can run:
+
+- If the glob also matches the target of the link, the tests in that directory run twice.
+- If there is no config and no `package.json` in the linked directory, Jest looks in the parent directories of the link, as it does for any other directory. The root of your repository can then become a project, or Jest fails because two projects have the same config.
+
+To leave out a link, exclude it from the glob, for example with `<rootDir>/packages/!(docs)` for a link named `docs`, or list the projects one by one.
+
 ### `sandboxInjectedGlobals` was removed
 
 Jest 31 has no `sandboxInjectedGlobals` option. It made reads of globals such as `Math` faster in a test file. `jest-environment-node` and `jest-environment-jsdom` now run tests with an ordinary global object, so those reads are fast without it. Remove the option from your configuration. Jest warns if your configuration still sets it.
@@ -299,6 +312,10 @@ With `coverageProvider: 'v8'`, coverage now includes code that [`setupFiles`](/d
 
 Files that were missing can now add uncovered lines to the report, so a [`coverageThreshold`](/docs/configuration#coveragethreshold-object) that passed before can fail. Add tests, lower the threshold, or add the paths of files you don't want in the report to [`coveragePathIgnorePatterns`](/docs/configuration#coveragepathignorepatterns-arraystring).
 
+### Runs that end too early
+
+If the process ends while Jest still waits for a promise, for example from `globalTeardown` or a custom reporter, Jest now prints an error and exits with code 1. Jest 30 exited with code 0, even if a test had failed. Make sure that the promise settles.
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
@@ -324,6 +341,16 @@ These options each choose which changes to test, and passing more than one of th
 ### `--onlyChanged` without a repository
 
 `--onlyChanged`, `--changedSince`, `--lastCommit` and `--changedFilesWithAncestor` now exit with code 1 if Jest finds no git, hg or sl repository. In Jest 30 they ran no tests and passed, for example in a container without the `.git` folder. Use `--passWithNoTests` to keep passing.
+
+### Jest exits when open handles keep it running
+
+When the `jest` command is still running 10 seconds after it warned that Jest did not exit, it now exits with the exit code of the test run. By default that is 11 seconds after the tests completed. Jest 30 waited forever. This mostly affects tests that run in the main process, for example a single test file or `--runInBand`, because Jest already stopped worker processes that did not exit.
+
+Close servers, connections and timers in `afterAll` or `globalTeardown`. `--detectOpenHandles` shows where they were opened. If something needs more time after the run, such as a custom reporter that writes in the background, await it in `onRunComplete` or increase [`openHandlesTimeout`](/docs/configuration#openhandlestimeout-number). Set `openHandlesTimeout` to `0` to keep waiting as before. This also turns off the warning. The option must be a number from 0 to 2147483647, because Node would run a longer timer after 1 ms. Jest now rejects everything else, including `null` and strings such as `"5000"`.
+
+Jest does not stop processes that your tests or `globalSetup` started. A dev server that kept Jest running before now keeps running after Jest exits, and holds on to its port. Stop it in `afterAll` or `globalTeardown`.
+
+`--detectOpenHandles`, watch mode and scripts that call `run()` from `jest` or `jest-cli` behave as before.
 
 ## Matcher Changes
 

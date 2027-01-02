@@ -153,8 +153,8 @@ export default class TestRunnerEvents implements TestEventSource {
           const contextsByPath = new Map(
             tests.map(test => [test.path, test.context]),
           );
-          const createTest = (path: string): Test => ({
-            context: contextsByPath.get(path) ?? context,
+          const createTest = (path: string, test?: Test): Test => ({
+            context: test?.context ?? contextsByPath.get(path) ?? context,
             path,
           });
           const unsubscribes = [
@@ -167,14 +167,21 @@ export default class TestRunnerEvents implements TestEventSource {
             testRunner.on('test-file-failure', ([test, error]) =>
               holdAfterBail(listeners.onTestFileFailure(test, error)),
             ),
-            testRunner.on('test-case-start', ([testPath, testCaseStartInfo]) =>
-              listeners.onTestCaseStart(
-                createTest(testPath),
-                testCaseStartInfo,
-              ),
+            testRunner.on(
+              'test-case-start',
+              ([testPath, testCaseStartInfo, test]) =>
+                listeners.onTestCaseStart(
+                  createTest(testPath, test),
+                  testCaseStartInfo,
+                ),
             ),
-            testRunner.on('test-case-result', ([testPath, testCaseResult]) =>
-              listeners.onTestCaseResult(createTest(testPath), testCaseResult),
+            testRunner.on(
+              'test-case-result',
+              ([testPath, testCaseResult, test]) =>
+                listeners.onTestCaseResult(
+                  createTest(testPath, test),
+                  testCaseResult,
+                ),
             ),
           ];
 

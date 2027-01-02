@@ -40,7 +40,7 @@ export const canBeProject = (root: string, cwd = process.cwd()): boolean => {
   const absoluteRoot = path.resolve(cwd, root);
   return (
     !fs.existsSync(absoluteRoot) ||
-    fs.lstatSync(absoluteRoot).isDirectory() ||
+    fs.statSync(absoluteRoot).isDirectory() ||
     JEST_CONFIG_EXT_ORDER.some(ext => root.endsWith(ext))
   );
 };

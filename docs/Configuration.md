@@ -1294,7 +1294,7 @@ Specifies notification mode. Requires `notify: true`.
 
 Default: `1000`
 
-Print a warning indicating that there are probable open handles if Jest does not exit cleanly this number of milliseconds after it completes. Use `0` to disable the warning.
+Print a warning indicating that there are probable open handles if Jest does not exit cleanly this number of milliseconds after it completes. If the process is still running 10 seconds after the warning, the `jest` command exits with the exit code of the test run. Use `0` to disable both the warning and the exit. The maximum is `2147483647`.
 
 ### `preset` \[string]
 
@@ -2389,7 +2389,7 @@ This does not change the exit code in the case of Jest errors (e.g. invalid conf
 
 :::
 
-### `testMatch` \[string | array&lt;string&gt;] {#testmatch-arraystring}
+### `testMatch` \[string | array&lt;string&gt; | null] {#testmatch-arraystring}
 
 (default: `[ "**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)" ]`)
 
@@ -2398,6 +2398,8 @@ The glob patterns Jest uses to detect test files. By default it looks for `.js`,
 See the [micromatch](https://github.com/micromatch/micromatch) package for details of the patterns you can specify.
 
 See also [`testRegex` [string | array&lt;string&gt;]](#testregex-string--arraystring), but note that you cannot specify both options.
+
+If a preset sets `testMatch` and you want to use `testRegex`, set `testMatch` to `null` to remove the value of the preset. Without `testRegex`, Jest then uses the default patterns.
 
 :::tip
 
