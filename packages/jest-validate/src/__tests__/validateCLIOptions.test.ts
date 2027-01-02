@@ -41,6 +41,14 @@ test('fails for multiple unknown options', () => {
   expect(() => validateCLIOptions(argv)).toThrowErrorMatchingSnapshot();
 });
 
+test('reports an unknown option with dashes once', () => {
+  const argv = {$0: 'foo', _: [], 'foo-bar': 1, fooBar: 1};
+
+  expect(() => validateCLIOptions(argv)).toThrow(
+    /Unrecognized option .*"foo-bar"/,
+  );
+});
+
 test('does not show suggestion when unrecognized cli param length <= 1', () => {
   const argv = {
     $0: 'foo',

@@ -113,6 +113,10 @@ With these loaders, a config that exports a function can't read another config t
 
 Jest now reads `ci` from the config file. Before, only the `--ci` flag worked, and a `ci` value in the config even turned off the CI detection. With `ci: true`, a test with a new snapshot now fails, and Jest does not write the snapshot. Run Jest with `--ci=false` or `--updateSnapshot` to write it.
 
+### Unknown command line options
+
+Jest rejects every unknown option. Jest 30 ignored them if they were written as `--name=value`, `--no-name` or `--name.key`, so `--coverageThreshol='{…}'` had no effect. Fix the name of the option, or remove it.
+
 ### Options set to `undefined`
 
 An option that is set to `undefined` now keeps the value of the preset, or the default value. Before, it removed that value. To remove the `testMatch` of a preset, for example to use `testRegex`, set `testMatch: null`.

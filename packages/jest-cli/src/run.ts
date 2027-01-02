@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import chalk from 'chalk';
 import exit from 'exit-x';
 import type {Config} from '@jest/types';
-import {deprecationEntries} from 'jest-config';
+import {deprecationEntries, initialOptions} from 'jest-config';
 import {clearLine, tryRealpath} from 'jest-util';
 import {validateCLIOptions} from 'jest-validate';
 import * as args from './args';
@@ -107,14 +107,12 @@ export async function buildArgv(
     argv.maxWorkers = argv.maxWorkers.at(-1) as string;
   }
 
-  validateCLIOptions(
-    argv,
-    {...args.options, deprecationEntries},
-    // strip leading dashes
-    Array.isArray(rawArgv)
-      ? rawArgv.map(rawArgv => rawArgv.replace(/^--?/, ''))
-      : Object.keys(rawArgv),
-  );
+  validateCLIOptions(argv, {
+    // Config options work as arguments too, even if `--help` does not list them.
+    ...Object.fromEntries(Object.keys(initialOptions).map(name => [name, {}])),
+    ...args.options,
+    deprecationEntries,
+  });
 
   // strip dashed args
   return Object.keys(argv).reduce<Config.Argv>(
