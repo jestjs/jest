@@ -7,7 +7,7 @@
 
 import * as path from 'path';
 import {cleanup, extractSummary, writeFiles} from '../Utils';
-import runJest from '../runJest';
+import runJest, {json as runJestJson} from '../runJest';
 
 const DIR = path.resolve(__dirname, '../timeouts');
 
@@ -40,6 +40,58 @@ test('exceeds the timeout', () => {
   expect(summary).toMatchSnapshot();
   expect(exitCode).toBe(1);
 });
+
+describe.each(['--resetModules', 'jest.resetModules() in beforeEach'])(
+  '%s',
+  reset => {
+    const isJasmine = process.env.JEST_JASMINE === '1';
+    const automatic = reset === '--resetModules';
+    test.each(isJasmine ? [false] : [false, true])(
+      'clears timed-out isolation with retryImmediately=%s',
+      retryImmediately => {
+        writeFiles(DIR, {
+          '__tests__/isolation.js': `
+            ${automatic ? '' : 'beforeEach(() => { jest.resetModules(); });'}
+            jest.retryTimes(1, {retryImmediately: ${retryImmediately}});
+            let firstAttempt = true;
+            let nextRan = false;
+
+            test('times out once', async () => {
+              if (firstAttempt) {
+                firstAttempt = false;
+                await jest.isolateModulesAsync(() => new Promise(() => {}));
+              }
+              expect(nextRan).toBe(${!retryImmediately});
+              jest.isolateModules(() => {});
+            }, 50);
+
+            test('next test', () => {
+              nextRan = true;
+              jest.isolateModules(() => {});
+            });
+          `,
+          'package.json': '{}',
+        });
+
+        const {exitCode, json} = runJestJson(DIR, automatic ? [reset] : []);
+        const [first, next] = json.testResults[0].assertionResults;
+        expect(next.status).toBe('passed');
+        if (isJasmine) {
+          // Jasmine does not support retries.
+          expect(first).toMatchObject({
+            failureMessages: [expect.stringMatching(/timeout/i)],
+            status: 'failed',
+          });
+          expect(exitCode).toBe(1);
+        } else {
+          expect(first).toMatchObject({invocations: 2, status: 'passed'});
+          expect(next).toMatchObject({invocations: 1});
+          expect(exitCode).toBe(0);
+        }
+      },
+    );
+  },
+);
 
 test('does not exceed the timeout', () => {
   writeFiles(DIR, {

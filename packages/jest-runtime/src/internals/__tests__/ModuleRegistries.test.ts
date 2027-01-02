@@ -431,10 +431,31 @@ describe('ModuleRegistries', () => {
       expect(registries.getInternalCjsRegistry().has('/i.js')).toBe(true);
     });
 
-    test('clear drops everything including internal CJS', () => {
+    test('clearForReset clears mocks without ending isolation', () => {
+      const registries = new ModuleRegistries(module => module.namespace);
+      registries.setMock('outer', {});
+      registries.enterIsolated('isolateModules');
+      registries.setMock('inner', {});
+
+      registries.clearForReset();
+      expect(registries.hasMock('outer')).toBe(false);
+      expect(registries.hasMock('inner')).toBe(false);
+      expect(() => registries.enterIsolated('isolateModulesAsync')).toThrow(
+        'cannot be nested',
+      );
+
+      registries.setMock('after', {});
+      registries.exitIsolated();
+      expect(registries.hasMock('after')).toBe(false);
+    });
+
+    test('clear exits isolation and drops everything including internal CJS', () => {
       const registries = new ModuleRegistries(module => module.namespace);
       registries.getInternalCjsRegistry().set('/i.js', fakeCjs('/i.js'));
+      const outer = registries.getActiveCjsRegistry();
+      registries.enterIsolated('isolateModules');
       registries.clear();
+      expect(registries.getActiveCjsRegistry()).toBe(outer);
       expect(registries.getInternalCjsRegistry().has('/i.js')).toBe(false);
     });
   });

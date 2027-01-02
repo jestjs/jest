@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash} from 'node:crypto';
 import nativeModule from 'node:module';
 import * as path from 'node:path';
@@ -149,6 +150,7 @@ export default class Runtime {
   private readonly _environment: JestEnvironment;
   private readonly mockState: MockState;
   private readonly registries: ModuleRegistries;
+  private isolationContext?: AsyncLocalStorage<boolean>;
   private readonly testMainModule: TestMainModule;
   private readonly requireBuilder: RequireBuilder;
   private readonly executor: ModuleExecutor;
@@ -696,25 +698,35 @@ export default class Runtime {
     }
   }
 
+  private runInIsolation<T>(fn: () => T): T {
+    this.isolationContext ??= new AsyncLocalStorage<boolean>();
+    return this.isolationContext.run(true, fn);
+  }
+
   isolateModules(fn: () => void): void {
     this.registries.enterIsolated('isolateModules');
     try {
-      fn();
+      this.runInIsolation(fn);
     } finally {
       this.registries.exitIsolated();
     }
   }
 
   async isolateModulesAsync(fn: () => Promise<void>): Promise<void> {
-    this.registries.enterIsolated('isolateModulesAsync');
+    const isolation = this.registries.enterIsolated('isolateModulesAsync');
     try {
-      await fn();
+      await this.runInIsolation(fn);
     } finally {
-      this.registries.exitIsolated();
+      this.registries.exitIsolated(isolation);
     }
   }
 
   resetModules(): void {
+    // A reset in beforeEach can end a timed-out isolation. A reset inside
+    // an isolation callback must not end it, even if the callback resumes late.
+    if (!this.isolationContext?.getStore()) {
+      this.registries.exitIsolated();
+    }
     this.registries.clearForReset();
     this.cjsExportsCache.clear();
     this.fileCache.clear();
@@ -801,6 +813,7 @@ export default class Runtime {
     this.resetModules();
 
     this.registries.clear();
+    this.isolationContext?.disable();
     this.testMainModule.reset();
     this.mockState.clear();
     this.fileCache.clear();

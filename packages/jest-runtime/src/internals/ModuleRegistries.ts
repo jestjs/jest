@@ -153,7 +153,9 @@ export class ModuleRegistries {
     return this.isolation !== null;
   }
 
-  enterIsolated(callerName: 'isolateModules' | 'isolateModulesAsync'): void {
+  enterIsolated(
+    callerName: 'isolateModules' | 'isolateModulesAsync',
+  ): Isolation {
     if (this.isIsolated()) {
       const other =
         callerName === 'isolateModules'
@@ -164,9 +166,14 @@ export class ModuleRegistries {
       );
     }
     this.isolation = new Isolation();
+    return this.isolation;
   }
 
-  exitIsolated(): void {
+  exitIsolated(isolation = this.isolation): void {
+    // An earlier callback can settle after the next test starts its own isolation.
+    if (isolation !== this.isolation) {
+      return;
+    }
     this.isolation?.clear();
     this.isolation = null;
   }
@@ -327,7 +334,7 @@ export class ModuleRegistries {
   }
 
   clearForReset(): void {
-    this.exitIsolated();
+    this.isolation?.clear();
     this.mockRegistry.clear();
     this.moduleRegistry.clear();
     this.esModuleRegistry.clear();
@@ -335,6 +342,7 @@ export class ModuleRegistries {
   }
 
   clear(): void {
+    this.exitIsolated();
     this.clearForReset();
     this.internalModuleRegistry.clear();
   }

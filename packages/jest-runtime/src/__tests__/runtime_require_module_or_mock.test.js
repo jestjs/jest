@@ -387,10 +387,14 @@ describe('isolateModules', () => {
     );
   });
 
-  it('can call resetModules within a isolateModules block', async () => {
+  it('keeps modules loaded after resetModules isolated', async () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
+    const {jest: jestObject} = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      '@jest/globals',
+    );
     let exports;
     runtime.isolateModules(() => {
       exports = runtime.requireModuleOrMock(
@@ -400,13 +404,14 @@ describe('isolateModules', () => {
       expect(exports.getState()).toBe(1);
 
       exports.increment();
-      runtime.resetModules();
+      jestObject.resetModules();
 
       exports = runtime.requireModuleOrMock(
         runtime.__mockRootPath,
         'ModuleWithState',
       );
       expect(exports.getState()).toBe(1);
+      exports.increment();
     });
 
     exports = runtime.requireModuleOrMock(
@@ -558,10 +563,36 @@ describe('isolateModulesAsync', () => {
     );
   });
 
-  it('can call resetModules within a isolateModules block', async () => {
+  it('does not end a newer isolation when a previous callback finishes after a reset', async () => {
+    const runtime = await createRuntime(__filename, {moduleNameMapper});
+    const {jest: jestObject} = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      '@jest/globals',
+    );
+    const {promise, resolve} = Promise.withResolvers();
+    const previous = runtime.isolateModulesAsync(async () => {
+      await promise;
+      jestObject.resetModules();
+    });
+
+    jestObject.resetModules();
+    await runtime.isolateModulesAsync(async () => {
+      resolve();
+      await previous;
+      expect(() => runtime.isolateModules(() => {})).toThrow(
+        'cannot be nested',
+      );
+    });
+  });
+
+  it('keeps modules loaded after resetModules isolated', async () => {
     const runtime = await createRuntime(__filename, {
       moduleNameMapper,
     });
+    const {jest: jestObject} = runtime.requireModuleOrMock(
+      runtime.__mockRootPath,
+      '@jest/globals',
+    );
     let exports;
     await runtime.isolateModulesAsync(async () => {
       exports = runtime.requireModuleOrMock(
@@ -571,13 +602,15 @@ describe('isolateModulesAsync', () => {
       expect(exports.getState()).toBe(1);
 
       exports.increment();
-      runtime.resetModules();
+      await Promise.resolve();
+      jestObject.resetModules();
 
       exports = runtime.requireModuleOrMock(
         runtime.__mockRootPath,
         'ModuleWithState',
       );
       expect(exports.getState()).toBe(1);
+      exports.increment();
     });
 
     exports = runtime.requireModuleOrMock(
