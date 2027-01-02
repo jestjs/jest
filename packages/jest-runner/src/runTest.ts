@@ -304,9 +304,12 @@ async function runTestInternal(
   Error.stackTraceLimit = 100;
   try {
     let result: TestResult;
+    const setupTestEnvironmentStart = Date.now();
+    let setupTestEnvironmentEnd: number;
 
     try {
       await environment.setup();
+      setupTestEnvironmentEnd = Date.now();
       result = await testFramework(
         globalConfig,
         projectConfig,
@@ -355,6 +358,8 @@ async function runTestInternal(
       runtime: testRuntime,
       setupFilesEnd,
       setupFilesStart,
+      setupTestEnvironmentEnd,
+      setupTestEnvironmentStart,
       slow: testRuntime / 1000 > projectConfig.slowTestThreshold,
       start,
     };

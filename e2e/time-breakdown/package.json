@@ -7,6 +7,6 @@
     "setupFilesAfterEnv": [
       "<rootDir>/setup.js"
     ],
-    "testEnvironment": "node"
+    "testEnvironment": "<rootDir>/environment.js"
   }
 }

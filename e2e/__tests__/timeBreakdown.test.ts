@@ -29,7 +29,9 @@ testOnCircus.each([
       setup: expect.any(Number),
       tests: expect.any(Number),
     });
-    // Each of these phases waits 20 ms. The margin allows for a clock adjustment.
+    // The `setup` method of the environment waits 500 ms, and each of the other
+    // phases 20 ms. The margins allow for a clock adjustment.
+    expect(timeBreakdown!.environment).toBeGreaterThanOrEqual(450);
     expect(timeBreakdown!.import).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.setup).toBeGreaterThanOrEqual(15);
     expect(timeBreakdown!.tests).toBeGreaterThanOrEqual(15);

@@ -20,9 +20,14 @@ export default function getTimeBreakdown({
     return undefined;
   }
 
+  const {setupTestEnvironmentEnd = 0, setupTestEnvironmentStart = 0} =
+    perfStats;
+
   return {
     environment:
-      perfStats.loadTestEnvironmentEnd - perfStats.loadTestEnvironmentStart,
+      perfStats.loadTestEnvironmentEnd -
+      perfStats.loadTestEnvironmentStart +
+      (setupTestEnvironmentEnd - setupTestEnvironmentStart),
     import: loadTestFileEnd - perfStats.setupAfterEnvEnd,
     setup:
       perfStats.setupFilesEnd -

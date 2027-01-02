@@ -2372,6 +2372,8 @@ This option allows the use of a custom results processor. This processor must be
       "setupAfterEnvStart": epoch,
       "setupFilesEnd": epoch,
       "setupFilesStart": epoch,
+      "setupTestEnvironmentEnd": epoch,
+      "setupTestEnvironmentStart": epoch,
       "slow": boolean,
       "start": epoch
     },

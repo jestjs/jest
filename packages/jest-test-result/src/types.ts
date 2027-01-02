@@ -124,6 +124,9 @@ export type TestResult = {
     setupAfterEnvStart: number;
     setupFilesEnd: number;
     setupFilesStart: number;
+    /** When the `setup` method of the test environment finished. */
+    setupTestEnvironmentEnd?: number;
+    setupTestEnvironmentStart?: number;
     slow: boolean;
     start: number;
   };

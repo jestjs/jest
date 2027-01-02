@@ -19,17 +19,33 @@ const perfStats: TestResult['perfStats'] = {
   setupAfterEnvStart: 1040,
   setupFilesEnd: 1031,
   setupFilesStart: 1011,
+  setupTestEnvironmentEnd: 1038,
+  setupTestEnvironmentStart: 1032,
   slow: false,
   start: 1010,
 };
 
 test('splits the time of a test file into phases', () => {
   expect(getTimeBreakdown({...createEmptyTestResult(), perfStats})).toEqual({
-    environment: 10,
+    environment: 16,
     import: 400,
     setup: 50,
     tests: 50,
   });
+});
+
+// Guards custom runners that only record how long loading the environment took.
+test('works without the time of the `setup` method', () => {
+  expect(
+    getTimeBreakdown({
+      ...createEmptyTestResult(),
+      perfStats: {
+        ...perfStats,
+        setupTestEnvironmentEnd: undefined,
+        setupTestEnvironmentStart: undefined,
+      },
+    })?.environment,
+  ).toBe(10);
 });
 
 // Guards against reporting the time of loading as `tests` for other runners.
