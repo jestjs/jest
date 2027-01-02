@@ -123,20 +123,20 @@ it('does not report timeouts using unref', () => {
 });
 
 it('does not report child_process using unref', () => {
-  // The test here is basically that it exits cleanly without reporting anything (does not need `until`)
-  const {stderr} = runJest('detect-open-handles', [
+  const {exitCode, stderr} = runJest('detect-open-handles', [
     'child_process',
     '--detectOpenHandles',
   ]);
   const textAfterTest = getTextAfterTest(stderr);
 
+  expect(exitCode).toBe(0);
   expect(textAfterTest).toBe('');
 });
 
 it('does not report worker using unref', () => {
   // The test here is basically that it exits cleanly without reporting anything (does not need `until`)
   const {stderr} = runJest('detect-open-handles', [
-    'worker',
+    '__tests__/worker',
     '--detectOpenHandles',
   ]);
   const textAfterTest = getTextAfterTest(stderr);

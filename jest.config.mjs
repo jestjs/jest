@@ -6,7 +6,13 @@
  */
 
 import {createRequire} from 'node:module';
+import * as vm from 'node:vm';
 const require = createRequire(import.meta.url);
+
+// `jsdom` has ESM-only dependencies, and `require(esm)` inside the sandbox needs
+// Node 24.9+ with `--experimental-vm-modules`
+const supportsRequireEsm =
+  typeof vm.SourceTextModule?.prototype.hasAsyncGraph === 'function';
 
 /** @type {import('jest').Config} */
 export default {
@@ -26,7 +32,7 @@ export default {
   modulePathIgnorePatterns: [
     '<rootDir>/\\.claude/',
     'examples/.*',
-    'packages/.*/build',
+    'packages/.*/build/',
     'packages/.*/tsconfig.*',
     'packages/jest-runtime/src/__tests__/test_root.*',
     'packages/jest-runtime/src/__tests__/test_esm_*',
@@ -35,6 +41,7 @@ export default {
     'e2e/node-url-manual-mocks/__mocks__',
   ],
   projects: ['<rootDir>', '<rootDir>/examples/*/'],
+  setupFiles: ['<rootDir>/testSetupFile.js'],
   snapshotFormat: {
     printBasicPrototype: true,
   },
@@ -58,7 +65,7 @@ export default {
     '/e2e/run-programmatically-multiple-projects',
     '/e2e/multi-project-babel',
     '\\.snap$',
-    '/packages/.*/build',
+    '/packages/.*/build/',
     '/packages/.*/src/__tests__/setPrettyPrint.ts',
     '/packages/jest-core/src/__tests__/test_root',
     '/packages/jest-haste-map/src/__tests__/haste_impl.js',
@@ -67,10 +74,11 @@ export default {
     '/packages/jest-runtime/src/__tests__/defaultResolver.js',
     '/packages/jest-runtime/src/__tests__/module_dir/',
     '/packages/jest-runtime/src/__tests__/NODE_PATH_dir',
-    '/packages/jest-snapshot/src/__tests__/plugins',
+    '/packages/jest-snapshot/src/__tests__/plugins/',
     '/packages/jest-snapshot/src/__tests__/fixtures/',
     '/e2e/__tests__/iterator-to-null-test.ts',
     '/e2e/__tests__/tsIntegration.test.ts', // this test needs types to be build, it runs in a separate CI job through `jest.config.ts.mjs`
+    ...(supportsRequireEsm ? [] : ['/packages/jest-environment-jsdom.*/']),
   ],
   testTimeout: 70_000,
   transform: {

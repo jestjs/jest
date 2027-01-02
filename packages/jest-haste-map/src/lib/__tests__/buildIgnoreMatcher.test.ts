@@ -6,7 +6,10 @@
  */
 
 import * as path from 'node:path';
-import {buildIgnoreMatcher} from '../buildIgnoreMatcher';
+import {
+  buildDirectoryIgnoreMatcher,
+  buildIgnoreMatcher,
+} from '../buildIgnoreMatcher';
 
 const nodeModulesPath = path.join('/root', 'node_modules', 'pkg', 'index.js');
 const normalPath = path.join('/root', 'src', 'index.js');
@@ -54,5 +57,38 @@ describe('buildIgnoreMatcher', () => {
       const ignore = buildIgnoreMatcher(/node_modules/, true);
       expect(ignore(nodeModulesPath)).toBe(true);
     });
+  });
+});
+
+describe('buildDirectoryIgnoreMatcher', () => {
+  const distDirectory = path.join('/root', 'dist') + path.sep;
+
+  it('rejects a directory that the pattern matches with its separator', () => {
+    const ignoreDirectory = buildDirectoryIgnoreMatcher(/[/\\]dist[/\\]/);
+    expect(ignoreDirectory?.(distDirectory)).toBe(true);
+    expect(ignoreDirectory?.(path.join('/root', 'src') + path.sep)).toBe(false);
+  });
+
+  it.each([
+    /[/\\]dist$/,
+    /[/\\]dist\b/,
+    /[/\\]dist\B/,
+    /packages[/\\](?!keep)/,
+    /dist[/\\](?=a)/,
+  ])(
+    'has no answer for %s, which can match a directory and not its files',
+    ignorePattern => {
+      expect(buildDirectoryIgnoreMatcher(ignorePattern)).toBeUndefined();
+    },
+  );
+
+  it('reads an escaped backslash before `b` as a path separator', () => {
+    const ignoreDirectory = buildDirectoryIgnoreMatcher(/\\build\\/);
+    expect(ignoreDirectory?.(`${String.raw`C:\root\build`}\\`)).toBe(true);
+  });
+
+  it('has no answer for a function or for no pattern', () => {
+    expect(buildDirectoryIgnoreMatcher(() => true)).toBeUndefined();
+    expect(buildDirectoryIgnoreMatcher(undefined)).toBeUndefined();
   });
 });

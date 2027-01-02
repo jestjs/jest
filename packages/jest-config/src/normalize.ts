@@ -23,7 +23,6 @@ import Resolver, {
   resolveWatchPlugin,
 } from 'jest-resolve';
 import {
-  clearLine,
   globsToMatcher,
   replacePathSepForGlob,
   requireOrImportModule,
@@ -110,6 +109,42 @@ export type AllOptions = Config.ProjectConfig & Config.GlobalConfig;
 const createConfigError = (message: string) =>
   new ValidationError(ERROR, message, DOCUMENTATION_NOTE);
 
+// `jest-cli` checks the flags, but only the config knows its own `watchAll`.
+function verifyWatchAllConflicts(
+  options: Config.InitialOptions,
+  argv: Config.Argv,
+) {
+  // `watch` wins when both are set.
+  if (!options.watchAll || options.watch) {
+    return;
+  }
+
+  const source = argv.watchAll
+    ? ''
+    : `\n\n  ${chalk.bold('watchAll')} is set in the Jest config.`;
+
+  for (const key of [
+    'onlyChanged',
+    'lastCommit',
+    'changedFilesWithAncestor',
+    'changedSince',
+  ]) {
+    if (argv[key]) {
+      throw createConfigError(
+        `  Both --${key} and --watchAll were specified, but cannot be used ` +
+          'together. Try the --watch option which reruns only tests ' +
+          `related to changed files.${source}`,
+      );
+    }
+  }
+
+  if (argv.onlyFailures) {
+    throw createConfigError(
+      `  Both --onlyFailures and --watchAll were specified, only one is allowed.${source}`,
+    );
+  }
+}
+
 // we wanna avoid webpack trying to be clever
 const requireResolve = (module: string) => require.resolve(module);
 
@@ -151,17 +186,6 @@ const COVERAGE_METRICS = ['branches', 'functions', 'lines', 'statements'];
 function validateCoverageThreshold(
   coverageThreshold: NonNullable<Config.InitialOptions['coverageThreshold']>,
 ) {
-  // A preset is not checked with the other options.
-  if (
-    typeof coverageThreshold !== 'object' ||
-    Array.isArray(coverageThreshold)
-  ) {
-    throw createConfigError(
-      `  Option ${chalk.bold('coverageThreshold')} must be an object, for example:\n\n` +
-        `    ${JSON.stringify({coverageThreshold: {global: {lines: 80}}})}`,
-    );
-  }
-
   for (const [group, thresholds] of Object.entries(coverageThreshold)) {
     const groupName = chalk.bold(`coverageThreshold["${group}"]`);
 
@@ -236,6 +260,45 @@ const mergeGlobalsWithPreset = (
   }
 };
 
+const RECURSIVE_DENYLIST = [
+  'globals',
+  'moduleNameMapper',
+  'testEnvironmentOptions',
+  'transform',
+];
+
+// These add to the preset's value instead of replacing it.
+const OPTIONS_MERGED_WITH_PRESET = new Set([
+  'globals',
+  'moduleNameMapper',
+  'modulePathIgnorePatterns',
+  'setupFiles',
+  'setupFilesAfterEnv',
+  'transform',
+]);
+
+// The options that the config replaces don't matter, and only the author of the
+// preset can do something about unknown ones.
+const validatePreset = (
+  preset: Config.InitialOptions,
+  presetPath: string,
+  options: Config.InitialOptions,
+) => {
+  const usedOptions = Object.fromEntries(
+    Object.entries(omitUndefinedValues(preset)).filter(
+      ([key]) =>
+        OPTIONS_MERGED_WITH_PRESET.has(key) ||
+        options[key as keyof Config.InitialOptions] === undefined,
+    ),
+  );
+  validate(usedOptions, {
+    comment: `  This option is set by the preset ${chalk.bold(presetPath)}.\n\n${DOCUMENTATION_NOTE}`,
+    exampleConfig: VALID_CONFIG,
+    recursiveDenylist: ['coverageThreshold', ...RECURSIVE_DENYLIST],
+    unknown: () => undefined,
+  });
+};
+
 const setupPreset = async (
   options: Config.InitialOptionsWithRootDir,
   optionsPreset: string,
@@ -305,6 +368,13 @@ const setupPreset = async (
     );
   }
 
+  if (typeof preset !== 'object' || preset === null || Array.isArray(preset)) {
+    throw createConfigError(
+      `  Preset ${chalk.bold(presetPath)} must export an object with options.`,
+    );
+  }
+  validatePreset(preset, presetPath, options);
+
   if (options.setupFiles) {
     options.setupFiles = [...(preset.setupFiles || []), ...options.setupFiles];
   }
@@ -328,8 +398,8 @@ const setupPreset = async (
 };
 
 const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
-  const transform = options.transform;
-  if (transform) {
+  if (options.transform) {
+    const transform = {...options.transform};
     const customJSPattern = Object.keys(transform).find(pattern => {
       const regex = new RegExp(pattern);
       return regex.test('a.js') || regex.test('a.jsx');
@@ -347,12 +417,17 @@ const setupBabelJest = (options: Config.InitialOptionsWithRootDir) => {
       const customTransformer = transform[pattern];
       if (Array.isArray(customTransformer)) {
         if (customTransformer[0] === 'babel-jest') {
-          customTransformer[0] = require.resolve('babel-jest');
+          transform[pattern] = [
+            require.resolve('babel-jest'),
+            customTransformer[1],
+          ];
         }
       } else if (customTransformer === 'babel-jest') {
         transform[pattern] = require.resolve('babel-jest');
       }
     }
+
+    options.transform = transform;
   } else {
     options.transform = {
       [DEFAULT_JS_PATTERN]: require.resolve('babel-jest'),
@@ -525,13 +600,16 @@ const normalizeReporters = ({
             `  Module name: ${reporterPath}`,
         );
       }
-      normalizedReporterConfig[0] = reporter;
+      return [reporter, normalizedReporterConfig[1]];
     }
     return normalizedReporterConfig;
   });
 };
 
-const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
+const buildTestPathPatterns = (
+  argv: Config.Argv,
+  argsArePaths: boolean | undefined,
+): TestPathPatterns => {
   const patterns = [];
 
   if (argv._) {
@@ -544,17 +622,17 @@ const buildTestPathPatterns = (argv: Config.Argv): TestPathPatterns => {
   const testPathPatterns = new TestPathPatterns(patterns);
 
   if (!testPathPatterns.isValid()) {
-    clearLine(process.stdout);
+    // A path such as `a[.test.js` can be an invalid pattern. Jest doesn't use
+    // the patterns when it gets paths.
+    if (argsArePaths && argv._?.length > 0) {
+      return new TestPathPatterns([]);
+    }
 
-    // eslint-disable-next-line no-console
-    console.log(
-      chalk.red(
-        `  Invalid testPattern ${testPathPatterns.toPretty()} supplied. ` +
-          'Running all tests instead.',
-      ),
+    throw createConfigError(
+      `  Test path patterns must be valid regular expressions, but received: ${chalk.bold(testPathPatterns.toPretty())}\n\n` +
+        `  To use a glob, pass it to ${chalk.bold('--testMatch')}. It has to match the absolute path, so start it with ${chalk.bold('**/')} or ${chalk.bold('<rootDir>/')}.\n` +
+        '  To match special characters literally, add a backslash before them.',
     );
-
-    return new TestPathPatterns([]);
   }
 
   return testPathPatterns;
@@ -600,12 +678,14 @@ function validateExtensionsToTreatAsEsm(
     );
   }
 
-  if (extensionsToTreatAsEsm.includes('.cjs')) {
-    throw createConfigError(
-      `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
-        "'.cjs'",
-      )} which is always treated as CommonJS.`,
-    );
+  for (const commonjsExtension of ['.cjs', '.cts']) {
+    if (extensionsToTreatAsEsm.includes(commonjsExtension)) {
+      throw createConfigError(
+        `  Option: ${printConfig(extensionsToTreatAsEsm)} includes ${chalk.bold(
+          `'${commonjsExtension}'`,
+        )} which is always treated as CommonJS.`,
+      );
+    }
   }
 
   if (extensionsToTreatAsEsm.includes('.mjs')) {
@@ -627,10 +707,6 @@ export default async function normalize(
   hasDeprecationWarnings: boolean;
   options: AllOptions;
 }> {
-  // TODO: This runs before `setupPreset`, so options a preset contributes are
-  // never validated - a preset used from a project config can carry global-only
-  // options without a warning. Validating after the merge needs a way to not
-  // warn twice about the options the user spelled out here.
   const {hasDeprecationWarnings} = validate(initialOptions, {
     comment: DOCUMENTATION_NOTE,
     deprecatedConfig: DEPRECATED_CONFIG,
@@ -640,10 +716,7 @@ export default async function normalize(
       // level, there's currently no way we can deal with such config. Denying
       // it in a project config would swallow the global-only warning instead.
       ...(isProjectOptions ? [] : ['coverageThreshold']),
-      'globals',
-      'moduleNameMapper',
-      'testEnvironmentOptions',
-      'transform',
+      ...RECURSIVE_DENYLIST,
     ],
     ...(isProjectOptions && {unknown: unknownProjectOption}),
   });
@@ -656,6 +729,15 @@ export default async function normalize(
 
   if (options.preset) {
     options = await setupPreset(options, options.preset);
+  }
+
+  if (options.listTests || argv.collectTests) {
+    options.watch = false;
+    options.watchAll = false;
+  }
+
+  if (!isProjectOptions) {
+    verifyWatchAllConflicts(options, argv);
   }
 
   if (!options.setupFilesAfterEnv) {
@@ -944,7 +1026,7 @@ export default async function normalize(
       case 'testMatch': {
         const option = oldOptions[key];
         if (option == null) {
-          value = option;
+          value = key === 'testMatch' ? DEFAULT_CONFIG.testMatch : option;
           break;
         }
         const patterns = Array.isArray(option) ? option : [option];
@@ -1006,7 +1088,7 @@ export default async function normalize(
           // If Jest is invoked as `jest --bail someTestPattern` then need to
           // move the pattern from the `bail` configuration and into `argv._`
           // to be processed as an extra parameter
-          argv._.push(bail);
+          argv = {...argv, _: [...argv._, bail]};
         } else {
           value = oldOptions[key];
         }
@@ -1054,6 +1136,22 @@ export default async function normalize(
         }
         break;
       }
+      case 'openHandlesTimeout': {
+        // Node runs a timer with a longer delay after 1 ms.
+        const maxTimeout = 2 ** 31 - 1;
+        const timeout = oldOptions[key];
+        if (
+          typeof timeout !== 'number' ||
+          !(timeout >= 0 && timeout <= maxTimeout)
+        ) {
+          throw createConfigError(
+            `  Option "${chalk.bold('openHandlesTimeout')}" must be a number of milliseconds from 0 to ${maxTimeout}.`,
+          );
+        }
+
+        value = timeout;
+        break;
+      }
       case 'testTimeout': {
         if (oldOptions[key] < 0) {
           throw createConfigError(
@@ -1099,7 +1197,6 @@ export default async function normalize(
       case 'notifyMode':
       case 'onlyChanged':
       case 'onlyFailures':
-      case 'openHandlesTimeout':
       case 'outputFile':
       case 'passWithNoTests':
       case 'randomize':
@@ -1109,7 +1206,6 @@ export default async function normalize(
       case 'restoreMocks':
       case 'rootDir':
       case 'runTestsByPath':
-      case 'sandboxInjectedGlobals':
       case 'silent':
       case 'showSeed':
       case 'skipFilter':
@@ -1135,7 +1231,7 @@ export default async function normalize(
           value = stringToBytes(oldOptions[key], totalmem());
         } catch {
           throw createConfigError(
-            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
+            `  Option ${chalk.bold('workerIdleMemoryLimit')} must be a number of bytes, a share of the memory such as ${chalk.bold('0.5')} or ${chalk.bold('50%')}, or an amount with a unit such as ${chalk.bold('500MB')}, and at least ${chalk.bold('2')} bytes unless it is ${chalk.bold('0')}, but received: ${chalk.bold(prettyFormat(oldOptions[key]))}`,
           );
         }
         break;
@@ -1202,7 +1298,10 @@ export default async function normalize(
   }
 
   newOptions.nonFlagArgs = argv._?.map(arg => `${arg}`);
-  const testPathPatterns = buildTestPathPatterns(argv);
+  const testPathPatterns = buildTestPathPatterns(
+    argv,
+    newOptions.runTestsByPath || newOptions.findRelatedTests,
+  );
   newOptions.testPathPatterns = testPathPatterns;
   newOptions.json = !!argv.json;
 
@@ -1366,10 +1465,6 @@ export default async function normalize(
 
   if (!newOptions.projects) {
     newOptions.projects = [];
-  }
-
-  if (!newOptions.sandboxInjectedGlobals) {
-    newOptions.sandboxInjectedGlobals = [];
   }
 
   if (!newOptions.forceExit) {

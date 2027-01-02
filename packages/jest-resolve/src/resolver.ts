@@ -389,10 +389,9 @@ export default class Resolver {
       if (hasteModulePath) {
         // try resolving with custom resolver first to support extensions,
         // then fallback to require.resolve
-        const resolvedModule =
-          (await resolveNodeModule(hasteModulePath)) ||
-          // QUESTION: should this be async?
-          require.resolve(hasteModulePath);
+        let resolvedModule = await resolveNodeModule(hasteModulePath);
+        // QUESTION: should this be async?
+        resolvedModule ||= require.resolve(hasteModulePath);
         this._moduleNameCache.set(key, resolvedModule);
         return resolvedModule;
       }
@@ -498,14 +497,18 @@ export default class Resolver {
     options?: ResolveModuleConfig,
   ): Promise<string> {
     const dirname = path.dirname(from);
-    const module =
-      (await this.resolveStubModuleNameAsync(from, moduleName, options)) ||
-      (await this.resolveModuleFromDirIfExistsAsync(
-        dirname,
-        moduleName,
-        options,
-      ));
+    const stubModule = await this.resolveStubModuleNameAsync(
+      from,
+      moduleName,
+      options,
+    );
+    if (stubModule) return stubModule;
 
+    const module = await this.resolveModuleFromDirIfExistsAsync(
+      dirname,
+      moduleName,
+      options,
+    );
     if (module) return module;
 
     // 5. Throw an error if the module could not be found. `resolve` only
@@ -934,10 +937,11 @@ export default class Resolver {
     moduleName: string,
     options: Pick<ResolveModuleConfig, 'conditions'>,
   ): Promise<boolean> {
-    return !!(
-      this.getModule(moduleName) ||
-      (await this.getMockModuleAsync(from, moduleName, options))
-    );
+    if (this.getModule(moduleName)) {
+      return true;
+    }
+    const mockModule = await this.getMockModuleAsync(from, moduleName, options);
+    return !!mockModule;
   }
 
   private _getMappedModuleNameCache(): Map<string, string> {
@@ -1066,17 +1070,16 @@ export default class Resolver {
         for (const possibleModuleName of possibleModuleNames) {
           const updatedName = mapModuleName(possibleModuleName);
 
-          module =
-            this.getModule(updatedName) ||
-            (await Resolver.findNodeModuleAsync(updatedName, {
-              basedir: dirname,
-              conditions: options?.conditions,
-              extensions,
-              moduleDirectory,
-              paths,
-              resolver,
-              rootDir: this._options.rootDir,
-            }));
+          module = this.getModule(updatedName);
+          module ||= await Resolver.findNodeModuleAsync(updatedName, {
+            basedir: dirname,
+            conditions: options?.conditions,
+            extensions,
+            moduleDirectory,
+            paths,
+            resolver,
+            rootDir: this._options.rootDir,
+          });
 
           if (module) {
             break;

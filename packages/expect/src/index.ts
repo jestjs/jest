@@ -29,10 +29,12 @@ import {
 import extractExpectedAssertionsErrors from './extractExpectedAssertionsErrors';
 import {
   INTERNAL_MATCHER_FLAG,
+  TORN_DOWN_MESSAGE,
   addCustomEqualityTesters,
   getCustomEqualityTesters,
   getMatchers,
   getState,
+  isTornDown,
   setMatchers,
   setState,
 } from './jestMatchersObject';
@@ -103,17 +105,31 @@ const getPromiseMatcher = (name: string, matcher: RawMatcherFn) => {
   return null;
 };
 
+// Returns a function that goes through the current matchers. It keeps them, since
+// `expect.extend` can replace one before a modifier is used. This runs on every
+// `expect()` call, where a copy of the object or a list of entries is slower.
+const createMatcherLoop = () => {
+  const allMatchers = getMatchers();
+  const names = Object.keys(allMatchers);
+  const matchers: Array<RawMatcherFn> = [];
+  let count = 0;
+  for (const name of names) {
+    // Not `push`, since a test can check the calls of a spy on it.
+    matchers[count++] = allMatchers[name];
+  }
+
+  return (callback: (name: string, matcher: RawMatcherFn) => void) => {
+    let i = 0;
+    for (const name of names) {
+      callback(name, matchers[i++]);
+    }
+  };
+};
+
 export const expect: Expect = (actual: any, ...rest: Array<any>) => {
   if (rest.length > 0) {
     throw new Error('Expect takes at most one argument.');
   }
-
-  const allMatchers = getMatchers();
-  const expectation: any = {
-    not: {},
-    rejects: {not: {}},
-    resolves: {not: {}},
-  };
 
   // `.resolves` and `.rejects` report a promise that settles the wrong way from
   // here. Primitives are never promises, so skip capturing a stack for them.
@@ -123,46 +139,117 @@ export const expect: Expect = (actual: any, ...rest: Array<any>) => {
       ? new JestAssertionError()
       : undefined;
 
-  // `Object.entries` is slow on objects without a prototype, and this runs on every `expect()` call
-  // eslint-disable-next-line unicorn/prefer-object-iterable-methods
-  for (const name of Object.keys(allMatchers)) {
-    const matcher = allMatchers[name];
-    const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
+  const forEachMatcher = createMatcherLoop();
+
+  const createPromiseMatchers = (makeMatcher: typeof makeResolveMatcher) =>
+    // With its own `not`, since a test can add one to `Object.prototype`.
+    createLazily({not: undefined}, matchers => {
+      matchers.not = {};
+      forEachMatcher((name, matcher) => {
+        const promiseMatcher = getPromiseMatcher(name, matcher) || matcher;
+        matchers[name] = makeMatcher(name, promiseMatcher, false, actual, err);
+        matchers.not[name] = makeMatcher(
+          name,
+          promiseMatcher,
+          true,
+          actual,
+          err,
+        );
+      });
+    });
+
+  const expectation: any = {
+    not: createLazily({}, matchers => {
+      forEachMatcher((name, matcher) => {
+        matchers[name] = makeThrowingMatcher(matcher, true, '', actual);
+      });
+    }),
+    rejects: createPromiseMatchers(makeRejectMatcher),
+    resolves: createPromiseMatchers(makeResolveMatcher),
+  };
+
+  forEachMatcher((name, matcher) => {
     expectation[name] = makeThrowingMatcher(matcher, false, '', actual);
-    expectation.not[name] = makeThrowingMatcher(matcher, true, '', actual);
-
-    expectation.resolves[name] = makeResolveMatcher(
-      name,
-      promiseMatcher,
-      false,
-      actual,
-      err,
-    );
-    expectation.resolves.not[name] = makeResolveMatcher(
-      name,
-      promiseMatcher,
-      true,
-      actual,
-      err,
-    );
-
-    expectation.rejects[name] = makeRejectMatcher(
-      name,
-      promiseMatcher,
-      false,
-      actual,
-      err,
-    );
-    expectation.rejects.not[name] = makeRejectMatcher(
-      name,
-      promiseMatcher,
-      true,
-      actual,
-      err,
-    );
-  }
+  });
 
   return expectation;
+};
+
+// The handler of a proxy that fills its target when something first uses it.
+// Looking up a trap fills the target. There is never a trap to return, so the
+// target itself then handles the operation, like without a proxy.
+class LazyHandler {
+  private _fill: ((target: any) => void) | undefined;
+  private readonly _target: object;
+
+  constructor(target: object, fill: (target: any) => void) {
+    this._target = target;
+    this._fill = fill;
+  }
+
+  private _fillOnce(): undefined {
+    const fill = this._fill;
+    this._fill = undefined;
+    fill?.(this._target);
+  }
+
+  get defineProperty() {
+    return this._fillOnce();
+  }
+  get deleteProperty() {
+    return this._fillOnce();
+  }
+  get get() {
+    return this._fillOnce();
+  }
+  get getOwnPropertyDescriptor() {
+    return this._fillOnce();
+  }
+  get has() {
+    return this._fillOnce();
+  }
+  get ownKeys() {
+    return this._fillOnce();
+  }
+  get preventExtensions() {
+    return this._fillOnce();
+  }
+  get setPrototypeOf() {
+    return this._fillOnce();
+  }
+}
+
+// Otherwise a property that a test adds to `Object.prototype` could be a trap.
+Object.setPrototypeOf(LazyHandler.prototype, null);
+
+// Kept, since a test can replace the global. A setup file that runs before this
+// module loads can too. Unlike mocks and polyfills, the native one has no
+// `prototype`. Neither do arrow functions, but those can't be constructed.
+const getNativeProxy = (): ProxyConstructor | undefined => {
+  const {Proxy} = globalThis as {
+    Proxy: ProxyConstructor & {prototype?: unknown};
+  };
+  try {
+    return Proxy.prototype === undefined && new Proxy({}, {})
+      ? Proxy
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+const NativeProxy = getNativeProxy();
+
+// `expect()` creates every matcher on each call, but few calls use a modifier,
+// so the matchers of the modifiers are only created on first use. A getter for
+// each modifier would not work as well: one that all expectations share can't
+// find its expectation behind a proxy, and one per expectation gives each its
+// own hidden class in V8, which uses a lot of memory.
+const createLazily = (target: object, fill: (target: any) => void) => {
+  if (NativeProxy) {
+    return new NativeProxy(target, new LazyHandler(target, fill));
+  }
+  fill(target);
+  return target;
 };
 
 const getMessage = (message?: () => string) =>
@@ -292,6 +379,16 @@ const makeRejectMatcher =
     );
   };
 
+// Once a promise settles, the stack has none of the user's code. The error that
+// was created earlier does.
+const throwIfTornDown = (earlierError: JestAssertionError | undefined) => {
+  if (!earlierError || !isTornDown()) {
+    return;
+  }
+  earlierError.message = TORN_DOWN_MESSAGE;
+  throw earlierError;
+};
+
 const makeThrowingMatcher = (
   matcher: RawMatcherFn,
   isNot: boolean,
@@ -300,6 +397,8 @@ const makeThrowingMatcher = (
   err?: JestAssertionError,
 ): ThrowingMatcherFn =>
   function throwingMatcher(...args): any {
+    throwIfTornDown(err);
+
     let throws = true;
 
     const matcherUtilsThing: MatcherUtils = {
@@ -396,7 +495,11 @@ const makeThrowingMatcher = (
         }
 
         return potentialResult
-          .then(aResult => processResult(aResult, asyncError))
+          .then(aResult => {
+            // After `.resolves` or `.rejects`, only `err` has the user's code.
+            throwIfTornDown(err ?? asyncError);
+            return processResult(aResult, asyncError);
+          })
           .catch(handleError);
       }
       return processResult(potentialResult);

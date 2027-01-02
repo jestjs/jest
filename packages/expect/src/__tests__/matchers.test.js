@@ -378,6 +378,15 @@ describe('.toStrictEqual()', () => {
     expect([, , , 1, , ,]).not.toStrictEqual([, , , 1, undefined, ,]);
   });
 
+  it('ignores the insertion order of named array properties', () => {
+    const received = Object.assign([1], {a: 2, b: 3});
+    const expected = Object.assign([1], {b: 3}, {a: 2});
+
+    jestExpect(received).toStrictEqual(expected);
+    expected.b = 4;
+    jestExpect(received).not.toStrictEqual(expected);
+  });
+
   it('passes when comparing same type', () => {
     expect({
       test: new TestClassA(1, 2),
@@ -1044,6 +1053,130 @@ describe('.toEqual()', () => {
     expect(actual).toEqual({x: 3});
   });
 
+  test('compares the bytes of ArrayBuffers and DataViews', () => {
+    jestExpect(Uint8Array.from([1, 2]).buffer).not.toEqual(
+      Uint8Array.from([3, 4]).buffer,
+    );
+    jestExpect(Uint8Array.from([1]).buffer).not.toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect({body: Uint8Array.from([1]).buffer}).not.toEqual({
+      body: Uint8Array.from([2]).buffer,
+    });
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).not.toEqual(
+      new DataView(Uint8Array.from([2]).buffer),
+    );
+    jestExpect(Uint8Array.from([1, 2]).buffer).toEqual(
+      Uint8Array.from([1, 2]).buffer,
+    );
+    jestExpect(new DataView(Uint8Array.from([1]).buffer)).toEqual(
+      new DataView(Uint8Array.from([1]).buffer),
+    );
+  });
+
+  test('compares a DataView by the bytes it views', () => {
+    const {buffer} = Uint8Array.from([1, 2, 3, 4]);
+    jestExpect(new DataView(buffer, 0, 2)).not.toEqual(
+      new DataView(buffer, 2, 2),
+    );
+    jestExpect(new DataView(buffer, 2, 2)).toEqual(
+      new DataView(Uint8Array.from([3, 4]).buffer),
+    );
+  });
+
+  test('compares properties added to binary data', () => {
+    const buffer = new ArrayBuffer(2);
+    buffer.tag = 'a';
+    const sameBuffer = new ArrayBuffer(2);
+    sameBuffer.tag = 'a';
+
+    jestExpect(buffer).not.toEqual(new ArrayBuffer(2));
+    jestExpect(new ArrayBuffer(2)).not.toEqual(buffer);
+    jestExpect(buffer).toEqual(sameBuffer);
+
+    const view = new DataView(new ArrayBuffer(2));
+    view.tag = 'a';
+
+    jestExpect(view).not.toEqual(new DataView(new ArrayBuffer(2)));
+  });
+
+  test('compares detached buffers without reading their bytes', () => {
+    const detached = new ArrayBuffer(8);
+    detached.transfer();
+    const otherDetached = new ArrayBuffer(4);
+    otherDetached.transfer();
+
+    jestExpect(detached).toEqual(otherDetached);
+    jestExpect(detached).not.toEqual(new ArrayBuffer(8));
+    jestExpect(new ArrayBuffer(8)).not.toEqual(detached);
+    // `toStrictEqual` compares them with `arrayBufferEquality`
+    jestExpect(detached).toStrictEqual(otherDetached);
+    jestExpect(detached).not.toStrictEqual(new ArrayBuffer(0));
+
+    const detachedView = new DataView(new ArrayBuffer(4));
+    detachedView.buffer.transfer();
+    const otherDetachedView = new DataView(new ArrayBuffer(4));
+    otherDetachedView.buffer.transfer();
+
+    jestExpect(detachedView).toEqual(otherDetachedView);
+    jestExpect(detachedView).not.toEqual(new DataView(new ArrayBuffer(4)));
+  });
+
+  test('compares a value that only carries a binary tag by its keys', () => {
+    // `Object.prototype.toString` reads `Symbol.toStringTag`, so any object can
+    // call itself binary data while holding no bytes to compare.
+    const view = {[Symbol.toStringTag]: 'DataView'};
+
+    jestExpect(view).toEqual({[Symbol.toStringTag]: 'DataView'});
+    jestExpect(view).not.toEqual({[Symbol.toStringTag]: 'DataView', a: 1});
+
+    class FakeBuffer {
+      get [Symbol.toStringTag]() {
+        return 'ArrayBuffer';
+      }
+    }
+    const one = new FakeBuffer();
+    one.a = 1;
+    const other = new FakeBuffer();
+    other.a = 1;
+
+    jestExpect(one).toEqual(other);
+    jestExpect(one).toStrictEqual(other);
+
+    other.a = 2;
+
+    jestExpect(one).not.toEqual(other);
+    jestExpect(one).not.toStrictEqual(other);
+  });
+
+  test('compares a view that no longer fits its buffer by its keys', () => {
+    // Shrinking a resizable buffer below a view leaves that view with no bytes
+    // to read at all.
+    const shrunk = make => {
+      const buffer = new ArrayBuffer(8, {maxByteLength: 8});
+      const view = make(buffer);
+      buffer.resize(2);
+      return view;
+    };
+    const dataView = () => shrunk(buffer => new DataView(buffer, 4, 4));
+    const typedArray = () => shrunk(buffer => new Uint8Array(buffer, 4, 4));
+
+    jestExpect(dataView()).toEqual(dataView());
+    jestExpect(dataView()).not.toEqual(new DataView(new ArrayBuffer(4)));
+    jestExpect(typedArray()).toEqual(typedArray());
+    jestExpect(typedArray()).toStrictEqual(typedArray());
+  });
+
+  test('shows the bytes of SharedArrayBuffers that differ', () => {
+    const one = new SharedArrayBuffer(2);
+    new Uint8Array(one).set([1, 2]);
+    const other = new SharedArrayBuffer(2);
+    new Uint8Array(other).set([3, 4]);
+
+    jestExpect(one).not.toEqual(other);
+    expect(() => jestExpect(one).toEqual(other)).toThrowErrorMatchingSnapshot();
+  });
+
   test('objectContaining sample can be used multiple times', () => {
     // This mimics what happens when there are multiple calls to a function:
     //   expect(mockFn).toHaveBeenCalledWith(expect.objectContaining(...))
@@ -1660,6 +1793,19 @@ describe('.toContain(), .toContainEqual()', () => {
       jestExpect('false').toContain(false),
     ).toThrowErrorMatchingSnapshot();
     expect(() => jestExpect('1').toContain(BigInt(1))).toThrow('toContain');
+  });
+
+  test('error cases for a received value that is not iterable', () => {
+    expect(() =>
+      jestExpect({a: 1}).toContain('a'),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() => jestExpect(1).not.toContain(1)).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect({a: 1}).toContainEqual({a: 1}),
+    ).toThrowErrorMatchingSnapshot();
+    expect(() =>
+      jestExpect(true).not.toContainEqual(true),
+    ).toThrowErrorMatchingSnapshot();
   });
 
   for (const [list, v] of [
@@ -2440,6 +2586,52 @@ describe('toMatchObject()', () => {
       a: runInContext('/bar/', context),
     });
     jestExpect({a: /foo/}).toMatchObject({a: runInContext('/foo/', context)});
+  });
+
+  it('compares the bytes of binary data', () => {
+    jestExpect({body: Uint8Array.from([1, 2, 3])}).not.toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2])}).not.toMatchObject({
+      body: Int8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).not.toMatchObject({
+      body: Uint8Array.from([3, 4]).buffer,
+    });
+    jestExpect({
+      body: new DataView(Uint8Array.from([1]).buffer),
+    }).not.toMatchObject({body: new DataView(Uint8Array.from([2]).buffer)});
+    jestExpect({body: Uint8Array.from([1, 2]), status: 200}).toMatchObject({
+      body: Uint8Array.from([1, 2]),
+    });
+    jestExpect({body: Uint8Array.from([1, 2]).buffer}).toMatchObject({
+      body: Uint8Array.from([1, 2]).buffer,
+    });
+  });
+
+  it('does not report binary data that matches as a difference', () => {
+    expect(() =>
+      jestExpect({body: Buffer.from([1, 2]), status: 200}).toMatchObject({
+        body: Uint8Array.from([1, 2]),
+        status: 404,
+      }),
+    ).toThrowErrorMatchingSnapshot();
+  });
+
+  it('does not report binary data a partial expected value matches', () => {
+    // Binary data still matches a description of its properties, which the
+    // diff trims to the properties the expected value picks.
+    expect(() =>
+      jestExpect({body: Uint8Array.from([1, 2]), status: 200}).toMatchObject({
+        body: {length: 2},
+        status: 404,
+      }),
+    ).toThrowErrorMatchingSnapshot();
+  });
+
+  it('ignores extra non-index properties of arrays', () => {
+    jestExpect({a: /a/.exec('ab')}).toMatchObject({a: ['a']});
+    jestExpect({a: /a/.exec('ab')}).not.toMatchObject({a: ['b']});
   });
 
   it('toMatchObject ignores symbol key properties', () => {

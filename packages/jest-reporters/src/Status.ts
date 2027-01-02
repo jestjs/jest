@@ -48,9 +48,12 @@ class CurrentTestList {
     }
   }
 
-  delete(testPath: string) {
+  delete(testPath: string, config: Config.ProjectConfig) {
     const record = this._array.find(
-      record => record !== null && record.testPath === testPath,
+      record =>
+        record !== null &&
+        record.testPath === testPath &&
+        record.config === config,
     );
     this._array[this._array.indexOf(record || null)] = null;
   }
@@ -141,7 +144,7 @@ export default class Status {
   ): void {
     const {testFilePath} = testResult;
     this._aggregatedResults = aggregatedResults;
-    this._currentTests.delete(testFilePath);
+    this._currentTests.delete(testFilePath, _config);
     this._currentTestCases = this._currentTestCases.filter(({test}) => {
       if (_config !== test.context.config) {
         return true;

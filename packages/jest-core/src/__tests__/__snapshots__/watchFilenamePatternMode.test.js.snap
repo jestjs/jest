@@ -90,6 +90,8 @@ exports[`Watch mode flows Pressing "P" enters pattern mode 8`] = `
 
 exports[`Watch mode flows Pressing "P" enters pattern mode 9`] = `
 Object {
+  "findRelatedTests": false,
+  "nonFlagArgs": Array [],
   "onlyChanged": false,
   "passWithNoTests": true,
   "rootDir": "",

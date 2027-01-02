@@ -13,7 +13,7 @@ import type {
   TemplateLiteral,
   TraversalAncestors,
 } from '@babel/types';
-import * as fs from 'graceful-fs';
+import {readFileSync} from 'graceful-fs';
 import {escapeBacktickString, normalizeNewlines} from '@jest/snapshot-utils';
 import {
   type OptionsReceived as PrettyFormatOptions,
@@ -83,10 +83,9 @@ export const minify = (val: unknown): string =>
 export const deserializeString = (stringified: string): string =>
   stringified.slice(1, -1).replaceAll(/\\("|\\)/g, '$1');
 
-const isAnyOrAnything = (input: object) =>
+const isAsymmetricMatcher = (input: object) =>
   '$$typeof' in input &&
-  input.$$typeof === Symbol.for('jest.asymmetricMatcher') &&
-  ['Any', 'Anything'].includes(input.constructor.name);
+  input.$$typeof === Symbol.for('jest.asymmetricMatcher');
 
 const deepMergeArray = (target: Array<any>, source: Array<any>) => {
   const mergedOutput = [...target];
@@ -96,10 +95,11 @@ const deepMergeArray = (target: Array<any>, source: Array<any>) => {
 
     if (Array.isArray(target[index]) && Array.isArray(sourceElement)) {
       mergedOutput[index] = deepMergeArray(target[index], sourceElement);
-    } else if (isObject(targetElement) && !isAnyOrAnything(sourceElement)) {
+    } else if (isObject(targetElement) && !isAsymmetricMatcher(sourceElement)) {
       mergedOutput[index] = deepMerge(target[index], sourceElement);
     } else {
-      // Source does not exist in target or target is primitive and cannot be deep merged
+      // Source does not exist in target, target is primitive and cannot be deep merged,
+      // or source is an asymmetric matcher, which replaces the target even if it is an object
       mergedOutput[index] = sourceElement;
     }
   }
@@ -170,6 +170,11 @@ const indent = (
     .join('\n');
 };
 
+// The last line of a new snapshot is empty. Jest 30 indented snapshots by 1 space
+// if the Prettier config had no `tabWidth`, which `indent` doesn't recognize.
+const isIndented = (snapshot: string, startColumn: number) =>
+  startColumn > 0 && snapshot.endsWith(`\n${' '.repeat(startColumn)}`);
+
 // Loading babel costs well over a hundred modules, and only writing inline
 // snapshots needs it, so defer it until the first snapshot is processed.
 function loadBabel() {
@@ -223,7 +228,7 @@ export const processInlineSnapshotsWithBabel = (
   sourceFileWithSnapshots: string;
 } => {
   const {generate, parseSync} = getBabel();
-  const sourceFile = fs.readFileSync(sourceFilePath, 'utf8');
+  const sourceFile = readFileSync(sourceFilePath, 'utf8');
 
   // TypeScript projects may not have a babel config; make sure they can be parsed anyway.
   const presets = [require.resolve('babel-preset-current-node-syntax')];
@@ -310,12 +315,10 @@ export const processInlineSnapshotsWithBabel = (
 
 export const processPrettierAst = (
   ast: File,
-  options: Record<string, any> | null,
+  options: {tabWidth: number; useTabs?: boolean},
   snapshotMatcherNames: Array<string>,
-  keepNode?: boolean,
 ): void => {
-  const {isAwaitExpression, templateElement, templateLiteral, traverse} =
-    getBabel();
+  const {isAwaitExpression, traverse} = getBabel();
   traverse(ast, (node: Node, ancestors: TraversalAncestors) => {
     if (node.type !== 'CallExpression') return;
 
@@ -350,32 +353,19 @@ export const processPrettierAst = (
         ? parent.loc.start.column
         : callee.loc.start.column;
 
-    const useSpaces = !options?.useTabs;
+    if (isIndented(snapshot, startColumn)) {
+      return;
+    }
+
+    const useSpaces = !options.useTabs;
     snapshot = indent(
       snapshot,
-      Math.ceil(
-        startColumn /
-          (useSpaces
-            ? (options?.tabWidth ?? 1)
-            : // Each tab is 2 characters.
-              2),
-      ),
-      useSpaces ? ' '.repeat(options?.tabWidth ?? 1) : '\t',
+      // Each tab is 2 characters.
+      Math.ceil(startColumn / (useSpaces ? options.tabWidth : 2)),
+      useSpaces ? ' '.repeat(options.tabWidth) : '\t',
     );
 
-    if (keepNode) {
-      (args[snapshotIndex!] as TemplateLiteral).quasis[0].value.raw = snapshot;
-    } else {
-      const replacementNode = templateLiteral(
-        [
-          templateElement({
-            raw: snapshot,
-          }),
-        ],
-        [],
-      );
-      args[snapshotIndex!] = replacementNode;
-    }
+    (args[snapshotIndex!] as TemplateLiteral).quasis[0].value.raw = snapshot;
   });
 };
 

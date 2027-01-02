@@ -83,6 +83,15 @@ type WorklistEntry = {
   modulePath: string;
 };
 
+type ActiveSyncWalk = {
+  registry: Map<string, JestModule>;
+  keys: Set<string>;
+  rootKey: string;
+  scratch: Map<string, ScratchEntry>;
+  activeCjsKey: string | null;
+  cjsAncestors: Set<string> | null;
+};
+
 // Work discovered during resolution whose build executes user code, deferred
 // until the whole graph has resolved - Node reports resolution and
 // import-attribute errors before executing anything. A CJS dep executes its
@@ -349,16 +358,15 @@ export class EsmLoader {
   // placeholder mock. See `mockDecisionServable`.
   private generatingMockDepth = 0;
   // Every cacheKey popped by a sync walk that is still on the stack. Walks
-  // nest (a CJS body executing mid-walk can require() an unrelated ESM root),
-  // so this is a stack of one entry per walk rather than a single Set. Each
-  // walk records the registry it ran against: an isolation overlay or an
-  // automock scratch registry is a separate instance space, so a key match
-  // across registries is a fresh build, not a cycle.
-  private readonly activeSyncWalks: Array<{
-    registry: Map<string, JestModule>;
-    keys: Set<string>;
-    rootKey: string;
-  }> = [];
+  // nest (a CJS body executing mid-walk can require() an unrelated or sibling
+  // ESM module), so this is a stack of one entry per walk rather than a single
+  // Set. While a walk is executing a CJS dependency, `activeCjsKey` records
+  // which dep is running and `cjsAncestors` lazily caches the modules that
+  // transitively import it so non-ancestor siblings in the same graph can be
+  // require()d and adopted. Each walk records the registry it ran against: an
+  // isolation overlay or an automock scratch registry is a separate instance
+  // space, so a key match across registries is a fresh build, not a cycle.
+  private readonly activeSyncWalks: Array<ActiveSyncWalk> = [];
   // Used only by the legacy async path; deletable when min-Node ≥ v24.9
   // (delete the block at the bottom of this file too - eslint/tsc will
   // surface anything else that becomes unused).
@@ -654,23 +662,21 @@ export class EsmLoader {
       // `'unlinked'` / `'linking'` / `'evaluating'`. When the key belongs to
       // a walk still on the stack this is a require() of a module whose own
       // evaluation is in progress - a cycle, not a concurrent import().
-      if (
-        mode === 'sync-required' &&
-        this.isReEnteringActiveWalk(rootKey, registry)
-      ) {
+      if (mode === 'sync-required' && this.isInActiveWalk(rootKey, registry)) {
         throw makeRequireCycleError(canonicalRootPath, requiredFrom);
       }
       return LOAD_ASYNC;
     }
 
-    // A require() re-entering a graph that is still being walked would build
-    // and evaluate a second copy of every uncommitted module (scratch entries
-    // reach the registry only after the root instantiates). Node throws
-    // ERR_REQUIRE_CYCLE_MODULE here; a dynamic import() of the same shape is
-    // a legal ESM cycle, so `'sync-preferred'` is exempt.
+    // A require() targeting an ancestor of the currently executing CJS dep (or
+    // any uncommitted module when a mock factory calls require()) is a cycle;
+    // Node throws ERR_REQUIRE_CYCLE_MODULE here. A non-ancestor sibling is
+    // allowed to run its own nested walk and commit to the registry, after
+    // which the outer walk adopts the committed instance. A dynamic import()
+    // of the same shape is a legal ESM cycle, so `'sync-preferred'` is exempt.
     if (
       mode === 'sync-required' &&
-      this.isReEnteringActiveWalk(rootKey, registry)
+      this.isRequireRootBlocked(rootKey, registry)
     ) {
       throw makeRequireCycleError(canonicalRootPath, requiredFrom);
     }
@@ -684,7 +690,14 @@ export class EsmLoader {
     ];
 
     const activeWalk = new Set<string>();
-    this.activeSyncWalks.push({keys: activeWalk, registry, rootKey});
+    this.activeSyncWalks.push({
+      activeCjsKey: null,
+      cjsAncestors: null,
+      keys: activeWalk,
+      registry,
+      rootKey,
+      scratch,
+    });
     try {
       const root = this.walkGraphSync({
         activeWalk,
@@ -728,27 +741,91 @@ export class EsmLoader {
     return {cacheKey: fileCacheKey(rootPath, rootSuffix), modulePath: rootPath};
   }
 
-  private isReEnteringActiveWalk(
-    rootKey: string,
+  private isInActiveWalk(
+    cacheKey: string,
     registry: Map<string, JestModule>,
   ): boolean {
     return this.activeSyncWalks.some(
-      walk => walk.registry === registry && walk.keys.has(rootKey),
+      walk => walk.registry === registry && walk.keys.has(cacheKey),
     );
   }
 
-  // An ancestor walk's root maps to a module Node would report as
-  // `'evaluating'` when a mid-walk require()'s graph reaches back to it -
-  // Node throws ERR_REQUIRE_CYCLE_MODULE there. The current walk (the last
-  // stack entry) is excluded: a dep matching its own root is a static ESM
+  private getCjsAncestors(walk: ActiveSyncWalk): Set<string> {
+    walk.cjsAncestors ??= this.collectAncestors(
+      walk.activeCjsKey!,
+      walk.scratch,
+    );
+    return walk.cjsAncestors;
+  }
+
+  private isRequireRootBlocked(
+    rootKey: string,
+    registry: Map<string, JestModule>,
+  ): boolean {
+    return this.activeSyncWalks.some(walk => {
+      if (walk.registry !== registry) return false;
+      if (walk.activeCjsKey !== null) {
+        return this.getCjsAncestors(walk).has(rootKey);
+      }
+      return walk.keys.has(rootKey);
+    });
+  }
+
+  // An outer walk's blocked modules (the ancestors of its executing CJS dep,
+  // or its root and any currently evaluating module) map to modules Node would
+  // report as `'evaluating'` when a mid-walk require()'s graph reaches back to
+  // them - Node throws ERR_REQUIRE_CYCLE_MODULE there. The current walk (the
+  // last stack entry) is excluded: a dep matching its own root is a static ESM
   // cycle, which is legal.
-  private isAncestorWalkRoot(
+  private isDepBlockedByOuterWalk(
     cacheKey: string,
     registry: ModuleRegistry | Map<string, JestModule>,
   ): boolean {
-    return this.activeSyncWalks
-      .slice(0, -1)
-      .some(walk => walk.registry === registry && walk.rootKey === cacheKey);
+    return this.activeSyncWalks.slice(0, -1).some(walk => {
+      if (walk.registry !== registry) return false;
+      if (walk.activeCjsKey !== null) {
+        return this.getCjsAncestors(walk).has(cacheKey);
+      }
+      if (walk.rootKey === cacheKey) return true;
+      const cached = registry.get(cacheKey) as JestModule | undefined;
+      return (
+        cached !== undefined &&
+        !(cached instanceof Promise) &&
+        cached.status === 'evaluating' &&
+        walk.keys.has(cacheKey)
+      );
+    });
+  }
+
+  private collectAncestors(
+    targetKey: string,
+    scratch: Map<string, ScratchEntry>,
+  ): Set<string> {
+    const reverseDeps = new Map<string, Array<string>>();
+    for (const entry of scratch.values()) {
+      if (entry.kind !== 'source') continue;
+      for (const depKey of entry.deps) {
+        let parents = reverseDeps.get(depKey);
+        if (!parents) {
+          parents = [];
+          reverseDeps.set(depKey, parents);
+        }
+        parents.push(entry.cacheKey);
+      }
+    }
+    const ancestors = new Set<string>([targetKey]);
+    const stack = [targetKey];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      const parents = reverseDeps.get(current);
+      if (!parents) continue;
+      for (const parent of parents) {
+        if (ancestors.has(parent)) continue;
+        ancestors.add(parent);
+        stack.push(parent);
+      }
+    }
+    return ancestors;
   }
 
   // A require() fired from a CJS body executing mid-walk can run a nested
@@ -872,6 +949,8 @@ export class EsmLoader {
           confirmedCjsBuildsAreSorted = true;
         }
         const pending = confirmedCjsBuilds.shift()!;
+        const currentWalk = this.activeSyncWalks.at(-1)!;
+        currentWalk.activeCjsKey = pending.cacheKey;
         try {
           const committed = this.tryCommitSynthetic(
             pending.cacheKey,
@@ -897,6 +976,9 @@ export class EsmLoader {
             cacheKey: pending.cacheKey,
             modulePath: pending.modulePath,
           });
+        } finally {
+          currentWalk.activeCjsKey = null;
+          currentWalk.cjsAncestors = null;
         }
         continue;
       }
@@ -1411,7 +1493,7 @@ export class EsmLoader {
     const cacheKey = fileCacheKey(resolved, suffix);
     if (
       mode === 'sync-required' &&
-      this.isAncestorWalkRoot(cacheKey, registry)
+      this.isDepBlockedByOuterWalk(cacheKey, registry)
     ) {
       throw makeRequireCycleError(resolved, referencingIdentifier);
     }

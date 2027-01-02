@@ -10,7 +10,7 @@
 
 import * as util from 'util';
 import {type Context, createContext, runInContext, runInNewContext} from 'vm';
-import {ModuleMocker, fn, mocked, spyOn} from '../';
+import {type Mock, ModuleMocker, fn, mocked, spyOn} from '../';
 
 describe('moduleMocker', () => {
   let moduleMocker: ModuleMocker;
@@ -1123,6 +1123,94 @@ describe('moduleMocker', () => {
     });
   });
 
+  describe('mockReset', () => {
+    it.each([
+      ['mockReset', (fn: Mock) => fn.mockReset()],
+      ['resetAllMocks', () => moduleMocker.resetAllMocks()],
+      ['mockRestore', (fn: Mock) => fn.mockRestore()],
+    ])('%s returns to the implementation given to fn()', (_, reset) => {
+      const implementation = () => 'initial';
+      const fn = moduleMocker.fn(implementation);
+
+      // Twice, since a reset must not use up the initial implementation.
+      for (const value of ['first', 'second']) {
+        fn.mockReturnValue(value);
+        expect(fn()).toBe(value);
+
+        reset(fn);
+
+        expect(fn.mock.calls).toHaveLength(0);
+        expect(fn.getMockImplementation()).toBe(implementation);
+        expect(fn()).toBe('initial');
+      }
+    });
+
+    it('returns undefined after a reset without an initial implementation', () => {
+      const fn = moduleMocker.fn().mockReturnValue('later');
+
+      fn.mockReset();
+
+      expect(fn.getMockImplementation()).toBeUndefined();
+      expect(fn()).toBeUndefined();
+    });
+
+    it('drops queued implementations', () => {
+      const fn = moduleMocker.fn(() => 'initial').mockReturnValueOnce('queued');
+
+      fn.mockReset();
+
+      expect(fn()).toBe('initial');
+    });
+
+    it('returns to the implementation given to fn() inside withImplementation', () => {
+      const fn = moduleMocker.fn(() => 'initial');
+
+      fn.withImplementation(
+        () => 'temporary',
+        () => {
+          expect(fn()).toBe('temporary');
+          fn.mockReset();
+          expect(fn()).toBe('initial');
+        },
+      );
+
+      expect(fn()).toBe('initial');
+    });
+
+    it('keeps the implementation of a constructor', () => {
+      const Foo = moduleMocker.fn(function (this: any) {
+        this.value = 'initial';
+      });
+
+      Foo.mockImplementation(() => {});
+      Foo.mockReset();
+
+      // @ts-expect-error: a function without a construct signature
+      expect(new Foo().value).toBe('initial');
+    });
+
+    it('returns to the implementation a mock had when it was automocked', () => {
+      const metadata = moduleMocker.getMetadata({
+        foo: moduleMocker.fn(() => 'initial'),
+      })!;
+      const mock = moduleMocker.generateFromMetadata(metadata);
+
+      mock.foo.mockReturnValue('later');
+      mock.foo.mockReset();
+
+      expect(mock.foo()).toBe('initial');
+    });
+
+    it('calls the original function through a spy that was restored', () => {
+      const obj = {method: () => 'original'};
+      const spy = moduleMocker.spyOn(obj, 'method').mockReturnValue('mocked');
+
+      spy.mockRestore();
+
+      expect(spy()).toBe('original');
+    });
+  });
+
   describe('withImplementation', () => {
     it('sets an implementation which is available within the callback', () => {
       const mock1 = moduleMocker.fn();
@@ -1338,6 +1426,28 @@ describe('moduleMocker', () => {
       expect(map.get(key)).toBe(42);
     },
   );
+
+  test('a spy on WeakMap.prototype.get records only the requested lookups', () => {
+    const key = {};
+    const map = new WeakMap([[key, 42]]);
+    const mocker = new ModuleMocker(globalThis);
+    const otherMock = mocker.fn();
+    let calls: Array<unknown>;
+    let value: number | undefined;
+    try {
+      const spy = mocker.spyOn(WeakMap.prototype, 'get');
+      map.get({});
+      spy.mockClear();
+      otherMock.mockReset();
+      value = map.get(key);
+      calls = spy.mock.calls;
+    } finally {
+      mocker.restoreAllMocks();
+    }
+
+    expect(calls).toEqual([[key]]);
+    expect(value).toBe(42);
+  });
 
   test('a spy on Function.prototype.call can be called', () => {
     const map = new WeakMap<object, number>();
@@ -1761,11 +1871,9 @@ describe('moduleMocker', () => {
       // After resetting the spy, the method is still mock functions.
       expect(moduleMocker.isMockFunction(obj.methodOne)).toBe(true);
 
-      // After resetting the spy, the method returns undefined.
-      expect(obj.methodOne()).toBeUndefined();
-
-      // Real implementation has still not been called.
-      expect(methodOneRealCalls).toBe(0);
+      // After resetting the spy, the method calls the real implementation.
+      expect(obj.methodOne()).toBe(methodOneReturn);
+      expect(methodOneRealCalls).toBe(1);
     });
 
     it('supports resetting all spies', () => {
@@ -1809,16 +1917,11 @@ describe('moduleMocker', () => {
       expect(moduleMocker.isMockFunction(obj.methodOne)).toBe(true);
       expect(moduleMocker.isMockFunction(obj.methodTwo)).toBe(true);
 
-      // After resetting all mocks, the methods are stubs returning undefined.
-      expect(obj.methodOne()).toBeUndefined();
-
-      // NB: It may not be desirable for reset to stub a spy that was never mocked -
-      // consider changing in a future major.
-      expect(obj.methodTwo()).toBeUndefined();
-
-      // Real functions have not been called any more times.
-      expect(methodOneRealCalls).toBe(0);
-      expect(methodTwoRealCalls).toBe(1);
+      // After resetting all mocks, the methods call the real implementations.
+      expect(obj.methodOne()).toBe(methodOneReturn);
+      expect(obj.methodTwo()).toBe(methodTwoReturn);
+      expect(methodOneRealCalls).toBe(1);
+      expect(methodTwoRealCalls).toBe(2);
     });
 
     it('supports restoring a spy', () => {
@@ -2005,6 +2108,16 @@ describe('moduleMocker', () => {
 
       first.mockRestore();
       expect(object.method()).toBe('second');
+    });
+
+    it('keeps a newer spy when the same index is passed as a string', () => {
+      const methods: [() => string] = [() => 'real'];
+      const first = moduleMocker.spyOn(methods, 0);
+      first.mockRestore();
+      moduleMocker.spyOn(methods, '0').mockReturnValue('second');
+
+      first.mockRestore();
+      expect(methods[0]()).toBe('second');
     });
 
     it('still resets the spy', () => {
@@ -2291,7 +2404,7 @@ describe('moduleMocker', () => {
     });
 
     it('supports resetting a spy', () => {
-      const methodOneReturn = 0;
+      const methodOneReturn = 1;
       let methodOneRealCalls = 0;
       const obj = {
         get methodOne() {
@@ -2309,9 +2422,34 @@ describe('moduleMocker', () => {
 
       spy1.mockReset();
 
-      // After resetting the spy, the getter is a stub returning undefined
-      expect(obj.methodOne).toBeUndefined();
-      expect(methodOneRealCalls).toBe(0);
+      // After resetting the spy, it calls the real getter.
+      expect(obj.methodOne).toBe(methodOneReturn);
+      expect(methodOneRealCalls).toBe(1);
+    });
+
+    it('supports resetting a setter spy', () => {
+      let value = 'initial';
+      const obj = {
+        get property() {
+          return value;
+        },
+        set property(newValue) {
+          value = newValue;
+        },
+      };
+
+      const spy = moduleMocker
+        .spyOn(obj, 'property', 'set')
+        .mockImplementation(() => {});
+      obj.property = 'ignored';
+      expect(value).toBe('initial');
+
+      spy.mockReset();
+      obj.property = 'changed';
+
+      // After resetting the spy, it calls the real setter.
+      expect(value).toBe('changed');
+      expect(spy.mock.calls).toEqual([['changed']]);
     });
 
     it('supports resetting all spies', () => {
@@ -2337,9 +2475,9 @@ describe('moduleMocker', () => {
 
       moduleMocker.resetAllMocks();
 
-      // After resetting all mocks, the methods are stubs
-      expect(obj.methodOne).toBeUndefined();
-      expect(obj.methodTwo).toBeUndefined();
+      // After resetting all mocks, the spies call the real getters.
+      expect(obj.methodOne).toBe(methodOneReturn);
+      expect(obj.methodTwo).toBe(methodTwoReturn);
     });
 
     it('supports restoring a spy', () => {
@@ -2493,11 +2631,9 @@ describe('moduleMocker', () => {
 
       spy1.mockReset();
 
-      // After resetting the spy, the method is a stub.
-      expect(obj.methodOne).toBeUndefined();
-
-      // The real implementation has not been used.
-      expect(methodOneRealCalls).toBe(0);
+      // After resetting the spy, it calls the real getter.
+      expect(obj.methodOne).toBe(1);
+      expect(methodOneRealCalls).toBe(1);
     });
 
     it('supports resetting all spies on the prototype chain', () => {
@@ -2522,9 +2658,9 @@ describe('moduleMocker', () => {
 
       moduleMocker.resetAllMocks();
 
-      // After resetting all mocks, the methods are stubs
-      expect(obj.methodOne).toBeUndefined();
-      expect(obj.methodTwo).toBeUndefined();
+      // After resetting all mocks, the spies call the real getters.
+      expect(obj.methodOne).toBe(methodOneReturn);
+      expect(obj.methodTwo).toBe(methodTwoReturn);
     });
 
     it('supports restoring a spy on the prototype chain', () => {
@@ -2836,6 +2972,22 @@ describe('moduleMocker', () => {
     });
 
     describe('with restoreAllMocks', () => {
+      it.each([
+        [0, '0'],
+        ['0', 0],
+      ] as const)(
+        'restores an index replaced using %p then %p',
+        (first, next) => {
+          const values: [string] = ['real'];
+          moduleMocker.replaceProperty(values, first, 'first');
+          moduleMocker.replaceProperty(values, next, 'second');
+          expect(values[0]).toBe('second');
+
+          moduleMocker.restoreAllMocks();
+          expect(values[0]).toBe('real');
+        },
+      );
+
       it('restores the value from the first successful replacement', () => {
         const obj = {property: 1};
         Object.defineProperty(obj, 'property', {writable: false});

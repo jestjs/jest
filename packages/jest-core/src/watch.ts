@@ -7,36 +7,28 @@
 
 import * as path from 'node:path';
 import type {WriteStream} from 'node:tty';
-import ansiEscapes from 'ansi-escapes';
 import chalk from 'chalk';
 import exit from 'exit-x';
 import slash from 'slash';
-import {TestPathPatterns} from '@jest/pattern';
 import type {TestContext} from '@jest/test-result';
 import type {Config} from '@jest/types';
 import type {IHasteMap as HasteMap} from 'jest-haste-map';
 import {formatExecError} from 'jest-message-util';
-import {
-  isInteractive,
-  preRunMessage,
-  requireOrImportModule,
-  specialChars,
-} from 'jest-util';
+import {isInteractive, requireOrImportModule, specialChars} from 'jest-util';
 import {ValidationError} from 'jest-validate';
 import {
   type AllowedConfigOptions,
   JestHook,
   KEYS,
-  TestWatcher,
   type WatchPlugin,
   type WatchPluginClass,
 } from 'jest-watcher';
-import FailedTestsCache from './FailedTestsCache';
-import SearchSource from './SearchSource';
+import WatchLoop from './WatchLoop';
 import getChangedFilesPromise from './getChangedFilesPromise';
 import activeFilters from './lib/activeFiltersMessage';
-import createContext from './lib/createContext';
-import isValidPath from './lib/isValidPath';
+import getResultsOrExit, {
+  exitIfChangedFilesFailed,
+} from './lib/getResultsOrExit';
 import updateGlobalConfig from './lib/updateGlobalConfig';
 import {
   filterInteractivePlugins,
@@ -48,7 +40,6 @@ import TestNamePatternPlugin from './plugins/TestNamePattern';
 import TestPathPatternPlugin from './plugins/TestPathPattern';
 import UpdateSnapshotsPlugin from './plugins/UpdateSnapshots';
 import UpdateSnapshotsInteractivePlugin from './plugins/UpdateSnapshotsInteractive';
-import runJest from './runJest';
 import type {Filter} from './types';
 
 type ReservedInfo = {
@@ -60,18 +51,7 @@ type ReservedInfo = {
 
 type WatchPluginKeysMap = Map<string, ReservedInfo>;
 
-const {print: preRunMessagePrint} = preRunMessage;
-
 let hasExitListener = false;
-
-// A test that writes to a watched file changes it in every run, so reruns for
-// changes during a run need a limit. A key press or a file change between runs
-// resets the count.
-const MAX_RERUNS_FOR_CHANGES_DURING_RUN = 2;
-
-// Every project has its own haste map, and each one reports a change up to 30 ms
-// after it happened. A run that starts before the last report uses stale files.
-const OTHER_PROJECTS_DELAY = 50;
 
 const INTERNAL_PLUGINS = [
   FailedTestsInteractivePlugin,
@@ -106,63 +86,12 @@ export default async function watch(
   hooks: JestHook = new JestHook(),
   filter?: Filter,
 ): Promise<void> {
-  // `globalConfig` will be constantly updated and reassigned as a result of
-  // watch mode interactions.
-  let globalConfig = initialGlobalConfig;
   let activePlugin: WatchPlugin | null;
 
-  globalConfig = updateGlobalConfig(globalConfig, {
-    mode: globalConfig.watch ? 'watch' : 'watchAll',
+  const globalConfig = updateGlobalConfig(initialGlobalConfig, {
+    mode: initialGlobalConfig.watch ? 'watch' : 'watchAll',
     passWithNoTests: true,
   });
-
-  const updateConfigAndRun = async ({
-    bail,
-    changedSince,
-    collectCoverage,
-    collectCoverageFrom,
-    coverageDirectory,
-    coverageReporters,
-    findRelatedTests,
-    mode,
-    nonFlagArgs,
-    notify,
-    notifyMode,
-    onlyFailures,
-    reporters,
-    testNamePattern,
-    testPathPatterns,
-    updateSnapshot,
-    verbose,
-  }: AllowedConfigOptions = {}) => {
-    const previousUpdateSnapshot = globalConfig.updateSnapshot;
-    globalConfig = updateGlobalConfig(globalConfig, {
-      bail,
-      changedSince,
-      collectCoverage,
-      collectCoverageFrom,
-      coverageDirectory,
-      coverageReporters,
-      findRelatedTests,
-      mode,
-      nonFlagArgs,
-      notify,
-      notifyMode,
-      onlyFailures,
-      reporters,
-      testNamePattern,
-      testPathPatterns,
-      updateSnapshot,
-      verbose,
-    });
-
-    startRun(globalConfig);
-    globalConfig = updateGlobalConfig(globalConfig, {
-      // updateSnapshot is not sticky after a run.
-      updateSnapshot:
-        previousUpdateSnapshot === 'all' ? 'none' : previousUpdateSnapshot,
-    });
-  };
 
   const watchPlugins: Array<WatchPlugin> = INTERNAL_PLUGINS.map(
     InternalPlugin => new InternalPlugin({stdin, stdout: outputStream}),
@@ -227,95 +156,46 @@ export default async function watch(
     }
   }
 
-  const failedTestsCache = new FailedTestsCache();
-  let searchSources = contexts.map(context => ({
-    context,
-    searchSource: new SearchSource(context),
-  }));
-  let isRunning = false;
-  // A file changed while a run was in progress, so that run did not see it.
-  let hasChangesDuringRun = false;
-  let rerunsForChangesDuringRun = 0;
-  let pendingRun: NodeJS.Timeout | undefined;
-  let testWatcher: TestWatcher;
   let shouldDisplayWatchUsage = true;
   let isWatchUsageDisplayed = false;
 
-  const emitFileChange = () => {
-    if (!hooks.isUsed('onFileChange')) {
-      return;
-    }
-
-    const projects = searchSources.map(({context, searchSource}) => ({
-      config: context.config,
-      testPaths: searchSource
-        .findMatchingTests(
-          new TestPathPatterns([]).toExecutor({
-            rootDir: context.config.rootDir,
-          }),
-        )
-        .tests.map(t => t.path),
-    }));
-    hooks.getEmitter().onFileChange({projects});
-  };
-
-  emitFileChange();
-
-  for (const [index, hasteMapInstance] of hasteMapInstances.entries()) {
-    hasteMapInstance.on('change', ({eventsQueue, hasteFS, moduleMap}) => {
-      const validPaths = eventsQueue.filter(({filePath}) =>
-        isValidPath(globalConfig, filePath),
-      );
-
-      if (validPaths.length === 0) {
-        return;
-      }
-
-      const context = (contexts[index] = createContext(contexts[index].config, {
-        hasteFS,
-        moduleMap,
-      }));
-
+  const loop = new WatchLoop({
+    contexts,
+    filter,
+    getChangedFiles: (globalConfig, configs) => {
+      const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
+      void exitIfChangedFilesFailed(changedFilesPromise);
+      return changedFilesPromise;
+    },
+    globalConfig,
+    hasteMapInstances,
+    hooks,
+    onFileChange: () => {
       activePlugin = null;
-
-      searchSources = [...searchSources];
-      searchSources[index] = {
-        context,
-        searchSource: new SearchSource(context),
-      };
-      emitFileChange();
-      if (isRunning) {
-        hasChangesDuringRun = true;
-        return;
-      }
-
-      rerunsForChangesDuringRun = 0;
-      if (hasteMapInstances.length === 1) {
-        startRun(globalConfig);
+    },
+    onOutcome: (outcome, globalConfig) =>
+      getResultsOrExit(outcome, globalConfig, outputStream),
+    onRunComplete: globalConfig => {
+      // Do not show any Watch Usage related stuff when running in a
+      // non-interactive environment
+      if (isInteractive) {
+        if (shouldDisplayWatchUsage) {
+          outputStream.write(usage(globalConfig, watchPlugins));
+          shouldDisplayWatchUsage = false; // hide Watch Usage after first run
+          isWatchUsageDisplayed = true;
+        } else {
+          outputStream.write(showToggleUsagePrompt());
+          shouldDisplayWatchUsage = false;
+          isWatchUsageDisplayed = false;
+        }
       } else {
-        pendingRun ??= setTimeout(
-          () => startRun(globalConfig),
-          OTHER_PROJECTS_DELAY,
-        );
+        outputStream.write('\n');
       }
-    });
-  }
+    },
+    outputStream,
+  });
 
-  const startRunForChangesDuringRun = () => {
-    if (!hasChangesDuringRun || isRunning) {
-      return;
-    }
-
-    if (rerunsForChangesDuringRun >= MAX_RERUNS_FOR_CHANGES_DURING_RUN) {
-      outputStream.write(
-        '\nFiles changed during the last run. Press Enter to run the tests again.\n',
-      );
-      return;
-    }
-
-    rerunsForChangesDuringRun++;
-    startRun(globalConfig);
-  };
+  loop.start();
 
   if (!hasExitListener) {
     hasExitListener = true;
@@ -324,92 +204,16 @@ export default async function watch(
         return;
       }
 
-      outputStream.write(ansiEscapes.cursorDown());
-      outputStream.write(ansiEscapes.eraseDown);
+      outputStream.write(specialChars.cursorDown(1));
+      outputStream.write(specialChars.ERASE_DOWN);
     });
   }
 
-  const startRun = async (globalConfig: Config.GlobalConfig): Promise<void> => {
-    if (isRunning) {
-      return;
-    }
-
-    clearTimeout(pendingRun);
-    pendingRun = undefined;
-    testWatcher = new TestWatcher({isWatchMode: true});
-    if (isInteractive) {
-      outputStream.write(specialChars.CLEAR);
-    }
-    preRunMessagePrint(outputStream);
-    isRunning = true;
-    hasChangesDuringRun = false;
-    const configs = contexts.map(context => context.config);
-    const changedFilesPromise = getChangedFilesPromise(globalConfig, configs);
-
-    try {
-      await runJest({
-        changedFilesPromise,
-        contexts,
-        failedTestsCache,
-        filter,
-        globalConfig,
-        jestHooks: hooks.getEmitter(),
-        onComplete: results => {
-          isRunning = false;
-          hooks.getEmitter().onTestRunComplete(results);
-
-          // Create a new testWatcher instance so that re-runs won't be blocked.
-          // The old instance that was passed to Jest will still be interrupted
-          // and prevent test runs from the previous run.
-          testWatcher = new TestWatcher({isWatchMode: true});
-
-          // Do not show any Watch Usage related stuff when running in a
-          // non-interactive environment
-          if (isInteractive) {
-            if (shouldDisplayWatchUsage) {
-              outputStream.write(usage(globalConfig, watchPlugins));
-              shouldDisplayWatchUsage = false; // hide Watch Usage after first run
-              isWatchUsageDisplayed = true;
-            } else {
-              outputStream.write(showToggleUsagePrompt());
-              shouldDisplayWatchUsage = false;
-              isWatchUsageDisplayed = false;
-            }
-          } else {
-            outputStream.write('\n');
-          }
-          failedTestsCache.setTestResults(results.testResults);
-        },
-        outputStream,
-        startRun,
-        testWatcher,
-      });
-    } catch (error) {
-      // `onComplete` is not called when `runJest` throws before the end.
-      isRunning = false;
-
-      // Errors thrown inside `runJest`, e.g. by resolvers, are caught here for
-      // continuous watch mode execution. We need to reprint them to the
-      // terminal and give just a little bit of extra space so they fit below
-      // `preRunMessagePrint` message nicely.
-      console.error(
-        `\n\n${formatExecError(error as any, contexts[0].config, {
-          noStackTrace: false,
-        })}`,
-      );
-    }
-
-    startRunForChangesDuringRun();
-  };
-
-  const interruptRun = () => {
-    // The user stopped the run, so do not start another one right after it.
-    hasChangesDuringRun = false;
-    testWatcher.setState({interrupted: true});
-  };
+  const updateConfigAndRun = (options?: AllowedConfigOptions) =>
+    loop.updateConfigAndRun(options);
 
   const onKeypress = (key: string) => {
-    rerunsForChangesDuringRun = 0;
+    loop.resetRerunLimit();
 
     if (key === KEYS.CONTROL_C || key === KEYS.CONTROL_D) {
       if (typeof stdin.setRawMode === 'function') {
@@ -428,33 +232,32 @@ export default async function watch(
     }
 
     // Abort test run
-    const pluginKeys = getSortedUsageRows(watchPlugins, globalConfig).map(
+    const pluginKeys = getSortedUsageRows(watchPlugins, loop.globalConfig).map(
       usage => Number(usage.key).toString(16),
     );
     if (
-      isRunning &&
-      testWatcher &&
+      loop.isRunning &&
       ['q', KEYS.ENTER, 'a', 'o', 'f', ...pluginKeys].includes(key)
     ) {
-      interruptRun();
+      loop.cancel();
       return;
     }
 
     const matchingWatchPlugin = filterInteractivePlugins(
       watchPlugins,
-      globalConfig,
-    ).find(plugin => getPluginKey(plugin, globalConfig) === key);
+      loop.globalConfig,
+    ).find(plugin => getPluginKey(plugin, loop.globalConfig) === key);
 
     if (matchingWatchPlugin != null) {
-      if (isRunning) {
-        interruptRun();
+      if (loop.isRunning) {
+        loop.cancel();
         return;
       }
       // "activate" the plugin, which has jest ignore keystrokes so the plugin
       // can handle them
       activePlugin = matchingWatchPlugin;
       if (activePlugin.run) {
-        activePlugin.run(globalConfig, updateConfigAndRun).then(
+        activePlugin.run(loop.globalConfig, updateConfigAndRun).then(
           async shouldRerun => {
             activePlugin = null;
             if (shouldRerun) {
@@ -473,15 +276,15 @@ export default async function watch(
 
     switch (key) {
       case KEYS.ENTER:
-        startRun(globalConfig);
+        void loop.run();
         break;
       case 'a':
-        globalConfig = updateGlobalConfig(globalConfig, {
+        loop.updateConfig({
           mode: 'watchAll',
           testNamePattern: '',
           testPathPatterns: [],
         });
-        startRun(globalConfig);
+        void loop.run();
         break;
       case 'c':
         updateConfigAndRun({
@@ -491,26 +294,26 @@ export default async function watch(
         });
         break;
       case 'f':
-        globalConfig = updateGlobalConfig(globalConfig, {
-          onlyFailures: !globalConfig.onlyFailures,
+        loop.updateConfig({
+          onlyFailures: !loop.globalConfig.onlyFailures,
         });
-        startRun(globalConfig);
+        void loop.run();
         break;
       case 'o':
-        globalConfig = updateGlobalConfig(globalConfig, {
+        loop.updateConfig({
           mode: 'watch',
           testNamePattern: '',
           testPathPatterns: [],
         });
-        startRun(globalConfig);
+        void loop.run();
         break;
       case '?':
         break;
       case 'w':
         if (!shouldDisplayWatchUsage && !isWatchUsageDisplayed) {
-          outputStream.write(ansiEscapes.cursorUp());
-          outputStream.write(ansiEscapes.eraseDown);
-          outputStream.write(usage(globalConfig, watchPlugins));
+          outputStream.write(specialChars.cursorUp(1));
+          outputStream.write(specialChars.ERASE_DOWN);
+          outputStream.write(usage(loop.globalConfig, watchPlugins));
           isWatchUsageDisplayed = true;
           shouldDisplayWatchUsage = false;
         }
@@ -519,10 +322,10 @@ export default async function watch(
   };
 
   const onCancelPatternPrompt = () => {
-    outputStream.write(ansiEscapes.cursorHide);
+    outputStream.write(specialChars.CURSOR_HIDE);
     outputStream.write(specialChars.CLEAR);
-    outputStream.write(usage(globalConfig, watchPlugins));
-    outputStream.write(ansiEscapes.cursorShow);
+    outputStream.write(usage(loop.globalConfig, watchPlugins));
+    outputStream.write(specialChars.CURSOR_SHOW);
   };
 
   if (typeof stdin.setRawMode === 'function') {
@@ -532,7 +335,7 @@ export default async function watch(
     stdin.on('data', onKeypress);
   }
 
-  startRun(globalConfig);
+  void loop.run();
 }
 
 const checkForConflicts = (

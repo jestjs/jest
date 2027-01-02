@@ -17,6 +17,7 @@ import {
   getPath,
   isError,
   iterableEquality,
+  sparseArrayEquality,
   subsetEquality,
   typeEquality,
 } from '../utils';
@@ -289,23 +290,48 @@ describe('getObjectSubset', () => {
 
       expect(getObjectSubset(object, subset)).toBe(subset);
     });
+  });
 
-    describe('Uint8Array', () => {
-      const equalObject = {'0': 0, '1': 0, '2': 0};
-      const typedArray = new Uint8Array(3);
+  describe('binary data, which is compared by its bytes', () => {
+    test('Uint8Array', () => {
+      const object = new Uint8Array(3);
 
-      test('expected', () => {
-        const object = equalObject;
-        const subset = typedArray;
+      expect(getObjectSubset(object, new Uint8Array(2))).toBe(object);
+    });
 
-        expect(getObjectSubset(object, subset)).toBe(subset);
+    test('ArrayBuffer', () => {
+      const object = Uint8Array.from([1, 2]).buffer;
+
+      expect(getObjectSubset(object, Uint8Array.from([3, 4]).buffer)).toBe(
+        object,
+      );
+    });
+
+    test('DataView', () => {
+      const object = new DataView(Uint8Array.from([1, 2]).buffer);
+
+      expect(
+        getObjectSubset(object, new DataView(Uint8Array.from([3, 4]).buffer)),
+      ).toBe(object);
+    });
+
+    test('data that matches is reported as the expected value', () => {
+      // A `Buffer` and a `Uint8Array` of the same bytes match, and printing
+      // the received class would report them as a difference.
+      const subset = Uint8Array.from([1, 2]);
+
+      expect(getObjectSubset(Buffer.from([1, 2]), subset)).toBe(subset);
+    });
+
+    test('a subset that is not binary data picks properties', () => {
+      // `toMatchObject` still matches binary data against a description of its
+      // properties, which has a subset to print like any other object.
+      expect(getObjectSubset(new Uint8Array(3), {'0': 0, '2': 0})).toEqual({
+        '0': 0,
+        '2': 0,
       });
-
-      test('received', () => {
-        const object = typedArray;
-        const subset = equalObject;
-
-        expect(getObjectSubset(object, subset)).toBe(subset);
+      expect(getObjectSubset(Uint8Array.from([1, 2]), {length: 2})).toEqual({
+        length: 2,
       });
     });
   });
@@ -468,6 +494,22 @@ describe('emptyObject()', () => {
   });
 });
 
+describe('getObjectSubset() with array properties', () => {
+  test('keeps only the non-index properties that the subset has', () => {
+    const received = Object.assign([1], {extra: 1, foo: 2});
+    const subset = Object.assign([1], {foo: 1});
+
+    expect(
+      equals(
+        getObjectSubset(received, subset),
+        Object.assign([1], {foo: 2}),
+        [],
+        true,
+      ),
+    ).toBe(true);
+  });
+});
+
 describe('subsetEquality()', () => {
   test('matching object returns true', () => {
     expect(subsetEquality({foo: 'bar'}, {foo: 'bar'})).toBe(true);
@@ -501,12 +543,105 @@ describe('subsetEquality()', () => {
     ).toBe(true);
   });
 
+  test('binary data is not an object with keys', () => {
+    expect(
+      subsetEquality(Uint8Array.from([1]), Uint8Array.from([2])),
+    ).toBeUndefined();
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1, 2, 3])},
+        {foo: Uint8Array.from([1, 2])},
+      ),
+    ).toBe(false);
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1, 2])},
+        {foo: Uint8Array.from([1, 2])},
+      ),
+    ).toBe(true);
+    expect(
+      subsetEquality(
+        {foo: Uint8Array.from([1]).buffer},
+        {foo: Uint8Array.from([2]).buffer},
+      ),
+    ).toBe(false);
+    expect(
+      subsetEquality(
+        {foo: new DataView(Uint8Array.from([1]).buffer)},
+        {foo: new DataView(Uint8Array.from([2]).buffer)},
+      ),
+    ).toBe(false);
+  });
+
   test('null does not return errors', () => {
     expect(subsetEquality(null, {foo: 'bar'})).not.toBeTruthy();
   });
 
   test('undefined does not return errors', () => {
     expect(subsetEquality(undefined, {foo: 'bar'})).not.toBeTruthy();
+  });
+
+  describe('arrays', () => {
+    const symbol = Symbol('extra');
+    const withProperties = (array: Array<unknown>, properties: object) =>
+      Object.assign(array, properties);
+
+    test('ignores non-index properties that the subset does not have', () => {
+      const received = withProperties([1], {extra: 1, [symbol]: 1});
+
+      expect(subsetEquality(received, [1])).toBe(true);
+      expect(subsetEquality([received], [[1]])).toBe(true);
+      expect(subsetEquality({a: received}, {a: [1]})).toBe(true);
+      expect(subsetEquality(withProperties([1], {'01': 1}), [1])).toBe(true);
+      expect(subsetEquality(withProperties([1], {4_294_967_295: 1}), [1])).toBe(
+        true,
+      );
+      expect(subsetEquality({a: /a/.exec('ab')}, {a: ['a']})).toBe(true);
+    });
+
+    test('compares non-index properties that the subset has', () => {
+      const subset = withProperties([1], {foo: 1});
+
+      expect(
+        subsetEquality(withProperties([1], {bar: 2, foo: 1}), subset),
+      ).toBe(true);
+      expect(subsetEquality(withProperties([1], {foo: 2}), subset)).toBe(false);
+      expect(subsetEquality([1], subset)).toBe(false);
+    });
+
+    test('compares every item', () => {
+      expect(subsetEquality([1, 2], [1])).toBe(false);
+      expect(subsetEquality([1], [1, 2])).toBe(false);
+      expect(subsetEquality([1, 2], [2, 1])).toBe(false);
+      expect(subsetEquality([{a: 1, b: 2}], [{a: 1}])).toBe(true);
+    });
+
+    test('treats a missing item as undefined', () => {
+      const sparse: Array<unknown> = [];
+      sparse[2 ** 32 - 2] = 1;
+
+      expect(subsetEquality([1, undefined], [1])).toBe(true);
+      expect(subsetEquality([1], [1, undefined])).toBe(true);
+      expect(subsetEquality(sparse, [])).toBe(false);
+      expect(subsetEquality([], [{}])).toBe(false);
+    });
+
+    test('supports circular references', () => {
+      const circular = (item: unknown) => {
+        const array = [item];
+        array.push(array);
+        return array;
+      };
+
+      expect(subsetEquality(circular(1), circular(1))).toBe(true);
+      expect(subsetEquality(circular(1), circular(2))).toBe(false);
+      expect(
+        subsetEquality(withProperties(circular(1), {extra: 1}), circular(1)),
+      ).toBe(true);
+      expect(
+        subsetEquality(withProperties(circular(1), {extra: 1}), circular(2)),
+      ).toBe(false);
+    });
   });
 
   describe('matching subsets with circular references', () => {
@@ -576,6 +711,36 @@ describe('subsetEquality()', () => {
       expect(
         subsetEquality(primitiveInsteadOfRef, transitiveCircularObjA1),
       ).toBe(false);
+    });
+
+    test('ignores extra properties of an object that links back to itself', () => {
+      type Node = {child?: Node; extra?: string; name?: string; parent?: Node};
+      const createTree = (childName: string, properties: Node = {}) => {
+        const root: Node = {...properties};
+        root.child = {name: childName, parent: root};
+        return root;
+      };
+      const received = createTree('a', {extra: 'not in the subset'});
+
+      expect(subsetEquality(received, createTree('a'))).toBe(true);
+      expect(subsetEquality(received, createTree('b'))).toBe(false);
+    });
+
+    test('compares a circular reference that leads to a different received object', () => {
+      type Node = {name: string; next?: Node};
+      const createLoop = (name: string) => {
+        const node: Node = {name};
+        node.next = node;
+        return node;
+      };
+      const subset = createLoop('a');
+
+      expect(subsetEquality({name: 'a', next: createLoop('a')}, subset)).toBe(
+        true,
+      );
+      expect(subsetEquality({name: 'a', next: createLoop('b')}, subset)).toBe(
+        false,
+      );
     });
   });
 
@@ -707,6 +872,26 @@ describe('iterableEquality', () => {
     const b = new Set();
     b.add(b);
     expect(iterableEquality(a, b)).toBe(true);
+  });
+
+  test('compares a self-referencing Map nested inside a Set', () => {
+    const createSet = (value: number) => {
+      const map = new Map<string, unknown>();
+      map.set('self', map);
+      map.set('value', value);
+      return new Set([map]);
+    };
+
+    const equalByMagnitude = (a: unknown, b: unknown) =>
+      typeof a === 'number' && typeof b === 'number'
+        ? Math.abs(a) === Math.abs(b)
+        : undefined;
+
+    expect(iterableEquality(createSet(1), createSet(1))).toBe(true);
+    expect(iterableEquality(createSet(1), createSet(-1))).toBe(false);
+    expect(
+      iterableEquality(createSet(1), createSet(-1), [equalByMagnitude]),
+    ).toBe(true);
   });
 
   test('returns true when given nested Sets', () => {
@@ -1003,6 +1188,23 @@ describe('iterableEquality (cross-realm)', () => {
     const context = createContext({});
     const otherRealmSet = runInContext('new Set([1, 2])', context);
     expect(iterableEquality(otherRealmSet, new Set([1, 2, 3]))).toBe(false);
+  });
+});
+
+describe('sparseArrayEquality', () => {
+  test('compares only enumerable symbol keys in both directions', () => {
+    const visible = Symbol('visible');
+    const hidden = Symbol('hidden');
+    const array = Object.assign([1], {[visible]: 2});
+    Object.defineProperty(array, hidden, {value: 2});
+
+    const same = Object.assign([1], {[visible]: 2});
+    const different = Object.assign([1], {[hidden]: 2});
+
+    expect(sparseArrayEquality(array, same)).toBe(true);
+    expect(sparseArrayEquality(same, array)).toBe(true);
+    expect(sparseArrayEquality(array, different)).toBe(false);
+    expect(sparseArrayEquality(different, array)).toBe(false);
   });
 });
 
