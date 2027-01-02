@@ -47,4 +47,25 @@ describe('.getType()', () => {
     expect(getType(runInContext('new Date()', context))).toBe('date');
     expect(getType(runInContext('({})', context))).toBe('object');
   });
+
+  test('subclass with its own Symbol.toStringTag', () => {
+    class MyMap extends Map {
+      get [Symbol.toStringTag]() {
+        return 'MyMap';
+      }
+    }
+
+    expect(getType(new MyMap())).toBe('object');
+  });
+
+  test('replaced global constructor', () => {
+    const originalDate = globalThis.Date;
+    // @ts-expect-error a test may replace the global with a non-constructor
+    globalThis.Date = {now: () => 1};
+    try {
+      expect(getType(new originalDate())).toBe('date');
+    } finally {
+      globalThis.Date = originalDate;
+    }
+  });
 });
