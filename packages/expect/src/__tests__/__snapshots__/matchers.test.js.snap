@@ -1977,7 +1977,7 @@ Received has value: <r>null</>
 `;
 
 exports[`.toContain(), .toContainEqual() error cases 2`] = `
-<d>expect(</><r>-0</><d>).</>toContain<d>(</><g>0</><d>) // indexOf</>
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
 
 <b>Matcher error</>: <g>expected</> value must be a string if <r>received</> value is a string
 
@@ -1988,7 +1988,7 @@ Received has value: <r>"-0"</>
 `;
 
 exports[`.toContain(), .toContainEqual() error cases 3`] = `
-<d>expect(</><r>null</><d>).</>toContain<d>(</><g>null</><d>) // indexOf</>
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
 
 <b>Matcher error</>: <g>expected</> value must be a string if <r>received</> value is a string
 
@@ -1998,7 +1998,7 @@ Received has value: <r>"null"</>
 `;
 
 exports[`.toContain(), .toContainEqual() error cases 4`] = `
-<d>expect(</><r>undefined</><d>).</>toContain<d>(</><g>undefined</><d>) // indexOf</>
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
 
 <b>Matcher error</>: <g>expected</> value must be a string if <r>received</> value is a string
 
@@ -2008,7 +2008,7 @@ Received has value: <r>"undefined"</>
 `;
 
 exports[`.toContain(), .toContainEqual() error cases 5`] = `
-<d>expect(</><r>false</><d>).</>toContain<d>(</><g>false</><d>) // indexOf</>
+<d>expect(</><r>received</><d>).</>toContain<d>(</><g>expected</><d>) // indexOf</>
 
 <b>Matcher error</>: <g>expected</> value must be a string if <r>received</> value is a string
 
