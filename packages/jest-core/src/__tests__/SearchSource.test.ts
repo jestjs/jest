@@ -490,10 +490,7 @@ describe('SearchSource', () => {
   });
 
   describe('findRelatedTests with setup files', () => {
-    const rootDir = path.resolve(
-      __dirname,
-      '../../../jest-resolve-dependencies/src/__tests__/__fixtures__/shared',
-    );
+    const rootDir = path.resolve(__dirname, '__fixtures__/setup-files');
     const find = async (
       options: Config.InitialOptions,
       changed: string,
@@ -505,13 +502,16 @@ describe('SearchSource', () => {
         testMatch: ['**/*.test.js'],
         ...options,
       });
-      const {tests} = await searchSource.findRelatedTests(
+      const {collectCoverageFrom, tests} = await searchSource.findRelatedTests(
         new Set([path.join(rootDir, changed)]),
         collectCoverage,
       );
-      return toPaths(tests)
-        .map(test => path.basename(test))
-        .sort();
+      return {
+        collectCoverageFrom,
+        tests: toPaths(tests)
+          .map(test => path.basename(test))
+          .sort(),
+      };
     };
 
     it.each(['setupFiles', 'setupFilesAfterEnv'])(
@@ -519,19 +519,25 @@ describe('SearchSource', () => {
       async option => {
         expect(
           await find({[option]: ['<rootDir>/setup.js']}, 'setup.js'),
-        ).toEqual(['a.test.js', 'b.test.js']);
+        ).toEqual({tests: ['a.test.js', 'b.test.js']});
       },
     );
 
     it('finds every test for an import of a setup file with coverage', async () => {
       expect(
         await find({setupFiles: ['<rootDir>/setup.js']}, 'helper.js', true),
-      ).toEqual(['a.test.js', 'b.test.js']);
+      ).toEqual({
+        collectCoverageFrom: new Set(['helper.js']),
+        tests: ['a.test.js', 'b.test.js'],
+      });
     });
 
-    // Guards against selecting every test when there are no setup files.
-    it('finds only dependents without setup files', async () => {
-      expect(await find({}, 'helper.js')).toEqual(['a.test.js']);
+    // Guards against selecting every test whenever there are setup files.
+    it('finds only dependents for other changes', async () => {
+      expect(
+        await find({setupFiles: ['<rootDir>/setup.js']}, 'unrelated.js'),
+      ).toEqual({tests: ['b.test.js']});
+      expect(await find({}, 'helper.js')).toEqual({tests: ['a.test.js']});
     });
   });
 

@@ -13,10 +13,7 @@ import type {Config} from '@jest/types';
 import type {ChangedFiles} from 'jest-changed-files';
 import {replaceRootDirInPath} from 'jest-config';
 import {escapePathForRegex} from 'jest-regex-util';
-import {
-  DependencyResolver,
-  type InverseDependenciesOptions,
-} from 'jest-resolve-dependencies';
+import {DependencyResolver} from 'jest-resolve-dependencies';
 import {buildSnapshotResolver} from 'jest-snapshot';
 import {globsToMatcher} from 'jest-util';
 import type {Filter, Stats, TestPathCases} from './types';
@@ -184,42 +181,34 @@ export default class SearchSource {
     collectCoverage: boolean,
   ): Promise<SearchResult> {
     const dependencyResolver = await this._getOrBuildDependencyResolver();
-    const {setupFiles, setupFilesAfterEnv} = this._context.config;
-    const inverseOptions: InverseDependenciesOptions = {
-      sharedDependencies: [...setupFiles, ...setupFilesAfterEnv],
-    };
+    const {setupFiles, setupFilesAfterEnv, skipNodeResolution} =
+      this._context.config;
+    const allSetupFiles = new Set([...setupFiles, ...setupFilesAfterEnv]);
+
+    const relatedModules = dependencyResolver.resolveInverseModuleMap(
+      allPaths,
+      file => allSetupFiles.has(file) || this.isTestFilePath(file),
+      {skipNodeResolution},
+    );
+    const relatedPaths = relatedModules.map(({file}) => file);
+    // Every test of the project depends on its setup files.
+    const testPaths = relatedPaths.some(file => allSetupFiles.has(file))
+      ? this._context.hasteFS
+          .getAllFiles()
+          .filter(file => this.isTestFilePath(file))
+      : relatedPaths;
+    const tests = toTests(this._context, testPaths);
 
     if (!collectCoverage) {
-      return {
-        tests: toTests(
-          this._context,
-          dependencyResolver.resolveInverse(
-            allPaths,
-            this.isTestFilePath.bind(this),
-            {skipNodeResolution: this._context.config.skipNodeResolution},
-            inverseOptions,
-          ),
-        ),
-      };
+      return {tests};
     }
-
-    const testModulesMap = dependencyResolver.resolveInverseModuleMap(
-      allPaths,
-      this.isTestFilePath.bind(this),
-      {skipNodeResolution: this._context.config.skipNodeResolution},
-      inverseOptions,
-    );
 
     const allPathsAbsolute = new Set([...allPaths].map(p => path.resolve(p)));
 
     const collectCoverageFrom = new Set<string>();
 
-    for (const testModule of testModulesMap) {
-      if (!testModule.dependencies) {
-        continue;
-      }
-
-      for (const p of testModule.dependencies) {
+    for (const {dependencies} of relatedModules) {
+      for (const p of dependencies) {
         if (!allPathsAbsolute.has(p)) {
           continue;
         }
@@ -233,13 +222,7 @@ export default class SearchSource {
       }
     }
 
-    return {
-      collectCoverageFrom,
-      tests: toTests(
-        this._context,
-        testModulesMap.map(testModule => testModule.file),
-      ),
-    };
+    return {collectCoverageFrom, tests};
   }
 
   findTestsByPaths(paths: Array<string>): SearchResult {

@@ -15,11 +15,6 @@ export type ResolvedModule = {
   dependencies: Array<string>;
 };
 
-export type InverseDependenciesOptions = {
-  /** Files that every module accepted by `filter` depends on. */
-  sharedDependencies?: ReadonlyArray<string>;
-};
-
 /**
  * DependencyResolver is used to resolve the direct dependencies of a module or
  * to retrieve a list of all transitive inverse dependencies.
@@ -111,7 +106,6 @@ export class DependencyResolver {
     paths: Set<string>,
     filter: (file: string) => boolean,
     options?: ResolveModuleConfig,
-    {sharedDependencies = []}: InverseDependenciesOptions = {},
   ): Array<ResolvedModule> {
     if (paths.size === 0) {
       return [];
@@ -124,7 +118,6 @@ export class DependencyResolver {
     ) => {
       const visitedModules = new Set();
       const result: Array<ResolvedModule> = [];
-      const initiallyChanged = changed;
       while (changed.size > 0) {
         changed = new Set(
           moduleMap.reduce<Array<string>>((acc, module) => {
@@ -146,21 +139,6 @@ export class DependencyResolver {
           }, []),
         );
       }
-      if (
-        sharedDependencies.some(
-          file => initiallyChanged.has(file) || visitedModules.has(file),
-        )
-      ) {
-        for (const module of moduleMap) {
-          if (visitedModules.has(module.file) || !filter(module.file)) {
-            continue;
-          }
-
-          result.push(module);
-          related.delete(module.file);
-        }
-      }
-
       return [
         ...result,
         ...[...related].map(file => ({dependencies: [], file})),
@@ -199,13 +177,9 @@ export class DependencyResolver {
     paths: Set<string>,
     filter: (file: string) => boolean,
     options?: ResolveModuleConfig,
-    inverseOptions?: InverseDependenciesOptions,
   ): Array<string> {
-    return this.resolveInverseModuleMap(
-      paths,
-      filter,
-      options,
-      inverseOptions,
-    ).map(module => module.file);
+    return this.resolveInverseModuleMap(paths, filter, options).map(
+      module => module.file,
+    );
   }
 }

@@ -521,6 +521,33 @@ describe('setup files', () => {
     expect(listTests('-o')).toEqual(['a.test.js', 'b.test.js']);
   });
 
+  test('a change to a setup file runs only the tests of its project', () => {
+    writeFiles(DIR, {
+      'package.json': JSON.stringify({
+        jest: {
+          projects: ['first', 'second'].map(name => ({
+            displayName: name,
+            rootDir: `<rootDir>/${name}`,
+            setupFilesAfterEnv: ['<rootDir>/setup.js'],
+          })),
+        },
+      }),
+      ...Object.fromEntries(
+        ['first', 'second'].flatMap(name => [
+          [`${name}/${name}-a.test.js`, "test('a', () => {});"],
+          [`${name}/${name}-b.test.js`, "test('b', () => {});"],
+          [`${name}/setup.js`, ''],
+        ]),
+      ),
+    });
+    run(`${GIT} add .`, DIR);
+    run(`${GIT} commit --no-gpg-sign -m "projects"`, DIR);
+    expect(listTests('-o')).toEqual([]);
+
+    writeFiles(DIR, {'second/setup.js': 'globalThis.changed = true;'});
+    expect(listTests('-o')).toEqual(['second-a.test.js', 'second-b.test.js']);
+  });
+
   test('`--findRelatedTests` finds every test for a setup file', () => {
     expect(listTests('--findRelatedTests', 'setup.js')).toEqual([
       'a.test.js',
