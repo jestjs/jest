@@ -25,7 +25,7 @@ import {formatStackTrace, separateMessageFromStack} from 'jest-message-util';
 import type {ModuleMocker} from 'jest-mock';
 import {escapePathForRegex} from 'jest-regex-util';
 import Resolver from 'jest-resolve';
-import {createDirectory, invariant} from 'jest-util';
+import {createDirectory, invariant, isPromise} from 'jest-util';
 import {
   decodePossibleOutsideJestVmPath,
   findSiblingsWithFileExtension,
@@ -698,11 +698,20 @@ export default class Runtime {
 
   isolateModules(fn: () => void): void {
     this.registries.enterIsolated('isolateModules');
+    let result: unknown;
     try {
-      fn();
+      result = fn();
     } finally {
       this.registries.exitIsolated();
     }
+    if (!isPromise(result)) {
+      return;
+    }
+    // The error below is the one to report, not a later rejection.
+    Promise.resolve(result).catch(() => undefined);
+    throw new Error(
+      'Returning a Promise from the callback of "isolateModules" is not supported. Use "await jest.isolateModulesAsync()" instead.',
+    );
   }
 
   async isolateModulesAsync(fn: () => Promise<void>): Promise<void> {

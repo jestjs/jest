@@ -625,6 +625,8 @@ const otherCopyOfMyModule = require('myModule');
 
 Mocks are not isolated in the same way. A mock that was already loaded outside the callback is reused inside it: one registered with `jest.mock()`, or the manual mock of a node module that is picked up from a `__mocks__` directory next to `node_modules` without calling `jest.mock()`. So calls made to such a mock by modules required inside the callback show up on the instance the test file holds. A mock first loaded inside the callback belongs to the sandbox and is dropped when the callback returns.
 
+The callback has to be synchronous: Jest throws if it returns a Promise. For code that uses `await`, use [`jest.isolateModulesAsync()`](#jestisolatemodulesasyncfn).
+
 ### `jest.isolateModulesAsync(fn)`
 
 `jest.isolateModulesAsync()` is the equivalent of `jest.isolateModules()`, but for async callbacks. The caller is expected to `await` the completion of `isolateModulesAsync`.

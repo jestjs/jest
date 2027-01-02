@@ -200,6 +200,9 @@ export interface Jest {
    * creates a sandbox registry for the modules that are loaded inside the callback
    * function. This is useful to isolate specific modules for every test so that
    * local module state doesn't conflict between tests.
+   *
+   * It throws if the callback returns a Promise. Use `jest.isolateModulesAsync()`
+   * for async callbacks.
    */
   isolateModules(fn: () => void): Jest;
   /**

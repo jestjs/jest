@@ -652,6 +652,17 @@ module.exports = {
 };
 ```
 
+### `jest.isolateModules` with an async callback
+
+`jest.isolateModules()` throws if its callback returns a Promise, as an `async` function does. Jest 30 ignored the Promise. Modules that were loaded after the first `await` were not isolated, and the test did not wait for the rest of the callback. Use [`jest.isolateModulesAsync()`](/docs/jest-object#jestisolatemodulesasyncfn), and await it:
+
+```js
+await jest.isolateModulesAsync(async () => {
+  const {load} = require('./loader');
+  expect(await load()).toBe('data');
+});
+```
+
 ## Package API Changes
 
 - `buildSnapshotResolver` from `jest-snapshot` no longer accepts a custom loader. Replace `buildSnapshotResolver(config, localRequire)` with `buildSnapshotResolver(config)`. Jest now loads the resolver outside the test sandbox, so `jest.mock()` and `moduleNameMapper` no longer apply to its imports.
