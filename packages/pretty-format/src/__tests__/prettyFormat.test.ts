@@ -1107,6 +1107,9 @@ describe('prettyFormat()', () => {
       expect(prettyFormat({a: 1}, {maxWidth: 1})).toEqual(
         ['Object {', '  "a": 1,', '}'].join('\n'),
       );
+      expect(prettyFormat(val, {maxWidth: 2, min: true})).toBe(
+        '{"a": 1, "b": 2, …}',
+      );
     });
   });
 
