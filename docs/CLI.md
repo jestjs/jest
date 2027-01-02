@@ -318,6 +318,8 @@ Activates native OS notifications for test results. Good for when you don't want
 
 Alias: `-o`. Attempts to identify which tests to run based on which files have changed in the current repository. Only works if you're running tests in a git/hg repository at the moment and requires a static dependency graph (ie. no dynamic requires).
 
+In a git repository, deleted files count as changed too. Jest runs the tests that import a deleted file, and the test whose snapshot file was deleted. For a renamed file, this includes the tests that still import its old path. Jest finds these imports by the path they point to, following Node's resolution rules and [`moduleNameMapper`](Configuration.md#modulenamemapper-objectstring-string--arraystring). It can't find imports that only a custom [`resolver`](Configuration.md#resolver-string), a haste module name or the `main`, `exports` or `imports` field of a `package.json` would have resolved. For example, `./lib.js` for a deleted `lib.ts` is found if `moduleNameMapper` maps it, but not if only a custom resolver does.
+
 ### `--onlyFailures`
 
 Alias: `-f`. Run tests that failed in the previous execution.

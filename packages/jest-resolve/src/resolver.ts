@@ -704,6 +704,46 @@ export default class Resolver {
     return null;
   }
 
+  /**
+   * The absolute paths, possibly without an extension, at which `moduleName`
+   * would be found if a file existed there.
+   */
+  getPossibleModulePaths(from: string, moduleName: string): Array<string> {
+    const dirname = path.dirname(from);
+    const toPaths = (name: string) => {
+      if (name.startsWith('.') || path.isAbsolute(name)) {
+        return [path.resolve(dirname, name)];
+      }
+
+      const packageName = name
+        .split('/', name.startsWith('@') ? 2 : 1)
+        .join('/');
+      return [
+        ...this.getModulePaths(dirname),
+        ...(this._options.modulePaths ?? []),
+      ].map(directory =>
+        path.join(
+          // Package managers link the packages of a workspace.
+          tryRealpath(path.join(directory, packageName)),
+          name.slice(packageName.length),
+        ),
+      );
+    };
+
+    const mappings = this._options.moduleNameMapper ?? [];
+    for (const {moduleName: mapped, regex} of mappings) {
+      const matches = moduleName.match(regex);
+      if (matches) {
+        return [mapped]
+          .flat()
+          .map(this._getMapModuleName(matches))
+          .flatMap(toPaths);
+      }
+    }
+
+    return toPaths(moduleName);
+  }
+
   getModulePaths(from: string): Array<string> {
     const cachedModule = this._modulePathCache.get(from);
     if (cachedModule) {
