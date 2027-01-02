@@ -416,6 +416,10 @@ export default class FakeTimers<TimerRef = unknown> {
     this._fakingTime = true;
   }
 
+  isFaking(): boolean {
+    return this._fakingTime;
+  }
+
   getTimerCount(): number {
     this._checkFakeTimers();
 

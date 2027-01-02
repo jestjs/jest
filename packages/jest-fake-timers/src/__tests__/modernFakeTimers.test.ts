@@ -1220,6 +1220,22 @@ describe('FakeTimers', () => {
     });
   });
 
+  describe('isFaking', () => {
+    it('tells whether fake timers are on', () => {
+      const timers = new FakeTimers({
+        config: makeProjectConfig(),
+        global: globalThis,
+      });
+      expect(timers.isFaking()).toBe(false);
+
+      timers.useFakeTimers();
+      expect(timers.isFaking()).toBe(true);
+
+      timers.useRealTimers();
+      expect(timers.isFaking()).toBe(false);
+    });
+  });
+
   describe('getTimerCount', () => {
     let timers: FakeTimers;
     let fakedGlobal: typeof globalThis;

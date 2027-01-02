@@ -318,6 +318,12 @@ Files that were missing can now add uncovered lines to the report, so a [`covera
 
 If the process ends while Jest still waits for a promise, for example from `globalTeardown` or a custom reporter, Jest now prints an error and exits with code 1. Jest 30 exited with code 0, even if a test had failed. Make sure that the promise settles.
 
+### Fake timers end with the test that turned them on
+
+With `jest-circus`, fake timers that a test or its `beforeEach` hooks turn on are turned off after the test and its `afterEach` hooks. In Jest 30 they stayed on for the rest of the file, unless something called `jest.useRealTimers()`. A test that failed before that call then broke the tests after it.
+
+If later tests need them too, call [`jest.useFakeTimers()`](/docs/jest-object#jestusefaketimersfaketimersconfig) at the top of the file, or in `beforeAll` or `beforeEach`. Nothing changes for `test.concurrent` or for fake timers from the config.
+
 ### `process.exit()` in a test
 
 A test that calls `process.exit(0)` or `process.exit()` when tests run in the main process, for example with `--runInBand` or with a single test file, now makes Jest exit with code 1. The call ends the whole run, so Jest 30 exited with code 0 even if other tests had failed or had not run yet. In a worker process it already failed the test file. Mock `process.exit` to test code that calls it.
