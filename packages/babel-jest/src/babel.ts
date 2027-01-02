@@ -5,6 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+// must come before the first import of `@babel/core`
+import './assertBabelIsInstalled';
+
 // this is a separate file so it can be mocked in tests
 export {
   loadPartialConfigAsync,

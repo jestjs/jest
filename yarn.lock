@@ -4473,8 +4473,11 @@ __metadata:
     pretty-format: "workspace:*"
     slash: "npm:^3.0.0"
   peerDependencies:
+    "@babel/core": ^7.11.0 || ^8.0.0-0
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
+    "@babel/core":
+      optional: true
     node-notifier:
       optional: true
   languageName: unknown
@@ -14314,8 +14317,11 @@ __metadata:
     yargs: "npm:^18.2.1"
     yargs-parser: "npm:^22.0.0"
   peerDependencies:
+    "@babel/core": ^7.11.0 || ^8.0.0-0
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
+    "@babel/core":
+      optional: true
     node-notifier:
       optional: true
   bin:
@@ -14356,8 +14362,11 @@ __metadata:
     strip-json-comments: "npm:^3.1.1"
     typescript: "npm:^6.0.3"
   peerDependencies:
+    "@babel/core": ^7.11.0 || ^8.0.0-0
     "@types/node": "*"
   peerDependenciesMeta:
+    "@babel/core":
+      optional: true
     "@types/node":
       optional: true
   languageName: unknown
@@ -14926,8 +14935,11 @@ __metadata:
     jest-cli: "workspace:*"
     jest-config: "workspace:*"
   peerDependencies:
+    "@babel/core": ^7.11.0 || ^8.0.0-0
     node-notifier: ^8.0.1 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
   peerDependenciesMeta:
+    "@babel/core":
+      optional: true
     node-notifier:
       optional: true
   bin:

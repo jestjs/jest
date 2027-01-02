@@ -42,6 +42,7 @@ try {
     JSON.stringify(
       {
         dependencies: {
+          '@babel/core': '^7.0.0',
           jest: '*',
           'jest-environment-jsdom': '*',
         },

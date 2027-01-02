@@ -45,6 +45,36 @@ describe('babel-jest', () => {
   });
 });
 
+describe('babel-jest without `@babel/core`', () => {
+  const dir = path.resolve(__dirname, '..', 'transform/missing-babel');
+  const nodeOptions = '--require ./hideBabelCore.js';
+
+  it.each([
+    ['the default transform', []],
+    [
+      'an explicit transform',
+      ['--transform', JSON.stringify({'\\.js$': 'babel-jest'})],
+    ],
+  ])('fails with instructions for %s', (_, args) => {
+    const {exitCode, stderr} = runJest(dir, ['--no-cache', ...args], {
+      nodeOptions,
+    });
+
+    expect(stderr).toContain('babel-jest: `@babel/core` is not installed.');
+    expect(exitCode).toBe(1);
+  });
+
+  it('runs untransformed files with an empty transform', () => {
+    const {exitCode} = runJest(
+      dir,
+      ['--no-cache', '--config', JSON.stringify({transform: {}})],
+      {nodeOptions},
+    );
+
+    expect(exitCode).toBe(0);
+  });
+});
+
 describe('babel-jest ignored', () => {
   const dir = path.resolve(__dirname, '..', 'transform/babel-jest-ignored');
 
